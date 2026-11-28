@@ -144,7 +144,7 @@ fn the_template_card_runs() {
 #[test]
 fn the_files_card_runs() {
     // cheatsheet#9 (run, L57 closed by params-and-io): `mod logic;`, two `use` lines, `const IV: [(f64, f64); 64] =
-    // parse_table(include_str!("iv.tbl"));` and `emit("log", ..)` among the items. The `emit` is a call among the
+    // parse_table(include_str("iv.tbl"));` and `emit("log", ..)` among the items. The `emit` is a call among the
     // items, which are not statements, so the file as the sheet writes it is a syntax error (`E0900`); without that last line, in a package that has the
     // files and the dependency it names, and a top that reads the table (the checker reaches only what the top reaches),
     // the card runs: `parse_table` reads `iv.tbl` and `table_model` reads it

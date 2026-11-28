@@ -6,11 +6,12 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{ExprNode, PatNode, PathNode, StmtNode, TypeNode};
+use super::body::{Arg, ExprKind, ExprNode, Lit, LitKind, PatNode, PathNode, StmtNode, TypeNode};
 use super::decl::{DeclData, DeclKind, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
-use super::language_items::LanguageItems;
+use super::language_items::{LanguageItem, LanguageItems};
+use super::resolution::Resolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
 use crate::msl::Span;
@@ -151,6 +152,23 @@ impl PartialEq for NameTables {
 }
 
 impl Design {
+    /// The path literal of `expr` when it is a call of `std`'s `include_str` (§20): `include_str("path")`.
+    pub fn included_path(&self, expr: ExprId) -> Option<&Lit> {
+        let ExprKind::Call { callee, args, .. } = &self.expr_node(expr).kind else { return None };
+        let ExprKind::Path(path) = &self.expr_node(*callee).kind else { return None };
+        let Some(Resolution::Decl(function)) = self.path_node(*path).segments.last().map(|segment| segment.res) else { return None };
+        if self.language_items().item(function) != Some(LanguageItem::IncludeStr) {
+            return None;
+        }
+        match args.as_slice() {
+            [Arg { name: None, forward: false, value, .. }] => match &self.expr_node(*value).kind {
+                ExprKind::Lit(literal) if matches!(literal.kind, LitKind::Str { .. }) => Some(literal),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// The declarations of `std` the compiler gives a meaning to, each found once by its `std` path.
     pub fn language_items(&self) -> &LanguageItems {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))

@@ -287,7 +287,7 @@ does not count.
 | III §8.4–§8.5 templates, run settings (`temperature()`, `multiplicity()`), extern | 85 % | templates (of generic modules too), placement through a template or a binning function, `Fn(P)` bounds, `inst.name` through a template, the run settings `temperature()` and `multiplicity()` run, and `inst.name` reads a node, a carrier, a param and a `let` through children of children at any depth; left: `extern` modules (L33) |
 | IV §10–§11 analog | 80 % | an ideal-step `slew` (L60) |
 | IV §12–§13 digital, events | 70 % | the forms L75 lists; arrays of carriers, element and field commits run (composite-values phase C) |
-| IV §14 core primitives | 85 % | `others`, `include_str!` |
+| IV §14 core primitives | 85 % | `others`, `include_str` |
 | V §15–§18 execution | 60 % | digital-only runs, error naming |
 | VI §19–§21 output, input, metadata | 45 % | files, host metadata |
 | VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value (L58); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |

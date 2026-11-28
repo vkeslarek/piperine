@@ -696,7 +696,7 @@ impl Names<'_, '_> {
     fn expr_inner(&mut self, id: ExprId) {
         let design = self.ctx.design;
         match &design.expr_node(id).kind {
-            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::IncludeStr(_) | ExprKind::Error => {}
+            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::Error => {}
             ExprKind::Path(p) => {
                 self.path(*p, Prefer::Values);
             }

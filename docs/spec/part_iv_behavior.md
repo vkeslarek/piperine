@@ -751,7 +751,7 @@ library (§22), written in the language over this section.
 | `s.changed()`, `settle` | `Event` values | (§13) | event positions | 14.9 |
 | `bound_step(dt)` | statement | the next step is at most `dt` | `analog` | 14.10 |
 | `emit(…)` | `std` function | output (§19) | reactions, `analog` | 14.11 |
-| `include_str!` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
+| `include_str(…)` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
 | `s.prev()`, `s.others()` | methods | history, drives | wherever the carrier is read | 14.12 |
 
 **Static semantics**
@@ -1040,9 +1040,9 @@ Per analysis, all four follow §13 rule 19.
 > **Resolution.** §14.10.2 takes the cap from the accepted solution, not from intermediate
 > iterates.
 
-### 14.11 `emit` and `include_str!`
+### 14.11 `emit` and `include_str`
 
-`emit("name", field: value, …)` writes a record (§19). `include_str!(path)` is the text of a
+`emit("name", field: value, …)` writes a record (§19). `include_str(path)` is the text of a
 file, read at elaboration (§20). Both are defined in Part VI. For Part IV: `emit` is a call that is a statement of
 reactions and of `analog`; in `analog` it is a trace (§19 rule 4) and is not run in a small-signal sweep
 (§11 rule 20).

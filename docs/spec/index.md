@@ -172,7 +172,7 @@ does not define is not part of the language.
 | mutability | `let` and `let mut` | one `let`; every local may be assigned again, no parameter may | [§1.5.12](part_i_values.md#15-expressions) |
 | slices | `[T]`, behind a reference | none: an array `[T; N]`, with `N` a const parameter where the length varies | [§1.2.5](part_i_values.md#12-composite-types) |
 | heap, `unsafe`, threads, `async`, `dyn` | part of the language | not in the language | [§1](part_i_values.md#1-value-types) rule 2 |
-| macros | definitions and invocations | none; `include_str!` is the one grammar form | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) rule 4 |
+| macros | definitions and invocations | none; output and file text are the functions `emit` and `include_str` | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) rule 4 |
 | attributes | an open set | a closed set of five | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) |
 | calls | positional | positional, plus optional trailing `Option` parameters and named arguments | [§3.2](part_i_values.md#32-parameters-and-calls) |
 | implicit conversions | several coercions | one: `T` to `Option<T>` in an argument | [§3.2.3](part_i_values.md#32-parameters-and-calls) |
@@ -454,3 +454,4 @@ A rule that held for one construct only is a special case. Each row names one th
 | --- | --- | --- | --- |
 | S1 | `emit!`, a statement with any number of `name = value` fields, one of two `!` forms | the named variadic parameter (§3.2.11) | `emit` is the `std` function `emit<F: RecordFields>(stream: str, ..fields: F)` (§19, §22.7); `emit!(` is a parse error |
 | S2 | the reserved streams `sim` and `checks`, whose fields the compiler typed and whose texts the backends matched | `finish` and `check`, the writers of the two streams (§22.6) | their fields are the parameters of the two functions; an `emit` to either stream is `E0603` (§19 rule 14) |
+| S3 | `include_str!`, the second `!` form | the `const extern "intrinsic"` function declaration (§22.6.4) | `include_str` is the `std` function `include_str(path: str) -> str` (§20); there is no `!` form, and A.1 rules 4 and 5 are one rule |

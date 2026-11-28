@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, FnParamData, GenericParamData, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
+use crate::pom::{Arg, BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, FnParamData, GenericParamData, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
 use crate::stack::Stack;
 
 use crate::types::check::Context;
@@ -294,7 +294,6 @@ impl ExpressionTyping<'_, '_> {
             ExprKind::Range { lo, hi, .. } => self.range_expr(file, node.span, *lo, *hi),
             ExprKind::Struct { path, fields, class: StructClass::StructLiteral } => self.struct_expression(expr, *path, fields),
             ExprKind::Closure { .. } => self.closure_value(expr),
-            ExprKind::IncludeStr(_) => self.include_str(expr),
             // a bundle literal is read only as a connection (`bundle.rs`), never as a value (§7 rules 8, 9)
             ExprKind::Struct { class: StructClass::BundleLiteral, .. } => self.modules().literal_outside_connection(expr),
                         ExprKind::Struct { class: StructClass::Template(module), fields, .. } => self.modules().template_value(expr, *module, fields, None),
@@ -305,15 +304,20 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `include_str!("path")` is the text of a file, a `str`, and a const expression allowed in a
-    /// `const` item only (§20.2 rule 1); a param default, a `where` or any other position is
-    /// `E0610`.
-    fn include_str(&mut self, expr: ExprId) -> Option<Ty> {
+    /// `include_str("path")` is the text of a file, a `str`, and a const expression allowed in a `const` item only
+    /// (§20 rule 1); a param default, a `where` or any other position is `E0610`. Its one argument is a string
+    /// literal (`E0611`).
+    pub(super) fn include_str(&mut self, expr: ExprId, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
+        if self.state.design.included_path(expr).is_none() {
+            let at = args.first().map_or(span, |arg| arg.span);
+            self.coded(file, "E0611", at, "the argument of `include_str` is not a string literal".to_string(), "write `include_str(\"path/to/file\")`");
+            return None;
+        }
         let in_const_item = self.state.values.context == Context::Const && self.state.values.owner.is_some_and(|owner| matches!(self.state.design.decl_data(owner).kind, DeclKind::Const(_)));
         if !in_const_item {
-            self.coded(file, "E0610", span, "`include_str!` outside a `const` item".to_string(), "`include_str!` is allowed in the initializer of a `const` item only");
+            self.coded(file, "E0610", span, "`include_str` outside a `const` item".to_string(), "`include_str` is allowed in the initializer of a `const` item only");
             return None;
         }
         Some(Ty::Str)

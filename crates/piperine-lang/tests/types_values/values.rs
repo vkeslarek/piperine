@@ -478,36 +478,36 @@ fn a_param_hiding_a_function_is_e0180_with_a_note_at_the_function() {
 
 #[test]
 fn include_str_outside_a_const_is_e0610() {
-    // §20 rule 1 (PI-08 AC 2): `include_str!` is allowed in the initializer of a `const` item
+    // §20 rule 1 (PI-08 AC 2): `include_str` is allowed in the initializer of a `const` item
     // only; in an `analog` expression, or in a module's `let`, it is `E0610`, and the `P0001`
-    // "`include_str!`" is gone.
-    let call = "include_str!(\"data.txt\")";
+    // "`include_str`" is gone.
+    let call = "include_str(\"data.txt\")";
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
     let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
     for (position, src) in [("an `analog` let", analog), ("a module `let`", module_let), ("a param default", param_default), ("a `fn` body", fn_body)] {
-        let design = CheckedSource::design_of(&src);
-        let d = Types::check(&design, "Top").expect_err("expected diagnostics");
+        // `include_str` is a `std` function: the source is checked over the standard library
+        let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0610"], "{position}: {src}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), call, "{position}");
-        assert!(!d[0].diagnostic.message.contains("`include_str!` is not supported"), "{position}: {}", d[0].diagnostic.message);
+        assert!(!d[0].diagnostic.message.contains("`include_str` is not supported"), "{position}: {}", d[0].diagnostic.message);
     }
 }
 
 #[test]
 fn include_str_in_a_const_is_a_str() {
-    // §20 (PI-08 AC 1): in the initializer of a `const` item `include_str!` is a `str`: the item
+    // §20 (PI-08 AC 1): in the initializer of a `const` item `include_str` is a `str`: the item
     // is read where a `str` is taken (the `msg` of a `sim` record) and nowhere else, and a
     // `const` of another type is the ordinary `E0180`.
-    let src = "const T: str = include_str!(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"notes\", msg: T); } }";
+    let src = "const T: str = include_str(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"notes\", msg: T); } }";
     let design = Design::builder().source("top.msl", src).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let checked = Types::check(&design, "Top");
-    assert!(checked.is_ok(), "an `include_str!` const is a `str`: {src}\n{:?}", checked.err().map(|d| d.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>()));
-    let (src, d) = CheckedSource::body_diagnostics("const T: f64 = include_str!(\"data.txt\");", "let a = T;");
+    assert!(checked.is_ok(), "an `include_str` const is a `str`: {src}\n{:?}", checked.err().map(|d| d.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>()));
+    let (src, d) = CheckedSource::standard_body_diagnostics("const T: f64 = include_str(\"data.txt\");", "let a = T;");
     assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "include_str!(\"data.txt\")");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "include_str(\"data.txt\")");
 }
 
 #[test]

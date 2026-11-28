@@ -37,7 +37,7 @@ impl Intrinsic {
             LanguageItem::TableModel => Some(Intrinsic::TableModel),
             LanguageItem::LogicFunction => Some(Intrinsic::Logic),
             LanguageItem::MatchesBits => Some(Intrinsic::MatchesBits),
-            LanguageItem::Logic | LanguageItem::RecordValue | LanguageItem::RecordFields | LanguageItem::Emit | LanguageItem::Finish | LanguageItem::Check => None,
+            LanguageItem::Logic | LanguageItem::RecordValue | LanguageItem::RecordFields | LanguageItem::Emit | LanguageItem::Finish | LanguageItem::Check | LanguageItem::IncludeStr => None,
         }
     }
 }

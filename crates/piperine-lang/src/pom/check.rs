@@ -98,7 +98,7 @@ impl Refs {
 
     fn expr(&mut self, kind: &ExprKind) {
         match kind {
-            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::Error | ExprKind::IncludeStr(_) => {}
+            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::Error => {}
             ExprKind::Path(p) => self.paths.push(*p),
             ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Try(expr) => self.exprs.push(*expr),
             ExprKind::Binary { lhs, rhs, .. } | ExprKind::Assign { lhs, rhs, .. } => self.exprs.extend([*lhs, *rhs]),

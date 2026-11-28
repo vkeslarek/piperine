@@ -215,7 +215,6 @@ impl Printer<'_> {
                 }
             }
             ExprKind::Try(x) => format!("{}?", self.expr(x)),
-            ExprKind::IncludeStr(l) => format!("include_str!({})", self.lit(l)),
             ExprKind::Error => "/* error */".to_string(),
         }
     }

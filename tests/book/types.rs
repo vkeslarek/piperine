@@ -188,11 +188,12 @@ fn the_forms_still_on_the_way_are_refused_where_the_solver_reaches_them() {
 }
 
 #[test]
-fn only_one_built_in_bang_form_exists() {
-    // types~e73b7cca: "macro_rules!, println!, format!: Only one built-in ! form: include_str! for data. Output
-    // is the function emit (E0901)": `println!` and `format!` are `E0901`, `macro_rules!` too
-    for source in ["fn f() { println!(\"x\"); }\nmodule Top() {}\n", "fn f() { let s = format!(\"x\"); }\nmodule Top() {}\n", "macro_rules! m { () => {} }\nmodule Top() {}\n"] {
-        let faulty = Faulty::elaborating("types~e73b7cca", source, "Top");
+fn no_built_in_bang_form_exists() {
+    // types~e23ea6a6: "macro_rules!, println!, format!: There is no ! form. Output is the function emit and a file's text
+    // is the function include_str (E0901)": `println!` and `format!` are `E0901`, `macro_rules!` too, and so are `emit!(`
+    // and `include_str!(`
+    for source in ["fn f() { println!(\"x\"); }\nmodule Top() {}\n", "fn f() { let s = format!(\"x\"); }\nmodule Top() {}\n", "macro_rules! m { () => {} }\nmodule Top() {}\n", "fn f() { emit!(\"x\"); }\nmodule Top() {}\n", "const T: str = include_str!(\"x\");\nmodule Top() {}\n"] {
+        let faulty = Faulty::elaborating("types~e23ea6a6", source, "Top");
         assert_eq!(faulty.first("E0901").message, "macros are not part of the language", "{source}");
     }
 }

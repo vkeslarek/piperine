@@ -164,11 +164,11 @@ block	packages#4	e4df121ca88deb2a	run	piperine/book::packages::the_lowpass_proje
 block	packages#5	3fe3f3c8e69a6052	shown	-	-	-
 block	packages#6	9d9b4ab1f3401f1c	shown	-	-	-
 block	packages#7	c6828a372335504f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run
-block	packages#8	a6e033b06cef59d2	shown	-	-	-
+block	packages#8	6043f7f0841361c7	shown	-	-	-
 block	packages#9	73c3eda598d0bacf	run	piperine/book::packages::the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency	-	-
 block	packages#10	a97e75886fee3431	shown	-	-	-
 block	packages#11	f01cdf951bdfcbc8	shown	-	-	-
-block	packages#12	52cbabbc897e6885	run	piperine/book::packages::the_include_str_table_runs	-	-
+block	packages#12	0b94aa90ff50d3bd	run	piperine/book::packages::the_include_str_table_runs	-	-
 block	packages#13	b2997ca3b9ad5e0a	refused	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	-
 block	packages#14	022839d3af99d3a3	shown	-	-	-
 block	packages#15	5f60f0eac75c1c77	fragment	packages#13	-	-
@@ -265,7 +265,7 @@ block	cheatsheet#5	61d8b738cee24c41	run	piperine/book::cheat_sheet::the_digital_
 block	cheatsheet#6	11929fb57ae578b1	fragment	mixed#7	-	-
 block	cheatsheet#7	d301f830ceb23c71	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
-block	cheatsheet#9	89cc79f0d0a97a57	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
+block	cheatsheet#9	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
 block	cheatsheet#10	6aa7d49559ddcad2	shown	-	-	-
 block	cheatsheet#11	7b3f0b719a47144e	shown	-	-	-
 block	cheatsheet#12	1fbd01e9a89541fd	shown	-	-	-
@@ -322,7 +322,7 @@ claim	types~61763362	6176336202534a2d	prose	-	-	A function that should accept a 
 claim	types~10cb5d87	10cb5d87fc98b669	holds	piperine/book::types::an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant	-	The line above the enum is an attribute. #[derive(…)] asks the compiler to write standard behavior for the type that follows: PartialEq gives it == and !=, PartialOrd gives it < and > in the order of the declaration, and Repr gives it a layout in bits, which a signal needs to carry it.
 claim	types~e26b60ff	e26b60ff8c87e786	prose	-	-	It fits a value or it does not, and when it fits it gives names to the parts you want.
 claim	types~1c8de7ec	1c8de7ecca03f031	holds	piperine/book::types::an_impl_gives_a_type_its_constants_and_functions	-	The same notation reaches into a namespace, as in std::constants::PI. use path; gives the last name of a path a short name in the file that writes it.
-claim	types~e73b7cca	e73b7cca5fc295d4	holds	piperine/book::types::only_one_built_in_bang_form_exists	-	Output is the function emit (E0901).
+claim	types~e23ea6a6	e23ea6a6b34e071c	holds	piperine/book::types::no_built_in_bang_form_exists	-	Output is the function emit and a file's text is the function include_str (E0901).
 claim	types~5628120b	5628120bc0d03e21	holds	piperine/book::types::a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it	-	A model that uses one of them is stopped before the run with the code P0001 and a message that names the form, so nothing is ever computed by a rule other than the ones above.
 claim	types~39ba351d	39ba351dbc1213b3	holds	piperine/book::types::a_match_that_misses_a_variant_stops_the_build	-	E0180
 claim	types~39acbe1d	39acbe1dbc06bf22	holds	piperine/book::types::e0143_there_are_no_default_arguments	-	E0143

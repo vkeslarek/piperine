@@ -118,6 +118,10 @@ impl ExpressionTyping<'_, '_> {
     /// the declared result as the type.
     fn function_call(&mut self, expr: ExprId, callee: ExprId, function: DeclId, args: &[Arg]) -> Option<Ty> {
         let function = self.overload_of(function, args);
+        // `include_str` is typed by its own rules, not as a call of its declaration (§20)
+        if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
+            return self.include_str(expr, args);
+        }
         if let Some(intrinsic) = self.intrinsic_of(function) {
             return self.intrinsic_call(expr, intrinsic, args);
         }

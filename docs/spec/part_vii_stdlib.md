@@ -34,6 +34,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `matches_bits` | §22.1.4 | reads the characters of a `str` |
 | `logic` | §22.1.4 | reads the characters of a `str` |
 | `table_model` | §22.2.15 | reads the characters of a `str` |
+| `include_str` | §22.6.4 | reads a file |
 | `parse_table` | §22.6.4 | reads the characters of a `str` |
 | `parse_hex` | §22.6.4 | reads the characters of a `str` |
 | `emit` | §22.7.2 | writes a record to a stream of the run |
@@ -92,7 +93,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
 | `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
-| `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
+| `include_str`, `parse_table`, `parse_hex` | `const fn` | §22.6.4 | — |
 | `RecordValue`, `RecordFields` | traits | §22.7.1 | — |
 | `emit` | `fn` | §22.7.2 | — |
 
@@ -1411,7 +1412,7 @@ pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64)
 > **Resolution.** `table_model` reads the characters of `control`, so it is `extern "intrinsic"` (§22) and rules 1 to 8 are its contract. It covers one dimension, which is every use in this specification. The control-string table is that of VAMS 9.21 restricted to one dimension.
 
 ```rust,fragment
-const IV: [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));
+const IV: [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));
 analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cubic, error outside
 ```
 
@@ -2022,7 +2023,7 @@ pub module TribufDelayed<W: Nature + Resolve<Driven>>(y: W, in d: Bit, in oe: Bi
 
 ### 22.6 Output and files
 
-Functions over `emit` (§19, §22.7) and `include_str!` (§20). None is core, and there are no macros to define.
+Functions over `emit` (§19, §22.7) and `include_str` (§20). None is core, and there are no macros to define.
 
 #### 22.6.1 `Severity`, `log`
 
@@ -2097,15 +2098,17 @@ pub fn target(name: str, margin: f64) {
 5. `target` margins are the objectives and constraints of an optimization (§23.2).
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
 
-#### 22.6.4 `parse_table`, `parse_hex`
+#### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
 ```rust
+pub const extern "intrinsic" fn include_str(path: str) -> str;
+
 pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64
 
 pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N]; // T: an integer type
 ```
 
-1. Both are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
+1. `include_str` is the `const fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
 2. The array's element type and length are those of the `const` being initialized.
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
@@ -2119,8 +2122,8 @@ pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N
 > **Resolution.** In `parse_hex`, `_` inside a word, `//` and `/* */` comments and `@address` records are accepted as in `$readmemh`. A digit `x` or `z` is `E0706`: the elements are integers, which hold no X or Z. An index the text does not write is a misfit under rule 5.
 
 ```rust,fragment
-const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
-const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
+const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
+const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $readmemh format
 ```
 
 ### 22.7 Records

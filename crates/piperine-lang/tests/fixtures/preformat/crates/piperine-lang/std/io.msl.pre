@@ -36,6 +36,8 @@ pub fn target(name: str, margin: f64) {
     check("target", name, margin: margin);
 }
 
+pub const extern "intrinsic" fn include_str(path: str) -> str;
+
 pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64
 
 pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N]; // T: an integer type

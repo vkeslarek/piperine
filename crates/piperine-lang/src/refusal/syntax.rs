@@ -38,7 +38,6 @@ impl RefusedForm {
             ExprKind::Return(_) => ValueForm::Return.into(),
             ExprKind::Closure { .. } => ValueForm::Closure.into(),
             ExprKind::Try(_) => ValueForm::TryExpression.into(),
-            ExprKind::IncludeStr(_) => ValueForm::IncludeStr.into(),
             ExprKind::Error => ValueForm::MalformedExpression.into(),
         }
     }

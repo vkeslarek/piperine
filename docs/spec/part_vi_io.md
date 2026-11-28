@@ -30,7 +30,7 @@ pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);   // 
 
 `emit` is a call (§3.2): its first argument is the stream name, relative to the instance (rule
 2), a `str` known at elaboration; each field `name: value` is one named field. There is no macro
-definition and no `emit!` form (Appendix A.1 rule 4).
+definition and no `!` form (Appendix A.1 rule 4).
 
 > **Resolution.** The stream name is a text known at elaboration, because metadata lists every
 > site with its stream (§21).
@@ -150,21 +150,22 @@ Fields are typed and formatting them is the host's business. There is no format-
 
 Files are read at elaboration into `const`s; a run never reads a file.
 
-`include_str!(path)` is the text of a file, of type `str`. The stdlib parsers are
+`include_str(path)` is the text of a file, of type `str`. The stdlib parsers are
 `const fn`s over that text (§22.6).
 
 **Syntax**
 
 ```
-include_str    ::= 'include_str' '!' '(' STRING ')'                            // a const expression of type str
+pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
 ```
 
-`include_str!` is the second built-in `!` form (Appendix A.1).
+`include_str` is a call of a `std` function (§3.2) whose argument is a string literal; there is no
+`!` form (Appendix A.1 rule 4).
 
 **Static semantics.**
 
-1. `include_str!` is a `const` expression, allowed in `const` items only (§14).
-2. The path is relative to the source file that contains the `include_str!`.
+1. `include_str` is a `const` expression, allowed in `const` items only (§14).
+2. The path is relative to the source file that contains the `include_str`.
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
 4. The file **MUST** be valid UTF-8.
@@ -182,8 +183,8 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0610` | `include_str!` used outside a `const` item. | elaboration |
-| `E0611` | The argument of `include_str!` is not a string literal. | parse |
+| `E0610` | `include_str` used outside a `const` item. | elaboration |
+| `E0611` | The argument of `include_str` is not a string literal. | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
 | `E0614` | A parsed array does not fit the `const`'s type (rule 5). The report names the file and the row. | elaboration |
@@ -192,8 +193,8 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 **Example**
 
 ```rust
-const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
-const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
+const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
+const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $readmemh format
 
 module MeasuredDiode(a: Electrical, k: Electrical) {}
 analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cubic, error outside

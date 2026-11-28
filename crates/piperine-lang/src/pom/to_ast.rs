@@ -278,7 +278,6 @@ impl<'d> Rebuild<'d> {
                 body: self.boxed(*body),
             },
             ExprKind::Try(inner) => ast::ExprKind::Try(self.boxed(*inner)),
-            ExprKind::IncludeStr(l) => ast::ExprKind::IncludeStr(l.clone()),
             ExprKind::Error => ast::ExprKind::Error,
         };
         ast::Expr { kind, span: Self::loc(node.span) }

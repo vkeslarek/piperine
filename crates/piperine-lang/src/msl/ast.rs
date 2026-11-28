@@ -26,7 +26,6 @@
 //! | `gen<X>` | [`Gen`] / [`GenKind`] / [`GenElse`] |
 //! | `contribution`, `commit` | [`StmtKind::Contribution`], [`StmtKind::Commit`] |
 //! | `place` | an [`Expr`] built of paths, fields and indexes |
-//! | `include_str` | [`ExprKind::IncludeStr`] |
 //! | `attr_*` | [`Attr`] / [`AttrInput`] |
 //! | `stmt`, `expr`, `type`, `pat`, `block`, `generics`, `generic_args`, `path`, `const_item` | [`Stmt`], [`Expr`], [`Type`], [`Pat`], [`Block`], [`Generics`], [`GenericArgs`], [`Path`], [`ConstItem`] |
 
@@ -421,8 +420,6 @@ pub enum ExprKind {
     Closure { params: Vec<ClosureParam>, ret: Option<Type>, body: Box<Expr> },
     /// `e?`
     Try(Box<Expr>),
-    /// `include_str!("path")` (B.3 `include_str`).
-    IncludeStr(Lit),
     /// A malformed expression already reported by a diagnostic.
     Error,
 }

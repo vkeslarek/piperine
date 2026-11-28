@@ -43,14 +43,13 @@ tree one level at a time.
 | `contribution` | `i(p, n) +> expr;` | `StmtKind::Contribution` | `Contribution` | `Behavior::contributions` |
 | `commit` | `q <- v after d;` | `StmtKind::Commit` | `Commit` | `Reaction::commits` |
 | `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `ExprKind` (`Path`, `Index`, `Field`) | `Expr` | `Definition::place`, `Commit::place` |
-| `include_str` | `include_str!("file")` | `ExprKind::IncludeStr` | `Expr` | `Expr::kind` |
 | `attr_derivative` | `#[derivative(f, g)]` | `AttrNode` | `Attr` | `Reflect::attr("derivative")`, `Attr::paths` |
 | `attr_derive` | `#[derive(Repr)]` | `AttrNode` | `Attr` | `Reflect::attr("derive")`, `Attr::paths` |
 | `attr_link` | `#[link("x.osdi", model = "m")]` | `AttrNode` | `Attr` | `Reflect::attr("link")`, `Attr::positional`, `Attr::named` |
 
 ## Constructs of B.1
 
-The 60 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `Resolution::Builtin`. `crates/piperine-lang/tests/pom_docs.rs` (`every_b1_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
+The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `Resolution::Builtin`. `crates/piperine-lang/tests/pom_docs.rs` (`every_b1_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
 
 | # | Construct | POM |
 | --- | --- | --- |
@@ -97,23 +96,21 @@ The 60 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 41 | `temperature` | `BuiltinKind::Fn`; `Expr::resolution` |
 | 42 | `simparam` | `BuiltinKind::Fn`; `Expr::resolution` |
 | 43 | `analysis` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 44 | `emit` | `ExprKind::Call` of the `std` function `emit`; `Expr::kind` |
-| 45 | `include_str!` | `ExprKind::IncludeStr` |
-| 46 | `#[derivative(f, …)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
-| 47 | `#[derive(Repr)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
-| 48 | `#[link(…)]` on an extern module | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::named` |
-| 49 | `gnd` | `BuiltinKind::Node`; `builtin` |
-| 50 | `"osdi"` | `ModuleData::abi`; `Module::abi` |
-| 51 | `"cosim"` | `ModuleData::abi`; `Module::abi` |
-| 52 | `sim` | `ExprKind::Call` of the `std` function `finish`; `Expr::kind` |
-| 53 | `checks` | `ExprKind::Call` of the `std` function `check`; `Expr::kind` |
-| 54 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
-| 55 | template | `StructClass::Template`, `CallClass::Instance`; `Instance::via_template`, `Instance::via` |
-| 56 | `Fn(P)` bound on modules | `GenericArgsNode::Paren`; `Path::segments` |
-| 57 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `Module::result`, `Port::kind` |
-| 58 | `impl` on a nature or bundle | `ImplData`; `Impl`, `Nature::impls`, `Struct::impls` |
-| 59 | `pub` on body items | `DeclData::public`; `Reflect::is_pub` |
-| 60 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `Function::where_clause`, `Module::where_clause` |
+| 44 | `#[derivative(f, …)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
+| 45 | `#[derive(Repr)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
+| 46 | `#[link(…)]` on an extern module | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::named` |
+| 47 | `gnd` | `BuiltinKind::Node`; `builtin` |
+| 48 | `"osdi"` | `ModuleData::abi`; `Module::abi` |
+| 49 | `"cosim"` | `ModuleData::abi`; `Module::abi` |
+| 50 | `sim` | `ExprKind::Call` of the `std` function `finish`; `Expr::kind` |
+| 51 | `checks` | `ExprKind::Call` of the `std` function `check`; `Expr::kind` |
+| 52 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
+| 53 | template | `StructClass::Template`, `CallClass::Instance`; `Instance::via_template`, `Instance::via` |
+| 54 | `Fn(P)` bound on modules | `GenericArgsNode::Paren`; `Path::segments` |
+| 55 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `Module::result`, `Port::kind` |
+| 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `Nature::impls`, `Struct::impls` |
+| 57 | `pub` on body items | `DeclData::public`; `Reflect::is_pub` |
+| 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `Function::where_clause`, `Module::where_clause` |
 
 The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the implementation still has `NatureFieldNode::Resolve` until `resolved-nets` T16 removes it (the trait `Resolve` replaces the field). `docs/pom/reflection.md` and `model.md` still describe the `resolve` field for the same reason; `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement and fails when its form leaves the code.
 

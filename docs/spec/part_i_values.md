@@ -452,7 +452,7 @@ The table gives the operators from the tightest binding to the loosest.
 
 | Level | Operators | Associativity |
 | --- | --- | --- |
-| 1 | a literal, a path, `( )`, `[ ]`, a block, `if`, `match`, a loop, a struct expression, `include_str!` | — |
+| 1 | a literal, a path, `( )`, `[ ]`, a block, `if`, `match`, a loop, a struct expression | — |
 | 2 | postfix: `.name`, `.0`, `.name(args)`, `(args)`, `[index]`, `?` | left to right |
 | 3 | prefix: `-`, `!` | — |
 | 4 | `as` | left to right |
@@ -1761,7 +1761,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
   [Appendix H](appendix_h_library.md), and calls of `const fn` functions.
 - **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment
   ([§8.1.21](part_iii_structure.md#81-ports-and-params)), place an instance, call a function
-  that is not `const fn`, or call `emit`. `include_str!` is a const expression and is
+  that is not `const fn`, or call `emit`. `include_str` is a const expression and is
   allowed only as the initializer of a `const`
   ([§20](part_vi_io.md#20-input-data)).
 - **§3.9.4** A `const fn` is a function that may be called in a const expression. Its body

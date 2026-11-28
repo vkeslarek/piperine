@@ -3203,9 +3203,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
-- [ ] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
-- [ ] Gate check passes: Golden, and `cargo test -p piperine --test book`
+- [x] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
+- [x] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
+- [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
+
+**Departures (T123)**: `include_str` is `LanguageItem::IncludeStr` (`io::include_str`), typed by `ExpressionTyping::include_str` (a call outside a `const` initializer is `E0610`, a path that is no literal `E0611`, now an elaboration code) and read through `Design::included_path` by the const evaluator, the file reader and the text resolver; `ExprKind::IncludeStr` (syntax tree and object model), its production, printer, lowering, `ValueForm::IncludeStr` and the parse-time `E0611` fixture are deleted, and `include_str!(` is the macro `E0901` with the help naming the function. Appendix A.1 rules 4 and 5 are one rule (the later rules move up one: the references to 6 and 8 follow); Appendix B loses construct 44 `emit` and 45 `include_str` (the `emit` kept in T121), the `!` forms row and the `calls` count, so it counts 58 (B.3.5 amendments 1 to 9); `b1_counts_60_constructs` keeps its name and asserts 58. `docs/pom/{model,mapping}.md` lose the node and renumber. The Book's engine part counts nine items, its `std::io` table names `include_str`, the 11 uses and four rows follow, and `types~e23ea6a6` replaces the claim of the `!` forms (its test is `no_built_in_bang_form_exists`). `std/io.msl` declares it beside `parse_table`; the engine table counts nine.
 
 **Tests**: integration
 **Gate**: golden

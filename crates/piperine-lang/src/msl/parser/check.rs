@@ -352,7 +352,7 @@ impl ParseCheck {
     fn expression_inner(e: &Expr, ctx: Ctx, out: &mut Vec<Diagnostic>) {
         let mut sub = |x: &Expr| ParseCheck::expression(x, ctx, out);
         match &e.kind {
-            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error | ExprKind::IncludeStr(_) => {}
+            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error => {}
             ExprKind::Unary { expr: x, .. }
             | ExprKind::Cast { expr: x, .. }
             | ExprKind::Field { expr: x, .. }

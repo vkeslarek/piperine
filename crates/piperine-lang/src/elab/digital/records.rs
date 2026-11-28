@@ -296,7 +296,7 @@ impl DigitalLowering<'_, '_, '_> {
             ExprKind::Path(path) => match design.path_node(*path).segments.last().map(|s| s.res) {
                 Some(Resolution::Decl(decl)) => match &design.decl_data(decl).kind {
                     DeclKind::Const(constant) => match constant.value {
-                        Some(value) if matches!(design.expr_node(value).kind, ExprKind::IncludeStr(_)) => self.state.consts.text(decl).ok().map(|text| text.to_string()),
+                        Some(value) if design.included_path(value).is_some() => self.state.consts.text(decl).ok().map(|text| text.to_string()),
                         Some(value) => self.text_of(scope, value),
                         None => None,
                     },

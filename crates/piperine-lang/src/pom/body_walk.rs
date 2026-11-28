@@ -25,7 +25,7 @@ impl<'design> BodyWalk<'design> {
     pub(crate) fn expression_children(&self, kind: &ExprKind) -> Vec<ExprId> {
         let mut out = Vec::new();
         match kind {
-            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error | ExprKind::IncludeStr(_) => {}
+            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error => {}
             ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Try(expr) | ExprKind::Cast { expr, .. } | ExprKind::Field { expr, .. } => out.push(*expr),
             ExprKind::Binary { lhs, rhs, .. } | ExprKind::Assign { lhs, rhs, .. } => out.extend([*lhs, *rhs]),
             ExprKind::Call { callee, args, params, .. } => {

@@ -436,7 +436,6 @@ impl ExpressionGrammar {
         // alternative's temporaries in one stack frame (60 KiB in a debug build).
         TokenInput::first_of(vec![
             TokenInput::literal_expression().boxed(),
-            Self::include_string(handles).boxed(),
             Self::parenthesized(handles).boxed(),
             Self::array(handles).boxed(),
             Self::block_like(handles),
@@ -548,51 +547,10 @@ impl ExpressionGrammar {
         }
     }
 
-    /// `include_str!("path")`.
-    fn include_string<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        select! { Token::Ident(s) if s == "include_str" => () }
-            .ignore_then(TokenInput::punctuation(Punct::Not))
-            .ignore_then(
-                handles
-                    .expr
-                    .clone()
-                    .separated_by(TokenInput::punctuation(Punct::Comma))
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .delimited_by(TokenInput::punctuation(Punct::LParen), TokenInput::punctuation(Punct::RParen)),
-            )
-            .validate(|args, e, emitter| match args.as_slice() {
-                [Expr { kind: ExprKind::Lit(l @ Lit { kind: LitKind::Str { .. }, .. }), .. }] => {
-                    Self::node(ExprKind::IncludeStr(l.clone()), e.span())
-                }
-                [x] => {
-                    emitter.emit(Self::include_string_error(x.span.0));
-                    Self::node(ExprKind::Error, e.span())
-                }
-                _ => {
-                    emitter.emit(Self::include_string_error(e.span()));
-                    Self::node(ExprKind::Error, e.span())
-                }
-            })
-    }
-
-    /// `E0611` at `span`: the argument of `include_str!` is not a string literal.
-    fn include_string_error(span: Span) -> Err<'static> {
-        Rich::custom(
-            span,
-            Custom {
-                code: "E0611",
-                message: "the argument of `include_str!` is not a string literal".into(),
-                help: Some("write `include_str!(\"path/to/file\")`".into()),
-            },
-        )
-    }
-
-    /// Any `name!(..)` but `include_str!` is a macro: E0901, then the group is skipped; the help of
-    /// `emit!(` names its replacement, the function `emit`.
+    /// Any `name!(..)` is a macro: E0901, then the group is skipped; the help of `emit!(` and `include_str!(` names
+    /// the function that replaced it.
     fn macro_call<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
         TypeGrammar::path(handles, true)
-            .filter(|p: &Path| !(p.segments.len() == 1 && p.segments[0].ident.name == "include_str"))
             .then_ignore(TokenInput::punctuation(Punct::Not))
             .then_ignore(Recovery::skip_group())
             .validate(|_, e, emitter| {

@@ -1042,7 +1042,6 @@ One variant per `ast::ExprKind` variant.
 | `Return` | `(Option<ExprId>)` | `return value?`. |
 | `Closure` | `{ params: Vec<ClosureParam>, ret: Option<TypeId>, body: ExprId }` | `\|p: T\| -> R body`. |
 | `Try` | `(ExprId)` | `e?` |
-| `IncludeStr` | `(Lit)` | `include_str!("file")`. |
 | `Error` | — | A malformed expression already reported by a diagnostic. |
 
 ### `StmtNode`

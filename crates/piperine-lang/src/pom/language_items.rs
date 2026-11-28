@@ -37,6 +37,8 @@ pub enum LanguageItem {
     Finish,
     /// `std::io::check`, the function that writes the reserved stream `checks` (§19 rule 4).
     Check,
+    /// `std::io::include_str`, the text of a file read at elaboration (§20).
+    IncludeStr,
 }
 
 impl LanguageItem {
@@ -49,13 +51,19 @@ impl LanguageItem {
         }
     }
 
+    /// Whether this item is an `extern` function whose signature the checker types as it is declared: the writers of the
+    /// reserved streams and `include_str`, which the engine runs (§19, §20).
+    pub fn is_typed_as_declared(self) -> bool {
+        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr
+    }
+
     /// Whether a call of this item writes a record: `emit`, or the writer of a reserved stream.
     pub fn writes_record(self) -> bool {
         self == LanguageItem::Emit || self.reserved_stream().is_some()
     }
 
     /// Every language item.
-    pub const ALL: [LanguageItem; 11] = [
+    pub const ALL: [LanguageItem; 12] = [
         LanguageItem::ParseTable,
         LanguageItem::ParseHex,
         LanguageItem::TableModel,
@@ -67,6 +75,7 @@ impl LanguageItem {
         LanguageItem::Emit,
         LanguageItem::Finish,
         LanguageItem::Check,
+        LanguageItem::IncludeStr,
     ];
 
     /// The path of the item's declaration from the root of `std`.
@@ -83,14 +92,15 @@ impl LanguageItem {
             LanguageItem::Emit => "records::emit",
             LanguageItem::Finish => "io::finish",
             LanguageItem::Check => "io::check",
+            LanguageItem::IncludeStr => "io::include_str",
         }
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a function for the eight functions, a struct for `Logic`, a
+    /// Whether a declaration of kind `kind` can be this item: a function for the nine functions, a struct for `Logic`, a
     /// trait for the two record traits.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
-            LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits | LanguageItem::Emit | LanguageItem::Finish | LanguageItem::Check => {
+            LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits | LanguageItem::Emit | LanguageItem::Finish | LanguageItem::Check | LanguageItem::IncludeStr => {
                 matches!(kind, DeclKind::Fn(_))
             }
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),

@@ -245,7 +245,6 @@ impl Lowerer<'_> {
                 body: self.expr(body),
             },
             ast::ExprKind::Try(inner) => ExprKind::Try(self.expr(inner)),
-            ast::ExprKind::IncludeStr(l) => ExprKind::IncludeStr(l.clone()),
             ast::ExprKind::Error => ExprKind::Error,
         };
         self.design.push_expr(ExprNode { kind, span: e.span.0, owner: self.owner })

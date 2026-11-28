@@ -218,7 +218,6 @@ pub enum ExprKind {
     Closure { params: Vec<ClosureParam>, ret: Option<TypeId>, body: ExprId },
     /// `e?`
     Try(ExprId),
-    IncludeStr(Lit),
     /// A malformed expression already reported by a diagnostic.
     Error,
 }

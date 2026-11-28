@@ -695,3 +695,23 @@ fn a_kept_case_without_a_reason_is_found() {
     let missing = WrittenReason::without_reason(&texts, &WrittenReason::cases());
     assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S17", "S18", "S19", "S20"]);
 }
+
+#[test]
+fn include_str_is_a_std_function() {
+    // §20 (code-clarity T123): `include_str` is the `const extern "intrinsic" fn include_str(path: str) -> str` of
+    // `std::io`, a language item like `parse_table`; a call of it in a `const` is a `str`, a call anywhere else is
+    // `E0610`, a path that is no literal is `E0611`, and the form `include_str!(` is the macro `E0901`
+    let design = Design::builder().build();
+    assert!(design.language_items().declaration(LanguageItem::IncludeStr).is_some(), "std declares include_str");
+    let declared = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("std/io.msl")).expect("std/io.msl");
+    assert!(declared.contains("pub const extern \"intrinsic\" fn include_str(path: str) -> str;"), "{declared}");
+    let in_const = "const T: str = include_str(\"data.txt\");\nmodule Top() { }\nanalog for Top { let t = T; }\n";
+    assert!(CheckedSource::standard_outcome(in_const).is_empty(), "{:?}", CheckedSource::standard_outcome(in_const));
+    let outside = "module Top() { signal a: Electrical; let t = include_str(\"data.txt\"); }\n";
+    assert_eq!(CheckedSource::standard_expected_diagnostics(outside).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0610"]);
+    let not_literal = "const P: str = \"data.txt\";\nconst T: str = include_str(P);\nmodule Top() { }\nanalog for Top { let t = T; }\n";
+    assert_eq!(CheckedSource::standard_expected_diagnostics(not_literal).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0611"]);
+    let parsed = piperine_lang::msl::parser::SourceParser::parse("const T: str = include_str!(\"data.txt\");");
+    assert_eq!(parsed.diagnostics.iter().map(|d| d.code.to_string()).collect::<Vec<_>>(), ["E0901"]);
+    assert!(parsed.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("include_str(…)")), "{:?}", parsed.diagnostics[0].help);
+}

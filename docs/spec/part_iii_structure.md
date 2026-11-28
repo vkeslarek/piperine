@@ -768,7 +768,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.12** An extern module is a module in every other respect: it is placed, templated
   (§8.4), bound by `Fn(P)`, and, when the run sets a temperature or a multiplicity, given those values as the descriptor's `temperature` and `m`; the descriptor keeps its own defaults otherwise.
 
-> **Resolution.** §8.5.9 resolves a relative path against the source file, as `include_str!` does
+> **Resolution.** §8.5.9 resolves a relative path against the source file, as `include_str` does
 > (§20). §8.5.10 lets the body list a subset of the descriptor's params.
 
 **Dynamic semantics: extern modules**
