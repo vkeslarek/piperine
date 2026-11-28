@@ -3074,3 +3074,39 @@ Fix:
 | P14-1 nested pattern literals | High | closed (residual moved to P14-7) |
 | P14-2 to P14-6 | Medium/Low | closed |
 | P14-7 `== Some("x")` not counted | Medium | open |
+
+## Phase 14 — re-verification 2 (fix round 2, 953084f24)
+
+**Verdict**: PASS. P14-7 is closed; every finding of Phase 14 is closed.
+**Head**: 953084f24 on `feature/code-clarity-p14`.
+**Verifier**: independent sub-agent (Opus). Gates rerun with target-a, after touching the guards crate's sources.
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 459 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+
+**P14-7: closed.** `is_literal` now sees through calls (`Some("x")`), tuples, arrays and groups. Each of the twelve `== Some("…")`/`!= Some("…")` sites I listed is now counted, and the allowance rows rose to match:
+
+| Site | Allowance row |
+| --- | --- |
+| `impl_table.rs:99,186` | 9 → 14, with three helper literals (`names(out, "bool")`, `builtin_functions("Default", "default", ..)`) |
+| `coherence.rs:125,129` | 1 → 3 |
+| `elab/value/repr.rs:39` | new, 1 |
+| `associated.rs:25` | new, 3, with the two literals of `builtin_functions("From", "from", ..)` at `:28` |
+| `options.rs:13-14` | new, 2 |
+| `patterns.rs:20,51` | 1 → 3 |
+| `pom/reflect/items.rs:90` | new, 1 |
+| `carrier.rs:244` | 11 → 12 |
+
+The other growth also comes from the three added helpers: `carriers.rs` +2 (`derives(.., "Default")`, `builtin_functions`), `module.rs` +2 and `derives.rs` +2. The total, 290 in 68 files, matches the file, and the Handoff's figure was updated.
+
+**Over-count (judged).** `x == make("a")` now counts, as does every literal of a lookup helper, `builtin_functions("From", "from")` counting two. I accept this. The guard is a ratchet whose job is to fail on a new lookup by spelling, so counting a little more than the strict name comparisons is the safe direction. The doc comment states the rule, and any over-count only makes a later task's row larger, never hides a site.
+
+**Tests compared with 94862ee12:** no test renamed or removed. `a_new_string_comparison_fails_the_guard` gained two planted forms (`== Some("Repr")` and a two-literal `builtin_functions` call), and its count rose from 13 to 16. Only `std_items_found_by_spelling.tsv` changed among the allowances, by the ordered re-measure.
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P14-1 to P14-7 | High/Medium/Low | closed |
