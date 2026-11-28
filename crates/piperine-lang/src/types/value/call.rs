@@ -120,6 +120,9 @@ impl ExpressionTyping<'_, '_> {
         if let Some(intrinsic) = self.intrinsic_of(function) {
             return self.intrinsic_call(expr, function, intrinsic, args);
         }
+        if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.is_core_function()) {
+            return self.analog().core_function_call(expr, function, item, args);
+        }
         self.reach(function);
         self.refuse_outside_class(expr, function);
         self.modules().emitting_call(expr, function);
@@ -146,15 +149,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), Box::new(ret.clone())));
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let required = params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count();
-        let named: Vec<Option<usize>> = args
-            .iter()
-            .map(|arg| match (&arg.name, arg.res) {
-                (Some(_), Resolution::Decl(param)) => self.state.design.decl_data(param).parent.and_then(|owner| {
-                    self.state.design.decl_data(owner).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_))).position(|c| *c == param)
-                }),
-                _ => None,
-            })
-            .collect();
+        let named = self.named_parameters(args);
         self.bind_arguments(expr, &name, &params, required, args, &named)?;
         // a parameter of function type is a function pointer: a closure that captures is refused
         let slots = self.state.result.bindings.get(&expr).cloned().unwrap_or_default();
@@ -164,6 +159,19 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         Some(ret)
+    }
+
+    /// The parameter each argument of a call names (`name: value`, §3.2.4), by its position among the function's
+    /// parameters; `None` for a positional argument and for a name that is no parameter.
+    pub(in crate::types) fn named_parameters(&self, args: &[Arg]) -> Vec<Option<usize>> {
+        args.iter()
+            .map(|arg| match (&arg.name, arg.res) {
+                (Some(_), Resolution::Decl(param)) => self.state.design.decl_data(param).parent.and_then(|owner| {
+                    self.state.design.decl_data(owner).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_))).position(|c| *c == param)
+                }),
+                _ => None,
+            })
+            .collect()
     }
 
     /// §3.2: binds the arguments of a call of `name` to its parameters. The first `required`

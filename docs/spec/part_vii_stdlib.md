@@ -26,6 +26,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.5 | `std::monitor` | `monitor.msl` |
 | §22.6 | `std::io` | `io.msl` |
 | §22.7 | `std::traits` | `traits.msl` |
+| §14, §22.8 | `std::core` | `core.msl` |
 
 **Implemented by the engine.**
 
@@ -36,6 +37,18 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `table_model` | §22.2.15 | reads the characters of a `str` |
 | `parse_table` | §22.6.4 | reads the characters of a `str` |
 | `parse_hex` | §22.6.4 | reads the characters of a `str` |
+| `temperature` | §22.8.1 | a value only the simulator has (§14) |
+| `simparam` | §22.8.1 | a value only the simulator has (§14) |
+| `analysis` | §22.8.1 | a value only the simulator has (§14) |
+| `potential` | §22.8.2 | a value only the simulator has (§14) |
+| `flow` | §22.8.2 | a value only the simulator has (§14) |
+| `now` | §22.8.2 | a value only the simulator has (§14) |
+| `freq` | §22.8.2 | a value only the simulator has (§14) |
+| `gmin` | §22.8.2 | a value only the simulator has (§14) |
+| `source_scale` | §22.8.2 | a value only the simulator has (§14) |
+| `is_static` | §22.8.2 | a value only the simulator has (§14) |
+| `ddx` | §22.8.3 | a value only the simulator has (§14) |
+| `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -96,6 +109,12 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
 | `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
 | `Resolve` | trait | §22.7 | §4 rule 8 |
+| `Analysis` | value type | §22.8.1 | §11.1.1 |
+| `Probe` | trait | §22.8.1 | §14.2.2 |
+| `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
+| `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
+| `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
+| `ddx`, `ac_stim` | `fn` | §22.8.3 | §14.2, §14.3 |
 
 ### Reading the per-analysis tables
 
@@ -2239,5 +2258,81 @@ pub trait Shr<Rhs = usize, Out = Self> {
 pub trait Resolve<X: Repr, V: Repr = X> {
     /// The value the drives combine into.
     fn resolve<const N: usize>(drives: [X; N]) -> V;
+}
+```
+
+### 22.8 Core functions
+
+The core functions of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value, so each is `extern "intrinsic"` (§3 rule 10): the declaration is its signature and §14 is its contract. Where a call may stand is read from the namespace that declares the function.
+
+1. A function of `std::core` is constant during an analysis (§14.4.1): it is allowed in every position a run evaluates, and in no const context (§14 rule 4).
+2. A function of `std::core::solve` reads the solve (§14.4.2): a call is continuous (§8.2) and makes its caller solve-reading (§3). `potential` and `flow` are the probes of §14.1; a nature's `access` names are their aliases.
+3. A function of `std::core::analog` is allowed in `analog` alone (§14.2.1, §14.3.1).
+4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
+5. Until every source writes `Analysis::Dc` and `is_static()`, `analysis` also takes the bare `Dc`, `Transient`, `Ac` and `Noise`, and `Static`, which reads as `is_static()`.
+
+#### 22.8.1 `Analysis`, `Probe`, `temperature`, `simparam`, `analysis`
+
+```rust
+/// The kinds of analysis (§11.1.1); a model writes one with its enum, `Analysis::Dc`.
+pub enum Analysis {
+    Dc,
+    Transient,
+    Ac,
+    Noise,
+}
+
+/// What the second argument of `ddx` is: a probe call of a potential or a flow of a branch (§14.2.2); the core gives
+/// the trait to probe calls.
+pub trait Probe {}
+
+/// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
+pub extern "intrinsic" fn temperature() -> Option<f64>;
+
+/// `Some` of the session parameter `name` when the run gave it, else `None` (§14.4.6).
+pub extern "intrinsic" fn simparam(name: str) -> Option<f64>;
+
+/// Whether the analysis is of the kind `kind` (§11.1.1).
+pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+```
+
+#### 22.8.2 `std::core::solve`
+
+```rust
+/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+pub mod solve {
+    /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    pub extern "intrinsic" fn potential<N: Nature>(a: N, b: Option<N>) -> f64;
+
+    /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    pub extern "intrinsic" fn flow<N: Nature>(a: N, b: Option<N>) -> f64;
+
+    /// The time of the solve (§14.4).
+    pub extern "intrinsic" fn now() -> f64;
+
+    /// The frequency of the sweep point (§14.4).
+    pub extern "intrinsic" fn freq() -> f64;
+
+    /// The conductance of the shunt the solver adds on every node, in siemens (§14.4.7).
+    pub extern "intrinsic" fn gmin() -> f64;
+
+    /// The factor, in `[0, 1]`, by which the solver scales independent sources (§14.4.7).
+    pub extern "intrinsic" fn source_scale() -> f64;
+
+    /// Whether the solve is an equilibrium solve (§11.1.1).
+    pub extern "intrinsic" fn is_static() -> bool;
+}
+```
+
+#### 22.8.3 `std::core::analog`
+
+```rust
+/// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
+pub mod analog {
+    /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
+    pub extern "intrinsic" fn ddx<P: Probe>(e: f64, probe: P) -> f64;
+
+    /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3).
+    pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
 }
 ```

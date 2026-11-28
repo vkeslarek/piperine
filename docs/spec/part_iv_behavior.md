@@ -742,7 +742,7 @@ library (§22), written in the language over this section.
 | `ddx(e, probe)` | `fn` | partial derivative | `analog` | 14.2 |
 | `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `analog` | 14.3 |
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | everywhere | 14.4 |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `analysis(Static)` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
 | `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | where instances go (§8.3.4) and `analog` reads them | 14.5 |
 | `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | the same | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
@@ -753,6 +753,14 @@ library (§22), written in the language over this section.
 | `emit!` | statement | output (§19) | reactions, `analog` | 14.11 |
 | `include_str!` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
 | `s.prev()`, `s.others()` | methods | history, drives | wherever the carrier is read | 14.12 |
+
+Each `fn` of the table is declared in `std::core` ([Part VII §22.8](part_vii_stdlib.md#228-core-functions)):
+`temperature`, `simparam`, `analysis` and the enum `Analysis` in `std::core`, the probes `potential` and
+`flow` and the environment of the solve (`now`, `freq`, `gmin`, `source_scale`, `is_static`) in
+`std::core::solve`, `ddx` and `ac_stim` in `std::core::analog`. Each is an `extern "intrinsic" fn`
+(§3 rule 10) whose declaration is the signature this section prints and whose contract is this
+section; the prelude re-exports them. The column "Allowed in" of a `fn` is the class of the
+namespace that declares it (§22.8 rules 1 to 3).
 
 **Static semantics**
 
@@ -881,7 +889,7 @@ with `mag` and `phase` evaluated at the operating point.
 | `freq() -> f64` | the frequency of the sweep point | environment of the solve |
 | `gmin() -> f64` | the conductance of the shunt the solver adds on every node, in siemens | environment of the solve |
 | `source_scale() -> f64` | the factor, in `[0, 1]`, by which the solver scales independent sources | environment of the solve |
-| `analysis(Static) -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
+| `is_static() -> bool`, `analysis(Static) -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
 
 **Static semantics**
 

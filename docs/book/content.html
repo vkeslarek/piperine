@@ -6382,12 +6382,14 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tbody>
 <tr><td>Probes</td><td><code>potential</code>, <code>flow</code>, <code>inflow</code></td><td>Read the voltage or current of a branch. Your nature gives them their short names, <code>v</code> and <code>i</code>.</td></tr>
 <tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code></td><td>A partial derivative, and the small-signal stimulus of an AC sweep.</td></tr>
-<tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, and the solver's continuation variables: the node shunt and the source scale.</td></tr>
+<tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), and whether the solve is an equilibrium.</td></tr>
 <tr><td>Core modules</td><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>cross</code>, <code>at</code></td><td>Time derivative, a delayed copy of a signal, Newton step limiting, a noise source, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
 <tr><td>Statements</td><td><code>bound_step</code></td><td>Caps the next time step.</td></tr>
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
 </tbody></table></div>
+
+<p>The probes, the solver functions and the environment functions are written like any function: <code>std::core</code> declares each one with its signature, and the prelude brings them into every file. Only the simulator has their values, so each is declared <code>extern "intrinsic"</code>; the part on <code>std::core</code> below lists them.</p>
 
 <p>Two more names end in <code>!</code> and are the only forms of their kind: <code>emit!</code> writes a record to a stream, and <code>include_str!</code> reads a text file once, at elaboration. There are no user macros.</p>
 
@@ -6632,9 +6634,22 @@ digital for Watchdog {
 <tr><td><code>Resolve</code></td><td>How a discrete nature combines several drives into one value.</td></tr>
 </tbody></table></div>
 
+<h3><code>std::core</code>: the core functions</h3>
+
+<p>The functions only the simulator can evaluate, declared in the file <code>core.msl</code>. Where a call may stand is the namespace that declares the function: <code>std::core</code> for the values that stay constant during an analysis, <code>std::core::solve</code> for the values of the solve, which a definition may not read, and <code>std::core::analog</code> for the two that belong to an <code>analog</code> block alone.</p>
+
+<div class="table-wrap"><table>
+<tbody>
+<tr><td><code>Analysis</code></td><td>The kinds of analysis. A variant is written with its enum, <code>Analysis::Dc</code>, <code>Analysis::Transient</code>, <code>Analysis::Ac</code>, <code>Analysis::Noise</code>.</td></tr>
+<tr><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code></td><td>In <code>std::core</code>: the run temperature, a session parameter, the kind of the analysis.</td></tr>
+<tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
+<tr><td><code>ddx</code>, <code>ac_stim</code></td><td>In <code>std::core::analog</code>: the partial derivative and the small-signal stimulus.</td></tr>
+<tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
+</tbody></table></div>
+
 <h3>Implemented by the engine</h3>
 
-<p>Five library items have no body to read, because their job is to read the characters of a <code>str</code>, which the language itself cannot do. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Seventeen library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do; the other twelve are the core functions of <code>std::core</code>, whose values only the simulator has. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -6644,6 +6659,18 @@ digital for Watchdog {
 <tr><td><code>table_model</code></td><td>Reads the control text that picks the interpolation and the extrapolation.</td></tr>
 <tr><td><code>parse_table</code></td><td>Reads whitespace columns of numbers.</td></tr>
 <tr><td><code>parse_hex</code></td><td>Reads a hex memory image.</td></tr>
+<tr><td><code>temperature</code></td><td>The run temperature.</td></tr>
+<tr><td><code>simparam</code></td><td>A session parameter.</td></tr>
+<tr><td><code>analysis</code></td><td>The kind of the analysis.</td></tr>
+<tr><td><code>potential</code></td><td>The potential of a branch.</td></tr>
+<tr><td><code>flow</code></td><td>The flow of a branch.</td></tr>
+<tr><td><code>now</code></td><td>The time of the solve.</td></tr>
+<tr><td><code>freq</code></td><td>The frequency of the sweep point.</td></tr>
+<tr><td><code>gmin</code></td><td>The node shunt of the solve.</td></tr>
+<tr><td><code>source_scale</code></td><td>The source scale of the solve.</td></tr>
+<tr><td><code>is_static</code></td><td>Whether the solve is an equilibrium.</td></tr>
+<tr><td><code>ddx</code></td><td>The partial derivative.</td></tr>
+<tr><td><code>ac_stim</code></td><td>The small-signal stimulus.</td></tr>
 </tbody></table></div>
 
 <p>An implementation may also run any other item natively, as long as the result is observably the same as the written definition. That is a speed-up, not a different meaning.</p>
@@ -8842,7 +8869,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>bound_step</code>, <code>emit!</code> <code>include_str!</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>

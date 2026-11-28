@@ -335,9 +335,9 @@ impl ValueLowering<'_, '_, '_> {
             // a placement of a module with an `Option` result: the pair of its result expression, read in the callee's frame (`hoist.rs`)
             ExprKind::Call { .. } if self.structure().result_callee(expr).is_some() => self.structure().lower_result_pair(scope, expr),
             // `simparam(name)`: the two halves of the session parameter's packed read (`session.rs`)
-            ExprKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::Core(id)) if id.info().name == "simparam") => self.analog().lower_session_pair(scope, expr, origin),
+            ExprKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Simparam))) => self.analog().lower_session_pair(scope, expr, origin),
             // `temperature()`: whether the run set it and the run's kelvin, the two environment reads (`session.rs`)
-            ExprKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::Core(id)) if id.info().name == "temperature") => Some(self.analog().lower_temperature_pair(origin)),
+            ExprKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Temperature))) => Some(self.analog().lower_temperature_pair(origin)),
             ExprKind::Call { args, .. } if matches!(self.typed(expr), Some(Ty::Option(_))) && self.is_some_call(expr) => {
                 let [arg] = args.as_slice() else { return refused(self) };
                 let val = self.lower_expr(scope, arg.value)?;

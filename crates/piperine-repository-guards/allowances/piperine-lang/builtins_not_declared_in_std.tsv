@@ -1,15 +1,4 @@
 Event settle	1
-Fn ac_stim	1
-Fn analysis	1
-Fn ddx	1
-Fn flow	1
-Fn freq	1
-Fn gmin	1
-Fn now	1
-Fn potential	1
-Fn simparam	1
-Fn source_scale	1
-Fn temperature	1
 Method changed	1
 Method inflow	1
 Method others	1
@@ -21,7 +10,6 @@ Module delay	1
 Module limit	1
 Module noise	1
 Statement bound_step	1
-Type Analysis	1
 Type Option	1
 Variant Ac	1
 Variant Dc	1

@@ -38,9 +38,13 @@ impl StdDesign {
     }
 
     /// The names of the `pub` items of a namespace.
+    /// The `pub` named items of the namespace at `namespace` (`core::solve`), its own namespaces aside.
     fn pub_names(design: &Design, namespace: &str) -> BTreeSet<String> {
-        let ns = design.std_crate().root().submodules().into_iter().find(|n| n.name() == Some(namespace)).unwrap_or_else(|| panic!("std declares the namespace `{namespace}`"));
-        ns.items().into_iter().filter(|i| i.is_pub()).filter_map(|i| i.name().map(str::to_string)).collect()
+        let ns = namespace
+            .split("::")
+            .try_fold(design.std_crate().root(), |at, segment| at.submodules().into_iter().find(|n| n.name() == Some(segment)))
+            .unwrap_or_else(|| panic!("std declares the namespace `{namespace}`"));
+        ns.items().into_iter().filter(|i| i.is_pub() && i.as_namespace().is_none()).filter_map(|i| i.name().map(str::to_string)).collect()
     }
 
     /// The declarations of `std` named `name` that are written in the file of `namespace`.
@@ -145,12 +149,22 @@ impl StdSpecIndex {
 
     /// The table "Implemented by the engine" of §22, as the names of its first column.
     fn engine_table() -> BTreeSet<String> {
+        StdSpecIndex::engine_rows().into_iter().map(|row| row[0].trim_matches('`').to_string()).take_while(|n| !n.is_empty()).collect()
+    }
+
+    /// The items of the table of the engine whose reason is that they read the characters of a `str`.
+    fn engine_items_reading_a_str() -> BTreeSet<String> {
+        StdSpecIndex::engine_rows().into_iter().filter(|row| row.get(2).is_some_and(|reason| reason.contains("characters of a `str`"))).map(|row| row[0].trim_matches('`').to_string()).collect()
+    }
+
+    /// The rows of the table "Implemented by the engine" of §22.
+    fn engine_rows() -> Vec<Vec<String>> {
         let part = StdSpecIndex::part_vii();
         let s22 = SpecTables::section(&part, "## 22.");
         let at = s22.find("**Implemented by the engine.**").expect("§22 has the engine table");
         let table = &s22[at..];
         let table = &table[..table.find("\n>").expect("a note follows the engine table")];
-        SpecTables::table_rows(table).into_iter().map(|row| row[0].trim_matches('`').to_string()).take_while(|n| !n.is_empty()).collect()
+        SpecTables::table_rows(table)
     }
 }
 
@@ -600,8 +614,11 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The eleven namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 11] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "prelude"];
+/// The twelve namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 12] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "prelude"];
+
+/// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions (§22.8).
+const NESTED_NAMESPACES: [&str; 2] = ["core::solve", "core::analog"];
 
 /// One backtick name of the first column of the Index.
 #[derive(Debug)]
@@ -615,13 +632,19 @@ struct IndexName {
 
 impl IndexName {
     /// The namespace that holds the entry `entry` of the Index of Part VII (`§22.1.2`): `logic` for §22.1.1 and §22.1.2,
-    /// the namespace of its section for every other.
+    /// `core::solve` for §22.8.2 and `core::analog` for §22.8.3, the namespace of its section for every other.
     fn namespace_of_entry(entry: &str) -> &'static str {
         if entry.starts_with("§22.1.1") || entry.starts_with("§22.1.2") {
             return "logic";
         }
+        if entry.starts_with("§22.8.2") {
+            return "core::solve";
+        }
+        if entry.starts_with("§22.8.3") {
+            return "core::analog";
+        }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io", "traits"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core"][k - 1]
     }
 }
 
@@ -659,7 +682,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -683,9 +706,9 @@ fn prelude_reexports_every_namespace() {
         let path = imports[0].path.text().to_string();
         globbed.insert(path.strip_prefix("crate::").unwrap_or_else(|| panic!("`{path}` starts with crate::")).to_string());
     }
-    let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").map(|n| n.to_string()).collect();
+    let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 10, "one re-export per namespace");
+    assert_eq!(prelude.items().len(), 13, "one re-export per namespace");
 }
 
 #[test]
@@ -742,15 +765,20 @@ fn intrinsics_are_exactly_the_engine_table() {
     let design = StdDesign::embedded();
     let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(|d| d.as_function().is_some_and(|f| f.is_intrinsic())).filter_map(|d| d.name().map(str::to_string)).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 5);
+    assert_eq!(intrinsics.len(), 17);
 }
 
 #[test]
 fn every_intrinsic_reads_a_str() {
+    // the intrinsics the engine table gives that reason; the core functions of §22.8 have their value from the simulator
     let design = StdDesign::embedded();
+    let reading = StdSpecIndex::engine_items_reading_a_str();
     let mut without = Vec::new();
     for decl in design.std_crate().decls() {
         let Some(f) = decl.as_function().filter(|f| f.is_intrinsic()) else { continue };
+        if !decl.name().is_some_and(|name| reading.contains(name)) {
+            continue;
+        }
         if !f.params().iter().any(|p| p.ty().is_some_and(|t| t.text().contains("str"))) {
             without.push(decl.qualified_name());
         }

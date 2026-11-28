@@ -227,20 +227,14 @@ pub(super) enum CoreParam {
     Limiter,
     /// `Option<f64>`: a tolerance of `cross`.
     OptionF64,
-    /// A string literal or a `str` the elaborator reads as text: `simparam`'s name.
-    Text,
     /// `Option<str>`: the name of a `noise` source, a literal or a `str` param passed on.
     OptionText,
-    /// A potential or flow probe of a branch of this module: the variable of `ddx` (§14.2.2).
-    /// Judged by name in `core_call` (`E0451`), typed as the `f64` the probe reads.
-    Probe,
 }
 
 impl CoreParam {
     pub(super) fn ty(self) -> Ty {
         match self {
-            CoreParam::F64 | CoreParam::Probe => Ty::F64,
-            CoreParam::Text => Ty::Str,
+            CoreParam::F64 => Ty::F64,
             CoreParam::OptionText => Ty::Option(Box::new(Ty::Str)),
             CoreParam::Limiter => Ty::Fn(vec![Ty::F64, Ty::F64], Box::new(Ty::F64)),
             CoreParam::OptionF64 => Ty::Option(Box::new(Ty::F64)),
@@ -252,10 +246,7 @@ impl CoreParam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CoreResult {
     F64,
-    Bool,
     Event,
-    /// `simparam`: an `Option<f64>`.
-    OptionF64,
     /// `bound_step`: a statement, no value.
     Unit,
 }
@@ -264,9 +255,7 @@ impl CoreResult {
     pub(super) fn ty(self) -> Ty {
         match self {
             CoreResult::F64 => Ty::F64,
-            CoreResult::Bool => Ty::Bool,
             CoreResult::Event => Ty::Event,
-            CoreResult::OptionF64 => Ty::Option(Box::new(Ty::F64)),
             CoreResult::Unit => Ty::Unit,
         }
     }
@@ -275,7 +264,7 @@ impl CoreResult {
 /// Where a core primitive may be written (§14 table, column "Allowed in").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Allowed {
-    /// An `analog` block only (`ac_stim`).
+    /// An `analog` block only (`bound_step`, and the core functions of `std::core::analog`).
     Analog,
     /// Where instances go and an `analog` block reads them: a module body or an `analog` block,
     /// never a `fn`, a closure, a param default or a `where` (`ddt`, `limit`).
@@ -299,24 +288,14 @@ pub(super) struct CoreSig {
 const CORE_ROWS: &[(&str, CoreSig)] = &[
     ("ddt", CoreSig { required: &[CoreParam::F64], optional: &[CoreParam::F64], allowed: Allowed::Instances, result: CoreResult::F64 }),
     ("limit", CoreSig { required: &[CoreParam::F64, CoreParam::Limiter], optional: &[CoreParam::F64], allowed: Allowed::Instances, result: CoreResult::F64 }),
-    ("ddx", CoreSig { required: &[CoreParam::F64, CoreParam::Probe], optional: &[], allowed: Allowed::Analog, result: CoreResult::F64 }),
     ("delay", CoreSig { required: &[CoreParam::F64, CoreParam::F64], optional: &[CoreParam::OptionF64], allowed: Allowed::Instances, result: CoreResult::F64 }),
     ("noise", CoreSig { required: &[CoreParam::F64], optional: &[CoreParam::OptionText], allowed: Allowed::Instances, result: CoreResult::F64 }),
-    ("simparam", CoreSig { required: &[CoreParam::Text], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::OptionF64 }),
-    ("ac_stim", CoreSig { required: &[CoreParam::F64], optional: &[CoreParam::F64], allowed: Allowed::Analog, result: CoreResult::F64 }),
-    ("temperature", CoreSig { required: &[], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::OptionF64 }),
-    ("gmin", CoreSig { required: &[], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::F64 }),
-    ("source_scale", CoreSig { required: &[], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::F64 }),
-    ("now", CoreSig { required: &[], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::F64 }),
     // `cross` and `at` are core modules with an `Event` result, placed in event positions only
     // (`core_call` judges the position, `CarrierTyping::event_arguments` the tolerances and the time).
     ("cross", CoreSig { required: &[CoreParam::F64], optional: &[CoreParam::OptionF64, CoreParam::OptionF64], allowed: Allowed::Everywhere, result: CoreResult::Event }),
     ("at", CoreSig { required: &[CoreParam::F64], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::Event }),
-    // `freq()` is continuous (§14.4.2, `continuity.rs`); `bound_step(dt)` is a statement of `analog` (§14.10).
-    ("freq", CoreSig { required: &[], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::F64 }),
+    // `bound_step(dt)` is a statement of `analog` (§14.10).
     ("bound_step", CoreSig { required: &[CoreParam::F64], optional: &[], allowed: Allowed::Analog, result: CoreResult::Unit }),
-    // `analysis(kind)`: its one argument is a kind of analysis, checked by name in `core_call`.
-    ("analysis", CoreSig { required: &[], optional: &[], allowed: Allowed::Everywhere, result: CoreResult::Bool }),
 ];
 
 pub(super) struct Core;

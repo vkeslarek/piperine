@@ -6,7 +6,8 @@
 //! and AC 2 (T102): the builtin table, the string comparisons, Appendix H and the kept special cases, each judged
 //! against `allowances/piperine-lang/<guard>.tsv` of the guards crate, with planted violations proving each guard fails. Three more are the language items of
 //! T101 (CC-11 AC 2): each found in the embedded `std` at its path, a model's own function shadowing one, and a `std`
-//! that lacks one the compiler needs (`P0004`).
+//! that lacks one the compiler needs (`P0004`). One is T105's (S11): a kind of analysis written with the enum `Analysis`
+//! of `std/core.msl`, and `is_static()`, lower as the bare names did.
 
 use piperine_lang::elab::Elaborator;
 use std::path::{Path, PathBuf};
@@ -241,6 +242,34 @@ fn a_std_without_a_language_item_is_an_internal_error() {
     let source = StdCrate::declaring("pub use crate::values::*;\n", &format!("{TOP}analog for Top {{ let x = logic(\"01\"); }}")).with_namespace("values", values);
     assert_eq!(source.codes(), ["P0004"]);
     assert!(source.findings()[0].1.contains("`std::logic::Logic`"), "{:?}", source.findings());
+}
+
+#[test]
+fn an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name() {
+    // T105 (S11): `analysis(Analysis::Dc)` and `is_static()`, the core functions of `std/core.msl`, lower to what
+    // `analysis(Dc)` and `analysis(Static)` lower to: one model written both ways elaborates to the same IR, which is
+    // the text the generated Rust is printed from.
+    let bare = "module Top() { signal a: Electrical; }\n\
+        analog for Top {\n\
+            let k = if analysis(Dc) { 1.0 } else if analysis(Transient) { 2.0 } else if analysis(Ac) { 3.0 } else if analysis(Noise) { 4.0 } else { 0.0 };\n\
+            let s = if analysis(Static) { 1.0 } else { 0.0 };\n\
+            i(a) +> v(a) * (k + s + now() + gmin());\n\
+        }\n";
+    let written = bare
+        .replace("analysis(Dc)", "analysis(Analysis::Dc)")
+        .replace("analysis(Transient)", "analysis(Analysis::Transient)")
+        .replace("analysis(Ac)", "analysis(Analysis::Ac)")
+        .replace("analysis(Noise)", "analysis(Analysis::Noise)")
+        .replace("analysis(Static)", "is_static()");
+    let lowered = |source: &str| {
+        let design = Design::builder().source("top.msl", source).build();
+        assert!(design.diagnostics().is_empty(), "{source}: {:?}", design.diagnostics());
+        let ir = Elaborator::new(&design).run("Top").unwrap_or_else(|found| panic!("{source}: {found:?}"));
+        ir.print_structural()
+    };
+    let (from_bare, from_enum) = (lowered(bare), lowered(&written));
+    assert!(from_bare.contains("static()") && from_bare.contains("time()"), "{from_bare}");
+    assert_eq!(from_enum, from_bare);
 }
 
 // What the guards below judge, one type per finding; each takes its input as an argument, so a test can plant a violation.

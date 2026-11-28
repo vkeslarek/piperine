@@ -25,6 +25,21 @@ impl PomSource {
             .build()
     }
 
+    /// The same, over a standard library of the library traits and the core functions (`std/traits.msl` and
+    /// `std/core.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
+    /// `ddx` or another core function of §14, or names `Analysis`.
+    pub fn with_core(src: &str) -> Design {
+        let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core functions");
+        Design::builder()
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod core;\n")
+            .std_source("traits.msl", traits)
+            .std_source("core.msl", core)
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\n")
+            .source("top.msl", src)
+            .build()
+    }
+
     /// The code of every diagnostic of the design, in order.
     pub fn codes(design: &Design) -> Vec<String> {
         design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect()

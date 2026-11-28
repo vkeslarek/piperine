@@ -61,7 +61,7 @@ impl DigitalLowering<'_, '_, '_> {
                     continue;
                 }
                 match self.state.types.callee(expr) {
-                    Some(Callee::Core(id)) if id.info().name == "simparam" => return true,
+                    Some(Callee::CoreFunction(crate::pom::LanguageItem::Simparam)) => return true,
                     Some(Callee::Function(callee)) => pending.push(callee),
                     _ => {}
                 }

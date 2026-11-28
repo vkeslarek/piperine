@@ -2776,9 +2776,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 11 function rows and the `Analysis` type row leave the allowances; `analysis(Analysis::Dc)` and `is_static()` lower to what `analysis(Dc)` and `analysis(Static)` lower to (one model written both ways gives identical generated Rust)
-- [ ] Part IV §14 says each primitive is declared in `std::core`; the revision note names S11
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] The 11 function rows and the `Analysis` type row leave the allowances; `analysis(Analysis::Dc)` and `is_static()` lower to what `analysis(Dc)` and `analysis(Static)` lower to (one model written both ways gives identical generated Rust)
+  - Note: `builtins_not_declared_in_std.tsv` 32 to 20 rows (the 11 `Fn` rows and `Type Analysis`); `std_items_found_by_spelling.tsv` 241 comparisons in 57 files to 212 in 54. `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` (`std_declarations`) elaborates one model written both ways (`analysis(Dc)` .. `analysis(Noise)`, `analysis(Static)` against `analysis(Analysis::Dc)` .. `is_static()`) and compares the printed IR, the text the generated Rust is printed from. Departures: design.md, "Departures of T105" (three class namespaces `std::core`, `std::core::solve`, `std::core::analog`; `Callee::CoreFunction`; `E0457` kept for the core function names until T109; an `Option` phase of `ac_stim` is `P0001` at lowering).
+- [x] Part IV §14 says each primitive is declared in `std::core`; the revision note names S11
+  - Note: §14 says each `fn` of its table is declared in `std::core` (the modules, `settle` and `bound_step` are T107's); Part VII gains §22.8 (three fences, a Sources row, six Index rows, twelve rows of the engine table); `index.md` §0.11 row S11.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` + `piperine-lang-fixtures` 1467/0; `piperine-repository-guards` 122/0; `piperine-transpile --test golden` 7/0; `piperine-cli --test twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0; `piperine-parity` 653/0 (`source_behavior` 84/0 among them).
 
 **Tests**: integration
 **Gate**: golden

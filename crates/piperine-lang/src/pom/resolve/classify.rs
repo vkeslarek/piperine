@@ -630,7 +630,7 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// A call whose callee is the access name of a quantity, or the built-in
+    /// A call whose callee is the access name of a quantity, or `std`'s
     /// `potential` / `flow`: what this call decides about the callee. A
     /// declaration in scope with that name already resolved the path and wins. An
     /// access never falls back to a quantity of another nature.
@@ -639,7 +639,7 @@ impl<'design> Classifier<'design> {
         let node = self.design.path_node(*path);
         let [segment] = node.segments.as_slice() else { return None };
         match segment.res {
-            Resolution::Builtin(b) if matches!(b.info().name, "potential" | "flow") => Some(Probed::Probe(*path, segment.res)),
+            resolution if self.design.language_items().names_probe_function(resolution) => Some(Probed::Probe(*path, segment.res)),
             Resolution::Unresolved if segment.args.is_none() => {
                 let candidates = access.get(&segment.name.text)?;
                 let nature = first.and_then(|e| self.nature_of_expr(e));

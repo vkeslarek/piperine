@@ -174,8 +174,7 @@ impl<'a> MemberResolution<'a> {
             let ExprKind::Path(path) = &self.design.expr_node(*callee).kind else { continue };
             let is_access = match self.design.path_node(*path).segments.last().map(|s| s.res) {
                 Some(Resolution::Deferred(DeferReason::AmbiguousAccess)) => true,
-                Some(Resolution::Decl(decl)) => matches!(self.design.decl_data(decl).kind, DeclKind::Quantity(_)),
-                Some(Resolution::Builtin(id)) => matches!(id.info().name, "potential" | "flow"),
+                Some(Resolution::Decl(decl)) => matches!(self.design.decl_data(decl).kind, DeclKind::Quantity(_)) || self.design.language_items().names_probe_function(Resolution::Decl(decl)),
                 _ => false,
             };
             if is_access {

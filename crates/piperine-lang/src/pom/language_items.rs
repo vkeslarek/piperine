@@ -12,6 +12,7 @@ use super::decl::DeclKind;
 use super::design::Design;
 use super::ids::DeclId;
 use super::resolution::Resolution;
+use super::QuantityRole;
 
 /// A `std` item the compiler gives meaning to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -90,11 +91,51 @@ pub enum LanguageItem {
     ShlFunction,
     /// `std::traits::Shr::shr`, the function of `>>` (H.10).
     ShrFunction,
+    /// `std::core::Analysis`, the kinds of analysis (§11.1.1).
+    Analysis,
+    /// `std::core::Analysis::Dc`, an operating point or a DC sweep (§11.1.1).
+    AnalysisDc,
+    /// `std::core::Analysis::Transient`, a transient (§11.1.1).
+    AnalysisTransient,
+    /// `std::core::Analysis::Ac`, a small-signal sweep (§11.1.1).
+    AnalysisAc,
+    /// `std::core::Analysis::Noise`, a noise sweep (§11.1.1).
+    AnalysisNoise,
+    /// `std::core::Probe`, the probe calls `ddx` differentiates by (§14.2.2).
+    Probe,
+    /// `std::core::temperature`, the run's temperature (§14.4).
+    Temperature,
+    /// `std::core::simparam`, a session parameter (§14.4.6).
+    Simparam,
+    /// `std::core::analysis`, whether the analysis is of a kind (§14.4).
+    AnalysisFunction,
+    /// `std::core::solve`, the namespace of the functions that read the solve (§3, §14.4.2).
+    CoreSolve,
+    /// `std::core::solve::potential`, the potential probe (§14.1).
+    Potential,
+    /// `std::core::solve::flow`, the flow probe (§14.1).
+    Flow,
+    /// `std::core::solve::now`, the time of the solve (§14.4).
+    Now,
+    /// `std::core::solve::freq`, the frequency of the sweep point (§14.4).
+    Frequency,
+    /// `std::core::solve::gmin`, the shunt conductance (§14.4.7).
+    Gmin,
+    /// `std::core::solve::source_scale`, the source factor (§14.4.7).
+    SourceScale,
+    /// `std::core::solve::is_static`, whether the solve is an equilibrium solve (§11.1.1).
+    IsStatic,
+    /// `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1).
+    CoreAnalog,
+    /// `std::core::analog::ddx`, the partial derivative (§14.2).
+    Ddx,
+    /// `std::core::analog::ac_stim`, the small-signal stimulus (§14.3).
+    AcStim,
 }
 
 impl LanguageItem {
     /// Every language item.
-    pub const ALL: [LanguageItem; 37] = [
+    pub const ALL: [LanguageItem; 57] = [
         LanguageItem::ParseTable,
         LanguageItem::ParseHex,
         LanguageItem::TableModel,
@@ -132,6 +173,26 @@ impl LanguageItem {
         LanguageItem::NotFunction,
         LanguageItem::ShlFunction,
         LanguageItem::ShrFunction,
+        LanguageItem::Analysis,
+        LanguageItem::AnalysisDc,
+        LanguageItem::AnalysisTransient,
+        LanguageItem::AnalysisAc,
+        LanguageItem::AnalysisNoise,
+        LanguageItem::Probe,
+        LanguageItem::Temperature,
+        LanguageItem::Simparam,
+        LanguageItem::AnalysisFunction,
+        LanguageItem::CoreSolve,
+        LanguageItem::Potential,
+        LanguageItem::Flow,
+        LanguageItem::Now,
+        LanguageItem::Frequency,
+        LanguageItem::Gmin,
+        LanguageItem::SourceScale,
+        LanguageItem::IsStatic,
+        LanguageItem::CoreAnalog,
+        LanguageItem::Ddx,
+        LanguageItem::AcStim,
     ];
 
     /// The path of the item's declaration from the root of `std`.
@@ -174,11 +235,56 @@ impl LanguageItem {
             LanguageItem::NotFunction => "traits::Not::not",
             LanguageItem::ShlFunction => "traits::Shl::shl",
             LanguageItem::ShrFunction => "traits::Shr::shr",
+            LanguageItem::Analysis => "core::Analysis",
+            LanguageItem::AnalysisDc => "core::Analysis::Dc",
+            LanguageItem::AnalysisTransient => "core::Analysis::Transient",
+            LanguageItem::AnalysisAc => "core::Analysis::Ac",
+            LanguageItem::AnalysisNoise => "core::Analysis::Noise",
+            LanguageItem::Probe => "core::Probe",
+            LanguageItem::Temperature => "core::temperature",
+            LanguageItem::Simparam => "core::simparam",
+            LanguageItem::AnalysisFunction => "core::analysis",
+            LanguageItem::CoreSolve => "core::solve",
+            LanguageItem::Potential => "core::solve::potential",
+            LanguageItem::Flow => "core::solve::flow",
+            LanguageItem::Now => "core::solve::now",
+            LanguageItem::Frequency => "core::solve::freq",
+            LanguageItem::Gmin => "core::solve::gmin",
+            LanguageItem::SourceScale => "core::solve::source_scale",
+            LanguageItem::IsStatic => "core::solve::is_static",
+            LanguageItem::CoreAnalog => "core::analog",
+            LanguageItem::Ddx => "core::analog::ddx",
+            LanguageItem::AcStim => "core::analog::ac_stim",
         }
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a function for the five functions and the functions of a
-    /// trait, a struct for `Logic`, a constant for `Repr::WIDTH`, a trait for each trait.
+    /// Whether the item is one of the core functions `std/core.msl` declares (§14).
+    pub fn is_core_function(self) -> bool {
+        matches!(
+            self,
+            LanguageItem::Temperature
+                | LanguageItem::Simparam
+                | LanguageItem::AnalysisFunction
+                | LanguageItem::Potential
+                | LanguageItem::Flow
+                | LanguageItem::Now
+                | LanguageItem::Frequency
+                | LanguageItem::Gmin
+                | LanguageItem::SourceScale
+                | LanguageItem::IsStatic
+                | LanguageItem::Ddx
+                | LanguageItem::AcStim
+        )
+    }
+
+    /// Whether the item is one of the two probe functions, `potential` and `flow` (§14.1).
+    pub fn is_probe_function(self) -> bool {
+        matches!(self, LanguageItem::Potential | LanguageItem::Flow)
+    }
+
+    /// Whether a declaration of kind `kind` can be this item: a function for each function (of a namespace or of a
+    /// trait), a struct for `Logic`, an enum and its variants for `Analysis`, a namespace for `core::solve` and
+    /// `core::analog`, a constant for `Repr::WIDTH`, a trait for each trait.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
             LanguageItem::ParseTable
@@ -197,7 +303,19 @@ impl LanguageItem {
             | LanguageItem::BitXorFunction
             | LanguageItem::NotFunction
             | LanguageItem::ShlFunction
-            | LanguageItem::ShrFunction => matches!(kind, DeclKind::Fn(_)),
+            | LanguageItem::ShrFunction
+            | LanguageItem::Temperature
+            | LanguageItem::Simparam
+            | LanguageItem::AnalysisFunction
+            | LanguageItem::Potential
+            | LanguageItem::Flow
+            | LanguageItem::Now
+            | LanguageItem::Frequency
+            | LanguageItem::Gmin
+            | LanguageItem::SourceScale
+            | LanguageItem::IsStatic
+            | LanguageItem::Ddx
+            | LanguageItem::AcStim => matches!(kind, DeclKind::Fn(_)),
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),
             LanguageItem::ReprWidth => matches!(kind, DeclKind::Const(_)),
             LanguageItem::Repr
@@ -217,9 +335,25 @@ impl LanguageItem {
             | LanguageItem::Shr
             | LanguageItem::Resolve
             | LanguageItem::TableRow
-            | LanguageItem::Integer => matches!(kind, DeclKind::Trait(_)),
+            | LanguageItem::Integer
+            | LanguageItem::Probe => matches!(kind, DeclKind::Trait(_)),
+            LanguageItem::Analysis => matches!(kind, DeclKind::Enum(_)),
+            LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise => matches!(kind, DeclKind::Variant(_)),
+            LanguageItem::CoreSolve | LanguageItem::CoreAnalog => matches!(kind, DeclKind::Namespace(_)),
         }
     }
+}
+
+/// Where a core function of `std/core.msl` may be called (§14 table, "Allowed in"; §3's function classes), read from
+/// the namespace its declaration sits in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreFunctionClass {
+    /// Declared in `std::core`: constant during an analysis, allowed in every position a run evaluates (§14.4.1).
+    Constant,
+    /// Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3).
+    Solve,
+    /// Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1).
+    Analog,
 }
 
 /// The declarations of the language items of one design, found once from `std`'s own files.
@@ -261,6 +395,25 @@ impl LanguageItems {
     pub fn resolved(&self, resolution: Resolution) -> Option<LanguageItem> {
         match resolution {
             Resolution::Decl(declaration) => self.item(declaration),
+            _ => None,
+        }
+    }
+
+    /// The core function a name resolved to (§14), `None` when it names anything else.
+    pub fn core_function(&self, resolution: Resolution) -> Option<LanguageItem> {
+        self.resolved(resolution).filter(|item| item.is_core_function())
+    }
+
+    /// Whether a name resolved to `potential` or `flow` (§14.1).
+    pub fn names_probe_function(&self, resolution: Resolution) -> bool {
+        self.resolved(resolution).is_some_and(LanguageItem::is_probe_function)
+    }
+
+    /// The quantity a call of `potential` or `flow` reads (§14.1), `None` when the name resolved to anything else.
+    pub fn probe_role(&self, resolution: Resolution) -> Option<QuantityRole> {
+        match self.resolved(resolution) {
+            Some(LanguageItem::Potential) => Some(QuantityRole::Potential),
+            Some(LanguageItem::Flow) => Some(QuantityRole::Flow),
             _ => None,
         }
     }

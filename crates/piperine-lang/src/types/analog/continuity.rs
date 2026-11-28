@@ -1,5 +1,5 @@
-//! Continuity (part III §8.2): an expression is **continuous** when it reads a probe, `now()`,
-//! `freq()`, `gmin()`, `source_scale()` or `analysis(Static)`, directly or through a `let`, an
+//! Continuity (part III §8.2): an expression is **continuous** when it reads a probe, a function of
+//! `std::core::solve` (`now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`) or `analysis(Static)`, directly or through a `let`, an
 //! argument of a function or the result of a placement; any other is **discrete**. A definition,
 //! its delay, an expression at an `in` port and the argument of `at` must be discrete.
 //!
@@ -8,12 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{CallClass, DeclId, DeclKind, Design, ExprId, ExprKind, PatId, PatKind, Resolution, StmtKind};
+use crate::pom::{CallClass, CoreFunctionClass, DeclId, DeclKind, Design, ExprId, ExprKind, LanguageItem, PatId, PatKind, Resolution, StmtKind};
 
 use super::AnalogTyping;
-
-/// The `Resolution::Builtin` names whose read is continuous (§14.4, §8.2.5).
-const CONTINUOUS_BUILTINS: [&str; 5] = ["now", "freq", "gmin", "source_scale", "analysis"];
 
 /// What the checker knows of continuity, filled as it goes.
 #[derive(Debug, Default)]
@@ -113,10 +110,15 @@ impl AnalogTyping<'_, '_> {
             ExprKind::Call { callee, class, args, .. } => {
                 if let ExprKind::Path(path) = &self.state.design.expr_node(*callee).kind {
                     match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                        // `analysis(Dc)` and the other kinds are constant during an analysis
-                        // (§14.4.1): only `analysis(Static)` is continuous
-                        Some(Resolution::Builtin(id)) if id.info().name == "analysis" && !self.names_static(args) => {}
-                        Some(Resolution::Builtin(id)) if CONTINUOUS_BUILTINS.contains(&id.info().name) => return true,
+                        // a core function of `std::core::solve` reads the solve (§14.4.2); `analysis(Dc)` and the other kinds
+                        // are constant during an analysis (§14.4.1), and only `analysis(Static)` is continuous
+                        Some(Resolution::Decl(f)) if self.state.design.core_function_class(f).is_some() => {
+                            let item = self.state.design.language_items().item(f);
+                            let solve = self.state.design.core_function_class(f) == Some(CoreFunctionClass::Solve);
+                            if solve || (item == Some(LanguageItem::AnalysisFunction) && self.names_static(args)) {
+                                return true;
+                            }
+                        }
                         Some(Resolution::Decl(f)) if matches!(self.state.design.decl_data(f).kind, DeclKind::Fn(_)) && self.function_continuous(f) => return true,
                         _ => {}
                     }
@@ -132,12 +134,17 @@ impl AnalogTyping<'_, '_> {
         crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind).into_iter().any(|c| self.continuous(c))
     }
 
-    /// Whether the argument of an `analysis` call is the kind `Static`.
+    /// Whether the argument of an `analysis` call may be `Static` (until code-clarity T106 writes it `is_static()`):
+    /// anything but a kind of analysis, which is a variant of `Analysis` or a bare variant other than `Static`.
     fn names_static(&self, args: &[crate::pom::Arg]) -> bool {
         let [arg] = args else { return true };
         match &self.state.design.expr_node(arg.value).kind {
             ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
                 Some(Resolution::Builtin(id)) => id.info().name == "Static",
+                Some(Resolution::Decl(variant)) => {
+                    let analysis = self.state.design.language_items().declaration(LanguageItem::Analysis);
+                    analysis.is_none() || self.state.design.decl_data(variant).parent != analysis
+                }
                 _ => true,
             },
             _ => true,

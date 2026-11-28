@@ -25,7 +25,7 @@ impl GenericSources {
     /// The types of the bindings `names` of the `analog` block of `Top` after `items`, as `name = type`,
     /// or the codes and messages of the check.
     pub fn analog_types(items: &str, body: &str, names: &[&str]) -> Result<Vec<String>, Vec<(String, String)>> {
-        let design = PomSource::with_traits(&format!("{}{items}\nmodule Top() {{ }}\nanalog for Top {{ {body} }}", Self::HEAD));
+        let design = PomSource::with_core(&format!("{}{items}\nmodule Top() {{ }}\nanalog for Top {{ {body} }}", Self::HEAD));
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}", PomSource::codes(&design));
         match Types::check(&design, "Top") {
             Ok(types) => Ok(names.iter().map(|name| format!("{name} = {}", types.local(Self::binding(&design, name)).map_or_else(|| "?".to_string(), |ty| ty.name(&design)))).collect()),
@@ -35,7 +35,7 @@ impl GenericSources {
 
     /// The diagnostics of the whole-model check of `src` after the natures, which must find some.
     pub fn model_errors(src: &str) -> Vec<DesignDiagnostic> {
-        let design = PomSource::with_traits(&format!("{}{src}", Self::HEAD));
+        let design = PomSource::with_core(&format!("{}{src}", Self::HEAD));
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}", PomSource::codes(&design));
         Types::check_model(&design).expect_err("expected diagnostics")
     }

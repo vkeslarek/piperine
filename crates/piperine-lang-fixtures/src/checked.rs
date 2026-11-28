@@ -15,10 +15,10 @@ impl CheckedSource {
         format!("{items}\nmodule Top() {{ }}\nanalog for Top {{ {body} }}")
     }
 
-    /// The design of `src` over a standard library of the library traits alone (`PomSource::with_traits`), which must
-    /// parse and resolve.
+    /// The design of `src` over a standard library of the library traits and the core functions
+    /// (`PomSource::with_core`), which must parse and resolve.
     pub fn design_of(src: &str) -> Design {
-        let design = PomSource::with_traits(src);
+        let design = PomSource::with_core(src);
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}\n{src}", PomSource::codes(&design));
         design
     }

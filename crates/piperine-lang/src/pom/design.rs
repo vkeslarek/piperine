@@ -10,7 +10,7 @@ use super::body::{ExprNode, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
 use super::decl::{DeclData, DeclKind, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
-use super::language_items::{LanguageItem, LanguageItems};
+use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
 use super::resolution::Resolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
@@ -155,6 +155,18 @@ impl Design {
     /// The declarations of `std` the compiler gives a meaning to, each found once by its `std` path.
     pub fn language_items(&self) -> &LanguageItems {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))
+    }
+
+    /// The class of the core function `declaration` (§14), read from the namespace that declares it; `None` when it is no
+    /// core function.
+    pub fn core_function_class(&self, declaration: DeclId) -> Option<CoreFunctionClass> {
+        self.language_items().item(declaration).filter(|item| item.is_core_function())?;
+        let namespace = self.decl_data(declaration).parent.and_then(|parent| self.language_items().item(parent));
+        Some(match namespace {
+            Some(LanguageItem::CoreSolve) => CoreFunctionClass::Solve,
+            Some(LanguageItem::CoreAnalog) => CoreFunctionClass::Analog,
+            _ => CoreFunctionClass::Constant,
+        })
     }
 
     /// Whether the declaration `declaration` is `outer` or is declared inside it, at any depth.

@@ -111,7 +111,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
         let mut names = BTreeSet::new();
         for i in 0..design.expr_count() {
             if let ExprKind::Call { callee, class, .. } = &design.expr_node(ExprId(i as u32)).kind {
-                let by_name = matches!(class, CallClass::Probe | CallClass::Instance { module: None, .. }) || types.callee(ExprId(i as u32)).is_some_and(|c| matches!(c, piperine_lang::types::Callee::Core(_)));
+                let by_name = matches!(class, CallClass::Probe | CallClass::Instance { module: None, .. }) || types.callee(ExprId(i as u32)).is_some_and(|c| matches!(c, piperine_lang::types::Callee::Core(_) | piperine_lang::types::Callee::CoreFunction(_)));
                 if by_name {
                     names.insert(*callee);
                 }

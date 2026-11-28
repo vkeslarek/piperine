@@ -1276,7 +1276,7 @@ The three reverse tables, each indexed by `DeclId`. Read them through `Reflect::
 
 ## Language items
 
-Some declarations of the standard library mean something to the compiler: the functions whose types it checks by their contract (`parse_table`, `logic`, ..), the struct `Logic` whose width it reads, and the library traits of `std::traits` (`Repr`, `PartialEq`, the operator traits, ..) whose implementations it gives the built-in types and whose functions an operator calls. The compiler finds each of them once, by its path from the root of `std`, when the design is built, and from then on compares declaration ids, never names. A model's own item of the same name is another declaration, so a call of it is an ordinary call. Read them through `Design::language_items()`.
+Some declarations of the standard library mean something to the compiler: the functions whose types it checks by their contract (`parse_table`, `logic`, ..), the core functions of `std::core` the simulator gives a value (`now`, `potential`, `ddx`, ..) and the enum `Analysis`, the struct `Logic` whose width it reads, and the library traits of `std::traits` (`Repr`, `PartialEq`, the operator traits, ..) whose implementations it gives the built-in types and whose functions an operator calls. The compiler finds each of them once, by its path from the root of `std`, when the design is built, and from then on compares declaration ids, never names. A model's own item of the same name is another declaration, so a call of it is an ordinary call. Read them through `Design::language_items()`.
 
 ### `LanguageItem`
 
@@ -1321,6 +1321,26 @@ A `std` item the compiler gives meaning to. `LanguageItem::ALL` lists them; `pat
 | `NotFunction` | — | `std::traits::Not::not`, the function of `!` (H.10). |
 | `ShlFunction` | — | `std::traits::Shl::shl`, the function of `<<` (H.10). |
 | `ShrFunction` | — | `std::traits::Shr::shr`, the function of `>>` (H.10). |
+| `Analysis` | — | `std::core::Analysis`, the kinds of analysis (§11.1.1). |
+| `AnalysisDc` | — | `std::core::Analysis::Dc`, an operating point or a DC sweep (§11.1.1). |
+| `AnalysisTransient` | — | `std::core::Analysis::Transient`, a transient (§11.1.1). |
+| `AnalysisAc` | — | `std::core::Analysis::Ac`, a small-signal sweep (§11.1.1). |
+| `AnalysisNoise` | — | `std::core::Analysis::Noise`, a noise sweep (§11.1.1). |
+| `Probe` | — | `std::core::Probe`, what the second argument of `ddx` is (§14.2.2). |
+| `Temperature` | — | `std::core::temperature`, the run's temperature (§14.4). |
+| `Simparam` | — | `std::core::simparam`, a session parameter (§14.4.6). |
+| `AnalysisFunction` | — | `std::core::analysis`, whether the analysis is of a kind (§14.4). |
+| `CoreSolve` | — | `std::core::solve`, the namespace of the functions that read the solve (§3, §14.4.2). |
+| `Potential` | — | `std::core::solve::potential`, the potential probe (§14.1). |
+| `Flow` | — | `std::core::solve::flow`, the flow probe (§14.1). |
+| `Now` | — | `std::core::solve::now`, the time of the solve (§14.4). |
+| `Frequency` | — | `std::core::solve::freq`, the frequency of the sweep point (§14.4). |
+| `Gmin` | — | `std::core::solve::gmin`, the shunt conductance (§14.4.7). |
+| `SourceScale` | — | `std::core::solve::source_scale`, the source factor (§14.4.7). |
+| `IsStatic` | — | `std::core::solve::is_static`, whether the solve is an equilibrium solve (§11.1.1). |
+| `CoreAnalog` | — | `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1). |
+| `Ddx` | — | `std::core::analog::ddx`, the partial derivative (§14.2). |
+| `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
 
 ### `LanguageItems`
 
@@ -1334,8 +1354,23 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `item(declaration)` | The language item `declaration` is, `None` for any other declaration. |
 | `resolved(resolution)` | The language item a name resolved to, `None` for any other resolution. |
 | `names(resolution, item)` | Whether a name resolved to the declaration of `item`. |
+| `core_function(resolution)` | The core function of `std::core` a name resolved to, `None` for any other resolution. |
+| `names_probe_function(resolution)` | Whether a name resolved to `potential` or `flow`. |
+| `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`QuantityRole::Potential`, `QuantityRole::Flow`), `None` for any other name. |
 
-`Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`).
+`Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::core_function_class(declaration)` is the class of a core function, read from the namespace that declares it, `None` for any other declaration.
+
+### `CoreFunctionClass`
+
+*enum* in `src/pom/language_items.rs`.
+
+Where a core function of `std/core.msl` may be called (§14 table, "Allowed in"), read from the namespace its declaration sits in.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Constant` | — | Declared in `std::core`: constant during an analysis, allowed in every position a run evaluates (§14.4.1). |
+| `Solve` | — | Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3). |
+| `Analog` | — | Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1). |
 
 ### `StandardLibrary`
 

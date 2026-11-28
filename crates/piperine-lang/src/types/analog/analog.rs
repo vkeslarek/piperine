@@ -2,7 +2,7 @@
 //! of the subset (`ddt`, `limit`, `ac_stim` and the environment functions of §14.4).
 
 use crate::refusal::forms::{AnalogForm, ValueForm};
-use crate::pom::{Arg, BuiltinId, BuiltinKind, DeclId, DeclKind, DeferReason, ExprId, ExprKind, QuantityRole, Resolution};
+use crate::pom::{Arg, BuiltinId, BuiltinKind, CoreFunctionClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, LanguageItem, QuantityRole, Resolution};
 
 use crate::types::catalogue::{Allowed, Core};
 use crate::types::check::Context;
@@ -166,13 +166,18 @@ impl AnalogTyping<'_, '_> {
         let result = match res {
             Resolution::Decl(q) => match &self.state.design.decl_data(q).kind {
                 DeclKind::Quantity(data) => (data.role, self.state.design.decl_data(q).parent),
-                _ => {
-                    self.refuse(file, span, AnalogForm::ProbeThroughThisName);
-                    return None;
-                }
+                _ => match self.state.design.language_items().probe_role(res) {
+                    Some(role) => (role, None),
+                    None => {
+                        self.refuse(file, span, AnalogForm::ProbeThroughThisName);
+                        return None;
+                    }
+                },
             },
-            Resolution::Builtin(id) if id.info().name == "flow" => (QuantityRole::Flow, None),
-            Resolution::Builtin(_) => (QuantityRole::Potential, None),
+            Resolution::Builtin(_) => {
+                self.refuse(file, span, AnalogForm::ProbeThroughThisName);
+                return None;
+            }
             // `v(bank.c0.sn)`: the nature of the item is the concrete module's, known at elaboration; a potential access
             // name is read as a potential probe until then
             Resolution::Deferred(DeferReason::AmbiguousAccess) if self.reads_a_template_potential(callee, args) => {
@@ -233,9 +238,8 @@ impl AnalogTyping<'_, '_> {
                                 ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
                                     Some(Resolution::Decl(q)) => match &self.state.design.decl_data(q).kind {
                                         DeclKind::Quantity(data) => Some(data.role),
-                                        _ => None,
+                                        _ => self.state.design.language_items().probe_role(Resolution::Decl(q)),
                                     },
-                                    Some(Resolution::Builtin(id)) if id.info().name == "potential" => Some(QuantityRole::Potential),
                                     _ => None,
                                 },
                                 _ => None,
@@ -268,12 +272,6 @@ impl AnalogTyping<'_, '_> {
         }
         self.judge_core_place(&name, sig.allowed, file, node.span);
         self.state.result.callees.insert(expr, Callee::Core(id));
-        if name == "analysis" {
-            return self.analysis_call(expr, args);
-        }
-        if name == "ddx" {
-            return self.ddx_call(expr, args);
-        }
         // §3.2: the arguments bind as a function's do, by position or by the name the row gives
         // its parameters. The arguments of a core module are read through a result with a direct
         // dependence (§8.3.6): a `let` that reads itself through one is a cycle with no unknown
@@ -293,6 +291,39 @@ impl AnalogTyping<'_, '_> {
         bound?;
         self.carriers().event_arguments(&name, args);
         Some(sig.result.ty())
+    }
+
+    /// A call of a core function of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
+    /// `analysis` judge their argument themselves (`E0451`, `P0001`).
+    pub(in crate::types) fn core_function_call(&mut self, expr: ExprId, function: DeclId, item: LanguageItem, args: &[Arg]) -> Option<Ty> {
+        let file = self.file_of_expr(expr);
+        let span = self.state.design.expr_node(expr).span;
+        let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let allowed = match self.state.design.core_function_class(function) {
+            Some(CoreFunctionClass::Analog) => Allowed::Analog,
+            Some(CoreFunctionClass::Constant | CoreFunctionClass::Solve) | None => Allowed::Everywhere,
+        };
+        self.judge_core_place(&name, allowed, file, span);
+        self.state.result.callees.insert(expr, Callee::CoreFunction(item));
+        match item {
+            LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),
+            LanguageItem::Ddx => return self.ddx_call(expr, args),
+            _ => {}
+        }
+        let (params, result) = self.expressions().declared_signature(function)?;
+        let required = params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count();
+        if args.len() < required || args.len() > params.len() {
+            let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
+            self.expressions().arity_mismatch(file, span, expected, args);
+            return None;
+        }
+        let named = self.expressions().named_parameters(args);
+        self.state.modules.begin_placement(None);
+        let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
+        self.state.modules.end_placement();
+        bound?;
+        Some(result)
     }
 
     /// The names of the parameters of a core primitive that takes `name:` arguments (§3.2), in
@@ -328,9 +359,9 @@ impl AnalogTyping<'_, '_> {
         Some(Ty::F64)
     }
 
-    /// `analysis(kind)` (§14.4): a `bool`. `Static` is true in an equilibrium solve; `Dc`,
-    /// `Transient`, `Ac` and `Noise` tell which analysis runs. Any other argument is `P0001`
-    /// naming `analysis`.
+    /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
+    /// tell which analysis runs; until every source writes the enum (code-clarity T106), the bare `Dc`, `Transient`, `Ac`,
+    /// `Noise` and `Static` (true in an equilibrium solve) are read too. Any other argument is `P0001` naming `analysis`.
     fn analysis_call(&mut self, expr: ExprId, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
@@ -338,14 +369,20 @@ impl AnalogTyping<'_, '_> {
             self.expressions().arity_mismatch(file, span, 1, args);
             return None;
         };
-        let kind = match &self.state.design.expr_node(arg.value).kind {
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Builtin(id)) => Some(id.name()),
-                _ => None,
-            },
+        let resolution = match &self.state.design.expr_node(arg.value).kind {
+            ExprKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.res),
             _ => None,
         };
-        if !matches!(kind.as_deref(), Some("Static" | "Dc" | "Transient" | "Ac" | "Noise")) {
+        let kind = match resolution {
+            Some(Resolution::Builtin(id)) => matches!(id.info().kind, BuiltinKind::Variant) && id.info().section == "§11.1.1",
+            // the kind is read at elaboration, as the bare name is: the argument is no value of the run, so it takes no type
+            Some(Resolution::Decl(variant)) => {
+                let analysis = self.state.design.language_items().declaration(LanguageItem::Analysis);
+                analysis.is_some() && self.state.design.decl_data(variant).parent == analysis && matches!(self.state.design.decl_data(variant).kind, DeclKind::Variant(_))
+            }
+            _ => false,
+        };
+        if !kind {
             self.refuse(file, span, AnalogForm::AnalysisOfKindOtherThanStaticDc);
             return None;
         }

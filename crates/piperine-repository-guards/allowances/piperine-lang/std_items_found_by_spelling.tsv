@@ -1,4 +1,4 @@
-crates/piperine-lang/src/elab/analog/blocks.rs	20
+crates/piperine-lang/src/elab/analog/blocks.rs	9
 crates/piperine-lang/src/elab/analog/contribute.rs	1
 crates/piperine-lang/src/elab/analog/nature.rs	3
 crates/piperine-lang/src/elab/analog/noise.rs	1
@@ -8,11 +8,9 @@ crates/piperine-lang/src/elab/consts/evaluator/options.rs	2
 crates/piperine-lang/src/elab/consts/evaluator/patterns.rs	3
 crates/piperine-lang/src/elab/digital/drive_overlaps.rs	2
 crates/piperine-lang/src/elab/digital/events.rs	7
-crates/piperine-lang/src/elab/digital/records.rs	1
 crates/piperine-lang/src/elab/digital/resolvers.rs	1
-crates/piperine-lang/src/elab/elaborator/queries.rs	2
 crates/piperine-lang/src/elab/structure/override_text.rs	5
-crates/piperine-lang/src/elab/value/compound.rs	4
+crates/piperine-lang/src/elab/value/compound.rs	2
 crates/piperine-lang/src/elab/value/patterns.rs	1
 crates/piperine-lang/src/msl/lexer.rs	13
 crates/piperine-lang/src/msl/parser/check.rs	1
@@ -27,15 +25,14 @@ crates/piperine-lang/src/pom/crates.rs	1
 crates/piperine-lang/src/pom/lower/items.rs	1
 crates/piperine-lang/src/pom/reflect/items.rs	1
 crates/piperine-lang/src/pom/reflect/module.rs	1
-crates/piperine-lang/src/pom/resolve/classify.rs	6
+crates/piperine-lang/src/pom/resolve/classify.rs	4
 crates/piperine-lang/src/pom/resolve/context.rs	9
 crates/piperine-lang/src/pom/resolve/imports.rs	4
-crates/piperine-lang/src/pom/resolve/members.rs	2
 crates/piperine-lang/src/pom/resolve/names.rs	8
 crates/piperine-lang/src/pom/resolve/shape.rs	1
 crates/piperine-lang/src/pom/source.rs	1
-crates/piperine-lang/src/types/analog/analog.rs	13
-crates/piperine-lang/src/types/analog/continuity.rs	3
+crates/piperine-lang/src/types/analog/analog.rs	5
+crates/piperine-lang/src/types/analog/continuity.rs	2
 crates/piperine-lang/src/types/analog/nature.rs	1
 crates/piperine-lang/src/types/carrier/carrier.rs	10
 crates/piperine-lang/src/types/carrier/event.rs	1

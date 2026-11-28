@@ -1,7 +1,7 @@
 //! The closed table of names the language provides without a declaration:
 //! primitive types, `Some`/`None`, the bounds `Nature` and `Fn` and
-//! every row of the §14 table of core primitives. The library traits are
-//! declared in `std/traits.msl`. Plain rows and plain functions; no macro.
+//! the rows of the §14 table of core primitives `std` does not declare yet. The library traits are
+//! declared in `std/traits.msl`, the core functions in `std/core.msl`. Plain rows and plain functions; no macro.
 
 use serde::{Deserialize, Serialize};
 
@@ -51,7 +51,6 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Float", BuiltinKind::Type, "§1"),
     row("Option", BuiltinKind::Type, "§1"),
     row("Event", BuiltinKind::Type, "§13"),
-    row("Analysis", BuiltinKind::Type, "§11.1"),
     row("Some", BuiltinKind::Variant, "§1"),
     row("None", BuiltinKind::Variant, "§1"),
     row("Dc", BuiltinKind::Variant, "§11.1.1"),
@@ -63,17 +62,6 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Fn", BuiltinKind::Trait, "§3"),
     row("str", BuiltinKind::Type, "§1"),
     row("gnd", BuiltinKind::Node, "§6"),
-    row("potential", BuiltinKind::Fn, "§14.1"),
-    row("flow", BuiltinKind::Fn, "§14.1"),
-    row("ddx", BuiltinKind::Fn, "§14.2"),
-    row("ac_stim", BuiltinKind::Fn, "§14.3"),
-    row("temperature", BuiltinKind::Fn, "§14.4"),
-    row("simparam", BuiltinKind::Fn, "§14.4"),
-    row("analysis", BuiltinKind::Fn, "§14.4"),
-    row("now", BuiltinKind::Fn, "§14.4"),
-    row("freq", BuiltinKind::Fn, "§14.4"),
-    row("gmin", BuiltinKind::Fn, "§14.4"),
-    row("source_scale", BuiltinKind::Fn, "§14.4"),
     row("ddt", BuiltinKind::Module, "§14.5"),
     row("delay", BuiltinKind::Module, "§14.6"),
     row("limit", BuiltinKind::Module, "§14.7"),

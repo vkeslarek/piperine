@@ -15,7 +15,7 @@ struct RunSettingSource;
 impl RunSettingSource {
     /// The design of `items`, which must parse and resolve.
     fn design(items: &str) -> Design {
-        let design = PomSource::with_traits(&format!("{HEAD}{items}"));
+        let design = PomSource::with_core(&format!("{HEAD}{items}"));
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}\n{items}", PomSource::codes(&design));
         design
     }

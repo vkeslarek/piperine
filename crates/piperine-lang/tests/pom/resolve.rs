@@ -3,14 +3,14 @@
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
 
-use piperine_lang::pom::{BUILTINS, BuiltinKind, builtin};
+use piperine_lang::pom::{BUILTINS, BuiltinKind, CoreFunctionClass, LanguageItem, builtin};
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::prelude_design::PreludeDesign;
 
 #[test]
 fn builtin_table_has_every_core_primitive() {
     // Primitive types and the sized families.
-    for name in ["bool", "Option", "Event", "Analysis", "usize", "isize", "u1", "u8", "u128", "i1", "i64", "i128", "f16", "f32", "f64", "f128"] {
+    for name in ["bool", "Option", "Event", "usize", "isize", "u1", "u8", "u128", "i1", "i64", "i128", "f16", "f32", "f64", "f128"] {
         let id = builtin(name).unwrap_or_else(|| panic!("`{name}` is a built-in"));
         assert_eq!(id.info().kind, BuiltinKind::Type, "{name}");
         assert_eq!(id.name(), name);
@@ -23,17 +23,9 @@ fn builtin_table_has_every_core_primitive() {
     for name in ["Some", "None"] {
         assert_eq!(builtin(name).expect(name).info().kind, BuiltinKind::Variant);
     }
-    // Every row of the section 14 table, with its subsection.
+    // Every row of the section 14 table `std` does not declare, with its subsection; the core functions and
+    // `Analysis` are declared in `std::core` and have no row.
     let core = [
-        ("potential", BuiltinKind::Fn, "§14.1"),
-        ("flow", BuiltinKind::Fn, "§14.1"),
-        ("ddx", BuiltinKind::Fn, "§14.2"),
-        ("ac_stim", BuiltinKind::Fn, "§14.3"),
-        ("temperature", BuiltinKind::Fn, "§14.4"),
-        ("simparam", BuiltinKind::Fn, "§14.4"),
-        ("analysis", BuiltinKind::Fn, "§14.4"),
-        ("now", BuiltinKind::Fn, "§14.4"),
-        ("freq", BuiltinKind::Fn, "§14.4"),
         ("ddt", BuiltinKind::Module, "§14.5"),
         ("delay", BuiltinKind::Module, "§14.6"),
         ("limit", BuiltinKind::Module, "§14.7"),
@@ -47,8 +39,8 @@ fn builtin_table_has_every_core_primitive() {
         let info = builtin(name).unwrap_or_else(|| panic!("`{name}` is a core primitive")).info();
         assert_eq!((info.kind, info.section), (kind, section), "{name}");
     }
-    // Names that are standard library (section 14.13), not core.
-    for name in ["idt", "transition", "above", "limexp", "discontinuity"] {
+    // Names that are standard library (section 14.13), not core, and the declared core functions.
+    for name in ["idt", "transition", "above", "limexp", "discontinuity", "now", "temperature", "potential", "ddx", "analysis", "is_static", "Analysis"] {
         assert!(builtin(name).is_none(), "`{name}` is not core");
     }
 }
@@ -68,14 +60,11 @@ fn the_core_rows_are_unchanged() {
     use BuiltinKind::*;
     let rows = [
         ("uN", Type, "§1"), ("iN", Type, "§1"), ("fN", Type, "§1"), ("bool", Type, "§1"), ("usize", Type, "§1"), ("isize", Type, "§1"),
-        ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Option", Type, "§1"), ("Event", Type, "§13"), ("Analysis", Type, "§11.1"),
+        ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Option", Type, "§1"), ("Event", Type, "§13"),
         ("Some", Variant, "§1"), ("None", Variant, "§1"), ("Dc", Variant, "§11.1.1"), ("Transient", Variant, "§11.1.1"), ("Ac", Variant, "§11.1.1"),
         ("Noise", Variant, "§11.1.1"), ("Static", Variant, "§11.1.1"),
         ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
         ("str", Type, "§1"), ("gnd", Node, "§6"),
-        ("potential", Fn, "§14.1"), ("flow", Fn, "§14.1"), ("ddx", Fn, "§14.2"), ("ac_stim", Fn, "§14.3"), ("temperature", Fn, "§14.4"),
-        ("simparam", Fn, "§14.4"), ("analysis", Fn, "§14.4"), ("now", Fn, "§14.4"), ("freq", Fn, "§14.4"),
-        ("gmin", Fn, "§14.4"), ("source_scale", Fn, "§14.4"),
         ("ddt", Module, "§14.5"), ("delay", Module, "§14.6"), ("limit", Module, "§14.7"), ("noise", Module, "§14.8"),
         ("cross", Module, "§14.9"), ("at", Module, "§14.9"), ("settle", Event, "§14.9"), ("bound_step", Statement, "§14.10"),
         ("changed", Method, "§14.9"), ("prev", Method, "§14.12"), ("others", Method, "§14.12"), ("inflow", Method, "§14.1"),
@@ -193,7 +182,7 @@ impl StdLibraryBuilder {
 #[test]
 fn core_name_redefined_is_e0457() {
     let src = "fn ddt(x: f64) -> f64 { x }\nmodule temperature() {}\nmod inner { struct bound_step {} }\nfn idt() {}\nfn f64x() {}\nstruct u8 {}\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_core(src);
     let found = PreludeDesign::with_code(&design, "E0457");
     assert_eq!(found.len(), 3, "{found:?}");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
@@ -203,24 +192,24 @@ fn core_name_redefined_is_e0457() {
 }
 
 #[test]
-fn continuation_variables_are_builtin_functions() {
-    // Spec 14.4.7: `gmin()` and `source_scale()` are core environment functions.
+fn continuation_variables_are_core_functions() {
+    // Spec 14.4.7: `gmin()` and `source_scale()` are core environment functions, declared in `std::core::solve`.
     for name in ["gmin", "source_scale"] {
-        let info = builtin(name).unwrap_or_else(|| panic!("`{name}` is a built-in")).info();
-        assert_eq!((info.kind, info.section), (BuiltinKind::Fn, "§14.4"), "{name}");
+        assert!(builtin(name).is_none(), "`{name}` has no built-in row");
     }
-    let design = PomSource::build("fn g() -> f64 { gmin() * source_scale() }");
+    let design = PomSource::with_core("fn g() -> f64 { gmin() * source_scale() }");
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
-    for name in ["gmin", "source_scale"] {
-        let Resolution::Builtin(id) = NameResolutions::one(&design, name)[0] else { panic!("`{name}` resolves to the built-in") };
-        assert_eq!(id.name(), name);
+    for (name, item) in [("gmin", LanguageItem::Gmin), ("source_scale", LanguageItem::SourceScale)] {
+        let Resolution::Decl(declaration) = NameResolutions::one(&design, name)[0] else { panic!("`{name}` resolves to its declaration") };
+        assert_eq!(design.language_items().item(declaration), Some(item), "{name}");
+        assert_eq!(design.core_function_class(declaration), Some(CoreFunctionClass::Solve), "{name} reads the solve");
     }
 }
 
 #[test]
 fn continuation_variable_redefined_is_e0457() {
     let src = "fn gmin() -> f64 { 0.0 }\nmod inner { module source_scale() {} }\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_core(src);
     let found = PreludeDesign::with_code(&design, "E0457");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
     assert_eq!(at, ["gmin", "source_scale"], "{found:?}");
@@ -428,12 +417,13 @@ fn builtin_names_resolve_to_table_entries() {
     }
     // A declaration shadows the table; so does an import.
     // Core primitives are names of expressions too.
-    let exprs = PomSource::build("fn g() -> f64 { ddt(temperature()) }");
+    let exprs = PomSource::with_core("fn g() -> f64 { ddt(temperature()) }");
     assert!(PreludeDesign::with_code(&exprs, "E0161").is_empty(), "{:?}", exprs.diagnostics());
-    for (name, section) in [("ddt", "§14.5"), ("temperature", "§14.4")] {
-        let Resolution::Builtin(id) = NameResolutions::one(&exprs, name)[0] else { panic!("`{name}` is a built-in") };
-        assert_eq!((id.name().as_str(), id.info().section), (name, section));
-    }
+    let Resolution::Builtin(id) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` is a built-in") };
+    assert_eq!((id.name().as_str(), id.info().section), ("ddt", "§14.5"));
+    // a core function is declared in `std::core`: the name resolves to its declaration through the prelude
+    let Resolution::Decl(temperature) = NameResolutions::one(&exprs, "temperature")[0] else { panic!("`temperature` resolves to its declaration") };
+    assert_eq!(exprs.language_items().item(temperature), Some(LanguageItem::Temperature));
     let shadow = PomSource::build("struct Option {}\nmod m { pub struct f64 {} }\nuse m::f64;\nfn g(a: Option, b: f64) {}");
     assert!(PreludeDesign::with_code(&shadow, "E0161").is_empty(), "{:?}", shadow.diagnostics());
     assert_eq!(NameResolutions::one(&shadow, "Option"), [NameResolutions::decl(&shadow, "Option")]);
@@ -900,11 +890,12 @@ fn builtin_table_matches_appendix_h() {
         let found = design.std_crate().find(&format!("traits::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in std"));
         assert!(found.as_trait().is_some(), "`{name}` is a trait");
     }
-    // Types: every H.9 type has a row; the others are the sized families, `usize`/`isize`, `Event` and `Analysis`.
+    // Types: every H.9 type has a row; the others are the sized families, `usize`/`isize` and `Event` (`Analysis` is
+    // declared in `std/core.msl`).
     let types = rows(BuiltinKind::Type);
     let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.9").into_iter().collect();
     assert!(catalogue.is_subset(&types), "missing: {:?}", catalogue.difference(&types).collect::<Vec<_>>());
-    let extra = own(&["uN", "iN", "fN", "usize", "isize", "Event", "Analysis"]);
+    let extra = own(&["uN", "iN", "fN", "usize", "isize", "Event"]);
     let unexplained: Vec<_> = types.iter().filter(|t| !catalogue.contains(*t) && !extra.contains(*t)).collect();
     assert!(unexplained.is_empty(), "{unexplained:?}");
 }
@@ -1102,11 +1093,11 @@ const ZERO: u32 = 0;
 enum E { A, B(u32) }
 struct U;
 use E::*;
-fn f(n: u32, e: E, u: U, a: Analysis) -> u32 {
+fn f(n: u32, e: E, u: U, a: Option<u32>) -> u32 {
     let p = match n { ZERO => 1, _ => 2 };
     let q = match e { A => 1, B(_) => 2 };
     let r = match u { U => 1 };
-    let s = match a { Dc => 1, _ => 2 };
+    let s = match a { None => 1, _ => 2 };
     p + q + r + s
 }
 ";
@@ -1116,7 +1107,7 @@ fn f(n: u32, e: E, u: U, a: Analysis) -> u32 {
         ("ZERO", NameResolutions::decl(&design, "ZERO")),
         ("A", NameResolutions::decl(&design, "E::A")),
         ("U", NameResolutions::decl(&design, "U")),
-        ("Dc", Resolution::Builtin(builtin("Dc").unwrap())),
+        ("None", Resolution::Builtin(builtin("None").unwrap())),
     ] {
         let found = NameResolutions::ident_patterns(&design, name);
         assert_eq!(found.len(), 1, "{name}");

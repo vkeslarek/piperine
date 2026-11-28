@@ -419,7 +419,7 @@ crates/piperine-lang/src/types/catalogue.rs::Arg	1
 crates/piperine-lang/src/types/catalogue.rs::CoreSig	1
 crates/piperine-lang/src/types/catalogue.rs::F64	2
 crates/piperine-lang/src/types/catalogue.rs::I32	1
-crates/piperine-lang/src/types/catalogue.rs::OptionF64	2
+crates/piperine-lang/src/types/catalogue.rs::OptionF64	1
 crates/piperine-lang/src/types/catalogue.rs::Res	1
 crates/piperine-lang/src/types/catalogue.rs::SelfTy	2
 crates/piperine-lang/src/types/catalogue.rs::U32	1

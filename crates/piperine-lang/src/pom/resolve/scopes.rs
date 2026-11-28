@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::super::builtin::is_core_primitive;
 use super::super::decl::{DeclKind, FieldsForm};
 use super::super::design::Design;
+use super::super::language_items::LanguageItem;
 use super::super::ids::{DeclId, FileId};
 use crate::msl::Diagnostic;
 
@@ -88,14 +89,29 @@ impl Scopes {
         scopes
     }
 
+    /// The names of the core functions `std/core.msl` declares (§14): a model's item of one of these names is `E0457` until
+    /// a core name shadows like any prelude name (code-clarity T109).
+    fn core_function_names(design: &Design) -> BTreeSet<&str> {
+        LanguageItem::ALL
+            .into_iter()
+            .filter(|item| item.is_core_function())
+            .filter_map(|item| design.language_items().declaration(item))
+            .filter_map(|declaration| design.decl_data(declaration).name.as_ref().map(|name| name.text.as_str()))
+            .collect()
+    }
+
     /// `E0457` for a namespace item named like a core primitive, `E0330` for a
     /// repeated member name.
     pub fn diagnostics(&self, design: &Design) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
+        let core_functions = Self::core_function_names(design);
+        let standard = design.crate_data(design.std_crate).root;
         for (ns, table) in &self.namespaces {
             let mut seen: BTreeSet<DeclId> = BTreeSet::new();
+            let in_std = design.is_declared_within(*ns, standard);
             for (name, decl) in table.types.iter().chain(&table.values) {
-                if is_core_primitive(name) && seen.insert(*decl) {
+                let core = is_core_primitive(name) || (!in_std && core_functions.contains(name.as_str()));
+                if core && seen.insert(*decl) {
                     let data = design.decl_data(*decl);
                     let span = data.name.as_ref().map_or(data.span, |n| n.span);
                     let message = format!("`{name}` is a core primitive and cannot be redefined (§14 rule 1)");
