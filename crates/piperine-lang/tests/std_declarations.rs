@@ -270,9 +270,13 @@ impl BuiltinRows {
 /// - an `==` or `!=` with a string literal on a side, and each string literal inside `matches!`;
 /// - a pattern that holds a string literal anywhere inside it (`"x"`, `Some("x")`, `("a", "x")`, `S { f: "x" }`, `["x", ..]`,
 ///   an alternation), in a `match` arm, a `let` (also `let .. else`) and an `if let` or `while let`;
-/// - a string literal passed to a lookup helper that compares its argument with an item's name: `derives`, `builtin`,
-///   `builtin_member`, `builtin_method` and `is_core_primitive` (the helpers findings.md 2.1 names for the three hidden tables
-///   and the derive check), as a function or a method.
+/// - a string literal passed to a lookup helper, a function, method or closure of the front end that compares its string
+///   argument with the name of an item the language provides (a builtin, a trait, a derive): `derives`, `builtin`,
+///   `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed` and `names`. A later task that
+///   meets another helper of that kind adds it to `LOOKUP_HELPERS`.
+///
+/// A literal counts as a side of a comparison when it is written directly or inside `&`, `*`, parentheses, a call (`Some("x")`),
+/// a tuple or an array.
 ///
 /// A test cannot tell an item's name from other text, so every literal of those forms is counted; a literal passed to any
 /// other call (`ends_with("f64")`, `format!`) is not, which is why the count measures these forms and is not findings.md
@@ -286,7 +290,7 @@ impl SpellingComparisons {
     const EXEMPT_FILE: &'static str = "crates/piperine-lang/src/pom/language_items.rs";
 
     /// The lookup helpers whose string-literal arguments are compared with an item's name.
-    const LOOKUP_HELPERS: [&'static str; 5] = ["derives", "builtin", "builtin_member", "builtin_method", "is_core_primitive"];
+    const LOOKUP_HELPERS: [&'static str; 8] = ["derives", "builtin", "builtin_member", "builtin_method", "is_core_primitive", "builtin_functions", "is_listed", "names"];
 
     /// One key, the file's path, per comparison in each product source of `piperine-lang` of `files`.
     pub fn in_files(files: &[RustSource]) -> Vec<String> {
@@ -305,13 +309,18 @@ impl SpellingComparisons {
         Self::in_files(SourceTree::of_workspace().files())
     }
 
-    /// Whether `expression` is a string literal, seen through `&`, `*` and parentheses.
+    /// Whether `expression` is a string literal, or holds one as the argument of a call, an element of a tuple or an array,
+    /// seen through `&`, `*`, parentheses and groups.
     fn is_literal(expression: &syn::Expr) -> bool {
         match expression {
             syn::Expr::Lit(literal) => matches!(literal.lit, syn::Lit::Str(_)),
             syn::Expr::Reference(inner) => Self::is_literal(&inner.expr),
             syn::Expr::Paren(inner) => Self::is_literal(&inner.expr),
+            syn::Expr::Group(inner) => Self::is_literal(&inner.expr),
             syn::Expr::Unary(inner) => Self::is_literal(&inner.expr),
+            syn::Expr::Call(call) => call.args.iter().any(Self::is_literal),
+            syn::Expr::Tuple(tuple) => tuple.elems.iter().any(Self::is_literal),
+            syn::Expr::Array(array) => array.elems.iter().any(Self::is_literal),
             _ => false,
         }
     }
@@ -605,7 +614,7 @@ fn a_new_builtin_row_fails_the_guard() {
 
 #[test]
 fn a_new_string_comparison_fails_the_guard() {
-    // Each form below is one finding in a product file of the crate: a comparison, a literal arm, a literal under `Some`,
+    // Each form below is one finding (a helper call with two literals, two): a comparison, a comparison with `Some(..)`, a literal arm, a literal under `Some`,
     // in a tuple, a struct pattern and a slice, an `if let`, a `let .. else`, a `while let`, `matches!`, and a literal
     // given to a lookup helper. The exempt file, another crate, a `#[cfg(test)]` module and a `cfg(not(test))` one are
     // judged as written.
@@ -622,6 +631,8 @@ fn a_new_string_comparison_fails_the_guard() {
         "fn q(mut n: Option<&str>) { while let Some(\"x\") = n { n = None; } }",
         "fn r(t: &T, d: D) -> bool { t.derives(d, \"Default\") }",
         "fn s() -> bool { builtin(\"Repr\").is_some() }",
+        "fn u(e: &E) -> bool { e.builtin_trait == Some(\"Repr\") }",
+        "fn v(t: &T, ty: &Ty) -> bool { t.builtin_functions(\"Default\", \"default\", ty).is_empty() }",
     ];
     let planted = forms.join("\n");
     let not_counted = "fn z(t: &str, d: D) -> bool { t.ends_with(\"f64\") && other(d, \"x\") }\n#[cfg(test)]\nmod tests { fn t(n: &str) -> bool { n == \"x\" } }\n#[cfg(all(test, unix))]\nmod more { fn t(n: &str) -> bool { n == \"x\" } }\n";
@@ -633,11 +644,11 @@ fn a_new_string_comparison_fails_the_guard() {
         ("crates/piperine-ir/src/other_crate.rs", &text),
     ]);
     let found = SpellingComparisons::in_files(tree.files());
-    assert_eq!(found, ["crates/piperine-lang/src/planted.rs"; 13]);
+    assert_eq!(found, ["crates/piperine-lang/src/planted.rs"; 16]);
     let no_files: Vec<RustSource> = Vec::new();
     assert!(SpellingComparisons::in_files(&no_files).is_empty());
     let verdict = Allowance::read("piperine-lang", GuardName::SPELLINGS).judge(&found);
-    assert_eq!(verdict.unlisted, ["crates/piperine-lang/src/planted.rs\t13"]);
+    assert_eq!(verdict.unlisted, ["crates/piperine-lang/src/planted.rs\t16"]);
 }
 
 #[test]
