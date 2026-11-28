@@ -1,11 +1,13 @@
 //! Record sites (DIG-05 AC 11 to 15, part VI §19): a call of the `std` function `emit("stream", f: e, ..)`, the form
 //! `emit!("stream", f = e, ..)`, and the functions that reach them (`log`, `require`). A site is allowed in a reaction
 //! and in `analog`; a `fn` that reaches one is callable only there, so a definition, a body `let` or a const context
-//! that reaches one is `E0601`. A site reached from `analog` that writes `sim` or `checks` is `E0603`. A field name is
-//! distinct in one site (`E0604`); a field has one type per stream in a module, and the type the stdlib gives it on a
-//! reserved stream (`E0605`); a field's type implements `RecordValue` (`E0606`, §3.2.13).
+//! that reaches one is `E0601`. A site reached from `analog` that writes `sim` or `checks` (through `finish` or
+//! `check`), and an `emit` whose stream is one of them, is `E0603`. A field name is distinct in one site (`E0604`); a
+//! field has one type per stream in a module (`E0605`); a field's type implements `RecordValue` (`E0606`, §3.2.13).
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use piperine_ir::ReservedStream;
 
 use crate::msl::Span;
 use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FileId, LanguageItem, Lit, LitKind, Resolution};
@@ -27,9 +29,9 @@ pub enum WrittenStream {
 }
 
 impl WrittenStream {
-    /// Whether this is `sim` or `checks`, a reserved stream (§19 rule 2).
+    /// Whether this is a reserved stream (§19 rule 4).
     fn is_reserved(&self) -> bool {
-        matches!(self, WrittenStream::Named(name) if is_reserved(name))
+        matches!(self, WrittenStream::Named(name) if ReservedStream::named(name).is_some())
     }
 }
 
@@ -58,20 +60,6 @@ impl Records {
     pub(super) fn emitting(&self) -> BTreeMap<DeclId, BTreeSet<WrittenStream>> {
         self.streams.iter().filter(|(_, s)| !s.is_empty()).map(|(f, s)| (*f, s.clone())).collect()
     }
-}
-
-/// The type the stdlib gives a field of a reserved stream (§19 rule 15, §22.6).
-fn reserved_field(stream: &str, field: &str) -> Option<Ty> {
-    match (stream, field) {
-        ("sim", "finish" | "failed") | ("checks", "pass") => Some(Ty::Bool),
-        ("sim", "msg") | ("checks", "kind" | "name") => Some(Ty::Str),
-        ("checks", "margin") => Some(Ty::F64),
-        _ => None,
-    }
-}
-
-fn is_reserved(stream: &str) -> bool {
-    matches!(stream, "sim" | "checks")
 }
 
 impl ModuleTyping<'_, '_> {
@@ -125,8 +113,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The rules of the site `expr`, written as `form`, with the literal stream `stream` and the typed `fields`: written
-    /// in a reaction, in `analog` or in a `fn` (`E0601`); from `analog`, not on a reserved stream (`E0603`); on a reserved
-    /// stream, each field the stdlib types of the type it gives (`E0605`). A site whose stream is a literal is kept for
+    /// in a reaction, in `analog` or in a `fn` (`E0601`); never on a reserved stream (`E0603`). A site whose stream is a literal is kept for
     /// the conflicts between sites (§19 rule 12).
     fn record_site(&mut self, expr: ExprId, form: &str, stream: Option<String>, fields: Vec<(String, Ty, Span)>) {
         let file = self.file_of_expr(expr);
@@ -139,24 +126,20 @@ impl ModuleTyping<'_, '_> {
             }
         }
         let Some(name) = stream else { return };
-        // a stream other than `sim` and `checks` is a trace (§19 rule 4): it checks
-        if self.state.values.context() == Context::Analog && is_reserved(&name) {
-            self.analog_writes_reserved(file, span, &name);
+        // `sim` and `checks` are written by `finish` and `check` alone (§19 rule 4)
+        if ReservedStream::named(&name).is_some() {
+            self.emit_writes_reserved(file, span, &name);
         }
-        let mut typed = Vec::new();
-        for (field_name, found, field_span) in fields {
-            if let Some(want) = reserved_field(&name, &field_name)
-                && want != found
-            {
-                let message = format!("the field `{field_name}` of the stream `{name}` has type `{}`: the stdlib gives it `{}` (§19 rule 15)", found.name(self.state.design), want.name(self.state.design));
-                self.coded(file, "E0605", field_span, message, "type of a reserved field");
-                continue;
-            }
-            typed.push((field_name, found, field_span, file));
-        }
+        let typed = fields.into_iter().map(|(field_name, found, field_span)| (field_name, found, field_span, file)).collect();
         if let Some(owner) = self.state.values.owner() {
             self.state.modules.records.sites.push(Site { owner, stream: name, fields: typed });
         }
+    }
+
+    /// `E0603` for an `emit` whose stream is `stream`, a reserved one (§19 rule 4).
+    fn emit_writes_reserved(&mut self, file: FileId, span: Span, stream: &str) {
+        let message = format!("`emit` writes the stream `{stream}`, which only `finish` and `check` write (§19 rule 4)");
+        self.coded(file, "E0603", span, message, "a reserved stream written by `emit`");
     }
 
     fn analog_writes_reserved(&mut self, file: FileId, span: Span, stream: &str) {
@@ -192,6 +175,9 @@ impl ModuleTyping<'_, '_> {
         }
         if self.state.modules.records.open.contains(&function) {
             return BTreeSet::new();
+        }
+        if let Some(stream) = self.state.design.language_items().item(function).and_then(LanguageItem::reserved_stream) {
+            return BTreeSet::from([WrittenStream::Named(stream.name().to_string())]);
         }
         let DeclKind::Fn(f) = &self.state.design.decl_data(function).kind else { return BTreeSet::new() };
         let Some(body) = f.body.clone() else { return BTreeSet::new() };

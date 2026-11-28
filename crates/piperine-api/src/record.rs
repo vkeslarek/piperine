@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_ir::{EmitField, Ir, Stmt, Stream};
+use piperine_ir::{EmitField, Ir, ReservedStream, Stmt, Stream};
 use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
 
@@ -190,7 +190,7 @@ impl Streams {
     pub fn finish_of(&self, o: &Observation) -> Option<f64> {
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         let (_, stream, _) = self.pins.get(&o.path)?;
-        if stream.name != "sim" {
+        if !ReservedStream::Simulation.is(&stream.name) {
             return None;
         }
         let record = self.record(o, *site, bytes).ok()?;
@@ -238,7 +238,7 @@ impl Record {
     /// Whether this is a passing check: a record of the reserved `checks` stream whose `pass`
     /// is true. A failing check and a `target` (which has no `pass`) are not.
     pub fn is_passing_check(&self) -> bool {
-        self.stream == "checks" && self.fields.iter().any(|(name, field)| name == "pass" && *field == Field::Bool(true))
+        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| name == "pass" && *field == Field::Bool(true))
     }
 }
 

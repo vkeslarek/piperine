@@ -477,7 +477,6 @@ claim	core-std~2d426657	2d426657368ed543	holds	piperine/book::core_std::e0125_on
 claim	core-std~54d7c51d	54d7c51dcbbfeac4	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	E0457
 claim	core-std~39983c1d	39983c1dbbf53932	holds	piperine/book::core_std::e0125_only_std_declares_an_engine_item	-	E0125
 claim	core-std~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::core_std::e0603_the_reserved_streams_take_records_from_reactions_only	-	E0603
-claim	core-std~64ee891d	64ee891dd4832509	holds	piperine/book::core_std::e0605_a_reserved_stream_field_has_a_fixed_type	-	E0605
 claim	core-std~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::core_std::e0161_the_inherited_library_is_a_closed_list	-	E0161
 claim	core-std~6e04c51d	6e04c51dd9c78a87	holds	piperine/book::core_std::e0702_is_raised_for_a_pattern_with_another_character_or_another_length	-	E0702
 claim	errors~ed0997b0	ed0997b0b111f69a	prose	-	-	An error belongs to one of five phases: package (reading manifests and dependencies), parse, elaboration (names, types, params, the netlist), run (an analysis fails, naming the instance and the instant) and host (a host request is refused, and the analysis goes on).

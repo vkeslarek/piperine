@@ -587,6 +587,8 @@ The spelling is the one the language already has for a named argument (§3.2.4) 
 
 **Departure of T118 (as built).** `RecordValue` is implemented for the `Repr` types, `str`, and a struct, tuple, array or `Option` made of them (the set `emit!` accepted before, a plain struct without `Repr` among them), `()` alone refused: the T116 rule of the `Repr` types and `str` alone would have refused records models write today. `emit` is the `std` function of the sketch above, a `LanguageItem`, typed as a named-variadic call and checked as a site by the code `emit!` shares; a function's streams are `WrittenStream`, `Given` for an `emit` whose stream is a `str` parameter.
 
+**Departure of T119 (as built).** `finish` and `check` are `LanguageItem`s the checker types as ordinary functions (the `extern` refusal skips them) and the elaborator lowers as sites of `ReservedStream::Simulation` and `::Checks`; `E0603` for an `emit` of a reserved stream is checked on a literal stream (both forms) by the checker and on a given one at elaboration. `finish` writes its `finish: true` field itself, which a `finish = false` site can no longer express.
+
 **Departure of T117 (as built).** §3.2.14's "instantiated once per record type" is realized by inlining: a record type is no IR value, so a function with a named variadic is never an IR function; each call's instance (its record type folded under the caller's substitution) is inlined where it stands, as an emitting function is, and its fields are bound once, in order, to locals (`function.variadic.field`) or texts, which a forwarded `..name` hands on. A name repeated once forwarded fields are in is `E0604` at elaboration.
 
 #### `emit`, the reserved streams, `include_str` (T118–T123)

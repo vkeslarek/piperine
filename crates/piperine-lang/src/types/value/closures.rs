@@ -135,8 +135,8 @@ impl ExpressionTyping<'_, '_> {
                 ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => class.solve_reading = true,
                 ExprKind::Call { callee, .. } => match self.callee_resolution(*callee) {
                     Some(Resolution::Builtin(id)) if SOLVE_READING.contains(&id.info().name) => class.solve_reading = true,
-                    // a call of the `std` function `emit` is a record site (§19 rule 10)
-                    Some(Resolution::Decl(decl)) if self.state.design.language_items().item(decl) == Some(LanguageItem::Emit) => class.emitting = true,
+                    // a call of `emit`, `finish` or `check` writes a record (§19 rule 10)
+                    Some(Resolution::Decl(decl)) if self.state.design.language_items().item(decl).is_some_and(LanguageItem::writes_record) => class.emitting = true,
                     Some(Resolution::Decl(decl)) => match self.state.design.decl_data(decl).kind {
                         DeclKind::Fn(_) => class = class.union(self.function_class(decl, visited)),
                         DeclKind::Binding(_) | DeclKind::FnParam(_) => {

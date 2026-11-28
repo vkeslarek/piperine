@@ -6576,7 +6576,8 @@ digital for Reg { on clk.rise() { q &lt;- d; } }</pre>
 <tbody>
 <tr><td><code>Severity</code></td><td>Info, warning or error.</td></tr>
 <tr><td><code>log</code></td><td>Writes a message with a severity.</td></tr>
-<tr><td><code>finish</code>, <code>fatal</code></td><td>End the analysis, and end it as failed with a message.</td></tr>
+<tr><td><code>finish</code>, <code>fatal</code></td><td>End the analysis, and end it as failed with a message. <code>finish</code> is the one writer of the reserved stream <code>sim</code>.</td></tr>
+<tr><td><code>check</code></td><td>Writes one record of the reserved stream <code>checks</code>: its kind, its name, and a pass or a margin. The three below call it.</td></tr>
 <tr><td><code>require</code></td><td>A check that must pass. A failed one is recorded, not hidden.</td></tr>
 <tr><td><code>cover</code></td><td>Records that a situation was reached.</td></tr>
 <tr><td><code>target</code></td><td>Records how much margin a design has against a goal.</td></tr>
@@ -6632,7 +6633,7 @@ digital for Watchdog {
 
 <h3>Implemented by the engine</h3>
 
-<p>Six library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, and <code>emit</code> writes a record to a stream of the run, which only the engine holds. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Eight library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -6643,6 +6644,8 @@ digital for Watchdog {
 <tr><td><code>parse_table</code></td><td>Reads whitespace columns of numbers.</td></tr>
 <tr><td><code>parse_hex</code></td><td>Reads a hex memory image.</td></tr>
 <tr><td><code>emit</code></td><td>Writes a record to a stream.</td></tr>
+<tr><td><code>finish</code></td><td>Writes the reserved stream <code>sim</code>.</td></tr>
+<tr><td><code>check</code></td><td>Writes the reserved stream <code>checks</code>.</td></tr>
 </tbody></table></div>
 
 <p>An implementation may also run any other item natively, as long as the result is observably the same as the written definition. That is a speed-up, not a different meaning.</p>
@@ -6661,7 +6664,7 @@ digital for Watchdog {
   <tr><td>E0457</td><td><code>fn ddt(x: f64) -&gt; f64 { … }</code></td><td>A core name cannot be redefined. Pick another name; only library items can be replaced.</td></tr>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle { … }</code> or another reaction.</td></tr>
-  <tr><td>E0605</td><td><code>emit!("checks", name = 3);</code></td><td>On a reserved stream the host's fields have fixed types: <code>name</code> is text. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
+  <tr><td>E0603</td><td><code>emit!("checks", name = 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
   <tr><td>E0161</td><td><code>x.cbrt()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>x.powf(1.0 / 3.0)</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
   </tbody></table></div>

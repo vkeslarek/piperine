@@ -3100,9 +3100,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `finish_and_check_are_the_writers_of_the_reserved_streams` passes under `**Run srcio**`; the texts `"sim"` and `"checks"` are in one file of `piperine-ir`
-- [ ] Twins byte-identical
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+- [x] `finish_and_check_are_the_writers_of_the_reserved_streams` passes under `**Run srcio**`; the texts `"sim"` and `"checks"` are in one file of `piperine-ir`
+  > The second half is `the_texts_of_the_reserved_streams_are_in_one_file` (same target): it reads every `crates/*/src` file but the repository guards' up to its `#[cfg(test)]`.
+- [x] Twins byte-identical
+- [x] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+
+**Departures (T119)**: `finish(failed: Option<bool>, msg: Option<str>)` and `check(kind, name, pass: Option<bool>, margin: Option<f64>)` are `extern "intrinsic"` functions of `std/io.msl` (`LanguageItem::Finish`/`Check`, `LanguageItem::reserved_stream`), lowered by the elaborator as one site of `sim` or `checks` (`lower_reserved_call`): the arguments in parameter order, a parameter left out writing no field, `finish` also writing `finish: true` (`SiteField::Raised`). The reserved-field table and `is_reserved` are deleted; the field types are the parameters'. `ReservedStream` (`piperine-ir/src/reserved.rs`) spells the two names once; `api` (`record.rs`, `verdict.rs`), `parity` (`scenario/run.rs`) and `transpile` (`print/record.rs`) read it (`cli` has only test text). `emit` to `sim` or `checks` is `E0603` at the checker (a literal stream, either form) and at elaboration (a `Given` stream). Sites that wrote a reserved stream directly: `tests/fixes/finish.msl` `Idle` (two `emit!("sim", finish = false)`) — inexpressible now (`finish` always writes `finish: true`), so the two lines are gone and `IdleBench` still proves a run with no `finish` reaches its end; the lang fixtures `reads.msl`, `unreadable.msl`, `not_utf8.msl` and three Rust test strings now write the stream `notes`; `types_analog` `a_field_type_conflict_is_e0605` lost its three reserved-field rows (the table is gone) and gained `an_emit_to_a_reserved_stream_is_e0603`; `Book` `core_std` row `E0605 emit!("checks", name = 3)` is now `E0603` (its claim row `core-std~64ee891d` and test are replaced by `e0603_an_emit_to_a_reserved_stream_is_refused`). `std/io.msl` order is `finish`, `fatal`, `check`, `require`.. so Part VII's fences stay contiguous; the engine table and the Book's engine part count eight items. Goldens: none changed. Ratchet rows deleted: `std_items_found_by_spelling` (`types/module/record.rs`), `free_functions` and `undocumented_items` (`is_reserved`, `reserved_field`), and the `proof_ledger.tsv` row of this test.
 
 **Tests**: integration
 **Gate**: golden

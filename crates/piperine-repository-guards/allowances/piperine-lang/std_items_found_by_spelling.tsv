@@ -49,7 +49,6 @@ crates/piperine-lang/src/types/generics/bounds.rs	5
 crates/piperine-lang/src/types/generics/generics.rs	6
 crates/piperine-lang/src/types/generics/substitution.rs	2
 crates/piperine-lang/src/types/module/module.rs	3
-crates/piperine-lang/src/types/module/record.rs	5
 crates/piperine-lang/src/types/module/template_items.rs	1
 crates/piperine-lang/src/types/pattern/patterns.rs	2
 crates/piperine-lang/src/types/result_table.rs	1

@@ -37,6 +37,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `parse_table` | §22.6.4 | reads the characters of a `str` |
 | `parse_hex` | §22.6.4 | reads the characters of a `str` |
 | `emit` | §22.7.2 | writes a record to a stream of the run |
+| `finish` | §22.6.2 | writes the reserved stream `sim` |
+| `check` | §22.6.3 | writes the reserved stream `checks` |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -89,7 +91,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `TribufDelayed` | module | §22.5.9 | `inertial` |
 | `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
-| `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
+| `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
 | `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
 | `RecordValue`, `RecordFields` | traits | §22.7.1 | — |
 | `emit` | `fn` | §22.7.2 | — |
@@ -2046,37 +2048,39 @@ pub fn log(severity: Severity, msg: str) {
 #### 22.6.2 `finish`, `fatal`
 
 ```rust
-pub fn finish() {
-    emit("sim", finish: true);
-}
+/// End the run (§19 rule 4): the one writer of the stream `sim`. A parameter left out writes no field.
+pub extern "intrinsic" fn finish(failed: Option<bool>, msg: Option<str>);
 
 pub fn fatal(msg: str) {
-    emit("sim", finish: true, failed: true, msg: msg);
+    finish(failed: true, msg: msg);
 }
 ```
 
-1. Both write to the reserved global stream `sim`. The analysis ends at the instant of the record (§19 rule 5).
+1. `finish` is the one writer of the reserved global stream `sim`, and `fatal` calls it. The analysis ends at the instant of the record (§19 rule 5).
 2. That instant is the last time point (§17.2.2).
-3. `fatal` also marks the run as failed, with a message.
-4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4).
+3. `finish` writes the field `finish: true`, then the fields `failed` and `msg` it is given. `fatal` marks the run as failed, with a message.
+4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4), and so is an `emit` whose stream is `sim`.
 5. Whether a run ended by `finish` can be continued is open (Appendix G.35).
 
-#### 22.6.3 `require`, `cover`, `target`
+#### 22.6.3 `check`, `require`, `cover`, `target`
 
 ```rust
+/// Record a check (§19 rule 4): the one writer of the stream `checks`. A parameter left out writes no field.
+pub extern "intrinsic" fn check(kind: str, name: str, pass: Option<bool>, margin: Option<f64>);
+
 /// A condition that must hold: a pass or a failure.
 pub fn require(name: str, pass: bool) {
-    emit("checks", kind: "require", name: name, pass: pass);
+    check("require", name, pass: pass);
 }
 
 /// A condition worth reaching; the host counts the hits.
 pub fn cover(name: str, hit: bool) {
-    emit("checks", kind: "cover", name: name, pass: hit);
+    check("cover", name, pass: hit);
 }
 
 /// A number to keep at or above zero: an objective or a constraint of an optimization (§23.2).
 pub fn target(name: str, margin: f64) {
-    emit("checks", kind: "target", name: name, margin: margin);
+    check("target", name, margin: margin);
 }
 ```
 
@@ -2086,7 +2090,7 @@ pub fn target(name: str, margin: f64) {
 | `cover(name, hit)` | `"cover"` | `name`, `pass` | a hit count |
 | `target(name, margin)` | `"target"` | `name`, `margin` | a margin, met at or above zero; the last record of a run is kept |
 
-1. All three write to the reserved global stream `checks`. They are callable from reactions only (§19 rule 4).
+1. `check` is the one writer of the reserved global stream `checks`; the other three call it. They are callable from reactions only (§19 rule 4), and an `emit` whose stream is `checks` is an elaboration error.
 2. A check is an ordinary reaction. It runs when its event fires and reads what that reaction reads (§15).
 3. A record is its declared fields (§19 rule 1): a `require` is a pass or a fail, with no third verdict.
 4. A reduction over an analysis is an explicit signal. Its `target` is re-emitted as it goes; the host keeps the last record (§19).

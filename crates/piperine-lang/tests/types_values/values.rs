@@ -500,7 +500,7 @@ fn include_str_in_a_const_is_a_str() {
     // §20 (PI-08 AC 1): in the initializer of a `const` item `include_str!` is a `str`: the item
     // is read where a `str` is taken (the `msg` of a `sim` record) and nowhere else, and a
     // `const` of another type is the ordinary `E0180`.
-    let src = "const T: str = include_str!(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"sim\", msg = T); } }";
+    let src = "const T: str = include_str!(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"notes\", msg = T); } }";
     let design = Design::builder().source("top.msl", src).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let checked = Types::check(&design, "Top");

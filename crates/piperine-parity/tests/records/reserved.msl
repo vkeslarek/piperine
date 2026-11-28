@@ -1,0 +1,25 @@
+//! The writers of the reserved streams (part VI §19 rule 4, §22.6): `finish` and `check` and the functions over them.
+
+/// A free-running oscillator, its first change at half a period.
+pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Checks each rising edge and ends the run, failed, at the third.
+module Checker(in clk: Bit) {
+    signal n: Bit<u8> = 0;
+}
+digital for Checker {
+    on clk.rise() {
+        n <- n + 1;
+        require("counting", true);
+        cover("edge", true);
+        target("margin", 0.5);
+        if n == 2 { fatal("three edges"); }
+    }
+}
+
+module Bench() {
+    signal clk: Bit;
+    let osc = Osc(clk) { f: 1G };
+    let checker = Checker(clk);
+}

@@ -9,7 +9,7 @@
 //! reaction holding the arguments. A `str` that is no text after inlining is `P0001`.
 
 use super::DigitalLowering;
-use piperine_ir::{EmitField, Expr, ExprId as LoweredExpr, Origin, Stmt, Stream, StreamField, StmtId as LoweredStmt, TraceSite, ValueType};
+use piperine_ir::{ReservedStream, EmitField, Expr, ExprId as LoweredExpr, Origin, Stmt, Stream, StreamField, StmtId as LoweredStmt, TraceSite, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
@@ -30,6 +30,8 @@ enum SiteField {
     },
     /// A field of a forwarded named variadic.
     Bound(BoundField),
+    /// A `bool` field a writer of a reserved stream sets to true by being called (`finish` writes `finish`).
+    Raised(String),
 }
 
 impl SiteField {
@@ -38,6 +40,7 @@ impl SiteField {
         match self {
             SiteField::Written { name, .. } => name,
             SiteField::Bound(field) => &field.name,
+            SiteField::Raised(name) => name,
         }
     }
 }
@@ -55,6 +58,8 @@ impl DigitalLowering<'_, '_, '_> {
             // is lowered where its value is read, a tail included
             // a call of `emit` is one site of the body's stream (§19)
             ExprKind::Call { .. } if self.calls_emit(expr) => Some(self.lower_emit_call(scope, out, expr)),
+            // a call of `finish` or `check` is one site of the reserved stream it writes (§19 rule 4)
+            ExprKind::Call { .. } if self.reserved_writer(expr).is_some() => self.reserved_writer(expr).map(|item| self.lower_reserved_call(scope, out, expr, item)),
             ExprKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(Ty::Unit)).then(|| self.inline_variadic(scope, out, expr)),
             ExprKind::Call { args, .. } => match self.state.types.callee(expr) {
                 Some(Callee::Function(function)) if self.is_inlined(function) => {
@@ -111,6 +116,50 @@ impl DigitalLowering<'_, '_, '_> {
         matches!(self.state.types.callee(call), Some(Callee::Function(function)) if self.state.design.language_items().item(function) == Some(LanguageItem::Emit))
     }
 
+    /// The language item `call` calls when it writes a reserved stream: `finish` or `check`.
+    fn reserved_writer(&self, call: ExprId) -> Option<LanguageItem> {
+        match self.state.types.callee(call) {
+            Some(Callee::Function(function)) => self.state.design.language_items().item(function).filter(|item| item.reserved_stream().is_some()),
+            _ => None,
+        }
+    }
+
+    /// `finish(failed, msg)` and `check(kind, name, pass, margin)`: one site of the stream the item writes, with the
+    /// arguments given in the order of the parameters; a parameter left out writes no field (§19 rule 4). `finish`
+    /// also writes `finish: true`, the field a host reads to end the run.
+    fn lower_reserved_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: ExprId, item: LanguageItem) -> bool {
+        let Some(stream) = item.reserved_stream() else { return false };
+        let Some(function) = self.reserved_callee(call) else { return false };
+        let names: Vec<String> = self
+            .state
+            .design
+            .decl_data(function)
+            .children
+            .iter()
+            .filter(|child| matches!(self.state.design.decl_data(**child).kind, DeclKind::FnParam(_)))
+            .filter_map(|child| self.state.design.decl_data(*child).name.as_ref().map(|name| name.text.clone()))
+            .collect();
+        let slots = self.state.types.binding(call).map(<[_]>::to_vec).unwrap_or_default();
+        let mut fields = Vec::new();
+        if item == LanguageItem::Finish {
+            fields.push(SiteField::Raised("finish".to_string()));
+        }
+        for (name, slot) in names.into_iter().zip(slots) {
+            if let Some(value) = slot {
+                fields.push(SiteField::Written { name, value });
+            }
+        }
+        self.lower_site(scope, out, call, stream.name().to_string(), fields)
+    }
+
+    /// The declaration `call` calls, when it is a call of a function.
+    fn reserved_callee(&self, call: ExprId) -> Option<DeclId> {
+        match self.state.types.callee(call) {
+            Some(Callee::Function(function)) => Some(function),
+            _ => None,
+        }
+    }
+
     /// `emit!(stream, fields)`: one site of the body's stream named `stream`.
     fn lower_emit(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: ExprId, stream: &Lit, fields: &[FieldInit]) -> bool {
         let name = stream.str_value().unwrap_or_default();
@@ -128,6 +177,11 @@ impl DigitalLowering<'_, '_, '_> {
             self.report(scope.values.file, Diagnostic::new("E0602", message, span, "a stream named by no text"));
             return false;
         };
+        if ReservedStream::named(&name).is_some() {
+            let message = format!("`emit` writes the stream `{name}`, which only `finish` and `check` write (§19 rule 4)");
+            self.report(scope.values.file, Diagnostic::new("E0603", message, span, "a reserved stream written by `emit`"));
+            return false;
+        }
         let mut fields = Vec::new();
         for argument in self.state.types.record_arguments(call).map(<[_]>::to_vec).unwrap_or_default() {
             match argument {
@@ -175,43 +229,9 @@ impl DigitalLowering<'_, '_, '_> {
                 self.state.digital.structure.streams.len() - 1
             }
         };
-        let mut lowered = Vec::new();
-        let mut ok = true;
-        for field in fields {
-            let (field_name, value) = match field {
-                SiteField::Written { name, value } => (name, value),
-                SiteField::Bound(BoundField { name, value: BoundValue::Text(text) }) => {
-                    lowered.push(EmitField::Text { name, text });
-                    continue;
-                }
-                SiteField::Bound(BoundField { name, value: BoundValue::Local(local) }) => {
-                    let ty = scope.values.locals[local as usize].ty.clone();
-                    let origin = self.expr_origin(expr);
-                    let read = self.emit(Expr::Local(local), ty, origin);
-                    lowered.push(self.value_field(index, name, read));
-                    continue;
-                }
-            };
-            if matches!(self.typed(value), Some(Ty::Str)) {
-                match self.text_of(scope, value) {
-                    Some(text) => lowered.push(EmitField::Text { name: field_name, text }),
-                    // A file with no text was reported as `E0612` or `E0613` by `read_included_files`.
-                    None if self.values().names_unreadable_file(value) => ok = false,
-                    None => {
-                        let span = self.state.design.expr_node(value).span;
-                        self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
-                        ok = false;
-                    }
-                }
-                continue;
-            }
-            // an `Option` field is its presence and its payload, packed as one value (§19 rule 11, D8)
-            let Some(value) = self.record_field_value(scope, value) else {
-                ok = false;
-                continue;
-            };
-            lowered.push(self.value_field(index, field_name, value));
-        }
+        let lowered: Vec<Option<EmitField>> = fields.into_iter().map(|field| self.lower_site_field(scope, index, expr, field)).collect();
+        let ok = lowered.iter().all(Option::is_some);
+        let lowered: Vec<EmitField> = lowered.into_iter().flatten().collect();
         if ok && scope.analog.in_analog_code {
             // `emit!` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
             // written where the statement executes (`traces.rs`)
@@ -222,6 +242,41 @@ impl DigitalLowering<'_, '_, '_> {
             out.push(self.stmt(Stmt::Emit { stream: index as u32, fields: lowered }));
         }
         ok
+    }
+
+    /// One field of the site `expr` of the stream at `index`: a text kept on the site, or a value field of the stream.
+    /// `None` after a diagnostic.
+    fn lower_site_field(&mut self, scope: &mut Scope, index: usize, expr: ExprId, field: SiteField) -> Option<EmitField> {
+        let (field_name, value) = match field {
+            SiteField::Written { name, value } => (name, value),
+            SiteField::Raised(name) => {
+                let origin = self.expr_origin(expr);
+                let raised = self.emit(Expr::Bool(true), ValueType::Bool, origin);
+                return Some(self.value_field(index, name, raised));
+            }
+            SiteField::Bound(BoundField { name, value: BoundValue::Text(text) }) => return Some(EmitField::Text { name, text }),
+            SiteField::Bound(BoundField { name, value: BoundValue::Local(local) }) => {
+                let ty = scope.values.locals[local as usize].ty.clone();
+                let origin = self.expr_origin(expr);
+                let read = self.emit(Expr::Local(local), ty, origin);
+                return Some(self.value_field(index, name, read));
+            }
+        };
+        if matches!(self.typed(value), Some(Ty::Str)) {
+            return match self.text_of(scope, value) {
+                Some(text) => Some(EmitField::Text { name: field_name, text }),
+                // A file with no text was reported as `E0612` or `E0613` by `read_included_files`.
+                None if self.values().names_unreadable_file(value) => None,
+                None => {
+                    let span = self.state.design.expr_node(value).span;
+                    self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
+                    None
+                }
+            };
+        }
+        // an `Option` field is its presence and its payload, packed as one value (§19 rule 11, D8)
+        let value = self.record_field_value(scope, value)?;
+        Some(self.value_field(index, field_name, value))
     }
 
     /// The value field `name` of the stream at `index`, written `value`: the stream's field of that name, added with the

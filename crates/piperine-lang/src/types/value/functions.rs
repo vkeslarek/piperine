@@ -90,8 +90,10 @@ impl ExpressionTyping<'_, '_> {
             self.generics().generic_signature(decl);
         }
         // a generic `extern "intrinsic"` function (the library's `logic`, `matches_bits`, `parse_table`) is typed through
-        // the generic path like any generic function; the other `extern` functions keep their refusal
-        if f.abi.is_some() && data.generics_span.is_none() {
+        // the generic path like any generic function; `finish` and `check`, the writers of the reserved streams, are typed as
+        // any function (§19 rule 4); the other `extern` functions keep their refusal
+        let writes_reserved_stream = self.state.design.language_items().item(decl).is_some_and(|item| item.reserved_stream().is_some());
+        if f.abi.is_some() && data.generics_span.is_none() && !writes_reserved_stream {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }

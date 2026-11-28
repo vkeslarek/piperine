@@ -248,7 +248,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     assert!(BookHtml::headings(&html).iter().any(|h| h.contains("std::prelude")), "the chapter has a part on `std::prelude`");
     let design = EmbeddedPrelude::embedded();
     let intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(|d| d.as_function().is_some_and(|f| f.is_intrinsic())).filter_map(|d| d.name().map(String::from)).collect();
-    assert_eq!(intrinsics.len(), 6, "{intrinsics:?}");
+    assert_eq!(intrinsics.len(), 8, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)
@@ -256,7 +256,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
         .expect("a heading that contains `engine`");
     let absent = BookHtml::missing(part.split("<h3>").next().unwrap(), &intrinsics);
     assert!(absent.is_empty(), "the part on the engine does not name: {absent:?}");
-    // C107: the part on the engine also names `std::prelude` (how the six items reach a model).
+    // C107: the part on the engine also names `std::prelude` (how the eight items reach a model).
     assert!(BookHtml::code_spans(part.split("<h3>").next().unwrap()).iter().any(|s| s == "std::prelude"), "the part on the engine names `std::prelude`");
 }
 

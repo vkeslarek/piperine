@@ -306,8 +306,8 @@ fn emit_lowers_to_a_site_with_its_texts() {
     let site = never.record_site(0, 0).expect("the site of statement 0");
     assert_eq!(site.stream, "checks");
     assert_eq!(site.texts, [("kind", "require"), ("name", "never")]);
-    // `emit!` written in a reaction: its fields in source order, texts and values interleaved.
-    let src = "module Top(in clk: Bit, in bad: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"checks\", kind = \"require\", name = \"never\", pass = !bad); } }";
+    // `check` written in a reaction: its fields in parameter order, texts and values interleaved.
+    let src = "module Top(in clk: Bit, in bad: Bit) { }\ndigital for Top { on clk.rise() { check(\"require\", \"never\", pass: !bad); } }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ResultReading::body(&ir, "Top");
     let Stmt::Emit { stream, fields } = ir.stmt(top.reactions()[0].stmts[0]) else { panic!("an emit") };

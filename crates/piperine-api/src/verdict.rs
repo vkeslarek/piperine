@@ -6,6 +6,8 @@
 //! margin of each `target` is kept and never fails it (HII-16, the user's decision X3: a target
 //! informs, `require` is the constraint).
 
+use piperine_ir::ReservedStream;
+
 use crate::record::{Field, Record, RecordSink};
 
 /// The checks of a run and the ones that failed.
@@ -67,7 +69,7 @@ impl Verdict {
 impl Verdict {
     /// Whether `record` is the fatal one of a run: a `sim` record whose `failed` is true.
     pub fn is_fatal(record: &Record) -> bool {
-        record.stream == "sim" && record.holds("failed")
+        ReservedStream::Simulation.is(&record.stream) && record.holds("failed")
     }
 }
 
@@ -86,7 +88,7 @@ impl RecordSink for Verdict {
         if self.fatal.is_none() && Verdict::is_fatal(record) {
             self.fatal = Some(record.clone());
         }
-        if record.stream != "checks" {
+        if !ReservedStream::Checks.is(&record.stream) {
             return;
         }
         self.checks += 1;

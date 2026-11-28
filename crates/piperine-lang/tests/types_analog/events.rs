@@ -408,13 +408,9 @@ fn a_repeated_or_reserved_field_is_e0604() {
 
 #[test]
 fn a_field_type_conflict_is_e0605() {
-    // DIG-05 AC 13 (§19 rules 12 and 15): `pass = 1.0` on `checks` is `E0605`; so is one field with
-    // two types on one stream of a module, also through a function the module calls. Two modules
+    // DIG-05 AC 13 (§19 rule 12): one field with two types on one stream of a module is `E0605`, also through a function the module calls. Two modules
     // are two instances and write two streams.
     for (src, at) in [
-        ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"checks\", kind = \"require\", name = \"n\", pass = 1.0); } }", "pass = 1.0"),
-        ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"sim\", finish = 1); } }", "finish = 1"),
-        ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"checks\", margin = true); } }", "margin = true"),
         ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"conv\", x = 1.0); emit!(\"conv\", x = true); } }", "x = true"),
         ("fn note(v: f64) { emit!(\"conv\", x = v); }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { note(1.0); emit!(\"conv\", x = true); } }", "x = true"),
     ] {
@@ -424,8 +420,8 @@ fn a_field_type_conflict_is_e0605() {
     }
     let src = "module A(in clk: Bit) { }\ndigital for A { on clk.rise() { emit!(\"conv\", x = 1.0); } }\nmodule Top(in clk: Bit) { let a = A(clk); }\ndigital for Top { on clk.rise() { emit!(\"conv\", x = true); } }";
     CheckedSource::assert_standard_top_clean(src, "Top");
-    // Another type on a stream that is not reserved, and the stdlib's own fields, are fine.
-    let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"checks\", kind = \"cover\", name = \"hit\", pass = true, margin = 0.5, extra = 3); emit!(\"sim\", finish = true, failed = false, msg = \"done\"); } }";
+    // The writers of the reserved streams, with every field they take, are fine.
+    let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { check(\"cover\", \"hit\", pass: true, margin: 0.5); finish(failed: false, msg: \"done\"); } }";
     CheckedSource::assert_standard_top_clean(src, "Top");
 }
 
@@ -680,4 +676,17 @@ fn a_function_returning_event_outside_an_event_position_is_e0441() {
     let types = CheckedSource::checked(&design, &src);
     let reads = CheckedSource::expressions_reading(&design, &types, &src, "handshake(req, ack)");
     assert!(reads.iter().all(|call| types.event_read(*call) && types.ty(*call) == Some(&Ty::Bool)), "read as a `bool` in a body and a guard: {reads:?}");
+}
+
+#[test]
+fn an_emit_to_a_reserved_stream_is_e0603() {
+    // §19 rule 4 (code-clarity T119): `sim` and `checks` are written by `finish` and `check` alone; `emit`, in either
+    // form, is `E0603` wherever it is written.
+    for src in [
+        "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"sim\", finish = true); } }",
+        "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"checks\", pass: true); } }",
+    ] {
+        let d = CheckedSource::standard_expected_diagnostics(src);
+        assert_eq!(CheckedSource::codes(&d), ["E0603"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    }
 }

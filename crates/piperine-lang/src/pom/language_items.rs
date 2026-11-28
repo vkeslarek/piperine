@@ -33,11 +33,29 @@ pub enum LanguageItem {
     RecordFields,
     /// `std::records::emit`, the function that writes a record (§19).
     Emit,
+    /// `std::io::finish`, the function that writes the reserved stream `sim` (§19 rule 4).
+    Finish,
+    /// `std::io::check`, the function that writes the reserved stream `checks` (§19 rule 4).
+    Check,
 }
 
 impl LanguageItem {
+    /// The reserved stream this item is the writer of: `finish` writes `sim`, `check` writes `checks`.
+    pub fn reserved_stream(self) -> Option<piperine_ir::ReservedStream> {
+        match self {
+            LanguageItem::Finish => Some(piperine_ir::ReservedStream::Simulation),
+            LanguageItem::Check => Some(piperine_ir::ReservedStream::Checks),
+            _ => None,
+        }
+    }
+
+    /// Whether a call of this item writes a record: `emit`, or the writer of a reserved stream.
+    pub fn writes_record(self) -> bool {
+        self == LanguageItem::Emit || self.reserved_stream().is_some()
+    }
+
     /// Every language item.
-    pub const ALL: [LanguageItem; 9] = [
+    pub const ALL: [LanguageItem; 11] = [
         LanguageItem::ParseTable,
         LanguageItem::ParseHex,
         LanguageItem::TableModel,
@@ -47,6 +65,8 @@ impl LanguageItem {
         LanguageItem::RecordValue,
         LanguageItem::RecordFields,
         LanguageItem::Emit,
+        LanguageItem::Finish,
+        LanguageItem::Check,
     ];
 
     /// The path of the item's declaration from the root of `std`.
@@ -61,14 +81,16 @@ impl LanguageItem {
             LanguageItem::RecordValue => "records::RecordValue",
             LanguageItem::RecordFields => "records::RecordFields",
             LanguageItem::Emit => "records::emit",
+            LanguageItem::Finish => "io::finish",
+            LanguageItem::Check => "io::check",
         }
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a function for the six functions, a struct for `Logic`, a
+    /// Whether a declaration of kind `kind` can be this item: a function for the eight functions, a struct for `Logic`, a
     /// trait for the two record traits.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
-            LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits | LanguageItem::Emit => {
+            LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits | LanguageItem::Emit | LanguageItem::Finish | LanguageItem::Check => {
                 matches!(kind, DeclKind::Fn(_))
             }
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),

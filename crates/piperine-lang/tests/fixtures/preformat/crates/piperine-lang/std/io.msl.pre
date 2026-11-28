@@ -11,27 +11,29 @@ pub fn log(severity: Severity, msg: str) {
     emit("log", severity: severity, msg: msg);
 }
 
-pub fn finish() {
-    emit("sim", finish: true);
-}
+/// End the run (§19 rule 4): the one writer of the stream `sim`. A parameter left out writes no field.
+pub extern "intrinsic" fn finish(failed: Option<bool>, msg: Option<str>);
 
 pub fn fatal(msg: str) {
-    emit("sim", finish: true, failed: true, msg: msg);
+    finish(failed: true, msg: msg);
 }
+
+/// Record a check (§19 rule 4): the one writer of the stream `checks`. A parameter left out writes no field.
+pub extern "intrinsic" fn check(kind: str, name: str, pass: Option<bool>, margin: Option<f64>);
 
 /// A condition that must hold: a pass or a failure.
 pub fn require(name: str, pass: bool) {
-    emit("checks", kind: "require", name: name, pass: pass);
+    check("require", name, pass: pass);
 }
 
 /// A condition worth reaching; the host counts the hits.
 pub fn cover(name: str, hit: bool) {
-    emit("checks", kind: "cover", name: name, pass: hit);
+    check("cover", name, pass: hit);
 }
 
 /// A number to keep at or above zero: an objective or a constraint of an optimization (§23.2).
 pub fn target(name: str, margin: f64) {
-    emit("checks", kind: "target", name: name, margin: margin);
+    check("target", name, margin: margin);
 }
 
 pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64
