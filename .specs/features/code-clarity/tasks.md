@@ -22,6 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run worklists**: `cargo test -p piperine-repository-guards --test worklists`
 **Run refusals**: `cargo test -p piperine-language --test refusals`
 **Run stddecl**: `cargo test -p piperine-language --test std_declarations`
+> Until T139 renames the crate, the run is `cargo test -p piperine-lang --test std_declarations` (T102 ran it so).
 **Run variadics**: `cargo test -p piperine-language --test named_variadics`
 **Run specstructure**: `cargo test -p piperine-language --test spec_structure`
 **Run srcio**: `cargo test -p piperine-parity --test source_io`
@@ -2655,8 +2656,8 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] One test per form, passing or asserting today's refusal by its code, each named on the Handoff; the target plan of the crate rises by one, named in the commit body
-- [ ] Gate check passes: Quick
+- [x] One test per form, passing or asserting today's refusal by its code, each named on the Handoff; the target plan of the crate rises by one, named in the commit body
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -2677,8 +2678,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_shadowed_intrinsic_is_the_models_own_function` and `a_std_without_a_language_item_is_an_internal_error` pass in `std_declarations`
-- [ ] Gate check passes: Golden
+- [x] `a_shadowed_intrinsic_is_the_models_own_function` and `a_std_without_a_language_item_is_an_internal_error` pass in `std_declarations`
+  - Note: a third test, `every_language_item_is_found_in_the_embedded_std`, proves each item's `std` path finds its declaration in the embedded `std` (a renamed or moved item fails it). `StdCrate` gained `with_namespace(name, text)` (a `std` namespace file beside the prelude). Departure (design.md, "LanguageItems: departure of T101"): `LanguageItems::of` finds the items a `std` declares and does not fail; `P0004` is reported where the compiler needs an absent item (`Checker::missing_language_item`), because the test designs build a `std` of a prelude alone and must stay clean. The refusal row "`logic` without the standard library's `Logic`" (`AnalogForm::LogicWithoutStandardLibraryLogic`, P0001) is that `P0004` now and left the table.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2699,8 +2701,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The four tests pass under `**Run stddecl**`; each fails on a new builtin row, a new string comparison or a stale allowance row
-- [ ] Gate check passes: Quick
+- [x] The four tests pass under `**Run stddecl**`; each fails on a new builtin row, a new string comparison or a stale allowance row
+  > Note: the mandated name `every_method_of_appendix_h_is_declared_in_std` is `every_method_of_the_appendix_catalogue_is_declared_in_std` in the tree, and the planted test is `a_missing_catalogue_declaration_is_found`: the single letter `h` is not a word the naming guard accepts, and a glossary row for it would clear unrelated names (P14-2).
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
@@ -3021,6 +3024,7 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [ ] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
+  > Note: T100's §19 rule 11 check found that `()` is `E0112` today with no `Repr` row (§2 table), so it is outside `RecordValue`'s `Repr` types and `str`: give `()` a `Repr` of width 0 or refuse it as a field (T100 Handoff).
 - [ ] Gate check passes: Quick
 
 **Tests**: integration
@@ -4041,6 +4045,23 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Base:** `main` at 93c831ffc holds `generics` phase E (a8968de11) and no other feature is landing code; branch `feature/code-clarity` starts there (spec Assumption 2). The decision is MD-85 in `.specs/STATE.md`.
 **Questions answered:** the five of design.md are answered (spec Assumptions rows 13 to 17): OQ1 `name: value` fields and forwarding; OQ2 `RecordValue` and `RecordFields`; OQ3 `piperine-language` and `piperine-interpreter`; OQ4 `Analysis::Dc` and `is_static()`; OQ5 the serde derives stay.
 **Progress:** T1 to T8 done.
+
+**T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 290 string comparisons in 68 files, measured on the tree after T101 (fix rounds 1 and 2). It counts: an `==`/`!=` with a literal, also inside `Some(..)`, a tuple or an array; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers that compare it with an item the language provides: `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed`, `names` (a task that meets another adds it to `LOOKUP_HELPERS`). It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
+
+**T100 contract (what `std` can declare today)**, target `std_declarations` (`crates/piperine-lang/tests/std_declarations.rs`, the lang plan 15 to 16; fixture `StdCrate`, `piperine-lang-fixtures/src/std_crate.rs`):
+
+| Form | Test | Today | Owner |
+|---|---|---|---|
+| inherent `impl` on a primitive, in `std` only | `an_inherent_impl_on_a_primitive_type_checks_in_std` | checks today (check and elaboration) | none |
+| `extern "intrinsic" fn` (free) | `an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_refused_p0001` | declaration checks in `std`, `E0125` elsewhere; a call is `P0001` "`extern` function" - missing | T101 (the five), T105 (the rest) |
+| `extern "intrinsic"` on a method | `an_extern_intrinsic_method_is_refused_p0001` | missing: `P0001` | T112 |
+| `extern "intrinsic"` on a module | `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` | declaration checks; placing it is `P0001` "`extern` module" (any ABI string) - missing | T107 |
+| trait with default type parameters | `a_trait_with_default_type_parameters_declares_but_an_omitted_argument_is_refused_p0001` | declaration and `impl Plus<u8, u8> for u8` check; `impl Plus for u8` (omitted defaults) is `P0001` "`trait` item used as a type" - missing | T103 |
+| generic method with an `Fn` bound | `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180` | free `fn apply<F: Fn(..)>` checks; on a method `E0180` (`E0181` for an untyped closure on a user type); any generic method, bound or not, is `E0180` - missing | T113 (first needed by T112's generic rows) |
+| trait bound satisfied by the compiler | `a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187` | `T: Repr` checks (u8) and refuses `str` by `E0187`; `T: BitAnd` is `E0161` "not a trait" until declared | `Repr` checks; `BitAnd` etc. T103 |
+
+**§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.
+
 **Dispatched:** none
 **Walked:** none - the feature has no screen; each story's Independent Test is a guard target of `## Checks`.
 

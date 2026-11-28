@@ -2921,3 +2921,192 @@ The 22 `pub fn`s of `IrBuilder` now return `Result<_, BuildError>`. That is the 
 | P13-3 `lower_option`, `disjuncts`, `lower_child` `kept:` verdicts | Low | open |
 | P13-4 `IrBuilder` public signatures changed (T96) | Low | note for the user |
 | P13-5 a box-line prefix; two subjects over 72 characters | Low | open |
+
+## Phase 14 (CC-11 ground: how the compiler finds a `std` item, T100 to T102)
+
+**Verdict**: FAIL (one High finding: T102's spelling guard does not catch the comparison forms findings.md §2.1 names, so its Done-when box is not met; one Medium, four Low)
+**Head**: d05e5dd99 on `feature/code-clarity-p14`. Base 09d6feeae (`feature/code-clarity`).
+**Verifier**: independent sub-agent (Opus; author != verifier). I reran the gates myself, one cargo command at a time, with `CARGO_TARGET_DIR=/var/tmp/piperine-target-a`, after touching `crates/piperine-repository-guards/src/*.rs`.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line: `cargo build --workspace --all-targets`, filtered for `^(warning|error)` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` (`std_declarations` and `refusals` included) | 1 459 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-transpile --test golden` | 7 passed, 0 failed |
+| `cargo test -p piperine-cli --test twins` | 6 passed, 0 failed |
+| `cargo test -p piperine --test book --test integrated` | 357 + 42 passed, 0 failed |
+| `cargo test -p piperine-parity` (whole) | 15 result lines, 653 passed, 0 failed (the `rt.rs:335` panics in the log are the compiled runtime's expected-panic cases; every result line is ok) |
+
+### Checks
+
+| Check | Test or probe | Holds |
+| --- | --- | --- |
+| T100: one test per form, each on the Handoff; lang plan 15 → 16 named in the commit body | `std_declarations.rs:41-127`; tasks.md "T100 contract"; `target_plan.tsv`; body of ebbf9c5a0 | yes. Six form tests, each asserting today's outcome by its code, each row naming its owner task. §19 rule 11 test records `()` as the one field type outside `Repr`/`str` (P14-5) |
+| T101: `a_shadowed_intrinsic_is_the_models_own_function`, `a_std_without_a_language_item_is_an_internal_error` pass; `Intrinsic::named` and the `Logic` scan gone | `std_declarations.rs:197-235`; `types/value/intrinsic.rs` diff | yes. `intrinsic_of` and `library_logic` read `design.language_items()`; the `(namespace, name)` table and the all-declarations scan are deleted. The extra test `every_language_item_is_found_in_the_embedded_std` proves each path against the shipped `std` |
+| T101: POM JSON and equality unchanged | `pom/design.rs`: `#[serde(skip)] language_items: LanguageItemCell`, `PartialEq` always `true`, `Default` for deserialize | yes by construction; the POM JSON tests of `tests/pom` pass |
+| T102: four guards pass; each fails on a new builtin row, a new string comparison, a stale row | `std_declarations.rs:501-600` | builtin, Appendix H, kept-case and stale-row: yes. String comparison: **only for three syntactic forms** (P14-1) |
+| Allowance counts measured correctly | `BUILTINS` 65 rows − 14 closed-set names = 51; Appendix H 13+32+2+9+7+2+10 = 75 (findings.md §2.1 agrees); spelling rows sum 206 in 61 files | builtin and Appendix H: yes. Spelling: the count is right for what the scanner counts, but the scanner is not §2.1's measure (P14-1) |
+| Behaviour unchanged except P0001 → P0004 | goldens, twins, Book, parity green; no `.msl` corpus, golden or `.stdout` in the diff (only `std/lib.msl` doc lines) | yes |
+| No test lost or weakened | `git diff 09d6feeae HEAD` has no removed `#[test]`; five planted self-tests have `uncited_tests.tsv` rows | yes |
+| Approved box text intact | tasks.md diff: ticks, one indented `Note:` under T101's first box, a blockquote under `**Run stddecl**` | yes |
+| Commit subjects, trailer | `git log 09d6feeae..HEAD` | the three tasks.md subjects, all ≤ 72 characters, trailer present |
+| Code rules | read of `pom/language_items.rs`, `design.rs`, `intrinsic.rs`, `check.rs`, `std_crate.rs`, the test file | no free fn, macro, `#[allow]`, `unwrap` added to product code; every item documented. Form: `mac` parameter (P14-6) |
+
+### Judgements on the implementer's departures
+
+- **`LanguageItems::of` never fails; `P0004` at the use.** Accepted. design.md's `Result` at build would make every test `std` written as a prelude alone (`StdCrate`, about twenty others) report an error it does not have. "Absent until used" still fails loud, with `P0004` and a text that names `std::<path>`, never a fallback. The departure is written in design.md under its own heading.
+- **The P0001 row `logic` without the standard library's `Logic` removed (unswept 501 → 500).** Accepted. The row was `Unswept` (no `Gap` owner), and `the_unswept_count_only_shrinks` allows the count to fall. The case is a defect of a `std`, not a form a model writes: under the shipped `std` it cannot be reached, which is the R4 rule for `P0004` (design.md: "an internal guard, unreachable by construction"). The only text left naming the form is the generator's historical `refusal-gen/registry.json`.
+- **Items found at the end of `DesignBuilder::build`, held in a `OnceLock`.** Accepted. After `NameResolution::run` nothing pushes a declaration, so the ids cannot go stale. A cloned design copies the cell with the same ids.
+- **`piperine-lang` dev-depends on the guards crate, `syn` and `proc-macro2`.** Accepted. T102 says "Reuses T6's `Allowance`", and the guard sits in `piperine-lang/tests`, so no other edge is possible. The guards crate has no in-tree dependency, so there is no cycle, and `dependency_graph` checks `[dependencies]` only. Its doc comment is now stale (P14-4).
+- **Closed set holds `Fn` and `Nature` (S10).** Accepted. design.md's kept list names them, and the departure is recorded.
+- **`lib.msl.pre` carries the same doc lines.** Necessary: `formatting_keeps_the_printed_tree_of_every_shipped_source` compares the formatted `.pre` to the shipped file byte for byte.
+- **Glossary word `h`.** Not accepted as written (P14-2).
+- **Run-line annotation.** Harmless. The header already says the `Run` lines name the tree after T139.
+
+### P14-1 (High): the spelling guard misses literals nested in a pattern, which are §2.1's own examples
+
+`SpellingComparisons::is_literal_pattern` (`crates/piperine-lang/tests/std_declarations.rs:307-314`) counts an arm only when the pattern is a `Pat::Lit`, an `Or` of them or a reference. A literal inside a `Pat::Tuple`, `Pat::TupleStruct`, `Pat::Struct` or `Pat::Slice` is not counted, and neither is an `if let`/`let` pattern or a literal argument to a method (`derives(decl, "Default")`, `ends_with("f64")`). These are exactly the forms findings.md §2.1 and §2.2 point at:
+
+- the `(namespace, name)` tuple table T101 deleted (`("io", "parse_table") =>`);
+- `types/module/record.rs:47-49`, the reserved-field table, a §2.1 row (`("sim", "finish" | "failed") =>`). The allowance holds 2 for that file;
+- `elab/analog/blocks.rs:186-189`, S7's bare analysis names (`Some("Dc") =>`);
+- `types/carrier/carrier.rs:261-276`, S14's `rise`/`fall` (`(DeclKind::Impl(_), "rise") =>`) and the primitive spellings (`("bool", _) =>`). The allowance holds 1 for that file.
+
+A rough `grep` finds about 54 such arm lines in `crates/piperine-lang/src`. A new comparison written as `Some("x") =>` or `(kind, "x") =>` passes the guard. So the box "each fails on … a new string comparison" is ticked but not met. The Handoff's "findings.md §2.1's about 220 in 60 files is the same measure made exact" is also not established.
+
+Fix:
+- Make `is_literal_pattern` recurse through every sub-pattern (`Tuple`, `TupleStruct`, `Struct` fields, `Slice`, `Ident` sub-pattern, `Paren`, `Reference`, `Or`), counting once per arm.
+- Count `let`/`if let`/`let … else` patterns the same way (`visit_local`, `visit_expr_let`).
+- Decide and document whether a literal argument of a method call counts.
+- Add `Some("x") =>` and `("a", "x") =>` to `a_new_string_comparison_fails_the_guard`.
+- Re-measure `std_items_found_by_spelling.tsv`, and correct the count in the Handoff.
+
+### P14-2 (Medium): the glossary row `h` clears names where `h` is a height
+
+`crates/piperine-repository-guards/data/glossary.tsv:121` adds `h` ("Appendix H, the integration step"). It cleared 19 `undeclared_words` rows, among them `crates/piperine-api/src/plot.rs::h` (`Rect { x, y, w, h }`, a height, `plot.rs:35`) and `crates/piperine-parity/tests/source_structure/generics.rs::h` (a rectangle's height, `:87`). The `w` of both rectangles is still an allowance row (`piperine-api/undeclared_words.tsv:13`). The gloss is false for those two names, and the glossary's third column cannot exclude them: it is keyed by bare name, so excluding `h` would also exclude the step `h`.
+
+No task ordered a glossary change. The row was added to admit the new test names `every_method_of_appendix_h_is_declared_in_std` and `a_missing_appendix_h_declaration_is_found`.
+
+Fix: drop the row and restore the 19 allowance rows. Then either rename the two tests (for example `every_method_of_the_library_catalogue_is_declared_in_std`) or record the user's decision that `h` is a domain term, together with the rename of the two heights.
+
+### P14-3 (Low): `docs/pom/model.md` lost the heading `## The built-in table`
+
+The new `## Language items` section replaced the heading instead of preceding it. Now "The closed table of names the language provides without a declaration." (`docs/pom/model.md:1308`) and `BuiltinKind`, `BuiltinInfo` and `BuiltinId` read as part of "Language items". Fix: restore `## The built-in table` before line 1308.
+
+### P14-4 (Low): `dependency_graph.rs`'s doc is stale
+
+`crates/piperine-repository-guards/tests/boundaries/dependency_graph.rs:9` says "the guards crate names nothing and nothing names it". `piperine-lang` now names it in `[dev-dependencies]`. Fix: say "no `[dependencies]` names it (a crate's tests may, through `[dev-dependencies]`)", or encode the permitted dev arrow.
+
+### P14-5 (Low): T116 does not carry the `()` handoff
+
+The §19 rule 11 finding (`()` is `E0112` today, with no `Repr` row) is recorded only in the Handoff. T116's What/Done-when does not mention it, so its executor can miss it. Fix: a `Note:` under T116: "give `()` a `Repr` of width 0 or refuse it as a field (T100 Handoff)".
+
+### P14-6 (Low): form only
+
+- `fn visit_macro(&mut self, mac: …)` (`std_declarations.rs:355`) is an abbreviation; use `invocation`.
+- `is_test_only` (`:329-331`) skips any `cfg` whose tokens contain `test` (`cfg(not(test))` too); none exist in `piperine-lang/src` today.
+- `CatalogueRows::RECEIVERS` matches an `impl` by the prefix of its self type, so `"u"`/`"i"` match any type text starting with those letters (`:377`).
+- `pom/mod.rs:39` adds `mod language_items;` on the line of `mod index;`. This follows the file's existing style.
+
+### Phase 14 findings
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P14-1 spelling guard misses literals nested in patterns (§2.1's own forms); T102 box not met | High | open |
+| P14-2 glossary `h` clears two names where `h` is a height; not ordered by a task | Medium | open |
+| P14-3 `model.md` heading `## The built-in table` lost | Low | open |
+| P14-4 `dependency_graph.rs:9` doc stale | Low | open |
+| P14-5 T116 lacks the `()` note | Low | open |
+| P14-6 `mac`, `cfg` test match, receiver prefix | Low | open |
+
+## Phase 14 — re-verification (fix round 1, 94862ee12)
+
+**Verdict**: FAIL. P14-2 to P14-6 are closed. P14-1 is closed for patterns, but one residual Medium is open: the expression side of a comparison still does not look through `Some("x")`, and `x == Some("Repr")` is the most direct way to find a `std` item by its spelling.
+**Head**: 94862ee12 on `feature/code-clarity-p14`.
+**Verifier**: independent sub-agent (Opus). I reran the gates myself, one cargo command at a time, with target-a, after touching the guards crate's sources.
+
+### Gates
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 459 passed, 0 failed (`std_declarations` 20) |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+
+### Findings re-checked
+
+| Finding | Re-check | Status |
+| --- | --- | --- |
+| P14-1 | `holds_literal` now recurses through tuple, tuple-struct, struct, slice, `Or`, reference, paren, type and `@` sub-patterns. It counts patterns in `match` arms, `let`, `let .. else`, `if let` and `while let`. The plant holds 12 forms, plus a `cfg(not(test))` module that now counts, and the `ends_with`, other-call, `cfg(test)` and `cfg(all(test, ..))` cases that do not. I reran my grep of nested-literal arm lines (`(..,"x") =>`, `Some("x") =>`, `Path("x") =>`): it hits 14 files. Every one is an allowance row, and the counts rose by the arms found: `blocks.rs` 16 → 20, `record.rs` 2 → 5, `carrier.rs` 1 → 11, `events.rs` 4 → 7, `override_text.rs` 4 → 5, `impl_table.rs` 0 → 9, `lowering.rs` 5 → 15. The remaining grep hits are a guard `ends_with("f64")` (documented as not counted) and a `matches!` already counted. Over-count spot check: `impl_table.rs`'s 9 are exactly the 9 `("bool", _) =>` arms at 321-329. `lexer.rs` 7 → 13 counts text-token arms, which the rule "every literal of those forms counts" declares. No double count: an arm's pattern and a helper call in its guard are two comparisons. The re-measured total, 267 in 64 files, matches the file. The Handoff now says plainly that this is a measure of these forms, not §2.1's figure | patterns closed; residual P14-7 |
+| P14-2 | glossary row `h` dropped; `git diff 09d6feeae HEAD` of every `undeclared_words.tsv` and of `glossary.tsv` is empty, so the 19 rows are back exactly. Two tests renamed, with a Note under T102's box (coordinator decision) | closed |
+| P14-3 | `## The built-in table` restored at `docs/pom/model.md:1307` | closed |
+| P14-4 | `dependency_graph.rs:9` reworded | closed |
+| P14-5 | Note under T116's first box | closed |
+| P14-6 | `invocation`; `is_test_only` parses the `cfg` predicate (`test`, `all(test, ..)`); receivers are matched whole by their head, and the new assertion shows that `f64x` matches nothing | closed |
+
+Tests against d05e5dd99: two renames (`every_method_of_the_appendix_catalogue_is_declared_in_std`, `a_missing_catalogue_declaration_is_found`), the plant count 3 → 13, and one assertion added. No assertion was removed or weakened. The old name's `uncited_tests.tsv` row was removed; the new name is cited by T102's Note, and `proof_ledger`/`suite` pass. Allowances grew only in `std_items_found_by_spelling.tsv`, the re-measure that was ordered.
+
+**Lookup-helper rule (judged).** Counting a string-literal argument of `derives`, `builtin`, `builtin_member`, `builtin_method` and `is_core_primitive` is sound: each compares its argument with an item's name. A closed list, though, misses any other helper of the same kind: `builtin_functions("Default", "default", ty)` (`impl_table.rs:108`), `names(out, "bool")` (`:101`), `builtin_name(path)`. It is acceptable as a stated rule, provided P14-7 closes and later tasks add a helper to the list when they meet one.
+
+### P14-7 (Medium): `x == Some("Name")` is not counted
+
+`SpellingComparisons::is_literal` (`crates/piperine-lang/tests/std_declarations.rs`, around `:296-304`) sees through `&`, `*` and parentheses, not through a call, tuple or array expression. Twelve comparisons of `crates/piperine-lang/src` escape it, all of them name lookups of `std` items (S6/S8):
+
+- `entry.builtin_trait == Some("Repr")`: `impl_table.rs:99,186`, `coherence.rs:125,129`, `elab/value/repr.rs:39`, `types/value/associated.rs:25`;
+- `builtin_name(*path) == Some("None")` / `builtin_callee(..) == Some("Some")`: `elab/consts/evaluator/options.rs:13-14`, `patterns.rs:20,51`;
+- `self.abi() == Some("intrinsic")`: `pom/reflect/items.rs:90`;
+- `what != Some("a probe")`: `types/carrier/carrier.rs:244`.
+
+A new `entry.builtin_trait == Some("Hash")` passes the guard, so the box "fails on … a new string comparison" is still not met for the commonest spelling of the lookup.
+
+Fix:
+- Let `is_literal` recurse into `Expr::Call` arguments, `Expr::Tuple` and `Expr::Array`, so that it holds a string literal anywhere, like `holds_literal`.
+- Plant `x == Some("Repr")` in `a_new_string_comparison_fails_the_guard` (13 → 14).
+- Re-measure the allowance (about +12).
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P14-1 nested pattern literals | High | closed (residual moved to P14-7) |
+| P14-2 to P14-6 | Medium/Low | closed |
+| P14-7 `== Some("x")` not counted | Medium | open |
+
+## Phase 14 — re-verification 2 (fix round 2, 953084f24)
+
+**Verdict**: PASS. P14-7 is closed; every finding of Phase 14 is closed.
+**Head**: 953084f24 on `feature/code-clarity-p14`.
+**Verifier**: independent sub-agent (Opus). Gates rerun with target-a, after touching the guards crate's sources.
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 459 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+
+**P14-7: closed.** `is_literal` now sees through calls (`Some("x")`), tuples, arrays and groups. Each of the twelve `== Some("…")`/`!= Some("…")` sites I listed is now counted, and the allowance rows rose to match:
+
+| Site | Allowance row |
+| --- | --- |
+| `impl_table.rs:99,186` | 9 → 14, with three helper literals (`names(out, "bool")`, `builtin_functions("Default", "default", ..)`) |
+| `coherence.rs:125,129` | 1 → 3 |
+| `elab/value/repr.rs:39` | new, 1 |
+| `associated.rs:25` | new, 3, with the two literals of `builtin_functions("From", "from", ..)` at `:28` |
+| `options.rs:13-14` | new, 2 |
+| `patterns.rs:20,51` | 1 → 3 |
+| `pom/reflect/items.rs:90` | new, 1 |
+| `carrier.rs:244` | 11 → 12 |
+
+The other growth also comes from the three added helpers: `carriers.rs` +2 (`derives(.., "Default")`, `builtin_functions`), `module.rs` +2 and `derives.rs` +2. The total, 290 in 68 files, matches the file, and the Handoff's figure was updated.
+
+**Over-count (judged).** `x == make("a")` now counts, as does every literal of a lookup helper, `builtin_functions("From", "from")` counting two. I accept this. The guard is a ratchet whose job is to fail on a new lookup by spelling, so counting a little more than the strict name comparisons is the safe direction. The doc comment states the rule, and any over-count only makes a later task's row larger, never hides a site.
+
+**Tests compared with 94862ee12:** no test renamed or removed. `a_new_string_comparison_fails_the_guard` gained two planted forms (`== Some("Repr")` and a two-literal `builtin_functions` call), and its count rose from 13 to 16. Only `std_items_found_by_spelling.tsv` changed among the allowances, by the ordered re-measure.
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P14-1 to P14-7 | High/Medium/Low | closed |
