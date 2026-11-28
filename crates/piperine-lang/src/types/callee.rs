@@ -131,19 +131,14 @@ impl Method {
     }
 }
 
-/// A method the checker treats as part of the language because it resolved to the stdlib's own
-/// item (part I §3.3.7): the edges of `Bit` and the history of a
-/// carrier. A project's replacement is `P0001` at its use, never one of these.
+/// A method the checker treats as part of the language: the change and the history of a carrier (part I §3.3.7).
+/// `rise` and `fall` are not among them: they are `std` methods compiled from their bodies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Builtin {
     /// `c.changed() -> Event`.
     Changed,
     /// `c.prev() -> T`: the value before the most recent change.
     Prev,
-    /// `c.rise() -> Event` on a `Bit`.
-    Rise,
-    /// `c.fall() -> Event` on a `Bit`.
-    Fall,
     /// `p.inflow() -> f64`: the flow entering the module at its port `p` (§6 rule 5).
     Inflow,
     /// `c.others() -> V` on a resolved carrier: the resolution of every drive but the module's own (§5.2.7).

@@ -79,6 +79,11 @@ impl Expansion {
         Expansion { function, decisions }
     }
 
+    /// Whether this expansion is of `function`: a call of it now is a recursion.
+    pub(super) fn is_of(&self, function: DeclId) -> bool {
+        self.function == function
+    }
+
     /// Whether this expansion is of `function` and a decision that did not fold lies between it and a call of
     /// `function` made under `decisions` of them: the recursion hangs on it, so it never ends.
     pub(super) fn hangs_on_unfolded(&self, function: DeclId, decisions: u32) -> bool {

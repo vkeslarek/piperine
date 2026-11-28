@@ -248,22 +248,6 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// Whether `f` is the stdlib's own item behind a built-in method (§3.3.7): a method of the
-    /// `impl Bit` (`rise`, `fall`).
-    pub(in crate::types) fn stdlib_builtin(&self, f: DeclId) -> Option<Builtin> {
-        let data = self.state.design.decl_data(f);
-        if !matches!(data.kind, DeclKind::Fn(_)) || !self.is_std(f) {
-            return None;
-        }
-        let name = data.name.as_ref()?.text.as_str();
-        let parent = data.parent.map(|p| self.state.design.decl_data(p))?;
-        match (&parent.kind, name) {
-            (DeclKind::Impl(_), "rise") => Some(Builtin::Rise),
-            (DeclKind::Impl(_), "fall") => Some(Builtin::Fall),
-            _ => None,
-        }
-    }
-
     /// The type a path's first segment names when it is the owner of an associated item
     /// (`T::WIDTH`, `T::default()`): a built-in scalar type, a struct or an enum. `None` for any
     /// other segment.

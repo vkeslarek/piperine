@@ -2854,8 +2854,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 4 method rows leave the allowances or carry a written reason; a model's own `rise` on its nature runs
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
+- [x] The 4 method rows leave the allowances or carry a written reason; a model's own `rise` on its nature runs
+  - Note: S14 is done: `rise` and `fall` compile from the bodies of `std/values.msl` (inlined as any method returning `Event`); `Builtin::Rise`/`Fall`, `stdlib_builtin`, the six guard functions, `ValueForm::MethodDefinedByProjectCheckerKnowsOnly` and `AnalogForm::MethodOnBitItIsEdgeOf` are deleted; `a_model_may_write_its_own_rise_on_its_own_nature` (`elab_digital`). `std_items_found_by_spelling.tsv` 186 comparisons in 47 files to 182 in 47; `unswept_count.txt` 500 to 498. `Bit<u8>.rise()` is now `E0180` (the receiver does not fit `impl Bit`), where it was `P0001`.
+  - Departure: S13 stops. `changed`, `prev`, `others` and `inflow` keep their four `BUILTINS` rows (`builtins_not_declared_in_std.tsv` stays at 7), with the reason written at the rows (`pom/builtin.rs`) and in design.md "Decisions of T108" 3: `extern "intrinsic"` on a method is `P0001` until T112, an `impl Bit<T>` would take `changed`/`prev` from every other nature, from params and from array elements, and no bound in the tree gives `others`/`inflow` to a resolved carrier or a node port.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
 
 **Tests**: integration
 **Gate**: golden

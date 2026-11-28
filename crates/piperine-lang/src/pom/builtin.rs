@@ -1,6 +1,6 @@
 //! The closed table of names the language provides without a declaration:
 //! primitive types, `Some`/`None`, the bounds `Nature` and `Fn`, `gnd` and
-//! the carrier methods `std` does not declare yet. The library traits are
+//! the carrier methods `std` does not declare yet (`rise` and `fall` are `std` methods). The library traits are
 //! declared in `std/traits.msl`, the core functions, modules and `settle` in `std/core.msl`. Plain rows and plain
 //! functions; no macro.
 
@@ -54,6 +54,9 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Fn", BuiltinKind::Trait, "§3"),
     row("str", BuiltinKind::Type, "§1"),
     row("gnd", BuiltinKind::Node, "§6"),
+    // The four carrier methods stay rows, for the reason in design.md "Decisions of T108": `std` cannot yet declare a
+    // method that applies to a carrier of every nature, to a param and to an element of an array (changed, prev), nor one
+    // given by a bound on a node port or a resolved carrier (inflow, others).
     row("changed", BuiltinKind::Method, "§14.9"),
     row("prev", BuiltinKind::Method, "§14.12"),
     row("others", BuiltinKind::Method, "§14.12"),

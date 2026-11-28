@@ -288,10 +288,23 @@ impl DigitalLowering<'_, '_, '_> {
     /// does not fold (QC4, `E0188`, the code of a non-constant where a constant is required).
     pub(super) fn folded_element(&mut self, scope: &Scope, recv: ExprId, element: ElementRef) -> Option<u64> {
         if element.constant.is_none() {
-            let span = self.state.design.expr_node(recv).span;
+            let written = self.receiver_as_written(scope, recv);
+            let span = self.state.design.expr_node(written).span;
             self.not_folded(scope, span, "the element of an event head");
         }
         element.constant
+    }
+
+    /// `recv`, or the expression the caller wrote for it when it is a handle bound by an inlined call (`self` of a method of
+    /// `std`): the one whose source text a diagnostic can quote.
+    fn receiver_as_written(&self, scope: &Scope, recv: ExprId) -> ExprId {
+        let peeled = self.peel_parens(recv);
+        let ExprKind::Path(path) = &self.state.design.expr_node(peeled).kind else { return recv };
+        let Some(Resolution::Decl(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.res) else { return recv };
+        match scope.digital.handles.get(&decl) {
+            Some(bound) if *bound != peeled => self.receiver_as_written(scope, *bound),
+            _ => recv,
+        }
     }
 }
 

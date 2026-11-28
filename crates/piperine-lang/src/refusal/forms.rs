@@ -229,8 +229,6 @@ pub enum ValueForm {
     Method,
     /// method call
     MethodCall,
-    /// method `{}` defined by the project (the checker knows only the stdlib's own `{}`)
-    MethodDefinedByProjectCheckerKnowsOnly,
     /// method `{}` on `{}`
     MethodOn,
     /// a method on a nature that returns an `Option`
@@ -553,7 +551,6 @@ impl ValueForm {
         ValueForm::MatchWhoseLastArmHasGuard,
         ValueForm::Method,
         ValueForm::MethodCall,
-        ValueForm::MethodDefinedByProjectCheckerKnowsOnly,
         ValueForm::MethodOn,
         ValueForm::MethodOnNatureThatReturnsOption,
         ValueForm::MethodOutsideCatalogue,
@@ -772,7 +769,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchWhoseLastArmHasGuard), text: "a `match` whose last arm has a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Method), text: "method `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodCall), text: "method call", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::MethodDefinedByProjectCheckerKnowsOnly), text: "method `{}` defined by the project (the checker knows only the stdlib's own `{}`)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOn), text: "method `{}` on `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOnNatureThatReturnsOption), text: "a method on a nature that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOutsideCatalogue), text: "a method outside the catalogue", owner: RefusalOwner::Unswept },
@@ -1113,8 +1109,6 @@ pub enum AnalogForm {
     MatchesBitsSubjectThatIsNotLogic,
     /// this method as an event
     MethodAsEvent,
-    /// method `{}` on `Bit<{}>`: it is the edge of a `Bit` of `bool` or of a `Logic` of one level
-    MethodOnBitItIsEdgeOf,
     /// method `{}` on this receiver
     MethodOnThisReceiver,
     /// this name as an event
@@ -1209,7 +1203,6 @@ impl AnalogForm {
         AnalogForm::LogicOfPatternThatIsNoLiteral,
         AnalogForm::MatchesBitsSubjectThatIsNotLogic,
         AnalogForm::MethodAsEvent,
-        AnalogForm::MethodOnBitItIsEdgeOf,
         AnalogForm::MethodOnThisReceiver,
         AnalogForm::NameAsEvent,
         AnalogForm::NameThatIsNotNodeOfThis,
@@ -1283,7 +1276,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicOfPatternThatIsNoLiteral), text: "`logic` of a pattern that is no literal where no `Logic<N>` is expected", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MatchesBitsSubjectThatIsNotLogic), text: "a `matches_bits` subject that is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MethodAsEvent), text: "this method as an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::MethodOnBitItIsEdgeOf), text: "method `{}` on `Bit<{}>`: it is the edge of a `Bit` of `bool` or of a `Logic` of one level", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MethodOnThisReceiver), text: "method `{}` on this receiver", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NameAsEvent), text: "this name as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NameThatIsNotNodeOfThis), text: "a name that is not a node of this module", owner: RefusalOwner::Unswept },

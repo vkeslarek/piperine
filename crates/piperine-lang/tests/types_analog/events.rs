@@ -58,10 +58,13 @@ fn event_expressions_are_typed() {
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
         assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&Ty::Event), "{name}");
     }
-    let builtins: Vec<Option<Builtin>> = ["changed", "rise", "fall"].iter().flat_map(|n| (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == *n)).map(|e| types.builtin(e)).collect::<Vec<_>>()).collect();
-    assert_eq!(builtins.iter().filter(|b| **b == Some(Builtin::Changed)).count(), 2);
-    assert_eq!(builtins.iter().filter(|b| **b == Some(Builtin::Rise)).count(), 4);
-    assert_eq!(builtins.iter().filter(|b| **b == Some(Builtin::Fall)).count(), 2);
+    let builtins_of = |name: &str| -> Vec<Option<Builtin>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == name)).map(|e| types.builtin(e)).collect() };
+    // the two written here and the one in each of the bodies of `rise` and `fall`
+    assert_eq!(builtins_of("changed").iter().filter(|b| **b == Some(Builtin::Changed)).count(), 4);
+    // `rise` and `fall` are `std` methods, compiled from their bodies: no built-in stands for them (S14).
+    assert_eq!(builtins_of("rise").len(), 4);
+    assert_eq!(builtins_of("fall").len(), 2);
+    assert!(builtins_of("rise").into_iter().chain(builtins_of("fall")).all(|b| b.is_none()));
 
     // As the heads of reactions, a guard of any `bool` included.
     let src = ReactionSource::with_heads(&["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"]);
@@ -72,10 +75,10 @@ fn event_expressions_are_typed() {
         assert!(!found.is_empty() && found.iter().all(|e| types.ty(*e) == Some(&Ty::Event)), "{head}: {found:?}");
     }
 
-    // `rise` and `fall` are the edges of a `Bit` of `bool`; a node has no `changed`.
+    // `rise` and `fall` are the edges of a `Bit` of `bool` (`impl Bit` of `std`): another `Bit` is a receiver of the wrong type; a node has no `changed`.
     let d = CheckedSource::standard_expected_diagnostics("module Top(in c: Bit<u8>) { let e = c.rise(); }");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
-    assert!(d[0].diagnostic.message.contains("rise") && d[0].diagnostic.message.contains("Bit<u8>"), "{}", d[0].diagnostic.message);
+    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert!(d[0].diagnostic.message.contains("Bit<u8>"), "{}", d[0].diagnostic.message);
     let src = "module Top(p: Electrical) { let e = p.changed(); }";
     let d = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0230".to_string()], "p.changed()"));

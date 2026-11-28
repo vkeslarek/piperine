@@ -942,3 +942,12 @@ fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
     let refused = Head::refusal(pattern, "pair(clk)");
     assert!(refused[0].diagnostic.message.contains("a `let` of a pattern that is no name in a `fn` that returns an `Event`"), "{}", refused[0].diagnostic.message);
 }
+
+#[test]
+fn a_model_may_write_its_own_rise_on_its_own_nature() {
+    // §3.3.7 with §22.1 (CC-11, S14): `rise` is a method of `std` written in MSL like any other, so a nature of the model
+    // that declares its own is read by its own body, and the edge of a `Bit` is the one `std/values.msl` writes
+    let own = "nature Pulse { value: bool }\nimpl Pulse { fn rise(self) -> Event { self.changed() && self } }\nmodule M(in p: Pulse, out q: Bit = false) { }\ndigital for M { on p.rise() { q <- true; } }";
+    let written = "nature Pulse { value: bool }\nmodule M(in p: Pulse, out q: Bit = false) { }\ndigital for M { on p.changed() && p { q <- true; } }";
+    assert_eq!(SourceElaboration::ir(own, "M").print_structural(), SourceElaboration::ir(written, "M").print_structural());
+}

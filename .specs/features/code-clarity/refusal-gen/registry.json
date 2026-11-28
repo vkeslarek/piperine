@@ -1718,14 +1718,6 @@
   "family": "Value",
   "name": "Method"
  },
- "method `{}` defined by the project (the checker knows only the stdlib's own `{}`)": {
-  "family": "Value",
-  "name": "MethodDefinedByProjectCheckerKnowsOnly"
- },
- "method `{}` on `Bit<{}>`: it is the edge of a `Bit` of `bool` or of a `Logic` of one level": {
-  "family": "Analog",
-  "name": "MethodOnBitItIsEdgeOf"
- },
  "method `{}` on `{}`": {
   "family": "Value",
   "name": "MethodOn"

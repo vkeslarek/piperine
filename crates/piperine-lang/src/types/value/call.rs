@@ -358,8 +358,8 @@ impl ExpressionTyping<'_, '_> {
         if builtin == Some(Builtin::Prev) {
             return self.carriers().prev_read(expr, *recv, args);
         }
-        if let Some(edge @ (Builtin::Changed | Builtin::Rise | Builtin::Fall)) = builtin {
-            return self.carriers().edge_read(expr, edge, *recv, args);
+        if builtin == Some(Builtin::Changed) {
+            return self.carriers().changed_read(expr, *recv, args);
         }
         // §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`)
         if let Some(bundle) = self.modules().bundle_named_type(*recv) {
@@ -414,20 +414,12 @@ impl ExpressionTyping<'_, '_> {
         let ExprKind::MethodCall { recv, method, args, res, .. } = &node.kind else { return ControlFlow::Continue(None) };
         let (recv, name, span) = (*recv, method.text.as_str(), node.span);
         let builtin = match res {
-            Resolution::Decl(f) => match self.carriers().stdlib_builtin(*f) {
-                Some(builtin) => Some(builtin),
-                // a method the project writes in an `impl` or a trait is typed from its signature
-                None if self.is_project_method(*f) => None,
-                None => {
-                    let replaced = matches!(name, "rise" | "fall");
-                    if replaced {
-                        self.refuse_with(file, span, ValueForm::MethodDefinedByProjectCheckerKnowsOnly, [name.to_string(), name.to_string()]);
-                    } else {
-                        self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
-                    }
-                    return ControlFlow::Break(None);
-                }
-            },
+            // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
+            Resolution::Decl(f) if self.is_project_method(*f) => None,
+            Resolution::Decl(_) => {
+                self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
+                return ControlFlow::Break(None);
+            }
             Resolution::Builtin(id) => match id.info().name {
                 "prev" => Some(Builtin::Prev),
                 "changed" => Some(Builtin::Changed),
