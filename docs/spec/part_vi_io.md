@@ -13,32 +13,37 @@ reserved stream, metadata, path, gradient param.
 
 ## 19. Streams and checks
 
-There is one output statement: `emit!("name", field = value, …)` writes a typed record to the
-stream `name`. Every other output is a stdlib function that calls it (§22.6), checks and
-`finish()` included.
+There is one output function: `emit("name", field: value, …)` writes a typed record to the
+stream `name`. It is declared in `std` (§22.7) as a function with a named variadic (§3.2.11),
+and follows every rule of a call. Every other output is a stdlib function that calls it (§22.6),
+checks and `finish()` included. The form `emit!("name", field = value, …)` writes the same
+record.
 
-A **record** is a set of named, typed fields written by one execution of one `emit!`. A
+A **record** is a set of named, typed fields written by one execution of one `emit`. A
 **stream** is the ordered sequence of records written under one name. A **site** is one
-`emit!` in the elaborated design: one statement in one instance.
+`emit` in the elaborated design: one statement in one instance.
 
 **Syntax**
 
 ```
+pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);   // §22.7
 emit           ::= 'emit' '!' '(' STRING ( ',' IDENT '=' expr )* ','? ')'       // an expression of type ()
 ```
 
-`emit!` is one of the two built-in `!` forms (Appendix A.1); there is no macro definition. The
-`STRING` is the stream name, relative to the instance (rule 2). Each `IDENT = expr` is one
-named field.
+`emit` is a call (§3.2): its first argument is the stream name, relative to the instance (rule
+2), a `str` known at elaboration; each field `name: value` is one named field. `emit!` is one of
+the two built-in `!` forms (Appendix A.1), with a `STRING` for the stream and `IDENT = expr` for
+each field; there is no macro definition.
 
-> **Resolution.** The stream name is a string literal, because metadata lists every site with
-> its stream (§21).
+> **Resolution.** The stream name is a text known at elaboration, because metadata lists every
+> site with its stream (§21).
 
 **Static semantics.**
 
-10. `emit!` is allowed in a reaction and in `analog` (`E0601`). A `fn` that calls it is
-    callable only where `emit!` is (§3, Appendix B.2).
-11. A field expression has a value type (§1). Field names are distinct within one `emit!`.
+10. `emit` is allowed in a reaction and in `analog` (`E0601`). A `fn` that calls it is
+    callable only where `emit` is (§3, Appendix B.2).
+11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one
+    `emit`.
 12. Within one stream, fields of the same name have the same type at every site.
 13. The types and field names of every site are metadata (§21).
 14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
@@ -105,12 +110,12 @@ so a reduction reports the value it computed, not the one it stored.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0601` | `emit!` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3). | elaboration |
-| `E0602` | The first argument of `emit!` is not a string literal, or a field is not `IDENT = expr`. | parse |
+| `E0601` | `emit` or `emit!` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3). | elaboration |
+| `E0602` | The first argument of `emit!` is not a string literal, or a field is not `IDENT = expr`; the stream of an `emit` is not a text known at elaboration, reported when the call is elaborated. | parse |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`. | elaboration |
-| `E0604` | A field name is repeated in one `emit!`, or in one call of a function that declares a named variadic (§3.2.12). | elaboration |
+| `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
 | `E0605` | A field's type conflicts with another site of the same stream, or with a reserved stream's field (rule 15). | elaboration |
-| `E0606` | A field expression is not of a value type; in a call of a function that declares a named variadic, a field's type does not implement `RecordValue` (§3.2.13). | elaboration |
+| `E0606` | A field's type does not implement `RecordValue` (§3.2.13). | elaboration |
 
 **Example**
 

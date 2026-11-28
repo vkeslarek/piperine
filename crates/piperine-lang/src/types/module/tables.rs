@@ -79,7 +79,7 @@ impl ModuleTables {
     }
 
     /// The streams of every function that writes one.
-    pub(in crate::types) fn emitting(&self) -> BTreeMap<DeclId, BTreeSet<String>> {
+    pub(in crate::types) fn emitting(&self) -> BTreeMap<DeclId, BTreeSet<super::record::WrittenStream>> {
         self.records.emitting()
     }
 

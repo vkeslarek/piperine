@@ -13,10 +13,34 @@ use piperine_ir::{EmitField, Expr, ExprId as LoweredExpr, Origin, Stmt, Stream, 
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
-use super::state::BoundField;
+use super::state::{BoundField, BoundValue};
 use crate::msl::Diagnostic;
-use crate::pom::{BinOp, BlockNode, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FnParamData, Lit, Resolution};
+use crate::pom::{BinOp, BlockNode, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FnParamData, LanguageItem, Lit, Resolution};
 use crate::types::{Callee, RecordArgument, Ty};
+
+/// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
+/// bound to at an inlined call (§3.2.15).
+enum SiteField {
+    /// `name: value` written at the site.
+    Written {
+        /// The field's name.
+        name: String,
+        /// The field's value.
+        value: ExprId,
+    },
+    /// A field of a forwarded named variadic.
+    Bound(BoundField),
+}
+
+impl SiteField {
+    /// The field's name.
+    fn name(&self) -> &str {
+        match self {
+            SiteField::Written { name, .. } => name,
+            SiteField::Bound(field) => &field.name,
+        }
+    }
+}
 
 impl DigitalLowering<'_, '_, '_> {
     /// When `expr`, a statement of a block, is `emit!` or a call of a function that emits: its
@@ -29,6 +53,8 @@ impl DigitalLowering<'_, '_, '_> {
             ExprKind::Emit { stream, fields } => Some(self.lower_emit(scope, out, expr, stream, fields)),
             // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
             // is lowered where its value is read, a tail included
+            // a call of `emit` is one site of the body's stream (§19)
+            ExprKind::Call { .. } if self.calls_emit(expr) => Some(self.lower_emit_call(scope, out, expr)),
             ExprKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(Ty::Unit)).then(|| self.inline_variadic(scope, out, expr)),
             ExprKind::Call { args, .. } => match self.state.types.callee(expr) {
                 Some(Callee::Function(function)) if self.is_inlined(function) => {
@@ -80,9 +106,68 @@ impl DigitalLowering<'_, '_, '_> {
         false
     }
 
+    /// Whether `call` calls the `std` function `emit` (§19).
+    fn calls_emit(&self, call: ExprId) -> bool {
+        matches!(self.state.types.callee(call), Some(Callee::Function(function)) if self.state.design.language_items().item(function) == Some(LanguageItem::Emit))
+    }
+
     /// `emit!(stream, fields)`: one site of the body's stream named `stream`.
     fn lower_emit(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: ExprId, stream: &Lit, fields: &[FieldInit]) -> bool {
         let name = stream.str_value().unwrap_or_default();
+        let fields = fields.iter().map(|field| SiteField::Written { name: field.name.text.clone(), value: field.value }).collect();
+        self.lower_site(scope, out, expr, name, fields)
+    }
+
+    /// `emit(stream, fields)` (§19): one site of the body's stream whose name is the text of `stream`, known at
+    /// elaboration (`E0602` otherwise), with the fields the call writes and the ones it forwards, in the order written.
+    fn lower_emit_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: ExprId) -> bool {
+        let span = self.state.design.expr_node(call).span;
+        let stream = self.state.types.binding(call).and_then(|slots| slots.first().copied().flatten());
+        let Some(name) = stream.and_then(|stream| self.text_of(scope, stream)) else {
+            let message = "the stream of an `emit` is not a text known at elaboration (§19)".to_string();
+            self.report(scope.values.file, Diagnostic::new("E0602", message, span, "a stream named by no text"));
+            return false;
+        };
+        let mut fields = Vec::new();
+        for argument in self.state.types.record_arguments(call).map(<[_]>::to_vec).unwrap_or_default() {
+            match argument {
+                RecordArgument::Field { name, value } => fields.push(SiteField::Written { name, value }),
+                RecordArgument::Forward { variadic } => match scope.digital.records.get(&variadic) {
+                    Some(given) => fields.extend(given.iter().cloned().map(SiteField::Bound)),
+                    None => {
+                        self.unbound_forward(scope, span);
+                        return false;
+                    }
+                },
+            }
+        }
+        let names: Vec<String> = fields.iter().map(|field| field.name().to_string()).collect();
+        self.distinct_fields(scope, span, &names) && self.lower_site(scope, out, call, name, fields)
+    }
+
+    /// `P0004` at `span`: a forwarded named variadic is bound to no fields, which no checked model reaches.
+    fn unbound_forward(&mut self, scope: &Scope, span: crate::msl::Span) {
+        let message = "internal error: a forwarded named variadic is bound to no fields".to_string();
+        self.report(scope.values.file, Diagnostic::new("P0004", message, span, "this is a bug in the elaborator, not in the model"));
+    }
+
+    /// `E0604` for each name of `names` written twice once the forwarded fields are in (§3.2.15): whether every name
+    /// is distinct.
+    fn distinct_fields(&mut self, scope: &Scope, span: crate::msl::Span, names: &[String]) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut distinct = true;
+        for name in names {
+            if !seen.insert(name) {
+                let message = format!("the field `{name}` is written twice in one call once the forwarded fields are in (§3.2.15)");
+                self.report(scope.values.file, Diagnostic::new("E0604", message, span, "a field name that is not free"));
+                distinct = false;
+            }
+        }
+        distinct
+    }
+
+    /// One site of the body's stream named `name`, at `expr`, with `fields` in order.
+    fn lower_site(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: ExprId, name: String, fields: Vec<SiteField>) -> bool {
         let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name) {
             Some(at) => at,
             None => {
@@ -93,13 +178,27 @@ impl DigitalLowering<'_, '_, '_> {
         let mut lowered = Vec::new();
         let mut ok = true;
         for field in fields {
-            if matches!(self.typed(field.value), Some(Ty::Str)) {
-                match self.text_of(scope, field.value) {
-                    Some(text) => lowered.push(EmitField::Text { name: field.name.text.clone(), text }),
+            let (field_name, value) = match field {
+                SiteField::Written { name, value } => (name, value),
+                SiteField::Bound(BoundField { name, value: BoundValue::Text(text) }) => {
+                    lowered.push(EmitField::Text { name, text });
+                    continue;
+                }
+                SiteField::Bound(BoundField { name, value: BoundValue::Local(local) }) => {
+                    let ty = scope.values.locals[local as usize].ty.clone();
+                    let origin = self.expr_origin(expr);
+                    let read = self.emit(Expr::Local(local), ty, origin);
+                    lowered.push(self.value_field(index, name, read));
+                    continue;
+                }
+            };
+            if matches!(self.typed(value), Some(Ty::Str)) {
+                match self.text_of(scope, value) {
+                    Some(text) => lowered.push(EmitField::Text { name: field_name, text }),
                     // A file with no text was reported as `E0612` or `E0613` by `read_included_files`.
-                    None if self.values().names_unreadable_file(field.value) => ok = false,
+                    None if self.values().names_unreadable_file(value) => ok = false,
                     None => {
-                        let span = self.state.design.expr_node(field.value).span;
+                        let span = self.state.design.expr_node(value).span;
                         self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
                         ok = false;
                     }
@@ -107,20 +206,11 @@ impl DigitalLowering<'_, '_, '_> {
                 continue;
             }
             // an `Option` field is its presence and its payload, packed as one value (§19 rule 11, D8)
-            let Some(value) = self.record_field_value(scope, field.value) else {
+            let Some(value) = self.record_field_value(scope, value) else {
                 ok = false;
                 continue;
             };
-            let ty = self.type_of(value);
-            let fields_of = &mut self.state.digital.structure.streams[index].fields;
-            let at = match fields_of.iter().position(|f| f.name == field.name.text) {
-                Some(at) => at,
-                None => {
-                    fields_of.push(StreamField { name: field.name.text.clone(), ty });
-                    fields_of.len() - 1
-                }
-            };
-            lowered.push(EmitField::Value { field: at as u32, value });
+            lowered.push(self.value_field(index, field_name, value));
         }
         if ok && scope.analog.in_analog_code {
             // `emit!` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
@@ -132,6 +222,21 @@ impl DigitalLowering<'_, '_, '_> {
             out.push(self.stmt(Stmt::Emit { stream: index as u32, fields: lowered }));
         }
         ok
+    }
+
+    /// The value field `name` of the stream at `index`, written `value`: the stream's field of that name, added with the
+    /// value's type at its first site (§19 rule 12).
+    fn value_field(&mut self, index: usize, name: String, value: LoweredExpr) -> EmitField {
+        let ty = self.type_of(value);
+        let fields_of = &mut self.state.digital.structure.streams[index].fields;
+        let at = match fields_of.iter().position(|field| field.name == name) {
+            Some(at) => at,
+            None => {
+                fields_of.push(StreamField { name, ty });
+                fields_of.len() - 1
+            }
+        };
+        EmitField::Value { field: at as u32, value }
     }
 
     /// The text a `str` expression stands for after inlining: a string literal, a `const` of type
@@ -365,40 +470,32 @@ impl DigitalLowering<'_, '_, '_> {
         for argument in arguments {
             match argument {
                 RecordArgument::Field { name, value } => match self.bind_record_field(scope, out, format!("{function_name}.{variadic_name}.{name}"), value) {
-                    Some(()) => fields.push(BoundField { name }),
+                    Some(value) => fields.push(BoundField { name, value }),
                     None => ok = false,
                 },
                 RecordArgument::Forward { variadic: forwarded } => match scope.digital.records.get(&forwarded) {
                     Some(given) => fields.extend(given.iter().cloned()),
                     None => {
-                        let message = "internal error: a forwarded named variadic is bound to no fields".to_string();
-                        self.report(scope.values.file, Diagnostic::new("P0004", message, span, "this is a bug in the elaborator, not in the model"));
+                        self.unbound_forward(scope, span);
                         ok = false;
                     }
                 },
             }
         }
-        let mut names = std::collections::BTreeSet::new();
-        for field in &fields {
-            if !names.insert(field.name.clone()) {
-                let message = format!("the field `{}` is written twice in one call once the forwarded fields are in (§3.2.15)", field.name);
-                self.report(scope.values.file, Diagnostic::new("E0604", message, span, "a field name that is not free"));
-                ok = false;
-            }
-        }
+        let names: Vec<String> = fields.iter().map(|field| field.name.clone()).collect();
+        ok &= self.distinct_fields(scope, span, &names);
         ok.then_some(fields)
     }
 
-    /// The written field `value` of an inlined call, bound where the call stands: a `str` must be a text known at
-    /// elaboration (§1.2.9), an `Option` is packed as one value (§19 rule 11, D8), and any value is stored in a local
-    /// named `name`. `None` after a diagnostic.
-    fn bind_record_field(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, name: String, value: ExprId) -> Option<()> {
+    /// The written field `value` of an inlined call, bound where the call stands: a `str` to its text, known at
+    /// elaboration (§1.2.9), an `Option` packed as one value (§19 rule 11, D8), and any other value to a local named
+    /// `name`. `None` after a diagnostic.
+    fn bind_record_field(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, name: String, value: ExprId) -> Option<BoundValue> {
         if matches!(self.typed(value), Some(Ty::Str)) {
-            return self.inlined_text(scope, value).map(|_| ());
+            return self.inlined_text(scope, value).map(BoundValue::Text);
         }
         let lowered = self.record_field_value(scope, value)?;
-        self.store_local(scope, out, name, lowered);
-        Some(())
+        Some(BoundValue::Local(self.store_local(scope, out, name, lowered)))
     }
 
     /// The value of the field expression `value` of a record that is no text: an `Option` packed as its presence and its

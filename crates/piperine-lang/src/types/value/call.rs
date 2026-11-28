@@ -7,7 +7,7 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{Arg, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LitKind, PatKind, Resolution};
+use crate::pom::{Arg, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LanguageItem, LitKind, PatKind, Resolution};
 
 use crate::types::catalogue::{Catalogue, Lookup};
 use crate::types::check::Context;
@@ -127,6 +127,12 @@ impl ExpressionTyping<'_, '_> {
         self.check_call_class(expr, function);
         if self.is_trait_function(function) {
             return self.trait_path_call(expr, function, args);
+        }
+        // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
+        if self.state.design.language_items().item(function) == Some(LanguageItem::Emit) {
+            let typed = self.generics().generic_call(expr, callee, function, args);
+            self.modules().emit_call(expr, args);
+            return typed;
         }
         if self.state.design.decl_data(function).generics_span.is_some() {
             return self.generics().generic_call(expr, callee, function, args);

@@ -3075,8 +3075,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `emit_writes_the_records_it_wrote_before` passes under `**Run srcio**`: one model written both ways gives identical records and identical generated Rust
-- [ ] Gate check passes: Golden
+- [x] `emit_writes_the_records_it_wrote_before` passes under `**Run srcio**`: one model written both ways gives identical records and identical generated Rust
+  > The two files (`tests/records/emit_bang.msl`, `emit_call.msl`) differ in their names and in one field's column, which only the source positions the generated comments name carry: the Rust is compared with the file name made one and the columns dropped; every other byte is identical.
+- [x] Gate check passes: Golden
+
+**Departures (T118)**: `emit` is the `std` function `pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F)` in `std/records.msl` (`LanguageItem::Emit`, §22.7.2); the checker types a call of it as any named-variadic call and holds it to §19's site rules (`ModuleTyping::emit_call`, sharing `record_site` with `emit!`); the elaborator lowers it as `emit!` was (`lower_site`, shared), its stream the text of its first argument (`E0602` at elaboration otherwise) and its forwarded fields read from the locals the wrapper's call bound. Rule 11 is amended for both forms: a field's type implements `RecordValue` (`E0606`). **`RecordValue` widened (decision for the user's review):** a plain struct without `#[derive(Repr)]` was an `emit!` field before (`types_patterns` `composite_params_and_record_fields_type_check`), which T116's "the `Repr` types and `str`" would have refused, so by design.md's "stop if a type a record carries today is in neither group" and CC-09 the core also implements it for a struct, tuple, array or `Option` whose leaves are those types (the former rule 11 set, `is_plain_composite`), `()` alone excepted; `std/records.msl`, §22.7.1 and the Book say so; the T100 test `section_19_rule_11_field_types_are_repr_types_or_str` now writes a value of each kind in a reaction, both forms, and expects `E0606` for `()` only (it was vacuous: its `note` was never reached). The streams a function writes are `WrittenStream` (`Named`, or `Given` for an `emit` whose stream is a `str` parameter), `Types::emits` returning them; `types_analog/events.rs` reads them so. `E0603` for a `Given` stream that is `sim` or `checks` in `analog` is not checked at elaboration (T119's `ReservedStream` owns it). `repr_ok` lost its last use and is deleted. The Book's `core-std` part and engine table name `emit` (six engine items); Part VII §22.6's fences follow `std/io.msl`.
 
 **Tests**: integration
 **Gate**: golden

@@ -90,7 +90,7 @@ pub struct Types<'d> {
     /// The role of each access name the resolver left ambiguous, read from the node its probe names (`analog.rs`).
     pub(super) access_roles: BTreeMap<ExprId, crate::pom::QuantityRole>,
     pub(super) continuous: BTreeSet<ExprId>,
-    pub(super) emits: BTreeMap<DeclId, BTreeSet<String>>,
+    pub(super) emits: BTreeMap<DeclId, BTreeSet<super::WrittenStream>>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclId>,
 }
@@ -280,8 +280,8 @@ impl<'d> Types<'d> {
     }
 
     /// The streams a function of the reachable set writes, directly or through the functions it
-    /// calls; `None` for a function that reaches no `emit!` (part VI §19).
-    pub fn emits(&self, function: DeclId) -> Option<&BTreeSet<String>> {
+    /// calls; `None` for a function that reaches no record site (part VI §19).
+    pub fn emits(&self, function: DeclId) -> Option<&BTreeSet<super::WrittenStream>> {
         self.emits.get(&function)
     }
 

@@ -740,7 +740,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let design = StdDesign::embedded();
     let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(|d| d.as_function().is_some_and(|f| f.is_intrinsic())).filter_map(|d| d.name().map(str::to_string)).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 5);
+    assert_eq!(intrinsics.len(), 6);
 }
 
 #[test]

@@ -19,8 +19,6 @@ code-clarity	C20	run stddecl names no test every_method_of_appendix_h_is_declare
 code-clarity	C20	run stddecl names no test include_str_is_a_std_function
 code-clarity	C20	run stddecl names no test no_std_item_is_found_by_its_spelling
 code-clarity	C21	run specstructure names no test the_revision_note_names_every_special_case_removed
-code-clarity	C22	run srcio names no test a_user_wrapper_over_emit_writes_the_record
-code-clarity	C22	run srcio names no test emit_writes_the_records_it_wrote_before
 code-clarity	C22	run srcio names no test finish_and_check_are_the_writers_of_the_reserved_streams
 code-clarity	C28	run suite names no test the_suite_report_has_before_and_after
 code-clarity	C9	run refusals names no test every_refused_form_has_a_row

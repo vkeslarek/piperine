@@ -88,13 +88,13 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
 }
 
 impl BoundCheck<'_, '_> {
-    /// Whether `ty` implements `RecordValue` (§3.2.13): a type with `Repr`, `str`, or a type parameter bounded by it. `()`
-    /// has no `Repr`, so it is no field type.
+    /// Whether `ty` implements `RecordValue` (§3.2.13): a type with `Repr`, `str`, a struct, tuple, array or `Option` of
+    /// such leaves, or a type parameter bounded by it. `()` alone has no `Repr`, so it is no field type.
     pub(in crate::types) fn carries_record_value(&mut self, ty: &Ty) -> bool {
         match ty {
             Ty::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
             Ty::Str => true,
-            other => self.checker.trait_typing().repr_levels(other).is_some(),
+            other => self.checker.trait_typing().repr_levels(other).is_some() || self.checker.expressions().is_plain_composite(other, true),
         }
     }
 

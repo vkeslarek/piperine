@@ -793,7 +793,7 @@ scale(v, limit: 1.0)        // skips k by naming limit</pre>
 
 <h3>Fields of a record</h3>
 
-<p>A function may close its parameters with a <strong>named variadic</strong>, <code>..fields: F</code>, where <code>F</code> is a type parameter of the function bounded by <code>RecordFields</code>. A caller writes any number of <em>fields</em> after the arguments of the other parameters: <code>name: value</code>, or a bare name such as <code>level</code> that stands for <code>level: level</code>, as in a struct expression. A named argument that names an optional parameter still binds that parameter; every other name is a field. Together the fields form a record type, which is what <code>F</code> is at that call, and each field's type implements <code>RecordValue</code>: a type with <code>Repr</code>, or <code>str</code>. The body does not look inside the record. It hands it on whole, written <code>..fields</code> after any fields of its own, to another function with a named variadic.</p>
+<p>A function may close its parameters with a <strong>named variadic</strong>, <code>..fields: F</code>, where <code>F</code> is a type parameter of the function bounded by <code>RecordFields</code>. A caller writes any number of <em>fields</em> after the arguments of the other parameters: <code>name: value</code>, or a bare name such as <code>level</code> that stands for <code>level: level</code>, as in a struct expression. A named argument that names an optional parameter still binds that parameter; every other name is a field. Together the fields form a record type, which is what <code>F</code> is at that call, and each field's type implements <code>RecordValue</code>: a type with <code>Repr</code>, <code>str</code>, or a composite made of them. The body does not look inside the record. It hands it on whole, written <code>..fields</code> after any fields of its own, to another function with a named variadic.</p>
 
 <h3>Tuples</h3>
 
@@ -6621,17 +6621,18 @@ digital for Watchdog {
 
 <h3><code>std::records</code>: the traits of a record</h3>
 
-<p>Two traits say what a record is made of. Neither is implemented by hand: the compiler knows which types have them.</p>
+<p>Two traits say what a record is made of, and one function writes it. Neither trait is implemented by hand: the compiler knows which types have them.</p>
 
 <div class="table-wrap"><table>
 <tbody>
-<tr><td><code>RecordValue</code></td><td>A type a field of a record can carry: every type with <code>Repr</code>, and <code>str</code>.</td></tr>
+<tr><td><code>RecordValue</code></td><td>A type a field of a record can carry: every type with <code>Repr</code>, <code>str</code>, and the structs, tuples, arrays and options made of them.</td></tr>
 <tr><td><code>RecordFields</code></td><td>The record the fields of one call form, which a named variadic <code>..fields: F</code> takes as its <code>F</code>.</td></tr>
+<tr><td><code>emit</code></td><td>Writes one record: <code>emit("stream", field: value)</code>, a function whose fields are a named variadic.</td></tr>
 </tbody></table></div>
 
 <h3>Implemented by the engine</h3>
 
-<p>Five library items have no body to read, because their job is to read the characters of a <code>str</code>, which the language itself cannot do. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Six library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, and <code>emit</code> writes a record to a stream of the run, which only the engine holds. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -6641,6 +6642,7 @@ digital for Watchdog {
 <tr><td><code>table_model</code></td><td>Reads the control text that picks the interpolation and the extrapolation.</td></tr>
 <tr><td><code>parse_table</code></td><td>Reads whitespace columns of numbers.</td></tr>
 <tr><td><code>parse_hex</code></td><td>Reads a hex memory image.</td></tr>
+<tr><td><code>emit</code></td><td>Writes a record to a stream.</td></tr>
 </tbody></table></div>
 
 <p>An implementation may also run any other item natively, as long as the result is observably the same as the written definition. That is a speed-up, not a different meaning.</p>

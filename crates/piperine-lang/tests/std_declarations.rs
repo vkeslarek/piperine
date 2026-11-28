@@ -132,6 +132,8 @@ struct ValueKind {
     name: &'static str,
     /// A type of the kind.
     type_text: &'static str,
+    /// A value of that type.
+    value_text: &'static str,
     /// Whether a type of the kind implements `Repr` today (§1 rule 4, rule 8).
     carried: bool,
 }
@@ -140,17 +142,17 @@ impl ValueKind {
     /// Every kind a field expression of `emit!` may have (§19 rule 11): the five rows of the §1 table, the composites one by one.
     fn all() -> Vec<ValueKind> {
         vec![
-            ValueKind { name: "boolean", type_text: "bool", carried: true },
-            ValueKind { name: "integer", type_text: "u8", carried: true },
-            ValueKind { name: "signed integer", type_text: "i16", carried: true },
-            ValueKind { name: "float", type_text: "f64", carried: true },
-            ValueKind { name: "string", type_text: "str", carried: false },
-            ValueKind { name: "unit", type_text: "()", carried: false },
-            ValueKind { name: "tuple", type_text: "(u8, bool)", carried: true },
-            ValueKind { name: "array", type_text: "[u8; 3]", carried: true },
-            ValueKind { name: "struct", type_text: "Pair", carried: true },
-            ValueKind { name: "enum", type_text: "Mode", carried: true },
-            ValueKind { name: "option", type_text: "Option<u8>", carried: true },
+            ValueKind { name: "boolean", type_text: "bool", value_text: "true", carried: true },
+            ValueKind { name: "integer", type_text: "u8", value_text: "1u8", carried: true },
+            ValueKind { name: "signed integer", type_text: "i16", value_text: "1i16", carried: true },
+            ValueKind { name: "float", type_text: "f64", value_text: "1.0", carried: true },
+            ValueKind { name: "string", type_text: "str", value_text: "\"t\"", carried: false },
+            ValueKind { name: "unit", type_text: "()", value_text: "()", carried: false },
+            ValueKind { name: "tuple", type_text: "(u8, bool)", value_text: "(1u8, true)", carried: true },
+            ValueKind { name: "array", type_text: "[u8; 3]", value_text: "[1u8, 2u8, 3u8]", carried: true },
+            ValueKind { name: "struct", type_text: "Pair", value_text: "Pair { a: 1u8, b: true }", carried: true },
+            ValueKind { name: "enum", type_text: "Mode", value_text: "Mode::On", carried: true },
+            ValueKind { name: "option", type_text: "Option<u8>", value_text: "Some(1u8)", carried: true },
         ]
     }
 
@@ -165,9 +167,10 @@ impl ValueKind {
         CheckedSource::standard_outcome(&src).into_iter().map(|(code, _)| code).collect()
     }
 
-    /// The field check: a function of this type's parameter that writes it as the field of an `emit!`.
+    /// The field check: a value of this type written as the field of an `emit!` and of an `emit` in a reaction.
     fn field_findings(&self) -> Vec<String> {
-        let src = format!("{}fn note(x: {}) {{ emit!(\"trace\", field = x); }}\nmodule Top() {{ }}\n", Self::items(), self.type_text);
+        let body = format!("emit!(\"trace\", field = {0}); emit(\"trace\", field: {0});", self.value_text);
+        let src = format!("{}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}\n", Self::items());
         CheckedSource::standard_outcome(&src).into_iter().map(|(code, _)| code).collect()
     }
 }
@@ -178,8 +181,8 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
     // arrays, structs, enums and `Option<T>` (`Event`, `Analysis`, closures and templates are values without a field
     // type, §1 rule 9). Today every one is accepted as an `emit!` field and every one but two implements `Repr` (an `in`
     // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8), and `()`, which the §2 table has no row
-    // for and which is `E0112` today. `RecordValue` (T116) is implemented for `Repr` types and `str`, so `()` is the
-    // one field type outside it: T116 either gives `()` a `Repr` of width 0 or refuses it as a field.
+    // for and which is `E0112`. Rule 11 as amended (T118): a field's type implements `RecordValue`, the `Repr` types and
+    // `str`, so `()` is the one value type refused as a field, by `emit!` and `emit` alike (`E0606`, T116's decision).
     let mut without_repr = Vec::new();
     for kind in ValueKind::all() {
         let carried = kind.carried_findings();
@@ -189,7 +192,8 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
             assert_eq!(carried, ["E0112"], "{} (`{}`) must be one without Repr", kind.name, kind.type_text);
             without_repr.push(kind.type_text);
         }
-        assert_eq!(kind.field_findings(), Vec::<String>::new(), "{} (`{}`) must be accepted as an `emit!` field", kind.name, kind.type_text);
+        let wanted: &[&str] = if kind.type_text == "()" { &["E0606", "E0606"] } else { &[] };
+        assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit!` and of `emit`", kind.name, kind.type_text);
     }
     assert_eq!(without_repr, ["str", "()"], "`str` is outside `Repr` by the spec, `()` by a gap");
 }

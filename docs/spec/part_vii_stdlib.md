@@ -36,6 +36,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `table_model` | §22.2.15 | reads the characters of a `str` |
 | `parse_table` | §22.6.4 | reads the characters of a `str` |
 | `parse_hex` | §22.6.4 | reads the characters of a `str` |
+| `emit` | §22.7.2 | writes a record to a stream of the run |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -86,11 +87,12 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `AckWithin`, `Never`, `Stable`, `Setup`, `Hold`, `MinPulse` | module | §22.5.2–§22.5.7 | `require`, `since` |
 | `inertial` | module, result `T` | §22.5.8 | `at`, `now`, `analysis` |
 | `TribufDelayed` | module | §22.5.9 | `inertial` |
-| `Severity`, `log` | value type, `fn` | §22.6.1 | `emit!` |
-| `finish`, `fatal` | `fn` | §22.6.2 | `emit!` |
-| `require`, `cover`, `target` | `fn` | §22.6.3 | `emit!` |
+| `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
+| `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
+| `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
 | `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
 | `RecordValue`, `RecordFields` | traits | §22.7.1 | — |
+| `emit` | `fn` | §22.7.2 | — |
 
 ### Reading the per-analysis tables
 
@@ -2018,7 +2020,7 @@ pub module TribufDelayed<W: Nature + Resolve<Driven>>(y: W, in d: Bit, in oe: Bi
 
 ### 22.6 Output and files
 
-Functions over `emit!` (§19) and `include_str!` (§20). None is core, and there are no macros to define.
+Functions over `emit` (§19, §22.7) and `include_str!` (§20). None is core, and there are no macros to define.
 
 #### 22.6.1 `Severity`, `log`
 
@@ -2031,12 +2033,12 @@ pub enum Severity {
 }
 
 pub fn log(severity: Severity, msg: str) {
-    emit!("log", severity = severity, msg = msg);
+    emit("log", severity: severity, msg: msg);
 }
 ```
 
 1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
-2. `log` is callable wherever `emit!` is: reactions and `analog` (§3).
+2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
 4. A message with values in it is a record: `emit!("log", msg = "overrange", vin = v(inp));`. There is no format-string syntax.
 5. The simulator's own records go to the same stream (§19 rule 2).
@@ -2045,11 +2047,11 @@ pub fn log(severity: Severity, msg: str) {
 
 ```rust
 pub fn finish() {
-    emit!("sim", finish = true);
+    emit("sim", finish: true);
 }
 
 pub fn fatal(msg: str) {
-    emit!("sim", finish = true, failed = true, msg = msg);
+    emit("sim", finish: true, failed: true, msg: msg);
 }
 ```
 
@@ -2064,17 +2066,17 @@ pub fn fatal(msg: str) {
 ```rust
 /// A condition that must hold: a pass or a failure.
 pub fn require(name: str, pass: bool) {
-    emit!("checks", kind = "require", name = name, pass = pass);
+    emit("checks", kind: "require", name: name, pass: pass);
 }
 
 /// A condition worth reaching; the host counts the hits.
 pub fn cover(name: str, hit: bool) {
-    emit!("checks", kind = "cover", name = name, pass = hit);
+    emit("checks", kind: "cover", name: name, pass: hit);
 }
 
 /// A number to keep at or above zero: an objective or a constraint of an optimization (§23.2).
 pub fn target(name: str, margin: f64) {
-    emit!("checks", kind = "target", name = name, margin = margin);
+    emit("checks", kind: "target", name: name, margin: margin);
 }
 ```
 
@@ -2119,13 +2121,13 @@ const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $r
 
 ### 22.7 Records
 
-The traits of the named variadic (§3.2.11 to §3.2.15), with which a function takes the fields of a record.
+The traits of the named variadic (§3.2.11 to §3.2.15), with which a function takes the fields of a record, and `emit`, which writes one.
 
 #### 22.7.1 `RecordValue`, `RecordFields`
 
 ```rust
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: the core implements it for every type
-/// with `Repr` and for `str`; `()` has no `Repr` and is no field type.
+/// with `Repr`, for `str`, and for a struct, tuple, array or `Option` made of them; `()` alone is no field type.
 pub trait RecordValue {}
 
 /// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
@@ -2133,6 +2135,18 @@ pub trait RecordValue {}
 pub trait RecordFields {}
 ```
 
-1. `RecordValue` holds for a type with `Repr` (§2) and for `str`, and for a type parameter bounded by it. `()` has no `Repr`: a field of type `()` is `E0606`.
+1. `RecordValue` holds for a type with `Repr` (§2), for `str`, for a struct, tuple, array or `Option` whose leaves are those types, and for a type parameter bounded by it. `()` alone has no `Repr`: a field of type `()` is `E0606`.
 2. `RecordFields` holds for the anonymous record type of the fields of one call (§3.2.13), and for a type parameter bounded by it. Its forwarded fields (§3.2.15) are a type parameter's until the call is instantiated.
 3. Neither trait is implemented by a written `impl`; both are found by the compiler as declarations of `std`, never by their spelling.
+
+#### 22.7.2 `emit`
+
+```rust
+/// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
+/// elaboration.
+pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
+```
+
+1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
+2. The stream is a text known at elaboration (§1.2.9); one that is not is `E0602`.
+3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).

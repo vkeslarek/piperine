@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, Resolution};
+use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution};
 
 use super::ExpressionTyping;
 use super::class::FunctionClass;
@@ -122,7 +122,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.closures.insert(expr, ClosureInfo { captures, class });
     }
 
-    /// The class of a body made of `exprs` (preorder): `emit!`, the environment functions, and the
+    /// The class of a body made of `exprs` (preorder): `emit!` and `emit`, the environment functions, and the
     /// classes of the functions and the closures it calls. `visited` ends a recursion: the class
     /// of a recursive function is the union over the functions reachable from it, which is the
     /// fixed point of its body's classes (§3, rule 12).
@@ -135,6 +135,8 @@ impl ExpressionTyping<'_, '_> {
                 ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => class.solve_reading = true,
                 ExprKind::Call { callee, .. } => match self.callee_resolution(*callee) {
                     Some(Resolution::Builtin(id)) if SOLVE_READING.contains(&id.info().name) => class.solve_reading = true,
+                    // a call of the `std` function `emit` is a record site (§19 rule 10)
+                    Some(Resolution::Decl(decl)) if self.state.design.language_items().item(decl) == Some(LanguageItem::Emit) => class.emitting = true,
                     Some(Resolution::Decl(decl)) => match self.state.design.decl_data(decl).kind {
                         DeclKind::Fn(_) => class = class.union(self.function_class(decl, visited)),
                         DeclKind::Binding(_) | DeclKind::FnParam(_) => {

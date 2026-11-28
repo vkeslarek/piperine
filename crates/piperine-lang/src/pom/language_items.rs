@@ -31,11 +31,13 @@ pub enum LanguageItem {
     RecordValue,
     /// `std::records::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
     RecordFields,
+    /// `std::records::emit`, the function that writes a record (§19).
+    Emit,
 }
 
 impl LanguageItem {
     /// Every language item.
-    pub const ALL: [LanguageItem; 8] = [
+    pub const ALL: [LanguageItem; 9] = [
         LanguageItem::ParseTable,
         LanguageItem::ParseHex,
         LanguageItem::TableModel,
@@ -44,6 +46,7 @@ impl LanguageItem {
         LanguageItem::Logic,
         LanguageItem::RecordValue,
         LanguageItem::RecordFields,
+        LanguageItem::Emit,
     ];
 
     /// The path of the item's declaration from the root of `std`.
@@ -57,14 +60,15 @@ impl LanguageItem {
             LanguageItem::Logic => "logic::Logic",
             LanguageItem::RecordValue => "records::RecordValue",
             LanguageItem::RecordFields => "records::RecordFields",
+            LanguageItem::Emit => "records::emit",
         }
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a function for the five functions, a struct for `Logic`, a
+    /// Whether a declaration of kind `kind` can be this item: a function for the six functions, a struct for `Logic`, a
     /// trait for the two record traits.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
-            LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits => {
+            LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits | LanguageItem::Emit => {
                 matches!(kind, DeclKind::Fn(_))
             }
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),

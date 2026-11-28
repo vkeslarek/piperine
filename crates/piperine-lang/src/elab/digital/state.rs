@@ -18,12 +18,23 @@ pub(in crate::elab) struct DigitalTables {
     pub(in crate::elab) resolvers: ResolverBodies,
 }
 
-/// One field of a named variadic bound at an inlined call (§3.2.14): its name. Its value was stored where the call
-/// stands, a text kept or a local written.
+/// One field of a named variadic bound at an inlined call (§3.2.14): its name and where its value is.
 #[derive(Debug, Clone)]
 pub(in crate::elab) struct BoundField {
     /// The field's name, as the call wrote it.
     pub(in crate::elab) name: String,
+    /// The field's value.
+    pub(in crate::elab) value: BoundValue,
+}
+
+/// Where the value of a bound field is: a text known at elaboration (§1.2.9), or the local the call's argument was
+/// stored in.
+#[derive(Debug, Clone)]
+pub(in crate::elab) enum BoundValue {
+    /// A `str` field: its text.
+    Text(String),
+    /// Any other field: the index of the local that holds it.
+    Local(u32),
 }
 
 /// The carrier context of the code being lowered: the handles and texts the functions inlined at a call are bound to,

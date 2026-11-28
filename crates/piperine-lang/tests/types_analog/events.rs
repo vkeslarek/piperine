@@ -5,7 +5,7 @@
 
 
 use piperine_lang::pom::{ExprId, ExprKind};
-use piperine_lang::types::{Builtin, Ty, Types};
+use piperine_lang::types::{Builtin, Ty, Types, WrittenStream};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -364,8 +364,8 @@ fn emit_is_typed_in_a_reaction() {
     assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "emit!(\"conv\", code = q, ok = true)")[0]), Some(&Ty::Unit));
     assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "\"top: fault\"")[0]), Some(&Ty::Str));
     let (log, require) = (CheckedSource::standard_function(&design, "log"), CheckedSource::standard_function(&design, "require"));
-    assert_eq!(types.emits(log).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec!["log".to_string()]));
-    assert_eq!(types.emits(require).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec!["checks".to_string()]));
+    assert_eq!(types.emits(log).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("log".to_string())]));
+    assert_eq!(types.emits(require).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("checks".to_string())]));
     assert!(types.reached().contains(&log) && types.reached().contains(&require));
     // The stdlib's own monitor places and checks: `Never` is `on clk.rise() { require(..) }`.
     let src = "module Top(in clk: Bit, in bad: Bit) { let n = Never(clk, bad); }";
