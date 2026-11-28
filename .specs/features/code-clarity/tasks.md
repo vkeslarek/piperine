@@ -3025,9 +3025,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
+- [x] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
   > Note: T100's §19 rule 11 check found that `()` is `E0112` today with no `Repr` row (§2 table), so it is outside `RecordValue`'s `Repr` types and `str`: give `()` a `Repr` of width 0 or refuse it as a field (T100 Handoff).
-- [ ] Gate check passes: Quick
+- [x] Gate check passes: Quick
+
+**Departures (T116)**: `()` is refused as a field (`E0606`), not given a `Repr`: `RecordValue` is exactly the `Repr` types and `str` (spec Assumption 14), and a width-0 `Repr` would add a row to §2 and a layout to the IR for a field that carries nothing; `emit!` keeps its own rule 11 until T118 amends it. The two codes are `E0144` (a named variadic not last, or not of a type parameter of its function bounded by `RecordFields`; a second one is not last) and `E0145` (an argument in the field position that is neither `name: value` nor an identifier, and, beyond design.md's text, `..name` of a name that is no named variadic, followed by another argument or passed to a function that declares none, and a read of a named variadic other than `..name`, which §3.2.15 allows nowhere else). A field's type is held to `RecordValue` with `E0606` and a repeated name is `E0604` at every such call (§19's codes, so `emit` keeps them at T118). The record type is `Ty::Record` (fields in order, and the type parameter of a forwarded named variadic, which an instantiation's substitution replaces by its fields). `std/records.msl` is the new namespace `std::records` (Part VII's sources table, Appendix G S4, the Book's `core-std` part and cheat sheet; `the_chapter_has_a_part_per_namespace` counts 11). Until T117 the elaborator refuses a call of such a function (`P0001` "a call of a function that declares a named variadic", `GAPS.md` L98, owner T117).
 
 **Tests**: integration
 **Gate**: quick

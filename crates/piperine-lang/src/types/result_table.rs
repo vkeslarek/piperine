@@ -20,6 +20,23 @@ pub struct Instantiation {
     pub arguments: Vec<GenericValue>,
 }
 
+/// One field argument of a call of a function that declares a named variadic (§3.2.12, §3.2.15), in the order written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordArgument {
+    /// `name: value`, or a bare identifier `name` that means `name: name`.
+    Field {
+        /// The field's name.
+        name: String,
+        /// The field's value.
+        value: ExprId,
+    },
+    /// `..name`: every field of the named variadic `variadic` of the function the call stands in.
+    Forward {
+        /// The named variadic parameter forwarded.
+        variadic: DeclId,
+    },
+}
+
 /// Whether an expression reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or
 /// `analysis(Static)`, directly or through a `let`, a function argument or a result (part III §8.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +83,8 @@ pub struct Types<'d> {
     /// The arguments of the trait bound each call through a bound names (`bounds.rs`).
     pub(super) bound_arguments: BTreeMap<ExprId, Vec<Ty>>,
     pub(super) instantiations: BTreeMap<ExprId, Instantiation>,
+    /// The field arguments of each call of a function that declares a named variadic (§3.2.12).
+    pub(super) record_arguments: BTreeMap<ExprId, Vec<RecordArgument>>,
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
     pub(super) template_items: BTreeMap<ExprId, Ty>,
     /// The role of each access name the resolver left ambiguous, read from the node its probe names (`analog.rs`).
@@ -110,6 +129,7 @@ impl<'d> Types<'d> {
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
             instantiations: BTreeMap::new(),
+            record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
             access_roles: BTreeMap::new(),
             continuous: BTreeSet::new(),
@@ -344,6 +364,12 @@ impl<'d> Types<'d> {
     /// the argument of each parameter, inferred or written, defaults filled in.
     pub fn instantiation(&self, call: ExprId) -> Option<&Instantiation> {
         self.instantiations.get(&call)
+    }
+
+    /// The field arguments of the call `call` of a function that declares a named variadic, in the order written
+    /// (§3.2.12); `None` for any other call.
+    pub fn record_arguments(&self, call: ExprId) -> Option<&[RecordArgument]> {
+        self.record_arguments.get(&call).map(Vec::as_slice)
     }
 
     /// The arguments the bound writes for its trait in the call `call` of a method through a bound (`C: Convert<f64>`

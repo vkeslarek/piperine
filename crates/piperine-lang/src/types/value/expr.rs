@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, GenericParamData, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
+use crate::pom::{BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, FnParamData, GenericParamData, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
 use crate::stack::Stack;
 
 use crate::types::check::Context;
@@ -668,6 +668,7 @@ impl ExpressionTyping<'_, '_> {
                     DeclKind::Port(_) | DeclKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_as_value(expr),
                     DeclKind::Port(p) => self.carriers().read_type(decl, p.ty),
                     DeclKind::Signal(s) => self.carriers().read_type(decl, s.ty).map(|read| self.modules().generated_read(expr, decl, read)),
+                    DeclKind::FnParam(FnParamData::Variadic { .. }) => self.variadic_read(file, node.span, decl),
                     DeclKind::FnParam(_) | DeclKind::Binding(_) => self.local_read(expr, decl, file, node.span),
                     DeclKind::Struct(_) | DeclKind::Variant(_) => self.constructor_value(expr, decl, file, node.span),
                     // §1.2.10: a function's name is a value of type `fn(T..) -> U`

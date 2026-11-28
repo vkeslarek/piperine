@@ -101,10 +101,9 @@ impl ExpressionTyping<'_, '_> {
             let ty = match p {
                 FnParamData::Named { ty } => self.lower_type(*ty),
                 FnParamData::SelfValue => self.self_parameter(decl, child),
-                FnParamData::Variadic { .. } => {
-                    let d = self.state.design.decl_data(child);
-                    self.refuse(d.file, d.span, ValueForm::NamedVariadicParameter);
-                    None
+                FnParamData::Variadic { ty } => {
+                    let written = self.lower_type(*ty);
+                    self.named_variadic_type(decl, child, written)
                 }
                 FnParamData::Error => {
                     let d = self.state.design.decl_data(child);

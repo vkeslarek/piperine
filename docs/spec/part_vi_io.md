@@ -108,9 +108,9 @@ so a reduction reports the value it computed, not the one it stored.
 | `E0601` | `emit!` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3). | elaboration |
 | `E0602` | The first argument of `emit!` is not a string literal, or a field is not `IDENT = expr`. | parse |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`. | elaboration |
-| `E0604` | A field name is repeated in one `emit!`. | elaboration |
+| `E0604` | A field name is repeated in one `emit!`, or in one call of a function that declares a named variadic (§3.2.12). | elaboration |
 | `E0605` | A field's type conflicts with another site of the same stream, or with a reserved stream's field (rule 15). | elaboration |
-| `E0606` | A field expression is not of a value type. | elaboration |
+| `E0606` | A field expression is not of a value type; in a call of a function that declares a named variadic, a field's type does not implement `RecordValue` (§3.2.13). | elaboration |
 
 **Example**
 

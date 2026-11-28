@@ -27,12 +27,24 @@ pub enum LanguageItem {
     MatchesBits,
     /// `std::logic::Logic`, the four-state struct of §22.1.
     Logic,
+    /// `std::records::RecordValue`, the trait of a type a record field can carry (§3.2.13).
+    RecordValue,
+    /// `std::records::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
+    RecordFields,
 }
 
 impl LanguageItem {
     /// Every language item.
-    pub const ALL: [LanguageItem; 6] =
-        [LanguageItem::ParseTable, LanguageItem::ParseHex, LanguageItem::TableModel, LanguageItem::LogicFunction, LanguageItem::MatchesBits, LanguageItem::Logic];
+    pub const ALL: [LanguageItem; 8] = [
+        LanguageItem::ParseTable,
+        LanguageItem::ParseHex,
+        LanguageItem::TableModel,
+        LanguageItem::LogicFunction,
+        LanguageItem::MatchesBits,
+        LanguageItem::Logic,
+        LanguageItem::RecordValue,
+        LanguageItem::RecordFields,
+    ];
 
     /// The path of the item's declaration from the root of `std`.
     pub fn path(self) -> &'static str {
@@ -43,16 +55,20 @@ impl LanguageItem {
             LanguageItem::LogicFunction => "values::logic",
             LanguageItem::MatchesBits => "values::matches_bits",
             LanguageItem::Logic => "logic::Logic",
+            LanguageItem::RecordValue => "records::RecordValue",
+            LanguageItem::RecordFields => "records::RecordFields",
         }
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a function for the five functions, a struct for `Logic`.
+    /// Whether a declaration of kind `kind` can be this item: a function for the five functions, a struct for `Logic`, a
+    /// trait for the two record traits.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
             LanguageItem::ParseTable | LanguageItem::ParseHex | LanguageItem::TableModel | LanguageItem::LogicFunction | LanguageItem::MatchesBits => {
                 matches!(kind, DeclKind::Fn(_))
             }
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),
+            LanguageItem::RecordValue | LanguageItem::RecordFields => matches!(kind, DeclKind::Trait(_)),
         }
     }
 }

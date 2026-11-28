@@ -7,7 +7,7 @@
 //! instantiation.
 
 use crate::msl::Span;
-use crate::pom::{Arg, BundleView, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericParamData, Resolution, TypeId, TypeKind};
+use crate::pom::{Arg, BundleView, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericParamData, LanguageItem, Resolution, TypeId, TypeKind};
 
 use crate::types::check::Checker;
 use super::GenericsSolver;
@@ -55,6 +55,12 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 if matches!(ty, Ty::Param(param) if self.checker.generics().bounds_of(*param).contains(bound)) {
                     return true;
                 }
+                // the two record traits are the core's: no `impl` of them is written (§3.2.13)
+                match self.checker.state.design.language_items().item(*decl) {
+                    Some(LanguageItem::RecordValue) => return self.carries_record_value(ty),
+                    Some(LanguageItem::RecordFields) => return self.is_record_fields(ty),
+                    _ => {}
+                }
                 let wanted: Option<Vec<Ty>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
                 let Some(wanted) = wanted else { return false };
                 let table = std::rc::Rc::clone(&self.checker.state.traits);
@@ -78,6 +84,36 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 }
             }
         }
+    }
+}
+
+impl BoundCheck<'_, '_> {
+    /// Whether `ty` implements `RecordValue` (§3.2.13): a type with `Repr`, `str`, or a type parameter bounded by it. `()`
+    /// has no `Repr`, so it is no field type.
+    pub(in crate::types) fn carries_record_value(&mut self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
+            Ty::Str => true,
+            other => self.checker.trait_typing().repr_levels(other).is_some(),
+        }
+    }
+
+    /// Whether `ty` implements `RecordFields` (§3.2.13): an anonymous record type whose every field carries a
+    /// `RecordValue` and whose forwarded named variadic is bounded by `RecordFields`, or a type parameter bounded by it.
+    pub(in crate::types) fn is_record_fields(&mut self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordFields),
+            Ty::Record(record) => {
+                record.fields.iter().all(|field| self.carries_record_value(&field.value_type)) && record.forward.is_none_or(|parameter| self.parameter_bounded_by(parameter, LanguageItem::RecordFields))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the type parameter `param` is bounded by the `std` trait `item`.
+    fn parameter_bounded_by(&mut self, param: DeclId, item: LanguageItem) -> bool {
+        let wanted = self.checker.state.design.language_items().declaration(item);
+        self.checker.generics().bounds_of(param).iter().any(|bound| matches!(bound, Bound::Trait { decl, .. } if Some(*decl) == wanted))
     }
 }
 

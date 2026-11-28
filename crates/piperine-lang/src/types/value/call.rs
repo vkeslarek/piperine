@@ -39,7 +39,7 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, node.span, ValueForm::ParamBlockOnCall);
             return None;
         }
-        if self.refuse_forward(file, args) { return None; }
+        if self.refuse_forward(file, *callee, args) { return None; }
         if matches!(self.callee_resolution(*callee), Some(Resolution::Builtin(id)) if id.info().name == "Some") {
             return self.some(expr, args, None);
         }
@@ -296,13 +296,6 @@ impl ExpressionTyping<'_, '_> {
         Some(())
     }
 
-    /// Refuses the first argument written `..name` (§3.2.15), which the checker does not type yet: whether there was one.
-    fn refuse_forward(&mut self, file: FileId, args: &[Arg]) -> bool {
-        let Some(forward) = args.iter().find(|arg| arg.forward) else { return false };
-        self.refuse(file, forward.span, ValueForm::NamedVariadicForward);
-        true
-    }
-
     /// A method call: a built-in the stdlib's own item stands for (`prev`, `cast`, ..), or
     /// a `Deferred` or `Unresolved` one resolved against the Appendix H catalogue on the type of
     /// its receiver, the row recorded (DIG-02). Every other method is `P0001` naming it.
@@ -311,7 +304,7 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expr(expr);
         let ExprKind::MethodCall { recv, method, generics, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
-        if self.refuse_forward(file, args) {
+        if self.refuse_forward(file, *recv, args) {
             return None;
         }
         if generics.is_some() {

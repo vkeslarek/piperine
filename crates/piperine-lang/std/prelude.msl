@@ -16,4 +16,6 @@ pub use crate::convert::*;
 
 pub use crate::io::*;
 
+pub use crate::records::*;
+
 pub use crate::monitor::*;

@@ -24,8 +24,8 @@ mod methods;
 mod operators;
 mod plain;
 pub(super) mod tables;
+pub(super) mod variadic;
 pub(super) mod widths;
-
 use std::ops::{Deref, DerefMut};
 use crate::types::check::Checker;
 

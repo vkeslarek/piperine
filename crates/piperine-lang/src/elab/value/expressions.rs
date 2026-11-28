@@ -56,6 +56,8 @@ impl ValueTypes<'_> {
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             Ty::Struct(_) | Ty::Enum(_) | Ty::Tuple(_) | Ty::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| self.packed_option(part))),
             Ty::Node(_) | Ty::AnyNode | Ty::Module(_) | Ty::Option(_) | Ty::Carrier { .. } | Ty::Event | Ty::Str | Ty::Never | Ty::Range { .. } | Ty::Iterator { .. } => None,
+            // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
+            Ty::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
             Ty::Param(_) | Ty::GenericInteger { .. } => None,
         }
@@ -487,6 +489,11 @@ impl ValueLowering<'_, '_, '_> {
         }
         // a call of a generic function is typed (generics T20 to T23) and instantiated by T33 and T34: until
         // then the elaborator names it and stops
+        // a call of a function that declares a named variadic runs from T117 of `code-clarity` (GAPS L98)
+        if self.state.types.record_arguments(expr).is_some() {
+            self.refuse(scope.values.file, span, ValueForm::CallOfFunctionWithNamedVariadic);
+            return None;
+        }
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)
             && self.state.design.decl_data(function).generics_span.is_some()
         {

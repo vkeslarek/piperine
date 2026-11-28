@@ -127,8 +127,21 @@ impl GenericsSolver<'_, '_> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         let signature = self.generic_signature(function);
-        let (params, ret) = self.expressions().declared_signature(function)?;
+        let (mut params, ret) = self.expressions().declared_signature(function)?;
         let mut inference = Inference::new(&signature);
+        // §3.2.12: the fields of a named variadic form the record type its parameter takes; the other arguments bind the
+        // other parameters
+        let record_call = match self.expressions().named_variadic(function) {
+            Some(variadic) => {
+                let record_call = self.expressions().record_call(expr, function, variadic, args)?;
+                if let Some(declared) = params.pop() {
+                    inference.unify(&declared, &record_call.record);
+                }
+                Some(record_call)
+            }
+            None => None,
+        };
+        let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
         self.argument_types(&mut inference, &params, args);
         self.callable_arguments(&mut inference, &params, args);

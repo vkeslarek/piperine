@@ -25,6 +25,11 @@ impl DigitalLowering<'_, '_, '_> {
         let node = self.state.design.expr_node(expr).clone();
         match &node.kind {
             ExprKind::Emit { stream, fields } => Some(self.lower_emit(scope, out, expr, stream, fields)),
+            // a call of a function that declares a named variadic runs from T117 of `code-clarity` (GAPS L98)
+            ExprKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => {
+                self.refuse(scope.values.file, node.span, ValueForm::CallOfFunctionWithNamedVariadic);
+                Some(false)
+            }
             ExprKind::Call { args, .. } => match self.state.types.callee(expr) {
                 Some(Callee::Function(function)) if self.is_inlined(function) => {
                     let args: Vec<ExprId> = args.iter().map(|a| a.value).collect();

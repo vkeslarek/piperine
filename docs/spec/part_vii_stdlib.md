@@ -25,6 +25,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.4 | `std::convert` | `convert.msl` |
 | §22.5 | `std::monitor` | `monitor.msl` |
 | §22.6 | `std::io` | `io.msl` |
+| §22.7 | `std::records` | `records.msl` |
 
 **Implemented by the engine.**
 
@@ -89,6 +90,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit!` |
 | `require`, `cover`, `target` | `fn` | §22.6.3 | `emit!` |
 | `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
+| `RecordValue`, `RecordFields` | traits | §22.7.1 | — |
 
 ### Reading the per-analysis tables
 
@@ -2114,3 +2116,23 @@ pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N
 const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
 const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
 ```
+
+### 22.7 Records
+
+The traits of the named variadic (§3.2.11 to §3.2.15), with which a function takes the fields of a record.
+
+#### 22.7.1 `RecordValue`, `RecordFields`
+
+```rust
+/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: the core implements it for every type
+/// with `Repr` and for `str`; `()` has no `Repr` and is no field type.
+pub trait RecordValue {}
+
+/// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
+/// `impl` of it is written.
+pub trait RecordFields {}
+```
+
+1. `RecordValue` holds for a type with `Repr` (§2) and for `str`, and for a type parameter bounded by it. `()` has no `Repr`: a field of type `()` is `E0606`.
+2. `RecordFields` holds for the anonymous record type of the fields of one call (§3.2.13), and for a type parameter bounded by it. Its forwarded fields (§3.2.15) are a type parameter's until the call is instantiated.
+3. Neither trait is implemented by a written `impl`; both are found by the compiler as declarations of `std`, never by their spelling.

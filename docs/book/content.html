@@ -791,6 +791,10 @@ scale(v, limit: 1.0)        // skips k by naming limit</pre>
 
 <p>The function decides what <code>None</code> means, usually with <code>unwrap_or</code>. The library uses this everywhere: <code>idt(x)</code> is an integrator, <code>idt(x, 1.0)</code> one with an initial condition, and <code>idt(x, 1.0, reset: rst)</code> one with a reset too.</p>
 
+<h3>Fields of a record</h3>
+
+<p>A function may close its parameters with a <strong>named variadic</strong>, <code>..fields: F</code>, where <code>F</code> is a type parameter of the function bounded by <code>RecordFields</code>. A caller writes any number of <em>fields</em> after the arguments of the other parameters: <code>name: value</code>, or a bare name such as <code>level</code> that stands for <code>level: level</code>, as in a struct expression. A named argument that names an optional parameter still binds that parameter; every other name is a field. Together the fields form a record type, which is what <code>F</code> is at that call, and each field's type implements <code>RecordValue</code>: a type with <code>Repr</code>, or <code>str</code>. The body does not look inside the record. It hands it on whole, written <code>..fields</code> after any fields of its own, to another function with a named variadic.</p>
+
 <h3>Tuples</h3>
 
 <p>A <strong>tuple</strong> groups a fixed number of values, each with its own type. <code>(1.5, true)</code> is a value of the type <code>(f64, bool)</code>. Its parts are read by position, <code>pair.0</code> and <code>pair.1</code>, or named all at once by a tuple on the left of a <code>let</code>, as <code>let (lo, hi) = (0.8, 2.0);</code> did above. The common use is a function with two results:</p>
@@ -6615,6 +6619,16 @@ digital for Watchdog {
 
 <p><code>busy</code> is a <code>bool</code>, so each edge takes exactly one arm. The <code>stuck</code> record carries the time and the count; <code>fatal</code> ends the analysis at that instant and marks it failed.</p>
 
+<h3><code>std::records</code>: the traits of a record</h3>
+
+<p>Two traits say what a record is made of. Neither is implemented by hand: the compiler knows which types have them.</p>
+
+<div class="table-wrap"><table>
+<tbody>
+<tr><td><code>RecordValue</code></td><td>A type a field of a record can carry: every type with <code>Repr</code>, and <code>str</code>.</td></tr>
+<tr><td><code>RecordFields</code></td><td>The record the fields of one call form, which a named variadic <code>..fields: F</code> takes as its <code>F</code>.</td></tr>
+</tbody></table></div>
+
 <h3>Implemented by the engine</h3>
 
 <p>Five library items have no body to read, because their job is to read the characters of a <code>str</code>, which the language itself cannot do. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
@@ -8825,7 +8839,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>bound_step</code>, <code>emit!</code> <code>include_str!</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::records</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>

@@ -55,6 +55,8 @@ pub enum ValueForm {
     BuiltInNameUsedAsValue,
     /// call
     Call,
+    /// a call of a function that declares a named variadic
+    CallOfFunctionWithNamedVariadic,
     /// a call of a function with no body (an `extern` function) that must be inlined
     CallOfFunctionWithNoBodyExtern,
     /// a call of the generic `extern` function `{}`
@@ -251,10 +253,6 @@ pub enum ValueForm {
     NameWithNoValueHere,
     /// a named argument of a constructor
     NamedArgumentOfConstructor,
-    /// a forwarded named variadic argument `..name`
-    NamedVariadicForward,
-    /// a named variadic parameter `..name: F`
-    NamedVariadicParameter,
     /// a node declared in generation of a module a parent reads through
     NodeDeclaredInGenerationOfModuleParent,
     /// a node of a child read as a value
@@ -470,6 +468,7 @@ impl ValueForm {
         ValueForm::BuiltIn,
         ValueForm::BuiltInNameUsedAsValue,
         ValueForm::Call,
+        ValueForm::CallOfFunctionWithNamedVariadic,
         ValueForm::CallOfFunctionWithNoBodyExtern,
         ValueForm::CallOfGenericExternFunction,
         ValueForm::CallOfStructOrVariantWithNamed,
@@ -568,8 +567,6 @@ impl ValueForm {
         ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
         ValueForm::NamedArgumentOfConstructor,
-        ValueForm::NamedVariadicForward,
-        ValueForm::NamedVariadicParameter,
         ValueForm::NodeDeclaredInGenerationOfModuleParent,
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOfChildReadByItsParent,
@@ -691,6 +688,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltIn), text: "built-in `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltInNameUsedAsValue), text: "a built-in name used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Call), text: "call", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::CallOfFunctionWithNamedVariadic), text: "a call of a function that declares a named variadic", owner: RefusalOwner::Gap("L98") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfFunctionWithNoBodyExtern), text: "a call of a function with no body (an `extern` function) that must be inlined", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfStructOrVariantWithNamed), text: "a call of a struct or variant with named fields: write a struct expression `Name { .. }`", owner: RefusalOwner::Unswept },
@@ -789,8 +787,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NamedArgumentOfConstructor), text: "a named argument of a constructor", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NamedVariadicForward), text: "a forwarded named variadic argument", owner: RefusalOwner::Gap("L98") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NamedVariadicParameter), text: "a named variadic parameter", owner: RefusalOwner::Gap("L98") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadByItsParent), text: "a node of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },

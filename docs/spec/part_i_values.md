@@ -1170,9 +1170,9 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   alone or after other fields; a field of the same name written twice is an error.
 - **§3.2.16** A call through a closure or a generic `Fn` bound is positional only.
 
-> **Named variadics are parsed before they are typed.** The parser reads the forms of
-> §3.2.11 and §3.2.15; the checker refuses a function that declares one and a call that
-> forwards one (`P0001`) until it types them.
+> **Named variadics are typed before they run.** The checker types the forms of §3.2.11 to
+> §3.2.15; the elaborator refuses a call of a function that declares a named variadic (`P0001`)
+> until it instantiates one.
 
 > **Resolution.** Rules 7–10 and 16 fix what the design leaves implicit: which parameters count as
 > optional (`idtmod`'s `ic` does not), duplicate and misplaced names, and nested `Option`.
@@ -1190,6 +1190,11 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 | `E0141` | too few positional arguments for the required parameters, or too many arguments | elaboration |
 | `E0142` | a positional argument after a named one | parse |
 | `E0143` | a default value or a `...` parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
+| `E0144` | a named variadic that is not the last parameter, or whose type is not a type parameter of its function bounded by `RecordFields` (§3.2.11) | elaboration |
+| `E0145` | an argument in the field position that is neither `name: value` nor an identifier; `..name` of a name that is no named variadic, after which another argument follows, or passed to a function that declares none; a named variadic read other than by `..name` (§3.2.12, §3.2.15) | elaboration |
+
+A field name written twice in one call is `E0604`, and a field whose type does not implement
+`RecordValue` is `E0606` ([§19](part_vi_io.md#19-streams-and-checks)).
 
 **Examples**
 
