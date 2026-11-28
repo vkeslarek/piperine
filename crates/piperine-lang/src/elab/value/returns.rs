@@ -221,7 +221,11 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expr_node(expr).span;
         let ExprKind::Call { args, .. } = self.state.design.expr_node(expr).kind.clone() else { return None };
         let args: Vec<ExprId> = args.iter().map(|a| a.value).collect();
-        let (mut stmts, body) = self.digital().bind_inlined_arguments(scope, function, &args)?;
+        let (mut stmts, body) = if self.state.types.record_arguments(expr).is_some() {
+            self.digital().bind_variadic_arguments(scope, expr, function)?
+        } else {
+            self.digital().bind_inlined_arguments(scope, function, &args)?
+        };
         let tail = match body.stmts.last().map(|s| self.state.design.stmt_node(*s).kind.clone()) {
             Some(StmtKind::Expr { expr, semi: false }) => expr,
             _ => {

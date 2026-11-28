@@ -489,10 +489,9 @@ impl ValueLowering<'_, '_, '_> {
         }
         // a call of a generic function is typed (generics T20 to T23) and instantiated by T33 and T34: until
         // then the elaborator names it and stops
-        // a call of a function that declares a named variadic runs from T117 of `code-clarity` (GAPS L98)
+        // a call of a function that declares a named variadic is inlined for its record type (§3.2.14)
         if self.state.types.record_arguments(expr).is_some() {
-            self.refuse(scope.values.file, span, ValueForm::CallOfFunctionWithNamedVariadic);
-            return None;
+            return self.digital().inline_variadic_value(scope, expr, origin);
         }
         if let Some(Callee::Function(function)) = self.state.types.callee(expr)
             && self.state.design.decl_data(function).generics_span.is_some()

@@ -3050,8 +3050,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_user_wrapper_forwards_its_fields` passes under `**Run variadics**` (elaboration) and `a_user_wrapper_over_emit_writes_the_record` in `source_io` (a run, after T118)
-- [ ] Gate check passes: Golden
+- [x] `a_user_wrapper_forwards_its_fields` passes under `**Run variadics**` (elaboration) and `a_user_wrapper_over_emit_writes_the_record` in `source_io` (a run, after T118)
+  > The `source_io` half lands with T118, which gives `emit` its declaration.
+- [x] Gate check passes: Golden
+
+**Departures (T117)**: a function with a named variadic is never an IR function: a record type is no IR value, so each call's instance (`Types::instantiation`, the record type folded under the caller's substitution) is inlined where the call stands, as an emitting function is (§19 rule 10), its fields bound once to locals named `function.variadic.field` (a `str` field to its text) and a forwarded named variadic to the fields it was bound to (`DigitalScope::records`). §3.2.14 gains a resolution saying so. A field written twice once forwarded fields are in is `E0604` at elaboration (the checker cannot see a forwarded record's fields). A recursion through such a function is `E0126`, as through a handle function. A left-out optional parameter is left unbound, as `bind_inlined_arguments` leaves one. `GAPS.md` L98 is closed. Guards: `forwards` joins the dictionary (the test name the task gives), and the `long_functions.tsv` row of `lower_emit` is deleted (its field lowering moved to `record_field_value`).
 
 **Tests**: integration
 **Gate**: golden

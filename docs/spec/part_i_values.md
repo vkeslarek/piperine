@@ -1170,9 +1170,10 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   alone or after other fields; a field of the same name written twice is an error.
 - **§3.2.16** A call through a closure or a generic `Fn` bound is positional only.
 
-> **Named variadics are typed before they run.** The checker types the forms of §3.2.11 to
-> §3.2.15; the elaborator refuses a call of a function that declares a named variadic (`P0001`)
-> until it instantiates one.
+> **Resolution.** §3.2.14 in detail: a record type is no runtime value, so the instance a call
+> makes is inlined where the call stands, its fields bound once, in the order written, as an
+> inlined function's arguments are (§19 rule 10). A field written twice once a forwarded named
+> variadic's fields are in is `E0604` at elaboration.
 
 > **Resolution.** Rules 7–10 and 16 fix what the design leaves implicit: which parameters count as
 > optional (`idtmod`'s `ic` does not), duplicate and misplaced names, and nested `Option`.

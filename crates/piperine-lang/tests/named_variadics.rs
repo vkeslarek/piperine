@@ -1,6 +1,7 @@
 //! Scope: the named variadic parameter of code-clarity T115 to T117 (CC-11, design.md "Named variadic parameters"): the
 //! form `..name: F` closing a function's parameters and the argument `..name` forwarding one, in the syntax tree and the
-//! object model, through the printer (T115), typed by the checker for every function (Part I §3.2.11 to §3.2.15, T116).
+//! object model, through the printer (T115), typed by the checker for every function (Part I §3.2.11 to §3.2.15, T116),
+//! and elaborated, each call inlined for its record type (§3.2.14, T117).
 
 use piperine_lang::msl::ast::{ExprKind, FnParam, File, ItemKind, StmtKind};
 use piperine_lang::msl::parser::SourceParser;
@@ -8,6 +9,7 @@ use piperine_lang::msl::Printer;
 use piperine_lang::pom::{DeclKind, Design, FnParamData};
 use piperine_lang::types::{GenericValue, RecordField, RecordType, Ty, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
+use piperine_lang_fixtures::elaboration::SourceElaboration;
 
 /// The function every test of this file reads: a variadic of its own and a forwarding call to another.
 const SOURCE: &str = "trait RecordFields {}\nfn emit<F: RecordFields>(stream: str, ..fields: F) {}\nfn wrap<F: RecordFields>(stream: str, ..fields: F) { emit(stream, level: 1, ..fields); }\n";
@@ -168,4 +170,21 @@ fn a_field_type_must_implement_record_value() {
     assert_eq!(VariadicCall::codes(bounded, "pass(1u8, a: 1.0);"), Vec::<String>::new());
     let unbounded = "fn pass<T, G: RecordFields>(v: T, ..rest: G) { note(1.0, 2.0, v, ..rest); }\n";
     assert_eq!(VariadicCall::codes(unbounded, "pass(1u8, a: 1.0);"), ["E0606"]);
+}
+
+#[test]
+fn a_user_wrapper_forwards_its_fields() {
+    // §3.2.14, §3.2.15: `wrap` forwards its fields to `inner` after one of its own; each call is inlined for its record
+    // type, the fields of the call bound once, in the order written, to the locals the forwarded fields are read from
+    let items = "fn inner<F: RecordFields>(x: f64, ..fields: F) -> f64 { x }\nfn wrap<G: RecordFields>(..rest: G) -> f64 { inner(2.0, level: 1.0, ..rest) }\n";
+    let src = format!("{items}module Top(in clk: Bit, out q: Bit<f64> = 0.0) {{}}\ndigital for Top {{ on clk.rise() {{ let hot = true; q <- wrap(hot, a: 3.0); }} }}");
+    let printed = SourceElaboration::ir(&src, "Top").to_string();
+    for local in ["wrap.rest.a", "wrap.rest.hot", "inner.x", "inner.fields.level"] {
+        assert!(printed.contains(local), "no local `{local}`:\n{printed}");
+    }
+    assert!(!printed.contains("inner.fields.a"), "a forwarded field is bound once, at the call that writes it:\n{printed}");
+    // a field of the wrapper's caller that the wrapper writes too is written twice once forwarded: `E0604`
+    let twice = format!("{items}module Top(in clk: Bit, out q: Bit<f64> = 0.0) {{}}\ndigital for Top {{ on clk.rise() {{ q <- wrap(level: 3.0); }} }}");
+    let found = SourceElaboration::run(&twice, "Top").expect_err("a field written twice");
+    assert_eq!(SourceElaboration::codes(&found), ["E0604"], "{found:?}");
 }

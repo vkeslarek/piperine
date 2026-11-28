@@ -18,6 +18,14 @@ pub(in crate::elab) struct DigitalTables {
     pub(in crate::elab) resolvers: ResolverBodies,
 }
 
+/// One field of a named variadic bound at an inlined call (§3.2.14): its name. Its value was stored where the call
+/// stands, a text kept or a local written.
+#[derive(Debug, Clone)]
+pub(in crate::elab) struct BoundField {
+    /// The field's name, as the call wrote it.
+    pub(in crate::elab) name: String,
+}
+
 /// The carrier context of the code being lowered: the handles and texts the functions inlined at a call are bound to,
 /// the iteration of generation it sits in, and whether it is a drive, which holds no local.
 #[derive(Default)]
@@ -27,6 +35,9 @@ pub(in crate::elab) struct DigitalScope {
     /// The handle parameters of the functions inlined at a call (`handles.rs`), each bound to the caller's argument: the
     /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to a node, each to its initializer.
     pub(in crate::elab) handles: BTreeMap<DeclId, ExprId>,
+    /// The named variadics of the functions inlined at a call (§3.2.14), each bound to the fields the call gave it, a
+    /// forwarded named variadic's included, in the order written.
+    pub(in crate::elab) records: BTreeMap<DeclId, Vec<BoundField>>,
     /// Code with no local of its own (a drive): a `match` reads its scrutinee again at each test.
     pub(in crate::elab) no_locals: bool,
     /// The generation `for`s the code being lowered sits in and the ordinal of the iteration in each (`generation.rs`).

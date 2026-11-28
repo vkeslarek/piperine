@@ -585,6 +585,8 @@ The spelling is the one the language already has for a named argument (§3.2.4) 
 
 **Departures of T116 (as built).** `()` is refused as a field (`E0606`) rather than given a width-0 `Repr`: `RecordValue` is exactly the `Repr` types and `str`, and `()` carries nothing. `E0144` and `E0145` are the two new codes; `E0145` also covers `..name` misused (a name that is no named variadic, an argument after it, a callee that declares none) and a read of a named variadic other than `..name`. The record is `Ty::Record` (the fields in order, and the type parameter of a forwarded named variadic, which an instantiation's substitution replaces by its fields); `RecordValue` and `RecordFields` are language items, satisfied by the core in `BoundCheck`, never by an `impl` table entry. `std::records` is a new namespace of `std` with its own file, as the sketch above gives.
 
+**Departure of T117 (as built).** §3.2.14's "instantiated once per record type" is realized by inlining: a record type is no IR value, so a function with a named variadic is never an IR function; each call's instance (its record type folded under the caller's substitution) is inlined where it stands, as an emitting function is, and its fields are bound once, in order, to locals (`function.variadic.field`) or texts, which a forwarded `..name` hands on. A name repeated once forwarded fields are in is `E0604` at elaboration.
+
 #### `emit`, the reserved streams, `include_str` (T118–T123)
 
 **`docs/spec/part_vi_io.md` §19**: the production `emit ::= 'emit' '!' '(' …` is deleted; the section opens:

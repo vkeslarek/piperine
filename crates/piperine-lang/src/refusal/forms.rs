@@ -55,8 +55,6 @@ pub enum ValueForm {
     BuiltInNameUsedAsValue,
     /// call
     Call,
-    /// a call of a function that declares a named variadic
-    CallOfFunctionWithNamedVariadic,
     /// a call of a function with no body (an `extern` function) that must be inlined
     CallOfFunctionWithNoBodyExtern,
     /// a call of the generic `extern` function `{}`
@@ -468,7 +466,6 @@ impl ValueForm {
         ValueForm::BuiltIn,
         ValueForm::BuiltInNameUsedAsValue,
         ValueForm::Call,
-        ValueForm::CallOfFunctionWithNamedVariadic,
         ValueForm::CallOfFunctionWithNoBodyExtern,
         ValueForm::CallOfGenericExternFunction,
         ValueForm::CallOfStructOrVariantWithNamed,
@@ -688,7 +685,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltIn), text: "built-in `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::BuiltInNameUsedAsValue), text: "a built-in name used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Call), text: "call", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CallOfFunctionWithNamedVariadic), text: "a call of a function that declares a named variadic", owner: RefusalOwner::Gap("L98") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfFunctionWithNoBodyExtern), text: "a call of a function with no body (an `extern` function) that must be inlined", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfStructOrVariantWithNamed), text: "a call of a struct or variant with named fields: write a struct expression `Name { .. }`", owner: RefusalOwner::Unswept },
