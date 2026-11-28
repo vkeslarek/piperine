@@ -157,14 +157,15 @@ impl Design {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))
     }
 
-    /// The class of the core function `declaration` (§14), read from the namespace that declares it; `None` when it is no
-    /// core function.
+    /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
+    /// `None` when it is neither.
     pub fn core_function_class(&self, declaration: DeclId) -> Option<CoreFunctionClass> {
-        self.language_items().item(declaration).filter(|item| item.is_core_function())?;
+        self.language_items().item(declaration).filter(|item| item.is_core_function() || item.is_core_module())?;
         let namespace = self.decl_data(declaration).parent.and_then(|parent| self.language_items().item(parent));
         Some(match namespace {
             Some(LanguageItem::CoreSolve) => CoreFunctionClass::Solve,
             Some(LanguageItem::CoreAnalog) => CoreFunctionClass::Analog,
+            Some(LanguageItem::CoreStructure) => CoreFunctionClass::Structure,
             _ => CoreFunctionClass::Constant,
         })
     }

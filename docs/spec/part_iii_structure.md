@@ -744,7 +744,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.7** An extern module is written `#[link(…)] extern "abi" module Name(ports) { params }`.
   Its body lists params only: no signal, `let`, definition, generation or result. It has no value
   inputs and no behavior blocks.
-- **§8.5.8** The ABI string is `"osdi"` or `"cosim"`. The set is closed. `"osdi"` is OSDI
+- **§8.5.8** The ABI string is `"osdi"`, `"cosim"` or, in the crate `std` only, `"intrinsic"`
+  (§8.5.17). The set is closed. `"osdi"` is OSDI
   version 0.4: that document is normative for the descriptor and the calls of the ABI. The C
   interface of an extern module is the **device ABI**, whose exported symbol is
   `piperine_abi_1`. `"cosim"` is a module whose reaction is irreversible (it is never rolled
@@ -787,6 +788,14 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   commits the bytes of the types its `out` ports declare, as an `extern` function does (§3
   rule 15). A port that may be absent is an `Option`; one that may be X or Z is a `Logic`.
 
+- **§8.5.17** An `extern "intrinsic"` module is a **core module** (§14): its body is the
+  simulator's. It is declared in the crate `std` only (`E0125`, §3 rule 10), written
+  `extern "intrinsic" module name(value inputs) -> T {}`: its ports are value inputs, its
+  `-> T` the type of its result, and its body is empty (`E0370`). It has no `#[link]`, and
+  §8.5.7 and §8.5.9 to §8.5.11 do not apply to it. A port whose type is a type parameter bounded
+  by `Fn(P) -> R` takes a function or a closure (`limit`'s `f`, §3.8.6). A placement of one
+  follows §14 rule 3: where it may stand is the class of the namespace that declares it (§22.8).
+
 > **Resolution.** §8.5.16 is stated here. The C interface of `"cosim"` (the step function, its
 > descriptor, how it returns the next time it wants to run) is the device ABI of §8.5.8 (G.65).
 
@@ -794,7 +803,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7) | elaboration |
+| `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
 | `E0372` | `#[link]` missing, or its file or model cannot be loaded | elaboration |
 | `E0373` | ports or params that do not match the foreign descriptor (§8.5.10) | elaboration |
@@ -881,7 +890,7 @@ module LaggedResistor(p: Electrical, n: Electrical, ctl: Electrical) {
     r0: f64 = 1k; k: f64 = 0.1;
     signal r: Bit<f64> = r0;
 }
-digital for LaggedResistor { on settle { r <- r0 * (1.0 + k * v(ctl)); } }
+digital for LaggedResistor { on settle() { r <- r0 * (1.0 + k * v(ctl)); } }
 analog for LaggedResistor { i(p, n) +> v(p, n) / r; }
 
 // D. A function of time: no Jacobian entry; the corner is a carrier change, so the solver lands on it.

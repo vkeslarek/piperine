@@ -60,9 +60,11 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
   another. What blocks share is a named expression of the body (§8.2).
 - **§10 rule 8** `contribution` is a statement of an `analog` block and of every nested block inside
   it. `commit` is a statement of a reaction body and of every nested block inside it. Neither
-  appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `bound_step`, `on` and
+  appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `on` and
   `signal` written in a block or body that is not theirs, a module body included, are `E0404`;
-  inside a `fn` body, a closure in it included, the code is `E0121`.
+  inside a `fn` body, a closure in it included, the code is `E0121`. A module body holds no
+  expression statement either (a call such as `bound_step(dt);`, `E0404`). `bound_step` is a
+  function (§14.10): where it may be called is the class of its namespace (§14 rule 2).
 - **§10 rule 9** A block places no item in the netlist. Signals, params and named instances are
   declared in the body. A placement inside a block is an anonymous instance of the module (§8.3.4).
 
@@ -90,7 +92,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 | `E0401` | a block whose path names no module of the same file | elaboration |
 | `E0402` | a block for an `extern` module | elaboration |
 | `E0403` | generic names that do not match the module's generic parameters (§10 rule 6) | elaboration |
-| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` or `bound_step` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `bound_step` or `signal` in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907` | parse |
+| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` outside `analog` is `E0450` (§14) | parse |
 
 ---
 
@@ -138,7 +140,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 11** A flow contribution needs a nature with a `flow`. A node of a nature without one
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
-  `if`, `match`, `for`, calls), contributions, `bound_step` (§14.10) and `emit!` (§19). A loop that
+  `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit!` (§19). A loop that
   contains a contribution or a placement **MUST** have a constant trip count (§8.3.4).
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
@@ -541,7 +543,7 @@ An **event** is a value of type `Event`: something that fires at instants. `on` 
 | `s.changed()` | `s`, a discrete carrier or a param, changed in this microstep |
 | `at(t: f64)` | time reaches `t` |
 | `cross(e: f64, ttol: Option<f64>, etol: Option<f64>)` | `e` goes from `≤ 0` to `> 0` between two successive solutions; located by the solver when the two are time points |
-| `settle` | once per time point, after the instant has gone quiet (§15) |
+| `settle()` | once per time point, after the instant has gone quiet (§15) |
 
 An **event position** is the head of an `on`, a body `let`, the result of a module, the return
 value of a function, or an operand of `||` or `&&` in one of these. A **guard** is the right operand
@@ -560,7 +562,8 @@ of `&&` whose left operand is an `Event`.
 - **§13 rule 9** Inside a guard, a subexpression of type `Event` reads as a `bool`, as in a reaction
   body (§13 rule 2): `on d.changed() && en && !en.changed()`.
 - **§13 rule 10** `cross` and `at` are core modules with an `Event` result (§14.9). They are placed in
-  event positions only, under §8.3.4. `settle` is a core `Event` value; `s.changed()` is a core
+  event positions only, under §8.3.4. `settle()` is a core function with an `Event` result (§22.8.1); the bare name `settle` is that function,
+  `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a core
   method.
 - **§13 rule 11** The argument of `at` **MUST** be a discrete expression (§8.2): no probe, no `now()`,
   no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`. The check is made per instance, after value inputs are
@@ -568,7 +571,7 @@ of `&&` whose left operand is an `Event`.
 - **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not.
 - **§13 rule 13** `changed()` applies to a discrete carrier, an element or field of one, a bundle
   field, and a param. A node has none (§5.3).
-- **§13 rule 14** `settle` **MAY** be combined with `&&` and `||` like any event. The phase in which a
+- **§13 rule 14** `settle()` **MAY** be combined with `&&` and `||` like any event. The phase in which a
   reaction ran decides when its commits are due (§12.1.17).
 
 > **Resolution.** §13 rule 9 extends "an event used as a `bool`" from reaction bodies to guards. The
@@ -578,7 +581,7 @@ of `&&` whose left operand is an `Event`.
 > an `at` time is recomputed only when a carrier or param changes, exactly as a definition is
 > (G.50).
 
-> **Resolution.** §13 rule 14 gives `settle || ev` a meaning instead of rejecting it.
+> **Resolution.** §13 rule 14 gives `settle() || ev` a meaning instead of rejecting it.
 
 > **Resolution.** §13 rule 2 reads an event as a `bool` in the value of a commit too: in a reaction
 > `on up || dn { q <- up; }`, the `Comparator` of this section, commits whether `up` fired in this
@@ -628,7 +631,7 @@ of `&&` whose left operand is an `Event`.
   resolved carrier it follows the resolved value. On an element or field it follows those levels.
 - **§13 rule 16** `p.changed()` on a param fires at the instant a host `set` during a run changes it
   (§9 rule 4). It does not fire at `(0, 0)`.
-- **§13 rule 17** `settle` fires once per time point, after the microstep loop has gone quiet (§15 step
+- **§13 rule 17** `settle()` fires once per time point, after the microstep loop has gone quiet (§15 step
   4). Its reactions read the final state. Their commits do not reopen the loop: they are due at
   microstep 0 of the next time point.
 - **§13 rule 18** An event fires in a microstep or does not; firing is a `bool` (`fired(k)`, rule 2). Two events that
@@ -750,19 +753,21 @@ library (§22), written in the language over this section.
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | the same | 14.8 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
-| `s.changed()`, `settle` | `Event` values | (§13) | event positions | 14.9 |
-| `bound_step(dt)` | statement | the next step is at most `dt` | `analog` | 14.10 |
+| `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
+| `bound_step(dt)` | `fn` | the next step is at most `dt` | `analog` | 14.10 |
 | `emit!` | statement | output (§19) | reactions, `analog` | 14.11 |
 | `include_str!` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
 | `s.prev()`, `s.others()` | methods | history, drives | wherever the carrier is read | 14.12 |
 
-Each `fn` of the table is declared in `std::core` ([Part VII §22.8](part_vii_stdlib.md#228-core-functions)):
-`temperature`, `simparam`, `analysis` and the enum `Analysis` in `std::core`, the probes `potential` and
+Each `fn` and each module of the table is declared in `std::core`
+([Part VII §22.8](part_vii_stdlib.md#228-core-primitives)): `temperature`, `simparam`, `analysis`, the enum
+`Analysis`, the event modules `cross` and `at` and the event function `settle` in `std::core`, the probes `potential` and
 `flow` and the environment of the solve (`now`, `freq`, `gmin`, `source_scale`, `is_static`) in
-`std::core::solve`, `ddx` and `ac_stim` in `std::core::analog`. Each is an `extern "intrinsic" fn`
-(§3 rule 10) whose declaration is the signature this section prints and whose contract is this
-section; the prelude re-exports them. The column "Allowed in" of a `fn` is the class of the
-namespace that declares it (§22.8 rules 1 to 3).
+`std::core::solve`, `ddx`, `ac_stim` and `bound_step` in `std::core::analog`, and the modules `ddt`, `delay`,
+`limit` and `noise` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
+(§8.5.17) whose declaration is the signature this section prints and whose contract is this
+section; the prelude re-exports them. The column "Allowed in" is the class of the namespace that declares it
+(§22.8 rules 1 to 3 and 6).
 
 **Static semantics**
 
@@ -784,7 +789,7 @@ namespace that declares it (§22.8 rules 1 to 3).
   reaction reads. Where they differ, §16.2 governs.
 - **§14 rule 7** A continuous core result read in a reaction, a guard or an event argument has the
   value it has in the solution that context reads (§15 step 3.3): the solution at `t`, solved in
-  §15 step 1 on the left value, also in `on settle`.
+  §15 step 1 on the left value, also in `on settle()`.
 - **§14 rule 8** State of a core module advances only on accepted steps (§17.2.4) and is restored by
   a rejected one (§17.2.3). It is kept by an analysis run at a transient's last instant (§16.4).
 - **§14 rule 9** A core module's state advances whatever control flow surrounds its placement
@@ -827,7 +832,7 @@ entering the module at its port `p`.
 
 - **§14.1.4** A probe is a plain `f64` (§3.3.1).
 - **§14.1.5** In `analog` a probe is the first row of §16.2. In a reaction or a guard it reads
-  the solution §12.1.5 states, and makes the instant a time point. In `on settle` it reads the
+  the solution §12.1.5 states, and makes the instant a time point. In `on settle()` it reads the
   final solution of the time point; as the argument of `cross`, each successive solution
   (§13 rule 5).
 
@@ -977,7 +982,7 @@ operating point.
 
 ### 14.7 `limit`
 
-`module limit(x: f64, f, seed: Option<f64>) -> f64`, with `f: fn(new: f64, old: f64) -> f64`, bounds
+`module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64`, with `f(new, old)`, bounds
 how far Newton moves `x` per iteration. §18 defines it; it changes the path, never the answer.
 
 **Static semantics**
@@ -1017,8 +1022,9 @@ the operating point and the point's `freq()` (§11.1.9).
 ### 14.9 `cross`, `at`, `changed`, `settle`
 
 `module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event` and
-`module at(t: f64) -> Event` are the located and the scheduled event. `s.changed()` and `settle`
-are `Event` values. §13 defines all four; this section adds their state.
+`module at(t: f64) -> Event` are the located and the scheduled event. `s.changed()` is an `Event`
+value and `settle()` a call of `extern "intrinsic" fn settle() -> Event`. §13 defines all four; this
+section adds their state.
 
 | Primitive | State | Arguments |
 | --- | --- | --- |
@@ -1035,11 +1041,12 @@ Per analysis, all four follow §13 rule 19.
 
 ### 14.10 `bound_step`
 
-`bound_step(dt);` caps the next transient step at `dt`.
+`fn bound_step(dt: f64)` caps the next transient step at `dt`.
 
 **Static semantics**
 
-- **§14.10.1** `bound_step` is a statement of `analog` (§11 rule 12). `dt` is an `f64`.
+- **§14.10.1** `bound_step` is a function of `std::core::analog`: it is called in `analog` alone (§22.8 rule 3),
+  and a call anywhere else is `E0450`. `dt` is an `f64`.
 
 **Dynamic semantics.** Per solve: the `bound_step` row of §16.2.
 

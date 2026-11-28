@@ -1,6 +1,6 @@
 //! What a call or a placement of the reachable set refers to: the row of a method, a built-in, a callee.
 
-use crate::pom::{BuiltinId, DeclId, LanguageItem};
+use crate::pom::{DeclId, LanguageItem};
 
 use super::Intrinsic;
 
@@ -154,7 +154,9 @@ pub enum Builtin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callee {
     Function(DeclId),
-    Core(BuiltinId),
+    /// A core module of `std/core.msl` (§14), by its language item: an `extern "intrinsic"` module whose body the simulator
+    /// provides (`ddt`, `cross`).
+    CoreModule(LanguageItem),
     /// A core function of `std/core.msl` (§14), by its language item: the simulator gives its value.
     CoreFunction(LanguageItem),
     Module(DeclId),

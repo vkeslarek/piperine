@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{Arg, ExprKind, FieldInit, PatKind, QuantityRole, StmtKind, TypeKind};
-use super::super::builtin::BuiltinKind;
 use super::super::decl::{DeclKind, FnParamData, GenericParamData, Name};
 use super::super::design::Design;
 use super::super::ids::{DeclId, ExprId, FileId, PatId, PathId, TypeId};
@@ -566,6 +565,9 @@ impl<'design> Classifier<'design> {
             ExprKind::Paren(inner) => self.callee_class(*inner, templates),
             ExprKind::Path(_) => match self.path_res(callee) {
                 Resolution::Decl(d) => match &self.design.decl_data(d).kind {
+                    // an `extern "intrinsic"` module (`ddt`, `cross`): the simulator provides its body, so the placement
+                    // places no module of the design; its ports name the arguments
+                    DeclKind::Module(m) if m.is_intrinsic() => (CallClass::Instance { module: None, via: None }, Some(d)),
                     DeclKind::Module(_) => (CallClass::Instance { module: Some(d), via: None }, Some(d)),
                     DeclKind::Fn(_) => (CallClass::Function, Some(d)),
                     DeclKind::Param(_) | DeclKind::Port(_) | DeclKind::Const(_) | DeclKind::FnParam(_) | DeclKind::Binding(_) => {
@@ -578,7 +580,6 @@ impl<'design> Classifier<'design> {
                     }
                     _ => (CallClass::Function, None),
                 },
-                Resolution::Builtin(b) if b.info().kind == BuiltinKind::Module => (CallClass::Instance { module: None, via: None }, None),
                 _ => (CallClass::Function, None),
             },
             // `Name { .. }(connections)`: the template written in place.

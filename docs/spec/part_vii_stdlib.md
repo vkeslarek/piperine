@@ -47,8 +47,16 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `gmin` | §22.8.2 | a value only the simulator has (§14) |
 | `source_scale` | §22.8.2 | a value only the simulator has (§14) |
 | `is_static` | §22.8.2 | a value only the simulator has (§14) |
+| `cross` | §22.8.1 | a body only the simulator has (§14) |
+| `at` | §22.8.1 | a body only the simulator has (§14) |
+| `settle` | §22.8.1 | a value only the simulator has (§14) |
 | `ddx` | §22.8.3 | a value only the simulator has (§14) |
 | `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
+| `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
+| `ddt` | §22.8.4 | a body only the simulator has (§14) |
+| `delay` | §22.8.4 | a body only the simulator has (§14) |
+| `limit` | §22.8.4 | a body only the simulator has (§14) |
+| `noise` | §22.8.4 | a body only the simulator has (§14) |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -112,9 +120,12 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
 | `Probe` | trait | §22.8.1 | §14.2.2 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
+| `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
+| `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
-| `ddx`, `ac_stim` | `fn` | §22.8.3 | §14.2, §14.3 |
+| `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
+| `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
 
 ### Reading the per-analysis tables
 
@@ -1152,7 +1163,7 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
 }
 
 digital<N, D> for zi_nd<N, D> {
-    on settle && is_static() {          // the history of a steady input, read by the first step (§15)
+    on settle() && is_static() {          // the history of a steady input, read by the first step (§15)
         vout <- pos(y);
         for k in 0..N { xs[k] <- x; }
         for k in 0..D { ys[k] <- pos(y); }
@@ -2261,17 +2272,18 @@ pub trait Resolve<X: Repr, V: Repr = X> {
 }
 ```
 
-### 22.8 Core functions
+### 22.8 Core primitives
 
-The core functions of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value, so each is `extern "intrinsic"` (§3 rule 10): the declaration is its signature and §14 is its contract. Where a call may stand is read from the namespace that declares the function.
+The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature and §14 its contract. Where a call or a placement may stand is read from the namespace that declares it.
 
-1. A function of `std::core` is constant during an analysis (§14.4.1): it is allowed in every position a run evaluates, and in no const context (§14 rule 4).
+1. An item of `std::core` is constant during an analysis (§14.4.1): it is allowed in every position a run evaluates, and in no const context (§14 rule 4). `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
 2. A function of `std::core::solve` reads the solve (§14.4.2): a call is continuous (§8.2) and makes its caller solve-reading (§3). `potential` and `flow` are the probes of §14.1; a nature's `access` names are their aliases.
-3. A function of `std::core::analog` is allowed in `analog` alone (§14.2.1, §14.3.1).
+3. A function of `std::core::analog` is allowed in `analog` alone (§14.2.1, §14.3.1, §14.10.1).
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
+6. A module of `std::core::structure` is placed where instances go and an `analog` block reads them: a module body or an `analog` block (§8.3.4). Placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
 
-#### 22.8.1 `Analysis`, `Probe`, `temperature`, `simparam`, `analysis`
+#### 22.8.1 `std::core`
 
 ```rust
 /// The kinds of analysis (§11.1.1); a model writes one with its enum, `Analysis::Dc`.
@@ -2294,6 +2306,17 @@ pub extern "intrinsic" fn simparam(name: str) -> Option<f64>;
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
 pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+
+/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
+/// tolerances (§13, §14.9). Placed in an event position only.
+pub extern "intrinsic" module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {}
+
+/// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
+/// position only.
+pub extern "intrinsic" module at(t: f64) -> Event {}
+
+/// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
+pub extern "intrinsic" fn settle() -> Event;
 ```
 
 #### 22.8.2 `std::core::solve`
@@ -2334,5 +2357,28 @@ pub mod analog {
 
     /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3).
     pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
+
+    /// Caps the next transient step at `dt` (§14.10).
+    pub extern "intrinsic" fn bound_step(dt: f64);
+}
+```
+
+#### 22.8.4 `std::core::structure`
+
+```rust
+/// The core modules with state the solver reads (§14.5 to §14.8): placed where instances go and an `analog` block reads
+/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+pub mod structure {
+    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
+    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
+
+    /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
+
+    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
+    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
+
+    /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
+    pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
 }
 ```

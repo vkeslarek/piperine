@@ -164,6 +164,21 @@ fn the_std_vt_checks_clean() {
 }
 
 #[test]
+fn bound_step_out_of_analog_is_refused_by_its_class_e0450() {
+    // code-clarity T107 (S12): `bound_step` is a function of `std::core::analog`, so a call in a reaction body or a `fn` is
+    // refused by the class of its namespace (§22.8 rule 3, `E0450`), no longer by a parse-time peek (`E0404`, `E0121`).
+    let cases = [
+        "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }",
+        "fn cap() { bound_step(1.0); }\nmodule Top(in clk: Bit) { }\nanalog for Top { cap(); }",
+    ];
+    for src in cases {
+        let d = CheckedSource::standard_expected_diagnostics(src);
+        assert_eq!(CheckedSource::codes(&d), ["E0450"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::snippet(src, &d[0]), "bound_step(1.0)", "{src}");
+    }
+}
+
+#[test]
 fn freq_analysis_kinds_and_bound_step_type() {
     // FIX-09 to FIX-11 (§14.4, §14.10): `freq()` is an `f64`, `analysis(kind)` a `bool` for each
     // of `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`, and `bound_step(dt)` a statement

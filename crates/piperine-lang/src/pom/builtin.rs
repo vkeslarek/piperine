@@ -1,7 +1,8 @@
 //! The closed table of names the language provides without a declaration:
-//! primitive types, `Some`/`None`, the bounds `Nature` and `Fn` and
-//! the rows of the §14 table of core primitives `std` does not declare yet. The library traits are
-//! declared in `std/traits.msl`, the core functions in `std/core.msl`. Plain rows and plain functions; no macro.
+//! primitive types, `Some`/`None`, the bounds `Nature` and `Fn`, `gnd` and
+//! the carrier methods `std` does not declare yet. The library traits are
+//! declared in `std/traits.msl`, the core functions, modules and `settle` in `std/core.msl`. Plain rows and plain
+//! functions; no macro.
 
 use serde::{Deserialize, Serialize};
 
@@ -11,11 +12,7 @@ pub enum BuiltinKind {
     Type,
     Trait,
     Variant,
-    Fn,
-    Module,
     Method,
-    Event,
-    Statement,
     /// A reference node of the language: `gnd`.
     Node,
 }
@@ -57,14 +54,6 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Fn", BuiltinKind::Trait, "§3"),
     row("str", BuiltinKind::Type, "§1"),
     row("gnd", BuiltinKind::Node, "§6"),
-    row("ddt", BuiltinKind::Module, "§14.5"),
-    row("delay", BuiltinKind::Module, "§14.6"),
-    row("limit", BuiltinKind::Module, "§14.7"),
-    row("noise", BuiltinKind::Module, "§14.8"),
-    row("cross", BuiltinKind::Module, "§14.9"),
-    row("at", BuiltinKind::Module, "§14.9"),
-    row("settle", BuiltinKind::Event, "§14.9"),
-    row("bound_step", BuiltinKind::Statement, "§14.10"),
     row("changed", BuiltinKind::Method, "§14.9"),
     row("prev", BuiltinKind::Method, "§14.12"),
     row("others", BuiltinKind::Method, "§14.12"),
@@ -139,9 +128,8 @@ fn sized(name: &str) -> Option<BuiltinId> {
     }
 }
 
-/// Is `name` a core name a model must not redefine (§14 rule 1, `E0457`):
-/// a core primitive of §14, `gnd`, `Nature` or `str`?
+/// Is `name` a core name with no declaration a model must not redefine (§14 rule 1, `E0457`): `gnd`, `Nature` or `str`?
+/// The core primitives `std/core.msl` declares are judged by their declarations (`Scopes::core_primitive_names`).
 pub(crate) fn is_core_primitive(name: &str) -> bool {
     matches!(name, "gnd" | "Nature" | "str")
-        || BUILTINS.iter().any(|b| b.name == name && b.section.starts_with("§14") && b.kind != BuiltinKind::Method)
 }

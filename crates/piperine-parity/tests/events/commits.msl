@@ -10,7 +10,7 @@ analog for Vsrc { v(p) +> dc; }
 module Lag(p: Electrical, n: Electrical, ctl: Electrical, out r: Bit<f64> = 1k) {
     r0: f64 = 1k;
 }
-digital for Lag { on settle { r <- r0 * (1.0 + v(ctl)); } }
+digital for Lag { on settle() { r <- r0 * (1.0 + v(ctl)); } }
 analog for Lag { i(p, n) +> v(p, n) / r; }
 
 /// The lagged resistor on a 1 V source: its resistance goes from 1 kOhm to 2 kOhm.
@@ -36,7 +36,7 @@ module BetweenBench() {
 
 /// The same commit with a delay that advances time: 250 ns.
 module Slow(ctl: Electrical, out r: Bit<f64> = 1k) {}
-digital for Slow { on settle { r <- 2k after 250n; } }
+digital for Slow { on settle() { r <- 2k after 250n; } }
 
 module SlowBench() {
     signal a: Electrical; signal r: Bit<f64>;
@@ -47,7 +47,7 @@ module SlowBench() {
 /// Commits only from 2.5 us on, with a record to say it ran.
 module Late(ctl: Electrical, out r: Bit<f64> = 1k) {}
 digital for Late {
-    on settle {
+    on settle() {
         if now() > 2.5u { r <- 5k; emit!("committed", t = now()); }
     }
 }

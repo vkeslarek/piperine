@@ -562,7 +562,7 @@ fn carriers_and_drives_print() {
     assert_eq!(broken.len(), 3, "{broken:#?}");
 }
 
-/// §13 rule 17: `on settle { q <- true; }` and `on settle && ready { .. }` build, pass
+/// §13 rule 17: `on settle() { q <- true; }` and `on settle() && ready { .. }` build, pass
 /// `Ir::check` (a guard is a `bool`, `settle` reads no expression) and print as `settle`.
 #[test]
 fn a_settle_event_is_built_checked_and_printed() {

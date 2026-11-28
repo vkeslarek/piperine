@@ -131,11 +131,29 @@ pub enum LanguageItem {
     Ddx,
     /// `std::core::analog::ac_stim`, the small-signal stimulus (§14.3).
     AcStim,
+    /// `std::core::analog::bound_step`, the cap on the next transient step (§14.10).
+    BoundStep,
+    /// `std::core::cross`, the located event (§13, §14.9).
+    Cross,
+    /// `std::core::at`, the scheduled event (§13, §14.9).
+    At,
+    /// `std::core::settle`, the event of the settle phase (§13 rule 17, §14.9).
+    Settle,
+    /// `std::core::structure`, the namespace of the core modules placed where instances go (§14.5 to §14.8, §8.3.4).
+    CoreStructure,
+    /// `std::core::structure::ddt`, the time derivative (§14.5).
+    Ddt,
+    /// `std::core::structure::delay`, the delayed value (§14.6).
+    Delay,
+    /// `std::core::structure::limit`, Newton step limiting (§14.7).
+    Limit,
+    /// `std::core::structure::noise`, a noise source (§14.8).
+    Noise,
 }
 
 impl LanguageItem {
     /// Every language item.
-    pub const ALL: [LanguageItem; 57] = [
+    pub const ALL: [LanguageItem; 66] = [
         LanguageItem::ParseTable,
         LanguageItem::ParseHex,
         LanguageItem::TableModel,
@@ -193,6 +211,15 @@ impl LanguageItem {
         LanguageItem::CoreAnalog,
         LanguageItem::Ddx,
         LanguageItem::AcStim,
+        LanguageItem::BoundStep,
+        LanguageItem::Cross,
+        LanguageItem::At,
+        LanguageItem::Settle,
+        LanguageItem::CoreStructure,
+        LanguageItem::Ddt,
+        LanguageItem::Delay,
+        LanguageItem::Limit,
+        LanguageItem::Noise,
     ];
 
     /// The path of the item's declaration from the root of `std`.
@@ -255,6 +282,15 @@ impl LanguageItem {
             LanguageItem::CoreAnalog => "core::analog",
             LanguageItem::Ddx => "core::analog::ddx",
             LanguageItem::AcStim => "core::analog::ac_stim",
+            LanguageItem::BoundStep => "core::analog::bound_step",
+            LanguageItem::Cross => "core::cross",
+            LanguageItem::At => "core::at",
+            LanguageItem::Settle => "core::settle",
+            LanguageItem::CoreStructure => "core::structure",
+            LanguageItem::Ddt => "core::structure::ddt",
+            LanguageItem::Delay => "core::structure::delay",
+            LanguageItem::Limit => "core::structure::limit",
+            LanguageItem::Noise => "core::structure::noise",
         }
     }
 
@@ -274,7 +310,20 @@ impl LanguageItem {
                 | LanguageItem::IsStatic
                 | LanguageItem::Ddx
                 | LanguageItem::AcStim
+                | LanguageItem::BoundStep
+                | LanguageItem::Settle
         )
+    }
+
+    /// Whether the item is one of the core modules `std/core.msl` declares (§14): `extern "intrinsic"` modules whose body
+    /// the simulator provides.
+    pub fn is_core_module(self) -> bool {
+        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise)
+    }
+
+    /// Whether the item is a core primitive of §14 that `std/core.msl` declares: a core function or a core module.
+    pub fn is_core_primitive(self) -> bool {
+        self.is_core_function() || self.is_core_module()
     }
 
     /// Whether the item is one of the two probe functions, `potential` and `flow` (§14.1).
@@ -315,7 +364,10 @@ impl LanguageItem {
             | LanguageItem::SourceScale
             | LanguageItem::IsStatic
             | LanguageItem::Ddx
-            | LanguageItem::AcStim => matches!(kind, DeclKind::Fn(_)),
+            | LanguageItem::AcStim
+            | LanguageItem::BoundStep
+            | LanguageItem::Settle => matches!(kind, DeclKind::Fn(_)),
+            LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise => matches!(kind, DeclKind::Module(_)),
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),
             LanguageItem::ReprWidth => matches!(kind, DeclKind::Const(_)),
             LanguageItem::Repr
@@ -339,21 +391,24 @@ impl LanguageItem {
             | LanguageItem::Probe => matches!(kind, DeclKind::Trait(_)),
             LanguageItem::Analysis => matches!(kind, DeclKind::Enum(_)),
             LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise => matches!(kind, DeclKind::Variant(_)),
-            LanguageItem::CoreSolve | LanguageItem::CoreAnalog => matches!(kind, DeclKind::Namespace(_)),
+            LanguageItem::CoreSolve | LanguageItem::CoreAnalog | LanguageItem::CoreStructure => matches!(kind, DeclKind::Namespace(_)),
         }
     }
 }
 
-/// Where a core function of `std/core.msl` may be called (§14 table, "Allowed in"; §3's function classes), read from
-/// the namespace its declaration sits in.
+/// Where a core function of `std/core.msl` may be called, or a core module placed (§14 table, "Allowed in"; §3's function
+/// classes), read from the namespace its declaration sits in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreFunctionClass {
     /// Declared in `std::core`: constant during an analysis, allowed in every position a run evaluates (§14.4.1).
     Constant,
     /// Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3).
     Solve,
-    /// Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1).
+    /// Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1, §14.10.1).
     Analog,
+    /// Declared in `std::core::structure`: placed where instances go and an `analog` block reads them, a module body or an
+    /// `analog` block (§14 table, §8.3.4).
+    Structure,
 }
 
 /// The declarations of the language items of one design, found once from `std`'s own files.
@@ -402,6 +457,11 @@ impl LanguageItems {
     /// The core function a name resolved to (§14), `None` when it names anything else.
     pub fn core_function(&self, resolution: Resolution) -> Option<LanguageItem> {
         self.resolved(resolution).filter(|item| item.is_core_function())
+    }
+
+    /// The core module a name resolved to (§14), `None` when it names anything else.
+    pub fn core_module(&self, resolution: Resolution) -> Option<LanguageItem> {
+        self.resolved(resolution).filter(|item| item.is_core_module())
     }
 
     /// Whether a name resolved to `potential` or `flow` (§14.1).

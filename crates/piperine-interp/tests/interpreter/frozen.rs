@@ -157,7 +157,7 @@ impl Amended {
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Amended::F, 22);
     }
 
-    /// `on settle { q <- true; }`
+    /// `on settle() { q <- true; }`
     fn settling(b: &mut IrBuilder) {
         let body = b.body(Buck::spec("Settling", Amended::F, 51));
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 51, 20)).expect("a body this builder handed out");

@@ -2830,8 +2830,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 8 rows leave the allowances; `E0404`'s cases are refused by the function-class rule with their code
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] The 8 rows leave the allowances; `E0404`'s cases are refused by the function-class rule with their code
+  - Note: `builtins_not_declared_in_std.tsv` 15 to 7 rows (`Module` ddt, delay, limit, noise, cross, at; `Event` settle; `Statement` bound_step); `std_items_found_by_spelling.tsv` 206 comparisons in 54 files to 186 in 47. `bound_step` in a reaction or a `fn` is the class rule's `E0450` (`bound_step_out_of_analog_is_refused_by_its_class_e0450`, `types_analog`); in a module body any expression statement is `E0404` (`behavior_statements_in_a_module_body_are_e0404` keeps its row). The parse rows of `bound_step` (`E0121` in a `fn`, `E0404` in a reaction) left `msl/errors.rs`. `LanguageItem::ALL` 57 to 66; the intrinsics 17 to 25; `std` namespaces 12 plus 3 nested (`core::structure` new); prelude re-exports 13 to 14. Renamed tests (repoint map `repoints/T107.tsv`): `builtin_instance_names_its_primitive` to `a_core_module_instance_names_its_std_declaration`, `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` (the T100 row above) to `an_extern_intrinsic_module_places_when_it_is_a_core_module`; the dangling ledger row of `msl-stdlib` C90 (T106) is repointed to `transient_is_the_kind_and_tran_the_module` and its `proof_ledger.tsv` row is gone.
+  - Departure (user decision 2026-11-29): `settle` is `pub extern "intrinsic" fn settle() -> Event;`, written `on settle()`; every source, corpus, test string, Book listing and spec text moved, outputs unchanged; the bare `settle` as an `on` head is `E0430` (`a_bare_settle_is_a_function_and_no_event_e0430`, `types_analog`). The other decisions (the `{}` body form of an intrinsic module, `limit`'s `F: Fn(f64, f64) -> f64`, `CoreFunctionClass::Structure`, the general module-body `E0404`) are design.md "Decisions of T107".
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
 
 **Tests**: integration
 **Gate**: golden

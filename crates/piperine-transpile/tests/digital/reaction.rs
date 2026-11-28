@@ -195,7 +195,7 @@ impl ReactionBodies {
     /// The `Settling` body (react.msl:50): a `settle` event gated by a guard (§13 rule 17).
     ///
     /// ```text
-    /// on settle && ready { q <- true; }
+    /// on settle() && ready { q <- true; }
     /// ```
     fn settling(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Settling", F, 50));

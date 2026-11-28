@@ -1014,7 +1014,7 @@ Proof: run resolve | test the_constants_are_not_builtin ... ok
 Proof: run resolve | test k_b_resolves_to_std_constants ... ok
 
 **C90** - The built-in table hold a row `Transient` of kind `Variant` and no row `Tran`. (STD-15, AC 3)
-Proof: run resolve | test transient_is_a_builtin_variant ... ok
+Proof: run excerpts | test library::transient_is_the_kind_and_tran_the_module ... ok
 
 **C91** - The rows of kind `Type`, `Trait`, `Fn`, `Module`, `Event`, `Statement`, `Node`, `ImplicitParam`, `Member` and `Method`, and the variants `Some`, `None`, `Dc`, `Ac`, `Noise`, `Static`, be the rows the table has today. (STD-15, AC 4)
 Proof: run resolve | test the_core_rows_are_unchanged ... ok

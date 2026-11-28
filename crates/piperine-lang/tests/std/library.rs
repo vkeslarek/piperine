@@ -322,12 +322,14 @@ fn noise_table_is_noise_of_table_model() {
     let design = StdDesign::embedded();
     let table = design.std_crate().find("analog::noise_table").expect("std declares noise_table");
     let module = table.as_module().expect("noise_table is a module");
-    // The module places `noise` (a core module) and its result is that call.
+    // The module places `noise` (a core module of `std::core::structure`) and its result is that call.
     let noise = StdDeclarations::calls_named(&design, table, "noise");
     assert_eq!(noise.len(), 1, "one placement of noise");
     assert_eq!(module.result(), Some(noise[0]), "the result is the noise call");
     let ExprKind::Call { callee, .. } = noise[0].kind() else { unreachable!() };
-    assert!(matches!(design.expr(*callee).resolution(), Resolution::Builtin(id) if id.name() == "noise"));
+    let Resolution::Decl(placed) = design.expr(*callee).resolution() else { panic!("noise resolves to its declaration") };
+    assert!(design.decl(placed).as_module().is_some_and(|m| m.is_intrinsic()));
+    assert_eq!(design.language_items().item(placed), Some(piperine_lang::pom::LanguageItem::Noise));
     // Its first argument calls `table_model`, the intrinsic function of std.
     let model = StdDeclarations::calls_named(&design, table, "table_model");
     assert_eq!(model.len(), 1, "one call of table_model");
@@ -346,10 +348,14 @@ fn pure_bodies_name_no_primitive() {
         for expr in item.exprs() {
             if let Resolution::Builtin(id) = expr.resolution() {
                 let info = id.info();
-                let primitive = matches!(info.kind, BuiltinKind::Fn | BuiltinKind::Module | BuiltinKind::Method | BuiltinKind::Event | BuiltinKind::Statement | BuiltinKind::Node);
+                let primitive = matches!(info.kind, BuiltinKind::Method | BuiltinKind::Node);
                 if primitive && info.name != "level" {
                     named.push(format!("{name}: {}", info.name));
                 }
+            }
+            // a core primitive `std::core` declares (`ddt`, `settle`) is named by its declaration
+            if design.language_items().resolved(expr.resolution()).is_some_and(|item| item.is_core_primitive()) {
+                named.push(format!("{name}: {}", expr.text()));
             }
         }
     }
@@ -617,8 +623,8 @@ fn monitors_resolve_into_std_monitor() {
 /// The twelve namespaces of the library, the prelude last.
 const NAMESPACES: [&str; 12] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "prelude"];
 
-/// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions (§22.8).
-const NESTED_NAMESPACES: [&str; 2] = ["core::solve", "core::analog"];
+/// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
+const NESTED_NAMESPACES: [&str; 3] = ["core::solve", "core::analog", "core::structure"];
 
 /// One backtick name of the first column of the Index.
 #[derive(Debug)]
@@ -632,7 +638,8 @@ struct IndexName {
 
 impl IndexName {
     /// The namespace that holds the entry `entry` of the Index of Part VII (`§22.1.2`): `logic` for §22.1.1 and §22.1.2,
-    /// `core::solve` for §22.8.2 and `core::analog` for §22.8.3, the namespace of its section for every other.
+    /// `core::solve` for §22.8.2, `core::analog` for §22.8.3 and `core::structure` for §22.8.4, the namespace of its section
+    /// for every other.
     fn namespace_of_entry(entry: &str) -> &'static str {
         if entry.starts_with("§22.1.1") || entry.starts_with("§22.1.2") {
             return "logic";
@@ -642,6 +649,9 @@ impl IndexName {
         }
         if entry.starts_with("§22.8.3") {
             return "core::analog";
+        }
+        if entry.starts_with("§22.8.4") {
+            return "core::structure";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
         ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core"][k - 1]
@@ -682,7 +692,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -708,7 +718,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 13, "one re-export per namespace");
+    assert_eq!(prelude.items().len(), 14, "one re-export per namespace");
 }
 
 #[test]
@@ -751,7 +761,8 @@ fn every_item_but_the_intrinsics_has_a_body() {
                 bodiless.push(format!("fn {}", decl.qualified_name()));
             }
         }
-        if let Some(m) = decl.as_module() {
+        // a core module's body is the simulator's (`extern "intrinsic" module`, §8.5.17)
+        if let Some(m) = decl.as_module().filter(|m| !m.is_intrinsic()) {
             if m.result_type().is_some() && m.result().is_none() {
                 bodiless.push(format!("module {} has a result type but no result expression", decl.qualified_name()));
             }
@@ -763,9 +774,11 @@ fn every_item_but_the_intrinsics_has_a_body() {
 #[test]
 fn intrinsics_are_exactly_the_engine_table() {
     let design = StdDesign::embedded();
-    let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(|d| d.as_function().is_some_and(|f| f.is_intrinsic())).filter_map(|d| d.name().map(str::to_string)).collect();
+    // the intrinsic functions and modules (the core modules, code-clarity T107)
+    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic());
+    let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(str::to_string)).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 17);
+    assert_eq!(intrinsics.len(), 25);
 }
 
 #[test]

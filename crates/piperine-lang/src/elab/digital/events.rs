@@ -33,7 +33,7 @@ use piperine_ir::{BinaryOp, Event, EventSource, Expr, ExprId as LoweredExpr, Ori
 use super::elements::{ElementRef, Lookup};
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BinOp, DeclId, DeclKind, ExprId, ExprKind, Resolution, StmtId};
+use crate::pom::{BinOp, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution, StmtId};
 use crate::types::{Builtin, Callee};
 
 /// One disjunct of a head: what fires it, and its guard split in two.
@@ -195,12 +195,8 @@ impl DigitalLowering<'_, '_, '_> {
             }
             ExprKind::MethodCall { recv, .. } => self.method_event_disjuncts(scope, expr, *recv, origin, node.span),
             ExprKind::Call { args, .. } => self.call_event_disjuncts(scope, expr, args, origin, node.span),
-            // A module-body `let` of an event (`let tick = at(..); tick`): its value, in place;
-            // and `settle`, the event of the settle phase (§13 rules 10, 14, 17).
+            // A module-body `let` of an event (`let tick = at(..); tick`): its value, in place.
             ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Builtin(id)) if id.info().name == "settle" => {
-                    Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }])
-                }
                 Some(Resolution::Decl(decl)) if self.body_let_value(decl).is_some() => {
                     let value = self.body_let_value(decl)?;
                     self.disjuncts(scope, value)
@@ -257,31 +253,20 @@ impl DigitalLowering<'_, '_, '_> {
             Some(Callee::Function(function)) if self.functions().is_event_function(function) => self.functions().event_function_disjuncts(scope, expr, function),
             // The same through a method: `Trait::fires(x)` and a call through a bound.
             Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) => self.functions().event_method_disjuncts(scope, expr),
-            Some(Callee::Core(id)) if id.info().name == "cross" => {
-                // `cross(e, ttol, etol)`: positionally or by name (§3.2)
-                let (mut watched, mut ttol, mut etol) = (None, None, None);
-                for (i, a) in args.iter().enumerate() {
-                    let slot = match a.name.as_ref().map(|n| n.text.as_str()) {
-                        Some("e") => 0,
-                        Some("ttol") => 1,
-                        Some("etol") => 2,
-                        Some(_) => continue,
-                        None => i,
-                    };
-                    match slot {
-                        0 => watched = Some(a.value),
-                        1 => ttol = Some(a.value),
-                        2 => etol = Some(a.value),
-                        _ => {}
-                    }
-                }
+            // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
+            Some(Callee::CoreFunction(LanguageItem::Settle)) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
+            Some(Callee::CoreModule(LanguageItem::Cross)) => {
+                // `cross(e, ttol, etol)`: the arguments the checker bound to its ports, positionally or by name (§3.2)
+                let slots = self.state.types.binding(expr)?.to_vec();
+                let slot = |port: usize| slots.get(port).copied().flatten();
+                let (watched, ttol, etol) = (slot(0), slot(1), slot(2));
                 let watched = self.event_argument(scope, watched?)?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = self.tolerance(scope, etol)?;
                 Some(vec![Disjunct { source: EventSource::Cross { e: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
-            Some(Callee::Core(id)) if id.info().name == "at" => {
-                let time = self.event_argument(scope, args[0].value)?;
+            Some(Callee::CoreModule(LanguageItem::At)) => {
+                let time = self.event_argument(scope, args.first()?.value)?;
                 Some(vec![Disjunct { source: EventSource::At(time), discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
             // A module with an `Event` result (`above`, `init`): its result, in its frame.

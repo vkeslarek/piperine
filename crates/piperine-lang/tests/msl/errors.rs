@@ -147,7 +147,6 @@ impl Fixture {
             Fixture::fixture("E0101", "", "async", " fn f() {}"),
             Fixture::fixture("E0101", "fn f(x: ", "&mut", " u8) {}"),
             Fixture::fixture("E0121", "fn f() { ", "x +> 1.0;", " }"),
-            Fixture::fixture("E0121", "fn f() { ", "bound_step(1.0)", "; }"),
             Fixture::fixture("E0142", "fn f() { g(a: 1, ", "2", "); }"),
             Fixture::fixture("E0143", "fn f(x: f64 ", "= 1.0", ") {}"),
             Fixture::fixture("E0143", "fn f(", "...", ") {}"),
@@ -240,14 +239,13 @@ fn plus_gt_and_commit_inside_an_expression_report_e0907() {
 
 #[test]
 fn forbidden_forms_in_a_function_body_report_e0121() {
-    // Part I §3 rule 6: a function body has no `signal`, `<-`, `+>`,
-    // `bound_step` and no `on`.
+    // Part I §3 rule 6: a function body has no `signal`, `<-`, `+>`
+    // and no `on` (`bound_step` is a function since code-clarity T107: its class judges it).
     for (src, at, len) in [
         ("fn f() { signal x: Bit; }", 9, 14),
         ("fn f() { on clk.rise() { q <- d; } }", 9, 25),
         ("fn f() { q <- d; }", 9, 7),
         ("fn f() { i(p, n) +> 1.0; }", 9, 15),
-        ("fn f() { bound_step(1.0); }", 9, 15),
         // Nested in control flow and closures: still the function body.
         ("fn f() { if a { x +> 1.0; } }", 16, 9),
         ("fn f() { let g = |x| { y <- x; }; }", 23, 7),
@@ -370,9 +368,9 @@ fn statements_of_the_wrong_block_kind_report_e0404() {
         // `<-` and `on` in an analog block.
         ("analog for M { q <- 1; }", "q <- 1;"),
         ("analog for M { on e { } }", "on e { }"),
-        // `+>` and `bound_step` in a reaction (nested blocks too).
+        // `+>` in a reaction (nested blocks too; `bound_step` is a function since code-clarity T107, `E0450` there).
         ("digital for M { on e { i(p, n) +> 1.0; } }", "i(p, n) +> 1.0;"),
-        ("digital for M { on e { if a { bound_step(1.0); } } }", "bound_step(1.0)"),
+        ("digital for M { on e { if a { i(p, n) +> 1.0; } } }", "i(p, n) +> 1.0;"),
         // In a closure outside a function.
         ("analog for M { let f = |x| { q <- x; }; }", "q <- x;"),
         ("digital for M { on e { let f = |x| { i(p, n) +> x; }; } }", "i(p, n) +> x;"),
@@ -948,8 +946,9 @@ fn behavior_statements_in_a_module_body_are_e0404() {
 
 #[test]
 fn function_body_reports_e0121_only() {
-    // POL-14 AC 5: the five forms in a `fn` body, closures inside it included.
-    for stmt in ["x +> 1.0;", "q <- 1;", "on e { }", "signal s: E;", "bound_step(1.0);"] {
+    // POL-14 AC 5: the four forms in a `fn` body, closures inside it included (`bound_step` left the list with
+    // code-clarity T107: a function, judged by its class).
+    for stmt in ["x +> 1.0;", "q <- 1;", "on e { }", "signal s: E;"] {
         for src in [format!("fn f() {{ {stmt} }}"), format!("fn f() {{ let g = || {{ {stmt} }}; }}")] {
             let found = ParsedFaults::faults(&src);
             assert_eq!(found.len(), 1, "{src}: {found:?}");

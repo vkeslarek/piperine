@@ -298,7 +298,7 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
 }
 
 digital<N, D> for zi_nd<N, D> {
-    on settle && is_static() {          // the history of a steady input, read by the first step (§15)
+    on settle() && is_static() {          // the history of a steady input, read by the first step (§15)
         vout <- pos(y);
         for k in 0..N { xs[k] <- x; }
         for k in 0..D { ys[k] <- pos(y); }

@@ -936,8 +936,9 @@ of the functions it calls. A function may belong to several classes; the restric
   function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
   `module f(x: f64) -> f64 { ddt(x) }`.
 - **§3 rule 5.** A function may call `emit!`: output never feeds back into the simulation.
-- **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>`, no
-  `bound_step` and no `on`; a closure inside a function follows the same rule. Such a form in a
+- **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no
+  `on`; a closure inside a function follows the same rule. `bound_step` is a function of the
+  analog class ([§14.10](part_iv_behavior.md#1410-bound_step)), judged where it is called. Such a form in a
   function body is `E0121`, never `E0404`. The placement matrix is
   [Appendix B.2](appendix_b_grammar.md).
 - **§3 rule 7.** A parameter of a nature or bundle type is a handle
@@ -958,7 +959,9 @@ of the functions it calls. A function may belong to several classes; the restric
   `"intrinsic"` is accepted only in the crate `std`. An `extern "C" fn` takes and returns
   `bool`, integer and float scalars only. It **MUST** be a function of its arguments alone.
   An `extern "intrinsic" fn` has no body, is not restricted to scalar types, takes no
-  `#[derivative]`, and has the contract its entry in Part VII gives.
+  `#[derivative]`, and has the contract its entry in Part VII gives. `"intrinsic"` also marks a
+  module of `std` ([§8.5.17](part_iii_structure.md#85-run-settings-and-extern-modules)): the
+  core modules.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.
@@ -1003,7 +1006,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit!` written directly in such a position is `E0450` or `E0601` | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
-| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
+| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` on a function or a module outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
 | `E0126` | a recursion reached from `analog` that elaboration cannot unroll | elaboration |
 | `E0127` | a `where` on a function that is false for an instantiation | elaboration |
 

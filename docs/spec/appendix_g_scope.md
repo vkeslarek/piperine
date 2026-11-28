@@ -244,7 +244,7 @@ Reactions guarded by `is_static()` therefore run. §16.4 does not say whether th
 
 | Item affected | What happens under the rules as written |
 | --- | --- |
-| `zi_nd` (§22.2.12) | `on settle && is_static()` runs and commits a steady-state history over the sampled one |
+| `zi_nd` (§22.2.12) | `on settle() && is_static()` runs and commits a steady-state history over the sampled one |
 | `idt` with `ic` (§22.2.8) | held at `ic` in those solves, not at its integrated value |
 | `transition`, `inertial` (§22.2.11, §22.5.8) | follow their input directly if it changes in that instant |
 | `CapIc` (§16) | unaffected in `Dc`: its guard also requires `analysis(Analysis::Transient)` |

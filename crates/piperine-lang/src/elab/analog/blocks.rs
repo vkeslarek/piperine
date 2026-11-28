@@ -7,7 +7,7 @@ use piperine_ir::{AnalysisKind, Branch, BranchKind, Env, Expr, ExprId as Lowered
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinId, BuiltinKind, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution, StmtKind};
+use crate::pom::{BehaviorKind, BuiltinKind, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution, StmtKind};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -169,17 +169,28 @@ impl AnalogLowering<'_, '_, '_> {
         None
     }
 
-    /// A call of a core module of the subset: a `limit`, a `ddt`, a `delay` or a `noise` site. A site is numbered when it
+    /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
+    /// site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
     /// is met, so numbering follows the source.
-    pub(in crate::elab) fn lower_core(&mut self, scope: &mut Scope, expr: ExprId, id: BuiltinId, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_core_module(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, written: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
-        match id.info().name {
-            "limit" => self.lower_limit(scope, expr, args, ty, origin),
-            "ddt" => self.lower_derivative(scope, expr, args, origin),
-            "delay" => self.lower_delay(scope, expr, args, origin),
-            "noise" => self.lower_noise(scope, expr, args, origin),
-            name => {
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name.to_string()]);
+        let args: Vec<ExprId> = match self.state.types.binding(expr) {
+            Some(slots) => slots.iter().map_while(|slot| *slot).collect(),
+            None => written.to_vec(),
+        };
+        match item {
+            LanguageItem::Limit => self.lower_limit(scope, expr, &args, ty, origin),
+            // `abstol` written as an `Option` (`Some(x)`, `None`) is not lowered as a value: an `f64` is its `Some` (§3.2.3)
+            LanguageItem::Ddt if args.get(1).is_some_and(|tolerance| !self.state.types.implicit_some(*tolerance)) => {
+                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ddt` with an `abstol` written as an `Option`".to_string()]);
+                None
+            }
+            LanguageItem::Ddt => self.lower_derivative(scope, expr, &args, origin),
+            LanguageItem::Delay => self.lower_delay(scope, expr, &args, origin),
+            LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
+            _ => {
+                let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.decl_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
+                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
                 None
             }
         }
@@ -339,7 +350,7 @@ impl AnalogLowering<'_, '_, '_> {
         let node = self.state.design.expr_node(expr).clone();
         let ExprKind::Call { args, .. } = &node.kind else { return None };
         match self.state.types.callee(expr) {
-            Some(Callee::Core(id)) if id.info().name == "bound_step" => {}
+            Some(Callee::CoreFunction(LanguageItem::BoundStep)) => {}
             _ => return None,
         }
         if scope.analog.nesting > 0 {

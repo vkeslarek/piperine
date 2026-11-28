@@ -35,7 +35,8 @@ pub enum CallClass {
     #[default]
     Unclassified,
     Function,
-    /// A module instantiation; `via` is the template it was written through.
+    /// A module instantiation; `via` is the template it was written through. `module` is `None` when the placement names no
+    /// module of the design: a core module (`extern "intrinsic"`, whose body the simulator provides) or a template value.
     Instance { module: Option<DeclId>, via: Option<DeclId> },
     /// A call whose callee is a nature quantity (`v(p, n)`) or the built-in
     /// `potential` / `flow`.

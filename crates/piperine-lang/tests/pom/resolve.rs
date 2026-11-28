@@ -23,25 +23,13 @@ fn builtin_table_has_every_core_primitive() {
     for name in ["Some", "None"] {
         assert_eq!(builtin(name).expect(name).info().kind, BuiltinKind::Variant);
     }
-    // Every row of the section 14 table `std` does not declare, with its subsection; the core functions and
-    // `Analysis` are declared in `std::core` and have no row.
-    let core = [
-        ("ddt", BuiltinKind::Module, "§14.5"),
-        ("delay", BuiltinKind::Module, "§14.6"),
-        ("limit", BuiltinKind::Module, "§14.7"),
-        ("noise", BuiltinKind::Module, "§14.8"),
-        ("cross", BuiltinKind::Module, "§14.9"),
-        ("at", BuiltinKind::Module, "§14.9"),
-        ("settle", BuiltinKind::Event, "§14.9"),
-        ("bound_step", BuiltinKind::Statement, "§14.10"),
-    ];
-    for (name, kind, section) in core {
-        let info = builtin(name).unwrap_or_else(|| panic!("`{name}` is a core primitive")).info();
-        assert_eq!((info.kind, info.section), (kind, section), "{name}");
-    }
-    // Names that are standard library (section 14.13), not core, and the declared core functions.
+    // Names that are standard library (section 14.13), not core, and the core primitives `std::core` declares: its
+    // functions, `Analysis`, its modules (T107) and `settle` (T107) have no row.
     for name in ["idt", "transition", "above", "limexp", "discontinuity", "now", "temperature", "potential", "ddx", "analysis", "is_static", "Analysis"] {
         assert!(builtin(name).is_none(), "`{name}` is not core");
+    }
+    for name in ["ddt", "delay", "limit", "noise", "cross", "at", "settle", "bound_step"] {
+        assert!(builtin(name).is_none(), "`{name}` is declared in `std::core`, not a row");
     }
 }
 
@@ -64,8 +52,6 @@ fn the_core_rows_are_unchanged() {
         ("Some", Variant, "§1"), ("None", Variant, "§1"),
         ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
         ("str", Type, "§1"), ("gnd", Node, "§6"),
-        ("ddt", Module, "§14.5"), ("delay", Module, "§14.6"), ("limit", Module, "§14.7"), ("noise", Module, "§14.8"),
-        ("cross", Module, "§14.9"), ("at", Module, "§14.9"), ("settle", Event, "§14.9"), ("bound_step", Statement, "§14.10"),
         ("changed", Method, "§14.9"), ("prev", Method, "§14.12"), ("others", Method, "§14.12"), ("inflow", Method, "§14.1"),
     ];
     let table: Vec<(&str, BuiltinKind, &str)> = BUILTINS.iter().map(|r| (r.name, r.kind, r.section)).collect();
@@ -418,8 +404,9 @@ fn builtin_names_resolve_to_table_entries() {
     // Core primitives are names of expressions too.
     let exprs = PomSource::with_core("fn g() -> f64 { ddt(temperature()) }");
     assert!(PreludeDesign::with_code(&exprs, "E0161").is_empty(), "{:?}", exprs.diagnostics());
-    let Resolution::Builtin(id) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` is a built-in") };
-    assert_eq!((id.name().as_str(), id.info().section), ("ddt", "§14.5"));
+    // a core module is declared in `std::core::structure` (T107): the name resolves to its declaration
+    let Resolution::Decl(ddt) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` resolves to its declaration") };
+    assert_eq!(exprs.language_items().item(ddt), Some(LanguageItem::Ddt));
     // a core function is declared in `std::core`: the name resolves to its declaration through the prelude
     let Resolution::Decl(temperature) = NameResolutions::one(&exprs, "temperature")[0] else { panic!("`temperature` resolves to its declaration") };
     assert_eq!(exprs.language_items().item(temperature), Some(LanguageItem::Temperature));
@@ -519,7 +506,7 @@ fn diagnostics_are_ordered() {
 fn a() { first_missing; }
 module M(x: f64, x: f64) {}
 use nowhere::x;
-fn ddt() {}
+fn gnd() {}
 mod nofile;
 ";
     let prelude = "pub fn pf() { prelude_missing; }\n";
@@ -776,7 +763,7 @@ module M(p: f64) { let a = gnd; }
 analog for M { let b = gnd; }
 digital for M { on at(1.0) { let c = gnd; } }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_core(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(BuiltinCatalogue::builtin_kinds(&design, "gnd"), [Some(BuiltinKind::Node); 3]);
 }
@@ -1160,7 +1147,7 @@ analog for M { signal s: f64; let x = s; }
 digital for M { on at(1.0) { signal t: f64; let y = t; } }
 fn f() { signal u: f64; let z = u; }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_core(src);
     // The parser reports each misplaced `signal`; each later use is an unresolved name.
     assert_eq!(PreludeDesign::with_code(&design, "E0404").len(), 2, "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::with_code(&design, "E0121").len(), 1, "{:?}", design.diagnostics());

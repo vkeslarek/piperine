@@ -1,5 +1,5 @@
 //! Events from MSL source on the Rust backend (feature `unknown-semantics-events`): one test per
-//! run-time criterion of `on settle` and of the settle commit, each model written in
+//! run-time criterion of `on settle()` and of the settle commit, each model written in
 //! `tests/events/`, elaborated by the front end, compiled on the transpiled backend and run on the
 //! solver. Every expected value is written from the rule it cites (§13 rules 1, 14, 17; §15 step 4,
 //! T4 and S1 to S7; §16 O4, rule 5) and, for an event read as a `bool`, §13 rule 2 and rule 9,
@@ -216,7 +216,7 @@ fn settle_records_follow_every_microstep_of_their_time_point() {
 
 #[test]
 fn settle_combined_with_an_event_fires_by_rule_1() {
-    // §13 rule 1: `on settle || clk.rise()` runs when either fires: at every time point and at
+    // §13 rule 1: `on settle() || clk.rise()` runs when either fires: at every time point and at
     // every rising edge, once each (no edge here is a time point)
     let run = Scenario::of("settle.msl", "EitherBench").transient(3e-6, 1e-6);
     let rises: Vec<i64> = run.changes("EitherBench.clk").into_iter().filter(|(_, bytes)| bytes[0] == 1).map(|(t, _)| t).collect();

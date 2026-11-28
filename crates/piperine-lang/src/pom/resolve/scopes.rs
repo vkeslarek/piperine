@@ -89,12 +89,12 @@ impl Scopes {
         scopes
     }
 
-    /// The names of the core functions `std/core.msl` declares (§14): a model's item of one of these names is `E0457` until
-    /// a core name shadows like any prelude name (code-clarity T109).
-    fn core_function_names(design: &Design) -> BTreeSet<&str> {
+    /// The names of the core primitives `std/core.msl` declares (§14: the core functions and modules and `settle`): a model's
+    /// item of one of these names is `E0457` until a core name shadows like any prelude name (code-clarity T109).
+    fn core_primitive_names(design: &Design) -> BTreeSet<&str> {
         LanguageItem::ALL
             .into_iter()
-            .filter(|item| item.is_core_function())
+            .filter(|item| item.is_core_primitive())
             .filter_map(|item| design.language_items().declaration(item))
             .filter_map(|declaration| design.decl_data(declaration).name.as_ref().map(|name| name.text.as_str()))
             .collect()
@@ -104,13 +104,13 @@ impl Scopes {
     /// repeated member name.
     pub fn diagnostics(&self, design: &Design) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
-        let core_functions = Self::core_function_names(design);
+        let core_primitives = Self::core_primitive_names(design);
         let standard = design.crate_data(design.std_crate).root;
         for (ns, table) in &self.namespaces {
             let mut seen: BTreeSet<DeclId> = BTreeSet::new();
             let in_std = design.is_declared_within(*ns, standard);
             for (name, decl) in table.types.iter().chain(&table.values) {
-                let core = is_core_primitive(name) || (!in_std && core_functions.contains(name.as_str()));
+                let core = is_core_primitive(name) || (!in_std && core_primitives.contains(name.as_str()));
                 if core && seen.insert(*decl) {
                     let data = design.decl_data(*decl);
                     let span = data.name.as_ref().map_or(data.span, |n| n.span);

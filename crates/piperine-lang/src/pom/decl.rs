@@ -181,6 +181,13 @@ pub struct FnData {
     pub body: Option<BlockNode>,
 }
 
+impl FnData {
+    /// Whether the function is `extern "intrinsic"`: a function whose body the simulator provides (§3 rule 10).
+    pub fn is_intrinsic(&self) -> bool {
+        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+    }
+}
+
 /// One parameter of a function.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum FnParamData {
@@ -294,6 +301,13 @@ pub struct ModuleData {
     /// instance, in source order; filled by classification. An instance is a
     /// view over the call, not a node.
     pub instances: Vec<ExprId>,
+}
+
+impl ModuleData {
+    /// Whether the module is `extern "intrinsic"`: a core module whose body the simulator provides (§14, §8.5.8).
+    pub fn is_intrinsic(&self) -> bool {
+        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+    }
 }
 
 /// `dir name: ty = default`.

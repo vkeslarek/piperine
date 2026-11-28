@@ -257,7 +257,6 @@ impl ModuleTyping<'_, '_> {
     fn run_primitive(&self, callee: ExprId) -> Option<String> {
         let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-            Some(Resolution::Builtin(id)) if crate::types::catalogue::Core::signature(id).is_some() => Some(id.name()),
             Some(Resolution::Decl(function)) if self.state.design.core_function_class(function).is_some() => self.state.design.decl_data(function).name.as_ref().map(|name| name.text.clone()),
             _ => None,
         }

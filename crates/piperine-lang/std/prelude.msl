@@ -25,3 +25,5 @@ pub use crate::core::*;
 pub use crate::core::solve::*;
 
 pub use crate::core::analog::*;
+
+pub use crate::core::structure::*;

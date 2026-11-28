@@ -416,14 +416,11 @@ crates/piperine-lang/src/types/value/aggregate.rs::ty	1
 crates/piperine-lang/src/types/module/bundle.rs::unparenthesized	1
 crates/piperine-lang/src/types/carrier/carrier.rs::stdlib_builtin	1
 crates/piperine-lang/src/types/catalogue.rs::Arg	1
-crates/piperine-lang/src/types/catalogue.rs::CoreSig	1
-crates/piperine-lang/src/types/catalogue.rs::F64	2
 crates/piperine-lang/src/types/catalogue.rs::I32	1
-crates/piperine-lang/src/types/catalogue.rs::OptionF64	1
 crates/piperine-lang/src/types/catalogue.rs::Res	1
 crates/piperine-lang/src/types/catalogue.rs::SelfTy	2
 crates/piperine-lang/src/types/catalogue.rs::U32	1
-crates/piperine-lang/src/types/catalogue.rs::ty	4
+crates/piperine-lang/src/types/catalogue.rs::ty	2
 crates/piperine-lang/src/types/check.rs::file_of_expr	1
 crates/piperine-lang/src/types/value/functions.rs::ret	1
 crates/piperine-lang/src/types/value/closures.rs::closure_expr	1

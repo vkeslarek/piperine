@@ -104,7 +104,7 @@ fn the_analog_card_runs() {
 
 #[test]
 fn the_digital_card_runs() {
-    // cheatsheet#5 (run): the four reactions, the last `on settle { require("hi", v(p, n) <= hi); }`: the
+    // cheatsheet#5 (run): the four reactions, the last `on settle() { require("hi", v(p, n) <= hi); }`: the
     // `settle` event runs since unknown-semantics-events T5 (L52). The third reaction commits the pulse to
     // `q`, a `Bit`, not to the node `p` the check probes (E0222 otherwise): the card says `q` since T6
     let chapter = Chapter::read();

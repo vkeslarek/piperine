@@ -462,10 +462,10 @@ fn a_split_head_over_an_emitting_body_is_one_reaction() {
 
 #[test]
 fn settle_lowers_to_the_settle_event_source() {
-    // §13 rules 10, 14, 17 (unknown-semantics-events UE-03): `settle` is `EventSource::Settle`,
-    // alone, guarded (`settle && g`) and in a disjunction (`settle || ev`, one reaction on both).
+    // §13 rules 10, 14, 17 (unknown-semantics-events UE-03): `settle()` is `EventSource::Settle`,
+    // alone, guarded (`settle() && g`) and in a disjunction (`settle() || ev`, one reaction on both).
     use piperine_ir::EventSource;
-    let src = "module M(in x: Bit, in en: Bit, out q: Bit = false) { }\ndigital for M {\n on settle { q <- true; }\n on settle && en { q <- false; }\n on settle || x.changed() { q <- true; }\n}";
+    let src = "module M(in x: Bit, in en: Bit, out q: Bit = false) { }\ndigital for M {\n on settle() { q <- true; }\n on settle() && en { q <- false; }\n on settle() || x.changed() { q <- true; }\n}";
     let ir = SourceElaboration::ir(src, "M");
     let read = Read { ir: &ir };
     let m = read.body("M");

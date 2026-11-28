@@ -12,7 +12,7 @@
 use piperine_lang::elab::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, Design, LanguageItem, Reflect};
+use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::std_crate::StdCrate;
 use piperine_lang_fixtures::spec_tables::SpecTables;
@@ -70,9 +70,12 @@ fn an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_ref
 }
 
 #[test]
-fn an_extern_intrinsic_module_is_refused_p0001_where_it_is_used() {
-    // missing: the declaration alone parses and resolves; placing the module is `P0001`. T107 declares `ddt`, `delay`,
-    // `limit`, `noise`, `cross` and `at` as `extern "intrinsic"` modules.
+fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
+    // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `ddt`, `delay`, `limit`, `noise`,
+    // `cross` and `at` so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
+    // simulator gives no body (`Probe` here, no language item) stays `P0001` "`extern` module".
+    let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core"));
+    assert_eq!(core.findings(), Vec::<(String, String)>::new());
     let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}");
     assert_eq!(declared.codes(), Vec::<String>::new());
     let placed = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }");
@@ -650,11 +653,11 @@ fn every_kept_special_case_has_its_written_reason() {
 fn a_new_builtin_row_fails_the_guard() {
     // A row outside the closed set that the allowance (today's rows) does not list is unlisted; a primitive row is not a finding.
     let mut rows = BUILTINS.to_vec();
-    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Fn));
+    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Variant));
     rows.push(BuiltinRows::planted("bool", BuiltinKind::Type));
     let today = Allowance::parse("today", &Allowance::render(&BuiltinRows::undeclared(BUILTINS)));
     let verdict = today.judge(&BuiltinRows::undeclared(&rows));
-    assert_eq!(verdict.unlisted, ["Fn Planted\t1"]);
+    assert_eq!(verdict.unlisted, ["Variant Planted\t1"]);
     assert!(verdict.stale.is_empty());
 }
 

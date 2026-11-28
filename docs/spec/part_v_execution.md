@@ -126,7 +126,7 @@ by §17.2.2 nothing at `t` probes and nothing that `analog` reads can change. Th
 interleaved with the time points.
 
 > **Resolution.** The step list for an event time that is not a time point is stated here; the
-> source design states only that such an instant "is not a time point" and that `on settle`
+> source design states only that such an instant "is not a time point" and that `on settle()`
 > does not run there.
 
 ### Invariants
@@ -294,7 +294,7 @@ transient step that reads the change, so the set has no solve of its own.
    round bound fail as `E0504`, naming the instant. A change due before the solve that a settle
    commit makes (S2, S3) is a jump like any other: the step that reads it retakes by this rule.
    The instant's microstep numbering goes on across the rounds: a crossing only a retaken solution makes fires at the next microstep of `t`, and the settle phase that follows runs after the last microstep, so its records are stamped `(t, last)` (§19). The instant's settle phase runs once, after its last round, so a retake never runs an
-   `on settle` reaction twice at `t`, and the settle commits it holds are the ones the analog side
+   `on settle()` reaction twice at `t`, and the settle commits it holds are the ones the analog side
    is given.
    **A value passed through within the instant is read by a zero-width solve.** A carrier or a
    param that `analog` reads **passes through** a value when it holds that value at the end of one
@@ -692,8 +692,8 @@ solver **MUST** land is rule 2.
 | host `set` of a param read by `analog` | yes | yes |
 | reaction at `t` that probes | yes | no |
 | `cross` located at `t` | yes | only if what `analog` reads changes |
-| `on settle` | runs only at time points; adds none | no |
-| a commit from `on settle`, read by `analog` | no: it is due at the next one | yes, read by the step that arrives there, a landing (§15 S3) |
+| `on settle()` | runs only at time points; adds none | no |
+| a commit from `on settle()`, read by `analog` | no: it is due at the next one | yes, read by the step that arrives there, a landing (§15 S3) |
 | `bound_step(dt)` | no: caps the step | no |
 
 A digital clock that nothing analog depends on costs the solver nothing.

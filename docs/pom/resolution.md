@@ -148,17 +148,14 @@ A built-in resolves as `Resolution::Builtin(BuiltinId)`; `BuiltinId::info()` is 
 | `Type` | `str` (§1), `uN` (§1), `iN` (§1), `fN` (§1), `bool` (§1), `usize` (§1), `isize` (§1), `UInt` (§1), `Int` (§1), `Float` (§1), `Option` (§1), `Event` (§13) |
 | `Variant` | `Some` (§1), `None` (§1) |
 | `Trait` | `Nature` (§4), `Fn` (§3) |
-| `Module` | `ddt` (§14.5), `delay` (§14.6), `limit` (§14.7), `noise` (§14.8), `cross` (§14.9), `at` (§14.9) |
-| `Event` | `settle` (§14.9) |
-| `Statement` | `bound_step` (§14.10) |
 | `Node` | `gnd` (§6) |
 | `Method` | `changed` (§14.9), `prev` (§14.12), `others` (§14.12), `inflow` (§14.1) |
 
 The rows `uN`, `iN` and `fN` stand for every width (`u1`..`u128`, `i1`..`i128`, `f16`, `f32`,
 `f64`, `f128`). The six constants of §1 (`Q`, `K_B`, `EPS0`, `PI`, `E`, `inf`) are not rows: they are items of `std::constants`, found through the prelude like any library item. Standard-library modules such as `idt`, `transition` and `above` are *not*
 built in: they are declared in the standard library's `std::prelude` (Part VII of the
-specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `temperature`, `simparam`, `analysis`, `is_static`, `now`, `freq`, `gmin`, `source_scale`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. The `Type` rows are kept equal to the table H.9 of Appendix H (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named like a core
-primitive of §14 (a row of the table or a core function of `std::core`), or `gnd`, `Nature` or `str`, is `E0457`.
+specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. The `Type` rows are kept equal to the table H.9 of Appendix H (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named like a core
+primitive of §14 (a core function or a core module of `std::core`), or `gnd`, `Nature` or `str`, is `E0457`.
 
 ```rust
 use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, Resolution};
@@ -166,7 +163,7 @@ use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, Resolutio
 assert_eq!(builtin("u8").unwrap().width(), Some(8));
 assert_eq!(builtin("u8").unwrap().name(), "u8");
 assert_eq!(builtin("Some").unwrap().info().kind, BuiltinKind::Variant);
-assert_eq!(builtin("ddt").unwrap().info().kind, BuiltinKind::Module);
+assert!(builtin("ddt").is_none());                        // a core module is declared in `std::core`
 assert!(builtin("changed").is_none());                    // a method row is not a name
 assert_eq!(builtin_method("changed").unwrap().info().kind, BuiltinKind::Method);
 assert!(builtin("u0").is_none() && builtin("nothing").is_none());

@@ -67,14 +67,6 @@ impl CarrierTyping<'_, '_> {
         self.coded(file, "E0441", node.span, message, "an `Event` where a value is expected");
     }
 
-    /// `settle`: the core `Event` value of §14.9 (§13 rule 10). It has no operand to check; where
-    /// it stands is judged by `infer` like any `Event`: `E0441` outside an event position, a
-    /// guard or a reaction body (§13 rule 8), and combined with `&&` and `||` like any event
-    /// (§13 rule 14) by `logical`.
-    pub(in crate::types) fn settle_event(&self) -> Ty {
-        Ty::Event
-    }
-
     /// `a || b` and `a && b`. `a || b` is an `Event` when both operands are, and `ev && guard`
     /// is an `Event` when `ev` is and `guard` is a `bool`; such an `Event` is judged where it
     /// stands, like any other. Otherwise both operands are `bool`.
@@ -179,18 +171,13 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The argument of `at`, once typed: a continuous one is `E0442` (§13 rule 11).
-    pub(in crate::types) fn event_arguments(&mut self, name: &str, args: &[Arg]) {
-        match name {
-            "at" => {
-                let Some(arg) = args.first() else { return };
-                if self.analog().continuous(arg.value) {
-                    let file = self.file_of_expr(arg.value);
-                    let span = self.state.design.expr_node(arg.value).span;
-                    let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`: it must be a discrete expression (§13 rule 11)".to_string();
-                    self.coded(file, "E0442", span, message, "a continuous `at`");
-                }
-            }
-            _ => {}
+    pub(in crate::types) fn scheduled_time(&mut self, args: &[Arg]) {
+        let Some(arg) = args.first() else { return };
+        if self.analog().continuous(arg.value) {
+            let file = self.file_of_expr(arg.value);
+            let span = self.state.design.expr_node(arg.value).span;
+            let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`: it must be a discrete expression (§13 rule 11)".to_string();
+            self.coded(file, "E0442", span, message, "a continuous `at`");
         }
     }
 

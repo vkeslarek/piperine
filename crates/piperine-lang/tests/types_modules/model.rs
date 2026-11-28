@@ -30,7 +30,7 @@ impl ModelCheck {
     /// The diagnostics of the model check of `src` after `HEAD`, with `src`.
     fn errors(src: &str) -> (String, Vec<DesignDiagnostic>) {
         let src = format!("{HEAD}{src}");
-        let design = PomSource::with_traits(&src);
+        let design = PomSource::with_core(&src);
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}\n{src}", PomSource::codes(&design));
         let found = Types::check_model(&design).expect_err("expected diagnostics");
         (src, found)

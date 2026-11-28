@@ -76,8 +76,8 @@ module CommitBench() {
 /// is true (§15, Resolution: in the settle phase only `settle` has fired).
 module Either(in clk: Bit) {}
 digital for Either {
-    on settle || clk.rise() {
-        let tick = settle;
+    on settle() || clk.rise() {
+        let tick = settle();
         let edge = clk.rise();
         emit!("either", t = now(), settle = tick, edge = edge);
     }
