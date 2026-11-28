@@ -321,11 +321,6 @@ impl LanguageItem {
         matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise)
     }
 
-    /// Whether the item is a core primitive of §14 that `std/core.msl` declares: a core function or a core module.
-    pub fn is_core_primitive(self) -> bool {
-        self.is_core_function() || self.is_core_module()
-    }
-
     /// Whether the item is one of the two probe functions, `potential` and `flow` (§14.1).
     pub fn is_probe_function(self) -> bool {
         matches!(self, LanguageItem::Potential | LanguageItem::Flow)

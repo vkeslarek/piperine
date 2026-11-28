@@ -154,8 +154,7 @@ A built-in resolves as `Resolution::Builtin(BuiltinId)`; `BuiltinId::info()` is 
 The rows `uN`, `iN` and `fN` stand for every width (`u1`..`u128`, `i1`..`i128`, `f16`, `f32`,
 `f64`, `f128`). The six constants of §1 (`Q`, `K_B`, `EPS0`, `PI`, `E`, `inf`) are not rows: they are items of `std::constants`, found through the prelude like any library item. Standard-library modules such as `idt`, `transition` and `above` are *not*
 built in: they are declared in the standard library's `std::prelude` (Part VII of the
-specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. The `Type` rows are kept equal to the table H.9 of Appendix H (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named like a core
-primitive of §14 (a core function or a core module of `std::core`), or `gnd`, `Nature` or `str`, is `E0457`.
+specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. The `Type` rows are kept equal to the table H.9 of Appendix H (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named `gnd`, `Nature` or `str`, the core names of §14, is `E0457`; one named like a core function or module of `std::core` shadows it like any imported item.
 
 ```rust
 use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, Resolution};
@@ -339,7 +338,7 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0401` | 4 | `§10` | a behavior block with no usable module | the target path |
 | `E0402` | 4 | `§10` | a behavior block for an `extern` module | the target path |
 | `E0403` | 4 | `§10` | the generic names of a behavior block differ from its module's | the head of the block |
-| `E0457` | 2 | `§14` | a namespace item named like a core primitive of §14 | the item's name |
+| `E0457` | 2 | `§14` | a namespace item named `gnd`, `Nature` or `str` | the item's name |
 
 ```msl
 module M() { signal s: Bit; signal s: Bit; }     // E0330
@@ -357,7 +356,8 @@ fn codes(src: &str) -> Vec<String> {
 assert_eq!(codes("const K: f64 = missing;"), ["E0161"]);
 assert_eq!(codes("mod a { fn hidden() {} }\nconst K: f64 = a::hidden;"), ["E0161"]);
 assert_eq!(codes("nature Bit { value: bool }\nmodule M() { signal s: Bit; signal s: Bit; }"), ["E0330"]);
-assert_eq!(codes("fn ddt() {}"), ["E0457"]);
+assert_eq!(codes("fn gnd() {}"), ["E0457"]);
+assert_eq!(codes("fn ddt() {}"), Vec::<String>::new());
 assert_eq!(codes("analog for Nowhere {}"), ["E0401"]);
 assert_eq!(codes("extern \"osdi\" module D() {}\nanalog for D {}"), ["E0402"]);
 assert_eq!(codes("module M() {}\nanalog<N> for M {}"), ["E0403"]);

@@ -6695,7 +6695,7 @@ digital for Watchdog {
   <div class="table-wrap"><table class="codes">
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
-  <tr><td>E0457</td><td><code>fn ddt(x: f64) -&gt; f64 { … }</code></td><td>A core name cannot be redefined. Pick another name; only library items can be replaced.</td></tr>
+  <tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td>A core name (<code>gnd</code>, <code>Nature</code>, <code>str</code>) cannot be redefined. Pick another name; every library item, the core primitives of <code>std::core</code> included, can be replaced.</td></tr>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0605</td><td><code>emit!("checks", name = 3);</code></td><td>On a reserved stream the host's fields have fixed types: <code>name</code> is text. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>

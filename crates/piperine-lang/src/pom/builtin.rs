@@ -130,9 +130,3 @@ fn sized(name: &str) -> Option<BuiltinId> {
         _ => None,
     }
 }
-
-/// Is `name` a core name with no declaration a model must not redefine (§14 rule 1, `E0457`): `gnd`, `Nature` or `str`?
-/// The core primitives `std/core.msl` declares are judged by their declarations (`Scopes::core_primitive_names`).
-pub(crate) fn is_core_primitive(name: &str) -> bool {
-    matches!(name, "gnd" | "Nature" | "str")
-}

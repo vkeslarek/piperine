@@ -771,9 +771,10 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 
 **Static semantics**
 
-- **§14 rule 1** The names in the table, and `gnd`, `Nature` and `str`, are core
-  names. A model **MUST NOT** redefine them at item
-  level. An `access` alias is declared by its nature (§4).
+- **§14 rule 1** `gnd`, `Nature` and `str` are the core names: the language provides them with no
+  declaration, and a model **MUST NOT** redefine them at item level (`E0457`). The functions and modules of the table
+  are declared in `std::core` (§22.8) and are library items: a model's own item of the same name
+  shadows one as it shadows any imported item (§3.4.8), with no privilege lent to it by the name. An `access` alias is declared by its nature (§4).
 - **§14 rule 2** A core `fn` follows §3: a function that calls one is callable only where that
   primitive is allowed.
 - **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
@@ -808,7 +809,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
-| `E0457` | a core name redefined by a model (§14 rule 1) | elaboration |
+| `E0457` | `gnd`, `Nature` or `str` redefined by a model (§14 rule 1) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |

@@ -354,7 +354,7 @@ fn pure_bodies_name_no_primitive() {
                 }
             }
             // a core primitive `std::core` declares (`ddt`, `settle`) is named by its declaration
-            if design.language_items().resolved(expr.resolution()).is_some_and(|item| item.is_core_primitive()) {
+            if design.language_items().resolved(expr.resolution()).is_some_and(|item| item.is_core_function() || item.is_core_module()) {
                 named.push(format!("{name}: {}", expr.text()));
             }
         }

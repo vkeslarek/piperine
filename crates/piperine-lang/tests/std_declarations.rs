@@ -238,6 +238,19 @@ fn a_shadowed_intrinsic_is_the_models_own_function() {
 }
 
 #[test]
+fn a_model_may_declare_its_own_ddt() {
+    // T109 (S16): a core name `std::core` declares shadows like any prelude name, so a model's own `ddt` is its own function
+    // (no `E0457`, §14 rule 1 keeps only `gnd`, `Nature` and `str`), and a call of it is an ordinary call of that function
+    let source = format!("{NATURE}fn ddt(x: f64) -> f64 {{ x + x }}\nmodule Top(a: E) {{}}\nanalog for Top {{ v(a) +> ddt(1.0); }}");
+    let design = Design::builder().source("top.msl", source.as_str()).build();
+    assert_eq!(design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), Vec::<String>::new());
+    let own = design.root_crate().find("ddt").expect("the model's own function").id();
+    assert_eq!(design.language_items().item(own), None);
+    assert_ne!(design.language_items().declaration(LanguageItem::Ddt), Some(own));
+    assert!(Elaborator::new(&design).run("Top").is_ok());
+}
+
+#[test]
 fn a_std_without_a_language_item_is_an_internal_error() {
     // T101: a `std` that declares `values::logic` but no `logic::Logic` lacks a language item the call of `logic`
     // needs: `P0004`, a defect of that standard library, never a fallback.
@@ -321,7 +334,7 @@ impl BuiltinRows {
 ///   an alternation), in a `match` arm, a `let` (also `let .. else`) and an `if let` or `while let`;
 /// - a string literal passed to a lookup helper, a function, method or closure of the front end that compares its string
 ///   argument with the name of an item the language provides (a builtin, a trait, a derive): `derives`, `builtin`,
-///   `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed` and `names`. A later task that
+///   `builtin_member`, `builtin_method`, `builtin_functions`, `is_listed` and `names`. A later task that
 ///   meets another helper of that kind adds it to `LOOKUP_HELPERS`.
 ///
 /// A literal counts as a side of a comparison when it is written directly or inside `&`, `*`, parentheses, a call (`Some("x")`),
@@ -339,7 +352,7 @@ impl SpellingComparisons {
     const EXEMPT_FILE: &'static str = "crates/piperine-lang/src/pom/language_items.rs";
 
     /// The lookup helpers whose string-literal arguments are compared with an item's name.
-    const LOOKUP_HELPERS: [&'static str; 8] = ["derives", "builtin", "builtin_member", "builtin_method", "is_core_primitive", "builtin_functions", "is_listed", "names"];
+    const LOOKUP_HELPERS: [&'static str; 7] = ["derives", "builtin", "builtin_member", "builtin_method", "builtin_functions", "is_listed", "names"];
 
     /// One key, the file's path, per comparison in each product source of `piperine-lang` of `files`.
     pub fn in_files(files: &[RustSource]) -> Vec<String> {

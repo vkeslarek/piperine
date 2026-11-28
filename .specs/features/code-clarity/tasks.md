@@ -2878,8 +2878,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_model_may_declare_its_own_ddt` passes in `std_declarations`; the Book's `E0457` listing follows; the revision note names S16
-- [ ] Gate check passes: Golden
+- [x] `a_model_may_declare_its_own_ddt` passes in `std_declarations`; the Book's `E0457` listing follows; the revision note names S16
+  - Note: `Scopes::core_primitive_names`, the `!in_std` special case and `pom/builtin.rs::is_core_primitive` are gone; `E0457` is the three names `CORE_NAMES` of `pom/resolve/scopes.rs` (`gnd`, `Nature`, `str`) and every other item of a model shadows the library's by the one rule (§3.4.8, a model item over a glob import). Spec: Part IV §14 rule 1 and the `E0457` row, Part VII §22 rule 3, `docs/pom/resolution.md` (prose, error table, doctest). Book: the `E0457` row of the error table of chapter 13 writes `fn gnd() { … }` (was `fn ddt`), and says the core primitives of `std::core` can be replaced; the claim texts are unchanged, so the inventory ids are. Tests: `core_name_redefined_is_e0457` to `a_model_item_named_like_a_core_primitive_of_std_shadows_it` and `continuation_variable_redefined_is_e0457` to `a_continuation_variable_of_a_model_shadows_the_core_one` (`pom/resolve.rs`, repoint map `repoints/T109.tsv`); `e0457_a_core_name_cannot_be_redefined` and `a_name_of_yours_hides_the_library_but_not_the_core` (Book) now redefine `gnd`. `std_items_found_by_spelling.tsv` 182 comparisons in 47 files to 179 in 46; `LanguageItem::is_core_primitive`, test-only after this, is gone (its two test readers ask `is_core_function() || is_core_module()`); `free_functions.tsv` loses `is_core_primitive`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden

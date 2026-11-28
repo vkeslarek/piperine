@@ -265,9 +265,9 @@ fn the_library_declares_the_noise_sources_and_the_monitors_only_report() {
 #[test]
 fn e0457_a_core_name_cannot_be_redefined() {
     // core-std~ece4c57c and core-std~54d7c51d: "A core name needs no import and cannot be redefined: a
-    // namespace item with the same name is error E0457"; "E0457 fn ddt(x: f64) -> f64 { ... }"
-    let faulty = Faulty::elaborating("core-std~54d7c51d", "fn ddt(x: f64) -> f64 { x }\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0457").message, "`ddt` is a core primitive and cannot be redefined (§14 rule 1)");
+    // namespace item with the same name is error E0457"; "E0457 fn gnd() { ... }"
+    let faulty = Faulty::elaborating("core-std~54d7c51d", "fn gnd() {}\nmodule Top() { }\n", "Top");
+    assert_eq!(faulty.first("E0457").message, "`gnd` is a core primitive and cannot be redefined (§14 rule 1)");
 }
 
 #[test]

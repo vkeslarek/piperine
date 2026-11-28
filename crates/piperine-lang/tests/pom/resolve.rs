@@ -165,15 +165,14 @@ impl StdLibraryBuilder {
 }
 
 #[test]
-fn core_name_redefined_is_e0457() {
-    let src = "fn ddt(x: f64) -> f64 { x }\nmodule temperature() {}\nmod inner { struct bound_step {} }\nfn idt() {}\nfn f64x() {}\nstruct u8 {}\n";
+fn a_model_item_named_like_a_core_primitive_of_std_shadows_it() {
+    // §14 rule 1 (T109, S16): the functions and modules `std::core` declares are library items, so a model's own item of
+    // the name is no `E0457` and is what its uses name, as for any import
+    let src = "fn ddt(x: f64) -> f64 { x }\nmodule temperature() {}\nmod inner { struct bound_step {} }\nfn idt() {}\nfn f64x() {}\nstruct u8 {}\nfn user() -> f64 { ddt(1.0) }\n";
     let design = PomSource::with_core(src);
-    let found = PreludeDesign::with_code(&design, "E0457");
-    assert_eq!(found.len(), 3, "{found:?}");
-    let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
-    assert_eq!(at, ["ddt", "temperature", "bound_step"]);
-    assert_eq!(found[0].diagnostic.span().start as usize, src.find("ddt").unwrap());
-    assert_eq!(found[2].diagnostic.span().start as usize, src.find("bound_step").unwrap());
+    assert!(PreludeDesign::with_code(&design, "E0457").is_empty(), "{:?}", design.diagnostics());
+    let Resolution::Decl(called) = NameResolutions::one(&design, "ddt")[0] else { panic!("`ddt` resolves to a declaration") };
+    assert_eq!(design.language_items().item(called), None, "the model's own `ddt`, not the one of `std::core`");
 }
 
 #[test]
@@ -192,12 +191,11 @@ fn continuation_variables_are_core_functions() {
 }
 
 #[test]
-fn continuation_variable_redefined_is_e0457() {
+fn a_continuation_variable_of_a_model_shadows_the_core_one() {
+    // §14 rule 1 (T109): `gmin` and `source_scale` are library items of `std::core::solve`; a model's own are no `E0457`
     let src = "fn gmin() -> f64 { 0.0 }\nmod inner { module source_scale() {} }\n";
     let design = PomSource::with_core(src);
-    let found = PreludeDesign::with_code(&design, "E0457");
-    let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
-    assert_eq!(at, ["gmin", "source_scale"], "{found:?}");
+    assert!(PreludeDesign::with_code(&design, "E0457").is_empty(), "{:?}", design.diagnostics());
 }
 
 #[test]
