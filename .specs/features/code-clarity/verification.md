@@ -3022,3 +3022,55 @@ The §19 rule 11 finding (`()` is `E0112` today, with no `Repr` row) is recorded
 | P14-4 `dependency_graph.rs:9` doc stale | Low | open |
 | P14-5 T116 lacks the `()` note | Low | open |
 | P14-6 `mac`, `cfg` test match, receiver prefix | Low | open |
+
+## Phase 14 — re-verification (fix round 1, 94862ee12)
+
+**Verdict**: FAIL. P14-2 to P14-6 are closed. P14-1 is closed for patterns, but one residual Medium is open: the expression side of a comparison still does not look through `Some("x")`, and `x == Some("Repr")` is the most direct way to find a `std` item by its spelling.
+**Head**: 94862ee12 on `feature/code-clarity-p14`.
+**Verifier**: independent sub-agent (Opus). I reran the gates myself, one cargo command at a time, with target-a, after touching the guards crate's sources.
+
+### Gates
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 459 passed, 0 failed (`std_declarations` 20) |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+
+### Findings re-checked
+
+| Finding | Re-check | Status |
+| --- | --- | --- |
+| P14-1 | `holds_literal` now recurses through tuple, tuple-struct, struct, slice, `Or`, reference, paren, type and `@` sub-patterns. It counts patterns in `match` arms, `let`, `let .. else`, `if let` and `while let`. The plant holds 12 forms, plus a `cfg(not(test))` module that now counts, and the `ends_with`, other-call, `cfg(test)` and `cfg(all(test, ..))` cases that do not. I reran my grep of nested-literal arm lines (`(..,"x") =>`, `Some("x") =>`, `Path("x") =>`): it hits 14 files. Every one is an allowance row, and the counts rose by the arms found: `blocks.rs` 16 → 20, `record.rs` 2 → 5, `carrier.rs` 1 → 11, `events.rs` 4 → 7, `override_text.rs` 4 → 5, `impl_table.rs` 0 → 9, `lowering.rs` 5 → 15. The remaining grep hits are a guard `ends_with("f64")` (documented as not counted) and a `matches!` already counted. Over-count spot check: `impl_table.rs`'s 9 are exactly the 9 `("bool", _) =>` arms at 321-329. `lexer.rs` 7 → 13 counts text-token arms, which the rule "every literal of those forms counts" declares. No double count: an arm's pattern and a helper call in its guard are two comparisons. The re-measured total, 267 in 64 files, matches the file. The Handoff now says plainly that this is a measure of these forms, not §2.1's figure | patterns closed; residual P14-7 |
+| P14-2 | glossary row `h` dropped; `git diff 09d6feeae HEAD` of every `undeclared_words.tsv` and of `glossary.tsv` is empty, so the 19 rows are back exactly. Two tests renamed, with a Note under T102's box (coordinator decision) | closed |
+| P14-3 | `## The built-in table` restored at `docs/pom/model.md:1307` | closed |
+| P14-4 | `dependency_graph.rs:9` reworded | closed |
+| P14-5 | Note under T116's first box | closed |
+| P14-6 | `invocation`; `is_test_only` parses the `cfg` predicate (`test`, `all(test, ..)`); receivers are matched whole by their head, and the new assertion shows that `f64x` matches nothing | closed |
+
+Tests against d05e5dd99: two renames (`every_method_of_the_appendix_catalogue_is_declared_in_std`, `a_missing_catalogue_declaration_is_found`), the plant count 3 → 13, and one assertion added. No assertion was removed or weakened. The old name's `uncited_tests.tsv` row was removed; the new name is cited by T102's Note, and `proof_ledger`/`suite` pass. Allowances grew only in `std_items_found_by_spelling.tsv`, the re-measure that was ordered.
+
+**Lookup-helper rule (judged).** Counting a string-literal argument of `derives`, `builtin`, `builtin_member`, `builtin_method` and `is_core_primitive` is sound: each compares its argument with an item's name. A closed list, though, misses any other helper of the same kind: `builtin_functions("Default", "default", ty)` (`impl_table.rs:108`), `names(out, "bool")` (`:101`), `builtin_name(path)`. It is acceptable as a stated rule, provided P14-7 closes and later tasks add a helper to the list when they meet one.
+
+### P14-7 (Medium): `x == Some("Name")` is not counted
+
+`SpellingComparisons::is_literal` (`crates/piperine-lang/tests/std_declarations.rs`, around `:296-304`) sees through `&`, `*` and parentheses, not through a call, tuple or array expression. Twelve comparisons of `crates/piperine-lang/src` escape it, all of them name lookups of `std` items (S6/S8):
+
+- `entry.builtin_trait == Some("Repr")`: `impl_table.rs:99,186`, `coherence.rs:125,129`, `elab/value/repr.rs:39`, `types/value/associated.rs:25`;
+- `builtin_name(*path) == Some("None")` / `builtin_callee(..) == Some("Some")`: `elab/consts/evaluator/options.rs:13-14`, `patterns.rs:20,51`;
+- `self.abi() == Some("intrinsic")`: `pom/reflect/items.rs:90`;
+- `what != Some("a probe")`: `types/carrier/carrier.rs:244`.
+
+A new `entry.builtin_trait == Some("Hash")` passes the guard, so the box "fails on … a new string comparison" is still not met for the commonest spelling of the lookup.
+
+Fix:
+- Let `is_literal` recurse into `Expr::Call` arguments, `Expr::Tuple` and `Expr::Array`, so that it holds a string literal anywhere, like `holds_literal`.
+- Plant `x == Some("Repr")` in `a_new_string_comparison_fails_the_guard` (13 → 14).
+- Re-measure the allowance (about +12).
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P14-1 nested pattern literals | High | closed (residual moved to P14-7) |
+| P14-2 to P14-6 | Medium/Low | closed |
+| P14-7 `== Some("x")` not counted | Medium | open |
