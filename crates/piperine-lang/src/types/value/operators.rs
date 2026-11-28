@@ -128,7 +128,7 @@ impl ExpressionTyping<'_, '_> {
             self.operator_refused(file, span, operator, lhs_ty, rhs, candidates.is_empty());
             return None;
         };
-        let args: Vec<Arg> = rhs.map(|value| Arg { name: None, value, res: Resolution::Unresolved, span: self.state.design.expr_node(value).span }).into_iter().collect();
+        let args: Vec<Arg> = rhs.map(|value| Arg { name: None, forward: false, value, res: Resolution::Unresolved, span: self.state.design.expr_node(value).span }).into_iter().collect();
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
     }
 

@@ -187,6 +187,8 @@ pub enum FnParamData {
     /// `self`
     SelfValue,
     Named { ty: TypeId },
+    /// `..name: F`: the named variadic (§3.2.11).
+    Variadic { ty: TypeId },
     /// A malformed parameter already reported by a diagnostic.
     Error,
 }

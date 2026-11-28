@@ -108,7 +108,7 @@ impl Names<'_, '_> {
                 }
                 self.frames.pop();
             }
-            DeclKind::FnParam(FnParamData::Named { ty }) => self.ty(*ty),
+            DeclKind::FnParam(FnParamData::Named { ty } | FnParamData::Variadic { ty }) => self.ty(*ty),
             DeclKind::Field(f) => self.ty(f.ty),
             DeclKind::Trait(t) => {
                 for p in &t.supertraits {

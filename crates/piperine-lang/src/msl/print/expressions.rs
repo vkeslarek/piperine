@@ -88,6 +88,7 @@ impl Printer<'_> {
         a.iter()
             .map(|a| {
                 Kid::new(a.span.0, move || match &a.name {
+                    _ if a.forward => format!("..{}", self.expr(&a.value)),
                     Some(n) => format!("{}: {}", n.spelled(), self.expr(&a.value)),
                     None => self.expr(&a.value),
                 })

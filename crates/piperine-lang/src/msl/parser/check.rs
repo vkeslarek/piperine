@@ -107,13 +107,14 @@ impl ParseCheck {
         }
     }
 
-    /// E0142: no positional argument follows a named one (Part I §3.2.4).
+    /// E0142: no positional argument follows a named one (Part I §3.2.4); a forwarded `..name` is no positional argument
+    /// (§3.2.15: it comes alone or after other fields).
     fn argument_order(args: &[Arg], out: &mut Vec<Diagnostic>) {
         let mut named = None;
         for a in args {
             match (&a.name, &named) {
                 (Some(n), None) => named = Some(n.name.clone()),
-                (None, Some(n)) => out.push(
+                (None, Some(n)) if !a.forward => out.push(
                     Diagnostic::new(
                         "E0142",
                         "a positional argument after a named one",

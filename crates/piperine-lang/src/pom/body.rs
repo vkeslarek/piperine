@@ -133,6 +133,8 @@ pub struct ExprNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Arg {
     pub name: Option<Name>,
+    /// Written `..name`: `value` is the path `name`, passed whole as the named variadic of the call.
+    pub forward: bool,
     pub value: ExprId,
     pub res: Resolution,
     pub span: Span,

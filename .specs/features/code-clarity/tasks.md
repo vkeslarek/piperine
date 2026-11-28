@@ -3001,11 +3001,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_named_variadic_parameter_and_its_arguments_parse_and_print` passes in the new target `named_variadics` (round trip through the printer); the target plan of the crate rises by one
-- [ ] Gate check passes: Quick
+- [x] `a_named_variadic_parameter_and_its_arguments_parse_and_print` passes in the new target `named_variadics` (round trip through the printer); the target plan of the crate rises by one
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
+
+**Departures (T115)**: the spec's existing §3.2.11 (a call through an `Fn` bound is positional only) and §3.2.12 (evaluation order) are renumbered §3.2.16 and §3.2.17 so the named-variadic rules keep design.md's numbers §3.2.11 to §3.2.15; their citations follow. The checker's refusals are two `P0001` forms owned by `GAPS.md` L98 (`code-clarity` T116): "a named variadic parameter" and "a forwarded named variadic argument" (the Unswept count stays 500). `E0140` is not raised for a named argument of a function that declares a named variadic (it is a field, §3.2.12), and `E0142` ignores `..name`. Guards: glossary term `variadic`, target plan `piperine-lang` 17, `docs/pom/mapping.md` row `argument`, two `uncited_tests.tsv` rows.
 
 **Commit**: `feat(msl): a named variadic parameter and field arguments parse`
 

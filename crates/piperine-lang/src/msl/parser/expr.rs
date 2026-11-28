@@ -374,11 +374,18 @@ impl ExpressionGrammar {
 
     /// `(a, name: b)`: a call's arguments, each optionally named.
     fn arguments<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<Arg>, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::identifier()
+        let forwarded = TokenInput::punctuation(Punct::DotDot).ignore_then(TokenInput::identifier()).map_with(|name, e| Arg {
+            name: None,
+            forward: true,
+            value: Expr { span: name.span, kind: ExprKind::Path(Path { segments: vec![PathSeg { ident: name.clone(), args: None }], span: name.span }) },
+            span: Loc(e.span()),
+        });
+        let written = TokenInput::identifier()
             .then_ignore(TokenInput::punctuation(Punct::Colon))
             .or_not()
             .then(handles.expr.clone())
-            .map_with(|(name, value), e| Arg { name, value, span: Loc(e.span()) })
+            .map_with(|(name, value), e| Arg { name, forward: false, value, span: Loc(e.span()) });
+        choice((forwarded, written))
             .separated_by(TokenInput::punctuation(Punct::Comma))
             .allow_trailing()
             .collect::<Vec<_>>()

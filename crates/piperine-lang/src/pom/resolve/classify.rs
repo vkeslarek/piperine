@@ -57,7 +57,7 @@ impl Design {
             DeclKind::Signal(s) => Some(s.ty),
             DeclKind::Field(f) => Some(f.ty),
             DeclKind::Const(c) => Some(c.ty),
-            DeclKind::FnParam(FnParamData::Named { ty }) => Some(*ty),
+            DeclKind::FnParam(FnParamData::Named { ty } | FnParamData::Variadic { ty }) => Some(*ty),
             // `self` of a function in an `impl` has the type the `impl` is written for (§3.1.5)
             DeclKind::FnParam(FnParamData::SelfValue) => {
                 let function = self.decl_data(id).parent?;
@@ -677,6 +677,8 @@ impl<'design> Classifier<'design> {
                     let message = format!("the {what} `{}` of `{owner_name}` is already bound", name.text);
                     out.diagnostics.push((self.design.decl_data(from).file, Diagnostic::new("E0140", message, name.span, "already bound")));
                 }
+                // a name that binds no optional parameter is a field of the named variadic (§3.2.12); T116 types it
+                None if self.has_named_variadic(owner) => {}
                 None => {
                     let message = format!("no optional {what} `{}` in `{owner_name}`", name.text);
                     out.diagnostics.push((self.design.decl_data(from).file, Diagnostic::new("E0140", message, name.span, "not an optional parameter")));
@@ -686,6 +688,11 @@ impl<'design> Classifier<'design> {
         links
     }
 
+
+    /// Whether the function `owner` declares a named variadic parameter (§3.2.11).
+    fn has_named_variadic(&self, owner: DeclId) -> bool {
+        self.design.decl_data(owner).children.iter().any(|child| matches!(self.design.decl_data(*child).kind, DeclKind::FnParam(FnParamData::Variadic { .. })))
+    }
 
     /// What the param block of an instance names: params of the module, each once.
     fn param_block(&self, module: DeclId, params: &[FieldInit], from: DeclId, out: &mut Classified) -> Vec<(usize, Resolution)> {

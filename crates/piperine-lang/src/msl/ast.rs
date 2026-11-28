@@ -345,10 +345,13 @@ pub enum BinOp {
     And, Or, Eq, Ne, Lt, Le, Gt, Ge,
 }
 
-/// An argument: positional, or `name: value` after the positional ones.
+/// An argument: positional, `name: value` after the positional ones, or `..name` (§3.2.15).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Arg {
     pub name: Option<Ident>,
+    /// Written `..name`: `value` is the path `name`, passed whole as the named variadic of the call. The authored
+    /// form is kept, as `FieldInit::shorthand` keeps its own.
+    pub forward: bool,
     pub value: Expr,
     pub span: Loc,
 }
@@ -512,6 +515,8 @@ pub enum FnParam {
     /// `self`
     SelfValue(Loc),
     Named { name: Ident, ty: Type, span: Loc },
+    /// `..name: F`: the named variadic (§3.2.11), written with its two dots.
+    Variadic { name: Ident, ty: Type, span: Loc },
     /// A malformed parameter already reported by a diagnostic (`E0143`).
     Error(Loc),
 }

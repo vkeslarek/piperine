@@ -161,6 +161,12 @@ impl ItemGrammar {
                 })
                 .boxed(),
             marked_param.boxed(),
+            TokenInput::punctuation(Punct::DotDot)
+                .ignore_then(TokenInput::identifier())
+                .then_ignore(TokenInput::punctuation(Punct::Colon))
+                .then(h.ty.clone())
+                .map_with(|(name, ty), e| FnParam::Variadic { name, ty, span: Loc(e.span()) })
+                .boxed(),
             TokenInput::punctuation(Punct::DotDotDot)
                 .validate(move |_, e, emitter| {
                     emitter.emit(signature_error(e.span(), "a variadic parameter"));

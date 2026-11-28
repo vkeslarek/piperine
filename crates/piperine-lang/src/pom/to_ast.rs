@@ -192,7 +192,7 @@ impl<'d> Rebuild<'d> {
     // ---- expressions ----------------------------------------------------------------------
 
     fn arg(&self, a: &Arg) -> ast::Arg {
-        ast::Arg { name: a.name.as_ref().map(Self::ident), value: self.expr(a.value), span: Self::loc(a.span) }
+        ast::Arg { name: a.name.as_ref().map(Self::ident), forward: a.forward, value: self.expr(a.value), span: Self::loc(a.span) }
     }
 
     fn field_init(&self, f: &FieldInit) -> ast::FieldInit {
@@ -386,6 +386,9 @@ impl<'d> Rebuild<'d> {
             DeclKind::FnParam(FnParamData::SelfValue) => Some(ast::FnParam::SelfValue(Self::loc(data.span))),
             DeclKind::FnParam(FnParamData::Named { ty }) => {
                 Some(ast::FnParam::Named { name: Self::ident(self.name(c)), ty: self.ty(*ty), span: Self::loc(data.span) })
+            }
+            DeclKind::FnParam(FnParamData::Variadic { ty }) => {
+                Some(ast::FnParam::Variadic { name: Self::ident(self.name(c)), ty: self.ty(*ty), span: Self::loc(data.span) })
             }
             DeclKind::FnParam(FnParamData::Error) => Some(ast::FnParam::Error(Self::loc(data.span))),
             _ => None,

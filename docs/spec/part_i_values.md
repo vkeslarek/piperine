@@ -227,7 +227,7 @@ type           ::= path
 - **§1.2.10** A function-pointer type `fn(T1, T2) -> U` is the type of a value that names a
   function. The name of a `fn` item used as a value has this type, and so does a closure that
   captures nothing. The parameter types are written without names. A call through such a
-  value is positional ([§3.2.11](#32-parameters-and-calls)).
+  value is positional ([§3.2.16](#32-parameters-and-calls)).
 - **§1.2.11** A closure expression has a type of its own, which no source text can name. A
   closure is passed to a parameter whose type is a generic bound by `Fn(T1, T2) -> U`
   ([§3.8](#38-generics-and-bounds)), or, when it captures nothing, to a function-pointer
@@ -903,7 +903,7 @@ instance. What its body touches decides where it may be called.
 
 ```
 fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
-fn_param       ::= 'self' | IDENT ':' type
+fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
 ```
 
 **Static semantics**
@@ -1119,13 +1119,15 @@ impl Thermal {
 
 ### 3.2 Parameters and calls
 
-One rule covers functions, methods, core primitives and instances. There is no overloading, no
-variadic call and no default value in a signature.
+One rule covers functions, methods, core primitives and instances. There is no overloading and no
+default value in a signature. A function may declare one **named variadic** parameter
+(§3.2.11 to §3.2.15).
 
 **Syntax**
 
 ```
-call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           // §3.2
+call           ::= path '(' ( argument ',' )* ')'                                // §3.2
+argument       ::= expr | IDENT ':' expr | '..' IDENT                            // no positional after a named one (§3.2.4)
 ```
 
 **Static semantics**
@@ -1149,14 +1151,35 @@ call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           
   the call has bound. Named arguments may come in any order.
 - **§3.2.10** When the argument already has the parameter's type `Option<T>`, it is passed
   as it is. Rule 3 never wraps twice: `None` for an `Option<T>` parameter is `None`.
-- **§3.2.11** A call through a closure or a generic `Fn` bound is positional only.
+- **§3.2.11** A parameter written `..name: F` is a **named variadic**. It **MUST** be the last
+  parameter, a function has at most one, and `F` **MUST** be a type parameter of the function
+  bounded by `RecordFields`.
+- **§3.2.12** In a call of such a function, a named argument `name: value` that names no
+  optional parameter (§3.2.9) is a **field**, and so is a bare identifier `name` written after
+  the arguments that bind the other parameters: it means `name: name`, as in a struct expression
+  ([§1.3](#13-structs-and-enums)). Any other argument in that position is an error. A name that is an
+  optional parameter binds the parameter. Field names are distinct within one call.
+- **§3.2.13** The fields of one call form an **anonymous record type**: its field names in the
+  order written, each with the type of its value. `F` is that type at that call. It is fixed at
+  compilation; there is no map and no dynamic value. Each field's type **MUST** implement
+  `RecordValue`.
+- **§3.2.14** A function with a named variadic is instantiated once per record type, as any
+  generic function is ([§3.8](#38-generics)).
+- **§3.2.15** In the body, the named variadic is a value of type `F`. A body that knows only
+  `F: RecordFields` may pass it whole as the named variadic of another call, written `..name`,
+  alone or after other fields; a field of the same name written twice is an error.
+- **§3.2.16** A call through a closure or a generic `Fn` bound is positional only.
 
-> **Resolution.** Rules 7–11 fix what the design leaves implicit: which parameters count as
+> **Named variadics are parsed before they are typed.** The parser reads the forms of
+> §3.2.11 and §3.2.15; the checker refuses a function that declares one and a call that
+> forwards one (`P0001`) until it types them.
+
+> **Resolution.** Rules 7–10 and 16 fix what the design leaves implicit: which parameters count as
 > optional (`idtmod`'s `ic` does not), duplicate and misplaced names, and nested `Option`.
 
 **Dynamic semantics**
 
-- **§3.2.12** Arguments are evaluated in the order written, named ones included. A left-out
+- **§3.2.17** Arguments are evaluated in the order written, named ones included. A left-out
   parameter evaluates nothing.
 
 **Errors**
@@ -1166,7 +1189,7 @@ call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           
 | `E0140` | a named argument that names no optional parameter, or one already bound | elaboration |
 | `E0141` | too few positional arguments for the required parameters, or too many arguments | elaboration |
 | `E0142` | a positional argument after a named one | parse |
-| `E0143` | a default value or a variadic parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
+| `E0143` | a default value or a `...` parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
 
 **Examples**
 

@@ -259,7 +259,7 @@ impl Refs {
                 }
             }
             DeclKind::FnParam(p) => {
-                if let super::decl::FnParamData::Named { ty } = p {
+                if let super::decl::FnParamData::Named { ty } | super::decl::FnParamData::Variadic { ty } = p {
                     self.types.push(*ty);
                 }
             }

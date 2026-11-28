@@ -251,6 +251,10 @@ pub enum ValueForm {
     NameWithNoValueHere,
     /// a named argument of a constructor
     NamedArgumentOfConstructor,
+    /// a forwarded named variadic argument `..name`
+    NamedVariadicForward,
+    /// a named variadic parameter `..name: F`
+    NamedVariadicParameter,
     /// a node declared in generation of a module a parent reads through
     NodeDeclaredInGenerationOfModuleParent,
     /// a node of a child read as a value
@@ -564,6 +568,8 @@ impl ValueForm {
         ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
         ValueForm::NamedArgumentOfConstructor,
+        ValueForm::NamedVariadicForward,
+        ValueForm::NamedVariadicParameter,
         ValueForm::NodeDeclaredInGenerationOfModuleParent,
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOfChildReadByItsParent,
@@ -783,6 +789,8 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NamedArgumentOfConstructor), text: "a named argument of a constructor", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::NamedVariadicForward), text: "a forwarded named variadic argument", owner: RefusalOwner::Gap("L98") },
+        RefusalRow { form: RefusedForm::Value(ValueForm::NamedVariadicParameter), text: "a named variadic parameter", owner: RefusalOwner::Gap("L98") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadByItsParent), text: "a node of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },

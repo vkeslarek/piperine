@@ -194,12 +194,13 @@ struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )? 
 impl_block     ::= 'impl' generics? path generic_args? ( 'for' path generic_args? )? '{' impl_item* '}'
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
-fn_param       ::= 'self' | IDENT ':' type
+fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
 
 // ---- calls ----------------------------------------------------------------------------------
 
-call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           // §3.2
-method_call    ::= expr '.' IDENT generic_args? '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'
+call           ::= path '(' ( argument ',' )* ')'                                // §3.2
+method_call    ::= expr '.' IDENT generic_args? '(' ( argument ',' )* ')'
+argument       ::= expr | IDENT ':' expr | '..' IDENT                            // §3.2.15
 instance       ::= callee '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')' ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?
 callee         ::= path generic_args? | call | '(' expr ')'
 template       ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
@@ -269,7 +270,7 @@ Classification that the grammar leaves to name resolution:
 
 Constraints on the productions that are checked after parsing; item 8 is checked at parse and items 9 to 14 at elaboration, during name resolution:
 
-8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`).
+8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`); a forwarded `..name` is not a positional argument (§3.2.15).
 9. A param block `{ … }` after an argument list is allowed only on an `instance` (elaboration, at name resolution).
 10. The body of an `extern` module holds `param` items only, and no result (§8.5) (elaboration, at name resolution).
 11. `dir` on a `port` or `struct_field` is allowed only on a carrier of a one-driver discrete nature, or on a bundle as `in` (§7, §8.1) (elaboration, at name resolution).
@@ -297,7 +298,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
 | 2 | `nature_decl` | fields separated by `,` with an optional last one | the declarations of §4 |
-| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1) |
+| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1) |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
 | 6 | `instance`, `callee` | the callee may be a call or a parenthesized expression | `nch(0.13u, 2u)(d, g, s, b)` (§8.4) |

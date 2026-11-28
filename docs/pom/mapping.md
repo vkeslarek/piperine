@@ -21,8 +21,9 @@ tree one level at a time.
 | `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `Nature::impls`, `Impl::trait_path`, `self_ty` |
 | `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `Function`, `Const` | `Impl::items` |
 | `fn_decl` | `const? extern "C"? fn name<..>(..) -> T where c { .. }` | `FnData` | `Function` | `design.functions()`, `Function::params`, `ret`, `body` |
-| `fn_param` | `self` or `name: Type` | `FnParamData` | `FnParam` | `Function::params`, `FnParam::is_self` |
+| `fn_param` | `self`, `name: Type` or the named variadic `..name: Type` | `FnParamData` | `FnParam` | `Function::params`, `FnParam::is_self` |
 | `call` | `f(a, name: b)` | `ExprKind::Call` with `CallClass::Function` | `Expr` | `Expr::kind` |
+| `argument` | `a`, `name: b` or the forwarded `..name` | `Arg` (`name`, `forward`) | `Argument` | `Argument::name`, `Expr::args` |
 | `method_call` | `recv.m::<G>(a)` | `ExprKind::MethodCall` | `Expr` | `Expr::kind` (`res` holds the member) |
 | `instance` | `Callee(a, b) { p: v }` | `ExprKind::Call` with `CallClass::Instance` | `Instance` | `Module::instances`, `Module::instance(name)` |
 | `callee` | the called path, call or `(expr)` | `ExprKind::Call::callee` | `Instance` | `Instance::callee` |

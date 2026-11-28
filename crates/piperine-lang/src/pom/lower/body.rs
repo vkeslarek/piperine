@@ -144,7 +144,7 @@ impl Lowerer<'_> {
     // ---- expressions ----------------------------------------------------------------------
 
     fn arg(&mut self, a: &ast::Arg) -> Arg {
-        Arg { name: a.name.as_ref().map(Self::name), value: self.expr(&a.value), res: Resolution::Unresolved, span: a.span.0 }
+        Arg { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expr(&a.value), res: Resolution::Unresolved, span: a.span.0 }
     }
 
     pub(crate) fn field_init(&mut self, f: &ast::FieldInit) -> FieldInit {

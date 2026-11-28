@@ -167,11 +167,11 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// A call of a value of a type parameter bounded by `Fn(A) -> R`: its arguments are positional
-    /// only (§3.2.11, `E0140` for a named one) and checked against the bound's inputs.
+    /// only (§3.2.16, `E0140` for a named one) and checked against the bound's inputs.
     pub(in crate::types) fn call_through_bound(&mut self, expr: ExprId, parameter: DeclId, args: &[Arg]) -> Option<Ty> {
         if let Some(named) = args.iter().find(|arg| arg.name.is_some()) {
             let file = self.file_of_expr(expr);
-            self.coded(file, "E0140", named.span, "a call through an `Fn` bound takes its arguments by position (§3.2.11)".to_string(), "positional only");
+            self.coded(file, "E0140", named.span, "a call through an `Fn` bound takes its arguments by position (§3.2.16)".to_string(), "positional only");
             for arg in args {
                 self.expressions().infer(arg.value);
             }
