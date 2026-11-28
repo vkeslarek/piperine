@@ -250,7 +250,7 @@ fn a_cross_ttol_that_is_not_positive_is_e0510() {
 
 #[test]
 fn above_with_an_emit_writes_one_record_at_its_crossing() {
-    // FIX-13 AC 1: `on above(v(a) - 0.5) { emit!("hit", x = 1); }` on a 1 V/µs ramp to 1 µs writes
+    // FIX-13 AC 1: `on above(v(a) - 0.5) { emit("hit", x: 1); }` on a 1 V/µs ramp to 1 µs writes
     // exactly one record, within the default `ttol` (1 ps) of 0.5 µs.
     let times = FixesReadings::record_times("fired.msl", "RampBench", 1e-6, 0.05e-6);
     assert_eq!(times.len(), 1, "one record: {times:?}");
@@ -274,7 +274,7 @@ fn two_disjuncts_of_one_microstep_run_the_body_once() {
 
 #[test]
 fn finish_ends_the_transient_at_its_instant() {
-    // FIX-01 AC 1: `on at(1n) { finish(); } on at(3n) { k <- 9; emit!("late", x = 1); }` run to
+    // FIX-01 AC 1: `on at(1n) { finish(); } on at(3n) { k <- 9; emit("late", x: 1); }` run to
     // 4 ns: the last step is at 1 ns, there is no `late` record and `k` is still 0.
     let (seen, last) = FixesReadings::last_step("FinishBench");
     assert!((last - 1e-9).abs() <= 1e-15, "last step at {last}, wanted 1 ns");

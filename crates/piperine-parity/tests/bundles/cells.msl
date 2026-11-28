@@ -11,7 +11,7 @@ struct Cell { in wl: Bit, bl: Electrical }
 /// A cell: holds its bit line at `level` volts and records each change of its word line.
 module Holder(c: Cell) { level: f64 = 0.5; }
 analog for Holder { v(c.bl) +> level; }
-digital for Holder { on c.wl.changed() { emit!("word_line", up = c.wl); } }
+digital for Holder { on c.wl.changed() { emit("word_line", up: c.wl); } }
 
 /// A word line driver that raises the line at the first rising edge of the clock.
 module Raise(in clk: Bit, out w: Bit = false) { }

@@ -39,14 +39,14 @@ digital for Toggles {
         x[k] <- !x[k];
         lines[1] <- !lines[1];
         let w = y;
-        emit!("probe", n = n, y0 = y[0], y1 = y[1], y2 = y[2], y3 = y[3], z = z, l3 = lines[3], l1 = lines[1]);
-        emit!("whole", w0 = w[0], w1 = w[1], w2 = w[2], w3 = w[3]);
+        emit("probe", n: n, y0: y[0], y1: y[1], y2: y[2], y3: y[3], z: z, l3: lines[3], l1: lines[1]);
+        emit("whole", w0: w[0], w1: w[1], w2: w[2], w3: w[3]);
     }
-    on x[0].changed() { emit!("changed", element = 0u8, n = n); }
-    on x[1].changed() { emit!("changed", element = 1u8, n = n); }
-    on x[2].changed() { emit!("changed", element = 2u8, n = n); }
-    on x[3].changed() { emit!("changed", element = 3u8, n = n); }
-    on x[1].changed() { emit!("history", prev = x[1].prev(), now = x[1], other_prev = x[0].prev(), other = x[0]); }
+    on x[0].changed() { emit("changed", element: 0u8, n: n); }
+    on x[1].changed() { emit("changed", element: 1u8, n: n); }
+    on x[2].changed() { emit("changed", element: 2u8, n: n); }
+    on x[3].changed() { emit("changed", element: 3u8, n: n); }
+    on x[1].changed() { emit("history", prev: x[1].prev(), now: x[1], other_prev: x[0].prev(), other: x[0]); }
 }
 
 /// The bench: the oscillator and the module.
@@ -65,10 +65,10 @@ digital for Memory {
     on clk.rise() {
         n <- n + 1;
         mem[n] <- 100 + n;
-        emit!("probe", n = n, first = mem[0], third = mem[3], fifth = mem[5], mid = mem[500], mid_prev = mem[500].prev(), last = mem[1048575]);
+        emit("probe", n: n, first: mem[0], third: mem[3], fifth: mem[5], mid: mem[500], mid_prev: mem[500].prev(), last: mem[1048575]);
     }
-    on mem[3].changed() { emit!("third", n = n, value = mem[3], before = mem[3].prev()); }
-    on mem[5].changed() { emit!("fifth", n = n, value = mem[5]); }
+    on mem[3].changed() { emit("third", n: n, value: mem[3], before: mem[3].prev()); }
+    on mem[5].changed() { emit("fifth", n: n, value: mem[5]); }
 }
 
 module MemoryBench() {
@@ -99,7 +99,7 @@ digital for Fields {
             st.ok <- true;
             st.n <- 2;
         }
-        emit!("fields", edge = edge, n = st.n, ok = st.ok, w0 = word[0], w2 = word[2], w7 = word[7], b1 = bits[1]);
+        emit("fields", edge: edge, n: st.n, ok: st.ok, w0: word[0], w2: word[2], w7: word[7], b1: bits[1]);
     }
 }
 
@@ -135,7 +135,7 @@ digital for Shift {
         rx <- pat[n % 8];
         sh[7] <- rx;
         for k in 0..7 { sh[k] <- sh[k + 1]; }
-        emit!("shift", n = n, s0 = sh[0], s1 = sh[1], s2 = sh[2], s3 = sh[3], s4 = sh[4], s5 = sh[5], s6 = sh[6], s7 = sh[7]);
+        emit("shift", n: n, s0: sh[0], s1: sh[1], s2: sh[2], s3: sh[3], s4: sh[4], s5: sh[5], s6: sh[6], s7: sh[7]);
     }
 }
 
@@ -154,7 +154,7 @@ digital for Ram {
     on clk.rise() {
         n <- n + 1;
         let addr = n % 16;
-        emit!("ram", n = n, addr = addr, read = mem[addr]);
+        emit("ram", n: n, addr: addr, read: mem[addr]);
         if n % 2 == 0 { mem[addr] <- 1000u32 + n as u32; }
     }
 }

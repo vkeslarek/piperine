@@ -13,7 +13,7 @@ module Acker(rx: flip Beat) { rx.ack = true; }
 
 /// Records the acknowledgement at each rising edge of `tick`.
 module Watch(in s: Beat) { }
-digital for Watch { on s.tick.rise() { emit!("beat", ack = s.ack); } }
+digital for Watch { on s.tick.rise() { emit("beat", ack: s.ack); } }
 
 module BeatBench() {
     signal b: Beat;

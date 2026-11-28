@@ -500,7 +500,7 @@ fn include_str_in_a_const_is_a_str() {
     // §20 (PI-08 AC 1): in the initializer of a `const` item `include_str!` is a `str`: the item
     // is read where a `str` is taken (the `msg` of a `sim` record) and nowhere else, and a
     // `const` of another type is the ordinary `E0180`.
-    let src = "const T: str = include_str!(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"notes\", msg = T); } }";
+    let src = "const T: str = include_str!(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"notes\", msg: T); } }";
     let design = Design::builder().source("top.msl", src).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let checked = Types::check(&design, "Top");
@@ -527,17 +527,17 @@ fn a_borrow_outside_a_call_argument_is_not_e0102() {
 
 #[test]
 fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
-    // PI-12 AC 3 (§3 table, §6): a named function that reaches `emit!`, called in a module body or a const context, is
-    // `E0122` naming the function and its class; `emit!` written there is `E0601`, and the same call is allowed in `analog`
+    // PI-12 AC 3 (§3 table, §6): a named function that reaches `emit`, called in a module body or a const context, is
+    // `E0122` naming the function and its class; `emit` written there is `E0601`, and the same call is allowed in `analog`
     // reactions (`types_events`).
-    let items = "fn note(x: f64) -> f64 { emit!(\"trace\", v = x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
+    let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
     for (src, at) in [
         (format!("{items}module Top() {{ let y = note(1.0); }}"), "note(1.0)"),
         (format!("{items}module Top() {{ let y = through(1.0); }}"), "through(1.0)"),
         (format!("{items}const C: f64 = note(1.0);\nmodule Top() {{ k: f64 = C; }}"), "note(1.0)"),
     ] {
-        let design = CheckedSource::design_of(&src);
-        let found = Types::check(&design, "Top").expect_err("the call is refused");
+        // `emit` is a `std` function: the source is checked over the standard library
+        let found = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&found), ["E0122"], "{src}");
         assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
         let message = &found[0].diagnostic.message;

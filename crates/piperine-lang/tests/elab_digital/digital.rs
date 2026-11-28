@@ -450,7 +450,7 @@ fn a_split_head_over_an_emitting_body_is_one_reaction() {
     // FIX-13 AC 3 (§13): two disjuncts over a body that emits a record are one reaction on both
     // events: it runs once per microstep, so it writes one record when both fire.
     let src = "module M(a: Electrical, in x: Bit, out q: Bit = false) { }\n\
-               digital for M { on cross(v(a)) || (x.changed() && v(a) > 0.0) { emit!(\"log\", n = 1.0); } }\n\
+               digital for M { on cross(v(a)) || (x.changed() && v(a) > 0.0) { emit(\"log\", n: 1.0); } }\n\
                module Top() { signal n: Electrical; signal x: Bit = false; signal q: Bit; let m = M(n, x, q); }";
     let ir = SourceElaboration::ir(src, "Top");
     let m = Read { ir: &ir }.body("M");
@@ -924,10 +924,10 @@ fn an_event_function_with_an_arm_it_cannot_guard_is_refused_by_name() {
 
 #[test]
 fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
-    // §3 rule 5 with §19 rule 10: a `fn` that calls `emit!` is callable only in a reaction or `analog`, and an event
+    // §3 rule 5 with §19 rule 10: a `fn` that calls `emit` is callable only in a reaction or `analog`, and an event
     // function is called in an event position, so the checker refuses it with `E0122` before elaboration (the spec's table
     // of where a `fn` is callable); a `while` has no finite reading at elaboration
-    let emitting = "fn noisy(c: Bit) -> Event { emit!(\"x\", a = 1); c.rise() }\n";
+    let emitting = "fn noisy(c: Bit) -> Event { emit(\"x\", a: 1); c.rise() }\n";
     let refused = Head::refusal(emitting, "noisy(clk)");
     assert_eq!(SourceElaboration::codes(&refused), ["E0122"], "{refused:?}");
     let looping = "fn spin(c: Bit) -> Event { while false { } c.rise() }\n";

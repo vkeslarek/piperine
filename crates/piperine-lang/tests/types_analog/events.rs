@@ -355,13 +355,13 @@ fn a_placement_in_a_reaction_is_e0350() {
 
 #[test]
 fn emit_is_typed_in_a_reaction() {
-    // DIG-05 AC 11 (§19 rules 10 and 11): `emit!("conv", code = q, ok = true)` in a reaction has the
+    // DIG-05 AC 11 (§19 rules 10 and 11): `emit("conv", code: q, ok: true)` in a reaction has the
     // fields of a value type; `log` and `require` of the stdlib type-check when a reaction calls
     // them, the buck's `Supervisor` and the stdlib's `Never` among them; a string literal is `&str`.
-    let src = "module Top(in clk: Bit, in d: Bit<u10>) { }\ndigital for Top {\n    on clk.rise() {\n        let q = d;\n        emit!(\"conv\", code = q, ok = true);\n        log(Severity::Warning, \"top: fault\");\n        require(\"in_range\", q < 1000);\n    }\n}";
+    let src = "module Top(in clk: Bit, in d: Bit<u10>) { }\ndigital for Top {\n    on clk.rise() {\n        let q = d;\n        emit(\"conv\", code: q, ok: true);\n        log(Severity::Warning, \"top: fault\");\n        require(\"in_range\", q < 1000);\n    }\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "emit!(\"conv\", code = q, ok = true)")[0]), Some(&Ty::Unit));
+    assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "emit(\"conv\", code: q, ok: true)")[0]), Some(&Ty::Unit));
     assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "\"top: fault\"")[0]), Some(&Ty::Str));
     let (log, require) = (CheckedSource::standard_function(&design, "log"), CheckedSource::standard_function(&design, "require"));
     assert_eq!(types.emits(log).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("log".to_string())]));
@@ -392,18 +392,14 @@ fn emit_is_typed_in_a_reaction() {
 
 #[test]
 fn a_repeated_or_reserved_field_is_e0604() {
-    // DIG-05 AC 12 (§19 rule 11): a field name is distinct within one `emit!`. The error is at the
+    // DIG-05 AC 12 (§19 rule 11): a field name is distinct within one `emit`. The error is at the
     // field.
-    for (fields, at) in [("a = 1.0, a = 2.0", "a = 2.0"), ("a = 1.0, b = 2.0, a = true", "a = true")] {
-        let src = format!("module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ emit!(\"s\", {fields}); }} }}");
+    for (fields, at) in [("a: 1.0, a: 2.0", "a: 2.0"), ("a: 1.0, b: 2.0, a: true", "a: true")] {
+        let src = format!("module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ emit(\"s\", {fields}); }} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0604"], "{fields}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{fields}");
     }
-    // A field that is not a value.
-    let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"s\", e = clk.rise()); } }";
-    let d = CheckedSource::standard_expected_diagnostics(src);
-    assert_eq!(CheckedSource::codes(&d), ["E0606"], "an event is not a value: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
 }
 
 #[test]
@@ -411,14 +407,14 @@ fn a_field_type_conflict_is_e0605() {
     // DIG-05 AC 13 (§19 rule 12): one field with two types on one stream of a module is `E0605`, also through a function the module calls. Two modules
     // are two instances and write two streams.
     for (src, at) in [
-        ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"conv\", x = 1.0); emit!(\"conv\", x = true); } }", "x = true"),
-        ("fn note(v: f64) { emit!(\"conv\", x = v); }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { note(1.0); emit!(\"conv\", x = true); } }", "x = true"),
+        ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"conv\", x: 1.0); emit(\"conv\", x: true); } }", "true"),
+        ("fn note(v: f64) { emit(\"conv\", x: v); }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { note(1.0); emit(\"conv\", x: true); } }", "true"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(src);
         assert_eq!(CheckedSource::codes(&d), ["E0605"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(src, &d[0]), at, "{src}");
     }
-    let src = "module A(in clk: Bit) { }\ndigital for A { on clk.rise() { emit!(\"conv\", x = 1.0); } }\nmodule Top(in clk: Bit) { let a = A(clk); }\ndigital for Top { on clk.rise() { emit!(\"conv\", x = true); } }";
+    let src = "module A(in clk: Bit) { }\ndigital for A { on clk.rise() { emit(\"conv\", x: 1.0); } }\nmodule Top(in clk: Bit) { let a = A(clk); }\ndigital for Top { on clk.rise() { emit(\"conv\", x: true); } }";
     CheckedSource::assert_standard_top_clean(src, "Top");
     // The writers of the reserved streams, with every field they take, are fine.
     let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { check(\"cover\", \"hit\", pass: true, margin: 0.5); finish(failed: false, msg: \"done\"); } }";
@@ -427,22 +423,22 @@ fn a_field_type_conflict_is_e0605() {
 
 #[test]
 fn emit_where_it_is_not_allowed_is_e0601() {
-    // DIG-05 AC 14 (§19 rule 10): `emit!` reached from a definition, a module-body `let` or a const
+    // DIG-05 AC 14 (§19 rule 10): `emit` reached from a definition, a module-body `let` or a const
     // context is `E0601`, at the emit; a function that calls it, at the call, is `E0122` (params-and-io PI-12
-    // AC 3, §3 and §6: `E0601` is `emit!` written directly; the library's `require` is a named function over `emit!`).
+    // AC 3, §3 and §6: `E0601` is `emit` written directly; the library's `require` is a named function over `emit`).
     let items = "fn check(ok: bool) -> bool { require(\"c\", ok); ok }\n";
     for (src, at, code) in [
         (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = check(a); }}"), "check(a)", "E0122"),
         (format!("{items}module Top(in a: Bit) {{ let x = check(a); }}"), "check(a)", "E0122"),
         (format!("{items}const C: bool = check(true);\nmodule Top() {{ k: bool = C; }}"), "check(true)", "E0122"),
-        (format!("module Top(in a: Bit) {{ let x = emit!(\"s\", f = 1.0); }}"), "emit!(\"s\", f = 1.0)", "E0601"),
+        (format!("module Top(in a: Bit) {{ let x = emit(\"s\", f: 1.0); }}"), "emit(\"s\", f: 1.0)", "E0601"),
         (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !require(\"c\", true); }}"), "require(\"c\", true)", "E0122"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d)[0], code, "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{src}");
     }
-    // A function that reaches `emit!` is callable from another one, and from a reaction.
+    // A function that reaches `emit` is callable from another one, and from a reaction.
     let src = "fn check(ok: bool) { require(\"c\", ok); }\nfn both(ok: bool) { check(ok); }\nmodule Top(in clk: Bit, in a: Bit) { }\ndigital for Top { on clk.rise() { both(a); } }";
     CheckedSource::assert_standard_top_clean(src, "Top");
 }
@@ -456,27 +452,27 @@ fn a_check_reached_from_analog_is_e0603() {
     for (src, at) in [
         (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ require(\"n\", v(p) < 1.0); }}"), "require(\"n\", v(p) < 1.0)"),
         (format!("{items}module Top(p: Electrical) {{ }}\nanalog for Top {{ guard(v(p) < 1.0); }}"), "guard(v(p) < 1.0)"),
-        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit!(\"sim\", finish = true); }}"), "emit!(\"sim\", finish = true)"),
-        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit!(\"checks\", pass = true); }}"), "emit!(\"checks\", pass = true)"),
+        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit(\"sim\", finish: true); }}"), "emit(\"sim\", finish: true)"),
+        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit(\"checks\", pass: true); }}"), "emit(\"checks\", pass: true)"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0603"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{src}");
     }
-    // analog-operators T23: an `emit!` written in `analog` on another stream is a trace and checks; a `log` is a
+    // analog-operators T23: an `emit` written in `analog` on another stream is a trace and checks; a `log` is a
     // call of a `fn` that emits, inlined where it is called (closing round, GAPS L72), and neither is an `E0603`.
-    CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { emit!(\"trace\", vp = v(p)); log(Severity::Info, \"stepped\"); }", "Top");
+    CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { emit(\"trace\", vp: v(p)); log(Severity::Info, \"stepped\"); }", "Top");
 }
 
 #[test]
 fn an_emit_reached_from_analog_through_a_fn_checks() {
-    // Edge case 7 (verification F3), as the closing round of analog-operators leaves it (GAPS L72): an `emit!` written
+    // Edge case 7 (verification F3), as the closing round of analog-operators leaves it (GAPS L72): an `emit` written
     // in `analog` is a trace (AO-09), and one reached through `log` or through a `fn` is the trace of the call, which
     // the elaborator inlines where it stands (§19 rule 10); only `sim` and `checks` are `E0603`.
-    let items = "fn note(x: f64) { emit!(\"trace\", x = x); }\n";
+    let items = "fn note(x: f64) { emit(\"trace\", x: x); }\n";
     CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { log(Severity::Info, \"stepped\"); i(p) +> v(p); }", "Top");
     CheckedSource::assert_standard_top_clean(&format!("{items}module Top(p: Electrical) {{ }}\nanalog for Top {{ note(v(p)); i(p) +> v(p); }}"), "Top");
-    CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { emit!(\"trace\", vp = v(p)); i(p) +> v(p); }", "Top");
+    CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { emit(\"trace\", vp: v(p)); i(p) +> v(p); }", "Top");
     // The same `log` in a reaction checks.
     CheckedSource::assert_standard_top_clean("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { log(Severity::Info, \"stepped\"); } }", "Top");
 }
@@ -683,7 +679,7 @@ fn an_emit_to_a_reserved_stream_is_e0603() {
     // §19 rule 4 (code-clarity T119): `sim` and `checks` are written by `finish` and `check` alone; `emit`, in either
     // form, is `E0603` wherever it is written.
     for src in [
-        "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"sim\", finish = true); } }",
+        "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"sim\", finish: true); } }",
         "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"checks\", pass: true); } }",
     ] {
         let d = CheckedSource::standard_expected_diagnostics(src);

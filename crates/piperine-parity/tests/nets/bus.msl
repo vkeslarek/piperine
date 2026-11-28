@@ -36,7 +36,7 @@ module Watch(w: Bus) {
 }
 digital for Watch {
     on w.changed() {
-        emit!("bus", tag = tag, level = if w { 1.0 } else { 0.0 });
+        emit("bus", tag: tag, level: if w { 1.0 } else { 0.0 });
     }
 }
 
@@ -124,9 +124,9 @@ module Talk(w: DataBus) {
 module Listen(w: DataBus) { }
 digital for Listen {
     on w.changed() {
-        emit!(
+        emit(
             "data",
-            seen = match w {
+            seen: match w {
                 Data::Free => -2.0,
                 Data::Byte(b) => b as f64,
                 Data::Contended => -1.0,

@@ -3126,9 +3126,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rn 'emit!' --include=*.msl .` and the same over `crates/*/tests tests` find nothing but the parse-error tests of T122
-- [ ] No golden, twin output or expected record changes
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api -p piperine-cli -p piperine --test integrated`
+- [x] `grep -rn 'emit!' --include=*.msl .` and the same over `crates/*/tests tests` find nothing but the parse-error tests of T122
+  > Left for T121/T122 with their owners: `examples/rc/benches/step.msl` (the Book shows it file for file, so it moves with the Book's block), `tests/book/**` and `crates/piperine-cli/tests/book.rs` (they read the Book's text), `tests/msl/{parser,errors}.rs`, `pom/body.rs` and `std_declarations.rs`/`spec_structure/book.rs` (they test the production or the Book), the pair `records/emit_bang.msl`/`emit_call.msl` and `source_io/records.rs`'s comment (T118's equivalence proof).
+- [x] No golden, twin output or expected record changes
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api -p piperine-cli -p piperine --test integrated`
+
+**Departures (T120)**: the rewrite is a script over the old production's argument lists (a field is the identifier at nesting level one after a comma and its `=`; strings, `\"` and `//` skipped), run over 104 files (about 420 sites; no site wrote `sim` or `checks`, T119 having done those). Prose mentions in comments of the rewritten tests follow. Tests that checked a source over an *empty* standard library cannot call `emit` (a `std` function): `types_patterns` `a_closure_called_outside_its_class_is_e0122`, `types_values` `a_named_emitting_fn_where_emit_is_not_allowed_is_e0122` and `str_is_a_value_type_in_every_position` now check over `std`. Two expectations moved with the form: the E0604/E0605 snippets of `types_analog/events.rs` are the field as written (`a: 2.0`) and the value (`true`), and an `Event` written as a field in a reaction is read as a `bool` like any call argument (§13), so the 'an event is not a value' clause of `a_repeated_or_reserved_field_is_e0604` is gone.
 
 **Tests**: integration
 **Gate**: golden

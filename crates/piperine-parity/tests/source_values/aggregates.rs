@@ -893,7 +893,7 @@ impl piperine_solver::protocol::Sink for RecordBytes {
 
 #[test]
 fn a_record_carries_a_composite_field_and_its_type() {
-    // CV-19 AC 1 (§19, rule 13): `emit!` writes a struct, an array, a tuple and a payload enum as
+    // CV-19 AC 1 (§19, rule 13): `emit` writes a struct, an array, a tuple and a payload enum as
     // fields of the stream `sample`; the record is delivered with each field's bytes laid out as a
     // composite pin (the parts' values, then the known byte) at the offset the layout gives, and the
     // stream's metadata names each field's type as the source writes it.

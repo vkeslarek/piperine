@@ -8,8 +8,8 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 module Probe(in clk: Bit, in a: Bit<u4>) {}
 digital for Probe {
     on clk.rise() {
-        emit!("logic", ones = logic::<u4>("1010"), zeros = logic::<u4>("0000"), bit = logic::<bool>("1"));
-        emit!("matches", exact = matches_bits(a, "0101"), wild = matches_bits(a, "01xx"), wrong = matches_bits(a, "0111"));
+        emit("logic", ones: logic::<u4>("1010"), zeros: logic::<u4>("0000"), bit: logic::<bool>("1"));
+        emit("matches", exact: matches_bits(a, "0101"), wild: matches_bits(a, "01xx"), wrong: matches_bits(a, "0111"));
     }
 }
 

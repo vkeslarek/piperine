@@ -32,27 +32,27 @@ digital for Stimulus {
 /// The function as the head of a reaction.
 module InHead(in req: Bit, in ack: Bit) {}
 digital for InHead {
-    on handshake(req, ack) { emit!("head", t = now()); }
+    on handshake(req, ack) { emit("head", t: now()); }
 }
 
 /// The function named by a module-body `let`, which heads a reaction by that name.
 module InLet(in req: Bit, in ack: Bit) { let ready = handshake(req, ack); }
 digital for InLet {
-    on ready { emit!("named", t = now()); }
+    on ready { emit("named", t: now()); }
 }
 
 /// The function as an operand of `||` in a head, and in a guard after another event.
 module InGuard(in req: Bit, in ack: Bit, in en: Bit) {}
 digital for InGuard {
-    on en.rise() && handshake(req, ack) { emit!("guarded", t = now()); }
-    on ack.fall() || handshake(req, ack) { emit!("either", t = now()); }
+    on en.rise() && handshake(req, ack) { emit("guarded", t: now()); }
+    on ack.fall() || handshake(req, ack) { emit("either", t: now()); }
 }
 
 /// The function as the result of a module placed in a head.
 module Ready(in req: Bit, in ack: Bit) -> Event { handshake(req, ack) }
 module InModule(in req: Bit, in ack: Bit) {}
 digital for InModule {
-    on Ready(req, ack) { emit!("modular", t = now()); }
+    on Ready(req, ack) { emit("modular", t: now()); }
 }
 
 /// The function read as a `bool` in the body of a reaction run on either edge.
@@ -60,14 +60,14 @@ module Read(in req: Bit, in ack: Bit) {}
 digital for Read {
     on req.rise() || ack.rise() {
         let shaken = handshake(req, ack);
-        emit!("read", t = now(), shaken = shaken);
+        emit("read", t: now(), shaken: shaken);
     }
 }
 
 /// A function that calls another, as a head.
 module Nested(in req: Bit, in ack: Bit, in en: Bit) {}
 digital for Nested {
-    on gated(req, ack, en) { emit!("gated", t = now()); }
+    on gated(req, ack, en) { emit("gated", t: now()); }
 }
 
 /// Every placement over one stimulus.

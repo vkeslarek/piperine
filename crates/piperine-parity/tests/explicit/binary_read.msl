@@ -45,7 +45,7 @@ analog for Counts {
 module Echo(in clk: Bit, in n: Bit<u8>, in g: Bit<Gains>, in a: Bit<[u8; 3]>) {}
 digital for Echo {
     on clk.rise() {
-        emit!("seen", n = n, doubled = twice(n), hi = g.hi, spread = spread(g), second = a[1], third = third(a));
+        emit("seen", n: n, doubled: twice(n), hi: g.hi, spread: spread(g), second: a[1], third: third(a));
     }
 }
 

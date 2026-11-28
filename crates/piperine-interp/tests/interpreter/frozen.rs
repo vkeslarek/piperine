@@ -168,7 +168,7 @@ impl Amended {
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Amended::F, 52);
     }
 
-    /// `on q.changed() { emit!("sim", finish = true); }`
+    /// `on q.changed() { emit("sim", finish: true); }`
     fn monitor(b: &mut IrBuilder) {
         let body = b.body(Buck::spec("Monitor", Amended::F, 31));
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 31, 20)).expect("a body this builder handed out");

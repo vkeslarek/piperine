@@ -24,7 +24,7 @@ module DriveBench() {
     p.mid.c0.line = false;
 }
 digital for DriveBench {
-    on p.mid.c0.line.changed() { emit!("seen", value = p.mid.c0.line); }
+    on p.mid.c0.line.changed() { emit("seen", value: p.mid.c0.line); }
 }
 
 /// The same without the top's drive: the cell's own drive alone, high.
@@ -32,5 +32,5 @@ module QuietBench() {
     let p = Level3();
 }
 digital for QuietBench {
-    on p.mid.c0.line.changed() { emit!("seen", value = p.mid.c0.line); }
+    on p.mid.c0.line.changed() { emit("seen", value: p.mid.c0.line); }
 }

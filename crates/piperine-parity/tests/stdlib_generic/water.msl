@@ -34,7 +34,7 @@ digital for Water {
 }
 
 digital for Water {
-    on phase.changed() { emit!("phase", value = phase); }
+    on phase.changed() { emit("phase", value: phase); }
 }
 
 // A heater of 1 MW switched on at 0 s warms the water from the ambient 293.15 K, which a 1 mW/K leak holds the node to before.

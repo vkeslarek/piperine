@@ -66,7 +66,7 @@ fn the_buck_elaborated_from_source_holds_no_flag_and_no_merge() {
 
 #[test]
 fn maybe_is_an_ordinary_field_of_a_record() {
-    // §19 rule 11 (EU-02 AC 3, C6): `emit!("s", maybe = true, x = 1.5)` elaborates, runs, and its record holds the field
+    // §19 rule 11 (EU-02 AC 3, C6): `emit("s", maybe: true, x: 1.5)` elaborates, runs, and its record holds the field
     // named `maybe` with the value `true`, beside `x`, in the order written: nothing is added or taken away
     let records: Vec<Record> = RUN.records_of("maybe_field.msl", "Bench").into_iter().filter(|record| record.stream == "s").collect();
     assert!(!records.is_empty(), "the reaction emits at the rising edges");
@@ -386,7 +386,7 @@ fn short_circuit_operands_decide_as_bools() {
 #[test]
 fn an_emit_under_a_guard_is_a_plain_record() {
     // §19 (replaces a_record_under_unknown_control_is_maybe, a_record_field_keeps_its_flag and a_maybe_check_is_judged_as_unknown):
-    // `if d { emit!(..) }` with `d` true writes at each edge, `if e` with `e` false never, and `emit!` itself writes a record
+    // `if d { emit(..) }` with `d` true writes at each edge, `if e` with `e` false never, and `emit` itself writes a record
     // with the value it names; a `require` that holds is a pass
     let records = ExplicitRecords::plain_records("RecordBench");
     let count = |name: &str| records.iter().filter(|r| r.stream == name).count();

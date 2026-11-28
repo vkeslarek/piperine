@@ -206,7 +206,7 @@ fn a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density() {
 
 #[test]
 fn a_reaction_or_an_event_reads_noise_as_zero() {
-    // AO-03 AC 7: `on at(1m) { emit!("n", x = n) }` with `n = noise(1.0)`: the record holds 0.
+    // AO-03 AC 7: `on at(1m) { emit("n", x: n) }` with `n = noise(1.0)`: the record holds 0.
     let seen = BuiltDesign::of(&piperine_parity::project::Project::new(&Hiss::path()), "WatcherBench").run(2e-3, 0.1e-3);
     let records: Vec<Vec<u8>> = seen
         .all()

@@ -186,7 +186,7 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn other<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // an impure class: solve-reading, emitting, and through a called function (the class names are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
-        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit!(\"log\", total = 1.0); 0.0 } }\nmodule Top() { }",
+        "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
         "fn stamp() -> f64 { now() }\nnature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
     ];
     for text in wrong {
@@ -206,9 +206,9 @@ fn an_impure_resolve_is_e0203_naming_its_class() {
     let heads = "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { ";
     let impure = [
         ("solve-reading", format!("{heads}d.iter().fold(0.0, |a, x| a + x) + now() }} }}\nmodule Top() {{ }}")),
-        ("emitting", format!("{heads}emit!(\"log\", total = 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
+        ("emitting", format!("{heads}emit(\"log\", total: 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
         ("solve-reading", format!("fn stamp() -> f64 {{ now() }}\n{heads}stamp() }} }}\nmodule Top() {{ }}")),
-        ("emitting", format!("fn trace() -> f64 {{ emit!(\"log\", total = 1.0); 0.0 }}\n{heads}trace() }} }}\nmodule Top() {{ }}")),
+        ("emitting", format!("fn trace() -> f64 {{ emit(\"log\", total: 1.0); 0.0 }}\n{heads}trace() }} }}\nmodule Top() {{ }}")),
         ("solve-reading", format!("fn stamp() -> f64 {{ now() }}\nfn indirect() -> f64 {{ stamp() }}\n{heads}indirect() }} }}\nmodule Top() {{ }}")),
     ];
     for (class, text) in impure {

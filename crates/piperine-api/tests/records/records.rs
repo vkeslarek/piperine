@@ -1,4 +1,4 @@
-//! `emit!` records from a run (CLI-06 AC 1, 3 to 6 and 8; spec edge 7): `Session::run` hands
+//! `emit` records from a run (CLI-06 AC 1, 3 to 6 and 8; spec edge 7): `Session::run` hands
 //! every record to the host's sink as the solver delivers it, decoded by its site
 //! (`Ir::record_at`) and its stream's layout (contract D1, D2). Each fixture is MSL written by
 //! the test; its expected records are read from that source and from `std/io.msl` (`require`
@@ -31,7 +31,7 @@ impl RecordSource {
     /// Two modules emitting `s` (at 1 us) and `t` (at 2 us), `M` placed as `m` and `n`, `N` as `o`.
     fn two_streams() -> String {
         RecordSource::design(
-            "module M() {}\ndigital for M { on at(1u) { emit!(\"s\", a = 1.0); } }\nmodule N() {}\ndigital for N { on at(2u) { emit!(\"t\", a = 2.0); } }\n",
+            "module M() {}\ndigital for M { on at(1u) { emit(\"s\", a: 1.0); } }\nmodule N() {}\ndigital for N { on at(2u) { emit(\"t\", a: 2.0); } }\n",
             "    let m = M();\n    let n = M();\n    let o = N();\n",
         )
     }
@@ -129,7 +129,7 @@ impl RecordReading {
 #[test]
 fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     // CLI-06 AC 1: one timer at 1 us, one emit with `a` then `b`
-    let text = RecordSource::design("module M() {}\ndigital for M { on at(1u) { emit!(\"s\", a = 1.5, b = true); } }\n", "    let m = M();\n");
+    let text = RecordSource::design("module M() {}\ndigital for M { on at(1u) { emit(\"s\", a: 1.5, b: true); } }\n", "    let m = M();\n");
     let all = RecordRun::records(&text);
     assert_eq!(all.len(), 1, "{all:?}");
     let r = &all[0];
@@ -173,7 +173,7 @@ fn a_record_holds_its_declared_fields_only() {
     // carrier is its one value byte, so the record is 1 byte; one byte decodes as the record, and
     // the two bytes the layout once held (a value, then a trailing `maybe`) are a failure, never
     // a truncated or a padded record
-    let text = RecordSource::design("module M() {}\ndigital for M { on at(1u) { emit!(\"s\", ok = true); } }\n", "    let m = M();\n");
+    let text = RecordSource::design("module M() {}\ndigital for M { on at(1u) { emit(\"s\", ok: true); } }\n", "    let m = M();\n");
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, &text).expect("write");
@@ -210,7 +210,7 @@ fn a_require_is_a_pass_or_a_fail() {
 
 #[test]
 fn a_fatal_record_ends_the_run() {
-    // EU-15 AC 3 (std/io.msl `fatal`): `emit!("sim", finish = true, failed = true, msg = msg)`;
+    // EU-15 AC 3 (std/io.msl `fatal`): `emit("sim", finish: true, failed: true, msg: msg)`;
     // a `sim` record that says `failed` is a failed verdict carrying the message, and the run
     // ends at its instant: the rows stop at 2 us in a run to 5 us
     let m = "module M() {}\ndigital for M { on at(2u) { fatal(\"boom\"); } }\n";
@@ -228,7 +228,7 @@ fn a_fatal_record_ends_the_run() {
 #[test]
 fn records_arrive_in_time_order() {
     // CLI-06 AC 3: timers written at 3 us, 1 us, 2 us arrive at 1, 2, 3 us
-    let m = "module M() {}\ndigital for M {\n    on at(3u) { emit!(\"s\", k = 3); }\n    on at(1u) { emit!(\"s\", k = 1); }\n    on at(2u) { emit!(\"s\", k = 2); }\n}\n";
+    let m = "module M() {}\ndigital for M {\n    on at(3u) { emit(\"s\", k: 3); }\n    on at(1u) { emit(\"s\", k: 1); }\n    on at(2u) { emit(\"s\", k: 2); }\n}\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     let seen: Vec<(i64, Field)> = all.iter().map(|r| ((r.time * 1e9).round() as i64, r.fields[0].1.clone())).collect();
     assert_eq!(seen, [(1000, Field::Int(1)), (2000, Field::Int(2)), (3000, Field::Int(3))]);
@@ -237,7 +237,7 @@ fn records_arrive_in_time_order() {
 #[test]
 fn a_text_field_is_the_sources_literal() {
     // CLI-06 AC 4: a text never crosses the ABI; it is the site's literal
-    let m = "module M() {}\ndigital for M { on at(1u) { emit!(\"log\", msg = \"overrange\"); } }\n";
+    let m = "module M() {}\ndigital for M { on at(1u) { emit(\"log\", msg: \"overrange\"); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     assert_eq!(all.len(), 1, "{all:?}");
     assert_eq!(all[0].fields, [("msg".to_string(), Field::Text("overrange".into()))]);
@@ -245,8 +245,8 @@ fn a_text_field_is_the_sources_literal() {
 
 #[test]
 fn a_failed_require_is_one_checks_record_with_pass_false() {
-    // CLI-06 AC 6; std/io.msl: `require(name, pass)` is `emit!("checks", kind = "require",
-    // name = name, pass = pass)`
+    // CLI-06 AC 6; std/io.msl: `require(name, pass)` is `emit("checks", kind: "require",
+    // name: name, pass: pass)`
     let m = "module M() {}\ndigital for M { on at(1u) { require(\"lim\", false); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     assert_eq!(all.len(), 1, "{all:?}");
@@ -259,7 +259,7 @@ fn a_failed_require_is_one_checks_record_with_pass_false() {
 
 #[test]
 fn a_design_without_emit_gives_no_record() {
-    // CLI-06 AC 8: the divider twin has no `emit!` site
+    // CLI-06 AC 8: the divider twin has no `emit` site
     let divider: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/divider.msl");
     let all = RecordRun::records_of(&divider, "Divider", "op", None).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(all, []);
@@ -293,7 +293,7 @@ fn keep_matches_a_stream_name_or_its_full_path() {
     assert_eq!(RecordReading::named(&both), [pair("Top.m", "s"), pair("Top.o", "t")]);
     // the reserved stream is a stream like any other: `checks` of a design with a `require`
     // is kept by name and dropped by its absence
-    let checked = RecordSource::design("module R() {}\ndigital for R { on at(1u) { require(\"ok\", true); emit!(\"s\", a = 1.0); } }\n", "    let r = R();\n");
+    let checked = RecordSource::design("module R() {}\ndigital for R { on at(1u) { require(\"ok\", true); emit(\"s\", a: 1.0); } }\n", "    let r = R();\n");
     let only_s = RecordRun::kept_records(&checked, &["s"]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(RecordReading::named(&only_s), [pair("Top.r", "s")]);
     let only_checks = RecordRun::kept_records(&checked, &["checks"]).unwrap_or_else(|f| panic!("{f}"));
@@ -335,7 +335,7 @@ fn a_digital_only_run_without_finish_reaches_its_stop() {
     // that: the same bench now runs to its stop with no `finish` to excuse it, and the record of the
     // instant at 2 us is delivered. A run that genuinely ends short is the recorder's `reached`
     // rule, held by `recorder::tests::the_recorder_reports_the_time_of_the_last_step_it_saw`
-    let m = "module M() {}\ndigital for M { on at(2u) { emit!(\"s\", a = 1.0); } }\nmodule Top() { let m = M(); }\n";
+    let m = "module M() {}\ndigital for M { on at(2u) { emit(\"s\", a: 1.0); } }\nmodule Top() { let m = M(); }\n";
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, m).expect("write");
@@ -356,7 +356,7 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
     // and the signal `Top.q` share the path, and the write of the stream's pin is no change of the signal (part VI §19). The
     // run holds `q` at `Some(42)` from 1 us on, and the stream's two records show the value before and after
     let text = "module Top() { signal q: Bit<Option<u8>>; }\n\
-                digital for Top { on at(1u) { q <- Some(42); } on q.changed() { emit!(\"q\", v = q.unwrap_or(7u8), some = q.is_some()); } }\n";
+                digital for Top { on at(1u) { q <- Some(42); } on q.changed() { emit(\"q\", v: q.unwrap_or(7u8), some: q.is_some()); } }\n";
     let table = RecordRun::table_of(text, None).unwrap_or_else(|f| panic!("{f}"));
     let column = table.columns.iter().position(|name| name == "Top.q").expect("the signal is a column");
     let last = table.rows.last().expect("rows")[column].clone();

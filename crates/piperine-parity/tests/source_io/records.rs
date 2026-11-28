@@ -71,7 +71,7 @@ impl Written {
 
 #[test]
 fn emit_writes_the_records_it_wrote_before() {
-    // §19 (T118): one model written with `emit!("edges", tag = .., ..)` and with `emit("edges", tag: .., ..)`, its `log`
+    // §19 (T118): one model written with `emit("edges", tag: .., ..)` and with `emit("edges", tag: .., ..)`, its `log`
     // written by the library's `log` over `emit`, gives the same records and the same generated Rust
     let (bang, call) = (Written::records("emit_bang.msl"), Written::records("emit_call.msl"));
     assert!(bang.iter().filter(|record| record.stream == "edges").count() >= 2, "the reaction runs at the rising edges: {bang:?}");

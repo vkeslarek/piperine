@@ -355,7 +355,7 @@ impl ModuleGrammar {
             Custom {
                 code: "E0601",
                 message: "`emit!` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".into(),
-                help: Some("output runs when behavior runs: put it in a reaction, `on init() { emit!(..); }`".into()),
+                help: Some("output runs when behavior runs: put it in a reaction, `on init() { emit(..); }`".into()),
             },
         )
     }
