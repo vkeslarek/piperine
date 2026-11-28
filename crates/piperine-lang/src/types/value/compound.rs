@@ -8,15 +8,15 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, PathId, Resolution};
+use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId, Resolution};
 
 use super::ExpressionTyping;
 use crate::types::Ty;
 
 impl ExpressionTyping<'_, '_> {
-    /// Whether `decl` carries `#[derive(.., trait_name, ..)]`.
-    pub(in crate::types) fn derives(&self, decl: DeclId, trait_name: &str) -> bool {
-        crate::types::traits::derives::DerivedTrait::is_listed(self.state.design, decl, trait_name)
+    /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
+    pub(in crate::types) fn derives(&self, decl: DeclId, item: LanguageItem) -> bool {
+        crate::types::traits::derives::DerivedTrait::is_listed(self.state.design, decl, item)
     }
 
     /// `Option<T>` written with its one type argument.

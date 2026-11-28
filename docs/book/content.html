@@ -1188,9 +1188,9 @@ impl Receiver for Ratio {
 <li><strong>A trait is not a type.</strong> There is no variable "of type <code>Receiver</code>" that could hold a <code>Family</code> now and a <code>Ratio</code> later. A trait is named in three places only: after <code>impl</code>, inside <code>#[derive(…)]</code>, and as a requirement on a generic parameter, which the next part introduces. When a value must be one of several kinds while the model runs, the type for that is an enum.</li>
 </ul>
 
-<h3>The traits the language brings</h3>
+<h3>The traits the library brings</h3>
 
-<p>A few traits come with the language, and the compiler writes most of them for you. That is what <code>#[derive(…)]</code> has been doing since chapter 3: each name in its list is a trait, and the attribute asks for the standard implementation.</p>
+<p>A few traits come with the standard library, declared in <code>std::traits</code> and reached through the prelude like every library name (chapter 13), and the compiler writes most of their implementations for you. That is what <code>#[derive(…)]</code> has been doing since chapter 3: each name in its list is a trait, and the attribute asks for the standard implementation. The last two rows are the language's own bounds, not traits you implement.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Trait</th><th>What a type gains</th><th>How a type gets it</th></tr></thead>
@@ -1205,7 +1205,7 @@ impl Receiver for Ratio {
 
 <p>The built-in types have what fits them: numbers and <code>bool</code> have the traits of the other rows but not <code>Default</code>, an <code>Option&lt;T&gt;</code> has <code>Default</code> whatever <code>T</code> is, and a tuple or an array has each trait when its parts do.</p>
 
-<p><strong>Operators are traits too.</strong> A type has the operator <code>&amp;</code> when it implements <code>BitAnd</code>, <code>|</code> with <code>BitOr</code>, <code>^</code> with <code>BitXor</code>, <code>!</code> with <code>Not</code>, the shifts with <code>Shl</code> and <code>Shr</code>, and <code>==</code> with <code>PartialEq</code>. Each trait names the type of its result, so an operator need not give back what it took: <code>Logic</code> is a library struct whose <code>impl BitAnd for Logic&lt;N&gt;</code> follows the four-state table, and its <code>==</code> gives a <code>Logic</code> because its <code>PartialEq</code> says so. A type of your own gets <code>a &amp; b</code> the same way: <code>impl BitAnd for Flags { fn bitand(self, r: Flags) -&gt; Flags { Flags { bits: self.bits &amp; r.bits } } }</code>. Arithmetic and ordering have no trait; they belong to the numbers and to a derived <code>PartialOrd</code>.</p>
+<p><strong>Operators are traits too.</strong> A type has the operator <code>&amp;</code> when it implements <code>BitAnd</code>, <code>|</code> with <code>BitOr</code>, <code>^</code> with <code>BitXor</code>, <code>!</code> with <code>Not</code>, the shifts with <code>Shl</code> and <code>Shr</code>, and <code>==</code> with <code>PartialEq</code>. Each trait names the type of its result, so an operator need not give back what it took: <code>Logic</code> is a library struct whose <code>impl BitAnd for Logic&lt;N&gt;</code> follows the four-state table, and its <code>==</code> gives a <code>Logic</code> because its <code>PartialEq</code> says so. A type of your own gets <code>a &amp; b</code> the same way: <code>impl BitAnd for Flags { fn bitand(self, r: Flags) -&gt; Flags { Flags { bits: self.bits &amp; r.bits } } }</code>. The trait is <code>BitAnd&lt;Rhs = Self, Out = Self&gt;</code>, and an <code>impl</code> that leaves its arguments out takes the defaults, as any generic use does. Arithmetic and ordering have no trait; they belong to the numbers and to a derived <code>PartialOrd</code>.</p>
 
 <h3>Generic functions</h3>
 
@@ -6393,7 +6393,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 
 <h3><code>std::prelude</code></h3>
 
-<p>The prelude is the namespace <code>std::prelude</code>. It re-exports every <code>pub</code> item of the other eight namespaces, and it is implied in every file of every crate, so you write <code>Electrical</code> and <code>transition</code> with no <code>use</code>. You can still write the long path, <code>std::analog::transition</code>, when you want to be explicit. A name you declare yourself, or a dependency name, hides a prelude item of the same name.</p>
+<p>The prelude is the namespace <code>std::prelude</code>. It re-exports every <code>pub</code> item of the other namespaces, and it is implied in every file of every crate, so you write <code>Electrical</code> and <code>transition</code> with no <code>use</code>. You can still write the long path, <code>std::analog::transition</code>, when you want to be explicit. A name you declare yourself, or a dependency name, hides a prelude item of the same name.</p>
 
 <pre data-lang="msl">module Tour(p: Electrical, in clk: Bit) {}
 analog for Tour { i(p) +> 0.0; }
@@ -6614,6 +6614,22 @@ digital for Watchdog {
 }</pre>
 
 <p><code>busy</code> is a <code>bool</code>, so each edge takes exactly one arm. The <code>stuck</code> record carries the time and the count; <code>fatal</code> ends the analysis at that instant and marks it failed.</p>
+
+<h3><code>std::traits</code>: the library traits</h3>
+
+<p>The traits you name in a bound, a derive or an <code>impl</code>. Each is an ordinary trait declared in the file <code>traits.msl</code>: you can read its items, an <code>impl</code> of it follows the rules of every trait, and a trait of your own with the same name hides it. What the language adds is who implements them: the built-in types have them by the rules of chapter 4, and <code>#[derive(…)]</code> implements them for your struct or enum.</p>
+
+<div class="table-wrap"><table>
+<tbody>
+<tr><td><code>Repr</code></td><td>A layout as levels: <code>WIDTH</code>, <code>encode</code> and <code>decode</code>. It is what lets a signal carry a type.</td></tr>
+<tr><td><code>PartialEq</code>, <code>Eq</code></td><td><code>==</code> and <code>!=</code>; <code>Eq</code> adds the promise that every value equals itself.</td></tr>
+<tr><td><code>PartialOrd</code>, <code>Ord</code></td><td><code>&lt;</code> and the other orderings; <code>Ord</code> adds that any two values are ordered.</td></tr>
+<tr><td><code>Default</code></td><td><code>T::default()</code>, the value of "nothing yet".</td></tr>
+<tr><td><code>Debug</code>, <code>Hash</code></td><td>Stated by a type, asked for by a bound; nothing to call.</td></tr>
+<tr><td><code>From</code></td><td><code>B::from(a)</code>, a conversion that cannot fail.</td></tr>
+<tr><td><code>BitAnd</code>, <code>BitOr</code>, <code>BitXor</code>, <code>Not</code>, <code>Shl</code>, <code>Shr</code></td><td>The operators <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>!</code>, <code>&lt;&lt;</code> and <code>&gt;&gt;</code> on a type of your own. The right operand and the result are type parameters with defaults, so <code>impl BitAnd for Flags</code> means <code>BitAnd&lt;Flags, Flags&gt;</code>.</td></tr>
+<tr><td><code>Resolve</code></td><td>How a discrete nature combines several drives into one value.</td></tr>
+</tbody></table></div>
 
 <h3>Implemented by the engine</h3>
 
@@ -8825,7 +8841,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>bound_step</code>, <code>emit!</code> <code>include_str!</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>

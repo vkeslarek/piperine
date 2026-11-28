@@ -444,3 +444,13 @@ row marked *same* writes down what Rust does; a row marked *differs* does not, a
 | 37 | Iterators | adaptors are lazy; `rev` on arrays, integer ranges and `map`/`enumerate`/`zip`/`rev` of them; `sum` wraps for integers | [H.7](appendix_h_library.md) | same |
 | 38 | Codes for the conditions that had none | `E0180` type mismatch, `E0181` inference, `E0182` `as`, `E0183` assignment, `E0184` patterns, `E0185` control flow, `E0186` structs and enums, `E0187` traits and generic arguments, `E0188` const expressions; all of phase elaboration | Part I | new codes; the reference implementation reports some of these under provisional codes |
 | 39 | Which names may be assigned | every local, with no marker; no parameter, `self` included, and no name a closure captures | [§1.5.12](part_i_values.md#15-expressions), [§3.1.10](part_i_values.md#31-impl) | differs: Rust asks for `mut`, and allows it on a parameter |
+
+### 0.11 Revision notes
+
+Each row names a special case of the language that a revision removed: a name or a rule the
+compiler held apart, which is now an ordinary item of the standard library or a general form.
+The identifiers are those of the code-clarity inventory (S1 to S21).
+
+| Special case | What it was | What it is now | Sections |
+| --- | --- | --- | --- |
+| S8 | `Repr`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Default`, `Debug`, `Hash`, `From`, the six operator traits and `Resolve` were names the compiler provided with no declaration, their signatures written in the compiler | each is declared in `std/traits.msl` and re-exported by the prelude: an ordinary trait a model names, implements and may shadow; an `impl` of one is held to the rules of every trait `impl` (§3.7), and a generic parameter of a trait may be left out where it has a default (`impl BitAnd for Logic<N>`, §3.8.7) | [§2](part_i_values.md#2-repr), [§3.7](part_i_values.md#37-traits), [§4](part_ii_carriers.md) rule 8, [H.8](appendix_h_library.md#h8-traits), [H.10](appendix_h_library.md#h10-operator-traits), [§22.7](part_vii_stdlib.md#227-traits) |

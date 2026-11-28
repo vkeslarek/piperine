@@ -71,19 +71,14 @@ fn the_core_rows_are_unchanged() {
         ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Option", Type, "§1"), ("Event", Type, "§13"), ("Analysis", Type, "§11.1"),
         ("Some", Variant, "§1"), ("None", Variant, "§1"), ("Dc", Variant, "§11.1.1"), ("Transient", Variant, "§11.1.1"), ("Ac", Variant, "§11.1.1"),
         ("Noise", Variant, "§11.1.1"), ("Static", Variant, "§11.1.1"),
-        ("Repr", Trait, "§2"), ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
-        ("PartialEq", Trait, "App. H"), ("Eq", Trait, "App. H"), ("PartialOrd", Trait, "App. H"), ("Ord", Trait, "App. H"),
-        ("Default", Trait, "App. H"), ("Resolve", Trait, "§4"), ("Debug", Trait, "App. H"), ("Hash", Trait, "App. H"),
+        ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
         ("str", Type, "§1"), ("gnd", Node, "§6"),
-        ("Repr::WIDTH", Member, "§2"), ("Repr::encode", Member, "§2"), ("Repr::decode", Member, "§2"),
         ("potential", Fn, "§14.1"), ("flow", Fn, "§14.1"), ("ddx", Fn, "§14.2"), ("ac_stim", Fn, "§14.3"), ("temperature", Fn, "§14.4"),
         ("simparam", Fn, "§14.4"), ("analysis", Fn, "§14.4"), ("now", Fn, "§14.4"), ("freq", Fn, "§14.4"),
         ("gmin", Fn, "§14.4"), ("source_scale", Fn, "§14.4"),
         ("ddt", Module, "§14.5"), ("delay", Module, "§14.6"), ("limit", Module, "§14.7"), ("noise", Module, "§14.8"),
         ("cross", Module, "§14.9"), ("at", Module, "§14.9"), ("settle", Event, "§14.9"), ("bound_step", Statement, "§14.10"),
         ("changed", Method, "§14.9"), ("prev", Method, "§14.12"), ("others", Method, "§14.12"), ("inflow", Method, "§14.1"),
-        ("From", Trait, "App. H"), ("BitAnd", Trait, "App. H"), ("BitOr", Trait, "App. H"), ("BitXor", Trait, "App. H"),
-        ("Not", Trait, "App. H"), ("Shl", Trait, "App. H"), ("Shr", Trait, "App. H"),
     ];
     let table: Vec<(&str, BuiltinKind, &str)> = BUILTINS.iter().map(|r| (r.name, r.kind, r.section)).collect();
     assert_eq!(table, rows.to_vec());
@@ -180,20 +175,18 @@ impl BuiltinCatalogue {
             })
             .collect()
     }
-
-    fn catalogue_trait(name: &str) -> bool {
-        BuiltinCatalogue::appendix_h_names("## H.8").iter().any(|t| t == name)
-    }
 }
 
 /// Adds source items to the standard library of a design builder.
 struct StdLibraryBuilder;
 
 impl StdLibraryBuilder {
-    /// `items` as the `pub` content of `std::prelude` (what `.prelude(name, items)` used to register).
-    /// It is a second std file so the fixture's own `//!` comments stay legal.
+    /// `items` as the `pub` content of `std::prelude` (what `.prelude(name, items)` used to register), beside the
+    /// library traits of `std/traits.msl`, which the prelude re-exports. It is a second std file so the fixture's own
+    /// `//!` comments stay legal.
     fn std_lib(builder: DesignBuilder, items: &str) -> DesignBuilder {
-        builder.std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", items)
+        let traits = piperine_lang::pom::StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        builder.std_source("lib.msl", "pub mod prelude;\npub mod traits;\n").std_source("traits.msl", traits).std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\n"))
     }
 }
 
@@ -421,10 +414,10 @@ struct Holder<U: Tr = Pair> { u: U, e: Mode }
 
 #[test]
 fn builtin_names_resolve_to_table_entries() {
-    let src = "fn f(a: f64, b: u8, c: Option<f64>, d: [u128; 4]) {}\ntrait Tr<T: Repr> {}\n";
+    let src = "fn f(a: f64, b: u8, c: Option<f64>, d: [u128; 4]) {}\ntrait Tr<T: Nature> {}\n";
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
-    for (name, section) in [("f64", "§1"), ("u8", "§1"), ("Option", "§1"), ("u128", "§1"), ("Repr", "§2")] {
+    for (name, section) in [("f64", "§1"), ("u8", "§1"), ("Option", "§1"), ("u128", "§1"), ("Nature", "§4")] {
         let all = NameResolutions::resolutions(&design, name);
         assert!(!all.is_empty(), "`{name}` is written");
         for r in all {
@@ -839,7 +832,7 @@ fn embedded_std_declares_no_core_name() {
 
 // ---- the catalogue of Appendix H (POL-02) ------------------------------------------------------
 
-/// The operator traits of Appendix H.10: built-in rows whose first table cell is prose, not the trait's name.
+/// The operator traits of Appendix H.10, declared in `std/traits.msl`: their table's first cell is prose, not the trait's name.
 const OPERATOR_TRAITS: [&str; 6] = ["BitAnd", "BitOr", "BitXor", "Not", "Shl", "Shr"];
 
 #[test]
@@ -847,8 +840,8 @@ fn catalogue_traits_and_types_resolve() {
     let traits = BuiltinCatalogue::appendix_h_names("## H.8");
     let types = BuiltinCatalogue::appendix_h_names("## H.9");
     assert!(traits.len() >= 7 && types.len() >= 6, "{traits:?} {types:?}");
-    // A derive name resolves like a bound: to the trait row it names (D2).
-    let derived = PomSource::build("#[derive(Default)]\nstruct S { a: f64 }\n#[derive(PartialOrd, Debug, Hash, PartialEq, Repr)]\nstruct U;\ntrait Mine {}\n#[derive(Mine)]\nstruct V;\n");
+    // A derive name resolves like a bound: to the trait it names, a library trait of `std/traits.msl` or the model's own (D2).
+    let derived = PomSource::with_traits("#[derive(Default)]\nstruct S { a: f64 }\n#[derive(PartialOrd, Debug, Hash, PartialEq, Repr)]\nstruct U;\ntrait Mine {}\n#[derive(Mine)]\nstruct V;\n");
     assert!(derived.diagnostics().is_empty(), "{:?}", derived.diagnostics());
     for (item, want) in [("S", vec!["Default"]), ("U", vec!["PartialOrd", "Debug", "Hash", "PartialEq", "Repr"]), ("V", vec!["Mine"])] {
         let decl = derived.find(item).unwrap();
@@ -856,17 +849,14 @@ fn catalogue_traits_and_types_resolve() {
         let got: Vec<_> = attr.paths().iter().map(|p| (p.segments()[0].name.text.clone(), p.segments()[0].res)).collect();
         assert_eq!(got.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), want);
         for (name, res) in got {
-            match res {
-                Resolution::Builtin(b) => assert_eq!(b.info().kind, BuiltinKind::Trait, "{name}"),
-                Resolution::Decl(d) => assert_eq!(d, derived.find("Mine").unwrap().id(), "{name}"),
-                other => panic!("derive `{name}` is {other:?}"),
-            }
+            let wanted = if name == "Mine" { derived.find("Mine") } else { derived.std_crate().find(&format!("traits::{name}")) };
+            assert_eq!(res, Resolution::Decl(wanted.unwrap().id()), "{name}");
         }
     }
     // Anything else is E0161 at the name: an unknown word, a type, a value.
     for name in ["Bogus", "Iterator", "Option", "PI"] {
         let src = format!("#[derive(PartialEq, {name})]\nstruct S;\n");
-        let bad = PomSource::build(&src);
+        let bad = PomSource::with_traits(&src);
         let at = src.find(name).unwrap();
         let found: Vec<_> = bad.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.span().start)).collect();
         assert_eq!(found, vec![("E0161".to_string(), at)], "derive({name})");
@@ -879,11 +869,12 @@ fn catalogue_traits_and_types_resolve() {
         let written = if matches!(t.as_str(), "UInt" | "Int" | "Float" | "Option") { format!("{t}<f64>") } else { t.clone() };
         src.push_str(&format!("fn y{i}(a: {written}) {{}}\n"));
     }
-    let design = PomSource::build(&src);
+    let design = PomSource::with_traits(&src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for t in &traits {
-        let kinds = BuiltinCatalogue::builtin_kinds(&design, t);
-        assert!(!kinds.is_empty() && kinds.iter().all(|k| *k == Some(BuiltinKind::Trait)), "trait `{t}`: {kinds:?}");
+        let declared = design.std_crate().find(&format!("traits::{t}")).unwrap_or_else(|| panic!("`{t}` is declared in std"));
+        let found = NameResolutions::resolutions(&design, t);
+        assert!(!found.is_empty() && found.iter().all(|segments| segments.as_slice() == [Resolution::Decl(declared.id())]), "trait `{t}`: {found:?}");
     }
     for t in &types {
         let kinds = BuiltinCatalogue::builtin_kinds(&design, t);
@@ -898,11 +889,17 @@ fn builtin_table_matches_appendix_h() {
         piperine_lang::pom::BUILTINS.iter().filter(|b| b.kind == kind).map(|b| b.name.to_string()).collect()
     };
     let own = |names: &[&str]| -> BTreeSet<String> { names.iter().map(|s| s.to_string()).collect() };
-    // Traits: Appendix H's list, plus the language's own `Repr`, `Nature`, `Fn` and `Resolve`.
-    let mut traits: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.8").into_iter().collect();
-    traits.extend(own(&["Repr", "Nature", "Fn", "Resolve"]));
-    traits.extend(own(&OPERATOR_TRAITS));
-    assert_eq!(rows(BuiltinKind::Trait), traits);
+    // Traits: the language keeps `Nature` and `Fn`; Appendix H's list, `Repr`, `Resolve` and the operator traits are
+    // declared in `std/traits.msl`.
+    assert_eq!(rows(BuiltinKind::Trait), own(&["Nature", "Fn"]));
+    let mut declared: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.8").into_iter().collect();
+    declared.extend(own(&["Repr", "Resolve"]));
+    declared.extend(own(&OPERATOR_TRAITS));
+    let design = PomSource::with_traits("");
+    for name in &declared {
+        let found = design.std_crate().find(&format!("traits::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in std"));
+        assert!(found.as_trait().is_some(), "`{name}` is a trait");
+    }
     // Types: every H.9 type has a row; the others are the sized families, `usize`/`isize`, `Event` and `Analysis`.
     let types = rows(BuiltinKind::Type);
     let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.9").into_iter().collect();
@@ -910,10 +907,6 @@ fn builtin_table_matches_appendix_h() {
     let extra = own(&["uN", "iN", "fN", "usize", "isize", "Event", "Analysis"]);
     let unexplained: Vec<_> = types.iter().filter(|t| !catalogue.contains(*t) && !extra.contains(*t)).collect();
     assert!(unexplained.is_empty(), "{unexplained:?}");
-    // Every row of the catalogue is under the `App. H` label, apart from the §1 types.
-    for b in piperine_lang::pom::BUILTINS.iter().filter(|b| b.kind == BuiltinKind::Trait && BuiltinCatalogue::catalogue_trait(b.name)) {
-        assert_eq!(b.section, "App. H", "{}", b.name);
-    }
 }
 
 // ---- `use a::{self}` and leaf spans (POL-17) ---------------------------------------------------
@@ -965,27 +958,24 @@ fn use_leaf_text_is_its_own_segments() {
 #[test]
 fn repr_members_resolve_through_a_bound() {
     let src = "fn cast<A: Repr, B: Repr>(a: A) -> B where A::WIDTH == B::WIDTH { B::decode(a.encode()).unwrap() }\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    let member = |joined: &str, name: &str| {
-        let res = NameResolutions::one(&design, joined);
-        assert!(matches!(res[0], Resolution::Decl(_)), "{joined}: {res:?}");
-        let Resolution::Builtin(b) = res[1] else { panic!("{joined}: {res:?}") };
-        assert_eq!((b.info().kind, b.info().name), (BuiltinKind::Member, name), "{joined}");
-    };
-    member("B::decode", "Repr::decode");
+    // each member is the item of `std`'s `Repr`, read through the bound
+    let item = |path: &str| Resolution::Decl(design.std_crate().find(path).unwrap_or_else(|| panic!("`{path}` in std")).id());
+    let res = NameResolutions::one(&design, "B::decode");
+    assert!(matches!(res[0], Resolution::Decl(_)), "B::decode: {res:?}");
+    assert_eq!(res[1], item("traits::Repr::decode"));
     for width in NameResolutions::resolutions(&design, "A::WIDTH").into_iter().chain(NameResolutions::resolutions(&design, "B::WIDTH")) {
-        let Resolution::Builtin(b) = width[1] else { panic!("{width:?}") };
-        assert_eq!(b.info().name, "Repr::WIDTH");
+        assert_eq!(width[1], item("traits::Repr::WIDTH"), "{width:?}");
     }
     // `encode` is a method on a value: it needs the receiver's type.
-    assert!(builtin("Repr::WIDTH").is_none(), "a member row is not a name");
+    assert!(builtin("Repr::WIDTH").is_none() && builtin("WIDTH").is_none(), "a member is no built-in name");
 }
 
 #[test]
 fn unknown_repr_member_is_e0161() {
     let src = "fn f<A: Repr>(a: A) { A::NOPE; }\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     let found = PreludeDesign::with_code(&design, "E0161");
     assert_eq!(found.len(), 1, "{:?}", design.diagnostics());
     assert_eq!(design.diagnostics().len(), 1);
@@ -997,15 +987,15 @@ fn unknown_repr_member_is_e0161() {
 fn member_through_a_builtin_bound_is_deferred() {
     use piperine_lang::pom::DeferReason;
     let src = "trait Tr { fn run() {} }\nfn f<T: PartialOrd>(a: T) { T::foo; }\nfn g<T: Repr + PartialEq>(a: T) { T::foo; T::WIDTH; }\nfn h<T: Tr>() { T::run(); }\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let foo = NameResolutions::resolutions(&design, "T::foo");
     assert_eq!(foo.len(), 2);
     for res in &foo {
         assert_eq!(res[1], Resolution::Deferred(DeferReason::BuiltinTraitMember));
     }
-    // A member `Repr` has still resolves, beside another built-in bound.
-    assert!(matches!(NameResolutions::one(&design, "T::WIDTH")[1], Resolution::Builtin(_)));
+    // A member `Repr` has still resolves, beside another library bound.
+    assert_eq!(NameResolutions::one(&design, "T::WIDTH")[1], Resolution::Decl(design.std_crate().find("traits::Repr::WIDTH").unwrap().id()));
     // A user trait bound resolves to the trait's own item.
     assert_eq!(NameResolutions::one(&design, "T::run")[1], NameResolutions::decl(&design, "Tr::run"));
 }
@@ -1300,12 +1290,13 @@ fn a_call_to_an_intrinsic_resolves() {
 
 #[test]
 fn self_assoc_resolves_through_repr_supertrait() {
-    // STD-05 AC 1: `Self::WIDTH` in `trait Known: Repr` is the built-in member `Repr::WIDTH`.
-    let design = PomSource::build("trait Known: Repr { fn w(self) -> u32 { Self::WIDTH } }\n");
+    // STD-05 AC 1: `Self::WIDTH` in `trait Known: Repr` is the item `WIDTH` of `std`'s `Repr`.
+    let design = PomSource::with_traits("trait Known: Repr { fn w(self) -> u32 { Self::WIDTH } }\n");
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    let member = piperine_lang::pom::builtin_member("Repr", "WIDTH").expect("Repr::WIDTH is a member row");
-    let res = NameResolutions::one(&design, "Self::WIDTH");
-    assert_eq!(res, [NameResolutions::decl(&design, "Known"), Resolution::Builtin(member)]);
+    let member = design.std_crate().find("traits::Repr::WIDTH").expect("`Repr::WIDTH` is declared in std").id();
+    // the model's own path comes first; `Repr` itself writes `Self::WIDTH` twice in `std/traits.msl`
+    let res = NameResolutions::resolutions(&design, "Self::WIDTH").remove(0);
+    assert_eq!(res, [NameResolutions::decl(&design, "Known"), Resolution::Decl(member)]);
 }
 
 #[test]
@@ -1324,7 +1315,7 @@ fn self_assoc_missing_everywhere_is_e0161() {
         "trait Base { const K: u32 = 1; }\ntrait Sub: Base { fn k(self) -> u32 { Self::NOPE } }\n",
         "trait Alone { fn k(self) -> u32 { Self::NOPE } }\n",
     ] {
-        let design = PomSource::build(src);
+        let design = PomSource::with_traits(src);
         let found = PreludeDesign::with_code(&design, "E0161");
         assert_eq!(found.len(), 1, "{src}: {:?}", design.diagnostics());
         assert_eq!(PreludeDesign::primary_text(&design, found[0]), "Self::NOPE", "{src}");
@@ -1341,11 +1332,11 @@ nature Lvl { value: f64 }
 #[test]
 fn blanket_method_resolves_on_a_carrier() {
     // STD-06 AC 1: no built-in, no nature impl, a blanket `impl<T: Repr> Known for T`.
-    let design = PomSource::build(&format!("{BLANKET}module M(p: Lvl) {{ let a = p.known(); }}\n"));
+    let design = PomSource::with_traits(&format!("{BLANKET}module M(p: Lvl) {{ let a = p.known(); }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::decl(&design, "Known::known"));
     // An unbounded blanket `impl<T> Known for T` reads the same.
-    let unbounded = PomSource::build("trait Known { fn known(self) -> bool; }\nimpl<T> Known for T { fn known(self) -> bool { true } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let a = p.known(); }\n");
+    let unbounded = PomSource::with_traits("trait Known { fn known(self) -> bool; }\nimpl<T> Known for T { fn known(self) -> bool { true } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let a = p.known(); }\n");
     assert_eq!(PreludeDesign::member_resolution(&unbounded, "p.known()"), NameResolutions::decl(&unbounded, "Known::known"));
 }
 
@@ -1356,17 +1347,17 @@ fn a_blanket_trait_out_of_scope_never_links() {
     // private or `pub` but not imported, is not in scope.
     let body = |vis: &str| format!("mod a {{ {vis}trait Hidden {{ fn zz(self) -> bool; }} impl<T: Repr> Hidden for T {{ fn zz(self) -> bool {{ true }} }} }}\nnature Lvl {{ value: f64 }}\n");
     for vis in ["", "pub "] {
-        let design = PomSource::build(&format!("{}module M(p: Lvl) {{ let x = p.zz(); }}\n", body(vis)));
+        let design = PomSource::with_traits(&format!("{}module M(p: Lvl) {{ let x = p.zz(); }}\n", body(vis)));
         assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), Resolution::Unresolved, "`{vis}trait` of another namespace, not imported");
     }
     // Imported by name or by glob: in scope.
-    let named = PomSource::build(&format!("{}use a::Hidden;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
+    let named = PomSource::with_traits(&format!("{}use a::Hidden;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
     assert_eq!(PreludeDesign::member_resolution(&named, "p.zz()"), NameResolutions::decl(&named, "a::Hidden::zz"));
-    let glob = PomSource::build(&format!("{}use a::*;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
+    let glob = PomSource::with_traits(&format!("{}use a::*;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
     assert_eq!(PreludeDesign::member_resolution(&glob, "p.zz()"), NameResolutions::decl(&glob, "a::Hidden::zz"));
     // Declared in the namespace of the call, though the call sits in a nested module's namespace
     // that did not import it: not in scope there.
-    let nested = PomSource::build(&format!("{}mod b {{ module M(p: super::Lvl) {{ let x = p.zz(); }} }}\n", body("pub ")));
+    let nested = PomSource::with_traits(&format!("{}mod b {{ module M(p: super::Lvl) {{ let x = p.zz(); }} }}\n", body("pub ")));
     assert_eq!(PreludeDesign::member_resolution(&nested, "p.zz()"), Resolution::Unresolved);
 }
 
@@ -1389,7 +1380,7 @@ fn a_local_item_named_like_a_prelude_trait_keeps_its_methods() {
 fn a_trait_imported_under_an_alias_is_in_scope() {
     // N2: `use a::Hidden as H;` binds `H`, and the trait's methods are in scope all the same.
     let src = format!("{}use a::Hidden as H;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", "mod a { pub trait Hidden { fn zz(self) -> bool; } impl<T: Repr> Hidden for T { fn zz(self) -> bool { true } } }\nnature Lvl { value: f64 }\n");
-    let design = PomSource::build(&src);
+    let design = PomSource::with_traits(&src);
     assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::decl(&design, "a::Hidden::zz"));
 }
 
@@ -1397,7 +1388,7 @@ fn a_trait_imported_under_an_alias_is_in_scope() {
 fn two_visible_blankets_keep_declaration_order() {
     // G.67: no ambiguity code exists; with two visible blanket traits of one method name the first
     // in declaration order links, silently.
-    let design = PomSource::build(
+    let design = PomSource::with_traits(
         "trait A { fn zz(self) -> bool; }\ntrait B { fn zz(self) -> bool; }\nimpl<T: Repr> A for T { fn zz(self) -> bool { true } }\nimpl<T: Repr> B for T { fn zz(self) -> bool { false } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let x = p.zz(); }\n",
     );
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
@@ -1407,7 +1398,7 @@ fn two_visible_blankets_keep_declaration_order() {
 #[test]
 fn blanket_method_resolves_on_self_in_a_nature_impl() {
     // STD-06 AC 2.
-    let design = PomSource::build(&format!("{BLANKET}impl Lvl {{ fn again(self) -> bool {{ self.known() }} }}\n"));
+    let design = PomSource::with_traits(&format!("{BLANKET}impl Lvl {{ fn again(self) -> bool {{ self.known() }} }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "self.known()"), NameResolutions::decl(&design, "Known::known"));
 }
@@ -1415,7 +1406,7 @@ fn blanket_method_resolves_on_self_in_a_nature_impl() {
 #[test]
 fn a_nature_impl_wins_over_a_blanket() {
     // STD-06 AC 3.
-    let design = PomSource::build(&format!("{BLANKET}impl Lvl {{ fn known(self) -> bool {{ false }} }}\nmodule M(p: Lvl) {{ let a = p.known(); }}\n"));
+    let design = PomSource::with_traits(&format!("{BLANKET}impl Lvl {{ fn known(self) -> bool {{ false }} }}\nmodule M(p: Lvl) {{ let a = p.known(); }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::decl(&design, "impl Lvl.known"));
 }
@@ -1427,7 +1418,7 @@ fn an_unlinked_member_keeps_its_slot() {
         "{BLANKET}trait Other {{ fn other(self) -> bool; }}\nimpl<T: Other> Known2 for T {{ fn two(self) -> bool {{ true }} }}\ntrait Known2 {{ fn two(self) -> bool; }}\n\
          fn f(v: f64) -> bool {{ v.known() }}\nmodule M(p: Lvl) {{ let a = p.nothing(); let b = p.two(); }}\n"
     );
-    let design = PomSource::build(&src);
+    let design = PomSource::with_traits(&src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     // A name no trait has.
     assert_eq!(PreludeDesign::member_resolution(&design, "p.nothing()"), Resolution::Unresolved);
@@ -1446,7 +1437,7 @@ impl<T: Repr> Known for T { fn known(self) -> bool { true } fn known_or(self, d:
 nature Lvl { value: f64 }
 module M(p: Lvl) { let a = p.known(); let b = p.known_or(1.0); let c = p.is_known(); }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for (method, call) in [("known", "p.known()"), ("known_or", "p.known_or(1.0)"), ("is_known", "p.is_known()")] {
         let refs = design.find(&format!("Known::{method}")).expect(method).references();

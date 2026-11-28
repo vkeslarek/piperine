@@ -312,7 +312,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let ExprKind::Path(path) = &self.design.expr_node(expr).kind else { return None };
         let segments = &self.design.path_node(*path).segments;
         let [owner, member] = segments.as_slice() else { return None };
-        if member.name.text != "WIDTH" {
+        if !self.design.language_items().names(member.res, crate::pom::LanguageItem::ReprWidth) {
             return None;
         }
         let Resolution::Decl(parameter) = owner.res else { return None };

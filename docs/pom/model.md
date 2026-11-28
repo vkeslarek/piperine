@@ -1103,7 +1103,7 @@ Why a member was left `Deferred` instead of resolved.
 | --- | --- | --- |
 | `ReceiverTypeUnknown` | — | The receiver type cannot be read from a declaration. |
 | `AmbiguousAccess` | — | An access call (`v(x)`) whose access name several natures declare and the argument does not decide. |
-| `BuiltinTraitMember` | — | An associated name written through a generic bounded by a catalogue trait of Appendix H (`T: PartialOrd`, `T::foo`). |
+| `BuiltinTraitMember` | — | An associated name written through a generic bounded by a library trait whose items the core gives each type (`T: PartialOrd`, `T::foo`), or by `Nature` or `Fn`. |
 
 ### `CallClass`
 
@@ -1276,7 +1276,7 @@ The three reverse tables, each indexed by `DeclId`. Read them through `Reflect::
 
 ## Language items
 
-Some declarations of the standard library mean something to the compiler: the functions whose types it checks by their contract (`parse_table`, `logic`, ..) and the struct `Logic` whose width it reads. The compiler finds each of them once, by its path from the root of `std`, when the design is built, and from then on compares declaration ids, never names. A model's own item of the same name is another declaration, so a call of it is an ordinary call. Read them through `Design::language_items()`.
+Some declarations of the standard library mean something to the compiler: the functions whose types it checks by their contract (`parse_table`, `logic`, ..), the struct `Logic` whose width it reads, and the library traits of `std::traits` (`Repr`, `PartialEq`, the operator traits, ..) whose implementations it gives the built-in types and whose functions an operator calls. The compiler finds each of them once, by its path from the root of `std`, when the design is built, and from then on compares declaration ids, never names. A model's own item of the same name is another declaration, so a call of it is an ordinary call. Read them through `Design::language_items()`.
 
 ### `LanguageItem`
 
@@ -1292,6 +1292,35 @@ A `std` item the compiler gives meaning to. `LanguageItem::ALL` lists them; `pat
 | `LogicFunction` | — | `std::values::logic`, which makes a `Logic<N>` from a pattern (§22.1.4). |
 | `MatchesBits` | — | `std::values::matches_bits`, the pattern test of §22.1.4. |
 | `Logic` | — | `std::logic::Logic`, the four-state struct of §22.1. |
+| `Repr` | — | `std::traits::Repr`, the layout of a value on levels (§2). |
+| `ReprWidth` | — | `std::traits::Repr::WIDTH`, the level count of a type (§2). |
+| `ReprEncode` | — | `std::traits::Repr::encode`, the levels of a value (§2). |
+| `ReprDecode` | — | `std::traits::Repr::decode`, the value of levels (§2). |
+| `PartialEq` | — | `std::traits::PartialEq`, `==` and `!=` (H.8 rule 2). |
+| `Eq` | — | `std::traits::Eq` (H.8 rule 2). |
+| `PartialOrd` | — | `std::traits::PartialOrd`, the ordering operators (H.8 rule 3). |
+| `Ord` | — | `std::traits::Ord` (H.8 rule 3). |
+| `Default` | — | `std::traits::Default`, the value with no initial value (H.8 rule 4). |
+| `Debug` | — | `std::traits::Debug` (H.8 rule 5). |
+| `Hash` | — | `std::traits::Hash` (H.8 rule 5). |
+| `From` | — | `std::traits::From`, a total conversion (H.8 rule 8). |
+| `BitAnd` | — | `std::traits::BitAnd`, `a & b` (H.10). |
+| `BitOr` | — | `std::traits::BitOr`, `a | b` (H.10). |
+| `BitXor` | — | `std::traits::BitXor`, `a ^ b` (H.10). |
+| `Not` | — | `std::traits::Not`, `!a` (H.10). |
+| `Shl` | — | `std::traits::Shl`, `a << k` (H.10). |
+| `Shr` | — | `std::traits::Shr`, `a >> k` (H.10). |
+| `Resolve` | — | `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8). |
+| `DefaultFunction` | — | `std::traits::Default::default`, the default value (H.8 rule 4). |
+| `FromFunction` | — | `std::traits::From::from`, the conversion (H.8 rule 8). |
+| `EqualFunction` | — | `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2). |
+| `NotEqualFunction` | — | `std::traits::PartialEq::ne`, the function of `!=` (H.8 rule 2). |
+| `BitAndFunction` | — | `std::traits::BitAnd::bitand`, the function of `&` (H.10). |
+| `BitOrFunction` | — | `std::traits::BitOr::bitor`, the function of `|` (H.10). |
+| `BitXorFunction` | — | `std::traits::BitXor::bitxor`, the function of `^` (H.10). |
+| `NotFunction` | — | `std::traits::Not::not`, the function of `!` (H.10). |
+| `ShlFunction` | — | `std::traits::Shl::shl`, the function of `<<` (H.10). |
+| `ShrFunction` | — | `std::traits::Shr::shr`, the function of `>>` (H.10). |
 
 ### `LanguageItems`
 
@@ -1303,6 +1332,16 @@ The declarations of the language items of one design, found once from `std`'s ow
 | --- | --- |
 | `declaration(item)` | The `DeclId` of `item`, `None` when `std` does not declare it. |
 | `item(declaration)` | The language item `declaration` is, `None` for any other declaration. |
+| `resolved(resolution)` | The language item a name resolved to, `None` for any other resolution. |
+| `names(resolution, item)` | Whether a name resolved to the declaration of `item`. |
+
+`Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`).
+
+### `StandardLibrary`
+
+*struct* in `src/pom/stdlib.rs`.
+
+The embedded standard library as a host or a test reads it. `StandardLibrary::file("std/traits.msl")` is the text of one embedded file, for a design that builds its own `std` from some of them.
 
 ## The built-in table
 
@@ -1325,7 +1364,6 @@ What a built-in is.
 | `Event` | — | A built-in event (`settle`). |
 | `Statement` | — | A built-in statement (`bound_step`). |
 | `Node` | — | A reference node (`gnd`). |
-| `Member` | — | An associated item of a built-in trait (`Repr::WIDTH`, `Repr::encode`, `Repr::decode`); reached only through a generic bounded by the trait (`builtin_member`), never as a name. |
 
 ### `BuiltinInfo`
 

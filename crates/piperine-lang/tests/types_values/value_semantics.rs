@@ -124,7 +124,7 @@ fn clone_and_copy_are_e0161_with_a_help() {
         "fn f<T: Clone>(x: T) -> T { x }\nmodule Top() { }",
         "fn f<T: Copy>(x: T) -> T { x }\nmodule Top() { }",
     ] {
-        let design: Design = PomSource::build(src);
+        let design: Design = PomSource::with_traits(src);
         let found: Vec<_> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0161").collect();
         assert_eq!(found.len(), 1, "{src}: {:?}", PomSource::codes(&design));
         let name = if src.contains("Clone") { "Clone" } else { "Copy" };
@@ -143,7 +143,7 @@ fn clone_as_a_method_is_e0161() {
         ("", "let a = [1.0, 2.0]; let b = a.clone();", "[f64; 2]"),
     ] {
         let src = CheckedSource::source(items, body);
-        let design: Design = PomSource::build(&src);
+        let design: Design = PomSource::with_traits(&src);
         let found = Types::check(&design, "Top").expect_err(&src);
         let found: Vec<_> = found.iter().filter(|d| d.diagnostic.code == "E0161").collect();
         assert_eq!(found.len(), 1, "{src}");

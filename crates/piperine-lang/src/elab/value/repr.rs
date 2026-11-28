@@ -36,7 +36,7 @@ impl ValueLowering<'_, '_, '_> {
             .state.impls
             .impls()
             .iter()
-            .filter(|entry| entry.builtin_trait == Some("Repr"))
+            .filter(|entry| entry.language_trait == Some(crate::pom::LanguageItem::Repr))
             .filter_map(|entry| match entry.target {
                 ImplTarget::Declared(decl) => Some((entry.decl, decl)),
                 _ => None,
@@ -66,8 +66,8 @@ impl ValueLowering<'_, '_, '_> {
         let ty = self.state.values.type_arena.id_of(decl)?;
         let own = self.value_type(&Self::declared_type(self.state.design.decl_data(decl).kind.clone(), decl))?;
         let width = self.hand_written_width(owner, &[])?;
-        let encode_item = self.state.impls.item(owner, "encode")?;
-        let decode_item = self.state.impls.item(owner, "decode")?;
+        let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
+        let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
         let (encode, _) = self.functions().request(encode_item, Half::Whole)?;
         let (presence, _) = self.functions().request(decode_item, Half::Presence)?;
         let (payload, _) = self.functions().request(decode_item, Half::Payload)?;
@@ -86,8 +86,8 @@ impl ValueLowering<'_, '_, '_> {
         let arguments = self.hand_written_arguments(owner, &instance)?;
         let own = self.value_type(&instance)?;
         let width = self.hand_written_width(owner, &arguments)?;
-        let encode_item = self.state.impls.item(owner, "encode")?;
-        let decode_item = self.state.impls.item(owner, "decode")?;
+        let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
+        let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
         let (encode, _) = self.functions().request_instance(encode_item, arguments.clone(), Half::Whole)?;
         let (presence, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Presence)?;
         let (payload, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Payload)?;
@@ -125,7 +125,7 @@ impl ValueLowering<'_, '_, '_> {
         let Some(Ty::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
         let entry = self.state.impls.hand_written_repr(&value)?;
         let arguments = self.hand_written_arguments(entry.decl, &value)?;
-        Some((self.state.impls.item(entry.decl, "encode")?, arguments))
+        Some((self.state.impls.library_item(entry.decl, crate::pom::LanguageItem::ReprEncode)?, arguments))
     }
 
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded

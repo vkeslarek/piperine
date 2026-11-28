@@ -25,6 +25,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.4 | `std::convert` | `convert.msl` |
 | §22.5 | `std::monitor` | `monitor.msl` |
 | §22.6 | `std::io` | `io.msl` |
+| §22.7 | `std::traits` | `traits.msl` |
 
 **Implemented by the engine.**
 
@@ -89,6 +90,11 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit!` |
 | `require`, `cover`, `target` | `fn` | §22.6.3 | `emit!` |
 | `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
+| `Repr` | trait | §22.7 | §2 |
+| `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
+| `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
+| `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr` | trait | §22.7 | H.10 |
+| `Resolve` | trait | §22.7 | §4 rule 8 |
 
 ### Reading the per-analysis tables
 
@@ -2113,4 +2119,116 @@ pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N
 ```rust,fragment
 const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
 const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
+```
+
+### 22.7 Traits
+
+The library traits are declared in `std::traits`, file `traits.msl`, and re-exported by the prelude. Each is an ordinary trait (§3.7): a model names it in a bound, a derive or an `impl`, and an item of the model with the same name hides it (§22 rule 3). What the core adds is who implements them: the built-in types implement them by §2 and H.8 rule 7, a derive implements them for a struct or an enum (H.8 rule 6), and the operator of H.10 on a struct or an enum calls the function of the one `impl` of its trait.
+
+1. `Repr` lays a value type out on levels (§2). The table of §2 gives the built-in layouts; `#[derive(Repr)]` gives a struct's and an enum's; a hand-written `impl Repr` gives any other (§2 rule 2).
+
+```rust
+/// Lays a value type out on levels (§2): the only bridge from values to carriers.
+pub trait Repr {
+    /// The number of levels a value occupies.
+    const WIDTH: u32;
+    /// The levels of the value, level 0 first.
+    fn encode(self) -> [bool; Self::WIDTH];
+    /// The value the levels lay out, `None` for levels that lay out no value.
+    fn decode(levels: [bool; Self::WIDTH]) -> Option<Self>;
+}
+```
+
+2. `PartialEq`, `Eq`, `PartialOrd` and `Ord` are the comparisons of H.8 rules 2 and 3. A trait written after `:` is a supertrait (§3.7.3).
+
+```rust
+/// `==` and `!=` (H.8 rule 2): written alone, `PartialEq<Self, bool>`.
+pub trait PartialEq<Rhs = Self, Out = bool> {
+    /// `self == other`.
+    fn eq(self, other: Rhs) -> Out;
+    /// `self != other`.
+    fn ne(self, other: Rhs) -> Out;
+}
+
+/// Every value equals itself (H.8 rule 2); it adds nothing a model calls.
+pub trait Eq: PartialEq {}
+
+/// `<`, `<=`, `>` and `>=` (H.8 rule 3).
+pub trait PartialOrd: PartialEq {}
+
+/// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
+pub trait Ord: Eq + PartialOrd {}
+```
+
+3. `Default`, `Debug`, `Hash` and `From` are the traits of H.8 rules 4, 5 and 8.
+
+```rust
+/// The value a carrier, a drive or a param starts at when it has no initial value (H.8 rule 4).
+pub trait Default {
+    /// The default value.
+    fn default() -> Self;
+}
+
+/// A type that states it may be shown (H.8 rule 5); it adds nothing a model calls.
+pub trait Debug {}
+
+/// A type that states it may be hashed (H.8 rule 5); it adds nothing a model calls.
+pub trait Hash {}
+
+/// A total conversion from `T` (H.8 rule 8).
+pub trait From<T> {
+    /// The value `x` converts to.
+    fn from(x: T) -> Self;
+}
+```
+
+4. The operator traits are those of H.10. Each names the type of its result, and its parameters have defaults: an `impl` that writes none (`impl BitAnd for Logic<N>`) is `BitAnd<Logic<N>, Logic<N>>`: a left-out argument takes its default (§3.8.7), and `Self` in a default is the type the trait is implemented for (§3.7.2).
+
+```rust
+/// `a & b` (H.10).
+pub trait BitAnd<Rhs = Self, Out = Self> {
+    /// `self & rhs`.
+    fn bitand(self, rhs: Rhs) -> Out;
+}
+
+/// `a | b` (H.10).
+pub trait BitOr<Rhs = Self, Out = Self> {
+    /// `self | rhs`.
+    fn bitor(self, rhs: Rhs) -> Out;
+}
+
+/// `a ^ b` (H.10).
+pub trait BitXor<Rhs = Self, Out = Self> {
+    /// `self ^ rhs`.
+    fn bitxor(self, rhs: Rhs) -> Out;
+}
+
+/// `!a` (H.10).
+pub trait Not<Out = Self> {
+    /// `!self`.
+    fn not(self) -> Out;
+}
+
+/// `a << k` (H.10).
+pub trait Shl<Rhs = usize, Out = Self> {
+    /// `self << rhs`.
+    fn shl(self, rhs: Rhs) -> Out;
+}
+
+/// `a >> k` (H.10).
+pub trait Shr<Rhs = usize, Out = Self> {
+    /// `self >> rhs`.
+    fn shr(self, rhs: Rhs) -> Out;
+}
+```
+
+5. `Resolve` is the capability of a discrete nature to take several drives (§4 rule 8).
+
+```rust
+/// The capability of a discrete nature to take several drives (§4 rule 8): `X` is the type a module drives, `V` the
+/// nature's value type.
+pub trait Resolve<X: Repr, V: Repr = X> {
+    /// The value the drives combine into.
+    fn resolve<const N: usize>(drives: [X; N]) -> V;
+}
 ```

@@ -7,7 +7,7 @@
 //! instantiation.
 
 use crate::msl::Span;
-use crate::pom::{Arg, BundleView, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericParamData, Resolution, TypeId, TypeKind};
+use crate::pom::{Arg, BundleView, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericParamData, LanguageItem, Resolution, TypeId, TypeKind};
 
 use crate::types::check::Checker;
 use super::GenericsSolver;
@@ -32,7 +32,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// bounds give.
     pub(in crate::types) fn satisfies(&mut self, ty: &Ty, bound: &Bound) -> bool {
         match bound {
-            Bound::Library(name) => DerivedTrait::ALL.into_iter().find(|candidate| candidate.name() == *name).is_some_and(|which| self.checker.trait_typing().implements(ty, which)),
+            Bound::Library(item) => DerivedTrait::of_item(*item).is_some_and(|which| self.checker.trait_typing().implements(ty, which)),
             Bound::Repr => match ty {
                 Ty::Param(param) => self.checker.generics().bounds_of(*param).contains(&Bound::Repr),
                 other => self.checker.trait_typing().repr_levels(other).is_some(),
@@ -57,6 +57,9 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 }
                 let wanted: Option<Vec<Ty>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
                 let Some(wanted) = wanted else { return false };
+                if self.checker.state.design.language_items().item(*decl).is_some_and(|item| Self::core_operator(item, ty, &wanted)) {
+                    return true;
+                }
                 let table = std::rc::Rc::clone(&self.checker.state.traits);
                 let checker = &mut *self.checker;
                 let entries = table.implementing(ty, *decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound));
@@ -77,6 +80,23 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                     (_, None) => false,
                 }
             }
+        }
+    }
+}
+
+impl BoundCheck<'_, '_> {
+    /// Whether the core gives the built-in type `ty` the operator trait `item` written with the arguments `wanted` (H.10
+    /// rule 3): `&`, `|`, `^` and `!` on `bool` and the integers, `<<` and `>>` on the integers by an integer, each
+    /// giving a value of `ty` (§1.5). `false` for any other trait or type.
+    fn core_operator(item: LanguageItem, ty: &Ty, wanted: &[Ty]) -> bool {
+        let integer = |candidate: &Ty| matches!(candidate, Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. });
+        let operand = |candidate: &Ty| integer(candidate) || *candidate == Ty::Bool;
+        let gives_own = |position: usize| wanted.get(position).is_none_or(|written| written == ty);
+        match item {
+            LanguageItem::BitAnd | LanguageItem::BitOr | LanguageItem::BitXor => operand(ty) && gives_own(0) && gives_own(1),
+            LanguageItem::Not => operand(ty) && gives_own(0),
+            LanguageItem::Shl | LanguageItem::Shr => integer(ty) && wanted.first().is_none_or(integer) && gives_own(1),
+            _ => false,
         }
     }
 }
@@ -110,7 +130,7 @@ impl GenericsSolver<'_, '_> {
     /// (`Ord` gives `Eq`, `PartialOrd` and `PartialEq`).
     pub(in crate::types) fn param_implements(&self, param: DeclId, which: DerivedTrait) -> bool {
         self.bounds_of(param).iter().any(|bound| match bound {
-            Bound::Library(name) => DerivedTrait::ALL.into_iter().find(|candidate| candidate.name() == *name).is_some_and(|given| given.gives(which)),
+            Bound::Library(item) => DerivedTrait::of_item(*item).is_some_and(|given| given.gives(which)),
             _ => false,
         })
     }
@@ -264,7 +284,7 @@ impl GenericsSolver<'_, '_> {
         let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        let param = self.parameter_owner(owner.res).filter(|_| member.name.text == "decode" && matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)))?;
+        let param = self.parameter_owner(owner.res).filter(|_| self.state.design.language_items().names(member.res, LanguageItem::ReprDecode))?;
         let (file, span) = (self.file_of_expr(expr), self.state.design.expr_node(expr).span);
         if self.require_bound(param, &Bound::Repr, "decode", file, span).is_none() {
             return Some(None);
@@ -298,14 +318,14 @@ impl GenericsSolver<'_, '_> {
             }
             return self.expressions().method_call_of(call.0, call.1, &Ty::Param(param), function, args);
         }
-        if name == "encode" && self.bounds_of(param).contains(&Bound::Repr) {
+        if self.state.design.is_library_name(name, LanguageItem::ReprEncode) && self.bounds_of(param).contains(&Bound::Repr) {
             return self.parameter_encode(param, args, file, method_span);
         }
         let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
         let parameter = Ty::Param(param).name(self.state.design);
         let hint = if name == "clone" {
             "every value is copied; delete the name".to_string()
-        } else if let Some(bound) = Self::bound_giving(name) {
+        } else if let Some(bound) = self.bound_giving(name) {
             format!("`{name}` comes from `{bound}`: add `{parameter}: {bound}`")
         } else {
             "no bound of the parameter gives it".to_string()
@@ -351,12 +371,13 @@ impl GenericsSolver<'_, '_> {
     pub(super) fn bound_name(&self, bound: &Bound) -> String {
         match bound {
             Bound::Trait { decl, .. } => self.state.design.decl_data(*decl).name.as_ref().map_or_else(|| "a trait".to_string(), |n| n.text.clone()),
-            Bound::Library(name) => (*name).to_string(),
-            Bound::Repr => "Repr".to_string(),
+            Bound::Library(item) => self.library_trait_name(*item),
+            Bound::Repr => self.library_trait_name(LanguageItem::Repr),
             Bound::Nature => "Nature".to_string(),
             Bound::Resolve { arguments } => {
                 let written: Vec<String> = arguments.iter().map(|argument| self.written_type_name(*argument)).collect();
-                if written.is_empty() { "Resolve".to_string() } else { format!("Resolve<{}>", written.join(", ")) }
+                let name = self.library_trait_name(LanguageItem::Resolve);
+                if written.is_empty() { name } else { format!("{name}<{}>", written.join(", ")) }
             }
             Bound::Callable { .. } => "Fn".to_string(),
         }
@@ -370,12 +391,19 @@ impl GenericsSolver<'_, '_> {
         }
     }
 
-    /// The built-in bound that gives the method `name`, when one does.
-    fn bound_giving(name: &str) -> Option<&'static str> {
-        match name {
-            "encode" | "decode" => Some("Repr"),
-            "default" => Some("Default"),
-            _ => None,
-        }
+    /// The library bound whose trait has a function `name` the parameter's values reach through it (`encode` and
+    /// `decode` of `Repr`, `default` of `Default`), when one does.
+    fn bound_giving(&self, name: &str) -> Option<String> {
+        [LanguageItem::Repr, LanguageItem::Default].into_iter().find(|item| self.library_item_named(*item, name).is_some_and(|found| matches!(self.state.design.decl_data(found).kind, DeclKind::Fn(_)))).map(|item| self.library_trait_name(item))
+    }
+
+    /// The item `name` of the library trait `item`, `None` when `std` declares no such trait or it has no such item.
+    fn library_item_named(&self, item: LanguageItem, name: &str) -> Option<DeclId> {
+        self.state.traits.item(self.state.design.language_items().declaration(item)?, name)
+    }
+
+    /// The name of the library trait `item` as its declaration writes it.
+    fn library_trait_name(&self, item: LanguageItem) -> String {
+        self.state.design.language_items().declaration(item).and_then(|decl| self.state.design.decl_data(decl).name.as_ref()).map_or_else(|| format!("{item:?}"), |name| name.text.clone())
     }
 }

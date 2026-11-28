@@ -820,7 +820,8 @@ fn sum_to(n: u32) -> u32 {
 
 **`Repr`** lays a value type out on levels. It is the only bridge from values to carriers. A
 **level** is one boolean position of that layout. A level holds `false` or `true` and nothing
-else ([§3.3](#33-uncertainty-and-absence)).
+else ([§3.3](#33-uncertainty-and-absence)). It is declared in the standard library
+([§22.7](part_vii_stdlib.md#227-traits)):
 
 ```rust
 pub trait Repr {
@@ -1592,11 +1593,14 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   `#[derive(…)]`. It is not a type.
 - **§3.7.11** The items of a trait are visible wherever the trait is. The items of an `impl`
   of a trait take no `pub`.
-- **§3.7.12** The traits of the language itself are `Repr` ([§2](#2-repr)), `Nature`
-  ([§4](part_ii_carriers.md#4-natures)), the `Fn` bounds
-  ([§3.8.6](#38-generics-and-bounds), [§8.4](part_iii_structure.md#84-templates-and-swappable-modules))
-  and those of [Appendix H](appendix_h_library.md), H.8 and H.10, and `Resolve`
-  ([§4](part_ii_carriers.md#4-natures) rule 8). `Nature` and `Fn` take no `impl`.
+- **§3.7.12** The bounds of the language itself are `Nature`
+  ([§4](part_ii_carriers.md#4-natures)) and the `Fn` bounds
+  ([§3.8.6](#38-generics-and-bounds), [§8.4](part_iii_structure.md#84-templates-and-swappable-modules));
+  they take no `impl`. `Repr` ([§2](#2-repr)), the traits of
+  [Appendix H](appendix_h_library.md), H.8 and H.10, and `Resolve`
+  ([§4](part_ii_carriers.md#4-natures) rule 8) are declared in the standard library
+  ([§22.7](part_vii_stdlib.md#227-traits)) as ordinary traits; the core implements them for the
+  built-in types, and an `impl` of one follows the rules of this section.
 - **§3.7.13** A trait is a **capability**. What a type or a nature can do is the set of traits
   it implements, and a rule of the language that needs a capability asks for the trait and
   names it in its diagnostic: `Repr` is the capability of being carried, `Default` of starting

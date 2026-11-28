@@ -6,17 +6,13 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, Resolution, TypeId, TypeKind};
+use crate::pom::{DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, Resolution, TypeId, TypeKind};
 
 use crate::types::generics::generics::{Bound, GenericSignature};
 use crate::types::Ty;
 
 /// Whether a type satisfies a bound: what a blanket `impl` asks of the type it may apply to.
 pub type BoundOracle<'a> = &'a mut dyn FnMut(&Ty, &Bound) -> bool;
-
-/// The built-in traits (no declaration) a project may write an `impl` of: `Repr` (§2), the operator traits
-/// (Appendix H.10), `From`, `PartialEq` and `Default` (H.8), and `Resolve` (§4 rule 8). Their `impl`s are indexed with the trait's name.
-const IMPLEMENTABLE_BUILTIN_TRAITS: [&str; 11] = ["Repr", "BitAnd", "BitOr", "BitXor", "Not", "Shl", "Shr", "PartialEq", "From", "Default", "Resolve"];
 
 /// What an `impl` is written for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,9 +38,9 @@ pub struct ImplEntry {
     pub trait_decl: Option<DeclId>,
     /// The arguments the trait is written with, as written (`impl Resolve<Driven> for Wire`).
     pub trait_arguments: Vec<TypeId>,
-    /// The language's own trait it implements (`Repr`), which has no declaration: `trait_decl` is
-    /// `None` and this names it.
-    pub builtin_trait: Option<&'static str>,
+    /// The library trait of `std` it implements (`Repr`, `PartialEq`, an operator trait), whose meaning the core gives:
+    /// the language item of `trait_decl`. `None` for an inherent `impl` and a model's own trait.
+    pub language_trait: Option<LanguageItem>,
     /// What it is written for.
     pub target: ImplTarget,
     /// The type a carrier of the nature holds when the `impl` is written for a nature that takes one: `impl Bit` is
@@ -80,11 +76,14 @@ impl<'d> ImplTable<'d> {
         owners.filter(|owner| !is_std(*owner)).any(|owner| self.design.decl_data(owner).children.iter().any(|child| matches!(self.design.decl_data(*child).kind, DeclKind::Fn(_)) && self.design.decl_data(*child).name.as_ref().is_some_and(|n| n.text == name)))
     }
 
-    /// The functions called `function` of the `impl`s of the built-in trait `trait_name` that are written for `ty`
-    /// (`impl BitAnd for Logic`), in declaration order. A blanket `impl` is not asked.
-    pub fn builtin_functions(&self, trait_name: &str, function: &str, ty: &Ty) -> Vec<DeclId> {
-        let entries = self.impls.iter().filter(|entry| entry.builtin_trait == Some(trait_name) && !matches!(entry.target, ImplTarget::Blanket(_)) && self.targets(entry, ty));
-        entries.filter_map(|entry| self.item(entry.decl, function)).collect()
+    /// The functions that implement the function `function` of a library trait (`BitAnd::bitand`, the language item
+    /// `item`) in the `impl`s written for `ty` (`impl BitAnd for Logic`), in declaration order: each `impl`'s item of the
+    /// function's name (§3.7.4). A blanket `impl` is not asked; none when `std` declares no such function.
+    pub fn library_functions(&self, item: LanguageItem, ty: &Ty) -> Vec<DeclId> {
+        let Some(function) = self.design.language_items().declaration(item) else { return Vec::new() };
+        let (Some(trait_decl), Some(name)) = (self.design.decl_data(function).parent, self.design.decl_data(function).name.as_ref()) else { return Vec::new() };
+        let entries = self.impls.iter().filter(|entry| entry.trait_decl == Some(trait_decl) && !matches!(entry.target, ImplTarget::Blanket(_)) && self.targets(entry, ty));
+        entries.filter_map(|entry| self.item(entry.decl, &name.text)).collect()
     }
 
     /// Whether a project's `impl PartialEq` for `ty` is the plain `PartialEq<Self, bool>` (H.8): its `Rhs` is the
@@ -96,7 +95,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Declared(own), Resolution::Decl(named)) => *own == named,
             _ => false,
         };
-        self.impls.iter().filter(|entry| entry.builtin_trait == Some("PartialEq") && self.targets(entry, ty)).any(|entry| {
+        self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
             let rhs_is_self = entry.trait_arguments.first().is_none_or(|rhs| is_self(entry, rhs));
             let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| names(out, "bool"));
             rhs_is_self && out_is_bool
@@ -105,12 +104,19 @@ impl<'d> ImplTable<'d> {
 
     /// Whether a project's `impl Default for ty` exists (H.8).
     pub fn has_written_default(&self, ty: &Ty) -> bool {
-        !self.builtin_functions("Default", "default", ty).is_empty()
+        !self.library_functions(LanguageItem::DefaultFunction, ty).is_empty()
     }
 
     /// The traits of the design, in declaration order.
     pub fn traits(&self) -> &[DeclId] {
         &self.traits
+    }
+
+    /// The item of the `impl` `owner` that implements the item `item` of a library trait (`Repr::encode`): the one of the
+    /// same name (§3.7.4). `None` when `owner` has none, or `std` declares no such item.
+    pub fn library_item(&self, owner: DeclId, item: LanguageItem) -> Option<DeclId> {
+        let declaration = self.design.language_items().declaration(item)?;
+        self.item(owner, &self.design.decl_data(declaration).name.as_ref()?.text)
     }
 
     /// The item `name` (a function or a constant) among the children of `owner`.
@@ -123,7 +129,7 @@ impl<'d> ImplTable<'d> {
 
     /// The item `name` of the inherent `impl` of `ty`, a function or a constant (`Logic::Z`).
     pub fn inherent(&self, ty: &Ty, name: &str) -> Option<DeclId> {
-        self.impls.iter().filter(|entry| entry.trait_decl.is_none() && entry.builtin_trait.is_none() && self.targets(entry, ty)).find_map(|entry| self.item(entry.decl, name))
+        self.impls.iter().filter(|entry| entry.trait_decl.is_none() && self.targets(entry, ty)).find_map(|entry| self.item(entry.decl, name))
     }
 
     /// The items called `name` that a trait gives `ty`: the `impl`'s own, else the trait's (a default
@@ -133,7 +139,7 @@ impl<'d> ImplTable<'d> {
         let mut found = Vec::new();
         for entry in &self.impls {
             // the items of an `impl Repr for T` are methods of `T` (`x.encode()`); the trait has no body to default to
-            if entry.builtin_trait.is_some() && self.targets(entry, ty) {
+            if entry.language_trait.is_some() && self.targets(entry, ty) {
                 found.extend(self.item(entry.decl, name));
                 continue;
             }
@@ -183,7 +189,7 @@ impl<'d> ImplTable<'d> {
 
     /// The `impl Repr for T` that lays out `ty` by hand (§2 rule 2), if the project writes one.
     pub fn hand_written_repr(&self, ty: &Ty) -> Option<&ImplEntry> {
-        self.impls.iter().find(|entry| entry.builtin_trait == Some("Repr") && self.targets(entry, ty))
+        self.impls.iter().find(|entry| entry.language_trait == Some(LanguageItem::Repr) && self.targets(entry, ty))
     }
 
     /// The traits `trait_decl` requires, as written after its name (§3.7.3).
@@ -263,26 +269,22 @@ impl<'d> ImplTable<'d> {
     /// The entry of the declaration `decl` when it is an `impl`.
     fn entry(design: &Design, decl: DeclId) -> Option<ImplEntry> {
         let DeclKind::Impl(data) = &design.decl_data(decl).kind else { return None };
-        let (trait_decl, trait_arguments, builtin_trait) = match data.trait_ {
+        let (trait_decl, trait_arguments) = match data.trait_ {
             Some(path) => {
                 let segment = design.path_node(path).segments.last()?;
                 let arguments = match &segment.args {
                     Some(GenericArgsNode::Angle { args, .. }) => args.iter().filter_map(|arg| if let GenericArgNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
                     _ => Vec::new(),
                 };
-                if let Resolution::Builtin(id) = segment.res
-                    && let Some(name) = IMPLEMENTABLE_BUILTIN_TRAITS.iter().copied().find(|name| *name == id.info().name)
-                {
-                    return Some(ImplEntry { decl, trait_decl: None, trait_arguments: arguments, builtin_trait: Some(name), target: Self::target(design, decl, data.self_ty), carried: Self::carried(design, data.self_ty) });
-                }
                 match segment.res {
-                    Resolution::Decl(trait_decl) if matches!(design.decl_data(trait_decl).kind, DeclKind::Trait(_)) => (Some(trait_decl), arguments, None),
+                    Resolution::Decl(trait_decl) if matches!(design.decl_data(trait_decl).kind, DeclKind::Trait(_)) => (Some(trait_decl), arguments),
                     _ => return None,
                 }
             }
-            None => (None, Vec::new(), None),
+            None => (None, Vec::new()),
         };
-        Some(ImplEntry { decl, trait_decl, trait_arguments, builtin_trait, target: Self::target(design, decl, data.self_ty), carried: Self::carried(design, data.self_ty) })
+        let language_trait = trait_decl.and_then(|trait_decl| design.language_items().item(trait_decl));
+        Some(ImplEntry { decl, trait_decl, trait_arguments, language_trait, target: Self::target(design, decl, data.self_ty), carried: Self::carried(design, data.self_ty) })
     }
 
     /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type

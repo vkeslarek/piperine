@@ -200,7 +200,7 @@ The ten adaptors and consumers below, on an array's `iter()` and on a range.
 
 ## H.8 Traits
 
-The traits a model may name in a bound, a derive or an `impl`. `Repr` (§2), `Nature` (§4), `Resolve` (§4 rule 8) and `Fn` (§8.4) are the language's own and are not listed here. A trait is a capability (§3.7.13): a type has `==` when it implements `PartialEq`, `&` when it implements `BitAnd`, and may start without a value when it implements `Default`. A name inside `#[derive(..)]` resolves like a name in a bound: it must be one of these traits, `Repr`, or a trait the project declares; any other name (an unknown word, a type, a value) is `E0161` at the name.
+The traits a model may name in a bound, a derive or an `impl`. Each is declared in the standard library (§22.7) and re-exported by the prelude, beside `Repr` (§2) and `Resolve` (§4 rule 8), which are not listed here; `Nature` (§4) and `Fn` (§8.4) are the language's own bounds. The core implements them for the built-in types (rule 7). A trait is a capability (§3.7.13): a type has `==` when it implements `PartialEq`, `&` when it implements `BitAnd`, and may start without a value when it implements `Default`. A name inside `#[derive(..)]` resolves like a name in a bound: it must be one of these traits, `Repr`, or a trait the project declares; any other name (an unknown word, a type, a value) is `E0161` at the name.
 
 | Trait | Written as | Note |
 | --- | --- | --- |
@@ -251,7 +251,7 @@ The unit type, tuples, arrays and function pointers are written with the type sy
 
 ## H.10 Operator traits
 
-An operator on a struct, an enum or a library type is the function of an operator trait, so a type has an operator when it implements the trait: a capability in the sense of §3.7.13. `a & b` is `BitAnd::bitand(a, b)` of the one `impl` for the two operand types. A trait holds no type (§3.7.1), so the result type is a trait parameter.
+An operator on a struct, an enum or a library type is the function of an operator trait, so a type has an operator when it implements the trait: a capability in the sense of §3.7.13. `a & b` is `BitAnd::bitand(a, b)` of the one `impl` for the two operand types. A trait holds no type (§3.7.1), so the result type is a trait parameter. The six traits are declared in the standard library (§22.7); an `impl` that leaves out `Rhs` or `Out` takes its default (§3.8.7).
 
 | Operator | Trait | Function |
 | --- | --- | --- |

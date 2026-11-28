@@ -76,6 +76,9 @@ impl ExpressionTyping<'_, '_> {
                 // arguments, `G<2>` (§8.4.3)
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Module(_)) && self.state.design.decl_data(d).generics_span.is_some() => self.generics().generic_module_type(*path, d, file, node.span),
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Module(_)) => self.writes_no_arguments_to_a_plain_type(*path, d, file, node.span).then(|| Ty::module(d)),
+                // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
+                // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
+                Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(Ty::Param(d)),
                 Resolution::Decl(d) => {
                     let what = RefusedForm::declaration_name(&self.state.design.decl_data(d).kind);
                     self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);

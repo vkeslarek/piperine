@@ -128,7 +128,7 @@ fn a_placement_checks_nodes_count_and_params() {
     // them, and a design with diagnostics is given back as it is.
     for block in ["{ q: 1.0 }", "{ r: 1.0, r: 2.0 }"] {
         let src = format!("{NATURES}module Top(a: E, b: E) {{ let r1 = Resistor {block}(a, b); }}");
-        let design = PomSource::build(&src);
+        let design = PomSource::with_traits(&src);
         assert_eq!(PomSource::codes(&design), ["E0320"], "{block}");
         let err = Types::check(&design, "Top").expect_err("a design with diagnostics");
         assert_eq!(CheckedSource::codes(&err), ["E0320"], "{block}");
@@ -342,7 +342,7 @@ fn a_named_connection_that_is_no_trailing_option_input_is_e0140() {
     let items = "module M(x: f64, y: Option<f64>) -> f64 { x }\n";
     // the POM reports each bad name before any check runs (`classify.rs`): no such port, a required input, a name twice
     for call in ["M(1.0, w: 2.0)", "M(y: 2.0, x: 1.0)", "M(1.0, 2.0, y: 3.0)"] {
-        let design = PomSource::build(&format!("{NATURES}{items}module Top() {{ let m = {call}; }}\n"));
+        let design = PomSource::with_traits(&format!("{NATURES}{items}module Top() {{ let m = {call}; }}\n"));
         assert_eq!(PomSource::codes(&design), ["E0140"], "{call}");
     }
     let (_, found) = NatureSource::diagnostics(&format!("{items}module Top() {{ let m = M(y: 2.0); }}\n"));

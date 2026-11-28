@@ -1,7 +1,7 @@
 //! The closed table of names the language provides without a declaration:
-//! primitive types, `Some`/`None`, bounds and
-//! every row of the §14 table of core primitives. Plain rows and plain
-//! functions; no macro.
+//! primitive types, `Some`/`None`, the bounds `Nature` and `Fn` and
+//! every row of the §14 table of core primitives. The library traits are
+//! declared in `std/traits.msl`. Plain rows and plain functions; no macro.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,9 +18,6 @@ pub enum BuiltinKind {
     Statement,
     /// A reference node of the language: `gnd`.
     Node,
-    /// An associated item of a built-in trait (`Repr::WIDTH`), reached only
-    /// through a generic bounded by that trait (`builtin_member`), never as a name.
-    Member,
 }
 
 /// One row of [`BUILTINS`].
@@ -62,22 +59,10 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Ac", BuiltinKind::Variant, "§11.1.1"),
     row("Noise", BuiltinKind::Variant, "§11.1.1"),
     row("Static", BuiltinKind::Variant, "§11.1.1"),
-    row("Repr", BuiltinKind::Trait, "§2"),
     row("Nature", BuiltinKind::Trait, "§4"),
     row("Fn", BuiltinKind::Trait, "§3"),
-    row("PartialEq", BuiltinKind::Trait, "App. H"),
-    row("Eq", BuiltinKind::Trait, "App. H"),
-    row("PartialOrd", BuiltinKind::Trait, "App. H"),
-    row("Ord", BuiltinKind::Trait, "App. H"),
-    row("Default", BuiltinKind::Trait, "App. H"),
-    row("Resolve", BuiltinKind::Trait, "§4"),
-    row("Debug", BuiltinKind::Trait, "App. H"),
-    row("Hash", BuiltinKind::Trait, "App. H"),
     row("str", BuiltinKind::Type, "§1"),
     row("gnd", BuiltinKind::Node, "§6"),
-    row("Repr::WIDTH", BuiltinKind::Member, "§2"),
-    row("Repr::encode", BuiltinKind::Member, "§2"),
-    row("Repr::decode", BuiltinKind::Member, "§2"),
     row("potential", BuiltinKind::Fn, "§14.1"),
     row("flow", BuiltinKind::Fn, "§14.1"),
     row("ddx", BuiltinKind::Fn, "§14.2"),
@@ -101,13 +86,6 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("prev", BuiltinKind::Method, "§14.12"),
     row("others", BuiltinKind::Method, "§14.12"),
     row("inflow", BuiltinKind::Method, "§14.1"),
-    row("From", BuiltinKind::Trait, "App. H"),
-    row("BitAnd", BuiltinKind::Trait, "App. H"),
-    row("BitOr", BuiltinKind::Trait, "App. H"),
-    row("BitXor", BuiltinKind::Trait, "App. H"),
-    row("Not", BuiltinKind::Trait, "App. H"),
-    row("Shl", BuiltinKind::Trait, "App. H"),
-    row("Shr", BuiltinKind::Trait, "App. H"),
 ];
 
 /// An entry of the built-in table. The low byte is the row of [`BUILTINS`];
@@ -149,7 +127,7 @@ pub fn builtin(name: &str) -> Option<BuiltinId> {
     if let Some(id) = sized(name) {
         return Some(id);
     }
-    let row = BUILTINS.iter().position(|b| b.name == name && !matches!(b.kind, BuiltinKind::Method | BuiltinKind::Member))?;
+    let row = BUILTINS.iter().position(|b| b.name == name && b.kind != BuiltinKind::Method)?;
     // The family rows `uN`, `iN`, `fN` are spellings of no name.
     if row <= FLOAT_ROW {
         return None;
@@ -160,13 +138,6 @@ pub fn builtin(name: &str) -> Option<BuiltinId> {
 /// The method row named `name` (`prev`, `others`, `level`, `inflow`, `changed`).
 pub fn builtin_method(name: &str) -> Option<BuiltinId> {
     let row = BUILTINS.iter().position(|b| b.name == name && b.kind == BuiltinKind::Method)?;
-    Some(BuiltinId::new(row, 0))
-}
-
-/// The member row `owner::name` (`Repr::WIDTH`).
-pub fn builtin_member(owner: &str, name: &str) -> Option<BuiltinId> {
-    let full = format!("{owner}::{name}");
-    let row = BUILTINS.iter().position(|b| b.name == full && b.kind == BuiltinKind::Member)?;
     Some(BuiltinId::new(row, 0))
 }
 

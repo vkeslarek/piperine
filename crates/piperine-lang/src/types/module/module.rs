@@ -765,9 +765,9 @@ impl ModuleTyping<'_, '_> {
         match ty {
             Ty::Struct(nominal) => {
                 let table = std::rc::Rc::clone(&self.state.traits);
-                if let Some(function) = table.builtin_functions("Default", "default", ty).first() {
+                if let Some(function) = table.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first() {
                     self.reach(*function);
-                } else if self.expressions().derives(nominal.decl, "Default") {
+                } else if self.expressions().derives(nominal.decl, crate::pom::LanguageItem::Default) {
                     let substitution = self.generics().nominal_substitution(nominal);
                     let fields: Vec<Ty> = self.expressions().fields_of(nominal.decl).unwrap_or_default().into_iter().map(|field| self.generics().substitute(&substitution, &field.ty)).collect();
                     fields.iter().for_each(|field| self.reach_written_defaults(field));

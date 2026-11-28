@@ -12,6 +12,7 @@ use super::super::builtin::BuiltinKind;
 use super::super::decl::{DeclKind, FnParamData, GenericParamData, Name};
 use super::super::design::Design;
 use super::super::ids::{DeclId, ExprId, FileId, PatId, PathId, TypeId};
+use super::super::language_items::LanguageItem;
 use super::super::resolution::{CallClass, PortKind, Resolution, StructClass};
 use crate::msl::Diagnostic;
 
@@ -144,7 +145,7 @@ impl Design {
     /// one fact that tells a one-driver discrete nature from a resolved one.
     pub(crate) fn is_resolved_nature(&self, nature: DeclId) -> bool {
         self.impls_of(nature).into_iter().any(|decl| match &self.decl_data(decl).kind {
-            DeclKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.res)).is_some_and(|res| matches!(res, Resolution::Builtin(id) if id.info().name == "Resolve")),
+            DeclKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.res)).is_some_and(|res| self.language_items().names(res, LanguageItem::Resolve)),
             _ => false,
         })
     }

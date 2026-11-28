@@ -82,18 +82,21 @@ fn an_extern_intrinsic_module_is_refused_p0001_where_it_is_used() {
 }
 
 #[test]
-fn a_trait_with_default_type_parameters_declares_but_an_omitted_argument_is_refused_p0001() {
-    // checks today: the declaration, and an `impl` that writes both arguments. missing: an `impl` that omits them
-    // (`impl BitAnd for Logic<N>`, the form `std/logic.msl` writes) is `P0001` "`trait` item used as a type"; T103
-    // declares the six operator traits with their defaults and makes the omission mean the default.
+fn a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default() {
+    // T100 found the omission (`impl BitAnd for Logic<N>`, the form `std/logic.msl` writes) refused `P0001` "`trait` item
+    // used as a type": the default `Rhs = Self` named the trait. T103 makes `Self` inside a trait the type it is
+    // implemented for, so a left-out argument is its default under `Self = u8` (§3.8.4), for any trait.
     let trait_item = "pub trait Plus<Rhs = Self, Out = Self> { fn plus(self, rhs: Rhs) -> Out; }\n";
     let declared = StdCrate::declaring(trait_item, TOP);
     assert_eq!(declared.codes(), Vec::<String>::new());
     let explicit = StdCrate::declaring(&format!("{trait_item}impl Plus<u8, u8> for u8 {{ fn plus(self, rhs: u8) -> u8 {{ self }} }}"), &format!("{TOP}analog for Top {{ let x = 1u8.plus(2u8); }}"));
     assert_eq!(explicit.findings(), Vec::<(String, String)>::new());
     let omitted = StdCrate::declaring(&format!("{trait_item}impl Plus for u8 {{ fn plus(self, rhs: u8) -> u8 {{ self }} }}"), &format!("{TOP}analog for Top {{ let x = 1u8.plus(2u8); }}"));
-    assert_eq!(omitted.codes(), ["P0001"]);
-    assert!(omitted.findings()[0].1.contains("`trait` item used as a type"), "{:?}", omitted.findings());
+    assert_eq!(omitted.findings(), Vec::<(String, String)>::new());
+    // the default is the trait's, so an `impl` whose function takes another type is held to it
+    let wrong = StdCrate::declaring(trait_item, &format!("struct W {{ a: u8 }}\nimpl Plus for W {{ fn plus(self, rhs: bool) -> W {{ self }} }}\n{TOP}analog for Top {{ let x = W {{ a: 1 }}.plus(true); }}"));
+    assert_eq!(wrong.codes(), ["E0187"]);
+    assert!(wrong.findings()[0].1.contains("the trait gives it `fn(struct `W`, struct `W`) -> struct `W``"), "{:?}", wrong.findings());
 }
 
 #[test]
@@ -115,15 +118,21 @@ fn a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0
 
 #[test]
 fn a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187() {
-    // checks today: `T: Repr` is satisfied by a type with `Repr` and refused for `str` (`E0187`), the compiler deciding
-    // both. `BitAnd` is not yet a trait a bound can name (`E0161`): T103 declares it.
+    // `T: Repr` is satisfied by a type with `Repr` and refused for `str` (`E0187`), the compiler deciding both. T103
+    // declares the operator traits in `std`, and the core gives them to the built-in types (H.10 rule 3): `T: BitAnd`
+    // holds for `u8` and `bool`, `T: Shl` for an integer only; the trait is named only where `std` declares it.
     let declared = "pub fn carried<T: Repr>(x: T) -> bool { true }";
-    let satisfied = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(1u8); }}"));
+    let satisfied = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(1u8); }}")).with_traits();
     assert_eq!(satisfied.findings(), Vec::<(String, String)>::new());
-    let refused = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(\"text\"); }}"));
+    let refused = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(\"text\"); }}")).with_traits();
     assert_eq!(refused.codes(), ["E0187"]);
-    let operator = StdCrate::declaring("pub fn both<T: BitAnd>(a: T, b: T) -> T { a }", &format!("{TOP}analog for Top {{ let x = both(1u8, 2u8); }}"));
-    assert_eq!(operator.codes()[0], "E0161");
+    let operator = "pub fn both<T: BitAnd>(a: T, b: T) -> T { a }\npub fn shifted<T: Shl>(a: T) -> T { a }";
+    let given = StdCrate::declaring(operator, &format!("{TOP}analog for Top {{ let x = both(1u8, 2u8); let y = both(true, false); let z = shifted(3u8); }}")).with_traits();
+    assert_eq!(given.findings(), Vec::<(String, String)>::new());
+    let not_given = StdCrate::declaring(operator, &format!("{TOP}analog for Top {{ let z = shifted(true); }}")).with_traits();
+    assert_eq!(not_given.codes(), ["E0187"]);
+    let undeclared = StdCrate::declaring(operator, &format!("{TOP}analog for Top {{ let x = both(1u8, 2u8); }}"));
+    assert_eq!(undeclared.codes()[0], "E0161");
 }
 
 /// The kinds of value type of part I §1 (the table before rule 1), each with a type that spells it and the `Repr` it has.

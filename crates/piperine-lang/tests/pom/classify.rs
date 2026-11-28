@@ -836,7 +836,7 @@ fn mismatched_behavior_names_bind_by_name() {
 module M<T: Repr, const N: u32>() {}
 digital<N, T> for M<N, T> { on at(1.0) { let a = N; let b = T::WIDTH; let c = Other; } }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert_eq!(PreludeDesign::with_code(&design, "E0403").len(), 1, "{:?}", design.diagnostics());
     let generic = |name: &str| {
         let m = design.module("M").unwrap().decl();

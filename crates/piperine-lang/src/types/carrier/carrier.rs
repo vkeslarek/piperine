@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::DigitalForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, GenericParamData, NatureFieldNode, PathId, Resolution, TypeId};
+use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, Resolution, TypeId};
 
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
@@ -85,7 +85,7 @@ impl CarrierTyping<'_, '_> {
         let file = self.state.design.decl_data(node.owner).file;
         if let Resolution::Decl(d) = self.state.design.type_resolution(ty)
             && matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_))
-            && !self.expressions().derives(d, "Repr")
+            && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
             && self.state.traits.hand_written_repr(&Ty::enumeration(d)).is_none()
         {
             let name = self.state.design.decl_data(d).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
@@ -294,7 +294,7 @@ impl CarrierTyping<'_, '_> {
         let ExprKind::Path(path) = &node.kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if member.name.text != "WIDTH" || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
+        if !self.state.design.is_library_member(member, LanguageItem::ReprWidth) {
             return None;
         }
         let file = self.file_of_expr(expr);

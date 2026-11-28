@@ -3,17 +3,20 @@
 //! `const WIDTH: u32`, an `encode` to `[bool; WIDTH]` and a `decode` back to `Option<Self>`; the
 //! type then has `Repr` of `WIDTH` levels, so a carrier may hold it and `T::WIDTH` reads it.
 
-use crate::pom::{DeclId, DeclKind, TypeId};
+use crate::pom::{DeclId, DeclKind, LanguageItem, TypeId};
 
 use super::TraitTyping;
 use crate::types::{Length, Ty, Types};
 
 impl TraitTyping<'_, '_> {
+    /// The three items of `Repr` a hand-written `impl` defines (§2).
+    const REPR_ITEMS: [LanguageItem; 3] = [LanguageItem::ReprWidth, LanguageItem::ReprEncode, LanguageItem::ReprDecode];
+
     /// The number of levels of `ty` when its `Repr` is written by hand: the folded `WIDTH` of its
     /// `impl Repr`. `None` for a type with no such `impl`, or a `WIDTH` the folder cannot read.
     pub(super) fn hand_written_levels(&mut self, ty: &Ty) -> Option<u32> {
         let entry = self.state.traits.hand_written_repr(ty)?.clone();
-        let width = self.state.traits.item(entry.decl, "WIDTH")?;
+        let width = self.state.traits.library_item(entry.decl, LanguageItem::ReprWidth)?;
         let DeclKind::Const(data) = &self.state.design.decl_data(width).kind else { return None };
         let value = data.value?;
         let values = self.impl_widths(entry.decl, ty)?;
@@ -56,7 +59,7 @@ impl TraitTyping<'_, '_> {
     pub(in crate::types) fn reach_hand_written_repr(&mut self, ty: &Ty) {
         let Some(owner) = self.state.traits.hand_written_repr(ty).map(|entry| entry.decl) else { return };
         self.reach(owner);
-        let items: Vec<DeclId> = ["WIDTH", "encode", "decode"].iter().filter_map(|name| self.state.traits.item(owner, name)).collect();
+        let items: Vec<DeclId> = Self::REPR_ITEMS.iter().filter_map(|item| self.state.traits.library_item(owner, *item)).collect();
         for item in items {
             self.reach(item);
         }
@@ -69,8 +72,10 @@ impl TraitTyping<'_, '_> {
         let (file, span) = (self.state.design.decl_data(decl).file, self.state.design.decl_data(decl).span);
         let Some(own) = self.expressions().lower_type(self_ty) else { return };
         let head = format!("`impl Repr for {}`", own.source_name(self.state.design));
-        for name in ["WIDTH", "encode", "decode"] {
-            if self.state.traits.item(decl, name).is_none() {
+        let repr = self.state.design.language_items().declaration(LanguageItem::Repr);
+        for item in Self::REPR_ITEMS {
+            if self.state.traits.library_item(decl, item).is_none() {
+                let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.decl_data(declaration).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
                 self.coded(file, "E0187", span, format!("{head} leaves out `{name}`, which §2 requires"), "an item of `Repr` left out");
             }
         }
@@ -81,15 +86,16 @@ impl TraitTyping<'_, '_> {
             if !matches!(item.kind, DeclKind::Fn(_) | DeclKind::Const(_)) {
                 continue;
             }
-            if !["WIDTH", "encode", "decode"].contains(&name.as_str()) {
+            if repr.and_then(|repr| self.state.traits.item(repr, &name)).is_none() {
                 self.coded(item_file, "E0187", item_span, format!("{head} defines `{name}`, which `Repr` does not have (§2)"), "an item `Repr` lacks");
             }
         }
         let Some(width) = self.hand_written_levels(&own) else { return };
         let levels = Ty::array(Ty::Bool, u64::from(width));
-        let expected = [("encode", Ty::Fn(vec![own.clone()], Box::new(levels.clone()))), ("decode", Ty::Fn(vec![levels], Box::new(Ty::Option(Box::new(own.clone())))))];
-        for (name, wanted) in expected {
-            let Some(item) = self.state.traits.item(decl, name) else { continue };
+        let expected = [(LanguageItem::ReprEncode, Ty::Fn(vec![own.clone()], Box::new(levels.clone()))), (LanguageItem::ReprDecode, Ty::Fn(vec![levels], Box::new(Ty::Option(Box::new(own.clone())))))];
+        for (wanted_item, wanted) in expected {
+            let Some(item) = self.state.traits.library_item(decl, wanted_item) else { continue };
+            let name = self.state.design.decl_data(item).name.as_ref().map_or_else(String::new, |name| name.text.clone());
             let Some((params, ret)) = self.expressions().declared_signature(item) else { continue };
             let found = Ty::Fn(params, Box::new(ret));
             if !found.fits(&wanted) {

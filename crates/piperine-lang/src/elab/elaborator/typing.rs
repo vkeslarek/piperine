@@ -63,7 +63,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// (`impl<T: Repr> Repr for Pair<T>` meeting `Pair<u8>` gives `u8`), in the order of its parameters; empty for an
     /// `impl` with none. `None` when a parameter stays open.
     pub(in crate::elab) fn hand_written_arguments(&self, owner: DeclId, ty: &Ty) -> Option<Vec<ConcreteValue>> {
-        let encode = self.state.impls.item(owner, "encode")?;
+        let encode = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         if !self.is_generic_impl_item(encode) {
             return Some(Vec::new());
         }
@@ -81,7 +81,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The folded `WIDTH` of the `impl Repr` `owner` for `arguments`: the level count of each type argument and the value
     /// of each const argument stand where the `impl`'s parameters are named (`2 * T::WIDTH`).
     pub(in crate::elab) fn hand_written_width(&self, owner: DeclId, arguments: &[ConcreteValue]) -> Option<u32> {
-        let width = self.state.impls.item(owner, "WIDTH")?;
+        let width = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprWidth)?;
         let DeclKind::Const(data) = &self.state.design.decl_data(width).kind else { return None };
         let signature = GenericSignature::of(self.state.design, owner);
         let values: BTreeMap<DeclId, u128> = signature

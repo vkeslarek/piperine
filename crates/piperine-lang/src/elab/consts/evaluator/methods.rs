@@ -60,7 +60,7 @@ impl ConstEval<'_, '_> {
     /// least significant first, as an array of `bool`. `None` when the call is no such `encode`.
     pub(super) fn encoded_levels(&mut self, expr: ExprId, recv: ExprId, args: &[ExprId], bindings: &Bindings) -> Option<Result<Constant, ConstFault>> {
         let ExprKind::MethodCall { method, .. } = &self.design.expr_node(expr).kind else { return None };
-        if method.text != "encode" || !args.is_empty() || self.types.method(expr).is_some() || self.types.builtin(expr).is_some() {
+        if !self.design.is_library_name(&method.text, crate::pom::LanguageItem::ReprEncode) || !args.is_empty() || self.types.method(expr).is_some() || self.types.builtin(expr).is_some() {
             return None;
         }
         let width = match self.typed(recv)? {

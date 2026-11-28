@@ -284,7 +284,7 @@ fn a_closure_called_outside_its_class_is_e0122() {
 fn a_closure_with_an_excluded_form_in_a_fn_is_e0121() {
     // §3 rule 6: a closure inside a function follows the function's rule; the parser reports it as
     // `E0121`, never `E0404`.
-    let design = PomSource::build("fn f() -> f64 { let g = || { q <- 1.0; }; 1.0 }");
+    let design = PomSource::with_traits("fn f() -> f64 { let g = || { q <- 1.0; }; 1.0 }");
     let codes = PomSource::codes(&design);
     assert!(codes.contains(&"E0121".to_string()), "{codes:?}");
     assert!(!codes.contains(&"E0404".to_string()), "{codes:?}");

@@ -1,0 +1,93 @@
+//! The library traits (§2, §4 rule 8, Appendix H.8 and H.10): `Repr`, the comparison traits, `Default`, `Debug`, `Hash`,
+//! `From`, the six operator traits and `Resolve`. Each is an ordinary trait: a model names it in a bound, a derive or an
+//! `impl`, and a model's own item of the same name shadows it. The compiler gives a meaning to each one, found by its
+//! path here: the built-in types implement them by the rules of §2 and H.8 rule 7, and a derive implements them for a
+//! struct or an enum.
+
+/// Lays a value type out on levels (§2): the only bridge from values to carriers.
+pub trait Repr {
+    /// The number of levels a value occupies.
+    const WIDTH: u32;
+    /// The levels of the value, level 0 first.
+    fn encode(self) -> [bool; Self::WIDTH];
+    /// The value the levels lay out, `None` for levels that lay out no value.
+    fn decode(levels: [bool; Self::WIDTH]) -> Option<Self>;
+}
+
+/// `==` and `!=` (H.8 rule 2): written alone, `PartialEq<Self, bool>`.
+pub trait PartialEq<Rhs = Self, Out = bool> {
+    /// `self == other`.
+    fn eq(self, other: Rhs) -> Out;
+    /// `self != other`.
+    fn ne(self, other: Rhs) -> Out;
+}
+
+/// Every value equals itself (H.8 rule 2); it adds nothing a model calls.
+pub trait Eq: PartialEq {}
+
+/// `<`, `<=`, `>` and `>=` (H.8 rule 3).
+pub trait PartialOrd: PartialEq {}
+
+/// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
+pub trait Ord: Eq + PartialOrd {}
+
+/// The value a carrier, a drive or a param starts at when it has no initial value (H.8 rule 4).
+pub trait Default {
+    /// The default value.
+    fn default() -> Self;
+}
+
+/// A type that states it may be shown (H.8 rule 5); it adds nothing a model calls.
+pub trait Debug {}
+
+/// A type that states it may be hashed (H.8 rule 5); it adds nothing a model calls.
+pub trait Hash {}
+
+/// A total conversion from `T` (H.8 rule 8).
+pub trait From<T> {
+    /// The value `x` converts to.
+    fn from(x: T) -> Self;
+}
+
+/// `a & b` (H.10).
+pub trait BitAnd<Rhs = Self, Out = Self> {
+    /// `self & rhs`.
+    fn bitand(self, rhs: Rhs) -> Out;
+}
+
+/// `a | b` (H.10).
+pub trait BitOr<Rhs = Self, Out = Self> {
+    /// `self | rhs`.
+    fn bitor(self, rhs: Rhs) -> Out;
+}
+
+/// `a ^ b` (H.10).
+pub trait BitXor<Rhs = Self, Out = Self> {
+    /// `self ^ rhs`.
+    fn bitxor(self, rhs: Rhs) -> Out;
+}
+
+/// `!a` (H.10).
+pub trait Not<Out = Self> {
+    /// `!self`.
+    fn not(self) -> Out;
+}
+
+/// `a << k` (H.10).
+pub trait Shl<Rhs = usize, Out = Self> {
+    /// `self << rhs`.
+    fn shl(self, rhs: Rhs) -> Out;
+}
+
+/// `a >> k` (H.10).
+pub trait Shr<Rhs = usize, Out = Self> {
+    /// `self >> rhs`.
+    fn shr(self, rhs: Rhs) -> Out;
+}
+
+/// The capability of a discrete nature to take several drives (§4 rule 8): `X` is the type a module drives, `V` the
+/// nature's value type.
+pub trait Resolve<X: Repr, V: Repr = X> {
+    /// The value the drives combine into.
+    fn resolve<const N: usize>(drives: [X; N]) -> V;
+}

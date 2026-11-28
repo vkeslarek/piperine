@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, GenericParamData, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
+use crate::pom::{BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, GenericParamData, LanguageItem, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
 use crate::stack::Stack;
 
 use crate::types::check::Context;
@@ -654,6 +654,8 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expr(expr);
         let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.res);
         match res {
+            // `T::WIDTH` (§2): the level count of the owner's `Repr`, which the core knows for every type that has one
+            Resolution::Decl(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
             Resolution::Decl(decl) => {
                 let kind = self.state.design.decl_data(decl).kind.clone();
                 match kind {
@@ -687,13 +689,10 @@ impl ExpressionTyping<'_, '_> {
                 self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
                 None
             }
-            Resolution::Builtin(id) => match self.carriers().width_read(expr) {
-                Some(width) => Some(width),
-                None => {
-                    self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
-                    None
-                }
-            },
+            Resolution::Builtin(id) => {
+                self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
+                None
+            }
             Resolution::Deferred(_) => match self.carriers().width_read(expr) {
                 Some(width) => Some(width),
                 None => {
@@ -706,6 +705,18 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// `Owner::WIDTH`, the item `width` of `Repr` read through a type (§2): a `u32` known for every type with a `Repr`;
+    /// `P0001` naming the member for a type without one.
+    fn repr_width_path(&mut self, expr: ExprId, width: crate::pom::DeclId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
+        if let Some(levels) = self.carriers().width_read(expr) {
+            return Some(levels);
+        }
+        let named = |item: Option<crate::pom::DeclId>| item.and_then(|item| self.state.design.decl_data(item).name.as_ref()).map_or_else(String::new, |name| name.text.clone());
+        let member = format!("{}::{}", named(self.state.design.decl_data(width).parent), named(Some(width)));
+        self.refuse_with(file, span, ValueForm::BuiltIn, [member]);
+        None
     }
 
     /// A read of a parameter or a local binding `decl`: a handle read, or the binding's own type, judged for a read before

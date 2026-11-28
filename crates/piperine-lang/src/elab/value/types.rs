@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::{AggregateData, Constant, Derives, FieldsForm, TypeData, TypeId, TypeKind, ValueType, VariantData};
 
-use crate::pom::{DeclId, DeclKind, FieldsForm as SourceForm, Reflect};
+use crate::pom::{DeclId, DeclKind, FieldsForm as SourceForm, LanguageItem, Reflect};
 use crate::types::{FieldType, Length, Nominal, Ty};
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
@@ -267,18 +267,18 @@ impl ValueLowering<'_, '_, '_> {
     /// so the generated Rust type always is `Clone` and `Copy`; a carried type needs `PartialEq`
     /// for its encoding, so `Repr` implies it.
     fn derives_of(&self, decl: DeclId) -> Derives {
-        let listed = |name: &str| self.state.types.derives(decl, name);
-        let repr = listed("Repr");
+        let listed = |item: LanguageItem| self.state.types.derives(decl, item);
+        let repr = listed(LanguageItem::Repr);
         Derives {
             clone: true,
             copy: true,
-            partial_eq: listed("PartialEq") || repr,
-            eq: listed("Eq"),
-            partial_ord: listed("PartialOrd"),
-            ord: listed("Ord"),
-            default: listed("Default"),
-            debug: listed("Debug"),
-            hash: listed("Hash"),
+            partial_eq: listed(LanguageItem::PartialEq) || repr,
+            eq: listed(LanguageItem::Eq),
+            partial_ord: listed(LanguageItem::PartialOrd),
+            ord: listed(LanguageItem::Ord),
+            default: listed(LanguageItem::Default),
+            debug: listed(LanguageItem::Debug),
+            hash: listed(LanguageItem::Hash),
             repr,
         }
     }

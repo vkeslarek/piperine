@@ -600,8 +600,8 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The ten namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 10] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "prelude"];
+/// The eleven namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 11] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "prelude"];
 
 /// One backtick name of the first column of the Index.
 #[derive(Debug)]
@@ -621,7 +621,7 @@ impl IndexName {
             return "logic";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits"][k - 1]
     }
 }
 
@@ -659,7 +659,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -685,7 +685,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 9, "one re-export per namespace");
+    assert_eq!(prelude.items().len(), 10, "one re-export per namespace");
 }
 
 #[test]
@@ -722,7 +722,9 @@ fn every_item_but_the_intrinsics_has_a_body() {
     for decl in design.std_crate().decls() {
         if let Some(f) = decl.as_function() {
             let name = decl.name().unwrap_or("?").to_string();
-            if !engine.contains(&name) && f.body().is_none() {
+            // a function of a trait without a body is an item every `impl` defines (§3.7.4)
+            let of_a_trait = decl.declared_in().is_some_and(|owner| owner.as_trait().is_some());
+            if !engine.contains(&name) && !of_a_trait && f.body().is_none() {
                 bodiless.push(format!("fn {}", decl.qualified_name()));
             }
         }

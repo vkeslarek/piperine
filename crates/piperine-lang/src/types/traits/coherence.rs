@@ -4,7 +4,7 @@
 //! `impl Trait for` a bundle is `E0134` while a nature takes trait impls (traits are capabilities,
 //! §3.1.9). A module type takes `impl`s too (§3.1.4), its functions pure (`E0122`).
 
-use crate::pom::{Decl, DeclId, DeclKind, Reflect, Resolution};
+use crate::pom::{Decl, DeclId, DeclKind, LanguageItem, Reflect, Resolution};
 
 use super::TraitTyping;
 use crate::types::Ty;
@@ -80,19 +80,18 @@ impl TraitTyping<'_, '_> {
         let table = std::rc::Rc::clone(&self.state.traits);
         let Some(position) = table.impls().iter().position(|entry| entry.decl == decl) else { return };
         let current = table.impls()[position].clone();
-        // a built-in trait with an `impl` (H.10: the operators, `From`, `PartialEq`, `Default`) is judged like a declared one
-        let written = current.builtin_trait.filter(|name| *name != "Repr");
-        if current.trait_decl.is_none() && written.is_none() {
+        // a hand-written `Repr` is held to its own rule (§2 rule 2), so only the declared traits are judged here
+        if current.trait_decl.is_none() || current.language_trait == Some(LanguageItem::Repr) {
             return;
         }
         let (file, span) = (self.state.design.decl_data(decl).file, self.state.design.decl_data(decl).span);
         for earlier in &table.impls()[..position] {
-            if earlier.trait_decl != current.trait_decl || earlier.builtin_trait != current.builtin_trait || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            if earlier.trait_decl != current.trait_decl || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 continue;
             }
-            // for a built-in trait the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
+            // for a library trait the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
             let mut arguments = |entry: &crate::types::ImplEntry| -> Option<Vec<Ty>> {
-                let listed = if written.is_some() { &entry.trait_arguments[..entry.trait_arguments.len().min(1)] } else { &entry.trait_arguments[..] };
+                let listed = if current.language_trait.is_some() { &entry.trait_arguments[..entry.trait_arguments.len().min(1)] } else { &entry.trait_arguments[..] };
                 listed.iter().map(|argument| self.expressions().lower_type(*argument)).collect()
             };
             let given = arguments(&current);
@@ -100,11 +99,7 @@ impl TraitTyping<'_, '_> {
             if given != before {
                 continue;
             }
-            let name = match (current.trait_decl, written) {
-                (Some(tr), _) => self.state.design.decl_data(tr).name.as_ref().map(|n| n.text.clone()).unwrap_or_default(),
-                (None, Some(name)) => name.to_string(),
-                (None, None) => String::new(),
-            };
+            let name = current.trait_decl.and_then(|tr| self.state.design.decl_data(tr).name.as_ref()).map(|n| n.text.clone()).unwrap_or_default();
             let target = match &current.target {
                 crate::types::ImplTarget::Declared(decl) => self.state.design.decl_data(*decl).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
                 crate::types::ImplTarget::Primitive(ty) => ty.name(self.state.design),
@@ -122,16 +117,13 @@ impl TraitTyping<'_, '_> {
     fn trait_impl_rules(&mut self, decl: DeclId) {
         let DeclKind::Impl(data) = self.state.design.decl_data(decl).kind.clone() else { return };
         let Some(path) = data.trait_ else { return };
-        if self.state.traits.impls().iter().any(|entry| entry.decl == decl && entry.builtin_trait == Some("Repr")) {
+        let language_trait = self.state.traits.impls().iter().find(|entry| entry.decl == decl).and_then(|entry| entry.language_trait);
+        if language_trait == Some(LanguageItem::Repr) {
             self.repr_impl_rules(decl, data.self_ty);
             return;
         }
-        if self.state.traits.impls().iter().any(|entry| entry.decl == decl && entry.builtin_trait == Some("Resolve")) {
+        if language_trait == Some(LanguageItem::Resolve) {
             crate::types::analog::nature::ResolveImpls::new(self).check(decl);
-            return;
-        }
-        if self.state.traits.impls().iter().any(|entry| entry.decl == decl && entry.builtin_trait.is_some()) {
-            self.expressions().builtin_impl_rules(decl, data.self_ty);
             return;
         }
         let Some(Resolution::Decl(trait_decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.res) else { return };
