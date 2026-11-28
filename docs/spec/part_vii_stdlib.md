@@ -90,6 +90,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit!` |
 | `require`, `cover`, `target` | `fn` | §22.6.3 | `emit!` |
 | `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
+| `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
@@ -2098,10 +2099,17 @@ pub fn target(name: str, margin: f64) {
 #### 22.6.4 `parse_table`, `parse_hex`
 
 ```rust
-pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64
+/// The rows `parse_table` reads: an `f64` or a tuple of `f64`; the core gives the trait to those types.
+pub trait TableRow {}
 
-pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N]; // T: an integer type
+/// The elements `parse_hex` reads: the integer types; the core gives the trait to them.
+pub trait Integer {}
+
+pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+
+pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
 ```
+
 
 1. Both are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
 2. The array's element type and length are those of the `const` being initialized.
@@ -2109,6 +2117,7 @@ pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
 5. Text that does not fit the `const`'s type, in its rows or in their number, is the elaboration error of §20.
 6. Text that is not in the format at all is `E0706`.
+7. `TableRow` and `Integer` are the bounds of the two functions. The core implements `TableRow` for `f64` and for a tuple of `f64`, and `Integer` for the integer types; a `const` whose element type does not implement the bound is `E0180`.
 
 > **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
 

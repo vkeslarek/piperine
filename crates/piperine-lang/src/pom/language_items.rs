@@ -66,6 +66,10 @@ pub enum LanguageItem {
     Shr,
     /// `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8).
     Resolve,
+    /// `std::io::TableRow`, the rows `parse_table` reads: an `f64` or a tuple of `f64` (§22.6.4).
+    TableRow,
+    /// `std::io::Integer`, the elements `parse_hex` reads: the integer types (§22.6.4).
+    Integer,
     /// `std::traits::Default::default`, the default value (H.8 rule 4).
     DefaultFunction,
     /// `std::traits::From::from`, the conversion (H.8 rule 8).
@@ -90,7 +94,7 @@ pub enum LanguageItem {
 
 impl LanguageItem {
     /// Every language item.
-    pub const ALL: [LanguageItem; 35] = [
+    pub const ALL: [LanguageItem; 37] = [
         LanguageItem::ParseTable,
         LanguageItem::ParseHex,
         LanguageItem::TableModel,
@@ -116,6 +120,8 @@ impl LanguageItem {
         LanguageItem::Shl,
         LanguageItem::Shr,
         LanguageItem::Resolve,
+        LanguageItem::TableRow,
+        LanguageItem::Integer,
         LanguageItem::DefaultFunction,
         LanguageItem::FromFunction,
         LanguageItem::EqualFunction,
@@ -156,6 +162,8 @@ impl LanguageItem {
             LanguageItem::Shl => "traits::Shl",
             LanguageItem::Shr => "traits::Shr",
             LanguageItem::Resolve => "traits::Resolve",
+            LanguageItem::TableRow => "io::TableRow",
+            LanguageItem::Integer => "io::Integer",
             LanguageItem::DefaultFunction => "traits::Default::default",
             LanguageItem::FromFunction => "traits::From::from",
             LanguageItem::EqualFunction => "traits::PartialEq::eq",
@@ -207,7 +215,9 @@ impl LanguageItem {
             | LanguageItem::Not
             | LanguageItem::Shl
             | LanguageItem::Shr
-            | LanguageItem::Resolve => matches!(kind, DeclKind::Trait(_)),
+            | LanguageItem::Resolve
+            | LanguageItem::TableRow
+            | LanguageItem::Integer => matches!(kind, DeclKind::Trait(_)),
         }
     }
 }

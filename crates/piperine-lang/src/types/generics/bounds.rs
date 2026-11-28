@@ -57,7 +57,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 }
                 let wanted: Option<Vec<Ty>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
                 let Some(wanted) = wanted else { return false };
-                if self.checker.state.design.language_items().item(*decl).is_some_and(|item| Self::core_operator(item, ty, &wanted)) {
+                if self.checker.state.design.language_items().item(*decl).is_some_and(|item| Self::core_operator(item, ty, &wanted) || Self::core_text_element(item, ty)) {
                     return true;
                 }
                 let table = std::rc::Rc::clone(&self.checker.state.traits);
@@ -96,6 +96,18 @@ impl BoundCheck<'_, '_> {
             LanguageItem::BitAnd | LanguageItem::BitOr | LanguageItem::BitXor => operand(ty) && gives_own(0) && gives_own(1),
             LanguageItem::Not => operand(ty) && gives_own(0),
             LanguageItem::Shl | LanguageItem::Shr => integer(ty) && wanted.first().is_none_or(integer) && gives_own(1),
+            _ => false,
+        }
+    }
+}
+
+impl BoundCheck<'_, '_> {
+    /// Whether the core gives the type `ty` the trait `item` of the text parsers (§22.6.4): `TableRow` to `f64` and to a
+    /// tuple of `f64`, `Integer` to the integer types. `false` for any other trait or type.
+    fn core_text_element(item: LanguageItem, ty: &Ty) -> bool {
+        match item {
+            LanguageItem::TableRow => *ty == Ty::F64 || matches!(ty, Ty::Tuple(parts) if !parts.is_empty() && parts.iter().all(|part| *part == Ty::F64)),
+            LanguageItem::Integer => ty.is_integer(),
             _ => false,
         }
     }
@@ -368,7 +380,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The bound as it is written, for messages.
-    pub(super) fn bound_name(&self, bound: &Bound) -> String {
+    pub(in crate::types) fn bound_name(&self, bound: &Bound) -> String {
         match bound {
             Bound::Trait { decl, .. } => self.state.design.decl_data(*decl).name.as_ref().map_or_else(|| "a trait".to_string(), |n| n.text.clone()),
             Bound::Library(item) => self.library_trait_name(*item),

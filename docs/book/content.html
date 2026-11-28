@@ -6577,6 +6577,7 @@ digital for Reg { on clk.rise() { q &lt;- d; } }</pre>
 <tr><td><code>cover</code></td><td>Records that a situation was reached.</td></tr>
 <tr><td><code>target</code></td><td>Records how much margin a design has against a goal.</td></tr>
 <tr><td><code>parse_table</code>, <code>parse_hex</code></td><td>Read a table of numbers or a hex memory image from text, at elaboration.</td></tr>
+<tr><td><code>TableRow</code>, <code>Integer</code></td><td>The traits that bound the element type of those two readers: <code>f64</code> or a tuple of <code>f64</code> for a table, an integer type for a hex image.</td></tr>
 </tbody></table></div>
 
 <pre data-lang="msl">module Probe(in clk: Bit, in ok: Bit) {}

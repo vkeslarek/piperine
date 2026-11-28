@@ -9,7 +9,8 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{Arg, DeclId, ExprId, ExprKind, LanguageItem};
 
 use super::ExpressionTyping;
-use crate::types::{Callee, ConstTerm, GenericValue, LogicPattern, Nominal, Ty};
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::{Callee, GenericSignature, ConstTerm, GenericValue, LogicPattern, Nominal, Ty};
 
 /// A function of §22.1 the checker types by its contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +51,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// A call of one of the two: its type from the arguments, the turbofish or the type the
     /// context expects, the contract's errors reported (`E0701`, `E0702`), the callee recorded.
-    pub(super) fn intrinsic_call(&mut self, expr: ExprId, intrinsic: Intrinsic, args: &[Arg]) -> Option<Ty> {
+    pub(super) fn intrinsic_call(&mut self, expr: ExprId, function: DeclId, intrinsic: Intrinsic, args: &[Arg]) -> Option<Ty> {
         let expected = self.state.values.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty);
         let result = match intrinsic {
-            Intrinsic::ParseTable | Intrinsic::ParseHex => self.parsed_array(expr, intrinsic, args, expected)?,
+            Intrinsic::ParseTable | Intrinsic::ParseHex => self.parsed_array(expr, function, intrinsic, args, expected)?,
             Intrinsic::TableModel => self.table_model_call(expr, args)?,
             Intrinsic::Logic => self.logic_call(expr, args, expected)?,
             Intrinsic::MatchesBits => self.matches_bits_call(expr, args)?,
@@ -65,7 +66,7 @@ impl ExpressionTyping<'_, '_> {
     /// `parse_table(text)` and `parse_hex(text)`: the text is a `str`, the result the type the `const` being
     /// initialized gives (§22.6.4 rule 2): an array of `f64` or of a tuple of `f64` for a table, of one integer
     /// type for a hex image. `None` after a diagnostic.
-    fn parsed_array(&mut self, expr: ExprId, intrinsic: Intrinsic, args: &[Arg], expected: Option<Ty>) -> Option<Ty> {
+    fn parsed_array(&mut self, expr: ExprId, function: DeclId, intrinsic: Intrinsic, args: &[Arg], expected: Option<Ty>) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         self.apply(expr, &[Ty::Str], args)?;
@@ -75,14 +76,12 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let Ty::Array(element, _) = &array else { return None };
-        let fits = match (intrinsic, &**element) {
-            (Intrinsic::ParseTable, Ty::F64) => true,
-            (Intrinsic::ParseTable, Ty::Tuple(parts)) => !parts.is_empty() && parts.iter().all(|part| *part == Ty::F64),
-            (_, other) => intrinsic == Intrinsic::ParseHex && other.is_integer(),
-        };
-        if !fits {
-            let wanted = if intrinsic == Intrinsic::ParseTable { "an array of `f64` or of a tuple of `f64`" } else { "an array of one integer type" };
-            let message = format!("`{name}` gives {wanted}, not `{}` (§22.6.4)", array.name(self.state.design));
+        let element_bound = GenericSignature::of(self.state.design, function).parameters().first().and_then(|parameter| parameter.bounds.first().cloned());
+        if let Some(bound) = element_bound
+            && !BoundCheck::new(self.checker).satisfies(element, &bound)
+        {
+            let bound_name = self.checker.generics().bound_name(&bound);
+            let message = format!("`{name}` needs an array of `{bound_name}` elements, not `{}` (§22.6.4)", array.name(self.state.design));
             self.coded(file, "E0180", span, message, "the array type does not fit");
             return None;
         }

@@ -2752,11 +2752,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] A wrong row type is refused by the bound, with the code it had; §22.6.4 prints the bounds
-- [ ] Gate check passes: Golden
+- [x] A wrong row type is refused by the bound, with the code it had; §22.6.4 prints the bounds
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
+
+**Done**: `TableRow` and `Integer` are `LanguageItem`s and bounds the core satisfies (`BoundCheck::core_text_element`: `f64` or a non-empty tuple of `f64`; the integer types); `parsed_array` reads the bound from the function's declaration, still `E0180`, message reworded ("needs an array of `TableRow` elements"). Part VII §22.6.4 fences the traits, rule 7, Index row; index.md row S15; Book table row.
 
 **Commit**: `feat(std): the text parsers state their bounds`
 
