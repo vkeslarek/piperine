@@ -345,7 +345,7 @@ transient step that reads the change, so the set has no solve of its own.
    In every other case the controller's proposal is kept.
 7. The step that reads a jump converges under §17.1. Each primitive has in it the meaning of
    the "Jump solve" column of §16.2, which is the meaning in a transient step.
-   `analysis(Static)` is false and `now()` is the time of the step.
+   `is_static()` is false and `now()` is the time of the step.
 8. A jump that leaves a node with no path to `gnd` except through `ddt` terms is still
    determined, because the step discretizes those terms.
 9. A jump whose constraints contradict each other, such as two potential sources in a loop,
@@ -405,7 +405,7 @@ starts another round (step 4) instead of waiting for a step.
 5. *Settle* once (the settle phase of §15) and start.
 
 A **round** is one equilibrium solve of an operating point: the solve of step 3 is the first,
-and each re-solve in step 4 is another. `analysis(Static)` is true through the whole instant,
+and each re-solve in step 4 is another. `is_static()` is true through the whole instant,
 every round of it (§11.1).
 
 **Dynamic semantics.**
@@ -418,7 +418,7 @@ every round of it (§11.1).
   `(0, n)` is due at its time (§15 T2). `at(x)` with `x` at tick 0 is armed with a time equal
   to the current one and fires at `(0, 1)` (§13 rule 4); a negative time never fires.
 - **O4.** A settle commit made at the operating point follows §15 S1 and S6.
-- **O5.** `transition`, `zi_nd` and `inertial` seed their state under `analysis(Static)`
+- **O5.** `transition`, `zi_nd` and `inertial` seed their state under `is_static()`
   (§22).
 
 > **Resolution.** O2 and the `at` clause of O3 apply §15's event table to the operating point.
@@ -448,7 +448,7 @@ every round of it (§11.1).
 /// A capacitor that starts charged.
 module CapIc(p: Electrical, n: Electrical) { c: f64; ic: f64; }
 analog for CapIc {
-    if analysis(Transient) && analysis(Static) { v(p, n) +> ic; }      // the transient's operating point
+    if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }      // the transient's operating point
     else { i(p, n) +> ddt(c * v(p, n)); }
 }
 ```
@@ -513,7 +513,7 @@ not executed.
 | `freq()` | 0 | 0 | 0 | the frequency of the point |
 | `gmin()` | the session `gmin`; the shunt of the step in a gmin-stepping solve | the session `gmin` | the session `gmin` | the session `gmin` |
 | `source_scale()` | 1.0; the scale of the step in a source-stepping solve | 1.0 | 1.0 | 1.0 |
-| `analysis(Static)` | true | false | false | false |
+| `is_static()` | true | false | false | false |
 | `temperature()`, `simparam`, `analysis` of a kind | constant | constant | constant | constant |
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
 | `emit!` | at every evaluation | the same | the same | not run |
@@ -570,7 +570,7 @@ no operating point of its own. No initial value is committed again, nothing is h
 `changed()` fires and `init()` does not.
 
 1. **A `Transient` run there is the same transient with a later stop time**: a **continued
-   transient**. `analysis(Static)` is never true in it. The old stop time remains a time
+   transient**. `is_static()` is never true in it. The old stop time remains a time
    point. Whatever the host `set` or drove between the two runs is a commit collected at
    that instant (§15 step 2), not an initial value.
 2. **An analysis without time (`Dc`, `Ac`, `Noise`) run there is one more instant of that
@@ -587,7 +587,7 @@ A start time that is not finite or is negative fails before the operating point.
 `ClockGen` (Appendix D.2) keeps ticking across a continuation, and a `transition` mid-ramp
 finishes its edge. A periodic steady state is continued transients only (§16.3).
 
-Three points are open: that `analysis(Static)` is true in an analysis of rule 2 (G.33), which
+Three points are open: that `is_static()` is true in an analysis of rule 2 (G.33), which
 commits made during it survive (G.34), and continuing after a `finish` record (G.35).
 
 ---

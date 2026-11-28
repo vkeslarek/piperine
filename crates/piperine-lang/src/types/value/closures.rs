@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{Arg, CoreFunctionClass, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution};
+use crate::pom::{Arg, CoreFunctionClass, DeclId, DeclKind, ExprId, ExprKind, Resolution};
 
 use super::ExpressionTyping;
 use super::class::FunctionClass;
@@ -130,12 +130,10 @@ impl ExpressionTyping<'_, '_> {
                 // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
                 ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => class.solve_reading = true,
                 ExprKind::Call { callee, .. } => match self.callee_resolution(*callee) {
-                    // a core function reads the solve when `std::core::solve` declares it (§3 table, §14.4), and `analysis` does
-                    // too until its `Static` is `is_static()` (code-clarity T106); `temperature()` is constant during an analysis,
-                    // so a function that reads only it is pure
+                    // a core function reads the solve when `std::core::solve` declares it (§3 table, §14.4); `analysis` and
+                    // `temperature()` are constant during an analysis, so a function that reads only them is pure
                     Some(Resolution::Decl(decl)) if let Some(core) = self.state.design.core_function_class(decl) => {
-                        let analysis = self.state.design.language_items().item(decl) == Some(LanguageItem::AnalysisFunction);
-                        class.solve_reading |= core == CoreFunctionClass::Solve || analysis;
+                        class.solve_reading |= core == CoreFunctionClass::Solve;
                     }
                     Some(Resolution::Decl(decl)) => match self.state.design.decl_data(decl).kind {
                         DeclKind::Fn(_) => class = class.union(self.function_class(decl, visited)),

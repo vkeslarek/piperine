@@ -184,12 +184,12 @@ fn an_event_outside_an_event_position_is_e0441() {
 #[test]
 fn a_continuous_at_is_e0442() {
     // DIG-05 AC 5 (§13 rule 11): the argument of `at` is a discrete expression: no probe, no
-    // `now()`, no `analysis(Static)`, directly or through a `let`.
+    // `now()`, no `is_static()`, directly or through a `let`.
     for (body, at) in [
         ("let e = at(now() + 1n);", "now() + 1n"),
         ("let e = at(v(p));", "v(p)"),
         ("let t = v(p) * 2.0; let e = at(t);", "t"),
-        ("let e = at(if analysis(Static) { 1.0 } else { 2.0 });", "if analysis(Static) { 1.0 } else { 2.0 }"),
+        ("let e = at(if is_static() { 1.0 } else { 2.0 });", "if is_static() { 1.0 } else { 2.0 }"),
     ] {
         let src = format!("module Top(p: Electrical) {{ {body} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);

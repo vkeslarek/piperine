@@ -129,7 +129,7 @@ module Integ(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     potential(y)
 }
 analog for Integ {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
 }
 

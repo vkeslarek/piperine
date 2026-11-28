@@ -67,7 +67,7 @@ fn a_selector_on_a_carrier_or_the_environment_keeps_the_flow_unknown() {
     for (selector, kinds) in [
         ("if en { v(p, n) +> 1.0; }", [BranchKind::Switch]),
         ("if now() > 1u { v(p, n) +> 1.0; }", [BranchKind::Switch]),
-        ("if analysis(Static) { v(p, n) +> 1.0; } else { i(p, n) +> 2.0; }", [BranchKind::Switch]),
+        ("if is_static() { v(p, n) +> 1.0; } else { i(p, n) +> 2.0; }", [BranchKind::Switch]),
         ("v(p, n) +> 1.0;", [BranchKind::Potential]),
         ("if en { i(p, n) +> 1.0; }", [BranchKind::Flow]),
     ] {

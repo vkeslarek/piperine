@@ -378,12 +378,12 @@ fn changed_rise_fall_and_cross_lower_to_events() {
 
 #[test]
 fn a_guard_splits_into_its_discrete_and_continuous_parts() {
-    // DIG-09 AC 7, C81: `on x.changed() && en && analysis(Static)` keeps `en` on
+    // DIG-09 AC 7, C81: `on x.changed() && en && is_static()` keeps `en` on
     // the event and wraps the body in `if static` (abi.md F2: a probing guard is no discrete
     // function).
     let src = "module M(a: Electrical, in x: Bit, in en: Bit, out q: Bit = false) { }\n\
                digital for M {\n\
-                 on x.changed() && en && analysis(Static) { q <- true; }\n\
+                 on x.changed() && en && is_static() { q <- true; }\n\
                  on x.changed() && v(a) > 0.5 && en { q <- false; }\n\
                  on x.changed() && en { q <- true; }\n\
                }\n\
@@ -404,7 +404,7 @@ fn a_guard_splits_into_its_discrete_and_continuous_parts() {
         assert!(matches!(ir.stmt(stmts[0]), Stmt::Commit { .. }), "the body's commit, under the `if`");
         *cond
     };
-    assert_eq!(ir.expr(wrapped(0)), &Expr::Env(Env::Static), "`analysis(Static)` is the `if`");
+    assert_eq!(ir.expr(wrapped(0)), &Expr::Env(Env::Static), "`is_static()` is the `if`");
     // A probe is continuous wherever it stands among the conjuncts; the discrete ones stay on the
     // event in their order.
     let probe = wrapped(1);

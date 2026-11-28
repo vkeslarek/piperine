@@ -526,6 +526,12 @@ impl LanguageItems {
 - *Spec and Book.* Part VII gains §22.8 (the three fences, a Sources row, six Index rows, twelve rows of the engine table); Part IV §14 says each `fn` of the table is declared in `std::core` and lists `is_static()` beside `analysis(Static)`; `docs/spec/index.md` §0.11 row S11. The Book's core chapter gains a part `std::core`, the engine part names the seventeen intrinsics, and the cheat sheet names `std::core`.
 
 
+**Departures of T106 (analysis kinds written with their enum).**
+
+- *The old proof.* `transient_is_a_builtin_variant` (`pom/resolve.rs`) asserted the row this task deletes; it is removed, `the_core_rows_are_unchanged` pins the table, and its proof row (`msl-stdlib` C90) moves to `allowances/proof_ledger.tsv` as dangling. T105's `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` became `an_analysis_kind_is_written_with_its_enum` (a bare name no longer elaborates).
+- *The IR keeps its text.* The intermediate representation prints `analysis(Dc)` and `analysis(Static)` for the environment reads `Env::Analysis(kind)` and `Env::Static`; that is the IR's own spelling, not the model's, and no generated Rust changes.
+- *`analysis` is pure.* The class of `std::core` is "constant during an analysis", so a function that reads only `analysis(..)` is no longer solve-reading (it was, until `Static` left); `analysis(Analysis::Dc)` is a discrete expression, as the §3 table says.
+
 | File | Declares | Replaces | Task |
 |---|---|---|---|
 | `std/traits.msl` | `Repr` (with `WIDTH`, `encode`, `decode`), `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Default`, `Debug`, `Hash`, `From`, `BitAnd`, `BitOr`, `BitXor`, `Not`, `Shl`, `Shr`, `Resolve`, written as the spec prints them (`part_i_values.md:826`, H.8, H.10) | 16 `BUILTINS` rows, 3 `Member` rows, the signatures in `types/operators.rs:195-210`, `bounds.rs:266-376`, `generics.rs:163-172` | T103 |

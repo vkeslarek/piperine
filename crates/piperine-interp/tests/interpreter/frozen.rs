@@ -83,7 +83,7 @@ impl Amended {
         ["p", "n"].iter().map(|n| BodyNode { name: (*n).into(), nature: el, role: NodeRole::Port, init: None, origin: Amended::at(1) }).collect()
     }
 
-    /// `i(p, n) +> v(p, n) * if analysis(Static) { 0.0 } else { now() };`
+    /// `i(p, n) +> v(p, n) * if is_static() { 0.0 } else { now() };`
     fn clocked(b: &mut IrBuilder) {
         let mut x = Dx::new(b, Amended::F, 2, 10);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));

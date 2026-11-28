@@ -198,13 +198,10 @@ impl AnalogLowering<'_, '_, '_> {
             LanguageItem::Frequency if scope.analog.in_analog_code => Some(self.emit(Expr::Env(Env::Freq), ty, origin)),
             LanguageItem::Frequency => Some(self.emit(Expr::Real(piperine_ir::Real::new(0.0)), ty, origin)),
             LanguageItem::IsStatic => Some(self.emit(Expr::Env(Env::Static), ty, origin)),
-            // The checker lets `analysis` take a kind of analysis, or `Static`.
+            // The checker lets `analysis` take a variant of `Analysis` alone.
             LanguageItem::AnalysisFunction => {
-                let env = match args.first().and_then(|argument| self.analysis_kind(*argument)) {
-                    Some(kind) => Env::Analysis(kind),
-                    None => Env::Static,
-                };
-                Some(self.emit(Expr::Env(env), ty, origin))
+                let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
+                Some(self.emit(Expr::Env(Env::Analysis(kind)), ty, origin))
             }
             LanguageItem::AcStim if args.get(1).is_some_and(|phase| !self.state.types.implicit_some(*phase)) => {
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ac_stim` with a phase written as an `Option`".to_string()]);
@@ -221,25 +218,16 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`, or until every source
-    /// writes the enum (code-clarity T106) the bare `Dc`, `Transient`, `Ac` or `Noise`; `None` for `Static`.
+    /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`.
     fn analysis_kind(&self, expr: ExprId) -> Option<AnalysisKind> {
         let ExprKind::Path(path) = &self.state.design.expr_node(expr).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map(|s| s.res)? {
-            Resolution::Builtin(id) => match id.name().as_str() {
-                "Dc" => Some(AnalysisKind::Dc),
-                "Transient" => Some(AnalysisKind::Transient),
-                "Ac" => Some(AnalysisKind::Ac),
-                "Noise" => Some(AnalysisKind::Noise),
-                _ => None,
-            },
-            resolution => match self.state.design.language_items().resolved(resolution)? {
-                LanguageItem::AnalysisDc => Some(AnalysisKind::Dc),
-                LanguageItem::AnalysisTransient => Some(AnalysisKind::Transient),
-                LanguageItem::AnalysisAc => Some(AnalysisKind::Ac),
-                LanguageItem::AnalysisNoise => Some(AnalysisKind::Noise),
-                _ => None,
-            },
+        let resolution = self.state.design.path_node(*path).segments.last().map(|s| s.res)?;
+        match self.state.design.language_items().resolved(resolution)? {
+            LanguageItem::AnalysisDc => Some(AnalysisKind::Dc),
+            LanguageItem::AnalysisTransient => Some(AnalysisKind::Transient),
+            LanguageItem::AnalysisAc => Some(AnalysisKind::Ac),
+            LanguageItem::AnalysisNoise => Some(AnalysisKind::Noise),
+            _ => None,
         }
     }
 

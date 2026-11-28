@@ -75,7 +75,7 @@ pub module inertial<T: Repr + Default>(in x: Bit<T>, tpd: f64) -> T {
 digital<T> for inertial<T> {
     on x.changed() {
         seen <- now();
-        if analysis(Static) {
+        if is_static() {
             y <- x;
         }
     }

@@ -580,14 +580,14 @@ fn a_std_path_names_the_same_declaration() {
 #[test]
 fn transient_is_the_kind_and_tran_the_module() {
     let design = Design::builder()
-        .source("top.msl", "nature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\nmodule M(a: Line, b: Line, in en: Bit) { let k = analysis(Transient); let g = Tran(a, b, en); }\n")
+        .source("top.msl", "nature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\nmodule M(a: Line, b: Line, in en: Bit) { let k = analysis(Analysis::Transient); let g = Tran(a, b, en); }\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let tran = StdDeclarations::resolved_decl(&design, "Tran").expect("Tran resolves to a declaration");
     assert!(tran.as_module().is_some() && tran.krate().is_std());
     assert_eq!(tran.file().name(), "nets.msl");
-    let kind = design.root_crate().decls().into_iter().flat_map(|d| d.exprs()).find(|e| e.text() == "Transient").expect("the model writes Transient");
-    assert!(matches!(kind.resolution(), Resolution::Builtin(id) if id.name() == "Transient"), "{:?}", kind.resolution());
+    let kind = design.root_crate().decls().into_iter().flat_map(|d| d.exprs()).find(|e| e.text() == "Analysis::Transient").expect("the model writes Analysis::Transient");
+    assert!(matches!(kind.resolution(), Resolution::Decl(_)), "{:?}", kind.resolution());
 }
 
 #[test]

@@ -74,9 +74,9 @@ fn time_and_static_reads_print_and_check() {
     // power.msl, a body that reads the clock and the analysis:
     //
     //   module Clocked(p: Electrical, n: Electrical, out q: Bit = false) {                // 1
-    //       analog { i(p, n) +> v(p, n) * if analysis(Static) { 0.0 } else { now() }; }   // 2
+    //       analog { i(p, n) +> v(p, n) * if is_static() { 0.0 } else { now() }; }   // 2
     //   }
-    //   digital for Clocked { on q.changed() { q <- if analysis(Static) { false } else { now() > 1u } } }
+    //   digital for Clocked { on q.changed() { q <- if is_static() { false } else { now() > 1u } } }
     const F: &str = "clocked.msl";
     let mut b = IrBuilder::new();
     let mut x = Dx::new(&mut b, F, 2, 20);
@@ -1107,7 +1107,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     //   module Cmp(p: Electrical, n: Electrical, in flag: Bit, out q: Bit = false,
     //              tt: f64 = 1p, et: f64 = 1u) {}                                      // 1
     //   analog { bound_step(2.0);                                                       // 2
-    //            i(p, n) +> v(p, n) * if analysis(Ac) { freq() } else { 0.0 }; }       // 3
+    //            i(p, n) +> v(p, n) * if analysis(Analysis::Ac) { freq() } else { 0.0 }; }       // 3
     //   digital for Cmp {
     //       on cross(v(p, n), tt, et), flag.changed() {                                  // 5
     //           q <- if fired(0) { flag.unwrap() } else { flag.expect("no flag") };      // 6

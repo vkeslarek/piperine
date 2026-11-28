@@ -531,7 +531,7 @@ pub module init() -> Event {
 3. In a sweep `init()` fires at the first sweep point only (§16.1.2).
 4. In an analysis run at a transient's last instant `init()` does not fire (§16.4).
 5. Reactions on `init()` read the first equilibrium solution (§16 step 4).
-6. `init()` is restricted to an analysis by a guard: `init() && analysis(Transient)`.
+6. `init()` is restricted to an analysis by a guard: `init() && analysis(Analysis::Transient)`.
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
@@ -903,7 +903,7 @@ pub module idt<S: Nature = State>(x: f64, ic: Option<f64>, reset: Option<bool>) 
 }
 
 analog<S> for idt<S> {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
@@ -1075,7 +1075,7 @@ pub module transition(in x: Bit<f64>, td: Option<f64>, tr: Option<f64>, tf: Opti
     signal dt: Bit<f64> = 0.0; // its duration; 0.0 at rest
     xd = x after td.unwrap_or(0.0);
     let (a, b, s, d) = (y0, y1, t0, dt);
-    let y = if analysis(Static) {
+    let y = if is_static() {
         x
     } else if d > 0.0 {
         a + (b - a) * ((now() - s) / d).clamp(0.0, 1.0)
@@ -1089,11 +1089,11 @@ digital for transition {
     on at(t0 + dt) && dt > 0.0 {
         dt <- 0.0;
     } // the far corner
-    on x.changed() && analysis(Static) {
+    on x.changed() && is_static() {
         y0 <- x;
         y1 <- x;
     } // no delay to wait out, no ramp: at rest on x
-    on xd.changed() && !analysis(Static) {                    // written last: wins a tie (§12.1.2)
+    on xd.changed() && !is_static() {                    // written last: wins a tie (§12.1.2)
         let to = xd;
         y0 <- y; y1 <- to; t0 <- now();
         dt <- if to > y { tr.unwrap_or(0.0) } else if to < y { tf.unwrap_or(0.0) } else { 0.0 };
@@ -1123,7 +1123,7 @@ Dynamic semantics:
 8. The state carriers `y0`, `y1`, `t0` and `dt` start at `0.0`: the output is at rest at `0.0`.
 9. Both corners of every edge are changes of carriers that `analog` reads. The solver lands on them (§17.2).
 10. In an equilibrium solve the result is the input (VAMS 4.5.8). The first edge leaves from there with no ramp.
-11. The seed tests `analysis(Static)`, not `init()`: an input committed at `(0, 1)` is still followed (§22.2.12).
+11. The seed tests `is_static()`, not `init()`: an input committed at `(0, 1)` is still followed (§22.2.12).
 12. A transient continued under §16.4 keeps `xd`, `t0` and `dt`. An edge in progress finishes.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
@@ -1147,12 +1147,12 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     signal ys: [Bit<f64>; D] = [0.0; D]; // ys[k] = y[n−1−k]
     signal vout: Bit<f64> = 0.0; // the current sample y[n]
     signal y: State;
-    let sampled = analysis(Transient) && !analysis(Static);
+    let sampled = analysis(Analysis::Transient) && !is_static();
     pos(y)
 }
 
 digital<N, D> for zi_nd<N, D> {
-    on settle && analysis(Static) {          // the history of a steady input, read by the first step (§15)
+    on settle && is_static() {          // the history of a steady input, read by the first step (§15)
         vout <- pos(y);
         for k in 0..N { xs[k] <- x; }
         for k in 0..D { ys[k] <- pos(y); }
@@ -1205,7 +1205,7 @@ analog<N, D> for zi_nd<N, D> {
 6. Each sample changes `vout`, which `analog` reads: a time point and a jump (§17.2). The reaction probes `x` there.
 7. In every other solve the same transfer is written with `delay` (§11.1).
 8. The sampled state is seeded by the operating point's `settle`. The seed reads the settled solution, so `t = 0` is consistent.
-9. The seed tests `analysis(Static)`, not `init()`. A flip-flop held in reset commits its `q` at `(0, 1)`, after `init()` has fired.
+9. The seed tests `is_static()`, not `init()`. A flip-flop held in reset commits its `q` at `(0, 1)`, after `init()` has fired.
 10. Around a periodic trajectory the linearization uses the `delay` form (§16.3). This is intended.
 11. `zi_nd` follows VAMS 4.5.12.
 
@@ -1988,7 +1988,7 @@ pub module inertial<T: Repr + Default>(in x: Bit<T>, tpd: f64) -> T {
 digital<T> for inertial<T> {
     on x.changed() {
         seen <- now();
-        if analysis(Static) {
+        if is_static() {
             y <- x;
         }
     }
@@ -2269,7 +2269,7 @@ The core functions of §14 are declared in `std::core`, file `core.msl`, and re-
 2. A function of `std::core::solve` reads the solve (§14.4.2): a call is continuous (§8.2) and makes its caller solve-reading (§3). `potential` and `flow` are the probes of §14.1; a nature's `access` names are their aliases.
 3. A function of `std::core::analog` is allowed in `analog` alone (§14.2.1, §14.3.1).
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
-5. Until every source writes `Analysis::Dc` and `is_static()`, `analysis` also takes the bare `Dc`, `Transient`, `Ac` and `Noise`, and `Static`, which reads as `is_static()`.
+5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 
 #### 22.8.1 `Analysis`, `Probe`, `temperature`, `simparam`, `analysis`
 

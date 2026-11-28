@@ -2343,7 +2343,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 }
 
 analog<S> for idt<S> {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
 }</pre>
 
@@ -2769,7 +2769,7 @@ analog for Switch {
     if ctl { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }
 }</pre>
 
-<p>It shows the one firm restriction of the chapter. A branch may change between being a voltage branch and a current branch, but only on something that is constant during a solve: params, digital carriers, <code>now()</code>, <code>analysis(Static)</code>. A choice of kind that depends on a probe is an error (E0414), because the solver would have to change the equations while it is solving them. An <code>if</code> on a probe can still choose between <em>expressions</em>: <code>i(a, b) +> v(a, b) * if v(a, b) > 0.0 { g1 } else { g2 };</code> is fine.</p>
+<p>It shows the one firm restriction of the chapter. A branch may change between being a voltage branch and a current branch, but only on something that is constant during a solve: params, digital carriers, <code>now()</code>, <code>is_static()</code>. A choice of kind that depends on a probe is an error (E0414), because the solver would have to change the equations while it is solving them. An <code>if</code> on a probe can still choose between <em>expressions</em>: <code>i(a, b) +> v(a, b) * if v(a, b) > 0.0 { g1 } else { g2 };</code> is fine.</p>
 
 <h3>A few more shapes</h3>
 
@@ -2819,7 +2819,7 @@ analog for Coupled {
 
 <h3>One block, every analysis</h3>
 
-<p>You do not write separate DC and AC models. One <code>analog</code> block serves <code>Dc</code>, <code>Transient</code>, <code>Ac</code> and <code>Noise</code>. In an equilibrium solve (a DC point, or the operating point every other analysis starts from) <code>ddt</code> is zero, so a capacitor is open and an inductor is a short, with nothing written by you. <code>analysis(Static)</code> is true during such a solve, which lets a model hold a state at its initial condition there, as <code>idt</code> does in chapter 7. For small-signal analyses the block is linearized around the operating point with <code>ddt(x)</code> read as <code>jω·x</code>:</p>
+<p>You do not write separate DC and AC models. One <code>analog</code> block serves <code>Dc</code>, <code>Transient</code>, <code>Ac</code> and <code>Noise</code>. In an equilibrium solve (a DC point, or the operating point every other analysis starts from) <code>ddt</code> is zero, so a capacitor is open and an inductor is a short, with nothing written by you. <code>is_static()</code> is true during such a solve, which lets a model hold a state at its initial condition there, as <code>idt</code> does in chapter 7. For small-signal analyses the block is linearized around the operating point with <code>ddt(x)</code> read as <code>jω·x</code>:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Construct</th><th>At the operating point</th><th>In the AC sweep</th></tr></thead>

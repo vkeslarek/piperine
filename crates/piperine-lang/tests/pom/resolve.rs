@@ -61,8 +61,7 @@ fn the_core_rows_are_unchanged() {
     let rows = [
         ("uN", Type, "§1"), ("iN", Type, "§1"), ("fN", Type, "§1"), ("bool", Type, "§1"), ("usize", Type, "§1"), ("isize", Type, "§1"),
         ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Option", Type, "§1"), ("Event", Type, "§13"),
-        ("Some", Variant, "§1"), ("None", Variant, "§1"), ("Dc", Variant, "§11.1.1"), ("Transient", Variant, "§11.1.1"), ("Ac", Variant, "§11.1.1"),
-        ("Noise", Variant, "§11.1.1"), ("Static", Variant, "§11.1.1"),
+        ("Some", Variant, "§1"), ("None", Variant, "§1"),
         ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
         ("str", Type, "§1"), ("gnd", Node, "§6"),
         ("ddt", Module, "§14.5"), ("delay", Module, "§14.6"), ("limit", Module, "§14.7"), ("noise", Module, "§14.8"),
@@ -1200,14 +1199,6 @@ fn duplicate_items_in_a_block_are_e0162() {
         let design = PomSource::build(clean);
         assert!(design.diagnostics().is_empty(), "{clean}: {:?}", design.diagnostics());
     }
-}
-
-#[test]
-fn transient_is_a_builtin_variant() {
-    // STD-15 AC 3: the analysis kind is `Transient`; `Tran` is not a core name.
-    let info = builtin("Transient").expect("Transient is a built-in").info();
-    assert_eq!((info.kind, info.section), (BuiltinKind::Variant, "§11.1.1"));
-    assert!(builtin("Tran").is_none(), "`Tran` is the module of §22.3.7, not a core name");
 }
 
 const INTRINSIC: &str = "pub extern \"intrinsic\" fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64;\n";

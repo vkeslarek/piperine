@@ -2802,10 +2802,14 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `an_analysis_kind_is_written_with_its_enum` passes under `**Run stddecl**`: `analysis(Dc)` is the ordinary unresolved-name error, `analysis(Analysis::Dc)` checks, and `use std::core::Analysis::*;` brings the bare names back in the file that writes it
-- [ ] `grep -rnE 'analysis\((Dc|Transient|Ac|Noise|Static)\)'` over the tree finds nothing; twins, goldens and every parity source target are byte-identical
-- [ ] The revision note names S7; `every_block_of_the_book_has_one_row` passes
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api`, `cargo test -p piperine --test book`
+- [x] `an_analysis_kind_is_written_with_its_enum` passes under `**Run stddecl**`: `analysis(Dc)` is the ordinary unresolved-name error, `analysis(Analysis::Dc)` checks, and `use std::core::Analysis::*;` brings the bare names back in the file that writes it
+  - Note: the test replaces T105's `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` (a bare `Dc` no longer elaborates, so there is nothing to compare against): it checks the three spellings (`Analysis::Dc`, a bare `Dc` refused, `use std::core::Analysis::*;` then `Dc`) and that the imported and the written spelling print the same IR. `builtins_not_declared_in_std.tsv` 20 to 15 rows (`Variant` Dc, Transient, Ac, Noise, Static); `std_items_found_by_spelling.tsv` 212 comparisons in 54 files to 206 in 54 (`blocks.rs` 9 to 5, `analog.rs` 5 to 4, `continuity.rs` 2 to 1). `analysis_call`, `names_static`, `analysis_kind` read the declaration only; `analysis` is pure, a function that reads only it is not solve-reading (spec §3 table).
+- [x] `grep -rnE 'analysis\((Dc|Transient|Ac|Noise|Static)\)'` over the tree finds nothing; twins, goldens and every parity source target are byte-identical
+  - Note: the sources rewritten are `std` (`analog.msl`, `monitor.msl`), the `.msl` corpora, the Rust test strings, `docs/spec`, `docs/book/content.html`, `README`/`GAPS.md`; what is left by the grep is `.specs/` (history, not rewritten) and the printed IR of the intermediate representation, which keeps `analysis(Dc)`/`analysis(Static)` as its own text (`piperine-ir`, `piperine-interp` assertions of the printed form). Twins, goldens and the parity source targets pass unchanged.
+- [x] The revision note names S7; `every_block_of_the_book_has_one_row` passes
+  - Note: `index.md` §0.11 row S7; Part IV §11.1.1 and §14.4, Part VII §22.8 (rule 5 removed), `docs/pom/resolution.md`; one Book block changed (`modules#7`, its fingerprint in `tests/book/inventory.tsv`).
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api`, `cargo test -p piperine --test book`
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` all targets ok; `piperine-repository-guards` ok; `piperine-lang-fixtures` ok; `golden` 7/0; `twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0; `piperine-parity`, `piperine-api`, `piperine-transpile`, `piperine-plan`, `piperine-ir`, `piperine-interp` ok.
 
 **Tests**: integration
 **Gate**: golden

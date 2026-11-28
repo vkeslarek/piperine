@@ -1,6 +1,6 @@
 //! Modules with a result, time and the analysis of `piperine_lang::types` (feature
 //! `msl-digital`, DIG-06): `module name(inputs) -> T { items result }` and its placement in an
-//! expression (part III §8.3), `now()` and `analysis(Static)` (part IV §14.4), what an `analog`
+//! expression (part III §8.3), `now()` and `is_static()` (part IV §14.4), what an `analog`
 //! block reads of a carrier (any expression, part I §3.3.6) and a `let` that reads itself. Sources
 //! are written over the embedded standard library: `transition`, `above` and `init` are the
 //! stdlib's own.
@@ -123,26 +123,26 @@ fn a_placement_in_a_const_context_is_e0352() {
 
 #[test]
 fn now_and_analysis_static_are_typed() {
-    // DIG-06 AC 5 (§14.4): `now()` is `f64` and `analysis(Static)` is `bool` in a module body, an
+    // DIG-06 AC 5 (§14.4): `now()` is `f64` and `is_static()` is `bool` in a module body, an
     // `analog` block and a reaction; each is `E0323` in a param default; the other analysis kinds
     // are typed `bool` too since FIX-11 (they were `P0001` naming `analysis`).
-    let src = "module Top(in clk: Bit, p: Electrical, out t: Bit<f64> = 0.0) {\n    let a = now();\n    let b = analysis(Static);\n}\nanalog for Top { let c = now(); let d = analysis(Static); }\ndigital for Top { on clk.rise() { let e = now(); let f = analysis(Static); t <- e; } }";
+    let src = "module Top(in clk: Bit, p: Electrical, out t: Bit<f64> = 0.0) {\n    let a = now();\n    let b = is_static();\n}\nanalog for Top { let c = now(); let d = is_static(); }\ndigital for Top { on clk.rise() { let e = now(); let f = is_static(); t <- e; } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     let got: Vec<Option<&Ty>> = ["a", "b", "c", "d", "e", "f"].iter().map(|n| types.local(CheckedSource::root_binding(&design, n))).collect();
     assert_eq!(got, [Some(&Ty::F64), Some(&Ty::Bool), Some(&Ty::F64), Some(&Ty::Bool), Some(&Ty::F64), Some(&Ty::Bool)]);
-    for (default, at) in [("d: f64 = now();", "now()"), ("d: bool = analysis(Static);", "analysis(Static)")] {
+    for (default, at) in [("d: f64 = now();", "now()"), ("d: bool = is_static();", "is_static()")] {
         let src = format!("module Top() {{ {default} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0323"], "{default}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at);
     }
     for kind in ["Ac", "Dc", "Transient", "Noise"] {
-        let src = format!("module Top() {{ let a = analysis({kind}); }}");
+        let src = format!("module Top() {{ let a = analysis(Analysis::{kind}); }}");
         let design = CheckedSource::standard_design_of(&src);
         let types = CheckedSource::checked(&design, &src);
         assert_eq!(types.local(CheckedSource::root_binding(&design, "a")), Some(&Ty::Bool), "{kind}");
-        let src = format!("module Top() {{ d: bool = analysis({kind}); }}");
+        let src = format!("module Top() {{ d: bool = analysis(Analysis::{kind}); }}");
         assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), ["E0323"], "{kind} in a param default");
     }
 }

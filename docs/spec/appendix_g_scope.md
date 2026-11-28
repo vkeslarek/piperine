@@ -71,7 +71,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.24 | Frequency-domain post-processing | Provisional |
 | G.30 | Small-signal response of sampled blocks | Implementation |
 | G.32 | Delayed logic where time does not advance | Provisional |
-| G.33 | `analysis(Static)` in an analysis without time at a transient's last instant | Open |
+| G.33 | `is_static()` in an analysis without time at a transient's last instant | Open |
 | G.34 | Commits made during such an analysis | Open |
 | G.35 | Continuing after `finish` | Open |
 | G.36 | Flags of a periodic analysis | Open |
@@ -232,22 +232,22 @@ That analysis is defined and not yet implemented (Appendix C.2, G.37).
 Logic that must follow a sweep says so, in one of two ways:
 
 ```rust,fragment
-q = e after if analysis(Transient) { tpd } else { 0.0 };     // §8.2.5 allows it
+q = e after if analysis(Analysis::Transient) { tpd } else { 0.0 };     // §8.2.5 allows it
 q = inertial(e, tpd);                                    // follows its input in an operating point (§22.5.8)
 ```
 
-### G.33 `analysis(Static)` in an analysis without time at a transient's last instant
+### G.33 `is_static()` in an analysis without time at a transient's last instant
 
 **Status: Open.**
-A `Dc`, `Ac` or `Noise` analysis run at a transient's last instant is one more instant of that transient (§16.4.2). It has equilibrium solves, so `analysis(Static)` is true there (§11.1).
-Reactions guarded by `analysis(Static)` therefore run. §16.4 does not say whether they should.
+A `Dc`, `Ac` or `Noise` analysis run at a transient's last instant is one more instant of that transient (§16.4.2). It has equilibrium solves, so `is_static()` is true there (§11.1).
+Reactions guarded by `is_static()` therefore run. §16.4 does not say whether they should.
 
 | Item affected | What happens under the rules as written |
 | --- | --- |
-| `zi_nd` (§22.2.12) | `on settle && analysis(Static)` runs and commits a steady-state history over the sampled one |
+| `zi_nd` (§22.2.12) | `on settle && is_static()` runs and commits a steady-state history over the sampled one |
 | `idt` with `ic` (§22.2.8) | held at `ic` in those solves, not at its integrated value |
 | `transition`, `inertial` (§22.2.11, §22.5.8) | follow their input directly if it changes in that instant |
-| `CapIc` (§16) | unaffected in `Dc`: its guard also requires `analysis(Transient)` |
+| `CapIc` (§16) | unaffected in `Dc`: its guard also requires `analysis(Analysis::Transient)` |
 
 What is to be decided: whether `Static` is true there, and if so whether seeding reactions may overwrite state the transient built.
 G.34 decides whether those commits survive.
@@ -313,7 +313,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | Item | Resolved in | In force | Against the design |
 | --- | --- | --- | --- |
 | G.49 | §4 rule 13 | compatible continuous natures also need equal flow names when both declare `flow` | §4 rule 5 tests potential names only; a `Servo` node (§11) no longer meets an `Electrical` one |
-| G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)` | the design says only that `now()` is not an input |
+| G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` | the design says only that `now()` is not an input |
 | G.51 | §8.2.21 | an undelayed definition forbids an initial value on the levels it defines | a new static error; no model of this specification is hit |
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
 | G.53 | §8.4.4 | a placement through a template value takes no param block | removes `cell(c) { m: 2.0 }` |

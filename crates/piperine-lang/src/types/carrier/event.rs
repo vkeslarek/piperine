@@ -186,7 +186,7 @@ impl CarrierTyping<'_, '_> {
                 if self.analog().continuous(arg.value) {
                     let file = self.file_of_expr(arg.value);
                     let span = self.state.design.expr_node(arg.value).span;
-                    let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)`: it must be a discrete expression (§13 rule 11)".to_string();
+                    let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`: it must be a discrete expression (§13 rule 11)".to_string();
                     self.coded(file, "E0442", span, message, "a continuous `at`");
                 }
             }

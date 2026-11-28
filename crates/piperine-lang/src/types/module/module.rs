@@ -499,7 +499,7 @@ impl ModuleTyping<'_, '_> {
                 let Ty::Carrier { value, .. } = port else { return };
                 self.expressions().check_as(arg, value, "E0337");
                 if self.analog().continuous(arg) {
-                    let message = "a continuous expression is connected to an `in` port: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)` (§8.1.12)".to_string();
+                    let message = "a continuous expression is connected to an `in` port: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` (§8.1.12)".to_string();
                     self.coded(file, "E0316", span, message, "a continuous expression at an `in` port");
                 }
             }

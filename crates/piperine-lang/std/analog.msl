@@ -181,7 +181,7 @@ pub module idt<S: Nature = State>(x: f64, ic: Option<f64>, reset: Option<bool>) 
 }
 
 analog<S> for idt<S> {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
@@ -261,7 +261,7 @@ pub module transition(in x: Bit<f64>, td: Option<f64>, tr: Option<f64>, tf: Opti
     signal dt: Bit<f64> = 0.0; // its duration; 0.0 at rest
     xd = x after td.unwrap_or(0.0);
     let (a, b, s, d) = (y0, y1, t0, dt);
-    let y = if analysis(Static) {
+    let y = if is_static() {
         x
     } else if d > 0.0 {
         a + (b - a) * ((now() - s) / d).clamp(0.0, 1.0)
@@ -275,11 +275,11 @@ digital for transition {
     on at(t0 + dt) && dt > 0.0 {
         dt <- 0.0;
     } // the far corner
-    on x.changed() && analysis(Static) {
+    on x.changed() && is_static() {
         y0 <- x;
         y1 <- x;
     } // no delay to wait out, no ramp: at rest on x
-    on xd.changed() && !analysis(Static) {                    // written last: wins a tie (§12.1.2)
+    on xd.changed() && !is_static() {                    // written last: wins a tie (§12.1.2)
         let to = xd;
         y0 <- y; y1 <- to; t0 <- now();
         dt <- if to > y { tr.unwrap_or(0.0) } else if to < y { tf.unwrap_or(0.0) } else { 0.0 };
@@ -293,12 +293,12 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     signal ys: [Bit<f64>; D] = [0.0; D]; // ys[k] = y[n−1−k]
     signal vout: Bit<f64> = 0.0; // the current sample y[n]
     signal y: State;
-    let sampled = analysis(Transient) && !analysis(Static);
+    let sampled = analysis(Analysis::Transient) && !is_static();
     pos(y)
 }
 
 digital<N, D> for zi_nd<N, D> {
-    on settle && analysis(Static) {          // the history of a steady input, read by the first step (§15)
+    on settle && is_static() {          // the history of a steady input, read by the first step (§15)
         vout <- pos(y);
         for k in 0..N { xs[k] <- x; }
         for k in 0..D { ys[k] <- pos(y); }

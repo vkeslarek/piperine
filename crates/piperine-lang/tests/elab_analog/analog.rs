@@ -354,7 +354,7 @@ fn freq_analysis_and_bound_step_lower() {
     // FIX-09 to FIX-11 (§14.4, §14.10): `freq()` is the environment read `freq()` in the analog
     // block and the constant 0.0 in a reaction (§14.4.4); each kind of `analysis` is its own read;
     // each `bound_step(dt);` of the block's top level is a numbered statement.
-    let src = "module A() { }\nanalog for A { let f = freq(); let d = analysis(Dc); let t = analysis(Transient); let a = analysis(Ac); let n = analysis(Noise); let s = analysis(Static); bound_step(1.0e-9); bound_step(f + 2.0e-9); }\n\
+    let src = "module A() { }\nanalog for A { let f = freq(); let d = analysis(Analysis::Dc); let t = analysis(Analysis::Transient); let a = analysis(Analysis::Ac); let n = analysis(Analysis::Noise); let s = is_static(); bound_step(1.0e-9); bound_step(f + 2.0e-9); }\n\
 module R(out q: Bit<f64> = 0.0) { }\ndigital for R { on at(1.0e-9) { q <- freq(); } }\n\
 module Top() { signal q: Bit<f64>; let a = A { }(); let r = R { }(q); }";
     let ir = SourceElaboration::ir(src, "Top");

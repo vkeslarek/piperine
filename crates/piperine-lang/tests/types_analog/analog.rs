@@ -166,9 +166,9 @@ fn the_std_vt_checks_clean() {
 #[test]
 fn freq_analysis_kinds_and_bound_step_type() {
     // FIX-09 to FIX-11 (§14.4, §14.10): `freq()` is an `f64`, `analysis(kind)` a `bool` for each
-    // of `Dc`, `Transient`, `Ac` and `Noise` (and `Static`), and `bound_step(dt)` a statement
+    // of `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`, and `bound_step(dt)` a statement
     // of `analog` that takes one `f64`.
-    let t = ElectricalSource::local_types("", "let f = freq(); let d = analysis(Dc); let tr = analysis(Transient); let ac = analysis(Ac); let n = analysis(Noise); bound_step(1.0e-9);", &["f", "d", "tr", "ac", "n"]);
+    let t = ElectricalSource::local_types("", "let f = freq(); let d = analysis(Analysis::Dc); let tr = analysis(Analysis::Transient); let ac = analysis(Analysis::Ac); let n = analysis(Analysis::Noise); bound_step(1.0e-9);", &["f", "d", "tr", "ac", "n"]);
     assert_eq!(t, [Ty::F64, Ty::Bool, Ty::Bool, Ty::Bool, Ty::Bool]);
 
     let (src, d) = ElectricalSource::diagnostics("", "bound_step(true);");
@@ -183,15 +183,15 @@ fn freq_analysis_kinds_and_bound_step_type() {
     assert_eq!(CheckedSource::codes(&d), ["P0001"]);
     assert!(d[0].diagnostic.message.contains("analysis"), "{}", d[0].diagnostic.message);
 
-    // §8.2.5: `freq()` is continuous, so a definition may not read it (`E0336`); `analysis(Dc)` is
+    // §8.2.5: `freq()` is continuous, so a definition may not read it (`E0336`); `analysis(Analysis::Dc)` is
     // constant during an analysis (§14.4.1), so it may be read there.
-    let allowed = "module Top(out b: Bit) { b = analysis(Dc); }";
+    let allowed = "module Top(out b: Bit) { b = analysis(Analysis::Dc); }";
     let with_prelude = |src: &str| {
         let design = Design::builder().source("top.msl", src).build();
         assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
         design
     };
-    assert!(Types::check(&with_prelude(allowed), "Top").is_ok(), "analysis(Dc) is discrete");
+    assert!(Types::check(&with_prelude(allowed), "Top").is_ok(), "analysis(Analysis::Dc) is discrete");
     let refused = "module Top(out f: Bit<f64>) { f = freq(); }";
     let codes: Vec<String> = Types::check(&with_prelude(refused), "Top").expect_err("freq() is continuous").iter().map(|d| d.diagnostic.code.to_string()).collect();
     assert_eq!(codes, ["E0336"]);

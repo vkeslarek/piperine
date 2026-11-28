@@ -77,8 +77,8 @@ fn analog_and_reactions_read_one_gmin_at_the_transient_start() {
 
 #[test]
 fn an_ac_operating_point_carries_the_ac_flag() {
-    // FIX-11 AC 3 (§11.1.1): the operating point of an AC analysis is `analysis(Ac)`, not
-    // `analysis(Dc)`; `START` fires once there
+    // FIX-11 AC 3 (§11.1.1): the operating point of an AC analysis is `analysis(Analysis::Ac)`, not
+    // `analysis(Analysis::Dc)`; `START` fires once there
     let (mut circuit, _) = EnvironmentProbe::flag_circuit();
     circuit.ac(Context::default()).expect("ac");
     assert_eq!(FLAGS.with(|f| f.borrow().clone()), vec![[false, false, true, false]]);
@@ -86,7 +86,7 @@ fn an_ac_operating_point_carries_the_ac_flag() {
 
 #[test]
 fn a_noise_operating_point_carries_the_noise_flag() {
-    // FIX-11 AC 4: the operating point of a noise analysis is `analysis(Noise)`
+    // FIX-11 AC 4: the operating point of a noise analysis is `analysis(Analysis::Noise)`
     let (mut circuit, mid) = EnvironmentProbe::flag_circuit();
     let options = piperine_solver::prelude::NoiseAnalysisOptions {
         sweep_options: piperine_solver::prelude::AcSweepAnalysisOptions { start_frequency: 1.0e3, stop_frequency: 1.0e5, steps: 5, logarithmic: true },
@@ -101,8 +101,8 @@ fn a_noise_operating_point_carries_the_noise_flag() {
 
 #[test]
 fn a_transient_operating_point_carries_the_tran_flag() {
-    // FIX-11 AC 2: the operating point of a transient is `analysis(Transient)`; the plain operating
-    // point stays `analysis(Dc)`
+    // FIX-11 AC 2: the operating point of a transient is `analysis(Analysis::Transient)`; the plain operating
+    // point stays `analysis(Analysis::Dc)`
     let (circuit, _) = EnvironmentProbe::flag_circuit();
     let mut solver = Solver::new(circuit).with_tran_opts(TransientAnalysisOptions::new(2.0e-7, 1.0e-8)).build();
     solver.tran().expect("tran").solve().expect("the transient");

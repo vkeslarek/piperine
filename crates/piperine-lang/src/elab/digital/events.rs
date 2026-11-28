@@ -11,7 +11,7 @@
 //!
 //! `cross(e)` is `Cross(e)` and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
 //! top-level `&&` into conjuncts, each lowered on its own: one that reads a probe, `now()` or
-//! `analysis(Static)` is **continuous** and becomes an `if` around the reaction's body (abi.md
+//! `is_static()` is **continuous** and becomes an `if` around the reaction's body (abi.md
 //! F2: only the discrete part of a guard is a discrete function); the others stay on the event.
 //!
 //! | Head | Reactions |
@@ -41,7 +41,7 @@ pub(in crate::elab) struct Disjunct {
     pub(in crate::elab) source: EventSource,
     /// The conjuncts the event holds.
     pub(in crate::elab) discrete: Vec<LoweredExpr>,
-    /// The conjuncts that read a probe, `now()` or `analysis(Static)`: the `if` around the body.
+    /// The conjuncts that read a probe, `now()` or `is_static()`: the `if` around the body.
     pub(in crate::elab) continuous: Vec<LoweredExpr>,
     pub(in crate::elab) origin: Origin,
 }

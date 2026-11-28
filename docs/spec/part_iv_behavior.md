@@ -112,7 +112,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 3** **A branch's kind is constant during a solve.** For a branch that has a potential
   contribution anywhere in the module, the selector of every contribution to it, potential or flow,
   **MUST** depend only on what is constant during a solve: params, discrete carriers and the
-  environment (§14.4), `now()` and `analysis(Static)` included. A selector that depends on a probe,
+  environment (§14.4), `now()` and `is_static()` included. A selector that depends on a probe,
   or on a result that reads a node, is an elaboration error. The check is made per instance, after
   value inputs are substituted (§8.3.9).
   - When the selectors of a branch depend on params only, its kind is fixed at elaboration, and
@@ -185,7 +185,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   | --- | --- | --- | --- | --- |
   | the block | executed each iteration | executed each iteration | executed each iteration | linearized, not executed |
   | a contribution `x` | `x` with `ddt` terms 0 | `x` with `ddt` as the derivative | `x` with `ddt` as the derivative of the step that reads the jump | `Σ ∂x/∂probe · response`, plus `ac_stim` and `noise` terms |
-  | a branch's kind | from the selectors, `analysis(Static)` true | from the selectors | from the selectors after the change | from the selectors under the sweep's flags (§11.1.4) |
+  | a branch's kind | from the selectors, `is_static()` true | from the selectors | from the selectors after the change | from the selectors under the sweep's flags (§11.1.4) |
 
 - **§11 rule 18** A change of kind happens only between solves. A discrete carrier or param that
   flips a selector is a jump (§15.2); the solve after it uses the new kind.
@@ -254,26 +254,28 @@ analog for Coupled {
 | `Switch (a, b)` | the carrier `ctl` | chosen per solve: a switch branch | kept |
 | `Short (a, b)` | nothing | potential, fixed; nodes merged | none |
 | `Diode (a, ai)` (§18), `match rs` | the param `rs`, structural | fixed at elaboration; merged when `rs` is `None` | none when merged |
-| `idt (y, gnd)` (§8.3) | `reset`, `ic`, `analysis(Static)` | chosen per solve | kept |
+| `idt (y, gnd)` (§8.3) | `reset`, `ic`, `is_static()` | chosen per solve | kept |
 
 Coupling among any number of separate inductors goes through a port: each inductor has a
 `Magnetic` node (potential: magnetomotive force, flow: flux rate) and a core module connects them.
 
 ### 11.1 One block, every analysis
 
-An **analysis** is one run the host asks of an elaborated design: `Dc`, `Transient`, `Ac`, `Noise`, or
+An **analysis** is one run the host asks of an elaborated design: `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise`, or
 a host procedure over them (§16.3). One `analog` block serves every analysis. What each primitive is in each kind of solve is one table
 (§16.2). `analysis(a)` tells the block which analysis and which solve it is in.
 
 **Static semantics**
 
-- **§11.1.1** `Analysis` is a closed enum with five variants: `Dc`, `Transient`, `Ac`, `Noise`,
-  `Static`. `fn analysis(a: Analysis) -> bool` is an environment function (§14.4).
+- **§11.1.1** `Analysis` is a closed enum of `std::core` with four variants, written with their enum:
+  `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise` (a model that wants the bare
+  names writes `use std::core::Analysis::*;`). `fn analysis(a: Analysis) -> bool` is an environment
+  function (§14.4). A solve is not an analysis: `fn is_static() -> bool` tells an equilibrium solve.
 
-  | `Analysis` | True during | Constant during an analysis |
+  | | True during | Constant during an analysis |
   | --- | --- | --- |
-  | `Dc`, `Transient`, `Ac`, `Noise` | the whole of that analysis, its operating point included | yes |
-  | `Static` | an equilibrium solve: a `Dc` point and every operating point, all its rounds. False in a transient step, a jump and a small-signal sweep | no: it is the one variant that names a solve, not an analysis |
+  | `analysis(Analysis::Dc)`, `analysis(Analysis::Transient)`, `analysis(Analysis::Ac)`, `analysis(Analysis::Noise)` | the whole of that analysis, its operating point included | yes |
+  | `is_static()` | an equilibrium solve: a `Dc` point and every operating point, all its rounds. False in a transient step, a jump and a small-signal sweep | no: it names a solve, not an analysis |
 
 - **§11.1.2** Every other analysis a host offers is built by the host from these solves. The model
   sees the kind it is built from (§16.3).
@@ -281,9 +283,9 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 **Dynamic semantics**
 
 - **§11.1.3** In a reaction, the solve is the one whose solution the reaction reads. So
-  `analysis(Static)` holds there exactly at the instants of an operating point or a `Dc` point.
+  `is_static()` holds there exactly at the instants of an operating point or a `Dc` point.
 - **§11.1.4** **The small-signal rule.** A small-signal sweep linearizes the equations the
-  `analog` blocks execute *under the sweep's own flags* (`analysis(Static)` false, `ddt(x)` read as
+  `analog` blocks execute *under the sweep's own flags* (`is_static()` false, `ddt(x)` read as
   `jω·x`), at the solution and discrete state it is taken around. That is the operating point's
   solution and state or, in a periodic analysis (§16.3), those of each point of a periodic
   transient. Nothing else is said about the sweep.
@@ -291,14 +293,14 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 
   | Construct | In the operating point | In the sweep |
   | --- | --- | --- |
-  | a switch branch | the kind its selector gives with `analysis(Static)` true | the kind its selector gives with `analysis(Static)` false |
+  | a switch branch | the kind its selector gives with `is_static()` true | the kind its selector gives with `is_static()` false |
   | `idt` with an `ic` | held at `ic` | `1/jω` |
   | a capacitor held at an initial voltage (`CapIc`, §16) | a potential source | a capacitor |
   | a discrete carrier | its settled value | constant: no response |
   | `delay(x, td)` | `x` | `exp(−jω·td)·x` |
 
 - **§11.1.6** A sampled system that has a small-signal response around an operating point states
-  it: under `!analysis(Transient)` it writes the same transfer with `delay`. `zi_nd` (§22.2) is written
+  it: under `!analysis(Analysis::Transient)` it writes the same transfer with `delay`. `zi_nd` (§22.2) is written
   this way, which gives `H(exp(jωT))` in `Ac` and `Noise` and `H(1)` in `Dc` (VAMS 4.5.12).
 - **§11.1.7** Around a periodic trajectory a real-valued carrier carries the perturbation
   committed to it, and event times move (§23.3.4). Every sampled system then has a response with
@@ -312,7 +314,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 
 Two points are open: whether "constant during an analysis" in §11.1.1 needs a row for a periodic
 analysis (G.36), and that an analysis without time run at a transient's last instant (§16.4) has
-equilibrium solves, so `analysis(Static)` is true there (G.33).
+equilibrium solves, so `is_static()` is true there (G.33).
 
 **Examples**
 
@@ -561,7 +563,7 @@ of `&&` whose left operand is an `Event`.
   event positions only, under §8.3.4. `settle` is a core `Event` value; `s.changed()` is a core
   method.
 - **§13 rule 11** The argument of `at` **MUST** be a discrete expression (§8.2): no probe, no `now()`,
-  no `freq()`, no `gmin()`, no `source_scale()`, no `analysis(Static)`. The check is made per instance, after value inputs are
+  no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`. The check is made per instance, after value inputs are
   substituted.
 - **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not.
 - **§13 rule 13** `changed()` applies to a discrete carrier, an element or field of one, a bundle
@@ -647,10 +649,10 @@ of `&&` whose left operand is an `Event`.
 | Need | Written | Mechanism |
 | --- | --- | --- |
 | once per analysis | `init()` (§22.1) | a carrier whose first commit is its only one (§13 rule 6) |
-| through the whole operating point, every round | the guard `analysis(Static)` | §11.1.1 |
+| through the whole operating point, every round | the guard `is_static()` | §11.1.1 |
 | a crossing that is right at time 0 | `above(e)` (§22.2) | `cross(e) \|\| (init() && e > 0.0)` |
 
-Any of them is restricted to an analysis with a guard: `init() && analysis(Transient)`.
+Any of them is restricted to an analysis with a guard: `init() && analysis(Analysis::Transient)`.
 
 **Errors**
 
@@ -742,7 +744,7 @@ library (§22), written in the language over this section.
 | `ddx(e, probe)` | `fn` | partial derivative | `analog` | 14.2 |
 | `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `analog` | 14.3 |
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | everywhere | 14.4 |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `analysis(Static)` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
 | `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | where instances go (§8.3.4) and `analog` reads them | 14.5 |
 | `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | the same | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
@@ -803,7 +805,7 @@ namespace that declares it (§22.8 rules 1 to 3).
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`) | run |
 | `E0457` | a core name redefined by a model (§14 rule 1) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
-| §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)` or a probe in a definition (`E0336`) | elaboration |
+| §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |
 
 ### 14.1 Probes
@@ -884,12 +886,12 @@ with `mag` and `phase` evaluated at the operating point.
 | --- | --- | --- |
 | `temperature() -> Option<f64>` | `Some` of the run's temperature in kelvin when the run set it, else `None` (§8.5.2) | constant during an analysis |
 | `simparam(name: str) -> Option<f64>` | `Some` of the session parameter `name` when the run gave it, else `None` | constant during an analysis |
-| `analysis(a: Analysis) -> bool`, `a` in `Dc`, `Transient`, `Ac`, `Noise` | whether the analysis is of that kind (§11.1.1) | constant during an analysis |
+| `analysis(a: Analysis) -> bool`, `a` in `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac`, `Analysis::Noise` | whether the analysis is of that kind (§11.1.1) | constant during an analysis |
 | `now() -> f64` | the time of the solve | environment of the solve |
 | `freq() -> f64` | the frequency of the sweep point | environment of the solve |
 | `gmin() -> f64` | the conductance of the shunt the solver adds on every node, in siemens | environment of the solve |
 | `source_scale() -> f64` | the factor, in `[0, 1]`, by which the solver scales independent sources | environment of the solve |
-| `is_static() -> bool`, `analysis(Static) -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
+| `is_static() -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
 
 **Static semantics**
 
@@ -915,7 +917,7 @@ with `mag` and `phase` evaluated at the operating point.
 
 - **§14.4.4** In a reaction, `now()` is the time `t` of its instant, `freq()` is 0,
   `gmin()` is the session `gmin` and `source_scale()` is 1.0 (their values at rest, §14.4.7),
-  and `analysis(Static)` follows §11.1.3.
+  and `is_static()` follows §11.1.3.
 - **§14.4.5** In a periodic analysis the last column is taken at each point of the trajectory,
   with `now()` its time. In an analysis run at a transient's last instant, `now()` is that instant
   (§16.2, §16.4).

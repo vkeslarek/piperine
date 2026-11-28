@@ -21,7 +21,7 @@ pub struct Instantiation {
 }
 
 /// Whether an expression reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or
-/// `analysis(Static)`, directly or through a `let`, a function argument or a result (part III §8.2).
+/// `is_static()`, directly or through a `let`, a function argument or a result (part III §8.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Continuity {
     Discrete,

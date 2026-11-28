@@ -1,7 +1,7 @@
 //! Scope: the analog forms of the buck's power stage in `piperine_lang::elab` for msl-digital
 //! (DIG-13 AC 1 to 3, the elaboration half of AC 6): the flow of a branch the module drives with
 //! a potential read as a value, `ddt` under a potential contribution, and an `analog` block that
-//! reads a hoisted result, a carrier through its flag reads, `now()` and `analysis(Static)`. The
+//! reads a hoisted result, a carrier through its flag reads, `now()` and `is_static()`. The
 //! cases are `Inductor`, `CurrentSense`, `PowerSwitch` and `Load` of `examples/buck/src/power.msl`,
 //! their printed analog statements read against the `.msl`.
 
@@ -111,7 +111,7 @@ fn a_flow_probe_of_a_branch_without_a_potential_contribution_is_p0001() {
 fn analog_reads_a_hoisted_result() {
     // DIG-13 AC 6 (elaboration half), C126: `PowerSwitch`'s `analog` block reads `gate`, the
     // hoisted result of `transition` (the carriers `gate.*`, `now()` and
-    // `analysis(Static)`), and contributes `gch * v(d, s) - body_diode(v(s, d), vf, rd)` with
+    // `is_static()`), and contributes `gch * v(d, s) - body_diode(v(s, d), vf, rd)` with
     // `ddt(coss * v(d, s))` (power.msl).
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["PowerSwitch"], "module Top() { signal d: Electrical; signal s: Electrical; signal g: Bit = false; let p = PowerSwitch(d, s, g); }"), "Top");
     let ps = AnalogReading::body(&ir, "PowerSwitch");
@@ -130,8 +130,8 @@ fn analog_reads_a_hoisted_result() {
     assert_eq!(lines.len(), 1);
     assert!(lines[0].starts_with("b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (if static() { k_step.x }"), "{}", lines[0]);
     assert!(lines[0].contains("k_inject.x") && lines[0].ends_with("* i_inject))"), "{}", lines[0]);
-    // A carrier read, `now()` and `analysis(Static)` written in `analog` itself.
-    let src = "module M(p: Electrical, in g: Bit) { }\nanalog for M { i(p) +> if g && !analysis(Static) { now() } else { 0.0 }; }\nmodule Top() { signal a: Electrical; signal g: Bit = false; let m = M(a, g); }";
+    // A carrier read, `now()` and `is_static()` written in `analog` itself.
+    let src = "module M(p: Electrical, in g: Bit) { }\nanalog for M { i(p) +> if g && !is_static() { now() } else { 0.0 }; }\nmodule Top() { signal a: Electrical; signal g: Bit = false; let m = M(a, g); }";
     let ir = SourceElaboration::ir(src, "Top");
     assert_eq!(AnalogReading::analog_lines(&ir, "M"), ["b0.flow +> direct if (g && (!static())) { time() } else { 0.0 }"]);
 }

@@ -360,8 +360,7 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
-    /// tell which analysis runs; until every source writes the enum (code-clarity T106), the bare `Dc`, `Transient`, `Ac`,
-    /// `Noise` and `Static` (true in an equilibrium solve) are read too. Any other argument is `P0001` naming `analysis`.
+    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `P0001` naming `analysis`.
     fn analysis_call(&mut self, expr: ExprId, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
@@ -374,8 +373,7 @@ impl AnalogTyping<'_, '_> {
             _ => None,
         };
         let kind = match resolution {
-            Some(Resolution::Builtin(id)) => matches!(id.info().kind, BuiltinKind::Variant) && id.info().section == "§11.1.1",
-            // the kind is read at elaboration, as the bare name is: the argument is no value of the run, so it takes no type
+            // the kind is read at elaboration: the argument is no value of the run, so it takes no type
             Some(Resolution::Decl(variant)) => {
                 let analysis = self.state.design.language_items().declaration(LanguageItem::Analysis);
                 analysis.is_some() && self.state.design.decl_data(variant).parent == analysis && matches!(self.state.design.decl_data(variant).kind, DeclKind::Variant(_))

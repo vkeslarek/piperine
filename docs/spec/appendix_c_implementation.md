@@ -121,7 +121,7 @@ The first compiler pass **SHOULD** run the following as its conformance set:
 
 | Item | Exercises |
 | --- | --- |
-| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `analysis(Static)` seeding, tie order (§12.1.2) |
+| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) |
 | `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal |
 | `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results |
 | `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3). **Runs:** the compiler elaborates and runs it, and `piperine-parity`'s `source_nets` holds it |

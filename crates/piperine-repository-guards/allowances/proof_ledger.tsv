@@ -125,6 +125,7 @@ msl-stdlib	C34	run std names no test std_root_declares_nine_namespaces
 msl-stdlib	C36	run std names no test prelude_is_eight_reexports
 msl-stdlib	C58	run std names no test known_resolves_into_std_values
 msl-stdlib	C84	run galleries names no test the_gate_builds_18_fences
+msl-stdlib	C90	run resolve names no test transient_is_a_builtin_variant
 msl-typeck	C35	run values names no test a_let_without_type_or_value_is_p0001
 msl-typeck	C37	run values names no test a_closure_outside_an_argument_is_p0001
 msl-typeck	C41	run values names no test a_function_is_a_value_only_as_an_argument

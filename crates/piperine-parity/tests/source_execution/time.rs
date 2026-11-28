@@ -1,6 +1,6 @@
 //! Time and timers from MSL source (feature `msl-digital`, T51; checks C110, C115, C162,
 //! DIG-12 AC 1 and 4, DIG-14 AC 13): the stdlib `every(t0, period)` placed in an `on` head, a
-//! reaction that commits `now()` and `analysis(Static)`, and `rise()`/`fall()` over transitions, from `tests/digital/time.msl`. Times are compared in ticks (one femtosecond) or
+//! reaction that commits `now()` and `is_static()`, and `rise()`/`fall()` over transitions, from `tests/digital/time.msl`. Times are compared in ticks (one femtosecond) or
 //! with the exact tick product, `now()` being `tick * resolution` (abi.md §4.2).
 #![cfg(unix)]
 
@@ -53,7 +53,7 @@ fn a_reaction_reads_now_and_static_from_source() {
     let t = NetChanges::transient(&seen, "StampBench.t");
     let fifteen = t.iter().find(|(at, _)| *at == 15 * NS);
     assert_eq!(fifteen, Some(&(15 * NS, CarrierBytes::real((15 * NS) as f64 * TICK))), "t at 15 ns: {t:?}");
-    // `analysis(Static)` is true in the equilibrium solve and false at a transient instant: `s`
+    // `is_static()` is true in the equilibrium solve and false at a transient instant: `s`
     // starts at its initial value, false, and the clock's initial value is a change at (0, 0), so
     // the reaction commits true there; its first change in the transient (2.5 ns) commits false
     let at_rest: Vec<Vec<u8>> = seen

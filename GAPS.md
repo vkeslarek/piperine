@@ -135,7 +135,7 @@ blocks.
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
 `limit` with a closure and a seed, `ac_stim` with a phase, `temperature()`, `gmin()`,
-`source_scale()`, `now()`, `analysis(Static)`, an `if` *expression* on a probe, `E0415`.
+`source_scale()`, `now()`, `is_static()`, an `if` *expression* on a probe, `E0415`.
 
 ### 4.5 Digital and events (Part IV §12–§13)
 
@@ -263,7 +263,7 @@ adjoint and PSS (`core/circuit.rs:111` to `:172`); the host exposes four analyse
   part (§16.1.4) or a DC sweep that crosses a threshold (§16.1.2).
 - **U9. The two backends agree on the M1 subset only** (`backends`, `twins`); everything else has
   one implementation and no second opinion.
-- **U11. `analysis(Noise)` is proven in the solver and from source.** The noise analysis's operating point carries
+- **U11. `analysis(Analysis::Noise)` is proven in the solver and from source.** The noise analysis's operating point carries
   the `NOISE` flag (`piperine-solver/tests/environment.rs`) and `source_noise` runs a design that reads it through a
   noise run from source (`analysis_noise_is_true_and_ac_stim_zero_in_a_noise_run`).
 

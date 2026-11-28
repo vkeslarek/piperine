@@ -166,7 +166,7 @@ fn both_kinds_enabled_in_one_solve_fail_with_e0418() {
 
 #[test]
 fn an_ac_sweep_takes_the_switch_kind_with_static_false() {
-    // AS-03 AC 4 (§11.1.5): `analysis(Static)` is true at the operating point (the branch is open and
+    // AS-03 AC 4 (§11.1.5): `is_static()` is true at the operating point (the branch is open and
     // v(a) = 1 V) and false in the sweep, where the branch is the short `v(a) = 0`: |v(a)| = 0.
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("sweep", "v(a)", Coordinate::OperatingPoint), 1.0, SwitchReadings::operating_point("SweepBench"));
     let mut running = SwitchModels::project().compile("SweepBench").unwrap_or_else(|r| panic!("{r}"));
@@ -264,7 +264,7 @@ fn a_bound_step_under_an_if_caps_only_the_steps_that_executed_it() {
 
 #[test]
 fn capic_has_the_admittance_of_a_capacitor_in_ac() {
-    // AS-03 AC 6 (§16 H7, §11.1.5): in a sweep `analysis(Transient)` is false, so `CapIc` is the
+    // AS-03 AC 6 (§16 H7, §11.1.5): in a sweep `analysis(Analysis::Transient)` is false, so `CapIc` is the
     // capacitor `i +> ddt(c * v)` and `ic` is gone. With R = 1 kOhm, C = 1/(2 pi 100 kHz R) the
     // divider is 1 / (1 + j w R C) = 1 / (1 + j) at 100 kHz: |v(a)| = 1 / sqrt(2).
     ToleranceContract::AC_MAGNITUDE.assert(&Point::new("capic", "|v(a)|", Coordinate::Frequency(1e5)), std::f64::consts::FRAC_1_SQRT_2, SwitchReadings::ac_magnitude("CapIcBench"));

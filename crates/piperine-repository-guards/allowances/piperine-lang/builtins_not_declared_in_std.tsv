@@ -11,10 +11,5 @@ Module limit	1
 Module noise	1
 Statement bound_step	1
 Type Option	1
-Variant Ac	1
-Variant Dc	1
-Variant Noise	1
 Variant None	1
 Variant Some	1
-Variant Static	1
-Variant Transient	1
