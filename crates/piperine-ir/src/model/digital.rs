@@ -158,7 +158,7 @@ pub struct StreamField {
     pub ty: ValueType,
 }
 
-/// One `name = value` of an `emit!` site.
+/// One `name = value` of an `emit` site.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum EmitField {
     /// A value, written to field `field` of the stream (its index in `Stream::fields`).

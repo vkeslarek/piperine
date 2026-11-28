@@ -122,7 +122,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.closures.insert(expr, ClosureInfo { captures, class });
     }
 
-    /// The class of a body made of `exprs` (preorder): `emit!` and `emit`, the environment functions, and the
+    /// The class of a body made of `exprs` (preorder): `emit` and `emit`, the environment functions, and the
     /// classes of the functions and the closures it calls. `visited` ends a recursion: the class
     /// of a recursive function is the union over the functions reachable from it, which is the
     /// fixed point of its body's classes (§3, rule 12).
@@ -130,7 +130,6 @@ impl ExpressionTyping<'_, '_> {
         let mut class = FunctionClass::default();
         for e in exprs {
             match &self.state.design.expr_node(*e).kind {
-                ExprKind::Emit { .. } => class.emitting = true,
                 // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
                 ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => class.solve_reading = true,
                 ExprKind::Call { callee, .. } => match self.callee_resolution(*callee) {
@@ -179,7 +178,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A call of the named function `function` where its class is not allowed (§3 table, PI-12 AC 3): a
     /// solve-reading function in a const context, an emitting one in a const context or a module body, is
-    /// `E0122` naming the function and the class. `emit!` written directly stays `E0601`.
+    /// `E0122` naming the function and the class. `emit` written directly stays `E0601`.
     pub(super) fn refuse_outside_class(&mut self, expr: ExprId, function: DeclId) {
         let Some(class) = self.function_class(function, &mut BTreeSet::new()).refused_in(self.state.values.context) else { return };
         let file = self.file_of_expr(expr);

@@ -48,7 +48,7 @@ impl Ctx {
         };
         match placed {
             Some(name) => Diagnostic::new("E0350", format!("`{name}` is placed in a reaction body: it places no instance (§8.3.4)"), span, "placement in a reaction body")
-                .with_help("a reaction is a top-level item of a `digital` block; a reaction body holds commits and `emit!`"),
+                .with_help("a reaction is a top-level item of a `digital` block; a reaction body holds commits and `emit`"),
             None => ParseCheck::misplaced(self, "`on`", span, "a reaction belongs in a `digital` block", "a reaction is a top-level item of a `digital` block"),
         }
     }
@@ -375,7 +375,7 @@ impl ParseCheck {
                 lo.iter().chain(hi.iter()).for_each(|x| sub(x));
             }
             ExprKind::Tuple(v) | ExprKind::Array(v) => v.iter().for_each(sub),
-            ExprKind::Struct { fields, .. } | ExprKind::Emit { fields, .. } => {
+            ExprKind::Struct { fields, .. } => {
                 fields.iter().for_each(|f| sub(&f.value));
             }
             ExprKind::Break(v) | ExprKind::Return(v) => v.iter().for_each(|x| sub(x)),

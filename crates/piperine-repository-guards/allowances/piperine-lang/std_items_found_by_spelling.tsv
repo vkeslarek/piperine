@@ -22,7 +22,7 @@ crates/piperine-lang/src/elab/value/repr.rs	1
 crates/piperine-lang/src/msl/lexer.rs	13
 crates/piperine-lang/src/msl/parser/check.rs	1
 crates/piperine-lang/src/msl/parser/diagnostics.rs	1
-crates/piperine-lang/src/msl/parser/expr.rs	2
+crates/piperine-lang/src/msl/parser/expr.rs	1
 crates/piperine-lang/src/msl/parser/pat.rs	4
 crates/piperine-lang/src/msl/print.rs	1
 crates/piperine-lang/src/msl/print/expressions.rs	1

@@ -278,10 +278,6 @@ impl<'d> Rebuild<'d> {
                 body: self.boxed(*body),
             },
             ExprKind::Try(inner) => ast::ExprKind::Try(self.boxed(*inner)),
-            ExprKind::Emit { stream, fields } => ast::ExprKind::Emit {
-                stream: stream.clone(),
-                fields: fields.iter().map(|f| self.field_init(f)).collect(),
-            },
             ExprKind::IncludeStr(l) => ast::ExprKind::IncludeStr(l.clone()),
             ExprKind::Error => ast::ExprKind::Error,
         };

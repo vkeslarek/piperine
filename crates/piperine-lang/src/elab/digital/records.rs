@@ -1,9 +1,9 @@
-//! Records (part VI §19; DIG-11 AC 1 to 3): `emit!("stream", f = e, …)` in a reaction is one
+//! Records (part VI §19; DIG-11 AC 1 to 3): `emit("stream", f: e, …)` in a reaction is one
 //! `Stmt::Emit` naming the body's stream and its fields in source order. A string literal field
 //! is text kept on the site, never sent (abi.md C5); every other field is a value field of the
 //! stream, typed by its first site. A `str` is text known at elaboration (§1.2.9): a literal, a
 //! `const` of that type, a `let` bound to a text or a `str` param of an inlined call; `==` and `!=`
-//! between texts are known at elaboration too. A function that reaches `emit!` (`log`, `require`)
+//! between texts are known at elaboration too. A function that reaches `emit` (`log`, `require`)
 //! or takes a `str` is no IR function, IR functions being pure values: it is inlined at its call,
 //! its `str` params bound to the texts the call gives and its other params to locals of the
 //! reaction holding the arguments. A `str` that is no text after inlining is `P0001`.
@@ -15,7 +15,7 @@ use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::Diagnostic;
-use crate::pom::{BinOp, BlockNode, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FnParamData, LanguageItem, Lit, Resolution};
+use crate::pom::{BinOp, BlockNode, DeclId, DeclKind, ExprId, ExprKind, FnParamData, LanguageItem, Resolution};
 use crate::types::{Callee, RecordArgument, Ty};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
@@ -46,14 +46,13 @@ impl SiteField {
 }
 
 impl DigitalLowering<'_, '_, '_> {
-    /// When `expr`, a statement of a block, is `emit!` or a call of a function that emits: its
+    /// When `expr`, a statement of a block, is a call of `emit` or a call of a function that emits: its
     /// statements appended to `out`, and `Some(false)` after a diagnostic. `None` for any other
     /// expression.
     pub(in crate::elab) fn lower_record_statement(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: ExprId) -> Option<bool> {
         let expr = self.peel_parens(expr);
         let node = self.state.design.expr_node(expr).clone();
         match &node.kind {
-            ExprKind::Emit { stream, fields } => Some(self.lower_emit(scope, out, expr, stream, fields)),
             // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
             // is lowered where its value is read, a tail included
             // a call of `emit` is one site of the body's stream (§19)
@@ -72,7 +71,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether a call of `function` is inlined where it stands: it reaches `emit!` (§19 rule 10), takes a
+    /// Whether a call of `function` is inlined where it stands: it reaches `emit` (§19 rule 10), takes a
     /// `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the IR keeps
     /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2).
     pub(in crate::elab) fn is_inlined(&self, function: DeclId) -> bool {
@@ -160,13 +159,6 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// `emit!(stream, fields)`: one site of the body's stream named `stream`.
-    fn lower_emit(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: ExprId, stream: &Lit, fields: &[FieldInit]) -> bool {
-        let name = stream.str_value().unwrap_or_default();
-        let fields = fields.iter().map(|field| SiteField::Written { name: field.name.text.clone(), value: field.value }).collect();
-        self.lower_site(scope, out, expr, name, fields)
-    }
-
     /// `emit(stream, fields)` (§19): one site of the body's stream whose name is the text of `stream`, known at
     /// elaboration (`E0602` otherwise), with the fields the call writes and the ones it forwards, in the order written.
     fn lower_emit_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: ExprId) -> bool {
@@ -233,7 +225,7 @@ impl DigitalLowering<'_, '_, '_> {
         let ok = lowered.iter().all(Option::is_some);
         let lowered: Vec<EmitField> = lowered.into_iter().flatten().collect();
         if ok && scope.analog.in_analog_code {
-            // `emit!` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
+            // `emit` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
             // written where the statement executes (`traces.rs`)
             let site = self.state.digital.structure.traces.len() as u32;
             self.elaboration.state.digital.structure.traces.push(TraceSite { stream: index as u32, origin: self.expr_origin(expr) });
@@ -343,7 +335,7 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.emit(Expr::Bool((left == right) == (op == BinOp::Eq)), ValueType::Bool, origin))
     }
 
-    /// A call of `function`, which reaches `emit!`, inlined where it stands as statements of
+    /// A call of `function`, which reaches `emit`, inlined where it stands as statements of
     /// `out`; its value, if any, ends them as an expression statement. `false` after a
     /// diagnostic.
     fn inline_emitting(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, function: DeclId, args: &[ExprId]) -> bool {
@@ -355,8 +347,8 @@ impl DigitalLowering<'_, '_, '_> {
         true
     }
 
-    /// A call of `function`, which reaches `emit!`, in a value position (`q <- noisy()`,
-    /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit!` runs
+    /// A call of `function`, which reaches `emit`, in a value position (`q <- noisy()`,
+    /// `u && noisy()`): inlined as a block whose statements are the call's, so the `emit` runs
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's.
     /// `None` after a diagnostic.
     pub(in crate::elab) fn inline_emitting_value(&mut self, scope: &mut Scope, function: DeclId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {

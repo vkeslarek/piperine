@@ -176,7 +176,6 @@ impl Refs {
                 self.types.extend(ret);
                 self.exprs.push(*body);
             }
-            ExprKind::Emit { fields, .. } => self.inits(fields),
         }
     }
 

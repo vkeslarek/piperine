@@ -245,9 +245,6 @@ impl Lowerer<'_> {
                 body: self.expr(body),
             },
             ast::ExprKind::Try(inner) => ExprKind::Try(self.expr(inner)),
-            ast::ExprKind::Emit { stream, fields } => {
-                ExprKind::Emit { stream: stream.clone(), fields: fields.iter().map(|f| self.field_init(f)).collect() }
-            }
             ast::ExprKind::IncludeStr(l) => ExprKind::IncludeStr(l.clone()),
             ast::ExprKind::Error => ExprKind::Error,
         };

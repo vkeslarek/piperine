@@ -107,8 +107,6 @@ pub enum ValueForm {
     DeferredLetWhosePatternIsNotName,
     /// a drive of a child's carrier that is not of a resolved nature
     DriveOfChildCarrierThatIsNot,
-    /// `emit!` statement
-    EmitStatement,
     /// empty statement
     EmptyStatement,
     /// an enum of one variant, whose tag has no level,
@@ -492,7 +490,6 @@ impl ValueForm {
         ValueForm::DeferredLetOfTypeWithNoZero,
         ValueForm::DeferredLetWhosePatternIsNotName,
         ValueForm::DriveOfChildCarrierThatIsNot,
-        ValueForm::EmitStatement,
         ValueForm::EmptyStatement,
         ValueForm::EnumOfOneVariantWhoseTagHas,
         ValueForm::ExpectWithMessageThatIsNotString,
@@ -711,7 +708,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetOfTypeWithNoZero), text: "a deferred `let` of a type with no zero in the IR", owner: RefusalOwner::Gap("L84") },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetWhosePatternIsNotName), text: "a deferred `let` whose pattern is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::DriveOfChildCarrierThatIsNot), text: "a drive of a child's carrier that is not of a resolved nature", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::EmitStatement), text: "`emit!` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EmptyStatement), text: "empty statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpectWithMessageThatIsNotString), text: "`expect` with a message that is not a string literal", owner: RefusalOwner::Unswept },

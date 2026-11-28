@@ -497,15 +497,12 @@ impl ItemGrammar {
             })
             .boxed();
 
-        // An `emit!` statement at the file's top: `E0601`, as in a module body.
+        // An `emit!(..)` at the file's top: the macro's own `E0901`, named by the statement it parses as.
         let stray_emit = select! { Token::Ident(s) if s == "emit" => () }
             .then(TokenInput::punctuation(Punct::Not))
             .rewind()
             .ignore_then(ExpressionGrammar::statement(h))
-            .validate(|statement, _, emitter| {
-                emitter.emit(ModuleGrammar::misplaced_emit(statement.span.0));
-                ItemKind::Error
-            })
+            .map(|_| ItemKind::Error)
             .boxed();
         let kind = TokenInput::first_of(vec![
             stray_emit,

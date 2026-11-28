@@ -33,16 +33,11 @@ impl ParseDiagnostics {
         }
     }
 
-    /// The `E0901` of a macro invocation or definition.
+    /// The `E0901` of a macro invocation or definition. Its help names what a macro was for: output is the function
+    /// `emit` (A.1 rule 4), and the one `!` form is `include_str!`.
     pub(crate) fn macro_error(span: Span) -> Err<'static> {
-        Rich::custom(
-            span,
-            Custom {
-                code: "E0901",
-                message: "macros are not part of the language".into(),
-                help: Some("the only `!` forms are the built-ins `emit!` and `include_str!`".into()),
-            },
-        )
+        let help = "output is a function, not a macro: write `emit(…)` (§19); the only `!` form is the built-in `include_str!`";
+        Rich::custom(span, Custom { code: "E0901", message: "macros are not part of the language".into(), help: Some(help.into()) })
     }
 
     /// Turn a parse error into the spec's [`Diagnostic`].

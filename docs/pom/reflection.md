@@ -1146,7 +1146,7 @@ An expression node.
 | `children(self)` | `Vec<Expr<'d>>` | The direct sub-expressions in source order (a call: callee, argument values, param-block values; an `if`: the condition, the expressions of the `then` statements, the `else`). A form holding a block lists the expressions of the block's statements. Types, patterns and generic arguments are not expressions and are not entered. |
 | `stmt(self)` | `Option<Stmt<'d>>` | The nearest statement that holds this expression or an expression above it: its own statement when a statement lists it among its `children()`, else the one of its nearest ancestor that has one. |
 | `args(self)` | `Vec<Argument<'d>>` | The call arguments of a call or a method call, in source order; empty for every other expression. |
-| `fields(self)` | `Vec<FieldBinding<'d>>` | The `name: value` initializers of a struct expression, of an `emit!` and of a call's param block, in source order; empty for every other expression. |
+| `fields(self)` | `Vec<FieldBinding<'d>>` | The `name: value` initializers of a struct expression and of a call's param block, in source order; empty for every other expression. |
 | `parent(self)` | `Option<Expr<'d>>` | The expression that lists this one among its `children()`; none when no expression contains it (a statement's own expression, a declaration's value). A side table filled after lowering and verified against `children()` by `Design::check`. |
 
 Body nodes are read through `Expr`, `Stmt`, `Pat`, `Type` and `Path`. Each gives the node
@@ -1245,7 +1245,7 @@ assert_eq!(args[1].target(), design.module("R").unwrap().port("tc").map(|p| p.de
 
 ### `FieldBinding`
 
-`name: value` of a struct expression, an `emit!` or an instance's param block. Reached from `Expr::fields` and `Instance::param_bindings`.
+`name: value` of a struct expression or an instance's param block. Reached from `Expr::fields` and `Instance::param_bindings`.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |

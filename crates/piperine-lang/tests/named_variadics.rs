@@ -188,3 +188,18 @@ fn a_user_wrapper_forwards_its_fields() {
     let found = SourceElaboration::run(&twice, "Top").expect_err("a field written twice");
     assert_eq!(SourceElaboration::codes(&found), ["E0604"], "{found:?}");
 }
+
+#[test]
+fn a_bang_form_is_a_parse_error() {
+    // Appendix A.1 rule 4 (code-clarity T122): output is the function `emit`, so `emit!(` is a macro invocation like any
+    // other, `E0901` at the invocation, and its help names the function that replaces it
+    for (source, replacement) in [("fn f() { emit!(\"s\", a = 1); }", "write `emit(…)`")] {
+        let parsed = SourceParser::parse(source);
+        assert_eq!(parsed.diagnostics.len(), 1, "{source}: {:?}", parsed.diagnostics);
+        let diagnostic = &parsed.diagnostics[0];
+        assert_eq!(diagnostic.code, "E0901", "{source}");
+        assert!(diagnostic.help.as_deref().is_some_and(|help| help.contains(replacement)), "{source}: {:?}", diagnostic.help);
+        let invocation = source.find("emit!(").expect("the invocation");
+        assert_eq!(diagnostic.primary.0.start, invocation, "{source}");
+    }
+}

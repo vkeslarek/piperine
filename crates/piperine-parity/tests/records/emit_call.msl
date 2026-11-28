@@ -1,5 +1,5 @@
-//! One model writing its records with the function `emit` (part VI §19): the twin of `emit_bang.msl`, which writes the
-//! same records with the form `emit!`.
+//! One model writing its records with the function `emit` (part VI §19): a text, a number, a flag and an `Option` on one
+//! stream, and the library's `log` over `emit` on another.
 
 /// A free-running oscillator, its first change at half a period.
 pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }

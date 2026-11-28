@@ -1,5 +1,5 @@
-//! Record sites (DIG-05 AC 11 to 15, part VI §19): a call of the `std` function `emit("stream", f: e, ..)`, the form
-//! `emit!("stream", f = e, ..)`, and the functions that reach them (`log`, `require`). A site is allowed in a reaction
+//! Record sites (DIG-05 AC 11 to 15, part VI §19): a call of the `std` function `emit("stream", f: e, ..)` and the
+//! functions that reach it (`log`, `require`). A site is allowed in a reaction
 //! and in `analog`; a `fn` that reaches one is callable only there, so a definition, a body `let` or a const context
 //! that reaches one is `E0601`. A site reached from `analog` that writes `sim` or `checks` (through `finish` or
 //! `check`), and an `emit` whose stream is one of them, is `E0603`. A field name is distinct in one site (`E0604`); a
@@ -10,8 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::ReservedStream;
 
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FileId, LanguageItem, Lit, LitKind, Resolution};
-use crate::types::generics::bounds::BoundCheck;
+use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LitKind, Resolution};
 use crate::types::RecordArgument;
 
 use crate::types::check::Context;
@@ -43,7 +42,7 @@ struct Site {
     fields: Vec<(String, Ty, Span, FileId)>,
 }
 
-/// What the checker knows of `emit!`.
+/// What the checker knows of `emit`.
 #[derive(Debug, Default)]
 pub(super) struct Records {
     sites: Vec<Site>,
@@ -63,34 +62,6 @@ impl Records {
 }
 
 impl ModuleTyping<'_, '_> {
-    /// `emit!("stream", f = e, ..)`: an expression of type `()`. A field name is written once (`E0604`) and its type
-    /// implements `RecordValue` (`E0606`, §19 rule 11).
-    pub(in crate::types) fn emit(&mut self, expr: ExprId, stream: &Lit, fields: &[FieldInit]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
-        let mut seen = BTreeSet::new();
-        let mut typed = Vec::new();
-        for field in fields {
-            // An event is judged below, as a field whose type is no field type (`E0606`).
-            self.state.values.set_event_slot(field.value);
-            let found = self.expressions().infer(field.value);
-            let field_name = field.name.text.clone();
-            if !seen.insert(field_name.clone()) {
-                let message = format!("the field `{field_name}` is written twice in one `emit!` (§19 rule 11)");
-                self.coded(file, "E0604", field.span, message, "a field name that is not free");
-                continue;
-            }
-            let Some(found) = found else { continue };
-            if !BoundCheck::new(self.checker).carries_record_value(&found) {
-                let message = format!("the field `{field_name}` has type `{}`, which does not implement `RecordValue` (§19 rule 11)", found.name(self.state.design));
-                self.coded(file, "E0606", field.span, message, "no field type");
-                continue;
-            }
-            typed.push((field_name, found, field.span));
-        }
-        self.record_site(expr, "emit!", stream.str_value(), typed);
-        Some(Ty::Unit)
-    }
-
     /// A call of the `std` function `emit` (§19), its fields typed by the call (§3.2.12, §3.2.13): held to the rules of a
     /// site. Its stream is the text of the first argument, known here when it is a string literal.
     pub(in crate::types) fn emit_call(&mut self, expr: ExprId, args: &[Arg]) {
@@ -100,7 +71,7 @@ impl ModuleTyping<'_, '_> {
             RecordArgument::Forward { .. } => None,
         }).collect();
         let typed = written.into_iter().filter_map(|(name, value)| self.state.result.exprs[value.index()].clone().map(|ty| (name, ty, self.state.design.expr_node(value).span))).collect();
-        self.record_site(expr, "emit", stream, typed);
+        self.record_site(expr, stream, typed);
     }
 
     /// The stream a call of `emit` with `args` names, when its first argument is a string literal.
@@ -112,17 +83,17 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The rules of the site `expr`, written as `form`, with the literal stream `stream` and the typed `fields`: written
+    /// The rules of the site `expr`, with the literal stream `stream` and the typed `fields`: written
     /// in a reaction, in `analog` or in a `fn` (`E0601`); never on a reserved stream (`E0603`). A site whose stream is a literal is kept for
     /// the conflicts between sites (§19 rule 12).
-    fn record_site(&mut self, expr: ExprId, form: &str, stream: Option<String>, fields: Vec<(String, Ty, Span)>) {
+    fn record_site(&mut self, expr: ExprId, stream: Option<String>, fields: Vec<(String, Ty, Span)>) {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         match self.state.values.context() {
             Context::Reaction | Context::Analog | Context::Function => {}
             Context::Module | Context::Const => {
-                let message = format!("`{form}` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)");
-                self.coded(file, "E0601", span, message, &format!("`{form}` out of place"));
+                let message = "`emit` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".to_string();
+                self.coded(file, "E0601", span, message, "`emit` out of place");
             }
         }
         let Some(name) = stream else { return };
@@ -147,9 +118,9 @@ impl ModuleTyping<'_, '_> {
         self.coded(file, "E0603", span, message, "`analog` writes a reserved stream");
     }
 
-    /// A call of `function`, which may reach `emit!`: from `analog` it writes neither `sim` nor `checks`
+    /// A call of `function`, which may reach `emit`: from `analog` it writes neither `sim` nor `checks`
     /// (`E0603`). Where an emitting call may not stand at all, in a definition, a body `let` or a const
-    /// context, it is `E0122` (`refuse_outside_class`); `E0601` is `emit!` written directly (§19 rule 10).
+    /// context, it is `E0122` (`refuse_outside_class`); `E0601` is `emit` written directly (§19 rule 10).
     pub(in crate::types) fn emitting_call(&mut self, expr: ExprId, function: DeclId) {
         let streams = self.function_streams(function);
         if streams.is_empty() {
@@ -189,9 +160,6 @@ impl ModuleTyping<'_, '_> {
         }
         for e in all {
             match &self.state.design.expr_node(e).kind {
-                ExprKind::Emit { stream, .. } => {
-                    found.insert(WrittenStream::Named(stream.str_value().unwrap_or_default()));
-                }
                 ExprKind::Call { callee, args, .. } => {
                     let Some(Resolution::Decl(g)) = self.expressions().callee_resolution(*callee) else { continue };
                     if self.state.design.language_items().item(g) == Some(LanguageItem::Emit) {
@@ -238,7 +206,7 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The functions `owner` calls that reach `emit!`, transitively, the deepest first.
+    /// The functions `owner` calls that reach `emit`, transitively, the deepest first.
     fn called_from(&self, owner: DeclId, out: &mut Vec<DeclId>) {
         for callee in self.state.modules.records.calls.get(&owner).into_iter().flatten() {
             if !out.contains(callee) {

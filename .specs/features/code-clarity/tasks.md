@@ -3178,8 +3178,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_bang_form_is_a_parse_error` passes under `**Run variadics**` for `emit!`
-- [ ] Gate check passes: Golden
+- [x] `a_bang_form_is_a_parse_error` passes under `**Run variadics**` for `emit!`
+  > The test walks a list of bang forms (one now); T123 adds `include_str!` to it.
+- [x] Gate check passes: Golden
+
+**Departures (T122)**: the production, `ExprKind::Emit` of the syntax tree and of the object model, their printer, lowering, walk, check, reflection, resolver, typing (`ModuleTyping::emit`), elaboration (`lower_emit`) and `ValueForm::EmitStatement` are deleted. `emit!(` is the macro `E0901` (A.1 rule 4) in an expression, a module body and a file's items, its help "write `emit(…)`" (`ParseDiagnostics::macro_error` takes the macro's name); the parse-time `E0601` and `E0602` went with the production (the spec's `E0602` is an elaboration code since T121, so its three parse fixtures left `msl/errors.rs`, and `every_parse_phase_row_has_a_fixture` counts 17). T118's twin `records/emit_bang.msl` is deleted and `emit_writes_the_records_it_wrote_before` states the records of `emit_call.msl` itself; the generated comment `// emit! to stream` reads `// emit to stream` (no golden holds it). `docs/pom/{model,mapping,reflection}.md` lose the node; B.1 construct 52 and 53 name `finish` and `check`.
 
 **Tests**: integration
 **Gate**: golden

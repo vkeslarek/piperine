@@ -1,6 +1,6 @@
 //! `emit` as an ordinary function of `std` (code-clarity T117 and T118, Part I §3.2.11 to §3.2.15, Part VI §19), run from
-//! MSL source on the Rust backend: the function writes the records the form `emit!` wrote, byte for byte, and a user
-//! function with a named variadic forwards its caller's fields to it.
+//! MSL source on the Rust backend: the function writes one record per site, and a user function with a named variadic
+//! forwards its caller's fields to it.
 
 use std::path::Path;
 
@@ -50,36 +50,26 @@ impl Written {
             }
         }
     }
-
-    /// `generated` with the column dropped from each source position `file.msl:line:column` it names.
-    fn without_columns(generated: &str) -> String {
-        let mut out = String::new();
-        for (index, part) in generated.split(".msl:").enumerate() {
-            if index > 0 {
-                out.push_str(".msl:");
-                let line_end = part.find(|c: char| !c.is_ascii_digit()).unwrap_or(part.len());
-                let column_end = part[line_end..].strip_prefix(':').map_or(line_end, |rest| line_end + 1 + rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len()));
-                out.push_str(&part[..line_end]);
-                out.push_str(&part[column_end..]);
-            } else {
-                out.push_str(part);
-            }
-        }
-        out
-    }
 }
 
 #[test]
 fn emit_writes_the_records_it_wrote_before() {
-    // §19 (T118): one model written with `emit("edges", tag: .., ..)` and with `emit("edges", tag: .., ..)`, its `log`
-    // written by the library's `log` over `emit`, gives the same records and the same generated Rust
-    let (bang, call) = (Written::records("emit_bang.msl"), Written::records("emit_call.msl"));
-    assert!(bang.iter().filter(|record| record.stream == "edges").count() >= 2, "the reaction runs at the rising edges: {bang:?}");
-    assert!(bang.iter().any(|record| record.stream == "log"), "`log` writes its records: {bang:?}");
-    assert_eq!(call, bang);
-    // the two files differ in their names and in the column of a field, which only the origins the comments name hold
-    let generated_call = Written::without_columns(&Written::generated("emit_call.msl").replace("emit_call.msl", "emit_bang.msl"));
-    assert_eq!(generated_call, Written::without_columns(&Written::generated("emit_bang.msl")));
+    // §19: `emit("edges", tag: .., count: .., ..)` writes one record of `edges` per rising edge with its fields in the
+    // order written, and the library's `log`, a function over `emit`, writes one of `log` beside it
+    let records = Written::records("emit_call.msl");
+    let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edges").collect();
+    assert!(edges.len() >= 2, "the reaction runs at the rising edges: {records:?}");
+    for (index, record) in edges.iter().enumerate() {
+        let names: Vec<&str> = record.fields.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["tag", "count", "odd", "half"], "{record:?}");
+        assert_eq!(record.fields[0].1, Field::Text("rise".into()));
+        assert_eq!(record.fields[1].1, Field::Int(index as i128));
+        assert_eq!(record.fields[2].1, Field::Bool(index % 2 == 1));
+    }
+    assert!(records.iter().any(|record| record.stream == "log"), "`log` writes its records: {records:?}");
+    // the generated Rust names the site of each record by its stream and its source position
+    let generated = Written::generated("emit_call.msl");
+    assert!(generated.contains("// emit to stream `edges` @ emit_call.msl:"), "{generated}");
 }
 
 #[test]

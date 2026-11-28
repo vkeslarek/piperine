@@ -656,7 +656,7 @@ impl ValueLowering<'_, '_, '_> {
                 StmtKind::Expr { expr, .. } if matches!(self.state.design.expr_node(*expr).kind, ExprKind::Assign { .. }) => ok &= self.lower_assignment(scope, &mut out, *expr),
                 // A loop of an `analog` block that contributes or places is its unrolling (`unroll.rs`).
                 StmtKind::Expr { expr, .. } if let Some(lowered) = self.analog().lower_analog_loop(scope, &mut out, *expr) => ok &= lowered,
-                // `emit!` and a call of a function that emits are statements (`records.rs`).
+                // `emit` and a call of a function that emits are statements (`records.rs`).
                 StmtKind::Expr { expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, &mut out, *expr) => ok &= lowered,
                 // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
                 StmtKind::Expr { expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, &mut out, *expr) => ok &= lowered,

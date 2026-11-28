@@ -1,6 +1,6 @@
 //! `ExpressionPrinter`: the value forms of the IR as Rust expressions, and an IR function as a
 //! Rust `fn` generic over `Real`. A block's statements print through the owner's
-//! `StatementPrinter` (`print/statement.rs`), and a record write (a trace, an `emit!`, a commit)
+//! `StatementPrinter` (`print/statement.rs`), and a record write (a trace, an `emit`, a commit)
 //! through its `RecordPrinter` (`print/record.rs`).
 //!
 //! A real is `R::constant(v)`; arithmetic is Rust's operators on `R`; a comparison of reals
@@ -110,7 +110,7 @@ pub struct ExpressionPrinter<'a> {
     used: RefCell<BTreeSet<String>>,
     /// The printer of the owner's statements.
     statements: StatementPrinter,
-    /// The printer of the owner's record writes: its traces, `emit!`s and commits.
+    /// The printer of the owner's record writes: its traces, `emit`s and commits.
     records: RecordPrinter,
 }
 

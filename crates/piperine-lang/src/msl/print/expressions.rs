@@ -215,15 +215,6 @@ impl Printer<'_> {
                 }
             }
             ExprKind::Try(x) => format!("{}?", self.expr(x)),
-            ExprKind::Emit { stream, fields } => {
-                let mut kids = vec![Kid::new(stream.span.0, move || self.lit(stream))];
-                kids.extend(
-                    fields
-                        .iter()
-                        .map(|f| Kid::new(f.span.0, move || format!("{} = {}", f.name.spelled(), self.expr(&f.value)))),
-                );
-                format!("emit!{}", self.list("(", kids, ")"))
-            }
             ExprKind::IncludeStr(l) => format!("include_str!({})", self.lit(l)),
             ExprKind::Error => "/* error */".to_string(),
         }

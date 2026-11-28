@@ -59,7 +59,7 @@ pub(in crate::elab) struct Structure {
     pub(in crate::elab) noise_sources: Vec<piperine_ir::NoiseSource>,
     /// The session parameters the body reads, one per name, in the order they were first read.
     pub(in crate::elab) session_parameters: Vec<piperine_ir::SessionParameter>,
-    /// The trace sites of the body (`emit!` in `analog`), in the order their `Stmt::Trace` numbers them.
+    /// The trace sites of the body (`emit` in `analog`), in the order their `Stmt::Trace` numbers them.
     pub(super) traces: Vec<piperine_ir::TraceSite>,
     /// The carriers each child binds at its carrier ports: (child index, one entry per port).
     pub(in crate::elab) child_carriers: Vec<(u32, Vec<Option<u32>>)>,

@@ -150,12 +150,12 @@ impl<'d> Expr<'d> {
         }
     }
 
-    /// The `name: value` initializers of a struct expression, of an `emit!`
+    /// The `name: value` initializers of a struct expression, of an `emit`
     /// and of a call's param block (`R(a, b) { r: 1k }`), in source order;
     /// empty for every other expression.
     pub fn fields(self) -> Vec<FieldBinding<'d>> {
         match self.kind() {
-            ExprKind::Struct { fields, .. } | ExprKind::Emit { fields, .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
+            ExprKind::Struct { fields, .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
             ExprKind::Call { params: Some(fields), .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
             _ => Vec::new(),
         }
@@ -235,7 +235,7 @@ impl<'d> Argument<'d> {
     }
 }
 
-/// `name: value` of a struct expression, an `emit!` or an instance's param
+/// `name: value` of a struct expression, an `emit` or an instance's param
 /// block.
 #[derive(Clone, Copy)]
 pub struct FieldBinding<'d> {

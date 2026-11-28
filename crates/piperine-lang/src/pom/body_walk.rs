@@ -41,7 +41,7 @@ impl<'design> BodyWalk<'design> {
             ExprKind::Range { lo, hi, .. } => out.extend(lo.iter().chain(hi)),
             ExprKind::Tuple(items) | ExprKind::Array(items) => out.extend(items),
             ExprKind::ArrayRepeat { elem, len } => out.extend([*elem, *len]),
-            ExprKind::Struct { fields, .. } | ExprKind::Emit { fields, .. } => out.extend(fields.iter().map(|f| f.value)),
+            ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(|f| f.value)),
             ExprKind::Block(b) | ExprKind::Loop { body: b } => out.extend(self.block_expressions(b)),
             ExprKind::If { cond, then, else_ } => {
                 out.push(*cond);

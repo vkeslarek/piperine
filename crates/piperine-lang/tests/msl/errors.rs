@@ -276,7 +276,7 @@ fn macros_other_than_emit_and_include_str_report_e0901() {
         let found = ParsedFaults::codes(src);
         assert!(found.contains(&("E0901", Span::new(at, at + len))), "{src:?}: {found:?}");
     }
-    let r = SourceParser::parse("fn f() { emit!(\"sim\", finish = true); } const A: str = include_str!(\"a.txt\");");
+    let r = SourceParser::parse("fn f() { emit(\"sim\", finish: true); } const A: str = include_str!(\"a.txt\");");
     assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
 }
 
@@ -415,23 +415,19 @@ fn an_on_every_inside_a_reaction_is_a_placement_in_a_reaction_body_e0350() {
 }
 
 #[test]
-fn an_emit_statement_in_a_module_body_reports_e0601() {
-    // values~64ee8d1d of the Book (chapter 5, part VI §19 rule 10): `emit!` written where only
-    // items go is E0601 at the statement, not a syntax error; the items after it still parse
-    let src = "module M() { emit!(\"hello\"); let x = 1.0; }";
-    let found = ParsedFaults::codes(src);
-    let at = src.find("emit!(\"hello\");").expect("fixture holds its statement");
-    assert_eq!(found, [("E0601", Span::new(at, at + "emit!(\"hello\");".len()))], "{found:?}");
-}
-
-#[test]
-fn an_emit_statement_at_the_top_of_a_file_reports_e0601() {
-    // part VI §19 rule 10 holds for every position: written among the file's items it is E0601 as
-    // in a module body, and the items after it still parse
-    let src = "emit!(\"hello\");\nmodule M() { }";
-    let found = ParsedFaults::codes(src);
-    let at = src.find("emit!(\"hello\");").expect("fixture holds its statement");
-    assert_eq!(found, [("E0601", Span::new(at, at + "emit!(\"hello\");".len()))], "{found:?}");
+fn an_emit_bang_reports_e0901_naming_the_function() {
+    // part VI §19 and Appendix A.1 rule 4 (code-clarity T122): output is the function `emit`; `emit!(` is a macro
+    // invocation, `E0901` at the invocation with the help "write `emit(…)`", in an expression, in a module body and
+    // among the items of a file, the items after it still parsing
+    for src in ["fn f() { emit!(\"hello\"); }", "module M() { emit!(\"hello\"); let x = 1.0; }", "emit!(\"hello\");\nmodule M() { }"] {
+        let result = SourceParser::parse(src);
+        let at = src.find("emit!(").expect("fixture holds its invocation");
+        let found: Vec<_> = result.diagnostics.iter().map(|d| (d.code.to_string(), d.primary.0)).collect();
+        assert_eq!(found.len(), 1, "{src:?}: {:?}", result.diagnostics);
+        assert_eq!(found[0].0, "E0901".to_string(), "{src:?}");
+        assert_eq!(found[0].1.start, at, "{src:?}");
+        assert!(result.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("write `emit(…)`")), "{src:?}: {:?}", result.diagnostics);
+    }
 }
 
 #[test]

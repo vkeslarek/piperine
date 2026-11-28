@@ -43,7 +43,6 @@ tree one level at a time.
 | `contribution` | `i(p, n) +> expr;` | `StmtKind::Contribution` | `Contribution` | `Behavior::contributions` |
 | `commit` | `q <- v after d;` | `StmtKind::Commit` | `Commit` | `Reaction::commits` |
 | `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `ExprKind` (`Path`, `Index`, `Field`) | `Expr` | `Definition::place`, `Commit::place` |
-| `emit` | `emit!("stream", f = e)` | `ExprKind::Emit` | `Expr` | `Expr::kind` |
 | `include_str` | `include_str!("file")` | `ExprKind::IncludeStr` | `Expr` | `Expr::kind` |
 | `attr_derivative` | `#[derivative(f, g)]` | `AttrNode` | `Attr` | `Reflect::attr("derivative")`, `Attr::paths` |
 | `attr_derive` | `#[derive(Repr)]` | `AttrNode` | `Attr` | `Reflect::attr("derive")`, `Attr::paths` |
@@ -106,8 +105,8 @@ The 60 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 49 | `gnd` | `BuiltinKind::Node`; `builtin` |
 | 50 | `"osdi"` | `ModuleData::abi`; `Module::abi` |
 | 51 | `"cosim"` | `ModuleData::abi`; `Module::abi` |
-| 52 | `sim` | `ExprKind::Emit::stream`; `Expr::kind` |
-| 53 | `checks` | `ExprKind::Emit::stream`; `Expr::kind` |
+| 52 | `sim` | `ExprKind::Call` of the `std` function `finish`; `Expr::kind` |
+| 53 | `checks` | `ExprKind::Call` of the `std` function `check`; `Expr::kind` |
 | 54 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
 | 55 | template | `StructClass::Template`, `CallClass::Instance`; `Instance::via_template`, `Instance::via` |
 | 56 | `Fn(P)` bound on modules | `GenericArgsNode::Paren`; `Path::segments` |

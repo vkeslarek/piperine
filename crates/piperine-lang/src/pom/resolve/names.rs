@@ -807,11 +807,6 @@ impl Names<'_, '_> {
                 self.expr(*body);
                 self.frames.pop();
             }
-            ExprKind::Emit { fields, .. } => {
-                for f in fields {
-                    self.expr(f.value);
-                }
-            }
         }
     }
 }

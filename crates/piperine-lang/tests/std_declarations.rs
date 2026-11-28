@@ -167,9 +167,9 @@ impl ValueKind {
         CheckedSource::standard_outcome(&src).into_iter().map(|(code, _)| code).collect()
     }
 
-    /// The field check: a value of this type written as the field of an `emit!` and of an `emit` in a reaction.
+    /// The field check: a value of this type written as the field of an `emit` in a reaction.
     fn field_findings(&self) -> Vec<String> {
-        let body = format!("emit!(\"trace\", field = {0}); emit(\"trace\", field: {0});", self.value_text);
+        let body = format!("emit(\"trace\", field: {0});", self.value_text);
         let src = format!("{}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}\n", Self::items());
         CheckedSource::standard_outcome(&src).into_iter().map(|(code, _)| code).collect()
     }
@@ -179,10 +179,10 @@ impl ValueKind {
 fn section_19_rule_11_field_types_are_repr_types_or_str() {
     // §19 rule 11: "A field expression has a value type (§1)": bool, the integers, the floats, `str`, `()`, tuples,
     // arrays, structs, enums and `Option<T>` (`Event`, `Analysis`, closures and templates are values without a field
-    // type, §1 rule 9). Today every one is accepted as an `emit!` field and every one but two implements `Repr` (an `in`
+    // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but two implements `Repr` (an `in`
     // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8), and `()`, which the §2 table has no row
     // for and which is `E0112`. Rule 11 as amended (T118): a field's type implements `RecordValue`, the `Repr` types and
-    // `str`, so `()` is the one value type refused as a field, by `emit!` and `emit` alike (`E0606`, T116's decision).
+    // `str`, so `()` is the one value type refused as a field (`E0606`, T116's decision).
     let mut without_repr = Vec::new();
     for kind in ValueKind::all() {
         let carried = kind.carried_findings();
@@ -192,8 +192,8 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
             assert_eq!(carried, ["E0112"], "{} (`{}`) must be one without Repr", kind.name, kind.type_text);
             without_repr.push(kind.type_text);
         }
-        let wanted: &[&str] = if kind.type_text == "()" { &["E0606", "E0606"] } else { &[] };
-        assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit!` and of `emit`", kind.name, kind.type_text);
+        let wanted: &[&str] = if kind.type_text == "()" { &["E0606"] } else { &[] };
+        assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
     }
     assert_eq!(without_repr, ["str", "()"], "`str` is outside `Repr` by the spec, `()` by a gap");
 }

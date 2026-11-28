@@ -1,4 +1,4 @@
-//! The state of module bodies: the `let`s, placements, template reads and `emit!` sites being checked.
+//! The state of module bodies: the `let`s, placements, template reads and `emit` sites being checked.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use crate::pom::{DeclId, ExprId};
 use super::record::Records;
 
 /// What checking module bodies (§8) is in the middle of: the `let`s being typed, the placements being connected, the
-/// reads through templates, the node choices left to judge, and the `emit!` sites.
+/// reads through templates, the node choices left to judge, and the `emit` sites.
 #[derive(Default)]
 pub(in crate::types) struct ModuleTables {
     /// The bindings of the module-body `let`s whose values are being typed, each with its value (a
@@ -34,7 +34,7 @@ pub(in crate::types) struct ModuleTables {
     pub(super) node_choices: Vec<ExprId>,
     /// Whether a bundle `struct` is being named as the type of a handle (`bundle_handles.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
-    /// The `emit!` sites seen so far.
+    /// The `emit` sites seen so far.
     pub(super) records: Records,
 }
 

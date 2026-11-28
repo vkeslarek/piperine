@@ -46,7 +46,6 @@ impl KindNames {
             ExprKind::Return(_) => "Return",
             ExprKind::Closure { .. } => "Closure",
             ExprKind::Try(_) => "Try",
-            ExprKind::Emit { .. } => "Emit",
             ExprKind::IncludeStr(_) => "IncludeStr",
             ExprKind::Error => "Error",
         }
@@ -114,7 +113,7 @@ impl BodyRoundTrip {
 
 #[test]
 fn every_expression_form_has_its_kind() {
-    let forms: [(&str, &str); 30] = [
+    let forms: [(&str, &str); 29] = [
         ("Lit", "1"),
         ("Path", "a"),
         ("Unary", "-a"),
@@ -143,7 +142,6 @@ fn every_expression_form_has_its_kind() {
         ("Return", "return 1"),
         ("Closure", "|x| x + 1"),
         ("Try", "a?"),
-        ("Emit", "emit!(\"s\", a = 1)"),
         ("IncludeStr", "include_str!(\"f.txt\")"),
     ];
     let mut seen = BTreeSet::new();
@@ -155,7 +153,7 @@ fn every_expression_form_has_its_kind() {
         assert!(!kinds.contains("Error"), "`{snippet}` must not yield an Error node");
         seen.insert(expected);
     }
-    assert_eq!(seen.len(), 30);
+    assert_eq!(seen.len(), 29);
     // The outermost node of a whole-value form is the form itself.
     let design = PomSource::build("const X: u32 = a + b;");
     let value = design.find("X").and_then(|d| d.as_const()).and_then(|c| c.value()).unwrap();

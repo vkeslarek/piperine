@@ -294,7 +294,6 @@ impl ExpressionTyping<'_, '_> {
             ExprKind::Range { lo, hi, .. } => self.range_expr(file, node.span, *lo, *hi),
             ExprKind::Struct { path, fields, class: StructClass::StructLiteral } => self.struct_expression(expr, *path, fields),
             ExprKind::Closure { .. } => self.closure_value(expr),
-            ExprKind::Emit { stream, fields } => self.modules().emit(expr, stream, fields),
             ExprKind::IncludeStr(_) => self.include_str(expr),
             // a bundle literal is read only as a connection (`bundle.rs`), never as a value (§7 rules 8, 9)
             ExprKind::Struct { class: StructClass::BundleLiteral, .. } => self.modules().literal_outside_connection(expr),
