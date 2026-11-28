@@ -34,7 +34,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | global nets other than `gnd` | ports (§6 rule 1) |
 | physical units in the type system | units are labels (§4 rule 3) |
 | charge-storage strengths on nets (`trireg` sizes) | an analog model of the charge |
-| macros and format strings | functions over `emit!`; typed record fields (§19, §22.6) |
+| macros and format strings | functions over `emit`; typed record fields (§19, §22.6) |
 | named parallel branches | an internal node (§6 rule 3) |
 | optional ports | a second module for the variant |
 | inheritance between natures | a second nature (§4 rule 5) |

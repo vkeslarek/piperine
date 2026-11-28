@@ -2042,7 +2042,7 @@ pub fn log(severity: Severity, msg: str) {
 1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
 2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
-4. A message with values in it is a record: `emit!("log", msg = "overrange", vin = v(inp));`. There is no format-string syntax.
+4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
 5. The simulator's own records go to the same stream (§19 rule 2).
 
 #### 22.6.2 `finish`, `fatal`

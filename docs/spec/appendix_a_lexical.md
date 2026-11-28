@@ -25,9 +25,10 @@ punctuation token (A.5, A.10).
 3. The language has no token and no production for what
    [§1](part_i_values.md#1-value-types) rule 2 leaves out: mutable
    references, heap types, `unsafe`, threads, `async` and `dyn`.
-4. **There are no macros.** There is no macro definition and no macro invocation. The only two
-   `!` forms are the built-ins `emit!` ([§19](part_vi_io.md#19-streams-and-checks)) and
-   `include_str!` ([§20](part_vi_io.md#20-input-data)). They are grammar forms, not macros.
+4. **There are no macros.** There is no macro definition and no macro invocation. The only `!`
+   form is the built-in `include_str!` ([§20](part_vi_io.md#20-input-data)), a grammar form, not
+   a macro. Output is the function `emit` ([§19](part_vi_io.md#19-streams-and-checks)): `emit!(`
+   is a parse error whose help reads "write `emit(…)`".
 5. Any other `path '!'` followed by `(`, `[` or `{` is a parse error. So is `macro_rules`.
 
 **Keywords**
@@ -218,7 +219,7 @@ longer has: what a type may hold is what its declaration says
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0900` | a syntax error no other row names: an unexpected token (the message names the token found and the constructs expected), an unterminated block comment or string literal, an unexpected character, an unknown literal suffix, an unmatched closing delimiter, or source that is not valid UTF-8 | parse |
-| `E0901` | a macro invocation other than `emit!` or `include_str!`, or a macro definition | parse |
+| `E0901` | a macro invocation other than `include_str!` (`emit!` included: write `emit(…)`), or a macro definition | parse |
 | `E0902` | a malformed SI literal: a suffix with an exponent, with a type suffix, or on a non-decimal literal | parse |
 | `E0903` | a keyword used as an identifier, or a keyword or reserved word where no production accepts it | parse |
 | `E0904` | an attribute that A.1 does not list, or a listed attribute on the wrong kind of item | elaboration |
@@ -399,7 +400,7 @@ let r = r#"a "quoted" word"#;
 | Tokens | Use |
 | --- | --- |
 | `+` `-` `*` `/` `%` | arithmetic ([§1.5](part_i_values.md#15-expressions)); `-` also negates, `+` also joins bounds |
-| `&` `\|` `^` `!` `<<` `>>` | bitwise and logical operators; `\|` also separates pattern alternatives and delimits closure parameters, `!` also marks `emit!` and `include_str!` |
+| `&` `\|` `^` `!` `<<` `>>` | bitwise and logical operators; `\|` also separates pattern alternatives and delimits closure parameters, `!` also marks `include_str!` |
 | `&&` `\|\|` | lazy boolean operators; `\|\|` also opens a closure without parameters |
 | `==` `!=` `<` `>` `<=` `>=` | comparison; `<` and `>` also delimit generic lists |
 | `=` `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` | assignment; `=` also binds in `let`, `const`, defaults and definitions |

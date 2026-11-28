@@ -257,7 +257,7 @@ fn the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_micros
     // solver~646ead0b "1e-15 (1 fs)": a reaction at 1 us runs at tick 1000000000, and at tick 1000000 with a
     // resolution of 1 ps; solver~0d8269f0 "1000" and solver~e8f12a9b "How many microsteps one instant may take
     // before the run fails with E0501.": the bound the error names is 1000, and 50 when the run says so
-    let faulting = "module Top() {}\ndigital for Top { on at(1u) { let a = 1u8; let b = 0u8; emit!(\"q\", q = a / b); } }\n";
+    let faulting = "module Top() {}\ndigital for Top { on at(1u) { let a = 1u8; let b = 0u8; emit(\"q\", q: a / b); } }\n";
     let tick = |resolution: Option<f64>| format!("{:#}", Model::written("m.msl", faulting).run(Overrides { resolution, ..Faulty::transient_of_top(2e-6, None) }).err().expect("the division faults"));
     assert!(tick(None).contains("in `Top` at tick 1000000000:"), "{}", tick(None));
     assert!(tick(Some(1e-12)).contains("in `Top` at tick 1000000:"), "{}", tick(Some(1e-12)));
@@ -349,7 +349,7 @@ fn a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models() 
     assert!((seeded.signal("Filter.vout") - 5.0).abs() < 1e-9, "the one equilibrium, whatever the guess");
     assert!(Filter::refused(Filter::asked("op", |o| o.nodeset = vec![("nope".to_string(), 1.0)])).contains("E0801: the nodeset entry `nope` names no node of the design"));
     let environment = |temp: Option<f64>| {
-        let ran = Filter::watched("on at(1m) { emit!(\"env\", kelvin = temperature().unwrap_or(AMBIENT_TEMPERATURE), vt = vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))); }").run(Overrides { temp, ..Faulty::transient_of_top(2e-3, None) }).unwrap_or_else(|failure| panic!("{failure:#}"));
+        let ran = Filter::watched("on at(1m) { emit(\"env\", kelvin: temperature().unwrap_or(AMBIENT_TEMPERATURE), vt: vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))); }").run(Overrides { temp, ..Faulty::transient_of_top(2e-3, None) }).unwrap_or_else(|failure| panic!("{failure:#}"));
         let record = ran.stream("env")[0].clone();
         (support::records::Fields::real(&record, "kelvin"), support::records::Fields::real(&record, "vt"))
     };
@@ -363,7 +363,7 @@ fn a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models() 
 fn a_crossing_takes_its_own_ttol_and_etol() {
     // solver~da323789 "Per crossing: cross(e, 1n)."; solver~a7fb5a0a "Per crossing: cross(e, etol: 1m).": both forms
     // run, and each locates the output's rise through 2.5 V at RC ln 2
-    let ran = Filter::watched("on cross(v(a) - 2.5, 1n) { emit!(\"tight\", t = now()); } on cross(v(a) - 2.5, etol: 1m) { emit!(\"loose\", t = now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
+    let ran = Filter::watched("on cross(v(a) - 2.5, 1n) { emit(\"tight\", t: now()); } on cross(v(a) - 2.5, etol: 1m) { emit(\"loose\", t: now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
     for stream in ["tight", "loose"] {
         let records = ran.stream(stream);
         assert_eq!(records.len(), 1, "one crossing: {:?}", ran.records);

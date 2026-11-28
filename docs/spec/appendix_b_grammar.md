@@ -17,14 +17,14 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | keywords | `module` `nature` `signal` `on` `out` `flip` `after`; the second uses of `in` and `extern` (A.1) | 9 |
 | contextual keywords | `analog`, `digital` before `for` or `<`; `potential`, `flow`, `value` in a nature (`potential` and `flow` are also the generic probes of those fields) | 5 |
 | operators | `+>`, `<-` | 2 |
-| calls | optional trailing `Option` parameters, named arguments (§3.2) | 2 |
+| calls | optional trailing `Option` parameters, named arguments (§3.2); `emit`, the `std` function with a named variadic (§3.2.11, §19) | 3 |
 | literals | SI suffixes | 1 |
 | types and traits | `Event`, `Analysis`, `uN`/`iN`/`fN`, `Repr`, `Nature` | 5 |
 | carrier and value methods | `changed` `prev` `others` `inflow` | 4 |
 | events | `at` `cross` `settle` | 3 |
 | analog | `ddt` `delay` `ddx` `limit` `noise` `ac_stim` `bound_step` | 7 |
 | environment | `now` `freq` `temperature` `simparam` `analysis` | 5 |
-| built-in `!` forms | `emit!`, `include_str!` | 2 |
+| built-in `!` forms | `include_str!` | 1 |
 | attributes | `#[derivative]`, `#[derive(Repr)]`, `#[link]` on an extern module | 3 |
 | names | `gnd`; ABI strings `"osdi"`, `"cosim"`; reserved streams `sim`, `checks` | 5 |
 | forms | carrier fields in a `struct` (bundle); a module's name as a type and `Name { … }` as a value (template); the `Fn(P)` bound on modules; value inputs and a result on a module; `impl` on a nature or bundle, with a handle as `self`; `pub` on body items; `where` over const generics, on a module or a `fn` | 7 |
@@ -77,7 +77,7 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 41 | `temperature` | environment `fn` | the run's temperature, an `Option<f64>` | §8.5.2, §14.4 |
 | 42 | `simparam` | environment `fn` | a simulator parameter by name | §14.4 |
 | 43 | `analysis` | environment `fn` | whether the current solve belongs to an `Analysis` | §11.1.1, §14.4 |
-| 44 | `emit!` | built-in `!` form | writes a record to a stream | §19 |
+| 44 | `emit` | `std` function, named variadic | writes a record to a stream | §19, §22.7 |
 | 45 | `include_str!` | built-in `!` form | the text of a file, at elaboration | §20 |
 | 46 | `#[derivative(f, …)]` | attribute | the derivatives of an `extern "C" fn` | §3 rules 2 and 11 |
 | 47 | `#[derive(Repr)]` | attribute | derives the level layout | §2 |
@@ -113,7 +113,7 @@ A construct used outside the positions marked here is an elaboration error, repo
 | `on` |  | yes |  |  |  |
 | `+>`, `bound_step` |  |  |  | yes |  |
 | `<-` |  |  | yes |  |  |
-| `emit!` |  |  | yes | yes, as a trace (§19 rule 4) | yes, and then the `fn` is callable only where `emit!` is |
+| `emit(…)` |  |  | yes | yes, as a trace (§19 rule 4) | yes, and then the `fn` is callable only where `emit` is |
 | probes, environment, `ddx`, `ac_stim` (`fn`s) | in `let`s and value inputs; in definitions, only the environment that is constant during an analysis | in event expressions | yes | yes | yes, and then the `fn` is callable only where these are |
 | an instance inside an expression (every module with a result, core or not) | in `let`s, definitions and arguments | in the event of an `on` |  | yes |  |
 
@@ -142,7 +142,7 @@ Positions, left to right: a body `let` or a value-input argument; a definition o
 | reading a named instance's result | yes | yes ³ | yes | yes | yes | no | no |
 | `s.changed()`, `settle` | as an `Event` | no | yes | as a `bool` (§13 rule 2) | no | yes ⁴ | no |
 | `s.prev()`, `s.others()` | yes | yes | yes | yes | yes | yes, through a handle | no |
-| `emit!` | no | no | no | yes | yes, as a trace | yes ¹ | no |
+| `emit(…)` | no | no | no | yes | yes, as a trace | yes ¹ | no |
 | `include_str!` | no | no | no | no | no | no | yes |
 
 ¹ The `fn` is then callable only where the construct itself is allowed (§3).
@@ -231,9 +231,8 @@ contribution   ::= attrs expr '+>' expr ';'                                     
 commit         ::= attrs place '<-' expr ( 'after' expr )? ';'
 place          ::= path ( '[' expr ']' | '.' IDENT )*                           // a carrier, an element or a field of one
 
-// ---- built-in ! forms -------------------------------------------------------------------------
+// ---- built-in ! form --------------------------------------------------------------------------
 
-emit           ::= 'emit' '!' '(' STRING ( ',' IDENT '=' expr )* ','? ')'       // an expression of type ()
 include_str    ::= 'include_str' '!' '(' STRING ')'                            // a const expression of type str
 
 // ---- attributes -------------------------------------------------------------------------------
@@ -251,7 +250,7 @@ attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']' 
 4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
 6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above.
-7. An `emit` followed by `;` is a statement. `include_str` is allowed only in the initializer of a `const` item (§20).
+7. `include_str` is allowed only in the initializer of a `const` item (§20).
 
 In the param block of an `instance` and in a `template`, a field written as an `IDENT` with no `:` is the field-init shorthand of a struct expression (§1.3.3): `{ r }` means `{ r: r }`, so `R(p, n) { r }` and `R { r, c: 1p }` are well formed. The tree keeps the authored form: a field without `:` is a shorthand field, and `r: r` is not.
 
@@ -303,7 +302,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
 | 6 | `instance`, `callee` | the callee may be a call or a parenthesized expression | `nch(0.13u, 2u)(d, g, s, b)` (§8.4) |
 | 7 | `gen<X>` | `else` may be followed by another `if` | chained generation conditions |
-| 8 | `emit`, `include_str` | new productions | §19, §20 |
+| 8 | `include_str` | new production | §20 |
 | 9 | `attr_*` | new productions for the three attributes of B.1; `attr_derivative` takes a list | §2, §3 rule 11, §8.5 |
 | 10 | `item` | new: the additions at file scope | §3.4 |
 
@@ -313,7 +312,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 
 > **Resolution.** The head of a module or of a `fn` with `where expr` is followed by `{`. B.3.3 item 3 applies there too: a template or an instance with a param block inside that `expr` is parenthesized.
 
-> **Resolution.** `emit` takes a string literal as its stream name (§19). A body `let` takes no type annotation: its type is that of its expression.
+> **Resolution.** The stream of an `emit` is a text known at elaboration (§19). A body `let` takes no type annotation: its type is that of its expression.
 
 ### B.3.6 Forms that are not part of the language
 
@@ -358,7 +357,7 @@ A front end cannot reject struct-update syntax in a template (§8.4) or a blocki
 
 ### B.3.7 The value grammar
 
-The productions of the value language. Their meaning is Part I; the tokens are Appendix A. `fn_decl`, `fn_param`, `impl_block`, `impl_item`, `struct_field`, `call`, `method_call`, `emit` and `include_str` are in B.3.2.
+The productions of the value language. Their meaning is Part I; the tokens are Appendix A. `fn_decl`, `fn_param`, `impl_block`, `impl_item`, `struct_field`, `call`, `method_call` and `include_str` are in B.3.2.
 
 ```
 // ---- items ----------------------------------------------------------------------------------
@@ -458,7 +457,7 @@ primary        ::= literal
                  | block_expr
                  | closure
                  | 'return' expr? | 'break' expr? | 'continue'
-                 | emit | include_str                                          // B.3.2
+                 | include_str                                                   // B.3.2
 literal        ::= INT_LITERAL | FLOAT_LITERAL | STRING | 'true' | 'false'
 struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 closure        ::= ( '||' | '|' ( closure_param ',' )* '|' ) ( expr | '->' type block )

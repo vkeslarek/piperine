@@ -284,7 +284,7 @@ a result that does.
   exception is feedback through an instance, under §8.3.5.
 - **§8.2.17** The type of a `let` is the type of its expression. Where it may be read follows from
   what it reads: a continuous expression is read only where §3 allows a probe; an `Event` only in
-  event positions (§13); an expression that calls `emit!` only where `emit!` is allowed (§19).
+  event positions (§13); an expression that calls `emit` only where `emit` is allowed (§19).
 - **§8.2.18** Inside a block or a function, an immutable `let` is the same rule read in one place.
 
 > **Resolution.** §8.2.11 requires unique names even across the arms of one generation `if`. A

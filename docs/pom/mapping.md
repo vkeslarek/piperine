@@ -98,7 +98,7 @@ The 60 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 41 | `temperature` | `BuiltinKind::Fn`; `Expr::resolution` |
 | 42 | `simparam` | `BuiltinKind::Fn`; `Expr::resolution` |
 | 43 | `analysis` | `BuiltinKind::Fn`; `Expr::resolution` |
-| 44 | `emit!` | `ExprKind::Emit`; `Expr::fields` |
+| 44 | `emit` | `ExprKind::Call` of the `std` function `emit`; `Expr::kind` |
 | 45 | `include_str!` | `ExprKind::IncludeStr` |
 | 46 | `#[derivative(f, …)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |
 | 47 | `#[derive(Repr)]` | `AttrNode`; `Attr`, `Reflect::attr`, `Attr::paths` |

@@ -162,9 +162,6 @@ impl Fixture {
             Fixture::fixture("E0404", "digital for M { on e { ", "i(p, n) +> 1.0;", " } }"),
             Fixture::fixture("E0434", "digital for M { ", "q <- 1;", " }"),
             // Part VI
-            Fixture::fixture("E0602", "fn f() { emit!(", "1", ", a = 2); }"),
-            Fixture::fixture("E0602", "fn f() { emit!(\"s\", ", "3", "); }"),
-            Fixture::fixture("E0602", "fn f() { emit!(\"s\", ", "a: 1", "); }"),
             Fixture::fixture("E0611", "const A: &'static str = include_str!(", "1", ");"),
             // Appendix A
             Fixture::fixture("E0900", "fn f( ", "{", " }"),
@@ -693,7 +690,7 @@ fn parse_phase_rows_report_their_codes() {
 fn every_parse_phase_row_has_a_fixture() {
     // A parse-phase row added to the spec without a fixture fails here.
     let spec = SpecErrorTable::spec_parse_phase_codes();
-    assert!(spec.len() >= 18, "the spec's tables list at least the 16 rows and E0900/E0910 (E0908 retired by explicit-unknowns): {spec:?}");
+    assert!(spec.len() >= 17, "the spec's tables list at least the 15 rows and E0900/E0910 (E0908 retired by explicit-unknowns): {spec:?}");
     let covered: std::collections::BTreeSet<String> = Fixture::fixtures().iter().map(|f| f.code.to_string()).collect();
     let missing: Vec<&String> = spec.difference(&covered).collect();
     assert!(missing.is_empty(), "parse-phase rows without a fixture: {missing:?}");

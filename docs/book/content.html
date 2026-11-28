@@ -103,7 +103,7 @@ module Monitor(a: Electrical) {
 
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
 }
@@ -181,26 +181,26 @@ time         Step.vin    Step.vout
 
 <p><strong>Two crates.</strong> The library under <code>src/</code> is the package's crate. A bench is a small crate of its own that depends on it, so it imports the parts by the package's name: <code>use rc::{…}</code>, and it sees only what the library marks <code>pub</code>. Stimulus and monitors stay out of the library that other people's designs will use.</p>
 
-<h3>Seeing what your model does: <code>emit!</code></h3>
+<h3>Seeing what your model does: <code>emit</code></h3>
 
 <p>The monitor is seven lines, and it is the most important idea of this chapter:</p>
 
 <pre data-lang="msl">module Monitor(a: Electrical) { level: f64 = 0.5; }
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
 }</pre>
 
-<p><code>emit!</code> is MSL's print. It is the one output statement of the language, and you will use it in every chapter of this book as your window into a model. Read the block from the outside in:</p>
+<p><code>emit</code> is MSL's print. It is the one output function of the language, and you will use it in every chapter of this book as your window into a model. Read the block from the outside in:</p>
 
 <ul>
 <li><strong><code>digital for Monitor { … }</code></strong> is the second kind of behavior block. It holds <strong>reactions</strong>: <code>on event { body }</code> runs the body each time the event fires.</li>
 <li><strong><code>cross(e)</code></strong> is an event that fires when the expression <code>e</code> goes from negative to positive. The solver finds the time of the crossing for you; it is not rounded to a time step.</li>
 <li><strong><code>"trip"</code></strong> is the name of a <strong>stream</strong>: an ordered list of records. It must be a string literal.</li>
-<li><strong><code>v = v(a)</code></strong> is a <strong>field</strong>: a name, <code>=</code>, any value. An <code>emit!</code> takes as many as you like. There is no format string. Each field keeps its type.</li>
-<li><strong><code>require(name, pass)</code></strong> is a check. It is a library function that itself calls <code>emit!</code>, on the stream <code>checks</code>. A check that passes is not printed unless you ask for it, which is why the run above shows only the <code>trip</code> record.</li>
+<li><strong><code>v: v(a)</code></strong> is a <strong>field</strong>: a name, <code>:</code>, any value. An <code>emit</code> takes as many as you like. There is no format string. Each field keeps its type.</li>
+<li><strong><code>require(name, pass)</code></strong> is a check. It is a library function that itself calls <code>check</code>, the one writer of the stream <code>checks</code>. A check that passes is not printed unless you ask for it, which is why the run above shows only the <code>trip</code> record.</li>
 </ul>
 
 <p>Each record is printed as one line, the moment it is written:</p>
@@ -240,15 +240,15 @@ time         Step.vin    Step.vout
 
 <pre data-lang="sh">piperine run step --stream trip</pre>
 
-<p>Three rules make <code>emit!</code> a debugging tool you can trust:</p>
+<p>Three rules make <code>emit</code> a debugging tool you can trust:</p>
 
 <ol class="steps">
-<li><strong>It never changes the simulation.</strong> No construct of the language can read a stream. Adding or removing an <code>emit!</code> gives the same waveforms.</li>
+<li><strong>It never changes the simulation.</strong> No construct of the language can read a stream. Adding or removing an <code>emit</code> gives the same waveforms.</li>
 <li><strong>A reaction's record is real.</strong> A solver often tries a time step, rejects it and tries a shorter one. A record written by a reaction during a step that is later rejected does not exist: what you see in the stream happened.</li>
-<li><strong>It goes where behavior goes.</strong> <code>emit!</code> is allowed in a reaction and in an <code>analog</code> block, and in a function called from one of them. It is not allowed in a module body.</li>
+<li><strong>It goes where behavior goes.</strong> <code>emit</code> is allowed in a reaction and in an <code>analog</code> block, and in a function called from one of them. It is not allowed in a module body.</li>
 </ol>
 
-<p>Chapter 5 gives every rule of <code>emit!</code>, and chapter 8 shows what it does inside <code>analog</code>, where the second rule is different on purpose.</p>
+<p>Chapter 5 gives every rule of <code>emit</code>, and chapter 8 shows what it does inside <code>analog</code>, where the second rule is different on purpose.</p>
 
 <h3>A second bench: a source that steps</h3>
 
@@ -276,7 +276,7 @@ module Delayed() {
 }
 digital for Delayed {
     on cross(v(vout) - (1.0 - 1.0 / E)) {
-        emit!("tau", t = now(), vout = v(vout));
+        emit("tau", t: now(), vout: v(vout));
     }
 }</pre>
 
@@ -357,7 +357,7 @@ print_step = 1e-6</pre>
   <tr><td>E0319</td><td><code>let r1 = Resistor(vin, vout);</code></td><td><code>r</code> has no default, so it is required. Bind it: <code>Resistor(vin, vout) { r: 1k }</code>.</td></tr>
   <tr><td>E0312</td><td><code>let c1 = Capacitor(vout) { c: 1n };</code></td><td>Every port must be connected. Ground is a node like any other: <code>Capacitor(vout, gnd)</code>.</td></tr>
   <tr><td>E0317</td><td><code>Resistor(vin, vout) { r: 0.0 }</code></td><td>The param's <code>where r &gt; 0.0</code> is false. The check did its job; give a positive value.</td></tr>
-  <tr><td>E0901</td><td><code>println!("vout = {}", v(vout));</code></td><td>There is no <code>println!</code>. Write a record: <code>emit!("dbg", vout = v(vout));</code>.</td></tr>
+  <tr><td>E0901</td><td><code>println!("vout = {}", v(vout));</code></td><td>There is no <code>println!</code>. Write a record: <code>emit("dbg", vout: v(vout));</code>.</td></tr>
   <tr><td>E0404</td><td><code>fired &lt;- true;</code> in the module body</td><td>A commit belongs in a reaction. Move it into <code>digital for StepSource { on at(t0) { … } }</code>.</td></tr>
   </tbody></table></div>
 </div>
@@ -389,7 +389,7 @@ print_step = 1e-6</pre>
 <ul>
 <li><code>module Name() {}</code> declares a piece of hardware with no ports, so that the file has something to run.</li>
 <li><code>digital for Name { on at(1u) { … } }</code> holds statements that run once, one microsecond into a transient.</li>
-<li><code>emit!("name", field = value, …)</code> writes one <strong>record</strong> with the fields you name. The command prints it as a line that starts with <code>@</code>.</li>
+<li><code>emit("name", field: value, …)</code> writes one <strong>record</strong> with the fields you name. The command prints it as a line that starts with <code>@</code>.</li>
 </ul>
 
 <p>Read the statements between the braces of <code>on at(1u)</code>. Chapter 5 explains the scaffold itself.</p>
@@ -457,14 +457,14 @@ digital for Literals {
         let r = 4.7k;                   // an SI suffix scales by a power of ten: 4700.0
         let c = 10n;                    // 1.0e-8
         let ready = true;               // a bool: true or false
-        emit!("literals", count = count, mask = mask, code = code,
-              gain = gain, tiny = tiny, r = r, c = c, tau = r * c, ready = ready);
+        emit("literals", count: count, mask: mask, code: code,
+              gain: gain, tiny: tiny, r: r, c: c, tau: r * c, ready: ready);
     }
 }</pre>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-  <p>Save the file as <code>literals.msl</code>, anywhere, and run it by its name. The line that starts with <code>@</code> is the record: the time, the instance, the name given to <code>emit!</code>, then each field.</p>
+  <p>Save the file as <code>literals.msl</code>, anywhere, and run it by its name. The line that starts with <code>@</code> is the record: the time, the instance, the name given to <code>emit</code>, then each field.</p>
 <pre data-lang="sh">piperine run literals.msl --analysis transient --stop 2e-6</pre>
 <pre data-lang="text" data-cli-output="piperine run literals.msl --analysis transient --stop 2e-6" data-cli-lines="1-2">run literals: transient, top Literals, backend rust
 @1.000000e-6 Literals literals count=1000 mask=255 code=12 gain=2.500000e0 tiny=1.500000e-3 r=4.700000e3 c=1.000000e-8 tau=4.700000e-5 ready=true
@@ -555,9 +555,9 @@ digital for Arith {
         let half = a as f64 / 2.0;      // an integer joins float arithmetic through `as`
         let both = a > 100 && ratio < 4.0;
         let over_zero = 1.0 / 0.0;      // a float division by zero is an infinity
-        emit!("arith", wrapped = wrapped, below = below, quotient = quotient, ratio = ratio,
-              shifted = shifted, narrow = narrow, signed = signed, clamped = clamped,
-              half = half, both = both, over_zero = over_zero);
+        emit("arith", wrapped: wrapped, below: below, quotient: quotient, ratio: ratio,
+              shifted: shifted, narrow: narrow, signed: signed, clamped: clamped,
+              half: half, both: both, over_zero: over_zero);
     }
 }</pre>
 
@@ -600,7 +600,7 @@ digital for Flow {
             _ => 1.0,                               // every other value
         };
         let inside = level > 0.8 && level < 2.0;
-        emit!("flow", level = level, code = code, grade = grade, step = step, inside = inside);
+        emit("flow", level: level, code: code, grade: grade, step: step, inside: inside);
     }
 }</pre>
 
@@ -657,8 +657,8 @@ module Functions() {}
 
 digital for Functions {
     on at(1u) {
-        emit!("functions", high = HIGH, rp = parallel(1k, 3k), vt = thermal_voltage(300.0),
-              margin = margin(2.8), valid = is_valid(2.8), between = is_valid(1.5));
+        emit("functions", high: HIGH, rp: parallel(1k, 3k), vt: thermal_voltage(300.0),
+              margin: margin(2.8), valid: is_valid(2.8), between: is_valid(1.5));
     }
 }</pre>
 
@@ -757,9 +757,9 @@ digital for Absent {
         let never: Option<f64> = None;
         let late = if let Some(t) = rising { t > 1u } else { false };
         let (lo, hi) = (0.8, 2.0);                  // a tuple pattern names both parts
-        emit!("absent", found = rising.is_some(), when = rising.unwrap_or(0.0), late = late,
-              fallback = never.unwrap_or(-1.0), held = held(Some(5.0), 3.3), nothing = held(never, 3.3),
-              inside = lo < 1.5 && 1.5 < hi);
+        emit("absent", found: rising.is_some(), when: rising.unwrap_or(0.0), late: late,
+              fallback: never.unwrap_or(-1.0), held: held(Some(5.0), 3.3), nothing: held(never, 3.3),
+              inside: lo < 1.5 && 1.5 < hi);
     }
 }</pre>
 
@@ -868,8 +868,8 @@ digital for Levels {
             Level::Between => 1,
             Level::High => 2,
         };
-        emit!("levels", seen = seen, high = seen == Level::High,
-              above = seen > Level::Between, weight = weight);
+        emit("levels", seen: seen, high: seen == Level::High,
+              above: seen > Level::Between, weight: weight);
     }
 }</pre>
 
@@ -996,8 +996,8 @@ module Families() {}
 digital for Families {
     on at(1u) {
         let family = Family::of_supply(5.0);
-        emit!("family", ttl = family == Family::Ttl, switch = Family::threshold(family, 5.0),
-              default_switch = Family::threshold(Family::DEFAULT, 3.3));
+        emit("family", ttl: family == Family::Ttl, switch: Family::threshold(family, 5.0),
+              default_switch: Family::threshold(Family::DEFAULT, 3.3));
     }
 }</pre>
 
@@ -1063,7 +1063,7 @@ fn reads_high(f: Family, v: f64, vdd: f64) -> bool { v > f.switches_at(vdd) }</p
 <tr><td>Global variables</td><td>A <code>const</code> for a fixed value, a param for one the user sets, a signal for one that changes.</td></tr>
 <tr><td>Threads and asynchronous code</td><td>Reactions. Concurrency is what hardware does by nature; the simulator orders it.</td></tr>
 <tr><td>A character type</td><td>Strings exist only whole, as literals of type <code>str</code>.</td></tr>
-<tr><td><code>macro_rules!</code>, <code>println!</code>, <code>format!</code></td><td>Only two built-in <code>!</code> forms: <code>emit!</code> for output and <code>include_str!</code> for data (E0901).</td></tr>
+<tr><td><code>macro_rules!</code>, <code>println!</code>, <code>format!</code></td><td>Only one built-in <code>!</code> form: <code>include_str!</code> for data. Output is the function <code>emit</code> (E0901).</td></tr>
 <tr><td>Default values in a function signature; two functions of one name</td><td>Trailing <code>Option&lt;T&gt;</code> parameters, which may be left out or named.</td></tr>
 <tr><td>A default value for a number (<code>u8::default()</code>); a register that starts at zero because nobody said otherwise</td><td>The first value, written. A value that may be absent is an <code>Option</code>; one that may be undetermined is a <code>Logic</code> (chapter 5).</td></tr>
 <tr><td>Type aliases</td><td>The type, written out.</td></tr>
@@ -1363,8 +1363,8 @@ digital for Clip {
         let never: Option<f64> = None;
         let amplified = seen.map(|v| v * gain);         // Some(4.2)
         let shifted = seen.and_then(|v| Some(v - 0.1)); // the closure itself yields an Option
-        emit!("clip", amplified = amplified.unwrap_or(0.0), held = held(amplified, 3.3),
-              shifted = shifted.unwrap_or(0.0), nothing = held(never, 3.3));
+        emit("clip", amplified: amplified.unwrap_or(0.0), held: held(amplified, 3.3),
+              shifted: shifted.unwrap_or(0.0), nothing: held(never, 3.3));
     }
 }</pre>
 
@@ -1442,7 +1442,7 @@ fn clean(v: f64) -> f64 { corrected(v, remove_offset) }</pre>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can say where a computation stops and hardware begins, report what a model does with <code>emit!</code>, make a type of your own travel on a signal, and say what a type may hold: a plain value, an <code>Option</code> for absence, a <code>Logic</code> for the <code>x</code> and <code>z</code> of digital logic.</p>
+  <p>By the end of this chapter you can say where a computation stops and hardware begins, report what a model does with <code>emit</code>, make a type of your own travel on a signal, and say what a type may hold: a plain value, an <code>Option</code> for absence, a <code>Logic</code> for the <code>x</code> and <code>z</code> of digital logic.</p>
 </div>
 
 <p>A <strong>value</strong> is data with no time: a number, a flag, an enum, a struct. Chapters 2 to 4 gave the rules of values. Everything a model computes with is a value; what it <em>connects to</em> is hardware, which exists for the whole simulation. This chapter stands on the line between the two: how a value is driven onto a signal, how it is reported, which types a signal can carry, and what a signal holds before anything has driven it.</p>
@@ -1469,7 +1469,7 @@ module Counter(in clk: Bit, out count: Bit<u8> = 0) {}
 digital for Counter {
     on clk.rise() {
         count <- count + 1;
-        emit!("edge", t = now(), count = count);
+        emit("edge", t: now(), count: count);
     }
 }
 
@@ -1495,9 +1495,9 @@ module Blinky() {
 
 <p>This is also the scaffold of the earlier examples, now readable: <code>module Literals() {}</code> is a piece of hardware with no ports and nothing inside, and <code>on at(1u) { … }</code> is a reaction to the event "the time is 1&nbsp;µs", which fires once.</p>
 
-<h3><code>emit!</code>: how a model reports</h3>
+<h3><code>emit</code>: how a model reports</h3>
 
-<p><code>emit!</code> is the output statement of the language. It takes the name of a <strong>stream</strong>, a string literal, and then any number of <strong>fields</strong>, each written <code>name = value</code>. Every time it runs, it writes one <strong>record</strong> to that stream. The line <code>emit!("edge", t = now(), count = count);</code> writes one record at each rising edge. The first three records of a transient look like this, laid out as a table for reading:</p>
+<p><code>emit</code> is the output function of the language. It takes the name of a <strong>stream</strong>, a string literal, and then any number of <strong>fields</strong>, each written <code>name: value</code>. Every time it runs, it writes one <strong>record</strong> to that stream. The line <code>emit("edge", t: now(), count: count);</code> writes one record at each rising edge. The first three records of a transient look like this, laid out as a table for reading:</p>
 
 <pre data-lang="text">stream Blinky.ctr.edge
   instant        fields
@@ -1552,15 +1552,15 @@ time         Blinky.count
 
 <p>Because fields are typed and named, a record is data, not text. A host can plot <code>count</code> against <code>t</code>, compare two runs field by field, or assert on a value, without parsing anything. A message with values in it is simply a record with a text field:</p>
 
-<pre data-lang="msl">emit!("log", msg = "overrange", vin = v(inp));</pre>
+<pre data-lang="msl">emit("log", msg: "overrange", vin: v(inp));</pre>
 
-<p>The fields are your choice, with two limits: field names within one <code>emit!</code> are distinct, and a field of one name has the same type everywhere a stream is written. A record is its fields and the instance, the analysis and the instant: control takes a <code>bool</code>, so a site is reached or it is not.</p>
+<p>The fields are your choice, with two limits: field names within one <code>emit</code> are distinct, and a field of one name has the same type everywhere a stream is written. A record is its fields and the instance, the analysis and the instant: control takes a <code>bool</code>, so a site is reached or it is not.</p>
 
-<p>Two stream names are reserved and global: <code>sim</code> and <code>checks</code>. You do not write to them directly. The standard library does it for you: <code>finish()</code> ends the analysis, and <code>require(name, pass)</code> records a check the host judges. Both are ordinary functions over <code>emit!</code>, and chapter 9 uses them. For a plain message there is <code>log(Severity::Info, "text")</code>, which writes to the instance's <code>log</code> stream.</p>
+<p>Two stream names are reserved and global: <code>sim</code> and <code>checks</code>. You do not write to them with <code>emit</code>, which refuses them (E0603). The standard library does it for you: <code>finish()</code> ends the analysis, and <code>require(name, pass)</code> records a check the host judges. They are the library functions over <code>finish</code> and <code>check</code>, the only writers of the two streams, and chapter 9 uses them. For a plain message there is <code>log(Severity::Info, "text")</code>, which writes to the instance's <code>log</code> stream.</p>
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
-  <p>Every <code>emit!</code> in a design is known before the run starts: its stream, its field names and their types. A host lists them and chooses which streams it wants, so you can leave your debug records in a model and decide per run what to look at.</p>
+  <p>Every <code>emit</code> in a design is known before the run starts: its stream, its field names and their types. A host lists them and chooses which streams it wants, so you can leave your debug records in a model and decide per run what to look at.</p>
 </div>
 
 <h3>The hardware constructs: eleven concepts</h3>
@@ -1595,7 +1595,7 @@ pub fn diode_current(vd: f64, is: f64, nvt: f64) -> f64 { is * ((vd / nvt).exp()
 /// A request that is acknowledged in the same cycle.
 pub fn handshake(req: Bit, ack: Bit) -> Event { req.rise() && ack }</pre>
 
-<p>You never declare where a function may be called. The compiler infers a <em>class</em> from the body: a <em>pure</em> function, like <code>diode_current</code>, works anywhere; one that probes a voltage or reads <code>now()</code> works where the solver is running; one that returns <code>Event</code>, like <code>handshake</code>, works where events go; and one that calls <code>emit!</code> works where <code>emit!</code> does. Inside <code>analog</code>, calls are differentiated automatically, so <code>diode_current</code> needs no hand-written derivative.</p>
+<p>You never declare where a function may be called. The compiler infers a <em>class</em> from the body: a <em>pure</em> function, like <code>diode_current</code>, works anywhere; one that probes a voltage or reads <code>now()</code> works where the solver is running; one that returns <code>Event</code>, like <code>handshake</code>, works where events go; and one that calls <code>emit</code> works where <code>emit</code> does. Inside <code>analog</code>, calls are differentiated automatically, so <code>diode_current</code> needs no hand-written derivative.</p>
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
@@ -1635,7 +1635,7 @@ digital for WindowMonitor {
     on clk.rise() {
         let z = zone_of(v(a), lo, hi);
         zone <- z;
-        if z != zone { emit!("zone", t = now(), v = v(a), from = zone, to = z); }
+        if z != zone { emit("zone", t: now(), v: v(a), from: zone, to: z); }
     }
 }
 
@@ -1661,7 +1661,7 @@ module MonitorTop() {
 <ul>
 <li><strong><code>out zone: Bit&lt;Zone&gt; = Zone::Ok</code>.</strong> A <code>Bit&lt;T&gt;</code> carries any <code>Repr</code> type, so the output of the monitor is the enum itself, not an encoding you have to remember.</li>
 <li><strong><code>let z = zone_of(v(a), lo, hi);</code></strong> A <code>let</code> inside a reaction names a value for the rest of the body. The reaction probes <code>v(a)</code>, calls a pure function and gets a value.</li>
-<li><strong><code>if z != zone { emit!(…) }</code></strong> prints only when the zone changes. <code>zone</code> on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes <code>from = zone, to = z</code> correct.</li>
+<li><strong><code>if z != zone { emit(…) }</code></strong> prints only when the zone changes. <code>zone</code> on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes <code>from = zone, to = z</code> correct.</li>
 <li><strong>A field can be an enum.</strong> Any value type is a field; the record keeps <code>Zone::Under</code> as that, not as a number.</li>
 </ul>
 
@@ -1835,7 +1835,7 @@ time         MonitorTop.x  MonitorTop.clk  MonitorTop.zone
 
 <p>The last row is a deliberate choice, and one place where MSL differs from languages in which <code>u8::default()</code> is zero. A register with no reset value has no meaning that a number could express, because zero is a value like any other. So <code>signal en: Bit;</code> is error E0187, naming the signal and the trait <code>Default</code>, and the fix is to write the first value. A register that may be absent writes <code>Bit&lt;Option&lt;u8&gt;&gt;</code>; one that may be undetermined writes <code>Bit&lt;Logic&lt;4&gt;&gt;</code> and starts at <code>xxxx</code>.</p>
 
-<h3>Catching an absent input with <code>emit!</code></h3>
+<h3>Catching an absent input with <code>emit</code></h3>
 
 <p>The classic bug: an input nobody drives. This adder says in its port type that <code>b</code> may be absent. It is placed in a top that gives <code>a</code> the constant 3 and takes <code>b</code> from an <code>in</code> port of its own, which nothing drives, so <code>b</code> starts at <code>None</code>. (<code>Osc</code> is the clock from the file above.)</p>
 
@@ -1846,7 +1846,7 @@ digital for Adder {
     on clk.rise() {
         match b {
             Some(v) => { sum <- a + v; }
-            None => { emit!("absent", t = now(), a = a); }
+            None => { emit("absent", t: now(), a: a); }
         }
     }
 }
@@ -1898,7 +1898,7 @@ time         AdderTop.b  AdderTop.clk  AdderTop.sum  AdderTop.add.a
 <pre data-lang="msl">module Peek(in clk: Bit, in a: Bit<Logic<4>>, in b: Bit<Logic<4>>) {}
 digital for Peek {
     on clk.rise() {
-        emit!("compare", eq = a == b, same = same(a, b), sure = (a == b).is_high());
+        emit("compare", eq: a == b, same: same(a, b), sure: (a == b).is_high());
     }
 }
 
@@ -1939,10 +1939,10 @@ analog for SampleHold { v(vout) +> held; }</pre>
   <div class="table-wrap"><table class="codes">
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
-  <tr><td>E0901</td><td><code>println!("count = {}", count);</code></td><td>Not a built-in form. <code>emit!("dbg", count = count);</code></td></tr>
-  <tr><td>E0602</td><td><code>emit!("edge {}", count);</code></td><td>There is no format string, and a field needs a name: <code>emit!("edge", count = count);</code></td></tr>
-  <tr><td>E0604</td><td><code>emit!("edge", t = now(), t = count);</code></td><td>A field name is used twice. Rename one.</td></tr>
-  <tr><td>E0601</td><td><code>emit!("hello");</code> in a module body</td><td>Output runs when behavior runs. Put it in a reaction: <code>on init() { emit!("hello"); }</code></td></tr>
+  <tr><td>E0901</td><td><code>println!("count = {}", count);</code></td><td>Not a built-in form. <code>emit("dbg", count: count);</code></td></tr>
+  <tr><td>E0145</td><td><code>emit("edge {}", count + 1);</code></td><td>There is no format string, and a field needs a name: <code>emit("edge", count: count + 1);</code></td></tr>
+  <tr><td>E0604</td><td><code>emit("edge", t: now(), t: count);</code></td><td>A field name is used twice. Rename one.</td></tr>
+  <tr><td>E0601</td><td><code>let x = emit("hello");</code> in a module body</td><td>Output runs when behavior runs. Put it in a reaction: <code>on init() { emit("hello"); }</code></td></tr>
   <tr><td>E0187</td><td><code>signal en: Bit;</code></td><td>A <code>bool</code> has no default value. Write the first value: <code>signal en: Bit = false;</code>.</td></tr>
   <tr><td>E0112</td><td><code>out zone: Bit&lt;Zone&gt;</code> with <code>Zone</code> not deriving <code>Repr</code></td><td>A carried type needs a layout. Add <code>#[derive(Repr)]</code> to the enum.</td></tr>
   <tr><td>E0350</td><td><code>fn slope(x: f64) -&gt; f64 { ddt(x) }</code></td><td><code>ddt</code> is an instance with memory, and a <code>fn</code> has none. Make it a <code>module slope(x: f64) -&gt; f64</code>.</td></tr>
@@ -1951,7 +1951,7 @@ analog for SampleHold { v(vout) +> held; }</pre>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>In <code>Counter</code>, move the <code>emit!</code> line above the commit. What changes in the stream? (Nothing: both lines read the values from before the edge.) Then add a field <code>half = count &gt;= 128</code> and predict the time of the first record where it is true. (The 129th rising edge, at 128.5&nbsp;µs.)</p>
+  <p>In <code>Counter</code>, move the <code>emit</code> line above the commit. What changes in the stream? (Nothing: both lines read the values from before the edge.) Then add a field <code>half = count &gt;= 128</code> and predict the time of the first record where it is true. (The 129th rising edge, at 128.5&nbsp;µs.)</p>
   <p>In <code>PeekTop</code>, replace <code>logic("1010")</code> with <code>logic("10xz")</code>. What does <code>same(a, a)</code> give? (True: each level holds the same state on both sides, even <code>x</code> and <code>z</code>.) And <code>a &amp; 0b1111u4</code>, written as a <code>Logic</code> pattern? (<code>10xx</code>: the 1 and the 0 are decided, the <code>x</code> and the <code>z</code> are not.)</p>
 </div>
 </section>
@@ -2067,7 +2067,7 @@ module OpenDrain(in req: Bit, line: AlarmLine) {
 module LineWatch(line: AlarmLine) {}
 digital for LineWatch {
     on line.changed() {
-        emit!("line", t = now(), level = line.v, strength = line.s);
+        emit("line", t: now(), level: line.v, strength: line.s);
     }
 }
 
@@ -2288,7 +2288,7 @@ module LadderTop() {
 
 <pre data-lang="msl">digital for LadderTop {
     for k in 1..4 {
-        on cross(v(lad.tap[k]) - 0.5) { emit!("half", stage = k, t = now()); }
+        on cross(v(lad.tap[k]) - 0.5) { emit("half", stage: k, t: now()); }
     }
 }</pre>
 
@@ -2586,10 +2586,10 @@ module Clipper() {
 <!-- cli-file: clipper.msl -->
 <pre data-lang="msl">digital for Clipper {
     on settle {
-        emit!("wave", t = now(), vin = v(vin), vout = v(vout));
+        emit("wave", t: now(), vin: v(vin), vout: v(vout));
     }
     on cross(v(vout) - 0.6) {
-        emit!("clip", t = now(), vin = v(vin));
+        emit("clip", t: now(), vin: v(vin));
     }
 }</pre>
 
@@ -2729,18 +2729,18 @@ time         Clipper.vin    Clipper.vout
 wrote clipper.svg</pre>
 </div>
 
-<h3>Looking inside Newton: <code>emit!</code> in <code>analog</code></h3>
+<h3>Looking inside Newton: <code>emit</code> in <code>analog</code></h3>
 
-<p><code>emit!</code> is also allowed directly in an <code>analog</code> block, and there it behaves differently, on purpose. Add one line to the diode:</p>
+<p><code>emit</code> is also allowed directly in an <code>analog</code> block, and there it behaves differently, on purpose. Add one line to the diode:</p>
 
 <pre data-lang="msl">analog for Diode {
     let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let id = is * (limexp(v(a, k) / nvt) - 1.0);
     i(a, k) +> id;
-    emit!("newton", vd = v(a, k), id = id);
+    emit("newton", vd: v(a, k), id: id);
 }</pre>
 
-<p>This <code>emit!</code> runs when the code around it runs, and <code>analog</code> runs at <em>every evaluation</em>: every Newton iteration of every step, including iterations and whole steps that the solver later rejects. Each record also carries the iteration number. The stream is a <strong>trace</strong> of the path Newton took:</p>
+<p>This <code>emit</code> runs when the code around it runs, and <code>analog</code> runs at <em>every evaluation</em>: every Newton iteration of every step, including iterations and whole steps that the solver later rejects. Each record also carries the iteration number. The stream is a <strong>trace</strong> of the path Newton took:</p>
 
 <pre data-lang="text">stream Clipper.d1.newton               one record per evaluation
   time    iteration   fields
@@ -2757,9 +2757,9 @@ wrote clipper.svg</pre>
 <div class="table-wrap"><table>
 <thead><tr><th>You want</th><th>Write</th><th>Records exist for</th></tr></thead>
 <tbody>
-<tr><td>a waveform</td><td><code>on settle { emit!(…) }</code></td><td>each accepted time point, once</td></tr>
-<tr><td>the moment something happens</td><td><code>on cross(…) { emit!(…) }</code>, or any event</td><td>each firing, in accepted steps only</td></tr>
-<tr><td>to see why Newton struggles</td><td><code>emit!(…)</code> in <code>analog</code></td><td>every evaluation, rejected ones included</td></tr>
+<tr><td>a waveform</td><td><code>on settle { emit(…) }</code></td><td>each accepted time point, once</td></tr>
+<tr><td>the moment something happens</td><td><code>on cross(…) { emit(…) }</code>, or any event</td><td>each firing, in accepted steps only</td></tr>
+<tr><td>to see why Newton struggles</td><td><code>emit(…)</code> in <code>analog</code></td><td>every evaluation, rejected ones included</td></tr>
 </tbody></table></div>
 
 <p>Because a trace depends on the solver's path, the language keeps it away from anything that decides: <code>analog</code> cannot write to the reserved streams <code>sim</code> and <code>checks</code>, so <code>finish()</code> and <code>require(…)</code> are for reactions only. A trace is also skipped in an AC or noise sweep, where <code>analog</code> is linearized rather than executed.</p>
@@ -2898,7 +2898,7 @@ i(mid, b) +> -n;          // fully correlated</pre>
 <pre data-lang="msl">module Counter(in clk: Bit, out count: Bit<u8> = 0, out full: Bit = false) {}
 digital for Counter {
     on clk.rise() {
-        emit!("state", t = now(), count = count, full = full);
+        emit("state", t: now(), count: count, full: full);
         count <- count + 1;
         full  <- count == 254;
     }
@@ -2915,7 +2915,7 @@ digital for Counter {
   (255.5 µs, 0)   count = 255   full = true      this edge commits 0 and full = false
   (256.5 µs, 0)   count = 0     full = false</pre>
 
-<p>Each record is the state the reaction <em>found</em>. Put the <code>emit!</code> first, last or in the middle: it prints the same thing, because nothing changes while a reaction runs. This is the habit to build: one <code>emit!("state", …)</code> at the top of a clocked reaction gives you the whole history of the block, one row per edge.</p>
+<p>Each record is the state the reaction <em>found</em>. Put the <code>emit</code> first, last or in the middle: it prints the same thing, because nothing changes while a reaction runs. This is the habit to build: one <code>emit("state", …)</code> at the top of a clocked reaction gives you the whole history of the block, one row per edge.</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
@@ -3008,14 +3008,14 @@ module Debounce(in clk: Bit, in raw: Bit, out clean: Bit = false) {
 }
 digital for Debounce {
     on clk.rise() {
-        emit!("state", t = now(), raw = raw, run = run, clean = clean);
+        emit("state", t: now(), raw: raw, run: run, clean: clean);
         let level = raw;                        // the button, a plain bool: high or low
         if level == clean {
             run <- 0;
         } else if run + 1 >= n {
             clean <- level;
             run <- 0;
-            emit!("flip", t = now(), to = level);
+            emit("flip", t: now(), to: level);
         } else {
             run <- run + 1;
         }
@@ -3100,7 +3100,7 @@ digital for Pwm {
         count <- next;
         width <- w;
         pwm <- next < w;
-        if last { emit!("cycle", t = now(), duty = w); }
+        if last { emit("cycle", t: now(), duty: w); }
     }
 }
 
@@ -3139,7 +3139,7 @@ time         PwmBench.clk  PwmBench.duty  PwmBench.pwm  PwmBench.wrap
 
 <h3>From print to check</h3>
 
-<p>Once a debug print has shown you what "right" looks like, turn it into a check. The library's <code>require(name, pass)</code> is a function over <code>emit!</code> that writes a record to the reserved <code>checks</code> stream; the host reports each one as a pass or a failure, and there is no third verdict. <code>finish()</code> writes to the reserved <code>sim</code> stream and ends the analysis at that instant.</p>
+<p>Once a debug print has shown you what "right" looks like, turn it into a check. The library's <code>require(name, pass)</code> is a function over <code>check</code> that writes a record to the reserved <code>checks</code> stream; the host reports each one as a pass or a failure, and there is no third verdict. <code>finish()</code> writes to the reserved <code>sim</code> stream and ends the analysis at that instant.</p>
 
 <pre data-lang="msl">/// Checks a PWM from outside: the duty in use never exceeds a limit, and stops after `cycles`.
 module PwmCheck(in clk: Bit, in wrap: Bit, in pwm: Bit) {
@@ -3329,7 +3329,7 @@ digital for MacPipe {
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>Digital MSL runs from source, and the <code>piperine</code> command runs it. A <code>digital</code> block is type checked, elaborated and compiled to Rust (chapter 20); its reactions, commits, events and <code>emit!</code> records run on the solver and are tested against the rules above. A param of an integer type, such as <code>n: u8</code>, is a param like any other: the debouncer and the PWM run from source, as their "Run it" boxes show. A transient of a design with no analog node runs to its stop like any other and gives its table.</p>
+  <p>Digital MSL runs from source, and the <code>piperine</code> command runs it. A <code>digital</code> block is type checked, elaborated and compiled to Rust (chapter 20); its reactions, commits, events and <code>emit</code> records run on the solver and are tested against the rules above. A param of an integer type, such as <code>n: u8</code>, is a param like any other: the debouncer and the PWM run from source, as their "Run it" boxes show. A transient of a design with no analog node runs to its stop like any other and gives its table.</p>
 </div>
 
 <div class="callout mistake">
@@ -3397,7 +3397,7 @@ module EdgeCounter(in pulse: Bit, out count: Bit<u16> = 0) {}
 digital for EdgeCounter {
     on pulse.rise() {
         count <- count + 1;
-        emit!("pulse", t = now(), n = count + 1);
+        emit("pulse", t: now(), n: count + 1);
     }
 }
 
@@ -3554,7 +3554,7 @@ digital for BuckControl {
         duty <- d;
         hs <- true;
         hs <- false after d / fsw;
-        emit!("loop", t = now(), vout = v(vout), err = err, duty = d);
+        emit("loop", t: now(), vout: v(vout), err: err, duty: d);
     }
 }
 
@@ -3577,7 +3577,7 @@ module Buck() {
 <li><strong><code>let err = vref - v(vout);</code></strong> is the analog-to-digital crossing: a probe inside a reaction. The tick is a scheduled time, so by the table above the probe reads the output as it was just before the tick. That is a sample-and-hold, written in one expression.</li>
 <li><strong><code>let d = (duty + ki * err).clamp(0.0, 0.9);</code></strong> is the integrator: the old duty plus a small step in the direction of the error, limited to a safe range. <code>duty</code> is a <code>Bit&lt;f64&gt;</code>: a real number that changes only at events.</li>
 <li><strong><code>hs <- true; hs <- false after d / fsw;</code></strong> is the pulse. Two commits from two statements: one raises the command at the next microstep, the other lowers it <code>d</code> periods later. This is the digital-to-analog crossing: <code>RSwitch</code> reads <code>hs</code> in its <code>analog</code> block, so each edge is a jump and the solver lands on it.</li>
-<li><strong><code>emit!("loop", …)</code></strong> is the window into the loop: one record per period with the sample, the error and the duty just decided. <code>duty = d</code> prints the new value; <code>duty = duty</code> would print the old one.</li>
+<li><strong><code>emit("loop", …)</code></strong> is the window into the loop: one record per period with the sample, the error and the duty just decided. <code>duty = d</code> prints the new value; <code>duty = duty</code> would print the old one.</li>
 </ol>
 
 <p>Run a transient and the <code>loop</code> stream is the start-up of the converter, period by period:</p>
@@ -4861,7 +4861,7 @@ digital for DeltaSigma1 {
 <li><strong>DC, AC and noise.</strong> Outside a transient's operating point nothing is held, so a <code>Dc</code> solve is singular and names <code>x</code>. That is the truth about an integrator with no DC path. <code>Ac</code> and <code>Noise</code> fail the same way; the loop's response needs a periodic analysis.</li>
 </ol>
 
-<p>To watch the modulator, add <code>emit!("q", t = now(), x = v(x), bit = v(x) > 0.0);</code> to the reaction: one record per clock with the integrator's value and the decision taken from it.</p>
+<p>To watch the modulator, add <code>emit("q", t: now(), x: v(x), bit: v(x) > 0.0);</code> to the reaction: one record per clock with the integrator's value and the decision taken from it.</p>
 
 <p>Bigger systems are just composition. A SAR ADC places a sample-and-hold, a DAC, the <code>Comparator</code> above and a binary-search state machine, and adds one branch of its own on a public node of its DAC:</p>
 
@@ -4969,7 +4969,7 @@ module Monitor(a: Electrical) {
 
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("half", v = v(a));
+        emit("half", v: v(a));
     }
 }
 
@@ -6291,7 +6291,7 @@ commit = "3f1c9a0e5b7d2c4e8a6f1b0d9c3e7a5f2b8d4c61"</pre>
 
 <h3>No search paths, no textual include, no macros</h3>
 
-<p>A crate reaches another crate only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and the only <code>!</code> forms are <code>emit!</code> and <code>include_str!</code>.</p>
+<p>A crate reaches another crate only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and the only <code>!</code> form is <code>include_str!</code>.</p>
 
 <p><code>include_str!</code> is for data. It is allowed only in a <code>const</code> initializer, its path is relative to the source file, and the file is read once, at elaboration. A run never opens a file:</p>
 
@@ -6360,7 +6360,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you know where every name you did not declare comes from, you can find the library module for a job instead of writing it again, and you have a small debugging kit built from <code>emit!</code>, <code>log</code>, <code>require</code> and <code>fatal</code>.</p>
+  <p>By the end of this chapter you know where every name you did not declare comes from, you can find the library module for a job instead of writing it again, and you have a small debugging kit built from <code>emit</code>, <code>log</code>, <code>require</code> and <code>fatal</code>.</p>
 </div>
 
 <p>This chapter is a tour, not a lesson: read the first two parts, then skim the tables and come back when you need a name. Each part has one small module that uses a few of its names, and every one of those modules is a complete file.</p>
@@ -6393,7 +6393,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
 </tbody></table></div>
 
-<p>Two more names end in <code>!</code> and are the only forms of their kind: <code>emit!</code> writes a record to a stream, and <code>include_str!</code> reads a text file once, at elaboration. There are no user macros.</p>
+<p>One more name ends in <code>!</code> and is the only form of its kind: <code>include_str!</code> reads a text file once, at elaboration. Output is the ordinary function <code>emit</code>, and <code>emit!(</code> is a parse error. There are no user macros.</p>
 
 <h3><code>std::prelude</code></h3>
 
@@ -6401,7 +6401,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 
 <pre data-lang="msl">module Tour(p: Electrical, in clk: Bit) {}
 analog for Tour { i(p) +> 0.0; }
-digital for Tour { on clk.rise() { emit!("seen", t = now()); } }</pre>
+digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
 
 <p>Each part below is one namespace. The names in a table are the exports; the example under it uses a few of them.</p>
 
@@ -6587,15 +6587,15 @@ digital for Reg { on clk.rise() { q &lt;- d; } }</pre>
 <pre data-lang="msl">module Probe(in clk: Bit, in ok: Bit) {}
 digital for Probe { on clk.rise() { require("ok_at_edge", ok); log(Severity::Info, "edge"); } }</pre>
 
-<p>None of these is magic. Each is one line over <code>emit!</code>, which is why they follow its rules: allowed in reactions and in <code>analog</code>, stamped with the instance and the instant, and with no effect on the simulation except the one <code>finish</code> asks for.</p>
+<p>None of these is magic. Each is one line over <code>emit</code>, <code>finish</code> or <code>check</code>, which is why they follow the rules of a record: allowed in reactions and in <code>analog</code>, stamped with the instance and the instant, and with no effect on the simulation except the one <code>finish</code> asks for.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Call</th><th>Is the same as</th><th>Stream</th></tr></thead>
 <tbody>
-<tr><td><code>log(sev, msg)</code></td><td><code>emit!("log", severity = sev, msg = msg)</code></td><td>the instance's <code>log</code></td></tr>
-<tr><td><code>finish()</code></td><td><code>emit!("sim", finish = true)</code></td><td><code>sim</code>, global, reactions only</td></tr>
-<tr><td><code>fatal(msg)</code></td><td><code>emit!("sim", finish = true, failed = true, msg = msg)</code></td><td><code>sim</code>, global, reactions only</td></tr>
-<tr><td><code>require(name, pass)</code></td><td><code>emit!("checks", kind = "require", name = name, pass = pass)</code></td><td><code>checks</code>, global, reactions only</td></tr>
+<tr><td><code>log(sev, msg)</code></td><td><code>emit("log", severity: sev, msg: msg)</code></td><td>the instance's <code>log</code></td></tr>
+<tr><td><code>finish()</code></td><td>one record with the field <code>finish: true</code></td><td><code>sim</code>, global, reactions only</td></tr>
+<tr><td><code>fatal(msg)</code></td><td><code>finish(failed: true, msg: msg)</code></td><td><code>sim</code>, global, reactions only</td></tr>
+<tr><td><code>require(name, pass)</code></td><td><code>check("require", name, pass: pass)</code></td><td><code>checks</code>, global, reactions only</td></tr>
 </tbody></table></div>
 
 <p>Together with your own streams they make a debugging kit. This watchdog uses three of them: a record with the numbers, a message, and an end to a run that is going nowhere.</p>
@@ -6610,7 +6610,7 @@ digital for Watchdog {
         if !busy {
             run <- 0;
         } else if run >= limit {
-            emit!("stuck", t = now(), edges = run);
+            emit("stuck", t: now(), edges: run);
             fatal("busy was never released");
         } else {
             run <- run + 1;
@@ -6664,7 +6664,7 @@ digital for Watchdog {
   <tr><td>E0457</td><td><code>fn ddt(x: f64) -&gt; f64 { … }</code></td><td>A core name cannot be redefined. Pick another name; only library items can be replaced.</td></tr>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle { … }</code> or another reaction.</td></tr>
-  <tr><td>E0603</td><td><code>emit!("checks", name = 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
+  <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
   <tr><td>E0161</td><td><code>x.cbrt()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>x.powf(1.0 / 3.0)</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
   </tbody></table></div>
@@ -6749,13 +6749,13 @@ analog for SampleHold {
 <div class="table-wrap"><table>
 <thead><tr><th>Symptom</th><th>What to emit</th><th>Chapter</th></tr></thead>
 <tbody>
-<tr><td>A state machine takes a wrong turn.</td><td><code>emit!("state", …)</code> with the state and the inputs, first line of the clocked reaction. Find the first row where the next row surprises you.</td><td>7</td></tr>
+<tr><td>A state machine takes a wrong turn.</td><td><code>emit("state", …)</code> with the state and the inputs, first line of the clocked reaction. Find the first row where the next row surprises you.</td><td>7</td></tr>
 <tr><td>An output has a value you did not expect, and you do not know which input gave it.</td><td>A reaction on <code>q.changed()</code> that emits the inputs of <code>q</code>. An input that may be absent or undetermined says so in its type, <code>None</code> or <code>x</code>, so the field names the culprit.</td><td>3, 5</td></tr>
 <tr><td>Something happens at the wrong time.</td><td><code>t = now()</code> in a reaction on the event itself, or on a crossing with <code>above</code>.</td><td>1, 8</td></tr>
 <tr><td>A record appears that "cannot happen".</td><td>Emit the values the guard read, with the same names: control takes a <code>bool</code>, so a record has exactly one cause.</td><td>2, 3</td></tr>
-<tr><td>A waveform has the wrong shape.</td><td><code>on settle { emit!("wave", …) }</code> with the nodes in question, and plot the fields.</td><td>6</td></tr>
+<tr><td>A waveform has the wrong shape.</td><td><code>on settle { emit("wave", …) }</code> with the nodes in question, and plot the fields.</td><td>6</td></tr>
 <tr><td>A sampled value is "one step old".</td><td>Nothing: a reaction on a clock edge reads the solution from just before the edge. Check the instant of the record.</td><td>8</td></tr>
-<tr><td>The solver fails to converge, or crawls.</td><td><code>emit!</code> inside the suspect device's <code>analog</code> block, and read the iterations of the failing step.</td><td>6</td></tr>
+<tr><td>The solver fails to converge, or crawls.</td><td><code>emit</code> inside the suspect device's <code>analog</code> block, and read the iterations of the failing step.</td><td>6</td></tr>
 <tr><td>Two things you expected in one microstep are in two.</td><td>Compare the microstep numbers of their records: each commit is one hop.</td><td>7, 8</td></tr>
 </tbody></table></div>
 
@@ -6767,7 +6767,7 @@ analog for SampleHold {
 <thead><tr><th>Code</th><th>What happened</th><th>Usual fix</th></tr></thead>
 <tbody>
 <tr><td>E0900</td><td>A syntax error.</td><td>Read the token the message names.</td></tr>
-<tr><td>E0901</td><td>A macro other than <code>emit!</code> or <code>include_str!</code>.</td><td>A function, or a typed <code>emit!</code> record.</td></tr>
+<tr><td>E0901</td><td>A macro other than <code>include_str!</code>, <code>emit!</code> included.</td><td>A function, or a typed <code>emit</code> record.</td></tr>
 <tr><td>E0161</td><td>A path, <code>use</code> or <code>mod</code> that does not resolve, or a private item.</td><td>Check spelling, <code>pub</code>, and the dependency name.</td></tr>
 <tr><td>E0162</td><td>A name declared twice in one namespace.</td><td>Rename one.</td></tr>
 <tr><td>E0163</td><td>A <code>use</code> whose first segment is both a dependency and a local item.</td><td><code>package = …</code> rename, or <code>crate::</code>.</td></tr>
@@ -6793,8 +6793,8 @@ analog for SampleHold {
 <tr><td>E0343</td><td><code>inst.name</code> reaches an item that is not <code>pub</code>.</td><td>Publish it in the child.</td></tr>
 <tr><td>E0410</td><td>The left side of <code>+></code> is not a probe.</td><td><code>v(node) +> …</code> or <code>i(a, b) +> …</code></td></tr>
 <tr><td>E0432</td><td>A commit of the wrong type.</td><td>Commit a value of the carrier's type.</td></tr>
-<tr><td>E0601</td><td><code>emit!</code> outside a reaction, <code>analog</code> or a <code>fn</code>.</td><td>Move it into behavior.</td></tr>
-<tr><td>E0602</td><td><code>emit!</code> without a literal stream name, or with a field that is not <code>name = value</code>.</td><td>Name the stream and every field.</td></tr>
+<tr><td>E0601</td><td><code>emit</code> outside a reaction, <code>analog</code> or a <code>fn</code>.</td><td>Move it into behavior.</td></tr>
+<tr><td>E0180</td><td><code>emit</code> whose stream is not a string.</td><td>Name the stream with a string: <code>emit("name", field: value)</code>.</td></tr>
 <tr><td>E0603</td><td>A check or <code>finish</code> reached from <code>analog</code>.</td><td>Call it from a reaction.</td></tr>
 </tbody></table></div>
 
@@ -6824,7 +6824,7 @@ analog for SampleHold {
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you know every command of <code>piperine</code>, every key of a run table and the flag that overrides it, how results and <code>emit!</code> records are printed and saved, and what each exit code and each of the tool's own error codes means.</p>
+  <p>By the end of this chapter you know every command of <code>piperine</code>, every key of a run table and the flag that overrides it, how results and <code>emit</code> records are printed and saved, and what each exit code and each of the tool's own error codes means.</p>
 </div>
 
 <p>You have used <code>piperine run</code> since chapter 1. This chapter is the reference behind those boxes: one program, seven commands, and one idea, the <strong>run</strong>, which is a top module plus an analysis.</p>
@@ -6910,7 +6910,7 @@ module Monitor(a: Electrical) {
 
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
 }
@@ -7086,18 +7086,18 @@ time         Step.vin    Step.vout
 
 <p><strong>How values are written.</strong> A real has six decimals and an exponent, <code>7.500000e0</code>; a <code>bool</code> is <code>true</code> or <code>false</code>; an integer is decimal; a four-state <code>Logic</code> is its characters, <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, highest level first, as in <code>10xz</code>; an absent <code>Option</code> is <code>None</code>; a text field is in double quotes. The same input gives the same characters every time: nothing on this output depends on the clock, on your directories or on what was cached.</p>
 
-<h3>Records: your <code>emit!</code>, live</h3>
+<h3>Records: your <code>emit</code>, live</h3>
 
-<p><code>emit!</code> is the print statement of MSL, and the command line is where its output lands. The monitor of the RC bench has one in its reaction:</p>
+<p><code>emit</code> is the print function of MSL, and the command line is where its output lands. The monitor of the RC bench has one in its reaction:</p>
 
 <pre data-lang="msl">digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
 }</pre>
 
-<p>Every <code>emit!</code> executed by a reaction prints one line, the moment the record is written:</p>
+<p>Every <code>emit</code> executed by a reaction prints one line, the moment the record is written:</p>
 
 <pre data-lang="text">@<time> <instance path> <stream> <field>=<value> <field>=<value> …</pre>
 
@@ -7114,7 +7114,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>The fields come in the order you wrote them. Lines appear in the order the records are written, never one from a later time before one from an earlier time, and all of them before the table. The two reserved streams, <code>sim</code> and <code>checks</code>, print like any other, with one exception: a <code>checks</code> record whose <code>pass</code> is true is not printed unless you give <code>--all-checks</code> (or <code>all_checks = true</code> in the run table), because a monitor that checks every clock edge would bury everything else. A failing check, or one whose <code>pass</code> is unknown, always prints. The instance shown is the one whose reaction made the call. A design with no <code>emit!</code> prints no record line.</p>
+<p>The fields come in the order you wrote them. Lines appear in the order the records are written, never one from a later time before one from an earlier time, and all of them before the table. The two reserved streams, <code>sim</code> and <code>checks</code>, print like any other, with one exception: a <code>checks</code> record whose <code>pass</code> is true is not printed unless you give <code>--all-checks</code> (or <code>all_checks = true</code> in the run table), because a monitor that checks every clock edge would bury everything else. A failing check, or one whose <code>pass</code> is unknown, always prints. The instance shown is the one whose reaction made the call. A design with no <code>emit</code> prints no record line.</p>
 
 <pre data-lang="sh">piperine run step --all-checks</pre>
 
@@ -8830,12 +8830,12 @@ digital for M {
 
 <div class="cheat-card"><h4>Debug prints</h4>
 <pre data-lang="msl">digital for M {
-    on clk.rise() { emit!("state", t = now(), q = q); }           // one row per edge
-    on cross(v(a) - vth) { emit!("cross", t = now()); }           // a located instant
-    on q.changed() { emit!("changed", d = d, q = q); }          // a change, with its inputs
-    on settle { emit!("wave", t = now(), va = v(a)); }            // one row per time point
+    on clk.rise() { emit("state", t: now(), q: q); }           // one row per edge
+    on cross(v(a) - vth) { emit("cross", t: now()); }           // a located instant
+    on q.changed() { emit("changed", d: d, q: q); }          // a change, with its inputs
+    on settle { emit("wave", t: now(), va: v(a)); }            // one row per time point
 }
-analog for M { emit!("newton", va = v(a)); }                      // every iteration: a trace</pre></div>
+analog for M { emit("newton", va: v(a)); }                      // every iteration: a trace</pre></div>
 
 <div class="cheat-card"><h4>Templates</h4>
 <pre data-lang="msl">cell: C;                               // C: Fn(Cell)
@@ -8843,7 +8843,7 @@ let c0 = cell(Cell { wl: w, bl: b });
 let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
-<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>bound_step</code>, <code>emit!</code> <code>include_str!</code>.</p>
+<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>bound_step</code>, <code>include_str!</code>.</p>
 <p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::records</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
@@ -8852,7 +8852,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 use util::filters::Rc;      // dependency name
 use crate::logic::Sar;
 const IV: [(f64, f64); 64] = parse_table(include_str!("iv.tbl"));
-emit!("log", msg = "overrange", vin = v(inp));</pre></div>
+emit("log", msg: "overrange", vin: v(inp));</pre></div>
 
 <div class="cheat-card"><h4>Command line</h4>
 <pre data-lang="sh">piperine new rc                 # a project that runs
@@ -9204,7 +9204,7 @@ fn react(&self, k: u32, cx: &mut React) -> Result<Flow, Fault> {
 <tr><td>a param <code>r: f64</code>; its <code>where</code></td><td>a <code>PARAM</code> <strong>pin</strong>; a boolean pin that must hold for a write to be accepted</td></tr>
 <tr><td>a <code>signal</code>, an internal node</td><td>a private <strong>pin</strong> (discrete, continuous)</td></tr>
 <tr><td><code>temperature()</code>, <code>settle</code></td><td>a global <strong>pin</strong> the session binds (<code>temperature()</code> also reads whether the run set it)</td></tr>
-<tr><td><code>emit!</code></td><td>a commit to a pin flagged <code>RECORD</code></td></tr>
+<tr><td><code>emit</code></td><td>a commit to a pin flagged <code>RECORD</code></td></tr>
 </tbody></table></div>
 
 <div class="callout good">
@@ -9571,7 +9571,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 
 <h3>Watching and steering a run</h3>
 
-<p>Everything that happens can be observed as it is accepted: each value that changed, each commit, each crossing, each <code>emit!</code> record, and on request each Newton iteration of a function. Observations from a rejected step never reach you.</p>
+<p>Everything that happens can be observed as it is accepted: each value that changed, each commit, each crossing, each <code>emit</code> record, and on request each Newton iteration of a function. Observations from a rejected step never reach you.</p>
 
 <p>The host can change a parameter between analyses, schedule a change at a time inside a transient (the solver lands exactly there), or wait for an event and react to it. A change is first checked against the device's own rules; a refused change leaves the circuit as it was.</p>
 

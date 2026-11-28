@@ -117,7 +117,7 @@ fn the_digital_card_runs() {
 
 #[test]
 fn the_debug_prints_card_runs_with_its_analog_trace() {
-    // cheatsheet#7 (runs since analog-operators T37): the four reactions that print and `analog for M { emit!("newton", ..); }`:
+    // cheatsheet#7 (runs since analog-operators T37): the four reactions that print and `analog for M { emit("newton", ..); }`:
     // the `settle` event (L52) and the trace in `analog` (L49) both run
     let chapter = Chapter::read();
     let before = "module M(a: Electrical, in clk: Bit, in d: Bit) { vth: f64 = 0.5; signal q: Bit = false; }\n";
@@ -144,14 +144,14 @@ fn the_template_card_runs() {
 #[test]
 fn the_files_card_runs() {
     // cheatsheet#9 (run, L57 closed by params-and-io): `mod logic;`, two `use` lines, `const IV: [(f64, f64); 64] =
-    // parse_table(include_str!("iv.tbl"));` and `emit!("log", ..)` among the items. The `emit!` is a statement among the
-    // items, so the file as the sheet writes it is `E0601` (§19 rule 10); without that last line, in a package that has the
+    // parse_table(include_str!("iv.tbl"));` and `emit("log", ..)` among the items. The `emit` is a call among the
+    // items, which are not statements, so the file as the sheet writes it is a syntax error (`E0900`); without that last line, in a package that has the
     // files and the dependency it names, and a top that reads the table (the checker reaches only what the top reaches),
     // the card runs: `parse_table` reads `iv.tbl` and `table_model` reads it
     let chapter = Chapter::read();
     let card = chapter.text("cheatsheet#9");
     let (items, statement) = card.rsplit_once('\n').expect("the card has several lines");
-    assert!(statement.starts_with("emit!("), "the last line of the card is the `emit!`: {statement}");
+    assert!(statement.starts_with("emit("), "the last line of the card is the `emit`: {statement}");
     let manifest = "[package]\nname = \"adc\"\nversion = \"0.1.0\"\n\n[dependencies]\nutil = { path = \"deps/util\" }\n\n[run.op]\nanalysis = \"op\"\ntop = \"Top\"\n";
     let package = |root: String| {
         Model::package(manifest)
@@ -163,7 +163,7 @@ fn the_files_card_runs() {
             .with_source("src/iv.tbl", &(0..64).map(|row| format!("{} {}\n", row, row)).collect::<String>())
     };
     let whole = Refusal::of(package(format!("{card}\nmodule Top() {{ }}\n")).run(Overrides::default()), "cheatsheet#9");
-    assert!(whole.iter().any(|(code, message)| code == "E0601" && message == "`emit!` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)"), "{whole:?}");
+    assert!(whole.iter().any(|(code, message)| code == "E0900" && message == "unexpected `(`, expected `!`"), "{whole:?}");
     let reading = "module Top() { signal a: Electrical; }\nanalog for Top { i(a) +> table_model(v(a), IV, \"3L\"); }\n";
     let items_only = package(format!("{items}\n{reading}"));
     items_only.run(Overrides::default()).unwrap_or_else(|failure| panic!("the card without its statement runs: {failure:#}"));

@@ -452,7 +452,7 @@ The table gives the operators from the tightest binding to the loosest.
 
 | Level | Operators | Associativity |
 | --- | --- | --- |
-| 1 | a literal, a path, `( )`, `[ ]`, a block, `if`, `match`, a loop, a struct expression, `emit!`, `include_str!` | — |
+| 1 | a literal, a path, `( )`, `[ ]`, a block, `if`, `match`, a loop, a struct expression, `include_str!` | — |
 | 2 | postfix: `.name`, `.0`, `.name(args)`, `(args)`, `[index]`, `?` | left to right |
 | 3 | prefix: `-`, `!` | — |
 | 4 | `as` | left to right |
@@ -916,7 +916,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | pure | uses values, reads discrete carriers and the environment that is constant during an analysis ([§14](part_iv_behavior.md#14-core-primitives)) | anywhere |
 | solve-reading | probes (`v(a)`, `i(a, b)`) or reads the environment of the solve (`now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)`) | `analog`, event expressions, reaction bodies, body `let`s, value inputs of instances |
 | event | returns `Event` ([§13](part_iv_behavior.md#13-events)) | event positions; as `bool` inside a reaction |
-| emitting | calls `emit!` ([§19](part_vi_io.md#19-streams-and-checks)) | reactions, `analog` |
+| emitting | calls `emit` ([§19](part_vi_io.md#19-streams-and-checks)) | reactions, `analog` |
 
 - **§3 rule 0.** *(Amendment, generics fix round, 2026-11-23, approved by the user 2026-11-23.)* The
   `Callable in` column is a list of the positions of a behavior. A definition (`f = clock();`) is not
@@ -934,7 +934,7 @@ of the functions it calls. A function may belong to several classes; the restric
   ([§8.3](part_iii_structure.md#83-instances-inside-expressions)), never a function. A
   function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
   `module f(x: f64) -> f64 { ddt(x) }`.
-- **§3 rule 5.** A function may call `emit!`: output never feeds back into the simulation.
+- **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>`, no
   `bound_step` and no `on`; a closure inside a function follows the same rule. Such a form in a
   function body is `E0121`, never `E0404`. The placement matrix is
@@ -999,7 +999,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | --- | --- | --- |
 | [§8.3](part_iii_structure.md#83-instances-inside-expressions) | a function places an instance: it calls a module with a result, core or not (`E0350`) | elaboration |
 | `E0121` | a function body, a closure inside it included, contains a form excluded by rule 6. `E0121` is the code reported, never `E0404` | parse |
-| `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit!` written directly in such a position is `E0450` or `E0601` | elaboration |
+| `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit` written directly in such a position is `E0450` or `E0601` | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
 | `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
@@ -1761,7 +1761,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
   [Appendix H](appendix_h_library.md), and calls of `const fn` functions.
 - **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment
   ([§8.1.21](part_iii_structure.md#81-ports-and-params)), place an instance, call a function
-  that is not `const fn`, or contain `emit!`. `include_str!` is a const expression and is
+  that is not `const fn`, or call `emit`. `include_str!` is a const expression and is
   allowed only as the initializer of a `const`
   ([§20](part_vi_io.md#20-input-data)).
 - **§3.9.4** A `const fn` is a function that may be called in a const expression. Its body

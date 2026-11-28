@@ -24,7 +24,7 @@ language is defined here ([§0.4](#04-a-complete-specification)).
 4. What is out of scope, and every open question, is listed in
    [Appendix G](appendix_g_scope.md). An open item has an id `G.n`.
 
-Two things are deliberately not concepts. Output is one statement, `emit!`
+Two things are deliberately not concepts. Output is one function, `emit`
 ([§19](part_vi_io.md#19-streams-and-checks)): no model reads it back. The host is outside the
 language: it sets params, drives the top ports and reads everything.
 
@@ -172,7 +172,7 @@ does not define is not part of the language.
 | mutability | `let` and `let mut` | one `let`; every local may be assigned again, no parameter may | [§1.5.12](part_i_values.md#15-expressions) |
 | slices | `[T]`, behind a reference | none: an array `[T; N]`, with `N` a const parameter where the length varies | [§1.2.5](part_i_values.md#12-composite-types) |
 | heap, `unsafe`, threads, `async`, `dyn` | part of the language | not in the language | [§1](part_i_values.md#1-value-types) rule 2 |
-| macros | definitions and invocations | none; `emit!` and `include_str!` are grammar forms | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) rule 4 |
+| macros | definitions and invocations | none; `include_str!` is the one grammar form | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) rule 4 |
 | attributes | an open set | a closed set of five | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) |
 | calls | positional | positional, plus optional trailing `Option` parameters and named arguments | [§3.2](part_i_values.md#32-parameters-and-calls) |
 | implicit conversions | several coercions | one: `T` to `Option<T>` in an argument | [§3.2.3](part_i_values.md#32-parameters-and-calls) |
@@ -445,3 +445,12 @@ row marked *same* writes down what Rust does; a row marked *differs* does not, a
 | 38 | Codes for the conditions that had none | `E0180` type mismatch, `E0181` inference, `E0182` `as`, `E0183` assignment, `E0184` patterns, `E0185` control flow, `E0186` structs and enums, `E0187` traits and generic arguments, `E0188` const expressions; all of phase elaboration | Part I | new codes; the reference implementation reports some of these under provisional codes |
 | 39 | Which names may be assigned | every local, with no marker; no parameter, `self` included, and no name a closure captures | [§1.5.12](part_i_values.md#15-expressions), [§3.1.10](part_i_values.md#31-impl) | differs: Rust asks for `mut`, and allows it on a parameter |
 | 40 | Variadic calls | one **named variadic** parameter per function, `..name: F`, whose fields are the named arguments no optional parameter takes (`code-clarity` CC-11; removes "no variadic call" from §3.2, and with it the case `emit!` was) | [§3.2.11](part_i_values.md#32-parameters-and-calls) to §3.2.15 | differs: Rust has no variadic function and no named argument |
+
+### 0.11 Revision note: special cases removed
+
+A rule that held for one construct only is a special case. Each row names one that a revision removed, so that the rule now read in the spec is the general one.
+
+| Id | Special case | Removed by | Now |
+| --- | --- | --- | --- |
+| S1 | `emit!`, a statement with any number of `name = value` fields, one of two `!` forms | the named variadic parameter (§3.2.11) | `emit` is the `std` function `emit<F: RecordFields>(stream: str, ..fields: F)` (§19, §22.7); `emit!(` is a parse error |
+| S2 | the reserved streams `sim` and `checks`, whose fields the compiler typed and whose texts the backends matched | `finish` and `check`, the writers of the two streams (§22.6) | their fields are the parameters of the two functions; an `emit` to either stream is `E0603` (§19 rule 14) |

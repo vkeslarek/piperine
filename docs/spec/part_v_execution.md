@@ -516,7 +516,7 @@ not executed.
 | `analysis(Static)` | true | false | false | false |
 | `temperature()`, `simparam`, `analysis` of a kind | constant | constant | constant | constant |
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
-| `emit!` | at every evaluation | the same | the same | not run |
+| `emit` | at every evaluation | the same | the same | not run |
 
 1. `noise` reads its `psd` only where it is a source, because a value input is evaluated where
    it is read (§8.3.1). `k / freq().powf(exp)` is never evaluated at `freq() == 0`.

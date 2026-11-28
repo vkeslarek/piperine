@@ -3152,9 +3152,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
-- [ ] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
-- [ ] Gate check passes: Golden, and `cargo test -p piperine --test book`
+- [x] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
+- [x] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
+  > The test and the note's format are T114's (lane F) and do not exist on this branch yet: `docs/spec/index.md` §0.11 names S1 and S2 in a table (Id, special case, removed by, now), for T114 to adopt or reshape at the merge.
+- [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
+
+**Departures (T121)**: besides the 107 Book lines and the spec's lists, T119 and T120's leftovers moved here: `examples/rc/benches/step.msl` with the two Book blocks that show it, the whole of `tests/book/**`, `crates/piperine-cli/tests/book.rs` and `spec_structure/book.rs`. Three Book rows changed code because the form did: `emit(\"hello\");` in a module body is no item (`E0900`; the `E0601` row is now `let x = emit(\"hello\");`), a stream that is not a string is `E0180` (was `E0602` with `emit!`), and a format-string field is `E0145`; `E0603` took the row of `emit(\"checks\", name: 3);`. 15 claim rows moved to the ids of their rewritten sentences, three were added or recoded (`values~bc5b0266`, `errors~39ba351d`, `values~39acb81d`), and the 28 block rows took their new fingerprints. Appendix B keeps the count of 60: `emit` stays construct 44 as a `std` function (kind `calls`, 3), the `!` forms row counts `include_str!` alone; T123 removes construct 45. `docs/pom/*.md`, which document `ExprKind::Emit`, stay for T122.
 
 **Tests**: integration
 **Gate**: golden

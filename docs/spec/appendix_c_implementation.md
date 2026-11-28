@@ -46,7 +46,7 @@ Structure is resolved at elaboration, and every function is inlined. AIR v2 ther
 | `at`, `cross` | scheduled and located events | landing is a gap (G.6) |
 | event times as integer ticks (§15) | integer time in the event queue | gap (G.6) |
 | `bound_step` | step-control operation | |
-| `emit!` | stream emit | |
+| `emit` | stream emit | |
 | `extern "osdi" module` | foreign (OSDI) instance | |
 | `extern "cosim" module` | a digital region that calls the foreign step function | |
 
@@ -57,7 +57,7 @@ Notes on single rows:
 3. **Contributions.** The reactive part of a contribution is what lies under `ddt`. Its argument is a state of the jump rule (§15.2.1).
 4. **Switch branches.** When the selector depends on params only, the kind is fixed at elaboration and a zero-potential branch merges its nodes (§11 rule 3). Otherwise the branch keeps its flow as an unknown of the solve and the kind is chosen per solve.
 6. **`settle` commits.** The solver reads them before it takes the step, so the solve that arrives at the next time point already uses them (§15).
-7. **Records.** An `emit!` record travels as a commit to a quiet pin: it is delivered stamped with the instant it was made and adds no microstep (§19 rule 1).
+7. **Records.** An `emit` record travels as a commit to a quiet pin: it is delivered stamped with the instant it was made and adds no microstep (§19 rule 1).
 
 ## C.2 Reference implementation
 
