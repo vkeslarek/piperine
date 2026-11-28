@@ -2702,6 +2702,7 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [x] The four tests pass under `**Run stddecl**`; each fails on a new builtin row, a new string comparison or a stale allowance row
+  > Note: the mandated name `every_method_of_appendix_h_is_declared_in_std` is `every_method_of_the_appendix_catalogue_is_declared_in_std` in the tree, and the planted test is `a_missing_catalogue_declaration_is_found`: the single letter `h` is not a word the naming guard accepts, and a glossary row for it would clear unrelated names (P14-2).
 - [x] Gate check passes: Quick
 
 **Tests**: integration
@@ -3023,6 +3024,7 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [ ] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
+  > Note: T100's §19 rule 11 check found that `()` is `E0112` today with no `Repr` row (§2 table), so it is outside `RecordValue`'s `Repr` types and `str`: give `()` a `Repr` of width 0 or refuse it as a field (T100 Handoff).
 - [ ] Gate check passes: Quick
 
 **Tests**: integration
@@ -4044,7 +4046,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 **Questions answered:** the five of design.md are answered (spec Assumptions rows 13 to 17): OQ1 `name: value` fields and forwarding; OQ2 `RecordValue` and `RecordFields`; OQ3 `piperine-language` and `piperine-interpreter`; OQ4 `Analysis::Dc` and `is_static()`; OQ5 the serde derives stay.
 **Progress:** T1 to T8 done.
 
-**T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 206 string comparisons in 61 files, measured on the tree after T101 (every `==`/`!=` with a literal, literal `match` arm and literal in `matches!` in a product file of `piperine-lang`, outside `pom/language_items.rs` and `#[cfg(test)]`; a test cannot tell a name from other text, so findings.md §2.1's "about 220 in 60 files" is the same measure made exact); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained `h` (Appendix H, the integration step), so 19 `undeclared_words` rows of other crates that it clears left; five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
+**T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 267 string comparisons in 64 files, measured on the tree after T101 (fix round 1). It counts: an `==`/`!=` with a literal; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`. It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
 
 **T100 contract (what `std` can declare today)**, target `std_declarations` (`crates/piperine-lang/tests/std_declarations.rs`, the lang plan 15 to 16; fixture `StdCrate`, `piperine-lang-fixtures/src/std_crate.rs`):
 

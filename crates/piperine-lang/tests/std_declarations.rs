@@ -265,8 +265,18 @@ impl BuiltinRows {
     }
 }
 
-/// The comparisons of the front end's product sources with a string literal: `x == "name"`, a `match` arm with a literal
-/// pattern, a literal inside `matches!`. A test cannot tell an item's name from other text, so every one is counted.
+/// The comparisons of the front end's product sources with a string literal. What counts, each once:
+///
+/// - an `==` or `!=` with a string literal on a side, and each string literal inside `matches!`;
+/// - a pattern that holds a string literal anywhere inside it (`"x"`, `Some("x")`, `("a", "x")`, `S { f: "x" }`, `["x", ..]`,
+///   an alternation), in a `match` arm, a `let` (also `let .. else`) and an `if let` or `while let`;
+/// - a string literal passed to a lookup helper that compares its argument with an item's name: `derives`, `builtin`,
+///   `builtin_member`, `builtin_method` and `is_core_primitive` (the helpers findings.md 2.1 names for the three hidden tables
+///   and the derive check), as a function or a method.
+///
+/// A test cannot tell an item's name from other text, so every literal of those forms is counted; a literal passed to any
+/// other call (`ends_with("f64")`, `format!`) is not, which is why the count measures these forms and is not findings.md
+/// 2.1's own figure.
 pub struct SpellingComparisons {
     found: usize,
 }
@@ -274,6 +284,9 @@ pub struct SpellingComparisons {
 impl SpellingComparisons {
     /// The one file allowed to hold the table from a path to a language item.
     const EXEMPT_FILE: &'static str = "crates/piperine-lang/src/pom/language_items.rs";
+
+    /// The lookup helpers whose string-literal arguments are compared with an item's name.
+    const LOOKUP_HELPERS: [&'static str; 5] = ["derives", "builtin", "builtin_member", "builtin_method", "is_core_primitive"];
 
     /// One key, the file's path, per comparison in each product source of `piperine-lang` of `files`.
     pub fn in_files(files: &[RustSource]) -> Vec<String> {
@@ -303,12 +316,19 @@ impl SpellingComparisons {
         }
     }
 
-    /// Whether `pattern` is, or alternates over, a string literal.
-    fn is_literal_pattern(pattern: &syn::Pat) -> bool {
+    /// Whether a string literal is written anywhere inside `pattern`.
+    fn holds_literal(pattern: &syn::Pat) -> bool {
         match pattern {
             syn::Pat::Lit(literal) => matches!(literal.lit, syn::Lit::Str(_)),
-            syn::Pat::Or(alternatives) => alternatives.cases.iter().any(Self::is_literal_pattern),
-            syn::Pat::Reference(inner) => Self::is_literal_pattern(&inner.pat),
+            syn::Pat::Or(alternatives) => alternatives.cases.iter().any(Self::holds_literal),
+            syn::Pat::Tuple(tuple) => tuple.elems.iter().any(Self::holds_literal),
+            syn::Pat::TupleStruct(tuple) => tuple.elems.iter().any(Self::holds_literal),
+            syn::Pat::Slice(slice) => slice.elems.iter().any(Self::holds_literal),
+            syn::Pat::Struct(structure) => structure.fields.iter().any(|field| Self::holds_literal(&field.pat)),
+            syn::Pat::Reference(inner) => Self::holds_literal(&inner.pat),
+            syn::Pat::Paren(inner) => Self::holds_literal(&inner.pat),
+            syn::Pat::Type(inner) => Self::holds_literal(&inner.pat),
+            syn::Pat::Ident(identifier) => identifier.subpat.as_ref().is_some_and(|(_, inner)| Self::holds_literal(inner)),
             _ => false,
         }
     }
@@ -325,9 +345,23 @@ impl SpellingComparisons {
             .sum()
     }
 
-    /// Whether an item is written under `#[cfg(test)]`.
+    /// Whether an item is written under `#[cfg(test)]` or `#[cfg(all(test, ..))]`, and under no other cfg.
     fn is_test_only(attributes: &[syn::Attribute]) -> bool {
-        attributes.iter().any(|attribute| attribute.path().is_ident("cfg") && matches!(&attribute.meta, syn::Meta::List(list) if list.tokens.to_string().contains("test")))
+        attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")).any(|attribute| {
+            let Ok(predicates) = attribute.parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated) else { return false };
+            predicates.iter().any(|predicate| match predicate {
+                syn::Meta::Path(path) => path.is_ident("test"),
+                syn::Meta::List(list) if list.path.is_ident("all") => {
+                    list.parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated).is_ok_and(|inner| inner.iter().any(|meta| matches!(meta, syn::Meta::Path(path) if path.is_ident("test"))))
+                }
+                _ => false,
+            })
+        })
+    }
+
+    /// How many of `arguments` are string literals, when the callee is a lookup helper named `callee`.
+    fn helper_literals<'a>(callee: &str, arguments: impl Iterator<Item = &'a syn::Expr>) -> usize {
+        if Self::LOOKUP_HELPERS.contains(&callee) { arguments.filter(|argument| Self::is_literal(argument)).count() } else { 0 }
     }
 }
 
@@ -346,17 +380,39 @@ impl<'ast> Visit<'ast> for SpellingComparisons {
     }
 
     fn visit_arm(&mut self, arm: &'ast syn::Arm) {
-        if Self::is_literal_pattern(&arm.pat) {
-            self.found += 1;
-        }
+        self.found += usize::from(Self::holds_literal(&arm.pat));
         syn::visit::visit_arm(self, arm);
     }
 
-    fn visit_macro(&mut self, mac: &'ast syn::Macro) {
-        if mac.path.is_ident("matches") {
-            self.found += Self::literals_in(mac.tokens.clone());
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        self.found += usize::from(Self::holds_literal(&local.pat));
+        syn::visit::visit_local(self, local);
+    }
+
+    fn visit_expr_let(&mut self, binding: &'ast syn::ExprLet) {
+        self.found += usize::from(Self::holds_literal(&binding.pat));
+        syn::visit::visit_expr_let(self, binding);
+    }
+
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(callee) = &*call.func
+            && let Some(segment) = callee.path.segments.last()
+        {
+            self.found += Self::helper_literals(&segment.ident.to_string(), call.args.iter());
         }
-        syn::visit::visit_macro(self, mac);
+        syn::visit::visit_expr_call(self, call);
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        self.found += Self::helper_literals(&call.method.to_string(), call.args.iter());
+        syn::visit::visit_expr_method_call(self, call);
+    }
+
+    fn visit_macro(&mut self, invocation: &'ast syn::Macro) {
+        if invocation.path.is_ident("matches") {
+            self.found += Self::literals_in(invocation.tokens.clone());
+        }
+        syn::visit::visit_macro(self, invocation);
     }
 }
 
@@ -364,7 +420,7 @@ impl<'ast> Visit<'ast> for SpellingComparisons {
 struct Receiver {
     /// The section of Appendix H.
     section: &'static str,
-    /// The start of the `impl`'s self type, as written.
+    /// The head of the `impl`'s self type, as written and compared whole: the name before any generic arguments, `[` for an array.
     spellings: &'static [&'static str],
 }
 
@@ -374,7 +430,7 @@ pub struct CatalogueRows;
 impl CatalogueRows {
     /// Appendix H's sections of methods and the types their `impl` is written over.
     const RECEIVERS: [Receiver; 7] = [
-        Receiver { section: "H.1", spellings: &["UInt", "Int", "u", "i"] },
+        Receiver { section: "H.1", spellings: &["UInt", "Int", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize"] },
         Receiver { section: "H.2", spellings: &["f64", "Float", "f32"] },
         Receiver { section: "H.3", spellings: &["bool"] },
         Receiver { section: "H.4", spellings: &["Option"] },
@@ -382,6 +438,11 @@ impl CatalogueRows {
         Receiver { section: "H.6", spellings: &["Range"] },
         Receiver { section: "H.7", spellings: &["Iterator"] },
     ];
+
+    /// The head of a self type's text: `[` for an array, else the name before its generic arguments.
+    fn head(receiver: &str) -> &str {
+        if receiver.starts_with('[') { "[" } else { receiver.split('<').next().unwrap_or(receiver).trim() }
+    }
 
     /// The text of Appendix H.
     pub fn appendix() -> String {
@@ -412,7 +473,7 @@ impl CatalogueRows {
         for declaration in standard.decls() {
             let Some(implementation) = declaration.as_impl() else { continue };
             let receiver = implementation.self_ty().text().trim();
-            for section in Self::RECEIVERS.iter().filter(|candidate| candidate.spellings.iter().any(|spelling| receiver.starts_with(spelling))) {
+            for section in Self::RECEIVERS.iter().filter(|candidate| candidate.spellings.contains(&Self::head(receiver))) {
                 for item in implementation.items() {
                     if let Some(name) = item.as_function().and_then(|function| function.name()) {
                         declared.push(format!("{}::{name}", section.section));
@@ -514,7 +575,7 @@ fn no_std_item_is_found_by_its_spelling() {
 }
 
 #[test]
-fn every_method_of_appendix_h_is_declared_in_std() {
+fn every_method_of_the_appendix_catalogue_is_declared_in_std() {
     // CC-11 AC 1: each of the 75 rows of H.1 to H.7 is a method of an inherent `impl` in `std`; today none is, and the
     // allowance lists the rows T112 and T113 declare.
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
@@ -544,20 +605,39 @@ fn a_new_builtin_row_fails_the_guard() {
 
 #[test]
 fn a_new_string_comparison_fails_the_guard() {
-    // A comparison, a `match` arm and a `matches!` over literals, in a product file of the crate, are three findings in
-    // that file; the exempt file and a test module are none.
-    let planted = "fn f(n: &str) -> bool { n == \"ddt\" }\nfn g(n: &str) -> u8 { match n { \"at\" => 1, _ => 0 } }\nfn h(n: &str) -> bool { matches!(n, \"now\") }\n#[cfg(test)]\nmod tests { fn t(n: &str) -> bool { n == \"x\" } }\n";
+    // Each form below is one finding in a product file of the crate: a comparison, a literal arm, a literal under `Some`,
+    // in a tuple, a struct pattern and a slice, an `if let`, a `let .. else`, a `while let`, `matches!`, and a literal
+    // given to a lookup helper. The exempt file, another crate, a `#[cfg(test)]` module and a `cfg(not(test))` one are
+    // judged as written.
+    let forms = [
+        "fn f(n: &str) -> bool { n == \"ddt\" }",
+        "fn g(n: &str) -> u8 { match n { \"at\" => 1, _ => 0 } }",
+        "fn h(n: Option<&str>) -> u8 { match n { Some(\"x\") => 1, _ => 0 } }",
+        "fn i(n: (&str, &str)) -> u8 { match n { (\"a\", \"x\") => 1, _ => 0 } }",
+        "fn j(n: Option<&str>) -> u8 { if let Some(\"x\") = n { 1 } else { 0 } }",
+        "fn k(n: &str) -> bool { matches!(n, \"now\") }",
+        "fn l(n: S) -> u8 { match n { S { name: \"x\" } => 1, _ => 0 } }",
+        "fn m(n: &[&str]) -> u8 { match n { [\"x\", ..] => 1, _ => 0 } }",
+        "fn o(n: Option<&str>) -> u8 { let Some(\"x\") = n else { return 0 }; 1 }",
+        "fn q(mut n: Option<&str>) { while let Some(\"x\") = n { n = None; } }",
+        "fn r(t: &T, d: D) -> bool { t.derives(d, \"Default\") }",
+        "fn s() -> bool { builtin(\"Repr\").is_some() }",
+    ];
+    let planted = forms.join("\n");
+    let not_counted = "fn z(t: &str, d: D) -> bool { t.ends_with(\"f64\") && other(d, \"x\") }\n#[cfg(test)]\nmod tests { fn t(n: &str) -> bool { n == \"x\" } }\n#[cfg(all(test, unix))]\nmod more { fn t(n: &str) -> bool { n == \"x\" } }\n";
+    let counted_under_not_test = "#[cfg(not(test))]\nmod product { fn t(n: &str) -> bool { n == \"x\" } }\n";
+    let text = format!("{planted}\n{not_counted}{counted_under_not_test}");
     let tree = SourceTree::of_sources(&[
-        ("crates/piperine-lang/src/planted.rs", planted),
-        ("crates/piperine-lang/src/pom/language_items.rs", planted),
-        ("crates/piperine-ir/src/other_crate.rs", planted),
+        ("crates/piperine-lang/src/planted.rs", &text),
+        ("crates/piperine-lang/src/pom/language_items.rs", &text),
+        ("crates/piperine-ir/src/other_crate.rs", &text),
     ]);
     let found = SpellingComparisons::in_files(tree.files());
-    assert_eq!(found, ["crates/piperine-lang/src/planted.rs"; 3]);
+    assert_eq!(found, ["crates/piperine-lang/src/planted.rs"; 13]);
     let no_files: Vec<RustSource> = Vec::new();
     assert!(SpellingComparisons::in_files(&no_files).is_empty());
     let verdict = Allowance::read("piperine-lang", GuardName::SPELLINGS).judge(&found);
-    assert_eq!(verdict.unlisted, ["crates/piperine-lang/src/planted.rs\t3"]);
+    assert_eq!(verdict.unlisted, ["crates/piperine-lang/src/planted.rs\t13"]);
 }
 
 #[test]
@@ -577,12 +657,14 @@ fn a_stale_allowance_row_fails_each_guard() {
 }
 
 #[test]
-fn a_missing_appendix_h_declaration_is_found() {
+fn a_missing_catalogue_declaration_is_found() {
     // A standard library with an `impl f64 { fn sqrt }` declares `H.2::sqrt` and nothing else of the catalogue.
     let design = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "impl f64 { pub fn sqrt(self) -> f64 { self } }").source("top.msl", "").build();
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
     let undeclared = CatalogueRows::undeclared(&design, &rows);
     assert_eq!(undeclared.len(), 74);
+    let near = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "impl f64x { pub fn sqrt(self) -> f64 { self } }\nstruct f64x {}").source("top.msl", "").build();
+    assert_eq!(CatalogueRows::undeclared(&near, &rows).len(), 75, "a receiver is matched whole, not by its prefix");
     assert!(!undeclared.contains(&"H.2::sqrt".to_string()));
     assert!(undeclared.contains(&"H.2::sin".to_string()));
 }

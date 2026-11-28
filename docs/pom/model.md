@@ -1304,6 +1304,7 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `declaration(item)` | The `DeclId` of `item`, `None` when `std` does not declare it. |
 | `item(declaration)` | The language item `declaration` is, `None` for any other declaration. |
 
+## The built-in table
 
 The closed table of names the language provides without a declaration.
 
