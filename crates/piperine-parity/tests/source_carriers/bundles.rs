@@ -118,7 +118,7 @@ fn a_diff_bundle_connects_its_nodes_like_ports() {
 }
 
 #[test]
-fn diode_voltage_on_a_diff_bundle_gives_the_differential_voltage() {
+fn differential_voltage_method_on_a_diff_bundle_gives_the_differential_voltage() {
     // §7 rule 13: `d.vd()` is `v(d.p, d.n)` through the handle `self`: the source holds the pair at 1 V, so the mirror, which
     // follows `2 * d.vd()`, sits at 2 V.
     let diff = Model::of("diff.msl");

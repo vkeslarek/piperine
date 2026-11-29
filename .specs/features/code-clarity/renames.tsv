@@ -1526,7 +1526,7 @@ k	gain	field	piperine-parity	crates/piperine-parity/tests/source_structure/neste
 b	second	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Gains	T136
 x	first	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Ordered	T136
 y	second	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Ordered	T136
-_x	unused_abscissa	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	P	T136
+_x	_unused_abscissa	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	P	T136
 x	abscissa	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	P	T136
 y	ordinate	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	P	T136
 b	second	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Pair	T136
@@ -1818,3 +1818,7 @@ op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::
 op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Binary	T126
 op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Statement::Assign	T126
 op	operator	field	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task::Assign	T126
+diode_rev	diode_reverse	function	piperine	tests/scenarios.rs		T136
+diode_rs	diode_series_resistance	function	piperine	tests/scenarios.rs		T136
+diode_rev	diode_reverse	function	piperine-parity	crates/piperine-parity/tests/parity/dc.rs		T136
+diode_rs	diode_series_resistance	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136

@@ -435,7 +435,7 @@ T20 → T21
 
 ### T15: The closed loop
 
-**What**: `src/pi_loop.msl` (top `PiLoop`, `Pi`, the `settle` check, the `loop` records) and `[run.pi_loop]` (`print_step` 10 ns, `streams = ["loop", "checks"]`); `tests/integrated/pi_loop.rs` with `PiController` (design "pi_loop") and `every_duty_follows_the_pi_reference`, `the_code_stays_within_three_of_128_after_50_us`, `every_regulated_check_passes_after_50_us`, `one_loop_record_per_sample`, `the_table_has_10001_rows_on_the_10_ns_grid`, `the_duty_saturates_and_the_integrator_holds`; `the_package_declares_its_runs_and_checks_clean` now asserts exactly the five runs. If a derived bound fails on a model that follows the design, the derivation is corrected with its reason in the Handoff; a contract is never widened.
+**What**: `src/pi_loop.msl` (top `PiLoop`, `Pi`, the `settle` check, the `loop` records) and `[run.pi_loop]` (`print_step` 10 ns, `streams = ["loop", "checks"]`); `tests/integrated/pi_loop.rs` with `PiController` (design "pi_loop") and `every_duty_follows_the_pi_reference`, `the_code_stays_within_three_of_128_after_50_microseconds`, `every_regulated_check_passes_after_50_microseconds`, `one_loop_record_per_sample`, `the_table_has_10001_rows_on_the_10_ns_grid`, `the_duty_saturates_and_the_integrator_holds`; `the_package_declares_its_runs_and_checks_clean` now asserts exactly the five runs. If a derived bound fails on a model that follows the design, the derivation is corrected with its reason in the Handoff; a contract is never widened.
 **Where**: `tests/integrated/pi_loop.rs`
 **Depends on**: T14
 **Reuses**: `PwmReference`'s counter, `Adc8`, `CompletedRun::records`
@@ -696,10 +696,10 @@ Proof: run integrated | test state_machine::one_phase_record_per_change_at_its_e
 Proof: run integrated | test pi_loop::every_duty_follows_the_pi_reference ... ok
 
 **C39** - After 50 µs every code is within 128 ± 3. (IT-08, AC 2; T15)
-Proof: run integrated | test pi_loop::the_code_stays_within_three_of_128_after_50_us ... ok
+Proof: run integrated | test pi_loop::the_code_stays_within_three_of_128_after_50_microseconds ... ok
 
 **C40** - After 50 µs the `regulated` check delivers records and all pass. (IT-08, AC 3; T15)
-Proof: run integrated | test pi_loop::every_regulated_check_passes_after_50_us ... ok
+Proof: run integrated | test pi_loop::every_regulated_check_passes_after_50_microseconds ... ok
 
 **C41** - The `loop` stream holds 100 records with code, error and duty. (IT-08, AC 4; T15)
 Proof: run integrated | test pi_loop::one_loop_record_per_sample ... ok

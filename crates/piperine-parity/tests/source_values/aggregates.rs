@@ -623,7 +623,7 @@ impl IteratorRows {
 }
 
 #[test]
-fn every_row_of_aggregate_method_to_aggregate_method_gives_rusts_result() {
+fn every_row_of_the_methods_appendix_sections_5_to_7_gives_rusts_result() {
     // CV-15 AC 1 (H.5 rules 1 to 5, H.6 rules 1 to 3, H.7 rules 4 to 10): each row of the three tables, on
     // arrays, ranges and adaptor chains, gives the result Rust's own array, range and iterator give;
     // `get` past the end is `None`. The `for` rows are in `for_visits_elements_in_rusts_order`.

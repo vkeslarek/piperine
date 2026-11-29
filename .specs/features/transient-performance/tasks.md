@@ -515,7 +515,7 @@ Why this order: the statistics come first because every gate is stated in them. 
 
 **Done when**:
 
-- [ ] `the_whole_start_takes_at_most_300000_steps` and `the_first_100_us_land_at_most_1000_times` pass and print the measured counts
+- [ ] `the_whole_start_takes_at_most_300000_steps` and `the_first_100_microseconds_land_at_most_1000_times` pass and print the measured counts
 - [ ] every existing test of `buck_long` passes with its limits unedited (TP-06 AC 2)
 - [ ] if a gate is missed, STOP and report the measured count: the limit is never moved
 - [ ] a mixed-signal golden that moves (buck listings, Book buck rows, `tests/book/mixed.rs`) is updated and listed in `.specs/features/transient-performance/moved.md` with old value, new value and the requirement; no record and no digital column is in the list; no tolerance is retuned
@@ -738,7 +738,7 @@ Proof: run digital | test a_change_found_at_a_later_microstep_rewinds_the_instan
 Proof: run digital | test a_commit_delayed_by_an_expression_makes_no_landing_at_its_making ... ok
 
 **C15** - The buck's first 100 µs land at most 1 000 times (TP-03, AC 6; T17)
-Proof: run buckacc | test the_first_100_us_land_at_most_1000_times ... ok
+Proof: run buckacc | test the_first_100_microseconds_land_at_most_1000_times ... ok
 
 **C16** - A step that ends on a landing and reads no jump is tested for truncation error (TP-04, AC 1; T9)
 Proof: run solver | test a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller ... ok
@@ -763,7 +763,7 @@ Proof: run solver | test a_jump_step_at_the_floor_is_accepted_and_counted ... ok
 Proof: run solver | test jump_step::an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one ... ok
 
 **C23** - The buck's first 100 µs are within 0.104 mV of the `max_step = 1e-10` run (TP-05, AC 5; T11)
-Proof: run buckacc | test buck_accuracy::the_first_100_us_match_the_fine_reference_within_0_104_millivolts ... ok
+Proof: run buckacc | test buck_accuracy::the_first_100_microseconds_match_the_fine_reference_within_0_104_millivolts ... ok
 
 **C24** - §15.2 rule 6 and Appendix C.2 state the estimate and the retake (TP-05, AC 6; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -802,7 +802,7 @@ Proof: run newton | test with_timing_a_solve_reports_both_totals ... ok
 Proof: run solver | test a_pure_analog_circuit_runs_no_instant ... ok
 
 **C36** - The buck's instants run are at most scheduled instants plus crossings plus landings (TP-08, AC 2; T22)
-Proof: run buckacc | test the_first_100_us_run_an_instant_only_where_something_is_due ... ok
+Proof: run buckacc | test the_first_100_microseconds_run_an_instant_only_where_something_is_due ... ok
 
 **C37** - The open-loop fixture's records are equal in both rules (TP-09, AC 1; T16)
 Proof: run solver | test the_open_loop_fixture_gives_the_same_observations_in_both_rules ... ok
@@ -889,7 +889,7 @@ The feature's live state, written as it happens - a compaction gives no warning.
 - T15 deviations: (1) "settle listener" is "some pin is bound to SETTLE" (`Analysis::settle_nets` non-empty), not "a reaction whose `on` names it", because the lowered MSL `on settle && guard` is an event function that reads the SETTLE pin and fires a private event (the reaction never names SETTLE; see the `settle_event` fixture). (2) `Digital::new` takes the rule as a third argument; the digital tests' helpers pass `TimePointRule::default()`, `advance.rs`'s `engine_with` passes `Declared` (its earlier tests assert the declared causes) and `engine_under` takes a rule. (3) A new fixture device `lagged` (a commit delayed 2 ns with no LATER flag) stands for the buck's `Osc`, whose param-expression delay carries no LATER.
 - T15 answer to B2's open question (0 continuous-read landings): the DPWM reaction that commits `sample` is itself flagged by reach, so under the declared rule its instant landed first (`DeclaredReach`) and the ADC's own firing at microstep 1 was never reached. Under `Observable` the instant runs ahead and the ADC's firing is the landing: 300 in 600 us. Recorded in diagnosis.md section 9.
 - T16 deviation: the rule is a bind-time setting like the microsteps bound (`CircuitBuilder::time_point_rule` -> `Recipe` -> `BindInput` -> `Digital::new`), not a `ProtocolOptions` field, because `Digital` is built by bind. Host surface: `Netlist::with_time_point_rule` and the field `piperine_api::request::Options::time_point_rule` (no run key, no flag; `every_run_key_has_its_flag` and `RUN_KEYS` pin it). `TimePointRule` is re-exported by `piperine-solver`'s prelude.
-- T17: `the_first_100_us_land_at_most_1000_times` lives in `buck_accuracy.rs` (the 100 us run is there). Measured: 210 188 steps for the 600 us start (gate 300 000 holds), 417 landings in the first 100 us, accuracy 0.000136 mV (gate 0.104 mV).
+- T17: `the_first_100_microseconds_land_at_most_1000_times` lives in `buck_accuracy.rs` (the 100 us run is there). Measured: 210 188 steps for the 600 us start (gate 300 000 holds), 417 landings in the first 100 us, accuracy 0.000136 mV (gate 0.104 mV).
 - The full suite found one moved listing (`monitor.msl` in the Book): updated and recorded in `moved.md`.
 - B3 end: full workspace suite (excluding lang-server) green after the Book listing update; `book_buck` and `buck_scenarios` (61 tests, 600 s) pass with sources unedited.
 **Settled mid-build (B4, Opus worker, 2026-11-22):**

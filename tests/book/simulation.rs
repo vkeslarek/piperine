@@ -55,7 +55,7 @@ impl Divider {
 }
 
 #[test]
-fn the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_milliamperes() {
+fn the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere() {
     // simulation#1; simulation~d78d9147 "a 5 V source, two resistors that divide it, and a capacitor on
     // the middle node"; simulation~d2ecd8c7 "Four fifths of 5 V, as the divider rule says.";
     // simulation~5345ca14 "The third unknown, the current through v1, is -1 mA: add i(v1) to the run's

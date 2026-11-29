@@ -1396,7 +1396,7 @@ Proof: run project | test a_lone_file_with_no_manifest_is_a_crate_alone ... ok
 Proof: run project | test a_file_under_a_package_is_its_bench ... ok
 
 **C20** - `Project::file` on `<pkg>/src/a.msl` is `P0010` whose message says the file is part of the crate. (CLI-02, AC 11; T9)
-Proof: run probes | test project::a_file_under_source_is_refused_with_p0010 ... ok
+Proof: run probes | test project::a_file_under_src_is_refused_with_p0010 ... ok
 
 **C21** - A table with all nineteen keys of CLI-03 AC 1 reads into a `RunSpec` with each value where the key says. (CLI-03, AC 1; T7)
 Proof: run apilib | test request::tests::a_run_table_reads_its_nineteen_keys ... ok

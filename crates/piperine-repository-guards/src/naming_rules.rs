@@ -189,9 +189,12 @@ impl NamingRules {
         if glossary.means_otherwise_in(name) {
             return false;
         }
-        let mut remaining = NameWords::of(name).join("_");
+        let mut remaining = format!("_{}_", NameWords::of(name).join("_"));
         for compound in glossary.compounds() {
-            remaining = remaining.replace(compound.as_str(), "_");
+            let whole = format!("_{compound}_");
+            while remaining.contains(&whole) {
+                remaining = remaining.replace(&whole, "_");
+            }
         }
         remaining.split('_').filter(|word| !word.is_empty()).all(|word| glossary.holds(word) || dictionary.holds(word) || NameWords::is_diagnostic_code(word))
     }
@@ -279,6 +282,16 @@ mod tests {
         assert!(NamingRules::is_made_of_words("lower_ac_stim", &glossary, &dictionary));
         assert!(!NamingRules::is_made_of_words("lower_expr", &glossary, &dictionary));
         assert!(!NamingRules::is_made_of_words("x", &glossary, &dictionary));
+    }
+
+    #[test]
+    fn a_glossary_compound_is_read_whole_and_never_inside_a_longer_word() {
+        let glossary = Glossary::parse("glossary", "temp_res\tthe name of an ngspice twin\n");
+        let dictionary = Dictionary::parse("temp\nresistance\nresistor\n");
+        assert!(NamingRules::is_made_of_words("temp_res", &glossary, &dictionary));
+        assert!(NamingRules::is_made_of_words("temp_resistance", &glossary, &dictionary));
+        assert!(NamingRules::is_made_of_words("temp_res_temp_res", &glossary, &dictionary));
+        assert!(!NamingRules::is_made_of_words("temp_res_x", &glossary, &dictionary));
     }
 
     #[test]

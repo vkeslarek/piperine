@@ -97,7 +97,7 @@ impl Columns {
 }
 
 #[test]
-fn the_first_100_us_match_the_fine_reference_within_0_104_millivolts() {
+fn the_first_100_microseconds_match_the_fine_reference_within_0_104_millivolts() {
     let (run, reference) = Run::pair();
     assert_eq!(run.table.rows.len(), reference.table.rows.len(), "the same 0.5 us grid");
     let at = Columns::index(&run.table, "vout");
@@ -129,7 +129,7 @@ fn the_digital_columns_equal_the_fine_reference_row_for_row() {
 }
 
 #[test]
-fn the_first_100_us_land_at_most_1000_times() {
+fn the_first_100_microseconds_land_at_most_1000_times() {
     // TP-03 AC 6: only the instants something observes are landings
     let (run, _) = Run::pair();
     eprintln!("buck landings: {} in the first 100 us (limit {LANDING_BOUND})", run.landings);
@@ -137,7 +137,7 @@ fn the_first_100_us_land_at_most_1000_times() {
 }
 
 #[test]
-fn the_first_100_us_run_an_instant_only_where_something_is_due() {
+fn the_first_100_microseconds_run_an_instant_only_where_something_is_due() {
     // TP-08 AC 2: an instant runs for a crossing or for a time the discrete side holds something
     // at, and a landing is the latter (a step that ends where nothing is due runs none)
     let (run, _) = Run::pair();

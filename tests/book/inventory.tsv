@@ -247,7 +247,7 @@ block	cli#45	1c66b4b4d5d7a1e2	shown	-	-	-
 block	cli#46	47b905ff64d8b849	shown	-	-	-
 block	cli#47	cbf2049e23d2892d	held	piperine-cli/book_buck::the_buck_block_is_what_the_binary_prints	-	piperine run startup
 block	cli#48	0d76250cc10f06b4	shown	-	-	-
-block	simulation#1	d9cc2e5f5567945e	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_milliamperes	-	-
+block	simulation#1	d9cc2e5f5567945e	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
 block	simulation#2	4f09c3cb5927442c	shown	-	-	-
 block	simulation#3	075f2bf64f79c2a7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis op
 block	simulation#4	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
@@ -466,7 +466,7 @@ claim	packages~54e1b71d	54e1b71dcbc8277f	holds	piperine/book::packages::e0401_a_
 claim	packages~39a5cf1d	39a5cf1dbc00bd57	holds	piperine/book::packages::e0162_one_name_in_one_namespace_is_declared_once	-	E0162
 claim	packages~39a5ce1d	39a5ce1dbc00bba4	holds	piperine/book::packages::a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous	-	E0163
 claim	packages~39a2cc1d	39a2cc1dbbfe8267	holds	piperine/book::packages::e0171_a_manifest_has_only_package_and_dependencies	-	E0171
-claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_the_crate_root_is_always_source_lib_msl	-	E0175
+claim	packages~39a2c81d	39a2c81dbbfe7b9b	holds	piperine/book::packages::e0175_the_crate_root_is_always_src_lib_msl	-	E0175
 claim	packages~64f2121d	64f2121dd48643ab	holds	piperine/book::packages::e0610_is_raised_for_include_str_in_a_module	-	E0610
 claim	packages~628751c4	628751c46bfd735c	prose	-	-	A path names an item through the namespaces that hold it, with :: between the segments. use gives an item a short name in the namespace that writes it, pub makes an item visible outside its namespace, and pub use passes a name on under the namespace that re-exports it. crate is the root of your crate, self is the current namespace and super the one above it.
 claim	core-std~ece4c57c	ece4c57c55119b14	holds	piperine/book::core_std::e0457_a_core_name_cannot_be_redefined	-	A core name needs no import and cannot be redefined: a namespace item with the same name is error E0457.
@@ -481,7 +481,7 @@ claim	core-std~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::core_std::e0161_th
 claim	core-std~6e04c51d	6e04c51dd9c78a87	holds	piperine/book::core_std::e0702_is_raised_for_a_pattern_with_another_character_or_another_length	-	E0702
 claim	errors~ed0997b0	ed0997b0b111f69a	prose	-	-	An error belongs to one of five phases: package (reading manifests and dependencies), parse, elaboration (names, types, params, the netlist), run (an analysis fails, naming the instance and the instant) and host (a host request is refused, and the analysis goes on).
 claim	errors~1f3eeee4	1f3eeee41c6df4bc	holds	piperine/book::errors::e0310_is_found_on_the_bare_port_of_the_worked_example	-	E0310 on clk: Bit.
-claim	errors~d6787e9a	d6787e9a56d74451	holds	piperine/book::errors::e0430_is_found_on_the_head_of_the_worked_example_reaction	-	E0430 on on clk.
+claim	errors~d6787e9a	d6787e9a56d74451	holds	piperine/book::errors::e0430_is_found_on_the_head_of_the_reaction_of_the_worked_example	-	E0430 on on clk.
 claim	errors~a1afa480	a1afa480e9edfee0	binary	piperine-cli/commands::commands::check_renders_every_diagnostic_and_exits_1	-	The diagnostics come on the error output, each with its code, the file, the line and the source excerpt, as in the two renderings at the top of this chapter, and the command exits with status 1.
 claim	errors~2db98d22	2db98d22c5ef3135	holds	piperine/book::errors::the_three_fixes_make_the_worked_example_elaborate	-	Fix the three lines and the same command prints one ok line and exits with 0.
 claim	errors~3a745a24	3a745a2447904edf	prose	-	-	It cannot tell you that your counter wraps one edge late.
@@ -575,29 +575,29 @@ claim	solver~27f60967	27f60967e3fdbe04	holds	piperine/book::solver::the_filter_r
 claim	solver~871f37eb	871f37eb42287715	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	The run starts at time zero from the initial values the design gives, here vout at 0 V.
 claim	solver~a00b14aa	a00b14aa35baf634	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	Transfer function and pole-zero. input names a voltage source by its instance and output a node. tf gives three numbers at DC; pz lists the poles and zeros of the same transfer, in rad/s.
 claim	solver~6826722d	6826722de8125f30	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	Sensitivity. wrt names params, each by its path; the table has the derivative of every printed signal by each.
-claim	solver~ebde9a95	ebde9a95a617bca0	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	An option that is not given keeps the default of the tables below; a run that gives none is a run with every default.
+claim	solver~ebde9a95	ebde9a95a617bca0	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	An option that is not given keeps the default of the tables below; a run that gives none is a run with every default.
 claim	solver~79471dce	79471dce26c8d09a	holds	piperine/book::solver::a_value_outside_its_range_and_a_key_outside_its_analysis_are_p0010	-	A value outside the range of its option is refused with P0010 before the design is compiled.
 claim	solver~8cf56b9b	8cf56b9bb7ea910a	holds	piperine/book::solver::the_step_options_of_a_transient_bound_its_steps_and_its_budget	-	A run that uses it up stops with an error that says where it was.
 claim	solver~e5a88955	e5a88955f4ce10f0	holds	piperine/book::errors::e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step	-	A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14).
 claim	solver~1cdf59b8	1cdf59b8aad79ff0	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	This is what a run that exhausts a small budget prints:
 claim	solver~9e407280	9e407280fd2380f3	holds	piperine/book::solver::a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models	-	A path that names no node is E0801.
-claim	solver~bfc62286	bfc62286901a47eb	holds	piperine/book::solver::the_bound_on_the_rounds_of_an_operating_point_is_the_run_maxrounds	-	How many times an operating point of a mixed design may alternate between the analog solve and the digital reactions before it fails with E0506.
+claim	solver~bfc62286	bfc62286901a47eb	holds	piperine/book::solver::the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run	-	How many times an operating point of a mixed design may alternate between the analog solve and the digital reactions before it fails with E0506.
 claim	solver~b1a27ddc	b1a27ddc7fc3303c	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	An initial value is not an option of a run: it belongs to the design. signal vout: Electrical = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the operating point pays it no attention, as the first listing shows.
 claim	solver~e8f12a9b	e8f12a9bf47047fd	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	How many microsteps one instant may take before the run fails with E0501.
 claim	solver~ff13a07c	ff13a07cc954253a	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	A run gives per_decade or points, never both.
-claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	1e-15 s (1 fs)
-claim	solver~39210a09	39210a09bb5f7b8b	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	1e-12 s (1 ps)
+claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-15 s (1 fs)
+claim	solver~39210a09	39210a09bb5f7b8b	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 s (1 ps)
 claim	solver~da323789	da3237896a428e85	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, 1n).
 claim	solver~a7fb5a0a	a7fb5a0a6ff960f4	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, etol: 1m).
 claim	solver~cd5659df	cd5659df62f52bbc	prose	-	-	Both are tried, in that order, whenever the direct solve fails.
-claim	solver~5377a9ef	5377a9effe1a2063	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	1e-3
-claim	solver~c2d4b93e	c2d4b93eff89fad9	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	1e-6 (1 µV)
-claim	solver~e1c0761b	e1c0761bf9723b0e	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	1e-12 (1 pA)
-claim	solver~af63aa4c	af63aa4c86019796	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	7
-claim	solver~08030107	08030107b4c319c6	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	27
-claim	solver~8b782f93	8b782f930f02c440	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	1e-12 S
-claim	solver~08030407	08030407b4c31edf	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	20
-claim	solver~a10a0edf	a10a0edf68b2a7ad	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_own	-	2000000
+claim	solver~5377a9ef	5377a9effe1a2063	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-3
+claim	solver~c2d4b93e	c2d4b93eff89fad9	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-6 (1 µV)
+claim	solver~e1c0761b	e1c0761bf9723b0e	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 (1 pA)
+claim	solver~af63aa4c	af63aa4c86019796	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	7
+claim	solver~08030107	08030107b4c319c6	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	27
+claim	solver~8b782f93	8b782f930f02c440	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 S
+claim	solver~08030407	08030407b4c31edf	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	20
+claim	solver~a10a0edf	a10a0edf68b2a7ad	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	2000000
 claim	solver~646ead0b	646ead0b3bf08ec5	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	1e-15 (1 fs)
 claim	solver~0d8269f0	0d8269f0f88e4a24	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	1000
 claim	compiler~696ad77d	696ad77df2130b34	holds	piperine/book::compiler::the_intermediate_form_prints_in_a_stable_form	-	It is an object model, not a text format, but it prints in a stable form for reading and for tests.
@@ -673,9 +673,9 @@ claim	structure~e6791845	e679184513f3ee4f	prose	-	-	It reads the command line, c
 claim	structure~b45cc292	b45cc292b6849768	holds	piperine/book::structure::the_intermediate_form_crate_knows_neither_the_language_nor_the_solver	-	It knows neither the language nor the solver, and prints in a stable form for reading.
 claim	structure~f9cbf76a	f9cbf76a7374932d	holds	piperine/book::structure::the_compiled_backend_compiles_once_and_keeps_the_result_in_its_cache	-	It prints the design as Rust, compiles it once with rustc, keeps the result in a cache and loads it.
 claim	structure~00d9ae38	00d9ae382cd12fca	holds	piperine/book::structure::analog_and_digital_meet_only_in_the_owner_of_time	-	Everything that crosses between analog and digital is an event the owner of time carries.
-claim	simulation~d78d9147	d78d9147423aad1b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_milliamperes	-	Everything below runs on one file: a 5 V source, two resistors that divide it, and a capacitor on the middle node.
-claim	simulation~d2ecd8c7	d2ecd8c7a343d083	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_milliamperes	-	Four fifths of 5 V, as the divider rule says.
-claim	simulation~5345ca14	5345ca140a12386b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_milliamperes	-	The third unknown, the current through v1, is −1 mA: add i(v1) to the run's print list to see it.
+claim	simulation~d78d9147	d78d9147423aad1b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	Everything below runs on one file: a 5 V source, two resistors that divide it, and a capacitor on the middle node.
+claim	simulation~d2ecd8c7	d2ecd8c7a343d083	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	Four fifths of 5 V, as the divider rule says.
+claim	simulation~5345ca14	5345ca140a12386b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	The third unknown, the current through v1, is −1 mA: add i(v1) to the run's print list to see it.
 claim	simulation~dbd60847	dbd6084707cb4503	prose	-	-	The answers fill the matrix, the matrix is solved, and the result is the next guess.
 claim	simulation~2e9367d7	2e9367d7153fbdcf	prose	-	-	With the defaults a 4 V node may still move by about 4 mV; a node near 0 V by 1 µV.
 claim	simulation~ff5a5276	ff5a52765f2951ab	prose	-	-	If a step fails, the conductance is raised again and lowered more gently.

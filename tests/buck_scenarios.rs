@@ -561,7 +561,7 @@ fn scenario_2_variant_reference_reaches_160_codes_1_28_milliseconds_after_the_wr
 }
 
 #[test]
-fn scenario_2_variant_vout_settles_into_1_volts_within_1_percent_at_1_38_milliseconds() {
+fn scenario_2_variant_vout_settles_into_one_volt_within_1_percent_at_1_38_milliseconds() {
     // BS-03 AC 7, SPEC §10 S2b: within 1 % of 1.0 V at 1.38 ms +- 0.05 ms
     let settling = SetpointFamily::waves().settling_after(SetpointFamily::WRITE_DOWN, SetpointFamily::END, 1.0);
     eprintln!("S2b: vout settles into 1.0 V +- 1 % {:.3} ms after the write (1.38 ms +- 0.05 ms)", settling * 1e3);
@@ -699,7 +699,7 @@ fn scenario_3_load_step_down_stays_within_165_millivolts() {
 }
 
 #[test]
-fn scenario_3_load_step_up_recovers_within_200_us() {
+fn scenario_3_load_step_up_recovers_within_200_microseconds() {
     // BS-04 AC 3, SPEC §10 S3: back within 1 % no later than 200 us after the edge
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LOAD_UP, LoadLineFamily::LOAD_DOWN, Timing::NOMINAL);
     eprintln!("S3 up: vout settles into 3.3 V +- 1 % {:.1} us after the edge (limit 200 us)", settling * 1e6);
@@ -707,7 +707,7 @@ fn scenario_3_load_step_up_recovers_within_200_us() {
 }
 
 #[test]
-fn scenario_3_load_step_down_recovers_within_200_us() {
+fn scenario_3_load_step_down_recovers_within_200_microseconds() {
     // BS-04 AC 4, SPEC §10 S3: back within 1 % no later than 200 us after the edge
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LOAD_DOWN, LoadLineFamily::LOAD_END, Timing::NOMINAL);
     eprintln!("S3 down: vout settles into 3.3 V +- 1 % {:.1} us after the edge (limit 200 us)", settling * 1e6);
@@ -747,7 +747,7 @@ fn scenario_4_line_step_down_stays_within_165_millivolts() {
 }
 
 #[test]
-fn scenario_4_line_step_up_recovers_within_200_us() {
+fn scenario_4_line_step_up_recovers_within_200_microseconds() {
     // BS-04 AC 9, SPEC §10 S4: back within 1 % no later than 200 us after the step's start
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LINE_UP, LoadLineFamily::LINE_DOWN, Timing::NOMINAL);
     eprintln!("S4 up: vout settles into 3.3 V +- 1 % {:.1} us after the step starts (limit 200 us)", settling * 1e6);
@@ -755,7 +755,7 @@ fn scenario_4_line_step_up_recovers_within_200_us() {
 }
 
 #[test]
-fn scenario_4_line_step_down_recovers_within_200_us() {
+fn scenario_4_line_step_down_recovers_within_200_microseconds() {
     // BS-04 AC 10, SPEC §10 S4: back within 1 % no later than 200 us after the step's start
     let settling = LoadLineFamily::waves().settling_after(LoadLineFamily::LINE_DOWN, LoadLineFamily::LINE_END, Timing::NOMINAL);
     eprintln!("S4 down: vout settles into 3.3 V +- 1 % {:.1} us after the step starts (limit 200 us)", settling * 1e6);
@@ -895,7 +895,7 @@ fn scenario_5_every_period_is_cut_until_hiccup() {
 }
 
 #[test]
-fn scenario_5_inductor_current_stays_at_or_below_7_6_a() {
+fn scenario_5_inductor_current_stays_at_or_below_7_6_amperes() {
     // BS-05 AC 2, SPEC §8.2 and §10.1: 7.5 A plus the reaction bound of 0.1 A
     let (waves, entry) = (FaultsFamily::waves(), FaultsFamily::over_current_entry());
     let peak = waves.inductor_current().between(FaultsFamily::OVERLOAD, entry).maximum();
@@ -904,7 +904,7 @@ fn scenario_5_inductor_current_stays_at_or_below_7_6_a() {
 }
 
 #[test]
-fn scenario_5_hiccup_with_over_current_26_5_to_30_5_us_after_the_step() {
+fn scenario_5_hiccup_with_over_current_26_5_to_30_5_microseconds_after_the_step() {
     // BS-05 AC 3, SPEC §10 S5 and §10.1: Hiccup with OverCurrent 26.5 to 30.5 us after the edge
     let delay = FaultsFamily::over_current_entry() - FaultsFamily::OVERLOAD;
     eprintln!("S5: Hiccup with OverCurrent {:.3} us after the step (26.5 us to 30.5 us)", delay * 1e6);
@@ -918,7 +918,7 @@ fn scenario_5_hiccup_with_over_current_26_5_to_30_5_us_after_the_step() {
 }
 
 #[test]
-fn scenario_5_pgood_falls_within_8_us_of_the_deviation() {
+fn scenario_5_pgood_falls_within_8_microseconds_of_the_deviation() {
     // BS-05 AC 4, SPEC §10 S5: `pgood` low within 8 us of the ADC code leaving the window
     let waves = FaultsFamily::waves();
     let deviation = waves.first_code_outside_window(FaultsFamily::OVERLOAD).expect("the ADC code never leaves the window");
@@ -972,7 +972,7 @@ fn scenario_6_sink_limit_trips() {
 }
 
 #[test]
-fn scenario_6_inductor_current_is_held_at_minus_3_a() {
+fn scenario_6_inductor_current_is_held_at_minus_3_amperes() {
     // BS-05 AC 9, SPEC §8.3 and §10 S6: the sink limit holds the current at -3 A, within the
     // reaction bound of 0.1 A (§10.1)
     let (waves, entry) = (FaultsFamily::waves(), FaultsFamily::over_voltage_entry());

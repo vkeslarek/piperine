@@ -207,7 +207,7 @@ fn e0171_a_manifest_has_only_package_and_dependencies() {
 }
 
 #[test]
-fn e0175_the_crate_root_is_always_source_lib_msl() {
+fn e0175_the_crate_root_is_always_src_lib_msl() {
     // packages~39a2c81d: "E0175 a package with src/main.msl only"
     let model = Model::package(&Manifest::of("pk", "", "Top")).with_source("src/main.msl", "module Top() { }\n");
     let given = Refusal::of(model.run(RequestOverrides::default()), "packages~39a2c81d");

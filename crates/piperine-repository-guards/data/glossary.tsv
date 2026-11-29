@@ -78,7 +78,7 @@ euclid	Euclidean
 sub	subtraction, Appendix H's `checked_sub` and Rust's `Sub`
 mul	multiplication, Appendix H's `checked_mul` and Rust's `Mul`
 nan	not a number, Appendix H's `is_nan`
-rev	reversed order, Appendix H's `rev`; a git revision, the `rev` key of a Cargo (and Piperine.toml) git dependency, `GitRef::Rev`
+rev	reversed order, Appendix H's `rev`; a git revision, the `rev` key of a Cargo (and Piperine.toml) git dependency, `GitRef::Rev`	diode_rev
 fmt	the formatting trait
 eq	equality
 ne	inequality
@@ -212,12 +212,14 @@ trbdf	the TR-BDF2 integration scheme
 reprs	plural of repr
 println	the Rust print macro
 api	the host API crate
-rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance
+rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance	diode_rs
 sim	the reserved `sim` stream of MSL text
-iv	current against voltage, the name of an ngspice twin (`diode_iv`)
-isrc	an independent current source, the SPICE element prefix
-tline	a transmission line, the name of an ngspice twin (`delay_tline`)
-sens	a sensitivity analysis, the SPICE `.sens` card
-dq	the charge derivative of a diode, the name of an ngspice twin (`tran_dq`)
+diode_iv	the ngspice twin of a diode current against voltage
+delay_tline	the ngspice twin of a delayed transmission line
+tran_dq	the ngspice twin of the charge derivative of a diode in transient
+sens_divider	the ngspice twin of a sensitivity analysis of a divider
+temp_res	the ngspice twin of a resistor over temperature
+tnom_res	the ngspice twin of a resistor at the nominal temperature
 isrc_r	the ngspice twin of a current source into a resistor
-res	a resistor, in the names of the ngspice twins (`temp_res`, `tnom_res`)
+src_lib_msl	the path `src/lib.msl`, the root file of a package
+under_src	below the `src` directory of a package

@@ -142,7 +142,7 @@ fn every_duty_follows_the_pi_reference() {
 }
 
 #[test]
-fn the_code_stays_within_three_of_128_after_50_us() {
+fn the_code_stays_within_three_of_128_after_50_microseconds() {
     // IT-08 AC 2: every code committed after 50 us is within 128 +- 3
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let code = PrintedColumn::integers(&ran.table, "code");
@@ -153,7 +153,7 @@ fn the_code_stays_within_three_of_128_after_50_us() {
 }
 
 #[test]
-fn every_regulated_check_passes_after_50_us() {
+fn every_regulated_check_passes_after_50_microseconds() {
     // IT-08 AC 3: after 50 us the `regulated` check delivers records, none before, and every one passes
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let regulated: Vec<&Record> = ran.records.iter().filter(|record| record.stream == "checks" && record.fields.iter().any(|(name, field)| name == "name" && *field == ApiRecordField::Text("regulated".to_string()))).collect();

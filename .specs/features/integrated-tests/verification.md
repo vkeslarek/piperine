@@ -52,8 +52,8 @@ The on-demand buck run was not repeated (the author's B3: 61/61 `buck_scenarios`
 | C36 | `integrated` `state_machine::a_clean_retry_clears_the_fault_and_resumes_the_cycle` | yes - retry peak re-derived at about 0.871 V, 39 mV under the 0.91 V trip |
 | C37 | `integrated` `state_machine::one_phase_record_per_change_at_its_edge` | yes |
 | C38 | `integrated` `pi_loop::every_duty_follows_the_pi_reference` | yes - 100 duties in table and record, bit for bit |
-| C39 | `integrated` `pi_loop::the_code_stays_within_three_of_128_after_50_us` | yes - bound from 2.56 codes per duty count, not from the measured 127 to 128 |
-| C40 | `integrated` `pi_loop::every_regulated_check_passes_after_50_us` | yes - 50 mV from 25 + 20 + 3.9 mV, derived |
+| C39 | `integrated` `pi_loop::the_code_stays_within_three_of_128_after_50_microseconds` | yes - bound from 2.56 codes per duty count, not from the measured 127 to 128 |
+| C40 | `integrated` `pi_loop::every_regulated_check_passes_after_50_microseconds` | yes - 50 mV from 25 + 20 + 3.9 mV, derived |
 | C41 | `integrated` `pi_loop::one_loop_record_per_sample` | yes |
 | C42 | `integrated` `pi_loop::the_table_has_10001_rows_on_the_10_ns_grid` | yes |
 | C43 | `integrated` `pi_loop::the_duty_saturates_and_the_integrator_holds` | yes, indirectly - the integral-hold assertion compares the reference with itself; the run's integrator is held only through C38's bit-for-bit duties (the run does not print `integ`). First saturated sample = 1 re-derived (u = 96, then 106) |

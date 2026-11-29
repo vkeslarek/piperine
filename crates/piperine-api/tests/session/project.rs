@@ -150,7 +150,7 @@ fn a_file_under_a_package_is_its_bench() {
 }
 
 #[test]
-fn a_file_under_source_is_refused_with_p0010() {
+fn a_file_under_src_is_refused_with_p0010() {
     // CLI-02 AC 11
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");

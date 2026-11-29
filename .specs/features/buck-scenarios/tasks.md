@@ -533,7 +533,7 @@ Proof: run scenarios | test scenario_2_pgood_stays_high ... ok
 Proof: run scenarios | test scenario_2_variant_reference_reaches_160_codes_1_28_milliseconds_after_the_write ... ok
 
 **C22** - `vout` settles into 1.0 V ± 1 % at 1.38 ms ± 0.05 ms after the write. (BS-03, AC 7; T9)
-Proof: run scenarios | test scenario_2_variant_vout_settles_into_1_volts_within_1_percent_at_1_38_milliseconds ... ok
+Proof: run scenarios | test scenario_2_variant_vout_settles_into_one_volt_within_1_percent_at_1_38_milliseconds ... ok
 
 **C23** - The inductor current goes below 0 A during S2b, its minimum printed. (BS-03, AC 8; T9)
 Proof: run scenarios | test scenario_2_variant_inductor_current_goes_negative ... ok
@@ -566,10 +566,10 @@ Proof: run scenarios | test scenario_3_load_step_up_stays_within_165_millivolts 
 Proof: run scenarios | test scenario_3_load_step_down_stays_within_165_millivolts ... ok
 
 **C33** - After the load step up `vout` settles into 3.3 V ± 1 % within 200 µs. (BS-04, AC 3; T10)
-Proof: run scenarios | test scenario_3_load_step_up_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_3_load_step_up_recovers_within_200_microseconds ... ok
 
 **C34** - After the load step down `vout` settles into 3.3 V ± 1 % within 200 µs. (BS-04, AC 4; T10)
-Proof: run scenarios | test scenario_3_load_step_down_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_3_load_step_down_recovers_within_200_microseconds ... ok
 
 **C35** - `pgood` is high in every row from 1.25 ms to 1.85 ms. (BS-04, AC 5; T10)
 Proof: run scenarios | test scenario_3_pgood_stays_high ... ok
@@ -584,10 +584,10 @@ Proof: run scenarios | test scenario_4_line_step_up_stays_within_165_millivolts 
 Proof: run scenarios | test scenario_4_line_step_down_stays_within_165_millivolts ... ok
 
 **C39** - After the line step up `vout` settles into 3.3 V ± 1 % within 200 µs of the step's start. (BS-04, AC 9; T10)
-Proof: run scenarios | test scenario_4_line_step_up_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_4_line_step_up_recovers_within_200_microseconds ... ok
 
 **C40** - After the line step down `vout` settles into 3.3 V ± 1 % within 200 µs of the step's start. (BS-04, AC 10; T10)
-Proof: run scenarios | test scenario_4_line_step_down_recovers_within_200_us ... ok
+Proof: run scenarios | test scenario_4_line_step_down_recovers_within_200_microseconds ... ok
 
 **C41** - `fault` is `Clear` and `mode` is `Regulate` in every row from 2.05 ms to 2.65 ms. (BS-04, AC 11; T10)
 Proof: run scenarios | test scenario_4_no_fault ... ok
@@ -614,13 +614,13 @@ Proof: run scenarios | test faults_regulates_at_3_3_volts_with_pgood_before_its_
 Proof: run scenarios | test scenario_5_every_period_is_cut_until_hiccup ... ok
 
 **C49** - The inductor current stays at or below 7.6 A while current-limited. (BS-05, AC 2; T11)
-Proof: run scenarios | test scenario_5_inductor_current_stays_at_or_below_7_6_a ... ok
+Proof: run scenarios | test scenario_5_inductor_current_stays_at_or_below_7_6_amperes ... ok
 
 **C50** - `Hiccup` with `OverCurrent` first appears 26.5 µs to 30.5 µs after the load step. (BS-05, AC 3; T11)
-Proof: run scenarios | test scenario_5_hiccup_with_over_current_26_5_to_30_5_us_after_the_step ... ok
+Proof: run scenarios | test scenario_5_hiccup_with_over_current_26_5_to_30_5_microseconds_after_the_step ... ok
 
 **C51** - `pgood` is low no later than 8 µs after the first ADC code outside `reference ± reference/16`. (BS-05, AC 4; T11)
-Proof: run scenarios | test scenario_5_pgood_falls_within_8_us_of_the_deviation ... ok
+Proof: run scenarios | test scenario_5_pgood_falls_within_8_microseconds_of_the_deviation ... ok
 
 **C52** - Both gate commands are low in every row of the hiccup. (BS-05, AC 5; T11)
 Proof: run scenarios | test scenario_5_both_switches_stay_off_in_hiccup ... ok
@@ -635,7 +635,7 @@ Proof: run scenarios | test scenario_5_retry_without_the_overload_regulates_and_
 Proof: run scenarios | test scenario_6_sink_limit_trips ... ok
 
 **C56** - The minimum inductor current during the back-drive is within −3.0 A ± 0.1 A. (BS-05, AC 9; T11)
-Proof: run scenarios | test scenario_6_inductor_current_is_held_at_minus_3_a ... ok
+Proof: run scenarios | test scenario_6_inductor_current_is_held_at_minus_3_amperes ... ok
 
 **C57** - `Hiccup` with `OverVoltage` first appears no earlier than the first row of `vout` above 3.81 V and no later than 4.52 µs after it. (BS-05, AC 10; T11)
 Proof: run scenarios | test scenario_6_over_voltage_within_two_samples_of_3_81_volts ... ok

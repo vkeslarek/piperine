@@ -1741,6 +1741,7 @@ mid
 middle
 midpoint
 midpoints
+milliampere
 milliamperes
 million
 millisecond

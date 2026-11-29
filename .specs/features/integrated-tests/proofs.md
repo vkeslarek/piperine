@@ -45,8 +45,8 @@
 | C36 | `run integrated / test state_machine::a_clean_retry_clears_the_fault_and_resumes_the_cycle ... ok` | pass |
 | C37 | `run integrated / test state_machine::one_phase_record_per_change_at_its_edge ... ok` | pass |
 | C38 | `run integrated / test pi_loop::every_duty_follows_the_pi_reference ... ok` | pass |
-| C39 | `run integrated / test pi_loop::the_code_stays_within_three_of_128_after_50_us ... ok` | pass |
-| C40 | `run integrated / test pi_loop::every_regulated_check_passes_after_50_us ... ok` | pass |
+| C39 | `run integrated / test pi_loop::the_code_stays_within_three_of_128_after_50_microseconds ... ok` | pass |
+| C40 | `run integrated / test pi_loop::every_regulated_check_passes_after_50_microseconds ... ok` | pass |
 | C41 | `run integrated / test pi_loop::one_loop_record_per_sample ... ok` | pass |
 | C42 | `run integrated / test pi_loop::the_table_has_10001_rows_on_the_10_ns_grid ... ok` | pass |
 | C43 | `run integrated / test pi_loop::the_duty_saturates_and_the_integrator_holds ... ok` | pass |
@@ -132,7 +132,7 @@ test threshold::the_capacitor_follows_its_closed_form ... ok
 test threshold::each_edge_record_is_where_the_capacitor_crosses_its_threshold ... ok
 test sample_hold::the_hold_node_tracks_the_source ... ok
 test pwm_filter::the_filter_follows_its_closed_form ... ok
-test pi_loop::every_regulated_check_passes_after_50_us ... ok
+test pi_loop::every_regulated_check_passes_after_50_microseconds ... ok
 test sample_hold::the_done_strobe_is_exactly_50_ns_wide ... ok
 test package::opening_every_run_leaves_only_the_package_sources ... ok
 test package::every_run_compiles_with_no_warning_and_valid_shapes ... ok

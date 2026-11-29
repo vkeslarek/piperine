@@ -107,7 +107,7 @@ fn e0310_is_found_on_the_bare_port_of_the_worked_example() {
 }
 
 #[test]
-fn e0430_is_found_on_the_head_of_the_worked_example_reaction() {
+fn e0430_is_found_on_the_head_of_the_reaction_of_the_worked_example() {
     // errors~d6787e9a: "E0430 on `on clk`": the head of the reaction is the level `clk`
     let worked = Chapter::read().worked_example("errors~d6787e9a");
     assert_eq!(worked.pointed_at("E0430"), "clk");

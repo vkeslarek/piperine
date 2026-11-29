@@ -44,7 +44,7 @@ fn analytic_and_fallback_paths_coexist_and_the_fallback_is_named() {
 // ── no re-solve: the operating point is untouched after collecting ───────────
 
 #[test]
-fn the_fallback_does_not_resolve_the_operating_point() {
+fn the_fallback_does_not_solve_the_operating_point_again() {
     let (mut circuit, n1, _n2) = FallbackCircuit::circuit();
     let dc_before = circuit.dc(AnalysisContext::default()).unwrap().solve().expect("dc solve");
     let op = FallbackCircuit::op_vector(&circuit, &dc_before);

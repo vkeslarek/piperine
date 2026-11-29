@@ -1706,7 +1706,7 @@ Proof: run srcagg | test an_unknown_index_reads_and_writes_by_merge ... ok
 Void, not checks: C62 to C64 (CV-14, borrows) are dropped with the requirement by value-semantics VS-01 (there are no borrows, `E0102` is retired, VS-02 AC 3); `&` and `*x` are `E0101` (value-semantics C1).
 
 **C65** - Every row of H.5, H.6 and H.7 gives Rust's result, `get` past the end `None`. (CV-15, AC 1; T53)
-Proof: run srcagg | test aggregates::every_row_of_aggregate_method_to_aggregate_method_gives_rusts_result ... ok
+Proof: run srcagg | test aggregates::every_row_of_the_methods_appendix_sections_5_to_7_gives_rusts_result ... ok
 
 **C66** - A `for` over an array, a slice, a range or an adaptor chain visits elements in Rust's order. (CV-15, AC 2; T53)
 Proof: run srcagg | test for_visits_elements_in_rusts_order ... ok

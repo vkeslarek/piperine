@@ -226,7 +226,7 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
 }
 
 #[test]
-fn every_default_the_chapter_states_is_the_solver_own() {
+fn every_default_the_chapter_states_is_the_default_of_the_solver() {
     // solver~ebde9a95 "An option that is not given keeps the default of the tables below; a run that gives none is
     // a run with every default.": a request made of an analysis alone carries no option, and the session then
     // leaves each number of the solver where the solver has it
@@ -268,7 +268,7 @@ fn the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_micros
 }
 
 #[test]
-fn the_bound_on_the_rounds_of_an_operating_point_is_the_run_maxrounds() {
+fn the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run() {
     // solver~bfc62286 "How many times an operating point of a mixed design may alternate between the analog solve
     // and the digital reactions before it fails with E0506.": the comparator that never settles stops after 5
     // rounds when the run says 5 (after 20 by default: solver~53123473)
