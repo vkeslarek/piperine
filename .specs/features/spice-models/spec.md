@@ -1,5 +1,7 @@
 # Spice Models Specification
 
+> **Refine before execution (user, 2026-11-29).** Re-read against the code after `code-clarity` and `device-abi-simplification`. V1 order splits this feature: phase 0 (`alias`) and phase 9 (`convolve`) run before `spec-closure` + `conformance` (position 5); the rest (library MSL and parity) runs after them (position 7). Device twins (conformance U1) are this feature's parity work.
+
 **Status**: Approved
 **Approved**: 2026-11-27 - user (translated, relayed by the coordinator): "The package I meant is in the stdlib… Let's ship the standard spice models as part of the language. Together with this feature, add a language variation that could be called alias or template. It makes a lot of sense that cmim(l, w) could actually be `alias CMim = SemiconductorCapacitor { cj: 2m, ... };` and that at instantiation it requires only the necessary params, with replace allowed… It makes sense for all models. This would be a language amendment worth doing. I accept the recommended options, except what I told you (no CIDER and no XSPICE). Delivery order can go from simplest to most complex, so we get fast deliveries. Please write the design and break it into tasks!"
 
