@@ -9,17 +9,10 @@ use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{Arg, BuiltinId, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LanguageItem, LitKind, PatKind, Resolution};
 
-use crate::types::catalogue::{Catalogue, Lookup};
 use crate::types::check::Context;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, IntrinsicBinding, Method, Ty};
-
-/// The carrier methods of B.1: not rows of Appendix H, so a miss on them is not `E0161`.
-const CARRIER_METHODS: &[&str] = &["changed", "prev", "rise", "fall", "others", "inflow"];
-
-/// The methods the explicit model of unknowns took out (§3.3): a call is `E0161` with the help that names the three forms.
-const REMOVED_FLAG_METHODS: &[&str] = &["known", "known_or", "is_known", "high", "level", "merge"];
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -363,7 +356,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: ExprId) -> Option<Ty> {
         let node = self.state.design.expr_node(expr).clone();
         let file = self.file_of_expr(expr);
-        let ExprKind::MethodCall { recv, method, generics, args, .. } = &node.kind else { return None };
+        let ExprKind::MethodCall { recv, method, generics, args, res, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         if self.refuse_forward(file, *recv, args) {
             return None;
@@ -372,7 +365,12 @@ impl ExpressionTyping<'_, '_> {
             self.refuse_with(file, node.span, ValueForm::Method, [name.to_string()]);
             return None;
         }
-        if name == "others" && self.carriers().others_on_one_driver(expr, *recv, args) {
+        let carrier_method = match res {
+            Resolution::Builtin(id) => Builtin::of(*id),
+            // a receiver whose type the resolver could not give (a param, §5.3.1): the name is still a row of the table
+            _ => crate::pom::builtin_method(name).and_then(Builtin::of),
+        };
+        if carrier_method == Some(Builtin::Others) && self.carriers().others_on_one_driver(expr, *recv, args) {
             return None;
         }
         // `c0.cs.abs()`: the receiver's type is the concrete item's, which nothing here gives (§8.4.8)
@@ -384,8 +382,8 @@ impl ExpressionTyping<'_, '_> {
             ControlFlow::Break(ty) => return ty,
         };
         // `r.changed()` and `r.prev()` on a param (§5.3.1): the param's history, not a carrier's.
-        if matches!(name, "changed" | "prev") && self.modules().param_receiver(*recv).is_some() {
-            return self.modules().param_history(expr, name == "changed", *recv, args);
+        if matches!(carrier_method, Some(Builtin::Changed | Builtin::Prev)) && self.modules().param_receiver(*recv).is_some() {
+            return self.modules().param_history(expr, carrier_method == Some(Builtin::Changed), *recv, args);
         }
         if builtin == Some(Builtin::Prev) {
             return self.carriers().prev_read(expr, *recv, args);
@@ -430,7 +428,7 @@ impl ExpressionTyping<'_, '_> {
             Some(function) => Some((function, recv_ty.clone())),
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(&iterator, name).map(|function| (function, iterator))),
         };
-        let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, Catalogue::method(&recv_ty), file) };
+        let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, file) };
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
             Some(row) if row.is_typed_by_contract() => self.payload_row(expr, row, &receiver, args),
             Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
@@ -450,12 +448,12 @@ impl ExpressionTyping<'_, '_> {
                 self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
                 return ControlFlow::Break(None);
             }
-            Resolution::Builtin(id) => match id.info().name {
-                "prev" => Some(Builtin::Prev),
-                "changed" => Some(Builtin::Changed),
-                "inflow" => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),
-                "others" => return ControlFlow::Break(self.carriers().others_read(expr, recv, args)),
-                _ => {
+            Resolution::Builtin(id) => match Builtin::of(*id) {
+                Some(Builtin::Prev) => Some(Builtin::Prev),
+                Some(Builtin::Changed) => Some(Builtin::Changed),
+                Some(Builtin::Inflow) => return ControlFlow::Break(self.analog().inflow_read(expr, recv, args)),
+                Some(Builtin::Others) => return ControlFlow::Break(self.carriers().others_read(expr, recv, args)),
+                None => {
                     self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
                     return ControlFlow::Break(None);
                 }
@@ -471,25 +469,20 @@ impl ExpressionTyping<'_, '_> {
 
     /// A method no `impl` gives the type of its receiver: `E0161` naming it (Appendix H rule 1), or `P0001` on a type whose
     /// methods the subset does not close yet, with the arguments typed all the same.
-    pub(super) fn method_not_found(&mut self, node: &ExprNode, recv_ty: &Ty, miss: Lookup, file: FileId) -> Option<Ty> {
+    pub(super) fn method_not_found(&mut self, node: &ExprNode, recv_ty: &Ty, file: FileId) -> Option<Ty> {
         let ExprKind::MethodCall { method, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         let type_name = recv_ty.name(self.state.design);
-        // `clone` is no method of any type (§1.4.6): a value is copied where it is used.
-        let copy_method = name == "clone" && !self.project_defines(name);
+        // a method the language took out (§1.4.6, §3.3) is no method of any type
+        let removed_help = if self.project_defines(name) { None } else { crate::msl::diag::RemovedNames::method_help(name) };
         // a struct or an enum has the project's methods and no others (§3.1.7), so a miss is absent
         let own_only = matches!(recv_ty, Ty::Struct(_) | Ty::Enum(_));
-        if copy_method || own_only || (matches!(miss, Lookup::Absent) && !self.project_defines(name) && !CARRIER_METHODS.contains(&name)) {
+        // a carrier method (`changed`, `prev`, ..) is no method of a value's type, but it is no `E0161` either
+        let carrier_method = crate::pom::builtin_method(name).is_some();
+        if removed_help.is_some() || own_only || (recv_ty.has_closed_methods() && !self.project_defines(name) && !carrier_method) {
             let message = format!("no method `{name}` on `{type_name}`");
             let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
-            let help = if copy_method {
-                Some(crate::msl::diag::COPY_HELP)
-            } else if REMOVED_FLAG_METHODS.contains(&name) {
-                Some(crate::msl::diag::UNKNOWN_HELP)
-            } else {
-                None
-            };
-            self.report(file, help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
+            self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
         } else {
             self.refuse_with(file, method.span, ValueForm::MethodOn, [name.to_string(), type_name.to_string()]);
         }
@@ -497,6 +490,14 @@ impl ExpressionTyping<'_, '_> {
             self.infer(arg.value);
         }
         return None;
+    }
+
+    /// The name a method call `expr` is written with.
+    fn method_name(&self, expr: ExprId) -> String {
+        match &self.state.design.expr_node(expr).kind {
+            ExprKind::MethodCall { method, .. } => method.text.clone(),
+            _ => String::new(),
+        }
     }
 
     /// A row of H.3 or H.4 that takes a closure, a message or a value of the payload's type:
@@ -535,7 +536,7 @@ impl ExpressionTyping<'_, '_> {
             Method::Map | Method::AndThen | Method::Then => {
                 if !matches!(self.state.design.expr_node(value).kind, ExprKind::Closure { .. }) {
                     self.infer(value);
-                    self.checker.refuse_with(file, self.checker.state.design.expr_node(value).span, ValueForm::WithArgumentThatIsNotClosure, [match row { Method::Map => "map", Method::AndThen => "and_then", _ => "then" }.to_string()]);
+                    self.checker.refuse_with(file, self.checker.state.design.expr_node(value).span, ValueForm::WithArgumentThatIsNotClosure, [self.method_name(expr)]);
                     return None;
                 }
                 let params: Vec<Ty> = if row == Method::Then { vec![] } else { vec![payload] };

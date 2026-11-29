@@ -1436,6 +1436,7 @@ A few public functions live on storage types rather than handles.
 | --- | --- | --- |
 | `info(self)` | `&'static BuiltinInfo` | The table row; for a sized type, the row of its family. |
 | `number_family(self)` | `Option<NumberFamily>` | The family of the rows `UInt`, `Int` and `Float`, the names written with a width argument. |
+| `carrier_method(self)` | `Option<CarrierMethod>` | The carrier method this entry is when it is one of the four method rows. |
 | `width(self)` | `Option<u8>` | The width of a `uN`, `iN` or `fN` entry. |
 | `name(self)` | `String` | The exact spelling: `u8` for the entry the family row `uN` gives width 8. |
 

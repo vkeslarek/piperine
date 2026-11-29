@@ -651,6 +651,7 @@ impl WrittenReason {
     pub fn cases() -> Vec<KeptCase> {
         vec![
             KeptCase { identifier: "S10", subject: "`Fn` and `Nature`" },
+            KeptCase { identifier: "S13", subject: "the carrier methods `changed`, `prev`, `others` and `inflow`" },
             KeptCase { identifier: "S17", subject: "the primitive types and `gnd`" },
             KeptCase { identifier: "S18", subject: "the nature quantity keys" },
             KeptCase { identifier: "S19", subject: "the closed `#[derive]` set" },
@@ -742,11 +743,11 @@ fn every_kept_special_case_has_its_written_reason() {
 fn a_new_builtin_row_fails_the_guard() {
     // A row outside the closed set that the allowance (today's rows) does not list is unlisted; a primitive row is not a finding.
     let mut rows = BUILTINS.to_vec();
-    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Variant));
+    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Trait));
     rows.push(BuiltinRows::planted("bool", BuiltinKind::Type));
     let today = Allowance::parse("today", &Allowance::render(&BuiltinRows::undeclared(BUILTINS)));
     let verdict = today.judge(&BuiltinRows::undeclared(&rows));
-    assert_eq!(verdict.unlisted, ["Variant Planted\t1"]);
+    assert_eq!(verdict.unlisted, ["Trait Planted\t1"]);
     assert!(verdict.stale.is_empty());
 }
 
@@ -828,7 +829,7 @@ fn a_kept_case_without_a_reason_is_found() {
         "// Kept S18: the nature declaration is its own grammar and no function.\n".to_string(),
     ];
     let missing = WrittenReason::without_reason(&texts, &WrittenReason::cases());
-    assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S17", "S18", "S19", "S20"]);
+    assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S13", "S17", "S18", "S19", "S20"]);
 }
 
 #[test]

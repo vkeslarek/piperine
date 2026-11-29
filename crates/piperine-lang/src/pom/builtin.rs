@@ -1,8 +1,9 @@
 //! The closed table of names the language provides without a declaration:
-//! primitive types, the bounds `Nature` and `Fn`, `gnd` and
-//! the carrier methods `std` does not declare yet (`rise` and `fall` are `std` methods). The library traits are
-//! declared in `std/traits.msl`, the core functions, modules and `settle` in `std/core.msl`. Plain rows and plain
-//! functions; no macro.
+//! primitive types, the bounds `Nature` and `Fn`, `gnd` and the four carrier methods (`changed`, `prev`, `others`,
+//! `inflow`; `rise` and `fall` are `std` methods). Each row's reason is a `Kept S<n>` doc comment in `std/lib.msl`
+//! (S10, S13, S17), which says where its rules are. The library traits are declared in `std/traits.msl`, the core
+//! functions, modules and `settle` in `std/core.msl`, the methods in `std/numbers.msl`, `std/option.msl` and
+//! `std/sequences.msl`. Plain rows and plain functions; no macro.
 
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +12,6 @@ use serde::{Deserialize, Serialize};
 pub enum BuiltinKind {
     Type,
     Trait,
-    Variant,
     Method,
     /// A reference node of the language: `gnd`.
     Node,
@@ -40,6 +40,25 @@ const FLOAT_ROW: usize = 2;
 const UINT_FAMILY_ROW: usize = 6;
 const INT_FAMILY_ROW: usize = 7;
 const FLOAT_FAMILY_ROW: usize = 8;
+
+/// The four methods of a carrier that stay rows of [`BUILTINS`] (the reason is written at the rows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarrierMethod {
+    /// `changed`, §14.9.
+    Changed,
+    /// `prev`, §14.12.
+    Previous,
+    /// `others`, §14.12.
+    Others,
+    /// `inflow`, §14.1.
+    Inflow,
+}
+
+/// Index of the four carrier method rows in [`BUILTINS`].
+const CHANGED_ROW: usize = 14;
+const PREVIOUS_ROW: usize = 15;
+const OTHERS_ROW: usize = 16;
+const INFLOW_ROW: usize = 17;
 
 /// A family of number types written with its width as a generic argument (§1): `UInt<N>`, `Int<N>` or `Float<N>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +130,17 @@ impl BuiltinId {
             UINT_FAMILY_ROW => Some(NumberFamily::Unsigned),
             INT_FAMILY_ROW => Some(NumberFamily::Signed),
             FLOAT_FAMILY_ROW => Some(NumberFamily::Float),
+            _ => None,
+        }
+    }
+
+    /// The carrier method this entry is when it is one of the four method rows.
+    pub fn carrier_method(self) -> Option<CarrierMethod> {
+        match usize::from(self.0) {
+            CHANGED_ROW => Some(CarrierMethod::Changed),
+            PREVIOUS_ROW => Some(CarrierMethod::Previous),
+            OTHERS_ROW => Some(CarrierMethod::Others),
+            INFLOW_ROW => Some(CarrierMethod::Inflow),
             _ => None,
         }
     }

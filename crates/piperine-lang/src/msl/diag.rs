@@ -16,6 +16,43 @@ pub const COPY_HELP: &str = "every value is copied; delete the name";
 /// the flag modelled has three explicit forms.
 pub const UNKNOWN_HELP: &str = "no value is unknown: give the carrier an initial value, hold an absence in an `Option<T>`, or use `Logic` for the four-state level";
 
+/// The names the language took out (§1.4.6, §3.3) and the help the `E0161` for each carries. The table words a refusal and
+/// decides nothing: that a name is missing is the resolver's and the method lookup's finding.
+pub struct RemovedNames;
+
+impl RemovedNames {
+    /// The path names §1.4.6 took out: a value is copied where it is used.
+    const COPY_PATHS: [&'static str; 3] = ["Clone", "Copy", Self::COPY_METHOD];
+    /// The method §1.4.6 took out.
+    const COPY_METHOD: &'static str = "clone";
+    /// The path name the explicit model of unknowns took out (§3.3).
+    const UNKNOWN_PATHS: [&'static str; 1] = ["Unknown"];
+    /// The methods the explicit model of unknowns took out (§3.3).
+    const UNKNOWN_METHODS: [&'static str; 6] = ["known", "known_or", "is_known", "high", "level", "merge"];
+
+    /// The help of the `E0161` for a path that names `name`, if the language took the name out.
+    pub fn path_help(name: &str) -> Option<&'static str> {
+        if Self::COPY_PATHS.contains(&name) {
+            Some(COPY_HELP)
+        } else if Self::UNKNOWN_PATHS.contains(&name) {
+            Some(UNKNOWN_HELP)
+        } else {
+            None
+        }
+    }
+
+    /// The help of the `E0161` for a method called `name`, if the language took the method out.
+    pub fn method_help(name: &str) -> Option<&'static str> {
+        if name == Self::COPY_METHOD {
+            Some(COPY_HELP)
+        } else if Self::UNKNOWN_METHODS.contains(&name) {
+            Some(UNKNOWN_HELP)
+        } else {
+            None
+        }
+    }
+}
+
 /// An MSL error: a spec code (`E09xx`, `E0121`, ...), a one-line message, a
 /// primary label at the offending span, optional secondary labels and an
 /// optional help line naming the correct form.

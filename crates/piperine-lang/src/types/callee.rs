@@ -1,6 +1,6 @@
 //! What a call or a placement of the reachable set refers to: the row of a method, a built-in, a callee.
 
-use crate::pom::{DeclId, LanguageItem};
+use crate::pom::{CarrierMethod, DeclId, LanguageItem};
 
 use super::Intrinsic;
 
@@ -272,6 +272,18 @@ pub enum Builtin {
     Inflow,
     /// `c.others() -> V` on a resolved carrier: the resolution of every drive but the module's own (§5.2.7).
     Others,
+}
+
+impl Builtin {
+    /// The carrier method a method row of the builtin table is.
+    pub fn of(id: crate::pom::BuiltinId) -> Option<Builtin> {
+        match id.carrier_method()? {
+            CarrierMethod::Changed => Some(Builtin::Changed),
+            CarrierMethod::Previous => Some(Builtin::Prev),
+            CarrierMethod::Others => Some(Builtin::Others),
+            CarrierMethod::Inflow => Some(Builtin::Inflow),
+        }
+    }
 }
 
 /// What a call or a placement of the reachable set refers to.

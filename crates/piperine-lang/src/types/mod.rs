@@ -11,7 +11,6 @@ mod analog;
 mod attributes;
 mod callee;
 mod carrier;
-mod catalogue;
 mod check;
 mod generics;
 mod module;

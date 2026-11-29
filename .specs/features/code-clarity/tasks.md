@@ -2998,10 +2998,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+- [x] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+  - Departure (T114): the box cannot fully close. The four carrier rows (`changed`, `prev`, `others`, `inflow`) stay `BUILTINS` rows by the recorded T112 decision (design.md "Decisions of T112" 7), so `builtins_not_declared_in_std.tsv` holds exactly those 4; the spelling allowance is not empty (97 comparisons in 30 files remain, most of them not item names: the lexer, the parser, the printer) and only what T114 names is deleted. Both go to the user's review at T155.
   - Note: the empty-allowance box depends on T112 closing the four carrier rows (`changed`, `prev`, `others`, `inflow`) T108 kept; if T112 keeps any with a written reason, that row is the one this box cannot clear and the stop goes to the user's review at T155.
-- [ ] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
-- [ ] Gate check passes: Golden
+- [x] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
+  - Note: the test reads §0.11 for S1 to S8, S11 (and its modules row), S12 and S14 to S16 (S9 is spec-closure's, S10 and S17 to S20 are kept, S13 stopped at the four carrier rows) and checks every link of each row names a page and a heading; two links to `#2264-parse_table-parse_hex` (S3, S15) named no heading and now name `#2264-include_str-parse_table-parse_hex`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -3176,8 +3178,8 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [x] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
-- [ ] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
-  > Unticked by phase 17 verification (P17-7): re-tick after the lane merge, when T114's test exists.
+- [x] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
+  > Unticked by phase 17 verification (P17-7), re-ticked by T114: the test now exists (`spec_structure`, `structure.rs`) and passes for S1 and S2.
   > The test and the note's format are T114's (lane F) and do not exist on this branch yet: `docs/spec/index.md` §0.11 names S1 and S2 in a table (Id, special case, removed by, now), for T114 to adopt or reshape at the merge.
 - [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
 
@@ -3228,8 +3230,8 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [x] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
-- [ ] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
-  > The first half holds (`a_bang_form_is_a_parse_error`). Unticked by phase 17 verification (P17-7) for the second: re-tick after the lane merge, when T114's test `the_revision_note_names_every_special_case_removed` exists.
+- [x] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
+  > The first half holds (`a_bang_form_is_a_parse_error`). Unticked by phase 17 verification (P17-7) for the second, re-ticked by T114: `the_revision_note_names_every_special_case_removed` now exists and passes for S3.
 - [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
 
 **Departures (T123)**: `include_str` is `LanguageItem::IncludeStr` (`io::include_str`), typed by `ExpressionTyping::include_str` (a call outside a `const` initializer is `E0610`, a path that is no literal `E0611`, now an elaboration code) and read through `Design::included_path` by the const evaluator, the file reader and the text resolver; `ExprKind::IncludeStr` (syntax tree and object model), its production, printer, lowering, `ValueForm::IncludeStr` and the parse-time `E0611` fixture are deleted, and `include_str!(` is the macro `E0901` with the help naming the function. Appendix A.1 rules 4 and 5 are one rule (the later rules move up one: the references to 6 and 8 follow); Appendix B loses construct 44 `emit` and 45 `include_str` (the `emit` kept in T121), the `!` forms row and the `calls` count, so it counts 58 (B.3.5 amendments 1 to 9); `b1_counts_58_constructs` (renamed in phase 17's fix round, it kept its old name here) asserts 58. `docs/pom/{model,mapping}.md` lose the node and renumber. The Book's engine part counts nine items, its `std::io` table names `include_str`, the 11 uses and four rows follow, and `types~e23ea6a6` replaces the claim of the `!` forms (its test is `no_built_in_bang_form_exists`). `std/io.msl` declares it beside `parse_table`; the engine table counts nine.

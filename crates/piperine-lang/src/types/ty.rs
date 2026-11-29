@@ -308,6 +308,12 @@ impl Length {
 }
 
 impl Ty {
+    /// Whether the methods of the type are a closed set (Appendix H rule 1): a name no `impl` of `std` gives such a type is
+    /// `E0161`, and on any other type the subset has not closed yet it is `P0001`.
+    pub fn has_closed_methods(&self) -> bool {
+        matches!(self, Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::GenericFloat { .. } | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::Bool | Ty::Option(_) | Ty::Array(..) | Ty::Range { .. } | Ty::Iterator { .. })
+    }
+
     /// The array of `length` elements of `element`.
     pub fn array(element: Ty, length: u64) -> Ty {
         Ty::Array(Box::new(element), Length::Fixed(length))

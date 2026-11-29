@@ -1445,6 +1445,19 @@ A family of number types written with its width as a generic argument (§1). `Bu
 | `Signed` | — | `Int<N>`, the signed integers. |
 | `Float` | — | `Float<N>`, the IEEE 754 floats. |
 
+### `CarrierMethod`
+
+*enum* in `src/pom/builtin.rs`.
+
+The four methods of a carrier that stay rows of `BUILTINS` (`std/lib.msl`, `Kept S13`). `BuiltinId::carrier_method` gives it for those rows.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Changed` | — | `changed`, §14.9. |
+| `Previous` | — | `prev`, §14.12. |
+| `Others` | — | `others`, §14.12. |
+| `Inflow` | — | `inflow`, §14.1. |
+
 ### `BuiltinId`
 
 *struct* in `src/pom/builtin.rs`.

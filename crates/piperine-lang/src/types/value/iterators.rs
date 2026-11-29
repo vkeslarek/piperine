@@ -3,7 +3,7 @@
 //!
 //! A range expression is a [`Ty::Range`]; `iter()` of an array and the adaptors give a
 //! [`Ty::Iterator`]. Every element is a value: a closure takes the element, never a reference.
-//! The rows with a fixed signature are in `catalogue.rs`; the rows with a closure, a second
+//! The rows with a fixed signature are the `extern "intrinsic"` methods of `std/sequences.msl`; the rows with a closure, a second
 //! sequence or a condition on the element type are judged here.
 
 use crate::refusal::forms::ValueForm;
@@ -11,7 +11,6 @@ use crate::msl::Span;
 use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
-use crate::types::catalogue::Lookup;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::{Method, Ty};
 
@@ -164,7 +163,7 @@ impl ExpressionTyping<'_, '_> {
             // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
             Method::IteratorRev => {
                 let node = self.state.design.expr_node(expr).clone();
-                self.method_not_found(&node, &iterator(element.clone(), false), Lookup::Absent, file)
+                self.method_not_found(&node, &iterator(element.clone(), false), file)
             }
             _ => None,
         }
