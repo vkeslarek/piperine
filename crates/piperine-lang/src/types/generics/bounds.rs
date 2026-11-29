@@ -369,7 +369,7 @@ impl GenericsSolver<'_, '_> {
         }
         let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
         let parameter = Ty::Param(param).name(self.state.design);
-        let hint = if name == "clone" {
+        let hint = if crate::msl::diag::RemovedNames::is_copy_method(name) {
             "every value is copied; delete the name".to_string()
         } else if let Some(bound) = self.bound_giving(name) {
             format!("`{name}` comes from `{bound}`: add `{parameter}: {bound}`")

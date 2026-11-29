@@ -213,7 +213,7 @@ impl TraitTyping<'_, '_> {
         let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if member.name.text != "default" || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
+        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
             return None;
         }
         let span = self.state.design.expr_node(expr).span;

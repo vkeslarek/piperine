@@ -79,7 +79,7 @@ pub enum ValueForm {
     CarrierOfChildReadByItsParent,
     /// closure
     Closure,
-    /// a closure argument that is not a closure literal
+    /// an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined
     ClosureArgumentThatIsNotClosureLiteral,
     /// a closure of more than one parameter
     ClosureOfMoreThanOneParameter,
@@ -688,7 +688,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CalleeWhoseFunctionValueHasNoFunction), text: "a callee whose function value has no function type once lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CarrierOfChildReadByItsParent), text: "a carrier of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Closure), text: "closure", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ClosureArgumentThatIsNotClosureLiteral), text: "a closure argument that is not a closure literal", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::ClosureArgumentThatIsNotClosureLiteral), text: "an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureOfMoreThanOneParameter), text: "a closure of more than one parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureParameterThatIsNotName), text: "a closure parameter that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureThatCapturesWhereFunctionPointerFn), text: "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)", owner: RefusalOwner::Gap("L85") },

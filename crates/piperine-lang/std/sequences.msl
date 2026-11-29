@@ -50,7 +50,7 @@ impl<T> Range<T> {
 }
 
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
-/// allows it, which the core keeps track of, and a closure argument is written in place, its body inlined.
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
 impl<T> Iterator<T> {
     /// `f(x)` for each element `x`.
     pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;

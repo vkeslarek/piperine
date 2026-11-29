@@ -597,7 +597,7 @@
   "family": "Structure",
   "name": "ChoiceOfArraysOfTemplatesWithNo"
  },
- "a closure argument that is not a closure literal": {
+ "an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined": {
   "family": "Value",
   "name": "ClosureArgumentThatIsNotClosureLiteral"
  },

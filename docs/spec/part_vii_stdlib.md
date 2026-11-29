@@ -2449,7 +2449,7 @@ pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
 
 The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
 
-The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds also finds those of the iterator it is (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the closure is written in place: the engine inlines its body. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
+The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds also finds those of the iterator it is (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
 
 ```rust
 /// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
@@ -2500,7 +2500,7 @@ impl<T> Range<T> {
 }
 
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
-/// allows it, which the core keeps track of, and a closure argument is written in place, its body inlined.
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
 impl<T> Iterator<T> {
     /// `f(x)` for each element `x`.
     pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
@@ -2536,7 +2536,7 @@ impl<T> Iterator<T> {
 
 ### 22.11 `Option`
 
-The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2), and the methods of H.4 are `extern "intrinsic"` methods of `impl<T> Option<T>` in the same file, found by the ordinary method lookup; one that takes a closure is generic with an `Fn` bound, the closure written in place.
+The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2), and the methods of H.4 are `extern "intrinsic"` methods of `impl<T> Option<T>` in the same file, found by the ordinary method lookup; one that takes a closure is generic with an `Fn` bound; a closure literal is inlined and a function's name or a closure variable is called as a value, except in `and_then`, which wants a literal.
 
 ```rust
 /// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its

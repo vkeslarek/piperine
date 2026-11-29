@@ -30,6 +30,11 @@ impl RemovedNames {
     /// The methods the explicit model of unknowns took out (§3.3).
     const UNKNOWN_METHODS: [&'static str; 6] = ["known", "known_or", "is_known", "high", "level", "merge"];
 
+    /// Whether `name` is the method §1.4.6 took out.
+    pub fn is_copy_method(name: &str) -> bool {
+        name == Self::COPY_METHOD
+    }
+
     /// The help of the `E0161` for a path that names `name`, if the language took the name out.
     pub fn path_help(name: &str) -> Option<&'static str> {
         if Self::COPY_PATHS.contains(&name) {
@@ -43,7 +48,7 @@ impl RemovedNames {
 
     /// The help of the `E0161` for a method called `name`, if the language took the method out.
     pub fn method_help(name: &str) -> Option<&'static str> {
-        if name == Self::COPY_METHOD {
+        if Self::is_copy_method(name) {
             Some(COPY_HELP)
         } else if Self::UNKNOWN_METHODS.contains(&name) {
             Some(UNKNOWN_HELP)

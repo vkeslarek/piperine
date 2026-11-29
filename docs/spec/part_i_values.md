@@ -974,7 +974,7 @@ of the functions it calls. A function may belong to several classes; the restric
   ordinary method lookup ([§3.7.8](#37-traits)) and typed from its declared signature, the
   methods of Appendix H (Part VII §22.10 to §22.12): a generic one has its own parameters
   inferred as any generic method does, so a bound `F: Fn(T) -> U` admits a closure, a
-  function's name or a closure variable; a bound of its `impl` (`T: PartialEq` of an array's
+  function's name or a closure variable (`and_then` alone wants a closure literal, because a function whose result is an `Option` is no value: a name or a closure variable passed to it checks and is `P0001` at elaboration); a bound of its `impl` (`T: PartialEq` of an array's
   `contains`) is a bound like any other (`E0187`); an `Iterator<T>` a method yields is
   reversible as Appendix H.7 rule 3 says, which the type `Iterator<T>` does not write. Three rows
   are typed by their contract instead, because no signature of §3 states it: `sum` (its element

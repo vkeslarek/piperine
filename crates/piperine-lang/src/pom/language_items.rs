@@ -85,6 +85,10 @@ pub enum LanguageItem {
     Integer,
     /// `std::traits::Default::default`, the default value (H.8 rule 4).
     DefaultFunction,
+    /// `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8).
+    ResolveFunction,
+    /// `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4).
+    Prelude,
     /// `std::traits::From::from`, the conversion (H.8 rule 8).
     FromFunction,
     /// `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2).
@@ -348,7 +352,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 163] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 165] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -383,6 +387,8 @@ impl LanguageItem {
         (LanguageItem::TableRow, "io::TableRow", ItemShape::Trait),
         (LanguageItem::Integer, "io::Integer", ItemShape::Trait),
         (LanguageItem::DefaultFunction, "traits::Default::default", ItemShape::Function),
+        (LanguageItem::ResolveFunction, "traits::Resolve::resolve", ItemShape::Function),
+        (LanguageItem::Prelude, "prelude", ItemShape::Namespace),
         (LanguageItem::FromFunction, "traits::From::from", ItemShape::Function),
         (LanguageItem::EqualFunction, "traits::PartialEq::eq", ItemShape::Function),
         (LanguageItem::NotEqualFunction, "traits::PartialEq::ne", ItemShape::Function),

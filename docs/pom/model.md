@@ -1311,6 +1311,8 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Shr` | — | `std::traits::Shr`, `a >> k` (H.10). |
 | `Resolve` | — | `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8). |
 | `DefaultFunction` | — | `std::traits::Default::default`, the default value (H.8 rule 4). |
+| `ResolveFunction` | — | `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8). |
+| `Prelude` | — | `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4). |
 | `FromFunction` | — | `std::traits::From::from`, the conversion (H.8 rule 8). |
 | `EqualFunction` | — | `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2). |
 | `NotEqualFunction` | — | `std::traits::PartialEq::ne`, the function of `!=` (H.8 rule 2). |
