@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use piperine_ir::{BodyId, Ir, IrBuilder};
-use piperine_transpile::{Compiled, Error, Settings, Transpiler};
+use piperine_transpile::{Compiled, TranspileError, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
 
@@ -106,7 +106,7 @@ impl Wrapper {
 // RS-01 AC 1, RS-02 AC 4: each of the five M1 designs compiles with no error and the compiler
 // has nothing to say (a fresh build, so its standard error is the build's).
 #[test]
-fn the_m1_design_compiles_with_no_error_and_no_warning() {
+fn the_core_design_compiles_with_no_error_and_no_warning() {
     let cache = tempfile::tempdir().unwrap();
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
     let bodies = [
@@ -163,7 +163,7 @@ fn a_changed_ir_is_another_entry() {
     let resistor = Compilation::compile(&Compilation::transpiler(DeviceDesigns::resistor()), &settings);
     let capacitor = Compilation::compile(&Compilation::transpiler(DeviceDesigns::capacitor()), &settings);
     assert_ne!(resistor.source_path(), capacitor.source_path());
-    assert_ne!(resistor.entry().dir(), capacitor.entry().dir());
+    assert_ne!(resistor.entry().directory(), capacitor.entry().directory());
     assert!(resistor.entry().library().is_file() && capacitor.entry().library().is_file());
     assert_eq!(resistor.loaded().names(), vec!["Resistor"]);
     assert_eq!(capacitor.loaded().names(), vec!["Capacitor"]);
@@ -184,7 +184,7 @@ fn another_compiler_version_is_another_entry() {
 
     let with_a = Compilation::compile(&t, &a.settings(&cache));
     let with_b = Compilation::compile(&t, &b.settings(&cache));
-    assert_ne!(with_a.entry().dir(), with_b.entry().dir());
+    assert_ne!(with_a.entry().directory(), with_b.entry().directory());
     assert!(!with_b.report().cache_hit, "the other compiler text is a miss");
     assert_eq!(b.builds().len(), 2, "the other compiler built the ABI and the design again: {:?}", b.builds());
     // and each compiler text is a hit on its own entry afterwards
@@ -202,7 +202,7 @@ fn a_compile_error_keeps_the_source_and_shows_stderr() {
     let cache = work.path().join("cache");
     let t = Compilation::transpiler(DeviceDesigns::resistor());
     let err = t.compile(&wrapper.settings(&cache)).expect_err("the compiler fails");
-    let Error::CompileFailed { stderr, source } = &err else { panic!("{err:?}") };
+    let TranspileError::CompileFailed { stderr, source } = &err else { panic!("{err:?}") };
     assert!(stderr.contains("boom from the wrapper"), "{stderr}");
     assert!(source.is_file(), "the generated source stays on disk: {}", source.display());
     assert!(source.starts_with(&cache), "under the cache: {}", source.display());
@@ -240,7 +240,7 @@ fn a_corrupted_library_is_rebuilt() {
     // bytes are not the first build's, which carry the staging path in their debug info)
     let rebuilt = std::fs::read(again.entry().library()).unwrap();
     assert_ne!(rebuilt, bad);
-    assert_eq!(piperine_transpile::Manifest::hash(&rebuilt), again.entry().manifest().unwrap().library_sha256);
+    assert_eq!(piperine_transpile::CacheManifest::hash(&rebuilt), again.entry().manifest().unwrap().library_sha256);
     assert_eq!(again.loaded().names(), vec!["Resistor"]);
 }
 

@@ -6,18 +6,18 @@
 
 use super::shape_entry::ShapeEntry;
 use piperine_abi::layout::{BIT, BYTE, F64, LOW, NONE};
-use piperine_abi::raw::{Cell, Layout, Pin, Shape, cell, global, kind, leaf, part, pin_flag, role};
+use piperine_abi::raw::{ShapeCell, ShapeLayout, Pin, RawShape, cell, global, kind, leaf, part, pin_flag, role};
 use piperine_ir::{
     BodyId, BodySpec, CarrierRole, TypeConstant, Event, EventSource, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, Stream, StreamField, ValueType,
 };
-use piperine_digital_solver::dag::{Dag, Step};
-use piperine_digital_solver::net::{NetId, NetSpec};
+use piperine_digital_solver::dag::{Dag, DagStep};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::plan::FnNode;
-use piperine_plan::{BodyPlan, Mode, RecordLayout, Source, Target};
+use piperine_plan::{BodyPlan, PlanMode, RecordLayout, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
 
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 
 /// One body alone in a design, under an empty top body, as the IR's own tests place it.
 struct Alone;
@@ -62,7 +62,7 @@ impl Alone {
 struct Find;
 
 impl Find {
-    fn function_names(shape: &Shape<'_>) -> Vec<String> {
+    fn function_names(shape: &RawShape<'_>) -> Vec<String> {
         shape.functions.iter().map(|f| f.name.as_str().to_string()).collect()
     }
 }
@@ -72,12 +72,12 @@ struct DigitalShapeProbe;
 
 impl DigitalShapeProbe {
     /// A cell of a pin.
-    fn pin(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// A layout as the assertions read it: size, align and, per field, name, leaf, offset and count.
-    fn layout(l: &Layout<'_>) -> (u32, u32, Vec<(String, u32, u32, u32)>) {
+    fn layout(l: &ShapeLayout<'_>) -> (u32, u32, Vec<(String, u32, u32, u32)>) {
         (l.size, l.align, l.fields.iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset, f.count)).collect())
     }
 
@@ -88,7 +88,7 @@ impl DigitalShapeProbe {
     }
 
     /// Whether the shape has a pin called `name`.
-    fn has_pin(shape: &Shape<'_>, name: &str) -> bool {
+    fn has_pin(shape: &RawShape<'_>, name: &str) -> bool {
         shape.pins.iter().any(|p| p.name.as_str() == name)
     }
 }
@@ -100,7 +100,7 @@ struct PinView {
     kind: u32,
     role: u32,
     flags: u32,
-    init: Vec<u8>,
+    initial_value: Vec<u8>,
     origin: String,
 }
 
@@ -111,7 +111,7 @@ impl PinView {
             kind: p.kind,
             role: p.role,
             flags: p.flags,
-            init: p.init.as_slice().to_vec(),
+            initial_value: p.initial_value.as_slice().to_vec(),
             origin: p.origin.as_str().to_string(),
         }
     }
@@ -126,7 +126,7 @@ impl ShapeBodies {
     // `Option<f64>` is the presence byte then the eight bytes of the real
     fn options(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Options", "options.msl", 1));
-        let carriers = [("o", ValueType::Option(Box::new(ValueAliases::u(8)))), ("x", ValueType::Option(Box::new(ValueType::F64)))];
+        let carriers = [("o", ValueType::Option(Box::new(ValueAliases::unsigned(8)))), ("x", ValueType::Option(Box::new(ValueType::F64)))];
         for (k, (name, ty)) in carriers.into_iter().enumerate() {
             b.carrier(body, Buck::carrier(name, ty, CarrierRole::Signal, None, "options.msl", 2 + k as u32, 5)).expect("a body this builder handed out");
         }
@@ -139,20 +139,20 @@ impl ShapeBodies {
         let carriers: [(&str, ValueType, CarrierRole, Option<TypeConstant>); 16] = [
             ("b", ValueType::Bool, CarrierRole::In, None),
             ("r", ValueType::F64, CarrierRole::Out, Some(TypeConstant::Real(IrReal::new(1.5)))),
-            ("u1", ValueAliases::u(1), CarrierRole::Out, Some(TypeConstant::Integer(1))),
-            ("u8", ValueAliases::u(8), CarrierRole::Signal, Some(TypeConstant::Integer(255))),
-            ("u9", ValueAliases::u(9), CarrierRole::Signal, Some(TypeConstant::Integer(300))),
-            ("u16", ValueAliases::u(16), CarrierRole::Signal, None),
-            ("u17", ValueAliases::u(17), CarrierRole::Signal, None),
-            ("u32", ValueAliases::u(32), CarrierRole::Signal, None),
-            ("u33", ValueAliases::u(33), CarrierRole::Signal, None),
-            ("u64", ValueAliases::u(64), CarrierRole::Signal, Some(TypeConstant::Integer(u64::MAX as i128))),
-            ("i1", ValueAliases::i(1), CarrierRole::Signal, Some(TypeConstant::Integer(-1))),
-            ("i8", ValueAliases::i(8), CarrierRole::Signal, Some(TypeConstant::Integer(-128))),
-            ("i9", ValueAliases::i(9), CarrierRole::Signal, Some(TypeConstant::Integer(-2))),
-            ("i32", ValueAliases::i(32), CarrierRole::Signal, None),
-            ("i33", ValueAliases::i(33), CarrierRole::Signal, None),
-            ("i64", ValueAliases::i(64), CarrierRole::Signal, Some(TypeConstant::Integer(i64::MIN as i128))),
+            ("u1", ValueAliases::unsigned(1), CarrierRole::Out, Some(TypeConstant::Integer(1))),
+            ("u8", ValueAliases::unsigned(8), CarrierRole::Signal, Some(TypeConstant::Integer(255))),
+            ("u9", ValueAliases::unsigned(9), CarrierRole::Signal, Some(TypeConstant::Integer(300))),
+            ("u16", ValueAliases::unsigned(16), CarrierRole::Signal, None),
+            ("u17", ValueAliases::unsigned(17), CarrierRole::Signal, None),
+            ("u32", ValueAliases::unsigned(32), CarrierRole::Signal, None),
+            ("u33", ValueAliases::unsigned(33), CarrierRole::Signal, None),
+            ("u64", ValueAliases::unsigned(64), CarrierRole::Signal, Some(TypeConstant::Integer(u64::MAX as i128))),
+            ("i1", ValueAliases::signed(1), CarrierRole::Signal, Some(TypeConstant::Integer(-1))),
+            ("i8", ValueAliases::signed(8), CarrierRole::Signal, Some(TypeConstant::Integer(-128))),
+            ("i9", ValueAliases::signed(9), CarrierRole::Signal, Some(TypeConstant::Integer(-2))),
+            ("i32", ValueAliases::signed(32), CarrierRole::Signal, None),
+            ("i33", ValueAliases::signed(33), CarrierRole::Signal, None),
+            ("i64", ValueAliases::signed(64), CarrierRole::Signal, Some(TypeConstant::Integer(i64::MIN as i128))),
         ];
         for (k, (name, ty, role, init)) in carriers.into_iter().enumerate() {
             b.carrier(body, Buck::carrier(name, ty, role, init, "widths.msl", 2 + k as u32, 5)).expect("a body this builder handed out");
@@ -166,7 +166,7 @@ impl ShapeBodies {
         let body = b.body(BodySpec { params: vec![Buck::param("k", "g.msl", 1, Some(1.0), None)], ..Buck::spec("Guarded", "g.msl", 1) });
         b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, "g.msl", 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("en", ValueType::Bool, CarrierRole::In, None, "g.msl", 1, 30)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "g.msl", 2, 22);
+        let mut x = DigitalExpressionBuilder::new(b, "g.msl", 2, 22);
         let en = x.carrier(1, ValueType::Bool);
         let k = x.param(0, ValueType::F64);
         let zero = x.real(0.0);
@@ -186,14 +186,14 @@ impl ShapeBodies {
         let body = b.body(Buck::spec("Arms", "a.msl", 1));
         b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, "a.msl", 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("c", ValueType::Bool, CarrierRole::In, Some(TypeConstant::Bool(false)), "a.msl", 1, 30)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("b", ValueAliases::u(8), CarrierRole::Out, None, "a.msl", 1, 40)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("b", ValueAliases::unsigned(8), CarrierRole::Out, None, "a.msl", 1, 40)).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin("a.msl", 2, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "a.msl", 3, 9);
+        let mut x = DigitalExpressionBuilder::new(b, "a.msl", 3, 9);
         let c = x.carrier(1, ValueType::Bool);
-        let two = x.integer(2, ValueAliases::u(8));
+        let two = x.integer(2, ValueAliases::unsigned(8));
         let one_ns = x.real(1e-9);
         let then = x.commit(2, two, Some(one_ns));
-        let three = x.integer(3, ValueAliases::u(8));
+        let three = x.integer(3, ValueAliases::unsigned(8));
         let two_ns = x.real(2e-9);
         let otherwise = x.commit(2, three, Some(two_ns));
         let otherwise = x.block(vec![otherwise], None, ValueType::Unit);
@@ -217,7 +217,7 @@ impl ShapeBodies {
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "d.msl", 1, 40)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("y", ValueType::Bool, CarrierRole::Out, None, "d.msl", 1, 50)).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin("d.msl", 2, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "d.msl", 3, 9);
+        let mut x = DigitalExpressionBuilder::new(b, "d.msl", 3, 9);
         let mut stmts = Vec::new();
         for delay in 0..6 {
             let value = x.carrier(1, ValueType::Bool);
@@ -236,7 +236,7 @@ impl ShapeBodies {
             stmts.push(x.commit(2, value, after));
         }
         Buck::reaction(b, body, vec![changed], stmts, vec![], "d.msl", 2);
-        let mut x = Dx::new(b, "d.msl", 5, 9);
+        let mut x = DigitalExpressionBuilder::new(b, "d.msl", 5, 9);
         let value = x.carrier(1, ValueType::Bool);
         let after = x.real(3e-9);
         b.drive(body, piperine_ir::Drive { carrier: 3, value, after: Some(after), origin: Buck::origin("d.msl", 5, 5), element: None, path: vec![] }).expect("a body this builder handed out");
@@ -253,7 +253,7 @@ impl ShapeBodies {
             ..Buck::spec("GuardedCross", "gc.msl", 1)
         });
         b.carrier(body, Buck::carrier("en", ValueType::Bool, CarrierRole::In, None, "gc.msl", 1, 30)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "gc.msl", 2, 12);
+        let mut x = DigitalExpressionBuilder::new(b, "gc.msl", 2, 12);
         let v = x.probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground);
         let en = x.carrier(0, ValueType::Bool);
         let guard = en;
@@ -321,7 +321,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
 
     // RS-12 AC 1: an initial value gives `HAS_INIT` with its bytes; abi.md P3: the value
     // little-endian and nothing else. No initial value: no flag, no bytes.
-    let init = |i: usize| pins[i].init.as_slice().to_vec();
+    let init = |i: usize| pins[i].initial_value.as_slice().to_vec();
     assert_eq!(init(1), 1.5f64.to_le_bytes(), "r = 1.5");
     assert_eq!(init(2), [1], "u1 = 1");
     assert_eq!(init(3), [255], "u8 = 255");
@@ -332,15 +332,15 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     assert_eq!(init(12), [254, 255], "i9 = -2 in an I16");
     assert_eq!(init(15), [0, 0, 0, 0, 0, 0, 0, 128], "i64 = -2^63");
     for (i, p) in pins.iter().enumerate() {
-        let given = !p.init.is_empty();
+        let given = !p.initial_value.is_empty();
         assert_eq!(p.flags & pin_flag::HAS_INIT != 0, given, "pin {}: HAS_INIT exactly when it has an initial value", p.name.as_str());
         assert_eq!(p.flags & !pin_flag::HAS_INIT, 0, "pin {}: no other flag", p.name.as_str());
         if given {
-            assert_eq!(p.init.len(), p.layout.size as usize, "pin {}: init fills the layout", p.name.as_str());
+            assert_eq!(p.initial_value.len(), p.layout.size as usize, "pin {}: init fills the layout", p.name.as_str());
         }
         assert_eq!(p.origin.as_str(), format!("widths.msl:{}:5", 2 + i), "pin {}: origin of the carrier", p.name.as_str());
     }
-    assert!([0, 5, 6, 7, 8, 13, 14].iter().all(|i| pins[*i].init.is_empty()));
+    assert!([0, 5, 6, 7, 8, 13, 14].iter().all(|i| pins[*i].initial_value.is_empty()));
 
     // Carrier pins come after the M1 pins, and every M1 pin keeps its index: in the switch
     // (params `ron`, `roff` with a `where` each, ports `p`, `n`, carrier `g`) the M1 order of
@@ -350,7 +350,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     let pins: Vec<PinView> = plan.shape().shape().pins.iter().map(PinView::of).collect();
     let names: Vec<&str> = pins.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["ron", "roff", "p", "n", "check:ron", "check:roff", "g"]);
-    assert_eq!(pins[6], PinView { name: "g".into(), kind: kind::DISCRETE, role: role::PORT, flags: 0, init: vec![], origin: "switch.msl:1:52".into() });
+    assert_eq!(pins[6], PinView { name: "g".into(), kind: kind::DISCRETE, role: role::PORT, flags: 0, initial_value: vec![], origin: "switch.msl:1:52".into() });
     assert_eq!(DigitalShapeProbe::layout(&plan.shape().shape().pins.get(6).expect("pin g").layout), DigitalShapeProbe::layout(&BIT));
 
     // The Dpwm: ports first, then signals, each with its `= 0` or `= false`.
@@ -360,7 +360,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     let carrier_pins: Vec<PinView> =
         shape.pins.iter().filter(|p| p.kind == kind::DISCRETE && p.role != role::PARAM && p.role != role::GLOBAL).map(PinView::of).collect();
     assert!(!DigitalShapeProbe::has_pin(shape, "resolution"), "no reaction decides on an unknown, so no `RESOLUTION` pin");
-    let summary: Vec<(&str, u32, Vec<u8>)> = carrier_pins.iter().map(|p| (p.name.as_str(), p.role, p.init.clone())).collect();
+    let summary: Vec<(&str, u32, Vec<u8>)> = carrier_pins.iter().map(|p| (p.name.as_str(), p.role, p.initial_value.clone())).collect();
     let (port, private) = (role::PORT, role::PRIVATE);
     assert_eq!(
         summary,
@@ -399,8 +399,8 @@ fn a_drive_is_a_discrete_function() {
     let f = shape.functions.iter().find(|f| f.name.as_str() == "drive:at_target").expect("drive:at_target");
     assert_eq!(f.origin.as_str(), "control.msl:24:5", "the drive's origin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:at_target").expect("its index");
-    assert_eq!(plan.functions()[k].mode, Mode::Drive(0));
-    assert_eq!(plan.functions()[k].writes, [Target::Carrier(4)]);
+    assert_eq!(plan.functions()[k].mode, PlanMode::Drive(0));
+    assert_eq!(plan.functions()[k].writes, [PlanTarget::Carrier(4)]);
     // A discrete function writes a discrete pin (F2): no term, input or watch.
     assert!(shape.pins.get(at_target as usize).is_some_and(|p| p.kind == kind::DISCRETE));
 
@@ -424,7 +424,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape().shape();
     let pins: Vec<(u32, u32, u32, Vec<u8>)> =
-        shape.pins.iter().map(|p| (p.kind, p.role, p.flags, p.init.as_slice().to_vec())).collect();
+        shape.pins.iter().map(|p| (p.kind, p.role, p.flags, p.initial_value.as_slice().to_vec())).collect();
     let (discrete, event, port, private) = (kind::DISCRETE, kind::EVENT, role::PORT, role::PRIVATE);
     assert_eq!(
         pins,
@@ -442,7 +442,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     assert_eq!(reads, [DigitalShapeProbe::pin(0, part::VALUE), DigitalShapeProbe::pin(0, part::CHANGED)]);
     assert_eq!(writes, [DigitalShapeProbe::pin(3, part::CHANGED)], "fires the event pin: abi.md §4.1, an event pin is written through CHANGED");
     assert_eq!(partials, []);
-    assert_eq!(plan.functions()[0].mode, Mode::Event(0));
+    assert_eq!(plan.functions()[0].mode, PlanMode::Event(0));
 
     // The oscillator's bare `clk.changed()` (no guard) reads the same two cells of `clk`.
     let (ir, body) = Alone::design(Buck::oscillator);
@@ -465,7 +465,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     assert_eq!(got, want, "the carrier's VALUE and CHANGED and every pin of the guard, once each");
     assert_eq!(writes, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "event:0"), part::CHANGED)]);
     assert!(shape.pins.get(ShapeEntry::pin(shape, "event:0") as usize).is_some_and(|p| p.kind == kind::EVENT && p.role == role::PRIVATE));
-    assert_eq!(plan.functions()[0].reads.iter().filter(|r| matches!(r, Source::CarrierChanged(_))).count(), 1);
+    assert_eq!(plan.functions()[0].reads.iter().filter(|r| matches!(r, PlanSource::CarrierChanged(_))).count(), 1);
 }
 
 #[test]
@@ -549,8 +549,8 @@ fn a_reaction_lists_its_events_reads_and_statements() {
     let lens: Vec<u32> = statements.iter().map(|st| st.2).collect();
     assert_eq!(lens, [2, 2, 2, 1, 1, 1, 1, 1, 1]);
     assert!(statements.iter().all(|st| st.1 == 0 && st.3 == 0));
-    let carriers: Vec<Target> = plan.reactions()[0].statements.iter().map(|st| st.target).collect();
-    assert_eq!(carriers, [9, 10, 12, 13, 14, 5, 6, 11, 8].map(Target::Carrier), "the plan's statements name the carriers, in the same order");
+    let carriers: Vec<PlanTarget> = plan.reactions()[0].statements.iter().map(|st| st.target).collect();
+    assert_eq!(carriers, [9, 10, 12, 13, 14, 5, 6, 11, 8].map(PlanTarget::Carrier), "the plan's statements name the carriers, in the same order");
 
     // RefRamp: three commits to `reference` in one `if`/`else if` chain are three statements.
     let (ir, body) = Alone::design(Buck::ref_ramp);
@@ -573,8 +573,8 @@ fn an_if_lists_its_then_statement_before_its_else() {
     // `else` commit (2 ns)
     let (_, _, statements) = ShapeEntry::reaction(shape, "reaction:0");
     assert_eq!(statements, [(b, 0, 1, later, 1e-9), (b, 0, 1, later, 2e-9)]);
-    let mins: Vec<(Target, Option<f64>)> = plan.reactions()[0].statements.iter().map(|st| (st.target, st.min_after)).collect();
-    assert_eq!(mins, [(Target::Carrier(2), Some(1e-9)), (Target::Carrier(2), Some(2e-9))]);
+    let mins: Vec<(PlanTarget, Option<f64>)> = plan.reactions()[0].statements.iter().map(|st| (st.target, st.min_after)).collect();
+    assert_eq!(mins, [(PlanTarget::Carrier(2), Some(1e-9)), (PlanTarget::Carrier(2), Some(2e-9))]);
 }
 
 #[test]
@@ -613,7 +613,7 @@ fn a_probing_reaction_reads_the_continuous_pin() {
         reads,
         [DigitalShapeProbe::pin(ain, part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "vref"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "tconv"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "tstrobe"), part::VALUE)]
     );
-    assert!(plan.reactions()[0].reads.contains(&Source::Node(0)));
+    assert!(plan.reactions()[0].reads.contains(&PlanSource::Node(0)));
     // code (a `u10`: 4 bytes), done, done: the three commits in source order
     let (code, done) = (ShapeEntry::pin(shape, "code"), ShapeEntry::pin(shape, "done"));
     assert_eq!(statements, [(code, 0, 2, 0, 0.0), (done, 0, 1, 0, 0.0), (done, 0, 1, 0, 0.0)]);
@@ -639,7 +639,7 @@ fn a_cross_event_is_a_watch_with_partials() {
     let (a, vth, hyst, d) = (ShapeEntry::pin(shape, "a"), ShapeEntry::pin(shape, "vth"), ShapeEntry::pin(shape, "hyst"), ShapeEntry::pin(shape, "d"));
     let (up, down) = (ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "event:1"));
     let d_pin = shape.pins.get(d as usize).expect("d");
-    assert_eq!((d_pin.kind, d_pin.role, d_pin.init.as_slice()), (kind::DISCRETE, role::PORT, &LOW[..]), "out (PORT BIT, init LOW)");
+    assert_eq!((d_pin.kind, d_pin.role, d_pin.initial_value.as_slice()), (kind::DISCRETE, role::PORT, &LOW[..]), "out (PORT BIT, init LOW)");
     for e in [up, down] {
         let p = shape.pins.get(e as usize).expect("event pin");
         assert_eq!((p.kind, p.role), (kind::EVENT, role::PRIVATE), "up, down (PRIVATE event)");
@@ -654,7 +654,7 @@ fn a_cross_event_is_a_watch_with_partials() {
     }
     // the analog functions: each writes its watch, with a partial against `a` only (the one
     // continuous pin of its set); `vth` and `hyst` are read, not differentiated
-    let watch = |w: u32| Cell { kind: cell::WATCH, index: w, part: part::VALUE };
+    let watch = |w: u32| ShapeCell { kind: cell::WATCH, index: w, part: part::VALUE };
     for (k, w) in [(0, 0), (1, 1)] {
         let (reads, writes, partials) = ShapeEntry::function(shape, &format!("cross:{k}"));
         assert_eq!(reads, [DigitalShapeProbe::pin(a, part::VALUE), DigitalShapeProbe::pin(vth, part::VALUE), DigitalShapeProbe::pin(hyst, part::VALUE)]);
@@ -662,7 +662,7 @@ fn a_cross_event_is_a_watch_with_partials() {
         assert_eq!(partials, [(0, 0)], "(0 <- a)");
     }
     assert_eq!(Find::function_names(shape), ["cross:0", "cross:1"], "no function writes an event pin: the watches do (P1)");
-    assert_eq!(plan.functions()[0].mode, Mode::Cross(0));
+    assert_eq!(plan.functions()[0].mode, PlanMode::Cross(0));
     // reaction 0: on [up] writes [S0 {out}]; reaction 1: on [down] writes [S0 {out}]
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![up], vec![], vec![(d, 0, 1, 0, 0.0)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![down], vec![], vec![(d, 0, 1, 0, 0.0)]));
@@ -691,10 +691,10 @@ fn an_analog_read_of_a_carrier_is_a_read_of_terms() {
     let (p, n, ron, roff, g) = (ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"), ShapeEntry::pin(shape, "ron"), ShapeEntry::pin(shape, "roff"), ShapeEntry::pin(shape, "g"));
     let (reads, writes, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [DigitalShapeProbe::pin(p, part::VALUE), DigitalShapeProbe::pin(n, part::VALUE), DigitalShapeProbe::pin(ron, part::VALUE), DigitalShapeProbe::pin(roff, part::VALUE), DigitalShapeProbe::pin(g, part::VALUE)]);
-    assert_eq!(writes, [Cell { kind: cell::TERM, index: 0, part: part::VALUE }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)], "against p and n only");
-    let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
-    assert_eq!(terms.reads.last(), Some(&Source::Carrier(0)));
+    let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
+    assert_eq!(terms.reads.last(), Some(&PlanSource::Carrier(0)));
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
     assert_eq!(terms.affine, [true], "a carrier read is constant in the node potentials");
 }
@@ -808,17 +808,17 @@ impl Merging {
     /// `on go.changed() && <guard> { q <- <value>; }`.
     fn react(b: &mut IrBuilder, body: BodyId, guard: Option<piperine_ir::ExpressionId>, value: piperine_ir::ExpressionId) {
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard, origin: Buck::origin(Merging::F, 2, 8) }).expect("a body this builder handed out");
-        let commit = Dx::new(b, Merging::F, 3, 9).commit(2, value, None);
+        let commit = DigitalExpressionBuilder::new(b, Merging::F, 3, 9).commit(2, value, None);
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], Merging::F, 2);
     }
 
     /// `on go.changed() && <guard> { q <- true; }` with the guard `en` when `guarded`, or none.
     fn guarded(b: &mut IrBuilder, name: &str, guarded: bool) -> BodyId {
         let body = Merging::body(b, name);
-        let mut x = Dx::new(b, Merging::F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Merging::F, 2, 20);
         let en = x.carrier(1, ValueType::Bool);
         let guard = guarded.then_some(en);
-        let yes = Dx::new(b, Merging::F, 3, 14).boolean(true);
+        let yes = DigitalExpressionBuilder::new(b, Merging::F, 3, 14).boolean(true);
         Merging::react(b, body, guard, yes);
         body
     }
@@ -826,7 +826,7 @@ impl Merging {
     /// `on go.changed() { q <- if en { true } else { false }; }`.
     fn deciding(b: &mut IrBuilder, name: &str) -> BodyId {
         let body = Merging::body(b, name);
-        let mut x = Dx::new(b, Merging::F, 3, 14);
+        let mut x = DigitalExpressionBuilder::new(b, Merging::F, 3, 14);
         let cond = x.carrier(1, ValueType::Bool);
         let (yes, no) = (x.boolean(true), x.boolean(false));
         let value = x.if_(cond, yes, no, ValueType::Bool);
@@ -853,7 +853,7 @@ fn a_guard_or_a_decision_adds_no_read_and_no_resolution_pin() {
     let (ir, body) = Alone::design(|b| Merging::deciding(b, "Known"));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape().shape();
-    assert_eq!(plan.reactions()[0].reads, [Source::Carrier(1)]);
+    assert_eq!(plan.reactions()[0].reads, [PlanSource::Carrier(1)]);
     assert!(!DigitalShapeProbe::has_pin(shape, "resolution"));
     assert_eq!(shape.pins.len(), 4, "go, en, q and the event pin");
 }
@@ -869,12 +869,12 @@ impl Settling {
         let body = b.body(Buck::spec("Settling", Settling::F, 1));
         b.carrier(body, Buck::carrier("ready", ValueType::Bool, CarrierRole::In, None, Settling::F, 1, 14)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Settling::F, 1, 28)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Settling::F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Settling::F, 2, 20);
         let ready = x.carrier(0, ValueType::Bool);
         let guard = guarded.then_some(ready);
         let event = b.event(body, Event { source: EventSource::Settle, guard, origin: Buck::origin(Settling::F, 2, 8) }).expect("a body this builder handed out");
-        let yes = Dx::new(b, Settling::F, 3, 14).boolean(true);
-        let commit = Dx::new(b, Settling::F, 3, 9).commit(1, yes, None);
+        let yes = DigitalExpressionBuilder::new(b, Settling::F, 3, 14).boolean(true);
+        let commit = DigitalExpressionBuilder::new(b, Settling::F, 3, 9).commit(1, yes, None);
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Settling::F, 2);
         body
     }
@@ -894,7 +894,7 @@ fn a_settle_event_reads_the_global_settle_pin() {
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
     assert_eq!(reads, [DigitalShapeProbe::pin(settle, part::CHANGED)], "an unguarded settle reads the settle pin alone");
     assert_eq!(writes, [DigitalShapeProbe::pin(event, part::CHANGED)]);
-    assert_eq!(plan.functions()[0].reads, [Source::Settle]);
+    assert_eq!(plan.functions()[0].reads, [PlanSource::Settle]);
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0").0, vec![event], "the reaction listens to the event pin, never to SETTLE");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 
@@ -932,13 +932,13 @@ impl Guarding {
         b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::In, None, Guarding::F, 1, 28)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Guarding::F, 1, 40)).expect("a body this builder handed out");
         // the guard reads the event declared next: `Fired(1)`
-        let mut x = Dx::new(b, Guarding::F, 2, 30);
-        let still = x.b.expression(piperine_ir::Expression::Fired(1), ValueType::Bool, x.origin());
+        let mut x = DigitalExpressionBuilder::new(b, Guarding::F, 2, 30);
+        let still = x.builder.expression(piperine_ir::Expression::Fired(1), ValueType::Bool, x.origin());
         let guard = x.unary(piperine_ir::UnaryOp::Not, still, ValueType::Bool);
         let d_changed = b.event(body, Event { source: EventSource::Changed(1), guard: Some(guard), origin: Buck::origin(Guarding::F, 2, 8) }).expect("a body this builder handed out");
         b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(Guarding::F, 2, 8) }).expect("a body this builder handed out");
-        let yes = Dx::new(b, Guarding::F, 3, 14).boolean(true);
-        let commit = Dx::new(b, Guarding::F, 3, 9).commit(2, yes, None);
+        let yes = DigitalExpressionBuilder::new(b, Guarding::F, 3, 14).boolean(true);
+        let commit = DigitalExpressionBuilder::new(b, Guarding::F, 3, 9).commit(2, yes, None);
         Buck::reaction(b, body, vec![d_changed], vec![commit], vec![], Guarding::F, 2);
         body
     }
@@ -950,15 +950,15 @@ struct Levelized;
 
 impl Levelized {
     /// The names of the functions of `shape` in the order the dag runs them.
-    fn order(shape: &Shape<'_>) -> Vec<String> {
-        let nets: Vec<NetSpec> = shape.pins.iter().map(|p| NetSpec::discrete(p.name.as_str(), 1, 1)).collect();
+    fn order(shape: &RawShape<'_>) -> Vec<String> {
+        let nets: Vec<DigitalNetSpec> = shape.pins.iter().map(|p| DigitalNetSpec::discrete(p.name.as_str(), 1, 1)).collect();
         let nodes: Vec<FnNode> = shape
             .functions
             .iter()
             .enumerate()
             .map(|(k, f)| {
-                let reads = f.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| NetId(c.index)).collect();
-                let writes = f.writes.iter().filter(|c| c.kind == cell::PIN).map(|c| NetId(c.index)).collect();
+                let reads = f.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| DigitalNetId(c.index)).collect();
+                let writes = f.writes.iter().filter(|c| c.kind == cell::PIN).map(|c| DigitalNetId(c.index)).collect();
                 FnNode::over_whole_nets(f.name.as_str(), 0, k as u32, reads, writes)
             })
             .collect();
@@ -966,8 +966,8 @@ impl Levelized {
         dag.order()
             .iter()
             .map(|step| match step {
-                Step::Run(f) => dag.function(*f).name.clone(),
-                Step::Relax { .. } => panic!("no relaxation in this body"),
+                DagStep::Run(f) => dag.function(*f).name.clone(),
+                DagStep::Relax { .. } => panic!("no relaxation in this body"),
             })
             .collect()
     }
@@ -988,7 +988,7 @@ fn an_event_function_reading_another_event_runs_after_it() {
     assert_eq!(writes, [DigitalShapeProbe::pin(guarded, part::CHANGED)]);
     let (_, writes, _) = ShapeEntry::function(shape, "event:1");
     assert_eq!(writes, [DigitalShapeProbe::pin(read, part::CHANGED)], "the read event writes its own pin");
-    assert_eq!(plan.functions()[0].reads.iter().filter(|s| **s == Source::Fired(1)).count(), 1, "{:?}", plan.functions()[0].reads);
+    assert_eq!(plan.functions()[0].reads.iter().filter(|s| **s == PlanSource::Fired(1)).count(), 1, "{:?}", plan.functions()[0].reads);
     let declared = Find::function_names(shape);
     assert!(declared.iter().position(|n| n == "event:0") < declared.iter().position(|n| n == "event:1"), "declaration order is the wrong one: {declared:?}");
     let levelized = Levelized::order(shape);
@@ -1014,26 +1014,26 @@ impl Resolved {
     /// The holder: `w` is resolved (value `u8`, driven `bool`), driven with `true`; `seen` follows `w.others()`.
     fn holder(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Source", Resolved::F, 1));
-        b.carrier(body, Buck::carrier("w", ValueAliases::u(8), CarrierRole::Resolved { driven: ValueType::Bool, port: true }, None, Resolved::F, 2, 5)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("seen", ValueAliases::u(8), CarrierRole::Signal, None, Resolved::F, 3, 5)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Resolved::F, 2, 9);
+        b.carrier(body, Buck::carrier("w", ValueAliases::unsigned(8), CarrierRole::Resolved { driven: ValueType::Bool, port: true }, None, Resolved::F, 2, 5)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("seen", ValueAliases::unsigned(8), CarrierRole::Signal, None, Resolved::F, 3, 5)).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(b, Resolved::F, 2, 9);
         let drive = x.boolean(true);
         b.drive(body, piperine_ir::Drive { carrier: 0, value: drive, after: None, origin: Resolved::at(2), element: None, path: vec![] }).expect("a body this builder handed out");
-        let others = b.expression(piperine_ir::Expression::Others(0), ValueAliases::u(8), Resolved::at(3));
+        let others = b.expression(piperine_ir::Expression::Others(0), ValueAliases::unsigned(8), Resolved::at(3));
         b.drive(body, piperine_ir::Drive { carrier: 1, value: others, after: None, origin: Resolved::at(3), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
 
     /// The resolver of two `bool` drives into a `u8`: `v = resolve(d0, d1)` over one instance per count.
     fn resolver(b: &mut IrBuilder) -> BodyId {
-        let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::u(8), Resolved::at(4));
+        let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::unsigned(8), Resolved::at(4));
         let by_count: Vec<_> = (0..=2u64)
             .map(|count| {
                 b.function(piperine_ir::BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: Resolved::at(4),
                     params: vec![piperine_ir::Local { name: "drives".into(), value_type: ValueType::Array(Box::new(ValueType::Bool), count), mutable: false }],
-                    return_type: ValueAliases::u(8),
+                    return_type: ValueAliases::unsigned(8),
                     locals: vec![],
                     body: zero,
                 })
@@ -1043,8 +1043,8 @@ impl Resolved {
         for name in ["d0", "d1"] {
             b.carrier(body, Buck::carrier(name, ValueType::Bool, CarrierRole::In, None, Resolved::F, 4, 5)).expect("a body this builder handed out");
         }
-        b.carrier(body, Buck::carrier("v", ValueAliases::u(8), CarrierRole::Out, None, Resolved::F, 4, 5)).expect("a body this builder handed out");
-        let resolve = b.expression(piperine_ir::Expression::Resolve { by_count, drives: vec![0, 1], except: None }, ValueAliases::u(8), Resolved::at(4));
+        b.carrier(body, Buck::carrier("v", ValueAliases::unsigned(8), CarrierRole::Out, None, Resolved::F, 4, 5)).expect("a body this builder handed out");
+        let resolve = b.expression(piperine_ir::Expression::Resolve { by_count, drives: vec![0, 1], except: None }, ValueAliases::unsigned(8), Resolved::at(4));
         b.drive(body, piperine_ir::Drive { carrier: 2, value: resolve, after: None, origin: Resolved::at(4), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
@@ -1076,11 +1076,11 @@ fn a_resolved_carrier_has_value_drive_and_others_pins() {
     let (_, writes, _) = ShapeEntry::function(shape, "drive:w");
     assert_eq!(writes, [DigitalShapeProbe::pin(drive, part::VALUE)], "a definition of a resolved carrier writes its drive pin, not the value pin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:w").expect("its index");
-    assert_eq!(plan.functions()[k].writes, [Target::ResolvedDrive(0)]);
+    assert_eq!(plan.functions()[k].writes, [PlanTarget::ResolvedDrive(0)]);
     let (reads, _, _) = ShapeEntry::function(shape, "drive:seen");
     assert_eq!(reads, [DigitalShapeProbe::pin(others, part::VALUE)], "`w.others()` reads the others pin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:seen").expect("its index");
-    assert_eq!(plan.functions()[k].reads, [Source::Others(0)]);
+    assert_eq!(plan.functions()[k].reads, [PlanSource::Others(0)]);
 }
 
 #[test]
@@ -1108,7 +1108,7 @@ fn the_drive_layout_appends_a_plain_driving_byte() {
         fields.iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset)).collect::<Vec<_>>(),
         [("v".to_string(), leaf::F64, 0), ("driving".to_string(), leaf::BOOL, 8)]
     );
-    let u16 = piperine_plan::DriveLayout::of(&ir, &ValueAliases::u(16)).expect("a u16 is driven");
+    let u16 = piperine_plan::DriveLayout::of(&ir, &ValueAliases::unsigned(16)).expect("a u16 is driven");
     assert_eq!((u16.driving_at(), u16.size(), u16.align()), (2, 4, 2));
 }
 
@@ -1118,8 +1118,8 @@ struct Stub;
 
 static HOLDER_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
 static RESOLVER_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static HOLDER: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
-static RESOLVER: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
+static HOLDER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static RESOLVER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
 
 /// The stub of the holder body.
 struct HolderDevice;
@@ -1127,37 +1127,37 @@ struct HolderDevice;
 struct ResolverDevice;
 
 impl piperine_abi::device::Device for HolderDevice {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         HOLDER_SHAPE.get().expect("the holder plan is set before its module").shape()
     }
-    fn create(_: &piperine_abi::device::Values<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
+    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((HolderDevice, std::sync::Arc::clone(HOLDER_SHAPE.get().expect("set"))))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::Eval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
     }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::React<'_>) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::Flow::Continue)
+    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
 impl piperine_abi::device::Device for ResolverDevice {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         RESOLVER_SHAPE.get().expect("the resolver plan is set before its module").shape()
     }
-    fn create(_: &piperine_abi::device::Values<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
+    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((ResolverDevice, std::sync::Arc::clone(RESOLVER_SHAPE.get().expect("set"))))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::Eval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
     }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::React<'_>) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::Flow::Continue)
+    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
 impl piperine_plan::Modules for Stub {
-    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::Module> {
+    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::CallModule> {
         // body 0 is the resolver and body 1 the holder: the order `Resolved::design` adds them in
         match body.index() {
             0 => Some(RESOLVER.get_or_init(|| piperine_abi::thunk::module::<ResolverDevice>("resolver"))),
@@ -1178,11 +1178,11 @@ impl Resolved {
         let top = b.next_instance_id();
         let at = || Resolved::at(1);
         let net = |b: &mut IrBuilder, path: &str, ty: ValueType| b.net(piperine_ir::BuildNetSpec { path: path.into(), value_type: ty, declared_by: top, initial_value: None, origin: at() });
-        let value = net(&mut b, "Source.w", ValueAliases::u(8));
-        let seen = net(&mut b, "Source.seen", ValueAliases::u(8));
+        let value = net(&mut b, "Source.w", ValueAliases::unsigned(8));
+        let seen = net(&mut b, "Source.seen", ValueAliases::unsigned(8));
         let first = net(&mut b, "Source.w$drive0", ValueType::Bool);
         let second = net(&mut b, "Source.w$drive1", ValueType::Bool);
-        let others = net(&mut b, "Source.w$others0", ValueAliases::u(8));
+        let others = net(&mut b, "Source.w$others0", ValueAliases::unsigned(8));
         let root = b.instance(InstanceSpec { path: "Source".into(), name: "Source".into(), body: holder, parent: None, nodes: vec![], params: vec![], origin: at() });
         b.bind_nets(root, vec![value, seen]).unwrap();
         let child = b.instance(InstanceSpec { path: "Source.w$resolve".into(), name: "w$resolve".into(), body: resolver, parent: Some(root), nodes: vec![], params: vec![], origin: at() });
@@ -1206,7 +1206,7 @@ fn a_resolved_net_binds_drives_value_and_others() {
         let body = ir.bodies().find(|b| b.name() == body).expect("the body");
         let _ = cell.set(std::sync::Arc::clone(BodyPlan::build(body).expect("the body plans").shape()));
     }
-    let circuit = piperine_plan::Netlist::new(&ir).circuit(&Stub).unwrap_or_else(|e| panic!("circuit: {e}"));
+    let circuit = piperine_plan::PlanNetlist::new(&ir).circuit(&Stub).unwrap_or_else(|e| panic!("circuit: {e}"));
     let names = &circuit.bound().names;
     let net_of = |instance: &str, pin: &str| -> String {
         let i = names.instances.iter().position(|p| p == instance).unwrap_or_else(|| panic!("no instance {instance}"));

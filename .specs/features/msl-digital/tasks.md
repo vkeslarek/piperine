@@ -2240,7 +2240,7 @@ Proof: run amended | test the_inductor_functions_pass_verify_partials ... ok
 Proof: run bpower | test the_current_sense_scales_the_shunt_voltage ... ok
 
 **C125** - The switch conductance is `1 / roff` before `t0`, linear in `k` through `tsw`, and `1 / ron` after. (DIG-13, AC 6; T53)
-Proof: run bpower | test the_power_switch_ramps_its_conductance_in_tsw ... ok
+Proof: run bpower | test the_power_switch_ramps_its_conductance_in_switching_time ... ok
 
 **C126** - The `analog` block of `PowerSwitch` reads the hoisted result of `gate` (the elaboration half of DIG-13 AC 6). (DIG-13, AC 6; T35)
 Proof: run emix | test analog_reads_a_hoisted_result ... ok
@@ -2264,7 +2264,7 @@ Proof: run bdpwm | test the_dpwm_dithers_keeps_dead_time_and_never_overlaps ... 
 Proof: run bcontrol | test the_ramp_and_the_pid_follow_their_difference_equations ... ok
 
 **C133** - `code` is `floor(V / vref × 1024 + 0.5)` clamped to 0..=1023 after `tconv`, at five voltages, with the `done` strobe. (DIG-14, AC 6; T50)
-Proof: run bboundary | test the_adc_commits_the_rounded_code_after_tconv ... ok
+Proof: run bboundary | test the_adc_commits_the_rounded_code_after_conversion_time ... ok
 
 **C134** - Two runs of the oscillator into the DPWM give equal sequences of pin changes. (DIG-14, AC 7; T48)
 Proof: run bdpwm | test two_runs_give_the_same_changes ... ok
@@ -2324,7 +2324,7 @@ Proof: run bloop | test the_buck_starts_and_reaches_regulate ... ok
 Proof: run bloop | test power_good_is_high_and_no_fault_is_latched ... ok
 
 **C153** - The mean of `vout` over the last 20 periods is within 10 mV of 0.8 V. (DIG-16, AC 3; T57)
-Proof: run bloop | test the_output_settles_within_10_mv_of_0v8 ... ok
+Proof: run bloop | test the_output_settles_within_10_millivolts_of_0_8_volts ... ok
 
 **C154** - No `checks` record has `pass` false during the start; there is exactly one record at each of the 120 000 rising edges of 600 us at 200 MHz (verification F7). (DIG-16, AC 4; T57)
 Proof: run bloop | test no_shoot_through_during_the_start ... ok
@@ -2393,7 +2393,7 @@ Proof: run iramend | test a_child_records_its_carrier_bindings ... ok
 Proof: run nets | test a_parent_signal_reaches_its_childrens_ports ... ok
 
 **C176** - A net with an `init` holds it at `(0, 0)` before any write (the solver half of DIG-09 AC 1; `ir-rust` F-B2). (DIG-09, AC 1; T65)
-Proof: run nets | test a_net_starts_at_its_own_init ... ok
+Proof: run amended | test digital_circuit::a_net_starts_at_its_own_initial_value ... ok
 
 **C177** - `Some(true)`, `Some(false)` and `None` cover an `Option<bool>`; a payload left out is `P0002`; the stdlib `D2A` placed in a design checks with no diagnostic (T66). (DIG-03, AC 4; T66)
 Proof: run tcomp | test a_nested_pattern_inside_some_covers_its_payload ... ok

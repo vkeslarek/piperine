@@ -24,13 +24,13 @@ fn a_flow_term_has_its_declared_derivative_against_a_param() {
     // F_p = (V_p - V_n)/r, so dF_p/dr = -(V_p - V_n)/r^2 and the opposite at n.
     let stamps = assembly.param_stamps(0, &[(0, 1.0)], &x, AssemblySolves::at_rest()).expect("stamps");
     let want = -(x[0] - x[1]) / (r * r);
-    let b = ParamCircuits::rhs(&stamps, 2);
+    let b = ParamCircuits::right_hand_side(&stamps, 2);
     AssemblySolves::close(b[0], want, 1e-14, "rhs(p)");
     AssemblySolves::close(b[1], -want, 1e-14, "rhs(n)");
 
     // The pin's bytes depend on the param with derivative 3: the chain scales the stamp.
     let chained = assembly.param_stamps(0, &[(0, 3.0)], &x, AssemblySolves::at_rest()).expect("stamps");
-    AssemblySolves::close(ParamCircuits::rhs(&chained, 2)[0], 3.0 * want, 1e-14, "chained rhs(p)");
+    AssemblySolves::close(ParamCircuits::right_hand_side(&chained, 2)[0], 3.0 * want, 1e-14, "chained rhs(p)");
 
     // A continuous pin is never a param: no stamp.
     assert!(assembly.param_stamps(0, &[(1, 1.0)], &x, AssemblySolves::at_rest()).expect("stamps").is_empty());
@@ -51,11 +51,11 @@ pub struct ParamCircuits;
 
 impl ParamCircuits {
     /// The right-side stamps as a dense vector.
-    fn rhs(stamps: &[Stamp<piperine_analog_solver::netlist::AnalogReference, f64>], size: usize) -> Vec<f64> {
+    fn right_hand_side(stamps: &[Stamp<piperine_analog_solver::netlist::AnalogReference, f64>], size: usize) -> Vec<f64> {
         let mut b = vec![0.0; size];
         for s in stamps {
             match s {
-                Stamp::Rhs(r, v) => b[r.idx().expect("a row")] += v,
+                Stamp::RightHandSide(r, v) => b[r.index().expect("a row")] += v,
                 Stamp::Matrix(..) => panic!("a parameter derivative stamps only the right side"),
             }
         }

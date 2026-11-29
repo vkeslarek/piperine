@@ -1195,27 +1195,27 @@ Proof: run typeops | test ddx_outside_analog_or_read_by_a_definition_is_e0450 ..
 Proof: run spartial | test an_ac_sweep_takes_ddx_at_the_operating_point ... ok
 
 **C10** - `delay_tline.msl` agrees with `delay_tline.cir` (a matched lossless line, `TD` = 1.05 µs, AO-02 AC 1 as amended: ngspice-47's print interpolation at a first arrival that sits on a print row is 0.75 mV off a zero golden) under `TRAN_VOLTAGE` at every print row. (AO-02, AC 1; T39)
-Proof: run partran | test delay_tline ... ok
+Proof: run corpus | test tran::delay_tline ... ok
 
 **C11** - Before `td` the delay reads the value `x` had at the operating point. (AO-02, AC 2; T33)
-Proof: run sdelay | test before_td_the_delay_reads_the_operating_point ... ok
+Proof: run sdelay | test delay::before_delay_the_delay_reads_the_operating_point ... ok
 
 **C12** - An operating point gives `delay(x, td)` = `x`, and `td` = 0 gives `x` in any solve. (AO-02, AC 3; T33)
 Proof: run sdelay | test an_operating_point_and_a_zero_delay_give_the_input ... ok
 
 **C13** - With `max`, a varying `td` reads `x` as it was `td` ago, and `max` ago while `td` exceeds `max` (edge case: `td` exactly `max` reads `max` ago). (AO-02, AC 4; T28, T33)
-Proof: run sdelay | test a_varying_delay_reads_back_td_and_max_while_td_exceeds_it ... ok
-Proof: run tops | test the_delay_terms_clamp_td_to_max ... ok
+Proof: run sdelay | test delay::a_varying_delay_reads_back_delay_and_max_while_delay_exceeds_it ... ok
+Proof: run tops | test operators::the_delay_terms_clamp_delay_to_max ... ok
 
 **C14** - `delay` without `max` whose `td` is not constant during an analysis after value inputs are substituted is `E0452` naming the placement. (AO-02, AC 5; T33)
 Proof: run elabops | test operators::a_delay_without_max_whose_delay_varies_is_e0452 ... ok
 
 **C15** - A negative `td`, or a `max` that is not positive, fails the run with `E0453` naming the instance. (AO-02, AC 6; T28, T33)
-Proof: run sdelay | test a_negative_td_or_a_non_positive_max_fails_with_e0453 ... ok
+Proof: run sdelay | test delay::a_negative_delay_or_a_non_positive_max_fails_with_e0453 ... ok
 Proof: run tops | test the_delay_function_faults_453 ... ok
 
 **C16** - `delay_tline` in AC gives `0.5 · exp(−jω · 1.05 µs)` (the twin's `td`) and agrees with ngspice under `AC_MAGNITUDE` and `AC_PHASE`. (AO-02, AC 7; T39)
-Proof: run parac | test delay_tline_ac ... ok
+Proof: run corpus | test ac::delay_transmission_line_ac ... ok
 
 **C17** - `i(a, gnd) +> noise(-1.0);` runs `op`, `transient` and `ac` with the values of the design without it, and its density is never read there. (AO-03, AC 1; T34)
 Proof: run snoise | test a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density ... ok
@@ -1227,7 +1227,7 @@ Proof: run snoise | test one_source_read_twice_is_fully_correlated ... ok
 Proof: run snoise | test two_sources_add_their_powers ... ok
 
 **C20** - A density that reads `freq()` is evaluated at each sweep frequency and never at `freq()` = 0. (AO-03, AC 4; T34)
-Proof: run snoise | test a_density_reading_freq_is_evaluated_at_each_sweep_frequency ... ok
+Proof: run snoise | test noise::a_density_reading_frequency_is_evaluated_at_each_sweep_frequency ... ok
 
 **C21** - A noise result through `ddt(c * n)` takes the response `jω·c`, and through `delay` the response `exp(−jω·td)`. (AO-03, AC 5; T34)
 Proof: run snoise | test noise_through_ddt_and_delay_takes_their_response ... ok
@@ -1249,13 +1249,13 @@ Proof: run report | test two_inputs_sharing_a_name_sum_into_one_series ... ok
 Proof: run snoise | test white_noise_is_a_source_of_its_density ... ok
 
 **C26** - `flicker_noise(k, exp, name)` has density `k / f^exp` at each frequency. (AO-04, AC 2; T34)
-Proof: run snoise | test flicker_noise_falls_as_one_over_f_to_the_exponent ... ok
+Proof: run snoise | test noise::flicker_noise_falls_as_one_over_frequency_to_the_exponent ... ok
 
 **C27** - WHERE `generics`, `composite-values` and `params-and-io` have merged, `noise_table` gives its piecewise density; until then it is refused `P0001` by the construct it waits for (`generic module`, the checker's own refusal; the message does not list the three features), and `GAPS.md` L58 holds it with the generics group (no row of its own: L45 closed with the noise sources). (AO-04, AC 3; T34, T44, D17)
 Proof: run elabops | test noise_table_waits_for_its_dependencies ... ok
 Proof: run subset | test p0001_names_the_construct ... ok
 **C28** - A noise run with `output`, `from`, `to` and `per_decade` prints one row per frequency with `freq` and `onoise`, then the line `onoise_total`. (AO-05, AC 1; T13, T14)
-Proof: run apinoise | test a_noise_run_prints_freq_onoise_and_the_total ... ok
+Proof: run apinoise | test a_noise_run_prints_frequency_onoise_and_the_total ... ok
 Proof: run clianalyses | test a_noise_run_prints_one_row_per_frequency_then_the_total ... ok
 
 **C29** - With `input`, the run adds the column `inoise` and the line `inoise_total`; `inoise` is `onoise` over the transfer from the input. (AO-05, AC 2; T5, T13)
@@ -1314,9 +1314,9 @@ Proof: run clioptions | test a_tnom_flag_is_refused ... ok
 
 **C47** - There is no run `tnom`: `simparam("tnom")` is `None`, and the nominal temperature is a per-instance model param, which the twin `tnom_res` sets on its resistor (323.15 K against ngspice's `.options tnom=50`) and holds to ngspice under `DC_VOLTAGE`. (AO-08 withdrawn, user 2026-11-23; T43, T45)
 Proof: run apisession | test the_session_hands_its_options_and_entries_to_the_circuit ... ok
-Proof: run parop | test tnom_res ... ok
+Proof: run corpus | test op::tnom_res ... ok
 **C48** - `tnom_res` with its resistor's `tnom` param at 323.15 K and `temp = 27` agrees with ngspice's `.options tnom=50 temp=27` under `DC_VOLTAGE`. (AO-08, AC 3; T43)
-Proof: run parop | test tnom_res ... ok
+Proof: run corpus | test op::tnom_res ... ok
 
 **C49** - `emit!("conv", v = v(a));` in `analog` writes one record per evaluation in every equilibrium solve, transient step and jump solve, with the instance path, the analysis, the instant and the Newton iteration. (AO-09, AC 1; T30, T38)
 Proof: run straces | test a_trace_writes_one_record_per_evaluation_with_path_analysis_instant_and_iteration ... ok
@@ -1360,12 +1360,12 @@ Proof: run frozen | test the_interpreter_refuses_each_analog_operator_by_name ..
 
 **C61** - Each of the existing twins prints, on each backend, the bytes it printed before this feature, and the generated goldens are the ones of before except one sanctioned line: `vsource.rs` prints `abstol: [1e-6, 1e-12]` on the private flow pin `b0.flow` (T10, D18, verification Finding 2). (AO-12, AC 1; every task)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
-Proof: run tgolden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run tgolden | test the_five_core_bodies_print_as_the_golden_files ... ok
 Proof: run planops | test a_body_without_a_new_form_keeps_its_shape ... ok
 
 **C62** - `parity_op`, `parity_dc`, `parity_ac`, `parity_tran` and `parity_corpus` pass with the existing constants of `contract.rs` unchanged. (AO-12, AC 2; T40)
 Proof: run contract | test contract::tests::the_five_contracts_carry_bounds_and_rationale ... ok
-Proof: run corpus | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run corpus | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C63** - `GAPS.md` no longer lists L43, L44, L45 (but `noise_table`), L49, `simparam` of L47, the noise row of H2 and U7; the Book shows one noise run held to the binary. (AO-12, AC 3; T44) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

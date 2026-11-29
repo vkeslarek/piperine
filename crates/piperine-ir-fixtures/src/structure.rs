@@ -2,7 +2,7 @@
 //! share: one body `Sw(a)` with one branch of a chosen kind, a param, an input carrier and an `analog` block the
 //! test writes (`Switching`), and one body `Lag` with a param event and a reaction (`ParamEvents`).
 
-use crate::devices::{Devices, Ex};
+use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Derivative, Drive, Event, EventSource, Expression, ExpressionId, InstanceSpec,
     Ir, IrBuilder, Local, BuildNetSpec, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, Terminal, ValueType,
@@ -37,8 +37,8 @@ impl Switching {
     }
 
     /// The expression helper at a fixed position.
-    pub fn expression_builder(b: &mut IrBuilder) -> Ex<'_> {
-        Ex::new(b, Self::FILE, 3, 5)
+    pub fn expression_builder(b: &mut IrBuilder) -> ExpressionBuilder<'_> {
+        ExpressionBuilder::new(b, Self::FILE, 3, 5)
     }
 
     /// `i(a, gnd) +> value;` or `v(a, gnd) +> value;`.

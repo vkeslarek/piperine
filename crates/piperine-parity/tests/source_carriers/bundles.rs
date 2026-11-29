@@ -5,10 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Field, Streams};
+use piperine_api::{ApiRecordField, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::{Context, NodeIdentifier};
-use piperine_parity::project::Project;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+use piperine_parity::project::ParityProject;
 
 use piperine_parity::mixed;
 
@@ -18,14 +18,14 @@ use piperine_parity::buck_fixture::NetChanges;
 /// One MSL file of `tests/bundles/`.
 struct Model {
     /// The project read from that file.
-    project: Project,
+    project: ParityProject,
 }
 
 impl Model {
     /// The project of `tests/bundles/<file>`.
     fn of(file: &str) -> Model {
         let root: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/bundles").join(file);
-        Model { project: Project::new(&root) }
+        Model { project: ParityProject::new(&root) }
     }
 
     /// `top` elaborated and compiled once.
@@ -37,7 +37,7 @@ impl Model {
     fn operating_point(&self, top: &str, name: &str) -> f64 {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.{name}")).unwrap_or_else(|| panic!("no node `{top}.{name}`")).id().index());
-        running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
+        running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
     }
 
     /// The integer fields of every record of the stream `name` a run wrote, in order.
@@ -52,8 +52,8 @@ impl Model {
                 r.fields
                     .into_iter()
                     .map(|(field, value)| match value {
-                        Field::Int(value) => (field, value),
-                        Field::Bool(value) => (field, i128::from(value)),
+                        ApiRecordField::Integer(value) => (field, value),
+                        ApiRecordField::Bool(value) => (field, i128::from(value)),
                         other => panic!("no integer field `{field}`: {other:?}"),
                     })
                     .collect()
@@ -118,7 +118,7 @@ fn a_diff_bundle_connects_its_nodes_like_ports() {
 }
 
 #[test]
-fn vd_on_a_diff_bundle_gives_the_differential_voltage() {
+fn differential_voltage_method_on_a_diff_bundle_gives_the_differential_voltage() {
     // §7 rule 13: `d.vd()` is `v(d.p, d.n)` through the handle `self`: the source holds the pair at 1 V, so the mirror, which
     // follows `2 * d.vd()`, sits at 2 V.
     let diff = Model::of("diff.msl");
@@ -181,7 +181,7 @@ fn every_view_may_drive_a_resolved_field() {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == "sda")
             .map(|r| r.fields.into_iter().map(|(field, value)| match value {
-                Field::Real(value) => (field, value),
+                ApiRecordField::Real(value) => (field, value),
                 other => panic!("no real field `{field}`: {other:?}"),
             }).collect())
             .collect();

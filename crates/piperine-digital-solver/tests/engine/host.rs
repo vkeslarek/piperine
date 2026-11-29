@@ -8,12 +8,12 @@ use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{CheckedParameter, Inverter, Setter};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_digital_solver::advance::Advance;
-use piperine_digital_solver::landing::{LandingCause, TimePointRule};
-use piperine_digital_solver::engine::{Digital, Horizon, Mode, Shadow};
-use piperine_digital_solver::net::NetSpec;
-use piperine_digital_solver::observe::Observation;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::advance::DigitalAdvance;
+use piperine_digital_solver::landing::{DigitalLandingCause, TimePointRule};
+use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode, EngineShadow};
+use piperine_digital_solver::net::DigitalNetSpec;
+use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
 
@@ -21,17 +21,17 @@ use piperine_digital_solver::limits::DigitalLimits;
 fn a_host_write_is_a_commit_at_microstep_zero() {
     // C39
     let mut d = EngineBinding::started(HostEngine::engine_with(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], |_| {}));
-    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, Tick(5)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
     assert_eq!(d.read(EngineBinding::net(&d, "a")), [0], "queued, not applied");
-    assert_eq!(d.next_due(), Some(Tick(5)));
-    d.run_instant(Tick(5), &[], Horizon::uniform(Tick(10)), Mode::default()).unwrap();
+    assert_eq!(d.next_due(), Some(DigitalTick(5)));
+    d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).unwrap();
     assert_eq!(d.read(EngineBinding::net(&d, "a")), HIGH);
     assert_eq!(d.read(EngineBinding::net(&d, "y")), LOW, "and its readers ran in the same microstep");
     let changes: Vec<_> = d
         .observations()
         .iter()
         .filter_map(|o| match o {
-            Observation::Change { net, at, .. } if at.0 == Tick(5) => Some((net.as_str(), at.1)),
+            ObserveObservation::Change { net, at, .. } if at.0 == DigitalTick(5) => Some((net.as_str(), at.1)),
             _ => None,
         })
         .collect();
@@ -41,19 +41,19 @@ fn a_host_write_is_a_commit_at_microstep_zero() {
 #[test]
 fn a_structural_param_write_during_a_run_is_refused() {
     // C40
-    let structural = |nets: &mut Vec<NetSpec>| nets.iter_mut().find(|n| n.name == "c.r").unwrap().structural = true;
+    let structural = |nets: &mut Vec<DigitalNetSpec>| nets.iter_mut().find(|n| n.name == "c.r").unwrap().structural = true;
     let mut d = HostEngine::engine_with(vec![("c", CheckedParameter::handle(), vec![])], structural);
     // between runs the write is a plain commit
-    d.host_commit(EngineBinding::net(&d, "c.r"), 0, &HostEngine::f64_bytes(2.0), Tick(0)).expect("no run in progress");
+    d.host_commit(EngineBinding::net(&d, "c.r"), 0, &HostEngine::f64_bytes(2.0), DigitalTick(0)).expect("no run in progress");
     d.start().unwrap();
     let before = d.checkpoint();
-    match d.host_commit(EngineBinding::net(&d, "c.r"), 0, &HostEngine::f64_bytes(3.0), Tick(4)) {
+    match d.host_commit(EngineBinding::net(&d, "c.r"), 0, &HostEngine::f64_bytes(3.0), DigitalTick(4)) {
         Err(DigitalError::HostWrite { net, .. }) => assert_eq!(net, "c.r"),
         other => panic!("expected a refusal, got {other:?}"),
     }
     assert_eq!(d.checkpoint(), before, "nothing changed");
     // a net that is not structural still takes the write
-    d.host_commit(EngineBinding::net(&d, "c.ok"), 0, &HIGH, Tick(4)).expect("not structural");
+    d.host_commit(EngineBinding::net(&d, "c.ok"), 0, &HIGH, DigitalTick(4)).expect("not structural");
 }
 
 #[test]
@@ -89,12 +89,12 @@ fn a_false_check_refuses_the_write_and_changes_nothing() {
     assert_eq!(d.read(r), HostEngine::f64_bytes(1.0), "the default");
     assert_eq!(d.read(EngineBinding::net(&d, "c.ok")), HIGH);
     let before = d.checkpoint();
-    assert_eq!(d.shadow(r, 0, &HostEngine::f64_bytes(-1.0)).unwrap(), Shadow::Refused { check: "c.ok".into() });
+    assert_eq!(d.shadow(r, 0, &HostEngine::f64_bytes(-1.0)).unwrap(), EngineShadow::Refused { check: "c.ok".into() });
     assert_eq!(d.checkpoint(), before, "the shadow changed nothing");
     assert_eq!(d.read(r), HostEngine::f64_bytes(1.0));
-    assert_eq!(d.shadow(r, 0, &HostEngine::f64_bytes(2.0)).unwrap(), Shadow::Accept, "a good value passes");
+    assert_eq!(d.shadow(r, 0, &HostEngine::f64_bytes(2.0)).unwrap(), EngineShadow::Accept, "a good value passes");
     // a net outside the cone is an ordinary write
-    assert_eq!(d.shadow(EngineBinding::net(&d, "c.ok"), 0, &LOW).unwrap(), Shadow::Accept);
+    assert_eq!(d.shadow(EngineBinding::net(&d, "c.ok"), 0, &LOW).unwrap(), EngineShadow::Accept);
 }
 
 #[test]
@@ -102,7 +102,7 @@ fn reshape_on_the_shadow_names_the_instance_and_changes_nothing() {
     // C42
     let d = EngineBinding::started(HostEngine::engine_with(vec![("c", CheckedParameter::handle(), vec![])], |_| {}));
     let before = d.checkpoint();
-    assert_eq!(d.shadow(EngineBinding::net(&d, "c.r"), 0, &HostEngine::f64_bytes(500.0)).unwrap(), Shadow::Reshape { instance: "c".into() });
+    assert_eq!(d.shadow(EngineBinding::net(&d, "c.r"), 0, &HostEngine::f64_bytes(500.0)).unwrap(), EngineShadow::Reshape { instance: "c".into() });
     assert_eq!(d.checkpoint(), before);
     assert_eq!(d.read(EngineBinding::net(&d, "c.r")), HostEngine::f64_bytes(1.0));
 }
@@ -119,18 +119,18 @@ fn a_waited_event_suspends_its_instant_until_the_host_answers() {
     ));
     let up = EngineBinding::net(&d, "up");
     d.wait(up);
-    d.fire(up, Tick(5)).unwrap();
+    d.fire(up, DigitalTick(5)).unwrap();
     // The look-ahead stops before the instant, untouched: a landing that is not a time point.
-    assert_eq!(d.advance(Tick(10)).unwrap(), Advance::Landing { tick: Tick(5), cause: LandingCause::HostWaiter });
+    assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::HostWaiter });
     assert_eq!(d.read(EngineBinding::net(&d, "out")), [0]);
 
-    let limit = Horizon::uniform(Tick(10));
-    let first = d.run_instant(Tick(5), &[], limit, Mode::default()).unwrap();
+    let limit = EngineHorizon::uniform(DigitalTick(10));
+    let first = d.run_instant(DigitalTick(5), &[], limit, EngineMode::default()).unwrap();
     assert_eq!(first.host_events, vec![up], "suspended after the microstep `up` fired in");
     assert_eq!(d.read(EngineBinding::net(&d, "out")), [0], "the setter's commit waits for the next microstep");
     // The host answers: its write is due at the microstep the instant continues at.
-    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, Tick(5)).unwrap();
-    let rest = d.run_instant(Tick(5), &[], limit, Mode::default()).unwrap();
+    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
+    let rest = d.run_instant(DigitalTick(5), &[], limit, EngineMode::default()).unwrap();
     assert!(rest.host_events.is_empty());
     assert_eq!(d.read(EngineBinding::net(&d, "out")), HIGH);
     assert_eq!(d.read(EngineBinding::net(&d, "a")), HIGH);
@@ -139,11 +139,11 @@ fn a_waited_event_suspends_its_instant_until_the_host_answers() {
         .observations()
         .iter()
         .filter_map(|o| match o {
-            Observation::Change { net, at, .. } if net.as_str() == "a" => Some(*at),
+            ObserveObservation::Change { net, at, .. } if net.as_str() == "a" => Some(*at),
             _ => None,
         })
         .collect();
-    assert_eq!(at_a, vec![(Tick(5), 1)], "applied at the next microstep of the instant");
+    assert_eq!(at_a, vec![(DigitalTick(5), 1)], "applied at the next microstep of the instant");
     assert_eq!(d.next_due(), None, "nothing left over");
 }
 
@@ -152,8 +152,8 @@ struct HostEngine;
 
 impl HostEngine {
     /// The engine with helper `engine_with`.
-    fn engine_with(devices: Vec<Placed<'_>>, adjust: impl FnOnce(&mut Vec<NetSpec>)) -> Digital {
-        Digital::new(PlanBinding::bind_by_name_with(devices, Resolution::default(), adjust).expect("binds"), DigitalLimits::default(), TimePointRule::default())
+    fn engine_with(devices: Vec<Placed<'_>>, adjust: impl FnOnce(&mut Vec<DigitalNetSpec>)) -> EngineDigital {
+        EngineDigital::new(PlanBinding::bind_by_name_with(devices, TickResolution::default(), adjust).expect("binds"), DigitalLimits::default(), TimePointRule::default())
     }
 
     /// The f64 bytes helper `f64_bytes`.

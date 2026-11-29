@@ -4,13 +4,13 @@
 //! instance and input names, and the per-source PSDs add up to the output.
 
 use piperine_device_fixtures::circuit::K_B;
-use piperine_device_fixtures::solver_devices::abi_noise::{NoisyR};
+use piperine_device_fixtures::solver_devices::abi_noise::{AbiNoisyResistor};
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, CircuitBuilder, Context, NodeIdentifier, NoiseAnalysisOptions, NoiseKind, Tolerances,
+    AcSweepAnalysisOptions, CircuitBuilder, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseKind, Tolerances,
 };
 
 #[test]
@@ -26,15 +26,15 @@ fn a_resistor_divider_has_its_thermal_noise_on_devices() {
             circuit::NoisyResistor::module(),
             path,
             &[("r", ParamValue::Real(r))],
-            &[Port::Node(p.clone()), Port::Node(n.clone())],
+            &[BindPort::Node(p.clone()), BindPort::Node(n.clone())],
         );
     }
     let mut circuit = b.build().expect("build");
     let out = CircuitBuilding::node_id(&mid);
-    let result = circuit.noise(NoiseOptions::options(out), Context::default()).expect("noise").solve().expect("solve");
+    let result = circuit.noise(NoiseOptions::options(out), AnalysisContext::default()).expect("noise").solve().expect("solve");
 
     let analytic = 4.0 * K_B * Tolerances::default().temperature * (r1 * r2 / (r1 + r2));
-    for (i, density) in result.out_noise_sq.iter().enumerate() {
+    for (i, density) in result.out_noise_squared.iter().enumerate() {
         assert!((density - analytic).abs() <= 1.0e-9 * analytic, "density {density:e} vs {analytic:e} at point {i}");
     }
     // Each contribution keeps its instance and input names.
@@ -51,11 +51,11 @@ fn a_shared_noise_input_cancels_across_the_pair() {
         let gnd = b.ground();
         let node = b.node("node");
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &node, &gnd);
-        b.device(circuit::NoisePair::module(), "x1", &[("k", ParamValue::Real(k))], &[Port::Node(node.clone())]);
+        b.device(circuit::NoisePair::module(), "x1", &[("k", ParamValue::Real(k))], &[BindPort::Node(node.clone())]);
         let mut circuit = b.build().expect("build");
         let out = CircuitBuilding::node_id(&node);
-        let result = circuit.noise(NoiseOptions::options(out), Context::default()).expect("noise").solve().expect("solve");
-        result.out_noise_sq[0]
+        let result = circuit.noise(NoiseOptions::options(out), AnalysisContext::default()).expect("noise").solve().expect("solve");
+        result.out_noise_squared[0]
     };
     // Gains 1 and -1 on one source: the same current in and out, nothing reaches the node.
     assert!(density(-1.0) <= 1.0e-30, "a correlated pair leaks {:e}", density(-1.0));
@@ -71,10 +71,10 @@ fn test_per_source_noise_reporting_and_conservation() {
     let top = b.node("top");
     for path in ["r1", "r2"] {
         b.device(
-            NoisyR::module(),
+            AbiNoisyResistor::module(),
             path,
             &[("r", ParamValue::Real(1000.0))],
-            &[Port::Node(top.clone()), Port::Node(gnd.clone())],
+            &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())],
         );
     }
     let mut circuit = b.build().expect("build");
@@ -86,7 +86,7 @@ fn test_per_source_noise_reporting_and_conservation() {
         input_source_name: None,
         output_flow: None,
     };
-    let mut solver = circuit.noise(opts, Context::default()).unwrap();
+    let mut solver = circuit.noise(opts, AnalysisContext::default()).unwrap();
     let res = solver.solve().unwrap();
 
     let contribs = res.contributions();
@@ -109,7 +109,7 @@ fn test_per_source_noise_reporting_and_conservation() {
 
     for i in 0..res.frequencies.len() {
         let sum_psd: f64 = contribs.iter().map(|c| c.psd[i]).sum();
-        let total = res.out_noise_sq[i];
+        let total = res.out_noise_squared[i];
 
         let err = (sum_psd - total).abs();
         let rel_err = if total > 1e-30 { err / total } else { err };
@@ -119,7 +119,7 @@ fn test_per_source_noise_reporting_and_conservation() {
     let mut manual_int = 0.0;
     for i in 0..res.frequencies.len() - 1 {
         let df = res.frequencies[i + 1] - res.frequencies[i];
-        manual_int += 0.5 * df * (res.out_noise_sq[i] + res.out_noise_sq[i + 1]);
+        manual_int += 0.5 * df * (res.out_noise_squared[i] + res.out_noise_squared[i + 1]);
     }
     assert!((res.integrated_noise - manual_int.sqrt()).abs() < 1e-12);
 }

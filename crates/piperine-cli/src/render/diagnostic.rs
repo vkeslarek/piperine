@@ -8,9 +8,9 @@ use std::io::{self, Write};
 use piperine_api::Failure;
 
 /// A failure laid out for a terminal.
-pub struct Report;
+pub struct DiagnosticReport;
 
-impl Report {
+impl DiagnosticReport {
     /// The reports of `failure`, then `error: <the failure's own message>`; a message such as
     /// `parse failed with 2 diagnostic(s)` names the stage. Package errors and a malformed run
     /// table are rendered against the manifest they point into; the language's diagnostics
@@ -52,7 +52,7 @@ mod tests {
     impl ReportedFailure {
         fn report(failure: &Failure) -> String {
             let mut err = Vec::new();
-            Report::write(failure, &mut err).expect("a vector takes writes");
+            DiagnosticReport::write(failure, &mut err).expect("a vector takes writes");
             String::from_utf8(err).expect("text")
         }
     }

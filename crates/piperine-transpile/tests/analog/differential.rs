@@ -14,8 +14,8 @@
 
 use piperine_abi::caller::Handle;
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, Shape, ambient, cell, part, role};
-use piperine_abi::verify::Verdict;
+use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
+use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
     Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
@@ -26,8 +26,8 @@ use piperine_transpile::print::Text;
 use piperine_ir_fixtures::devices;
 use crate::both;
 
-use both::{Both, Rng, Written};
-use devices::{Devices, Ex};
+use both::{Both, RandomNumberGenerator, Written};
+use devices::{Devices, ExpressionBuilder};
 
 /// One bias point: the two node potentials, and the `LAST` a limit starts from.
 #[derive(Clone, Copy)]
@@ -52,7 +52,7 @@ impl Bias {
     /// it stays finite; a non-finite value is `a_non_finite_value_is_written_as_is`'s); the rest
     /// narrow, both in [-1.5 V, 1.5 V), around 0 and the diode's `vcrit` (0.73 V).
     fn sweep(n: usize) -> Vec<Bias> {
-        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        let mut rng = RandomNumberGenerator(0x9e37_79b9_7f4a_7c15);
         (0..n)
             .map(|i| {
                 if i % 2 == 0 {
@@ -115,7 +115,7 @@ impl Bias {
     }
 
     /// The bytes of read `c` of a function of `shape`, `len` long, for a limit at `age` and `is_static`.
-    fn bytes(&self, shape: &Shape<'_>, c: &Cell, len: usize, age: u8, is_static: bool) -> Vec<u8> {
+    fn bytes(&self, shape: &RawShape<'_>, c: &ShapeCell, len: usize, age: u8, is_static: bool) -> Vec<u8> {
         let vd = self.first - self.second;
         if c.kind == cell::AMBIENT && c.index == ambient::STATIC {
             return vec![u8::from(is_static)];
@@ -159,7 +159,7 @@ impl Bias {
     }
 
     /// The input of a function: one byte buffer per read.
-    fn input(&self, shape: &Shape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
+    fn input(&self, shape: &RawShape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         let f = shape.functions.get(k).expect("a function");
         let lens = shape.cell_lens(&f.reads, Access::FunctionRead).expect("read lens");
         f.reads.iter().zip(&lens).map(|(c, len)| self.bytes(shape, c, *len, age, is_static)).collect()
@@ -174,7 +174,7 @@ struct BackendComparison;
 
 impl BackendComparison {
     /// The cases a function is run over: the six when it reads `AGE` or `STATIC`, else one.
-    fn cases(shape: &Shape<'_>, k: usize) -> Vec<(u8, bool)> {
+    fn cases(shape: &RawShape<'_>, k: usize) -> Vec<(u8, bool)> {
         let f = shape.functions.get(k).expect("a function");
         let limited = f.reads.iter().any(|c| (c.kind == cell::INPUT && c.part == part::AGE) || (c.kind == cell::AMBIENT && c.index == ambient::STATIC));
         if limited { LIMIT_CASES.to_vec() } else { vec![(2, false)] }
@@ -202,8 +202,8 @@ impl BackendComparison {
                             let got = Written::eval(&compiled, k as u32, &input, seed).unwrap_or_else(|e| panic!("{body} {name}: compiled: {e}"));
                             let at = format!("{body} {name} at ({}, {}) last {} AGE {age} STATIC {is_static} seeded {}", bias.first, bias.second, bias.last, seed.is_none());
                             assert_eq!(got.cells, want.cells, "written cells differ: {at}");
-                            assert_eq!(got.jac, want.jac, "partials differ as f64: {at}");
-                            assert_eq!(got.jac_bits(), want.jac_bits(), "partials differ in bits: {at}");
+                            assert_eq!(got.jacobian, want.jacobian, "partials differ as f64: {at}");
+                            assert_eq!(got.jacobian_bits(), want.jacobian_bits(), "partials differ in bits: {at}");
                             seen.calls += 1;
                         }
                         seen.limited += usize::from(f.name.as_str().starts_with("limit"));
@@ -223,7 +223,7 @@ struct Compared {
 }
 
 #[test]
-fn every_m1_function_gives_the_interpreters_bytes() {
+fn every_core_function_gives_the_interpreters_bytes() {
     let both = Both::five();
     let seen = BackendComparison::compare(&both, &Bias::POINTS);
     // resistor 2, capacitor 2, vsource 2, isource 2, diode 5 (one of them the limit)
@@ -257,8 +257,8 @@ fn every_compiled_function_passes_verify_partials() {
                 let held = Bias { last: bias.first - bias.second, ..*bias };
                 let input = held.input(shape, k, 2, false);
                 points += 1;
-                match Verdict::of_partials(&handle, k as u32, &input, 1e-6) {
-                    Ok(Verdict::Exact) => exact += 1,
+                match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
+                    Ok(VerifyVerdict::Exact) => exact += 1,
                     Ok(other) => panic!("{body} {} at {}: {other:?}", f.name.as_str(), bias.first),
                     Err(e) => panic!("{body} {} at {} faulted: {e}", f.name.as_str(), bias.first),
                 }
@@ -338,19 +338,19 @@ impl Names {
     /// `fn twice(x: f64) -> f64 { let y = x * 2.0; let y = y + 1.0; let y_1 = y * 3.0; let y_2 = y_1 - x; y + y_1 + y_2 }`:
     /// the two `y` are locals 1 and 2, whose old printed names `y_1`, `y_2` were locals 3 and 4.
     fn twice(b: &mut IrBuilder) -> FunctionId {
-        let mut e = Ex::new(b, Self::FILE, 2, 5);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 2, 5);
         let (x, two) = (e.local(0), e.real(2.0));
         let init = e.binary(BinaryOp::Mul, x, two);
-        let s1 = e.b.statement(Statement::Let { local: 1, initial_value: init });
+        let s1 = e.builder.statement(Statement::Let { local: 1, initial_value: init });
         let (y, one) = (e.local(1), e.real(1.0));
         let init = e.binary(BinaryOp::Add, y, one);
-        let s2 = e.b.statement(Statement::Let { local: 2, initial_value: init });
+        let s2 = e.builder.statement(Statement::Let { local: 2, initial_value: init });
         let (y, three) = (e.local(2), e.real(3.0));
         let init = e.binary(BinaryOp::Mul, y, three);
-        let s3 = e.b.statement(Statement::Let { local: 3, initial_value: init });
+        let s3 = e.builder.statement(Statement::Let { local: 3, initial_value: init });
         let (y1, x) = (e.local(3), e.local(0));
         let init = e.binary(BinaryOp::Sub, y1, x);
-        let s4 = e.b.statement(Statement::Let { local: 4, initial_value: init });
+        let s4 = e.builder.statement(Statement::Let { local: 4, initial_value: init });
         let (y, y1) = (e.local(2), e.local(3));
         let sum = e.binary(BinaryOp::Add, y, y1);
         let y2 = e.local(4);
@@ -371,36 +371,36 @@ impl Names {
     /// let seed = seed + temperature * temperature() * 1e-3; let seed_1 = seed * cx_ + gmin * gmin();
     /// let f = (seed_1 * 1e-3).exp() * at_iterate; i(cx, self) +> f + seed_1; i(cx) +> v(cx) / at_zero;`:
     /// the first term is evaluated at the iterate, the second (affine) with the pins read as 0.
-    fn rt(b: &mut IrBuilder) -> BodyId {
+    fn runtime(b: &mut IrBuilder) -> BodyId {
         let el = Devices::electrical(b);
         let twice = Self::twice(b);
-        let mut e = Ex::new(b, Self::FILE, 10, 5);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 10, 5);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let call = e.call(twice, vec![v]);
         let p = e.param(0);
         let init = e.binary(BinaryOp::Div, call, p);
-        let s0 = e.b.statement(Statement::Let { local: 0, initial_value: init });
+        let s0 = e.builder.statement(Statement::Let { local: 0, initial_value: init });
         let (l, p) = (e.local(0), e.param(1));
         let init = e.binary(BinaryOp::Mul, l, p);
-        let s1 = e.b.statement(Statement::Let { local: 1, initial_value: init });
+        let s1 = e.builder.statement(Statement::Let { local: 1, initial_value: init });
         let (l, p, t) = (e.local(1), e.param(3), e.environment(ValueEnvironment::Temperature));
         let pt = e.binary(BinaryOp::Mul, p, t);
         let milli = e.real(1e-3);
         let scaled = e.binary(BinaryOp::Mul, pt, milli);
         let init = e.binary(BinaryOp::Add, l, scaled);
-        let s2 = e.b.statement(Statement::Let { local: 2, initial_value: init });
+        let s2 = e.builder.statement(Statement::Let { local: 2, initial_value: init });
         let (l, p) = (e.local(2), e.param(4));
         let m = e.binary(BinaryOp::Mul, l, p);
         let (g, gmin) = (e.param(5), e.environment(ValueEnvironment::Gmin));
         let shunt = e.binary(BinaryOp::Mul, g, gmin);
         let init = e.binary(BinaryOp::Add, m, shunt);
-        let s3 = e.b.statement(Statement::Let { local: 3, initial_value: init });
+        let s3 = e.builder.statement(Statement::Let { local: 3, initial_value: init });
         let (l, milli) = (e.local(3), e.real(1e-3));
         let m = e.binary(BinaryOp::Mul, l, milli);
         let ex = e.math(MathFn::Exp, m);
         let p = e.param(2);
         let init = e.binary(BinaryOp::Mul, ex, p);
-        let s4 = e.b.statement(Statement::Let { local: 4, initial_value: init });
+        let s4 = e.builder.statement(Statement::Let { local: 4, initial_value: init });
         let (f, seed_1) = (e.local(4), e.local(3));
         let value = e.binary(BinaryOp::Add, f, seed_1);
         let v = e.probe(Terminal::Node(0), Terminal::Ground);
@@ -441,12 +441,12 @@ impl Names {
         let pnjlim = Devices::pnjlim(b);
         let (is, n, cj0) = (0u32, 1u32, 2u32);
         let (nvt, vcrit, vd, id) = (0u32, 1u32, 2u32, 3u32);
-        let mut e = Ex::new(b, Self::FILE, 20, 5);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 20, 5);
         let p = e.param(n);
         let kelvin = e.environment(ValueEnvironment::Temperature);
         let call = e.call(vt, vec![kelvin]);
         let init = e.binary(BinaryOp::Mul, p, call);
-        let let_nvt = e.b.statement(Statement::Let { local: nvt, initial_value: init });
+        let let_nvt = e.builder.statement(Statement::Let { local: nvt, initial_value: init });
         let (l, l2, two) = (e.local(nvt), e.local(nvt), e.real(2.0));
         let root = e.math(MathFn::Sqrt, two);
         let p = e.param(is);
@@ -454,21 +454,21 @@ impl Names {
         let ratio = e.binary(BinaryOp::Div, l2, denom);
         let ln = e.math(MathFn::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
-        let let_vcrit = e.b.statement(Statement::Let { local: vcrit, initial_value: init });
+        let let_vcrit = e.builder.statement(Statement::Let { local: vcrit, initial_value: init });
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
         let (a_new, a_old, a_nvt, a_vcrit) = (e.local(4), e.local(5), e.local(nvt), e.local(vcrit));
         let call = e.call(pnjlim, vec![a_new, a_old, a_nvt, a_vcrit]);
         let f = e.closure(vec![4, 5], call);
         let seed = e.local(vcrit);
         let init = e.limit(0, x, f, Some(seed));
-        let let_vd = e.b.statement(Statement::Let { local: vd, initial_value: init });
+        let let_vd = e.builder.statement(Statement::Let { local: vd, initial_value: init });
         let (p, v, nv) = (e.param(is), e.local(vd), e.local(nvt));
         let ratio = e.binary(BinaryOp::Div, v, nv);
         let ex = e.math(MathFn::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, ex, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
-        let let_id = e.b.statement(Statement::Let { local: id, initial_value: init });
+        let let_id = e.builder.statement(Statement::Let { local: id, initial_value: init });
         let (i, g, v) = (e.local(id), e.environment(ValueEnvironment::Gmin), e.local(vd));
         let shunt = e.binary(BinaryOp::Mul, g, v);
         let direct = e.binary(BinaryOp::Add, i, shunt);
@@ -500,7 +500,7 @@ impl Names {
 #[test]
 fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
     let mut b = IrBuilder::new();
-    let rt = Names::rt(&mut b);
+    let rt = Names::runtime(&mut b);
     Names::limiter(&mut b);
     let top = Devices::alone(&mut b, rt, "R", 1, vec![1000.0, 2.0, 0.5, 7.0, 0.25, 3.0]);
     let ir = b.finish(top);
@@ -539,7 +539,7 @@ fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
     for line in source.lines().filter(|l| l.starts_with("use ")) {
         let names = line.trim_end_matches(';').rsplit("::").next().unwrap_or("");
         for name in names.trim_matches(|c| c == '{' || c == '}').split(", ") {
-            assert_ne!(Text::ident(name), name, "the MSL name `{name}` would print as the import of `{line}`");
+            assert_ne!(Text::identifier(name), name, "the MSL name `{name}` would print as the import of `{line}`");
         }
     }
 

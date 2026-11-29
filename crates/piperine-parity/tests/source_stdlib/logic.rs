@@ -7,7 +7,7 @@
 
 use piperine_parity::source::run;
 
-use piperine_api::Field;
+use piperine_api::ApiRecordField;
 use run::SourceRun;
 
 /// The model files of `tests/logic/`.
@@ -70,11 +70,11 @@ fn a_logic_bit_rises_into_one_and_falls_into_zero() {
     // started. `l` steps through 1, 0, Z, 1, X, 0, 1, Z, 0 from X: it rises at steps 1 (from X), 4 (from Z) and 7 (from
     // 0) and falls at steps 2 (from 1), 6 (from X) and 9 (from Z); 0 to Z, 1 to X and 1 to Z are changes that are no edge
     let records = RUN.records_of("edges.msl", "Bench");
-    let edges: Vec<(String, Vec<Field>)> = records
+    let edges: Vec<(String, Vec<ApiRecordField>)> = records
         .into_iter()
         .map(|record| (record.stream.to_string(), record.fields.iter().map(|(_, field)| field.clone()).collect()))
         .collect();
-    let step = |kind: &str, at: i128| (kind.to_string(), vec![Field::Int(at)]);
+    let step = |kind: &str, at: i128| (kind.to_string(), vec![ApiRecordField::Integer(at)]);
     let wanted = [step("rise", 1), step("fall", 2), step("rise", 4), step("fall", 6), step("rise", 7), step("fall", 9)];
     assert_eq!(edges, wanted);
 }
@@ -286,11 +286,11 @@ fn an_option_of_logic_is_none_or_a_whole_vector() {
     // §3.3.3, §3.3.4 (EU-06 AC 3, C22): a carrier of `Option<Logic<4>>` starts at `None` and holds `Some` of four four-state
     // levels once committed. `o` is never driven, so it reads `None` (1) at every edge; `p` reads `None` at the edge of its own
     // commit and `Some` (2) at every later one, with `unwrap_or` giving `10xz`: `binary` 1100, `value` 1001
-    let seen: Vec<Vec<Field>> = RUN.records_of("options.msl", "Bench").into_iter().filter(|record| record.stream == "seen").map(|record| record.fields.iter().map(|(_, field)| field.clone()).collect()).collect();
+    let seen: Vec<Vec<ApiRecordField>> = RUN.records_of("options.msl", "Bench").into_iter().filter(|record| record.stream == "seen").map(|record| record.fields.iter().map(|(_, field)| field.clone()).collect()).collect();
     assert!(seen.len() > 1, "more than one rising edge");
-    assert_eq!(seen[0], [Field::Int(1), Field::Int(1), Field::Int(0b0000), Field::Int(0b1111)], "`None` of `p` reads the fallback `zzzz`");
+    assert_eq!(seen[0], [ApiRecordField::Integer(1), ApiRecordField::Integer(1), ApiRecordField::Integer(0b0000), ApiRecordField::Integer(0b1111)], "`None` of `p` reads the fallback `zzzz`");
     for record in &seen[1..] {
-        assert_eq!(*record, [Field::Int(1), Field::Int(2), Field::Int(0b1100), Field::Int(0b1001)], "`Some(10xz)` after the commit");
+        assert_eq!(*record, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(0b1100), ApiRecordField::Integer(0b1001)], "`Some(10xz)` after the commit");
     }
 }
 

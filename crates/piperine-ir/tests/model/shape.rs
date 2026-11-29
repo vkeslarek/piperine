@@ -2,8 +2,8 @@
 //! test writes (its locals, its statements, its contributed value) into a whole design, and the
 //! filter over a failed check's entries.
 
-use piperine_ir_fixtures::devices::Ex;
-use piperine_ir_fixtures::digital::{Buck, Dx};
+use piperine_ir_fixtures::devices::ExpressionBuilder;
+use piperine_ir_fixtures::digital::{Buck, DigitalExpressionBuilder};
 use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, Broken, Dependencies, ValueEnvironment, Expression, ExpressionId, FunctionId, BuildFunctionSpec, InstanceSpec, Ir, IrBuilder, Local, NodeRef, NodeRole, Operator, IrOrigin, QuantityRole, Place, Statement, StatementId, DependencyTarget, Terminal, ValueType, BinaryOp, TypeConstant, BodyParam};
 
 pub const FILE: &str = "control.msl";
@@ -36,8 +36,8 @@ impl Shape {
     }
 
     /// The expression helper at line `line`.
-    pub fn digital_expression_builder(b: &mut IrBuilder, line: u32) -> Dx<'_> {
-        Dx::new(b, FILE, line, 5)
+    pub fn digital_expression_builder(b: &mut IrBuilder, line: u32) -> DigitalExpressionBuilder<'_> {
+        DigitalExpressionBuilder::new(b, FILE, line, 5)
     }
 
     /// `local = value;`, or `local op= value;`.
@@ -83,7 +83,7 @@ impl Shape {
 
     /// `temperature()`.
     pub fn temperature(b: &mut IrBuilder, line: u32) -> ExpressionId {
-        Ex::new(b, FILE, line, 5).environment(ValueEnvironment::Temperature)
+        ExpressionBuilder::new(b, FILE, line, 5).environment(ValueEnvironment::Temperature)
     }
 
     /// `v(p, n)`.

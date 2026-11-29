@@ -8,11 +8,11 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine_api::{Failure, Overrides, Project, Record, RecordSink, Session};
+use piperine_api::{Failure, RequestOverrides, ApiProject, Record, RecordSink, Session};
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::host::HostRun;
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// The message of the refusal a source gives at its operating point.
 struct OperatingPointRefusal;
@@ -24,7 +24,7 @@ impl OperatingPointRefusal {
         let mut bench = Bench::load_file_on(name, path, backend);
         let error = bench
             .circuit()
-            .dc(Context::default())
+            .dc(AnalysisContext::default())
             .and_then(|mut dc| dc.solve())
             .map(|_| ())
             .expect_err("the operating point of this design must fail");
@@ -34,7 +34,7 @@ impl OperatingPointRefusal {
 
 /// HYG-01 AC 7: two potential sources in parallel fail `E0503` naming both instance paths.
 #[test]
-fn a_loop_of_two_vsources_from_source_is_e0503() {
+fn a_loop_of_two_voltage_sources_from_source_is_e0503() {
     for backend in BackendSelection::selected() {
         let text = OperatingPointRefusal::operating_point_error("source_loop", backend);
         assert!(text.contains("E0503"), "{}: {text}", backend.name());
@@ -75,8 +75,8 @@ impl RunErrors {
     /// on `backend`: the file opened as a project, as `piperine run` does.
     fn failure(name: &str, backend: Backend) -> Failure {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run_errors").join(format!("{name}.msl"));
-        let project = Project::file(&path).unwrap_or_else(|f| panic!("{name}: project: {f}"));
-        let overrides = Overrides { analysis: Some("op".to_string()), backend: Some(backend.name().to_string()), ..Overrides::default() };
+        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{name}: project: {f}"));
+        let overrides = RequestOverrides { analysis: Some("op".to_string()), backend: Some(backend.name().to_string()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{name}: request: {f}"));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{name}: open: {f}"));
         session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")

@@ -6,15 +6,15 @@
 //! the init `Once` before the negative assertion — the ordering is
 //! deterministic within the single test.
 
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 #[test]
-fn context_default_does_not_init_globals() {
+fn context_default_does_not_initialize_globals() {
     // faer's compiled-in default parallelism is Rayon(all cores);
     // `init_global` forces `Par::Rayon(1)`. `Context::default()` must leave
     // the faer default untouched. On a single-core host the two are
     // indistinguishable and the negative assertion is vacuous.
-    let _ctx = Context::default();
+    let _ctx = AnalysisContext::default();
     let single = faer::Par::Rayon(std::num::NonZeroUsize::new(1).unwrap());
     if std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) > 1 {
         assert_ne!(
@@ -26,6 +26,6 @@ fn context_default_does_not_init_globals() {
 
     // Positive control: the explicit init (what every solver build calls
     // first) does force the single-threaded faer configuration.
-    Context::init_global();
+    AnalysisContext::initialize_global();
     assert_eq!(faer::get_global_parallelism(), single, "init_global did not run");
 }

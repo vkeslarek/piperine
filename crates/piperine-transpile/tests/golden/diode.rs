@@ -2,10 +2,10 @@
 // design Diode: the runtime types `Real` and `Dual` (rt.rs) @ devices.msl:31:1
 pub mod rt;
 
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{Cell, DEFAULT, Library, Module, Partial, Shape, ambient, cell, global, input, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{CallModule, DEFAULT, Library, Partial, RawShape, ShapeCell, ambient, cell, global, input, op, part, pin_flag, role};
+use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, ShapeFunctionSpec, ShapeRef, TermSpec};
 use piperine_abi::thunk::{library, module};
 use rt::{Dual, Real};
 use std::sync::{Arc, OnceLock};
@@ -55,13 +55,13 @@ pub mod diode {
         fn shape() -> &'static ShapeRef {
             static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
             SHAPE.get_or_init(|| {
-                let mut s = ShapeBuf::new();
+                let mut s = ShapeBuffer::new();
                 // pin 0 `is` @ devices.msl:32:5
-                s.pin(PinSpec { origin: "devices.msl:32:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, init: &f64::to_le_bytes(1e-14), check: 7, ..PinSpec::discrete("is", role::PARAM, &F64) });
+                s.pin(PinSpec { origin: "devices.msl:32:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, initial_value: &f64::to_le_bytes(1e-14), check: 7, ..PinSpec::discrete("is", role::PARAM, &F64) });
                 // pin 1 `n` @ devices.msl:33:5
-                s.pin(PinSpec { origin: "devices.msl:33:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, init: &f64::to_le_bytes(1.0), check: 8, ..PinSpec::discrete("n", role::PARAM, &F64) });
+                s.pin(PinSpec { origin: "devices.msl:33:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, initial_value: &f64::to_le_bytes(1.0), check: 8, ..PinSpec::discrete("n", role::PARAM, &F64) });
                 // pin 2 `cj0` @ devices.msl:34:5
-                s.pin(PinSpec { origin: "devices.msl:34:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, init: &f64::to_le_bytes(0.0), check: 9, ..PinSpec::discrete("cj0", role::PARAM, &F64) });
+                s.pin(PinSpec { origin: "devices.msl:34:5", flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK, initial_value: &f64::to_le_bytes(0.0), check: 9, ..PinSpec::discrete("cj0", role::PARAM, &F64) });
                 // pin 3 `a` @ devices.msl:31:18
                 s.pin(PinSpec { origin: "devices.msl:31:18", abstol: [1e-6, 1e-12], ..PinSpec::continuous("a", role::PORT) });
                 // pin 4 `k` @ devices.msl:31:33
@@ -83,91 +83,91 @@ pub mod diode {
                 // input 0 `vd` @ devices.msl:39:17
                 s.input(InputSpec { name: "vd", origin: "devices.msl:39:17", kind: input::LIMIT });
                 // function 0 `limit:vd` @ devices.msl:39:17
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "limit:vd",
                     origin: "devices.msl:39:17",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 3, part: part::VALUE }, // a
-                        Cell { kind: cell::PIN, index: 4, part: part::VALUE }, // k
-                        Cell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
-                        Cell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
-                        Cell { kind: cell::PIN, index: 5, part: part::VALUE }, // temperature
-                        Cell { kind: cell::PIN, index: 6, part: part::VALUE }, // temperature_given
-                        Cell { kind: cell::INPUT, index: 0, part: part::LAST }, // vd.LAST
-                        Cell { kind: cell::INPUT, index: 0, part: part::AGE }, // vd.AGE
-                        Cell { kind: cell::AMBIENT, index: ambient::STATIC, part: part::VALUE }, // STATIC
+                        ShapeCell { kind: cell::PIN, index: 3, part: part::VALUE }, // a
+                        ShapeCell { kind: cell::PIN, index: 4, part: part::VALUE }, // k
+                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
+                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
+                        ShapeCell { kind: cell::PIN, index: 5, part: part::VALUE }, // temperature
+                        ShapeCell { kind: cell::PIN, index: 6, part: part::VALUE }, // temperature_given
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::LAST }, // vd.LAST
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::AGE }, // vd.AGE
+                        ShapeCell { kind: cell::AMBIENT, index: ambient::STATIC, part: part::VALUE }, // STATIC
                     ],
                     writes: vec![
-                        Cell { kind: cell::INPUT, index: 0, part: part::PROPOSED }, // vd.PROPOSED
-                        Cell { kind: cell::INPUT, index: 0, part: part::LIMITED }, // vd.LIMITED
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::PROPOSED }, // vd.PROPOSED
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::LIMITED }, // vd.LIMITED
                     ],
                     partials: vec![
                         Partial { write: 0, to: 0, read: 0, at: 0 }, // d vd.PROPOSED / d a
                         Partial { write: 0, to: 0, read: 1, at: 0 }, // d vd.PROPOSED / d k
                     ],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 // function 1 `terms` @ devices.msl:31:1
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "terms",
                     origin: "devices.msl:31:1",
                     reads: vec![
-                        Cell { kind: cell::INPUT, index: 0, part: part::VALUE }, // vd
-                        Cell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
-                        Cell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
-                        Cell { kind: cell::PIN, index: 2, part: part::VALUE }, // cj0
-                        Cell { kind: cell::PIN, index: 5, part: part::VALUE }, // temperature
-                        Cell { kind: cell::PIN, index: 6, part: part::VALUE }, // temperature_given
-                        Cell { kind: cell::AMBIENT, index: ambient::GMIN, part: part::VALUE }, // GMIN
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::VALUE }, // vd
+                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
+                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
+                        ShapeCell { kind: cell::PIN, index: 2, part: part::VALUE }, // cj0
+                        ShapeCell { kind: cell::PIN, index: 5, part: part::VALUE }, // temperature
+                        ShapeCell { kind: cell::PIN, index: 6, part: part::VALUE }, // temperature_given
+                        ShapeCell { kind: cell::AMBIENT, index: ambient::GMIN, part: part::VALUE }, // GMIN
                     ],
                     writes: vec![
-                        Cell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
-                        Cell { kind: cell::TERM, index: 1, part: part::VALUE }, // b0.charge
+                        ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
+                        ShapeCell { kind: cell::TERM, index: 1, part: part::VALUE }, // b0.charge
                     ],
                     partials: vec![
                         Partial { write: 0, to: 0, read: 0, at: 0 }, // d b0.flow / d vd
                         Partial { write: 1, to: 0, read: 0, at: 0 }, // d b0.charge / d vd
                     ],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 // function 2 `check:is` @ devices.msl:32:5
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "check:is",
                     origin: "devices.msl:32:5",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
+                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // is
                     ],
                     writes: vec![
-                        Cell { kind: cell::PIN, index: 7, part: part::VALUE }, // check:is
+                        ShapeCell { kind: cell::PIN, index: 7, part: part::VALUE }, // check:is
                     ],
                     partials: vec![],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 // function 3 `check:n` @ devices.msl:33:5
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "check:n",
                     origin: "devices.msl:33:5",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
+                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // n
                     ],
                     writes: vec![
-                        Cell { kind: cell::PIN, index: 8, part: part::VALUE }, // check:n
+                        ShapeCell { kind: cell::PIN, index: 8, part: part::VALUE }, // check:n
                     ],
                     partials: vec![],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 // function 4 `check:cj0` @ devices.msl:34:5
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "check:cj0",
                     origin: "devices.msl:34:5",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 2, part: part::VALUE }, // cj0
+                        ShapeCell { kind: cell::PIN, index: 2, part: part::VALUE }, // cj0
                     ],
                     writes: vec![
-                        Cell { kind: cell::PIN, index: 9, part: part::VALUE }, // check:cj0
+                        ShapeCell { kind: cell::PIN, index: 9, part: part::VALUE }, // check:cj0
                     ],
                     partials: vec![],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 s.freeze()
             })
@@ -185,7 +185,7 @@ pub mod diode {
         }
 
         // function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
-        fn vd_limit(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let a = cx_.f64(0);
             let k = cx_.f64(1);
             let is = cx_.f64(2);
@@ -210,11 +210,11 @@ pub mod diode {
             cx_.set(1, limited_);
             // partial 0: d vd.PROPOSED / d a
             if cx_.wanted(0) {
-                cx_.jac()[0] = proposed_.d[0];
+                cx_.jacobian()[0] = proposed_.d[0];
             }
             // partial 1: d vd.PROPOSED / d k
             if cx_.wanted(1) {
-                cx_.jac()[1] = proposed_.d[1];
+                cx_.jacobian()[1] = proposed_.d[1];
             }
             Ok(())
         }
@@ -235,7 +235,7 @@ pub mod diode {
         }
 
         // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
-        fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let vd_limit_ = cx_.f64(0);
             let is = cx_.f64(1);
             let n = cx_.f64(2);
@@ -251,11 +251,11 @@ pub mod diode {
             cx_.set(1, at_iterate_[1].v);
             // partial 0: d b0.flow / d vd_limit_
             if cx_.wanted(0) {
-                cx_.jac()[0] = at_iterate_[0].d[0];
+                cx_.jacobian()[0] = at_iterate_[0].d[0];
             }
             // partial 1: d b0.charge / d vd_limit_
             if cx_.wanted(1) {
-                cx_.jac()[1] = at_iterate_[1].d[0];
+                cx_.jacobian()[1] = at_iterate_[1].d[0];
             }
             Ok(())
         }
@@ -266,7 +266,7 @@ pub mod diode {
         }
 
         // function 2 `check:is`: reads is; writes check:is @ devices.msl:32:5
-        fn is_check(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn is_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let is = cx_.f64(0);
             let ok_ = Self::is_check_block::<f64>(is);
             cx_.set(0, if ok_ { HIGH } else { LOW });
@@ -279,7 +279,7 @@ pub mod diode {
         }
 
         // function 3 `check:n`: reads n; writes check:n @ devices.msl:33:5
-        fn n_check(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn n_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let n = cx_.f64(0);
             let ok_ = Self::n_check_block::<f64>(n);
             cx_.set(0, if ok_ { HIGH } else { LOW });
@@ -292,7 +292,7 @@ pub mod diode {
         }
 
         // function 4 `check:cj0`: reads cj0; writes check:cj0 @ devices.msl:34:5
-        fn cj0_check(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn cj0_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let cj0 = cx_.f64(0);
             let ok_ = Self::cj0_check_block::<f64>(cj0);
             cx_.set(0, if ok_ { HIGH } else { LOW });
@@ -302,17 +302,17 @@ pub mod diode {
 
     impl Device for Diode {
         // body Diode: the shape at default values @ devices.msl:31:1
-        fn prototype() -> &'static Shape<'static> {
+        fn prototype() -> &'static RawShape<'static> {
             Self::shape().shape()
         }
 
         // body Diode: every instance gets the one shape; no param is structural @ devices.msl:31:1
-        fn create(_values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+        fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
             Ok((Diode, Arc::clone(Self::shape())))
         }
 
         // body Diode: function `k` of the shape @ devices.msl:31:1
-        fn eval(&self, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+        fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
             match k {
                 // function 0 `limit:vd` @ devices.msl:39:17
                 0 => Self::vd_limit(cx),
@@ -329,7 +329,7 @@ pub mod diode {
         }
 
         // body Diode: it has no reaction @ devices.msl:31:1
-        fn react(&self, k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {
+        fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
             Err(Fault::new(2, format!("Diode: reaction {k} does not exist")))
         }
     }
@@ -338,7 +338,7 @@ pub mod diode {
 // design Diode: the library, one module per body that runs, in body order @ devices.msl:31:1
 #[unsafe(no_mangle)]
 pub extern "C" fn piperine_abi_1() -> *const Library {
-    static MODULES: OnceLock<[Module; 1]> = OnceLock::new();
+    static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [

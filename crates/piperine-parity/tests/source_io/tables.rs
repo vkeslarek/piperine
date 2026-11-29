@@ -8,8 +8,8 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_parity::project::{Project, Running};
-use piperine_solver::prelude::{Context, NodeIdentifier, ParamValue};
+use piperine_parity::project::{ParityProject, Running};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, ParamValue};
 
 /// The samples of `SAMPLES` in the model, as Rust holds them.
 const SAMPLES: [(f64, f64); 5] = [(0.0, 0.0), (1.0, 2.0), (2.0, 3.0), (4.0, 7.0), (5.0, 5.0)];
@@ -19,9 +19,9 @@ struct Maps;
 
 impl Maps {
     /// The project of `tests/tables/maps.msl`.
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/maps.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 
     /// The line of the samples at `x` (§22.2.15, control `1`): between the two samples around `x`, and the line of the end segment
@@ -42,8 +42,8 @@ impl Maps {
     /// analysis a host asks for with `--analysis dc --sweep`.
     fn sweep(top: &str, from: f64, to: f64, step: f64) -> Vec<(f64, f64)> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/maps.msl");
-        let host = piperine_api::Project::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
-        let overrides = piperine_api::Overrides {
+        let host = piperine_api::ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
+        let overrides = piperine_api::RequestOverrides {
             analysis: Some("dc".to_string()),
             top: Some(top.to_string()),
             backend: Some("rust".to_string()),
@@ -52,13 +52,13 @@ impl Maps {
             to: Some(to),
             step: Some(step),
             print: vec!["o".to_string()],
-            ..piperine_api::Overrides::default()
+            ..piperine_api::RequestOverrides::default()
         };
         let spec = host.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
         let mut session = piperine_api::Session::open(&host, &spec, &piperine_parity::host::HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"));
         let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the sweep runs: {f}"));
-        let real = |cell: &piperine_api::Cell| match cell {
-            piperine_api::Cell::Real(value) => *value,
+        let real = |cell: &piperine_api::TableCell| match cell {
+            piperine_api::TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
         };
         table.rows.iter().map(|row| (real(&row[0]), real(&row[1]))).collect()
@@ -88,7 +88,7 @@ impl Mapped {
     fn at(&mut self, x: f64) -> f64 {
         self.running.circuit.set(&format!("{}.src", self.top), "volts", ParamValue::Real(x)).unwrap_or_else(|error| panic!("set volts: {error}"));
         let out = NodeIdentifier::Anonymous(self.running.ir.node_at(&format!("{}.o", self.top)).expect("the node o").id().index());
-        self.running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves").get_node(&out).expect("v(o)")
+        self.running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&out).expect("v(o)")
     }
 }
 
@@ -132,7 +132,7 @@ fn cubic_reproduces_a_cubic_polynomial() {
 }
 
 #[test]
-fn extrapolation_c_and_l_at_each_end() {
+fn extrapolation_capacitance_and_inductance_at_each_end() {
     // PI-10 AC 4 (§22.2.15 rule 3): `1CL` holds the end value below the table and extends the end slope above it; `1LC` is the
     // reverse; no character is `L` at both ends (`LinearBench`, `1`). Below 0 the first segment's slope is 2, above 5 the last
     // segment's slope is (5 - 7) / (5 - 4) = -2.
@@ -149,12 +149,12 @@ fn extrapolation_c_and_l_at_each_end() {
 }
 
 #[test]
-fn extrapolation_e_outside_is_e0705() {
+fn extrapolation_error_outside_is_e0705() {
     // PI-10 AC 5 (§22.2.15 rule 6): `1EE` outside the table fails the analysis with `E0705` naming the instance and the call.
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use piperine_api::{Failure, Overrides, Record, RecordSink, Session};
+    use piperine_api::{Failure, RequestOverrides, Record, RecordSink, Session};
     use piperine_parity::host::HostRun;
 
     struct Ignore;
@@ -162,8 +162,8 @@ fn extrapolation_e_outside_is_e0705() {
         fn record(&mut self, _: &Record) {}
     }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/maps.msl");
-    let host = piperine_api::Project::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
-    let overrides = Overrides { analysis: Some("op".to_string()), top: Some("ErrorBench".to_string()), backend: Some("rust".to_string()), ..Overrides::default() };
+    let host = piperine_api::ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
+    let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some("ErrorBench".to_string()), backend: Some("rust".to_string()), ..RequestOverrides::default() };
     let spec = host.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
     let mut session = Session::open(&host, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"));
     let failure = session.run(Rc::new(RefCell::new(Ignore))).expect_err("v(i) of 6 V is outside the table");
@@ -180,15 +180,15 @@ fn the_table_diode_passes_the_partials_verifier() {
     // at three bias points, the declared partial being the derivative of the cubic spline through the table.
     use piperine_abi::caller::Handle;
     use piperine_abi::device::Access;
-    use piperine_abi::raw::{Shape, ambient, cell, part, role};
-    use piperine_abi::verify::Verdict;
+    use piperine_abi::raw::{RawShape, ambient, cell, part, role};
+    use piperine_abi::verify::VerifyVerdict;
     use piperine_plan::Modules;
 
-    let diode = Project::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/diode.msl")).compile("TableDiodeBench").unwrap_or_else(|rejection| panic!("{rejection}"));
+    let diode = ParityProject::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/diode.msl")).compile("TableDiodeBench").unwrap_or_else(|rejection| panic!("{rejection}"));
     let body = diode.ir.bodies().find(|body| body.name() == "TableDiode").expect("the diode body").id();
     let module = Modules::module(diode.compiled(), body).expect("the diode has a compiled module");
     let handle = Handle::create(module, &[]).unwrap_or_else(|error| panic!("create the diode: {error}"));
-    let shape: &Shape<'_> = handle.shape();
+    let shape: &RawShape<'_> = handle.shape();
     let mut verified = 0;
     for (k, function) in shape.functions.iter().enumerate() {
         for (first, second) in [(0.2503, 0.0), (0.4107, 0.0), (0.5611, 0.0)] {
@@ -214,8 +214,8 @@ fn the_table_diode_passes_the_partials_verifier() {
                     value.to_le_bytes().to_vec()
                 })
                 .collect();
-            match Verdict::of_partials(&handle, k as u32, &input, 1e-6) {
-                Ok(Verdict::Exact) => verified += 1,
+            match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
+                Ok(VerifyVerdict::Exact) => verified += 1,
                 other => panic!("`{}` at ({first}, {second}): {other:?}", function.name.as_str()),
             }
         }

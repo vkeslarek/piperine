@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_solver::protocol::ObservationKind;
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -42,8 +42,8 @@ impl Hiss {
 
     /// The noise run of `top` measuring `output`: its session and table, or the failure.
     fn run(top: &str, output: &str) -> Result<(Session, Table), Failure> {
-        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some(output.into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..Overrides::default() };
+        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some(output.into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings())?;
         let table = session.run(Rc::new(RefCell::new(Ignore)))?;
@@ -51,9 +51,9 @@ impl Hiss {
     }
 
     /// The table of the run `overrides` of `top`, printing `signal`.
-    fn table(top: &str, signal: &str, overrides: Overrides) -> Table {
-        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some(top.into()), print: vec![signal.into()], ..overrides };
+    fn table(top: &str, signal: &str, overrides: RequestOverrides) -> Table {
+        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some(top.into()), print: vec![signal.into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
@@ -61,7 +61,7 @@ impl Hiss {
 
     /// The AC run of `top` printing `signal` at 1 kHz: its table.
     fn ac_run(top: &str, signal: &str) -> Table {
-        Self::table(top, signal, Overrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e3), points: Some(1), ..Overrides::default() })
+        Self::table(top, signal, RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e3), points: Some(1), ..RequestOverrides::default() })
     }
 
     /// The output density at each frequency of the noise run of `top` measuring `output`.
@@ -89,7 +89,7 @@ fn white_noise_is_a_source_of_its_density() {
 }
 
 #[test]
-fn flicker_noise_falls_as_one_over_f_to_the_exponent() {
+fn flicker_noise_falls_as_one_over_frequency_to_the_exponent() {
     // AO-04 AC 2: `flicker_noise(1e-18, 1.0)` is a current density `1e-18 / f`: the output density
     // is `r * sqrt(1e-18 / f)`.
     Hiss::assert_densities("flicker", &Hiss::density("FlickerBench", "o"), |f| 1e3 * (1e-18 / f).sqrt(), 1e-9);
@@ -123,7 +123,7 @@ fn one_source_read_twice_is_fully_correlated() {
 }
 
 #[test]
-fn a_density_reading_freq_is_evaluated_at_each_sweep_frequency() {
+fn a_density_reading_frequency_is_evaluated_at_each_sweep_frequency() {
     // AO-03 AC 4: `noise(1e-20 * freq())` is read at each sweep frequency, never at 0 (the
     // operating point runs without reading it): the density is `r * sqrt(1e-20 f)`.
     Hiss::assert_densities("freq density", &Hiss::density("FrequencyDensityBench", "o"), |f| 1e3 * (1e-20 * f).sqrt(), 1e-9);
@@ -183,7 +183,7 @@ fn analysis_noise_is_true_and_ac_stim_zero_in_a_noise_run() {
     Hiss::assert_densities("operating point", &Hiss::density("OperatingPointBench", "o"), |_| 1e3 * (4e-18_f64).sqrt(), 1e-9);
     Hiss::assert_densities("ac_stim", &Hiss::density("StimulusBench", "o"), |_| 1e3 * (1e-18_f64).sqrt(), 1e-9);
     let ac = Hiss::ac_run("StimulusBench", "o");
-    let Cell::Real(magnitude) = ac.rows[0][1] else { panic!("a real magnitude in {:?}", ac.rows[0]) };
+    let TableCell::Real(magnitude) = ac.rows[0][1] else { panic!("a real magnitude in {:?}", ac.rows[0]) };
     assert!((magnitude - 1e3).abs() <= 1e-6, "the AC run reads the stimulus: {magnitude}");
 }
 
@@ -192,11 +192,11 @@ fn a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density() {
     // AO-03 AC 1: `i(gnd, out) +> 1m + noise(-1.0)` into 1 kohm is 1 V at the operating point, in an
     // AC run (no stimulus, so 0 amplitude) and along a transient, as without the source: the negative density is read by no solve but a noise
     // sweep (which fails, the test above).
-    let operating_point = Hiss::table("NegativeDensityBench", "o", Overrides { analysis: Some("op".into()), ..Overrides::default() });
-    assert!(matches!(operating_point.rows[0][1], Cell::Real(v) if (v - 1.0).abs() <= 1e-9), "v(o) of the operating point: {operating_point:?}");
+    let operating_point = Hiss::table("NegativeDensityBench", "o", RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() });
+    assert!(matches!(operating_point.rows[0][1], TableCell::Real(v) if (v - 1.0).abs() <= 1e-9), "v(o) of the operating point: {operating_point:?}");
     let ac = Hiss::ac_run("NegativeDensityBench", "o");
-    assert!(ac.rows.iter().all(|row| matches!(row[1], Cell::Real(magnitude) if magnitude == 0.0)), "the AC run has no stimulus and the source adds none: {ac:?}");
-    let built = BuiltDesign::of(&piperine_parity::project::Project::new(&Hiss::path()), "NegativeDensityBench");
+    assert!(ac.rows.iter().all(|row| matches!(row[1], TableCell::Real(magnitude) if magnitude == 0.0)), "the AC run has no stimulus and the source adds none: {ac:?}");
+    let built = BuiltDesign::of(&piperine_parity::project::ParityProject::new(&Hiss::path()), "NegativeDensityBench");
     let out = piperine_solver::prelude::NodeIdentifier::Anonymous(built.ir.node_at("NegativeDensityBench.o").expect("node o").id().index());
     let (_, result) = built.run_with(1e-6, 0.1e-6);
     for point in result.iter() {
@@ -207,7 +207,7 @@ fn a_noise_source_is_zero_outside_a_noise_sweep_and_never_reads_its_density() {
 #[test]
 fn a_reaction_or_an_event_reads_noise_as_zero() {
     // AO-03 AC 7: `on at(1m) { emit("n", x: n) }` with `n = noise(1.0)`: the record holds 0.
-    let seen = BuiltDesign::of(&piperine_parity::project::Project::new(&Hiss::path()), "WatcherBench").run(2e-3, 0.1e-3);
+    let seen = BuiltDesign::of(&piperine_parity::project::ParityProject::new(&Hiss::path()), "WatcherBench").run(2e-3, 0.1e-3);
     let records: Vec<Vec<u8>> = seen
         .all()
         .iter()

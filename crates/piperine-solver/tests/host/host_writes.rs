@@ -5,9 +5,9 @@
 
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
-use piperine_digital_solver::net::NetId;
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions};
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions};
 
 #[test]
 fn write_net_before_a_run_is_an_initial_value() {
@@ -15,18 +15,18 @@ fn write_net_before_a_run_is_an_initial_value() {
     // point, and one written before the run holds the value there, the inverter's output
     // following it
     let mut untouched = InverterCircuit::inverter_circuit();
-    untouched.dc(Context::default()).expect("dc").solve().expect("op");
+    untouched.dc(AnalysisContext::default()).expect("dc").solve().expect("op");
     assert_eq!(InverterCircuit::read(&untouched, "a"), [0], "unwritten input: its zero bytes");
 
     let mut circuit = InverterCircuit::inverter_circuit();
     circuit.write_net("a", ParamValue::Bool(true)).expect("write");
-    circuit.dc(Context::default()).expect("dc").solve().expect("op");
+    circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("op");
     assert_eq!(InverterCircuit::read(&circuit, "a"), [1], "the written value");
     assert_eq!(InverterCircuit::read(&circuit, "y"), [0], "the inverter of a high input is low");
 
     // a later write of the same net replaces the earlier one, and a name that is no net is refused
     circuit.write_net("a", ParamValue::Bool(false)).expect("rewrite");
-    circuit.dc(Context::default()).expect("dc").solve().expect("op");
+    circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("op");
     assert_eq!(InverterCircuit::read(&circuit, "y"), [1]);
     let refused = circuit.write_net("nothing", ParamValue::Bool(true)).expect_err("no such net");
     assert!(format!("{refused}").contains("nothing"), "{refused}");
@@ -47,8 +47,8 @@ struct InverterCircuit;
 
 impl InverterCircuit {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The inverter circuit helper `inverter_circuit`.
@@ -62,7 +62,7 @@ impl InverterCircuit {
     fn read(circuit: &CircuitInstance, name: &str) -> Vec<u8> {
         let bound = circuit.bound();
         let at = bound.digital.plan().nets.iter().position(|n| n.name == name).expect("the net is in the plan");
-        bound.digital.read(NetId(at as u32)).to_vec()
+        bound.digital.read(DigitalNetId(at as u32)).to_vec()
     }
 
     /// A rising-edge counter on `clk`, held low by the host from the start; `n` counts the edges.
@@ -71,7 +71,7 @@ impl InverterCircuit {
         b.device(digital::Counter::module(), "cnt", &[], &[InverterCircuit::net("clk"), InverterCircuit::net("n")]);
         let mut circuit = b.build().expect("build");
         circuit.write_net("clk", ParamValue::Bool(false)).expect("clk low");
-        let mut solver = circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-7), Context::default()).expect("tran");
+        let mut solver = circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-7), AnalysisContext::default()).expect("tran");
         solver.schedule_write(rise_at, "clk", ParamValue::Bool(true));
         solver.solve().expect("solve");
         mixed::MixedParts::count_of(&InverterCircuit::read(&circuit, "n"))

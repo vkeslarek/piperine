@@ -4,7 +4,7 @@
 //! field then the payload (P3, P5).
 
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
-use piperine_abi::raw::{Field, Layout, List, Str, leaf};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_abi::validate::Validator;
 
 #[test]
@@ -27,10 +27,10 @@ fn the_shipped_layouts_hold_the_value_only() {
         (leaf::F64, 8),
     ];
     for (l, size) in sizes {
-        assert_eq!(Field::leaf_size(l), Some(size), "leaf {l}");
+        assert_eq!(ShapeField::leaf_size(l), Some(size), "leaf {l}");
     }
-    assert_eq!(Field::leaf_size(0), None);
-    assert_eq!(Field::leaf_size(12), None);
+    assert_eq!(ShapeField::leaf_size(0), None);
+    assert_eq!(ShapeField::leaf_size(12), None);
 }
 
 #[test]
@@ -38,20 +38,20 @@ fn layout_equality_ignores_names() {
     let base = [LayoutReading::field("v", leaf::F64, 0, 1), LayoutReading::field("w", leaf::I32, 12, 1)];
     let renamed = [LayoutReading::field("value", leaf::F64, 0, 1), LayoutReading::field("other", leaf::I32, 12, 1)];
     let a = LayoutReading::layout(16, 8, &base);
-    assert!(Layout::equals(&a, &a));
-    assert!(Layout::equals(&a, &LayoutReading::layout(16, 8, &renamed)), "names do not count");
+    assert!(ShapeLayout::equals(&a, &a));
+    assert!(ShapeLayout::equals(&a, &LayoutReading::layout(16, 8, &renamed)), "names do not count");
     // A field-less pair of equal size and alignment is equal.
-    assert!(Layout::equals(&LayoutReading::layout(0, 1, &[]), &LayoutReading::layout(0, 1, &[])));
+    assert!(ShapeLayout::equals(&LayoutReading::layout(0, 1, &[]), &LayoutReading::layout(0, 1, &[])));
 
     let leaf_differs = [LayoutReading::field("v", leaf::I64, 0, 1), LayoutReading::field("w", leaf::I32, 12, 1)];
     let offset_differs = [LayoutReading::field("v", leaf::F64, 0, 1), LayoutReading::field("w", leaf::I32, 9, 1)];
     let count_differs = [LayoutReading::field("v", leaf::F64, 0, 1), LayoutReading::field("w", leaf::I32, 12, 2)];
     for (what, other) in [("leaf", &leaf_differs), ("offset", &offset_differs), ("count", &count_differs)] {
-        assert!(!Layout::equals(&a, &LayoutReading::layout(16, 8, other)), "a differing {what} is unequal");
+        assert!(!ShapeLayout::equals(&a, &LayoutReading::layout(16, 8, other)), "a differing {what} is unequal");
     }
-    assert!(!Layout::equals(&a, &LayoutReading::layout(24, 8, &base)), "a differing size is unequal");
-    assert!(!Layout::equals(&a, &LayoutReading::layout(16, 4, &base)), "a differing alignment is unequal");
-    assert!(!Layout::equals(&a, &LayoutReading::layout(16, 8, &base[..1])), "a differing field count is unequal");
+    assert!(!ShapeLayout::equals(&a, &LayoutReading::layout(24, 8, &base)), "a differing size is unequal");
+    assert!(!ShapeLayout::equals(&a, &LayoutReading::layout(16, 4, &base)), "a differing alignment is unequal");
+    assert!(!ShapeLayout::equals(&a, &LayoutReading::layout(16, 8, &base[..1])), "a differing field count is unequal");
 }
 
 #[test]
@@ -61,9 +61,9 @@ fn an_option_pin_is_presence_then_payload() {
     let fields = [LayoutReading::field("some", leaf::BOOL, 0, 1), LayoutReading::field("v", leaf::U8, 1, 1)];
     let option = LayoutReading::layout(2, 1, &fields);
     assert_eq!(LayoutReading::fields_of(&option), [("some".to_string(), leaf::BOOL, 0, 1), ("v".to_string(), leaf::U8, 1, 1)]);
-    assert!(!Layout::equals(&option, &BYTE), "an `Option<u8>` is not a `u8`: its size and its fields differ");
+    assert!(!ShapeLayout::equals(&option, &BYTE), "an `Option<u8>` is not a `u8`: its size and its fields differ");
     let widest = [LayoutReading::field("some", leaf::BOOL, 0, 1), LayoutReading::field("v", leaf::F64, 1, 1)];
-    assert_eq!(LayoutReading::layout(9, 1, &widest).size, 1 + Field::leaf_size(leaf::F64).expect("a leaf") as u32, "the payload follows the presence byte");
+    assert_eq!(LayoutReading::layout(9, 1, &widest).size, 1 + ShapeField::leaf_size(leaf::F64).expect("a leaf") as u32, "the payload follows the presence byte");
     assert_eq!(LayoutReading::validate_layout(&option), Ok(()));
 }
 
@@ -82,7 +82,7 @@ fn a_logic_pin_is_two_planes() {
     for pin in [&four, &sixty_four] {
         assert_eq!(LayoutReading::validate_layout(pin), Ok(()), "a plane pair is a valid layout of size {}", pin.size);
     }
-    assert!(!Layout::equals(&four, &sixty_four), "two widths are two layouts");
+    assert!(!ShapeLayout::equals(&four, &sixty_four), "two widths are two layouts");
 }
 
 /// Reads layouts back for the layout tests.
@@ -90,25 +90,25 @@ pub struct LayoutReading;
 
 impl LayoutReading {
     /// One field of a layout: (name, leaf, offset, count).
-    fn fields_of(layout: &Layout) -> Vec<(String, u32, u32, u32)> {
+    fn fields_of(layout: &ShapeLayout) -> Vec<(String, u32, u32, u32)> {
         layout.fields.iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset, f.count)).collect()
     }
 
     /// The field helper `field`.
-    fn field(name: &'static str, leaf: u32, offset: u32, count: u32) -> Field<'static> {
-        Field { name: Str::from_static(name), leaf, offset, count }
+    fn field(name: &'static str, leaf: u32, offset: u32, count: u32) -> ShapeField<'static> {
+        ShapeField { name: Str::from_static(name), leaf, offset, count }
     }
 
     /// The layout helper `layout`.
-    fn layout<'a>(size: u32, align: u32, fields: &'a [Field<'a>]) -> Layout<'a> {
-        Layout { size, align, fields: List::from_slice(fields) }
+    fn layout<'a>(size: u32, align: u32, fields: &'a [ShapeField<'a>]) -> ShapeLayout<'a> {
+        ShapeLayout { size, align, fields: List::from_slice(fields) }
     }
 
     /// The result of validating a pin whose layout is `layout`: the abi crate's own shape rules.
-    fn validate_layout(layout: &Layout<'_>) -> Result<(), String> {
+    fn validate_layout(layout: &ShapeLayout<'_>) -> Result<(), String> {
         use piperine_abi::raw::role;
-        use piperine_abi::shape::{PinSpec, ShapeBuf};
-        let mut shape = ShapeBuf::new();
+        use piperine_abi::shape::{PinSpec, ShapeBuffer};
+        let mut shape = ShapeBuffer::new();
         shape.pin(PinSpec::discrete("o", role::PORT, layout));
         let frozen = shape.freeze();
         Validator::validate(frozen.shape()).map_err(|e| e.to_string())

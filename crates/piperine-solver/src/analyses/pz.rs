@@ -31,10 +31,10 @@
 //! heuristic). An empty zero set is a legitimate answer, unlike poles.
 
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::core::circuit::CircuitInstance;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
 
@@ -77,8 +77,8 @@ pub struct PoleZeroSolver<'a> {
     #[allow(dead_code)]
     circuit: &'a mut CircuitInstance,
     size: usize,
-    g: Array2<f64>,
-    c: Array2<f64>,
+    conductance_matrix: Array2<f64>,
+    capacitance_matrix: Array2<f64>,
     input_ref: AnalogReference,
     output_ref: AnalogReference,
     output_ref_node: Option<AnalogReference>,
@@ -93,9 +93,9 @@ impl<'a> PoleZeroSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: PoleZeroOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
@@ -104,7 +104,7 @@ impl<'a> PoleZeroSolver<'a> {
             .netlist()
             .reference_for(&AnalogVariable::Branch(options.input_source.clone()))
             .ok_or_else(|| {
-                Error::simple(
+                AnalogError::simple(
                     SolverDomain::Pz,
                     format!("input source branch '{}' not found", options.input_source.component),
                 )
@@ -114,7 +114,7 @@ impl<'a> PoleZeroSolver<'a> {
         let output_ref = circuit
             .netlist()
             .reference_for(&options.output)
-            .ok_or_else(|| Error::simple(SolverDomain::Pz, "output variable not found in circuit"))?
+            .ok_or_else(|| AnalogError::simple(SolverDomain::Pz, "output variable not found in circuit"))?
             .clone();
 
         let output_ref_node = if let Some(ref_node) = &options.output_ref {
@@ -123,7 +123,7 @@ impl<'a> PoleZeroSolver<'a> {
                     .netlist()
                     .reference_for(&AnalogVariable::Node(ref_node.clone()))
                     .ok_or_else(|| {
-                        Error::simple(SolverDomain::Pz, "output reference node not found in circuit")
+                        AnalogError::simple(SolverDomain::Pz, "output reference node not found in circuit")
                     })?
                     .clone(),
             )
@@ -132,21 +132,21 @@ impl<'a> PoleZeroSolver<'a> {
         };
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
-        let g = Self::assemble_g(circuit, &dc_point, &context, size)?;
-        let c = Self::assemble_c(circuit, &dc_point, &context, size)?;
+        let g = Self::assemble_conductance_matrix(circuit, &dc_point, &context, size)?;
+        let c = Self::assemble_capacitance_matrix(circuit, &dc_point, &context, size)?;
 
-        Ok(Self { circuit, size, g, c, input_ref, output_ref, output_ref_node })
+        Ok(Self { circuit, size, conductance_matrix: g, capacitance_matrix: c, input_ref, output_ref, output_ref_node })
     }
 
     /// The real DC Jacobian `G` (n×n), read-only — exposed for testing and
     /// diagnostics.
-    pub fn g(&self) -> &Array2<f64> {
-        &self.g
+    pub fn conductance_matrix(&self) -> &Array2<f64> {
+        &self.conductance_matrix
     }
 
     /// The reactive matrix `C` (n×n), read-only.
-    pub fn c(&self) -> &Array2<f64> {
-        &self.c
+    pub fn capacitance_matrix(&self) -> &Array2<f64> {
+        &self.capacitance_matrix
     }
 
     /// The system size `n` (number of MNA unknowns).
@@ -160,10 +160,10 @@ impl<'a> PoleZeroSolver<'a> {
     /// with no reactive elements has no finite poles at all — that is a
     /// fail-loud condition (PZ-05), not an empty success.
     pub fn poles(&self) -> crate::core::result::Result<Vec<Complex<f64>>> {
-        let neg_g = self.g.mapv(|v| -v);
-        let roots = Self::finite_generalized_eigenvalues(&neg_g, &self.c, self.size)?;
+        let neg_g = self.conductance_matrix.mapv(|v| -v);
+        let roots = Self::finite_generalized_eigenvalues(&neg_g, &self.capacitance_matrix, self.size)?;
         if roots.is_empty() {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Pz,
                 "circuit has no reactive elements (C is structurally zero) — no finite poles exist",
             ));
@@ -192,18 +192,18 @@ impl<'a> PoleZeroSolver<'a> {
         let mut b = Array2::<f64>::zeros((bordered, bordered));
         for i in 0..n {
             for j in 0..n {
-                a[[i, j]] = -self.g[[i, j]];
-                b[[i, j]] = self.c[[i, j]];
+                a[[i, j]] = -self.conductance_matrix[[i, j]];
+                b[[i, j]] = self.capacitance_matrix[[i, j]];
             }
         }
-        if let Some(idx) = self.input_ref.idx() {
+        if let Some(idx) = self.input_ref.index() {
             a[[idx, n]] = 1.0;
         }
-        if let Some(idx) = self.output_ref.idx() {
+        if let Some(idx) = self.output_ref.index() {
             a[[n, idx]] = 1.0;
         }
         if let Some(ref_node) = &self.output_ref_node
-            && let Some(idx) = ref_node.idx()
+            && let Some(idx) = ref_node.index()
         {
             a[[n, idx]] -= 1.0;
         }
@@ -228,7 +228,7 @@ impl<'a> PoleZeroSolver<'a> {
         const TOL_REAL: f64 = 1e-9;
 
         if a.iter().chain(b.iter()).any(|entry| !entry.is_finite()) {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Pz,
                 "the pencil holds an infinite or undefined entry, so its poles and zeros are undefined",
             ));
@@ -236,7 +236,7 @@ impl<'a> PoleZeroSolver<'a> {
         let a_mat = faer::Mat::from_fn(size, size, |i, j| a[[i, j]]);
         let b_mat = faer::Mat::from_fn(size, size, |i, j| b[[i, j]]);
         let evd = a_mat.generalized_eigen(&b_mat).map_err(|e| {
-            Error::simple(SolverDomain::Pz, format!("QZ generalized eigenvalue solve failed: {e:?}"))
+            AnalogError::simple(SolverDomain::Pz, format!("QZ generalized eigenvalue solve failed: {e:?}"))
         })?;
 
         let mut roots = Vec::new();
@@ -260,33 +260,33 @@ impl<'a> PoleZeroSolver<'a> {
     /// `G`: the assembly's DC matrix stamps at the operating point (dropping
     /// `Rhs`) into a dense matrix — exactly the `tf.rs::assemble_dc_stamps`
     /// recipe.
-    fn assemble_g(
+    fn assemble_conductance_matrix(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
-        context: &Context,
+        context: &AnalysisContext,
         size: usize,
     ) -> crate::core::result::Result<Array2<f64>> {
         let netlist = circuit.netlist();
         let dc_values_iv = netlist.initial_values(dc_point.values());
         let mut dc_state_array = ndarray::Array1::zeros(size);
         for iv in dc_values_iv {
-            if let Some(idx) = iv.reference.idx() {
+            if let Some(idx) = iv.reference.index() {
                 dc_state_array[idx] = iv.value;
             }
         }
 
         let mut g = Array2::<f64>::zeros((size, size));
         let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::Ambient {
+        let amb = piperine_analog_solver::device::AssemblyAmbient {
             time: 0.0,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: true,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
         for stamp in bound.analog.assemble_dc(&dc_state_array.to_vec(), amb)? {
             if let Stamp::Matrix(r, c, val) = stamp
-                && let (Some(ri), Some(ci)) = (r.idx(), c.idx())
+                && let (Some(ri), Some(ci)) = (r.index(), c.index())
             {
                 g[[ri, ci]] += val;
             }
@@ -296,18 +296,18 @@ impl<'a> PoleZeroSolver<'a> {
 
     /// One AC probe: the assembly's AC matrix stamps at angular frequency
     /// `omega` into a dense complex matrix `Y(jω)`.
-    fn assemble_y(
+    fn assemble_admittance_matrix(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         omega: f64,
-        context: &Context,
+        context: &AnalysisContext,
         size: usize,
     ) -> crate::core::result::Result<Array2<Complex<f64>>> {
         let mut y = Array2::<Complex<f64>>::zeros((size, size));
         let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let amb = piperine_analog_solver::device::Ambient {
+        let amb = piperine_analog_solver::device::AssemblyAmbient {
             time: 0.0,
-            freq: omega / (2.0 * std::f64::consts::PI),
+            frequency: omega / (2.0 * std::f64::consts::PI),
             is_static: false,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
@@ -315,7 +315,7 @@ impl<'a> PoleZeroSolver<'a> {
         let bound = &mut circuit.abi;
         for stamp in bound.analog.assemble_ac(&op, amb)?.0 {
             if let Stamp::Matrix(r, c, val) = stamp
-                && let (Some(ri), Some(ci)) = (r.idx(), c.idx())
+                && let (Some(ri), Some(ci)) = (r.index(), c.index())
             {
                 y[[ri, ci]] += val;
             }
@@ -327,16 +327,16 @@ impl<'a> PoleZeroSolver<'a> {
     /// entry of `Im(Y)/ω` and `Re(Y)` must agree between the two probes
     /// within tolerance, or the AC stamp is not affine in `jω` and the
     /// pencil cannot be trusted — fails loud, naming the offending entry.
-    fn assemble_c(
+    fn assemble_capacitance_matrix(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
-        context: &Context,
+        context: &AnalysisContext,
         size: usize,
     ) -> crate::core::result::Result<Array2<f64>> {
         let omega0 = 1.0;
         let omega1 = 2.0;
-        let y0 = Self::assemble_y(circuit, dc_point, omega0, context, size)?;
-        let y1 = Self::assemble_y(circuit, dc_point, omega1, context, size)?;
+        let y0 = Self::assemble_admittance_matrix(circuit, dc_point, omega0, context, size)?;
+        let y1 = Self::assemble_admittance_matrix(circuit, dc_point, omega1, context, size)?;
 
         let mut c = Array2::<f64>::zeros((size, size));
         for i in 0..size {
@@ -345,7 +345,7 @@ impl<'a> PoleZeroSolver<'a> {
                 let c1 = y1[[i, j]].im / omega1;
                 let c_scale = c0.abs().max(c1.abs());
                 if (c0 - c1).abs() > GUARD_REL * c_scale + GUARD_ABS {
-                    return Err(Error::simple(
+                    return Err(AnalogError::simple(
                         SolverDomain::Pz,
                         format!(
                             "AC stamp at MNA entry ({i},{j}) is not affine in jω \
@@ -358,7 +358,7 @@ impl<'a> PoleZeroSolver<'a> {
                 let g1 = y1[[i, j]].re;
                 let g_scale = g0.abs().max(g1.abs());
                 if (g0 - g1).abs() > GUARD_REL * g_scale + GUARD_ABS {
-                    return Err(Error::simple(
+                    return Err(AnalogError::simple(
                         SolverDomain::Pz,
                         format!(
                             "AC stamp at MNA entry ({i},{j}) is not affine in jω \
@@ -397,7 +397,7 @@ mod tests {
             let n_in = b.node("n0");
             let n_out = b.node("n1");
             let gnd = b.ground();
-            AnalysisDevices::vsrc(&mut b, "v1", &n_in, &gnd, 1.0);
+            AnalysisDevices::voltage_source(&mut b, "v1", &n_in, &gnd, 1.0);
             AnalysisDevices::resistor(&mut b, "r", &n_in, &n_out, r);
             AnalysisDevices::capacitor(&mut b, "c", &n_out, &gnd, c);
             let circuit = b.build().unwrap();
@@ -418,7 +418,7 @@ mod tests {
             let n_a = b.node("n1");
             let n_b = b.node("n2");
             let gnd = b.ground();
-            AnalysisDevices::vsrc(&mut b, "v1", &n_in, &gnd, 1.0);
+            AnalysisDevices::voltage_source(&mut b, "v1", &n_in, &gnd, 1.0);
             AnalysisDevices::resistor(&mut b, "r", &n_in, &n_a, r);
             AnalysisDevices::inductor(&mut b, "l1", &n_a, &n_b, l);
             AnalysisDevices::capacitor(&mut b, "c", &n_b, &gnd, c);
@@ -437,7 +437,7 @@ mod tests {
             let mut b = CircuitBuilder::new("ronly");
             let n_in = b.node("n0");
             let gnd = b.ground();
-            AnalysisDevices::vsrc(&mut b, "v1", &n_in, &gnd, 1.0);
+            AnalysisDevices::voltage_source(&mut b, "v1", &n_in, &gnd, 1.0);
             AnalysisDevices::resistor(&mut b, "r", &n_in, &gnd, r);
             let circuit = b.build().unwrap();
             let options = PoleZeroOptions {
@@ -458,7 +458,7 @@ mod tests {
             let n_in = b.node("n0");
             let n_out = b.node("n1");
             let gnd = b.ground();
-            AnalysisDevices::vsrc(&mut b, "v1", &n_in, &gnd, 1.0);
+            AnalysisDevices::voltage_source(&mut b, "v1", &n_in, &gnd, 1.0);
             AnalysisDevices::resistor(&mut b, "r1", &n_in, &n_out, r1);
             AnalysisDevices::capacitor(&mut b, "c", &n_in, &n_out, c);
             AnalysisDevices::resistor(&mut b, "r2", &n_out, &gnd, r2);
@@ -492,19 +492,19 @@ mod tests {
 
 
     #[test]
-    fn assembles_known_2x2_g_and_c_on_an_rc_network() {
+    fn assembles_known_two_by_two_conductance_and_capacitance_matrices_on_an_rc_network() {
         let (mut circuit, n_in, n_out) = PoleZeroCircuits::rc_circuit(2000.0, 1000.0, 1e-6);
-        let context = Context::default();
+        let context = AnalysisContext::default();
         circuit.setup_all(&context).unwrap();
         let dc_point = DcSolver::new(&mut circuit, context.clone()).unwrap().solve().unwrap();
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
         assert_eq!(size, 2);
 
-        let g = PoleZeroSolver::assemble_g(&mut circuit, &dc_point, &context, size).expect("devices evaluate");
-        let c = PoleZeroSolver::assemble_c(&mut circuit, &dc_point, &context, size).expect("linear AC stamps");
+        let g = PoleZeroSolver::assemble_conductance_matrix(&mut circuit, &dc_point, &context, size).expect("devices evaluate");
+        let c = PoleZeroSolver::assemble_capacitance_matrix(&mut circuit, &dc_point, &context, size).expect("linear AC stamps");
 
-        let i_in = n_in.idx().unwrap();
-        let i_out = n_out.idx().unwrap();
+        let i_in = n_in.index().unwrap();
+        let i_out = n_out.index().unwrap();
 
         let g_in_in = 1.0 / 2000.0 + 1.0 / 1000.0;
         let g_cross = -1.0 / 1000.0;
@@ -520,21 +520,21 @@ mod tests {
     }
 
     #[test]
-    fn freq_nonlinear_ac_stamp_fails_loud_pz06() {
+    fn frequency_nonlinear_ac_stamp_fails_loud_pz06() {
         let mut b = CircuitBuilder::new("bad");
         let n1 = b.node("n0");
         let n2 = b.node("n1");
         let gnd = b.ground();
         AnalysisDevices::resistor(&mut b, "r1", &n1, &gnd, 1000.0);
         AnalysisDevices::resistor(&mut b, "r2", &n2, &gnd, 1000.0);
-        AnalysisDevices::freq_nonlinear(&mut b, "bad", &n1, &n2, 1.0);
+        AnalysisDevices::frequency_nonlinear(&mut b, "bad", &n1, &n2, 1.0);
         let mut circuit = b.build().unwrap();
-        let context = Context::default();
+        let context = AnalysisContext::default();
         circuit.setup_all(&context).unwrap();
         let dc_point = DcSolver::new(&mut circuit, context.clone()).unwrap().solve().unwrap();
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
 
-        let result = PoleZeroSolver::assemble_c(&mut circuit, &dc_point, &context, size);
+        let result = PoleZeroSolver::assemble_capacitance_matrix(&mut circuit, &dc_point, &context, size);
         assert!(result.is_err(), "frequency-nonlinear AC stamp must fail loud (PZ-06)");
         let msg = result.unwrap_err().to_string();
         assert!(msg.contains("not affine in jω"), "error should name the linearity guard: {msg}");
@@ -545,7 +545,7 @@ mod tests {
     #[test]
     fn rc_low_pass_has_one_real_pole_at_minus_one_over_rc() {
         let (mut circuit, options) = PoleZeroCircuits::rc_circuit_with_source(1000.0, 1e-6);
-        let solver = PoleZeroSolver::new(&mut circuit, options, Context::default()).unwrap();
+        let solver = PoleZeroSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
         let poles = solver.poles().expect("RC has one finite pole");
 
         assert_eq!(poles.len(), 1, "RC low-pass should have exactly one finite pole: {poles:?}");
@@ -559,7 +559,7 @@ mod tests {
     fn series_rlc_has_complex_conjugate_pole_pair() {
         let (r, l, c) = (10.0, 1e-3, 1e-6);
         let (mut circuit, options) = PoleZeroCircuits::rlc_circuit_with_source(r, l, c);
-        let solver = PoleZeroSolver::new(&mut circuit, options, Context::default()).unwrap();
+        let solver = PoleZeroSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
         let poles = solver.poles().expect("series RLC has a conjugate pole pair");
 
         assert_eq!(poles.len(), 2, "series RLC should have exactly two finite poles: {poles:?}");
@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn resistor_only_circuit_fails_loud_pz05() {
         let (mut circuit, options) = PoleZeroCircuits::resistor_only_circuit(1000.0);
-        let solver = PoleZeroSolver::new(&mut circuit, options, Context::default()).unwrap();
+        let solver = PoleZeroSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
         let result = solver.poles();
         assert!(result.is_err(), "a purely resistive network has no finite poles (PZ-05)");
         let msg = result.unwrap_err().to_string();
@@ -595,7 +595,7 @@ mod tests {
     fn lag_network_has_the_known_pole_and_zero() {
         let (r1, r2, c) = (1000.0, 2000.0, 1e-6);
         let (mut circuit, options) = PoleZeroCircuits::lag_network_circuit(r1, r2, c);
-        let solver = PoleZeroSolver::new(&mut circuit, options, Context::default()).unwrap();
+        let solver = PoleZeroSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
 
         let poles = solver.poles().expect("lag network has one finite pole");
         let r_parallel = 1.0 / (1.0 / r1 + 1.0 / r2);
@@ -624,7 +624,7 @@ mod tests {
         // A plain RC low-pass has one pole and no finite zero — zeros() must
         // return an empty (not an error) result, unlike poles().
         let (mut circuit, options) = PoleZeroCircuits::rc_circuit_with_source(1000.0, 1e-6);
-        let solver = PoleZeroSolver::new(&mut circuit, options, Context::default()).unwrap();
+        let solver = PoleZeroSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
         let zeros = solver.zeros().expect("empty zero set is a legitimate answer, not an error");
         assert!(zeros.is_empty(), "RC low-pass should have no finite transmission zero: {zeros:?}");
     }
@@ -638,7 +638,7 @@ mod tests {
         // real root) — faer 0.23.2's real-GEVD path has a scratch-sizing
         // edge case at bare n=2 with a complex pair; n=3 sidesteps it and is
         // just as valid a probe of the shared post-processing.
-        Context::init_global();
+        AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[0.0, 1.0, 0.0], [-1.0, -1.0, 0.0], [0.0, 0.0, -5.0]]);
         let b = ndarray::arr2(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
         let roots = PoleZeroSolver::finite_generalized_eigenvalues(&a, &b, 3).unwrap();
@@ -662,7 +662,7 @@ mod tests {
         // Shared by both poles() and zeros() (PZ-03): a real diagonal
         // pencil's roots must land exactly on the real axis (im == 0.0),
         // not with QZ-solver floating-point noise in the imaginary part.
-        Context::init_global();
+        AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[-2.0, 0.0], [0.0, -3.0]]);
         let b = ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]]);
         let roots = PoleZeroSolver::finite_generalized_eigenvalues(&a, &b, 2).unwrap();
@@ -679,11 +679,11 @@ mod tests {
 
     #[test]
     fn a_matrix_with_an_infinite_entry_is_refused() {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[-2.0, 0.0], [0.0, f64::INFINITY]]);
         let b = ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]]);
         match PoleZeroSolver::finite_generalized_eigenvalues(&a, &b, 2) {
-            Err(Error::Simple { domain: SolverDomain::Pz, detail }) => assert!(detail.contains("infinite"), "{detail}"),
+            Err(AnalogError::Simple { domain: SolverDomain::Pz, detail }) => assert!(detail.contains("infinite"), "{detail}"),
             other => panic!("an infinite entry is refused in the Pz domain: {other:?}"),
         }
     }

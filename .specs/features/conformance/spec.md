@@ -1,5 +1,7 @@
 # Conformance Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 6 in the order of `ROADMAP.md`. U1 (device twins) moves to `spice-models` (its parity work); this feature runs together with `spec-closure`.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 What runs today is proven on seven small analog circuits and on the buck's own SPEC. This feature gives every other claim an oracle that can falsify it: ngspice twins for every device and domain, an external oracle for digital and mixed behaviour, the galleries run against their traces, a test for every rule of Part V, AC and DC of mixed designs, and a stated meaning for backend agreement past the interpreter's subset.

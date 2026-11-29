@@ -1,5 +1,7 @@
 # ESP32 simulator on Renode — idea
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 13 in the order of `ROADMAP.md`.
+
 Status: **idea, much later** (user, 2026-11-24: "Escreve uma nova feature com o Renode aí"). No spec
 yet. Depends on `device-plugins` (`.specs/features/device-plugins/idea.md`); shares the sync design of
 `arduino-simulator` (`.specs/features/arduino-simulator/discussion.md`).

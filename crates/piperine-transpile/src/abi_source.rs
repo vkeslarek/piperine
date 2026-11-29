@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use crate::error::Error;
+use crate::error::TranspileError;
 
 /// The embedded ABI crate.
 #[derive(Clone, Copy, Debug)]
@@ -31,8 +31,8 @@ impl AbiSource {
 
     /// Writes every file into `dir` (created if absent); `dir/lib.rs` is what
     /// `Rustc::rlib` builds.
-    pub fn write_to(dir: &Path) -> Result<(), Error> {
-        let fail = |e: std::io::Error| Error::Cache { dir: dir.to_path_buf(), cause: e.to_string() };
+    pub fn write_to(dir: &Path) -> Result<(), TranspileError> {
+        let fail = |e: std::io::Error| TranspileError::Cache { directory: dir.to_path_buf(), cause: e.to_string() };
         std::fs::create_dir_all(dir).map_err(fail)?;
         for (name, text) in AbiSource::FILES {
             let target = dir.join(name);

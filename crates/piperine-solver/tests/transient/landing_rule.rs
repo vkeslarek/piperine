@@ -13,9 +13,9 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{Observation, ObservationKind, Sink, StepEnd, StepStatistics};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult};
+use piperine_solver::protocol::{SideObservation, ObservationKind, Sink, StepEnd, StepStatistics};
 
 /// Half a period of the 200 MHz oscillator, seconds.
 const HALF_PERIOD: f64 = 2.5e-9;
@@ -25,10 +25,10 @@ const EDGES_PER_CHANGE: f64 = 400.0;
 const STOP: f64 = 3.5e-6 + 1.0e-9;
 
 /// Keeps every observation in the order the sink is handed them.
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, observation: &Observation) {
+    fn observe(&mut self, observation: &SideObservation) {
         self.0.borrow_mut().push(observation.clone());
     }
 }
@@ -38,8 +38,8 @@ struct Circuits;
 
 impl Circuits {
     /// The port of the net called `name`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The open-loop fixture: `osc` (200 MHz) clocks a counter and a flip-flop; `slow` toggles every
@@ -53,7 +53,7 @@ impl Circuits {
         b.device(digital::Counter::module(), "cnt", &[], &[Circuits::net("clk"), Circuits::net("n")]);
         b.device(digital::Timer::module(), "slow", &[("half", ParamValue::Real(HALF_PERIOD * EDGES_PER_CHANGE))], &[Circuits::net("d")]);
         b.device(digital::DataFlipFlop::module(), "ff", &[], &[Circuits::net("clk"), Circuits::net("d"), Circuits::net("q")]);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[Circuits::net("q"), Port::Node(o.clone())]);
+        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[Circuits::net("q"), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &c, &gnd);
         b
@@ -65,10 +65,10 @@ impl Circuits {
         let gnd = b.ground();
         let ramp = b.node("ramp");
         let reference = b.node("ref");
-        b.device(circuit::RampSource::module(), "ramp", &[], &[Port::Node(ramp.clone()), Port::Node(gnd.clone())]);
+        b.device(circuit::RampSource::module(), "ramp", &[], &[BindPort::Node(ramp.clone()), BindPort::Node(gnd.clone())]);
         CircuitBuilding::add_resistor(&mut b, "load", 1.0e3, &ramp, &gnd);
         CircuitBuilding::add_voltage_source(&mut b, "vr", 2.0e-3, &reference, &gnd);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(ramp), Port::Node(reference), Circuits::net("above")]);
+        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(ramp), BindPort::Node(reference), Circuits::net("above")]);
         b
     }
 }
@@ -76,7 +76,7 @@ impl Circuits {
 /// What one run of a circuit under one rule gave.
 struct Run {
     result: TransientAnalysisResult,
-    seen: Vec<Observation>,
+    seen: Vec<SideObservation>,
 }
 
 impl Run {
@@ -95,7 +95,7 @@ impl Run {
         builder.time_point_rule(rule);
         let seen = Rc::new(RefCell::new(Vec::new()));
         let mut solver = Solver::new(builder.build().expect("build"))
-            .with_context(Context::default())
+            .with_context(AnalysisContext::default())
             .with_tran_opts(TransientAnalysisOptions::new(stop, max_step))
             .with_sink(Box::new(Collect(Rc::clone(&seen))))
             .build();
@@ -145,7 +145,7 @@ fn the_counter_counts_every_edge_in_both_rules() {
         let mut builder = Circuits::open_loop();
         builder.time_point_rule(rule);
         let mut circuit = builder.build().expect("build");
-        circuit.transient(TransientAnalysisOptions::new(STOP, 1.0e-7), Context::default()).expect("tran").solve().expect("solve");
+        circuit.transient(TransientAnalysisOptions::new(STOP, 1.0e-7), AnalysisContext::default()).expect("tran").solve().expect("solve");
         let bound = circuit.bound();
         let n = mixed::MixedParts::count_of(bound.digital.read(bound.names.nets["net:n"]));
         assert_eq!(n, 700, "{rule:?}");
@@ -173,7 +173,7 @@ fn a_bound_step_cap_applies_in_both_rules() {
         let top = b.node("top");
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &gnd);
-        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(cap))], &[Port::Node(top.clone())]);
+        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(cap))], &[BindPort::Node(top.clone())]);
         let run = Run::under(b, rule, 1.0e-5, 1.0e-6);
         let times: Vec<f64> = run.result.iter().map(|step| step.time()).collect();
         let widest = times.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);

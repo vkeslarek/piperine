@@ -4,15 +4,15 @@
 use std::collections::BTreeMap;
 
 use crate::journal::Journal;
-use crate::net::NetId;
-use crate::tick::Tick;
+use crate::net::DigitalNetId;
+use crate::tick::DigitalTick;
 
 /// An instant: a tick and a microstep inside it.
-pub type Instant = (Tick, u32);
+pub type Instant = (DigitalTick, u32);
 
 /// Who made a commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Writer {
+pub enum QueueWriter {
     Host,
     Reaction { instance: u32, reaction: u32 },
 }
@@ -20,12 +20,12 @@ pub enum Writer {
 /// One commit waiting for its instant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
-    pub net: NetId,
+    pub net: DigitalNetId,
     /// The element of an array net the commit is to; `None` for a net of one carrier.
     pub element: Option<u64>,
     pub offset: u32,
     pub bytes: Vec<u8>,
-    pub writer: Writer,
+    pub writer: QueueWriter,
     /// The statement's index in the calling reaction's `writes`.
     pub statement: u32,
     pub made: Instant,
@@ -89,7 +89,7 @@ impl Queue {
     /// due at or after this one (every one of the statement when `replace`),
     /// then inserts it. A host commit is never transported.
     pub fn push(&mut self, pending: Pending, replace: bool) {
-        if pending.writer != Writer::Host {
+        if pending.writer != QueueWriter::Host {
             let journaling = self.journal.is_open();
             for (due, list) in self.by_due.iter_mut() {
                 let (mut index, mut gone) = (0usize, Vec::new());
@@ -155,7 +155,7 @@ impl Queue {
     /// A `REPLACE` commit that never comes due: removes every pending commit of its statement and
     /// inserts nothing (abi.md §6 C3). A host commit removes nothing.
     pub fn cancel(&mut self, pending: &Pending) {
-        if pending.writer == Writer::Host {
+        if pending.writer == QueueWriter::Host {
             return;
         }
         let journaling = self.journal.is_open();

@@ -7,7 +7,7 @@ use piperine_numbers_fixtures::exact::ExactRational;
 use num_bigint::{BigInt, BigUint, Sign};
 use piperine_numbers::convert::NumberConversion;
 use piperine_numbers::format::BinaryFormat;
-use piperine_numbers::wide::{WideInt, WideUInt};
+use piperine_numbers::wide::{WideInteger, WideUnsignedInteger};
 use piperine_numbers_fixtures::random::ShiftGenerator;
 
 /// The four float formats, with a name for failure messages.
@@ -134,8 +134,8 @@ impl ConversionScenario {
     fn check_integer_to_float<const N: u32, const L: usize>(&mut self) {
         for value in self.integers(N, 3_000) {
             let unsigned_value = if value.sign() == Sign::Minus { (BigInt::from(1) << N) + &value } else { value.clone() };
-            let unsigned = WideUInt::<N, L>::from_limbs(&Self::pattern_limbs(&unsigned_value));
-            let signed = WideInt::<N, L>::from_limbs(&Self::pattern_limbs(&unsigned_value));
+            let unsigned = WideUnsignedInteger::<N, L>::from_limbs(&Self::pattern_limbs(&unsigned_value));
+            let signed = WideInteger::<N, L>::from_limbs(&Self::pattern_limbs(&unsigned_value));
             let signed_value = if unsigned_value >= BigInt::from(1) << (N - 1) { &unsigned_value - (BigInt::from(1) << N) } else { unsigned_value.clone() };
             for (name, format) in FORMATS {
                 let context = format!("{value} as {name} (N={N})");
@@ -168,8 +168,8 @@ impl ConversionScenario {
         for (name, format) in FORMATS {
             let patterns = if format == BinaryFormat::HALF { (0..=u16::MAX as u128).collect() } else { self.float_patterns(format, N as i64 + 4, 4_000) };
             for pattern in patterns {
-                let unsigned: WideUInt<N, L> = NumberConversion::float_to_unsigned(format, pattern);
-                let signed: WideInt<N, L> = NumberConversion::float_to_signed(format, pattern);
+                let unsigned: WideUnsignedInteger<N, L> = NumberConversion::float_to_unsigned(format, pattern);
+                let signed: WideInteger<N, L> = NumberConversion::float_to_signed(format, pattern);
                 let expected_unsigned = Self::expected_integer_of_float(format, pattern, &unsigned_range.0, &unsigned_range.1);
                 let expected_signed = Self::expected_integer_of_float(format, pattern, &signed_range.0, &signed_range.1);
                 let actual_unsigned = BigInt::from(BigUint::from_slice(&unsigned.limbs().iter().flat_map(|limb| [*limb as u32, (*limb >> 32) as u32]).collect::<Vec<u32>>()));

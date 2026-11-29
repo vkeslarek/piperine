@@ -4,8 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::project::Project;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use crate::project::ParityProject;
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use crate::mixed::Seen;
 
@@ -20,9 +20,9 @@ impl BuckProject {
 
     /// The root file `root` of `tests/buck/`, with the buck package of `examples/buck` as the
     /// dependency crate `buck`.
-    pub fn with_buck(root: &str) -> Project {
+    pub fn with_buck(root: &str) -> ParityProject {
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl");
-        Project::new(&BuckProject::fixture(root)).dependency("buck", &buck)
+        ParityProject::new(&BuckProject::fixture(root)).dependency("buck", &buck)
     }
 }
 
@@ -34,7 +34,7 @@ impl NetChanges {
     pub fn transient(seen: &Seen, path: &str) -> Vec<(i64, Vec<u8>)> {
         seen.all()
             .iter()
-            .filter(|o| o.path == path && o.analysis == AnalysisKind::Transient)
+            .filter(|o| o.path == path && o.analysis == SideAnalysisKind::Transient)
             .filter_map(|o| match &o.kind {
                 ObservationKind::Change { bytes } => Some(((o.time * 1e15).round() as i64, bytes.clone())),
                 _ => None,
@@ -66,7 +66,7 @@ impl NetChanges {
             [] => seen
                 .all()
                 .into_iter()
-                .filter(|o| o.path == path && o.analysis != AnalysisKind::Transient)
+                .filter(|o| o.path == path && o.analysis != SideAnalysisKind::Transient)
                 .find_map(|o| match o.kind {
                     ObservationKind::Change { bytes } => Some(bytes),
                     _ => None,

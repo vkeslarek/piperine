@@ -24,15 +24,15 @@
 //!
 //! What a restore replays is discrete work only; one analog solve per landing.
 
-use piperine_analog_solver::error::{Error, Result, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use super::host::Waiter;
 use super::retake::JumpRetake;
 use super::sides::{
-    Accepted, Advance, AnalogSide, AnalysisKind, Attempt, DiscreteSide, Horizon, InstantMode, Origin, Outcome, ProposalBound, Restart, Tick,
+    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, DiscreteSide, SideHorizon, InstantMode, SideOrigin, SideOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{InstantCause, StepEnd, StepStatistics};
-use super::sink::{Delivery, Sink};
+use super::sink::{SinkDelivery, Sink};
 use super::step::{StepObserver, StepView};
 
 /// How the protocol maps time and bounds its loops.
@@ -81,7 +81,7 @@ pub struct Protocol<D: DiscreteSide, A: AnalogSide> {
     /// time handed to it is `(tick - epoch)` ticks long, so it stays small however long the run.
     pub(super) epoch: Tick,
     pub(super) in_transient: bool,
-    pub(super) delivery: Delivery,
+    pub(super) delivery: SinkDelivery,
     /// The time a `FINISH` ended the run at, if one did.
     pub(super) finished: Option<f64>,
     /// The operating point has started the discrete side.
@@ -104,7 +104,7 @@ enum StepAttempt {
     /// Attempt again to the tick (`Some`), or propose again (`None`), from the restored checkpoint.
     Retake(Option<Tick>),
     /// The attempt converged and was accepted.
-    Accepted(Accepted),
+    Accepted(SideAccepted),
 }
 
 /// The step the protocol is about to attempt: where it ends and why.
@@ -118,7 +118,7 @@ struct PlannedStep {
     /// What cut the analog proposal.
     bound: ProposalBound,
     /// What the discrete side found before it.
-    advance: Advance,
+    advance: SideAdvance,
 }
 
 /// The accepted step's end: the instant the protocol runs there.
@@ -137,7 +137,7 @@ struct StepInstant {
 }
 
 /// The three marks of one checkpoint.
-struct Checkpoint<D, A> {
+struct TransientCheckpoint<D, A> {
     discrete: D,
     analog: A,
     sink: usize,
@@ -153,7 +153,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             now_tick: 0,
             epoch: 0,
             in_transient: false,
-            delivery: Delivery::default(),
+            delivery: SinkDelivery::default(),
             finished: None,
             started: false,
             samples: Vec::new(),
@@ -270,7 +270,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         let spt = self.options.seconds_per_tick;
         let moved = (self.now_tick - self.epoch) as f64 * spt;
         self.epoch = self.now_tick;
-        self.analog.rebase(Origin { moved, time: self.now, stop: self.offset(stop_tick) });
+        self.analog.rebase(SideOrigin { moved, time: self.now, stop: self.offset(stop_tick) });
     }
 
     /// The time reported for the step that ends at `tick`, a tick after `now_tick` or later. Past
@@ -284,18 +284,18 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         if time > self.now { time } else { self.now.next_up() }
     }
 
-    fn checkpoint(&mut self) -> Checkpoint<D::Mark, A::Mark> {
-        Checkpoint { discrete: self.discrete.mark(), analog: self.analog.mark(), sink: self.delivery.mark() }
+    fn checkpoint(&mut self) -> TransientCheckpoint<D::Mark, A::Mark> {
+        TransientCheckpoint { discrete: self.discrete.mark(), analog: self.analog.mark(), sink: self.delivery.mark() }
     }
 
-    fn restore(&mut self, c: &Checkpoint<D::Mark, A::Mark>) {
+    fn restore(&mut self, c: &TransientCheckpoint<D::Mark, A::Mark>) {
         self.discrete.restore(&c.discrete);
         self.analog.restore(&c.analog);
         self.delivery.restore(c.sink);
     }
 
     /// Ends a checkpoint: the discrete side's journal closes (the analog side's snapshot is dropped).
-    fn release(&mut self, c: Checkpoint<D::Mark, A::Mark>) {
+    fn release(&mut self, c: TransientCheckpoint<D::Mark, A::Mark>) {
         self.discrete.release(c.discrete);
     }
 
@@ -332,7 +332,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// Buffers what the discrete side observed.
-    pub(super) fn collect(&mut self, analysis: AnalysisKind) {
+    pub(super) fn collect(&mut self, analysis: SideAnalysisKind) {
         let discrete = &mut self.discrete;
         self.delivery.collect(analysis, |out| discrete.drain(out));
     }
@@ -364,12 +364,12 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             let retaken = forced.is_some();
             let PlannedStep { tick: tick_c, settle, final_mark, bound, advance: advanced } = self.plan_step(forced.take(), stop_tick, unknowns)?;
             let t_c = self.step_time(tick_c);
-            self.collect(AnalysisKind::Transient);
+            self.collect(SideAnalysisKind::Transient);
 
             // Steps 3 and 4: one analog attempt to t_c.
             let mut crossings = Vec::new();
             let samples = if unknowns {
-                let landing = !matches!(advanced, Advance::Reached) || self.settle_delivered;
+                let landing = !matches!(advanced, SideAdvance::Reached) || self.settle_delivered;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
                         self.restore(&c);
@@ -397,7 +397,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             self.deliver_outcome(&outcome, unknowns, &mut jump);
             // Step 6.
             self.statistics.record_end(Self::step_end(advanced, retaken, bound));
-            self.collect(AnalysisKind::Transient);
+            self.collect(SideAnalysisKind::Transient);
             self.delivery.flush(t_c);
             self.observe_step(t_c);
             self.now = t_c;
@@ -421,7 +421,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         if stop > self.now && stop_tick <= self.now_tick {
             // Every step ends on a later tick, past this stop: a run that took
             // no step would end short of it with no error.
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
                     "the stop {stop:e} s lies after t = {:e} s but inside its tick {}: no step reaches it",
@@ -433,10 +433,10 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// `error` of the step to `time`: a run error carries its own code and time, so it is stamped, never wrapped.
-    fn at(time: f64, error: Error) -> Error {
+    fn at(time: f64, error: AnalogError) -> AnalogError {
         match error {
-            Error::Run(_) => error.with_time(time),
-            other => Error::wrap(SolverDomain::Transient, format!("at t = {time:e} s"), other),
+            AnalogError::Run(_) => error.with_time(time),
+            other => AnalogError::wrap(SolverDomain::Transient, format!("at t = {time:e} s"), other),
         }
     }
 
@@ -460,18 +460,18 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         let (mut settle, mut final_mark) = (true, false);
         let advanced = self.discrete.advance(tick_c).map_err(|e| Self::at(self.time(tick_c), e))?;
         match advanced {
-            Advance::Reached => {}
-            Advance::Landing { tick, cause } => {
+            SideAdvance::Reached => {}
+            SideAdvance::Landing { tick, cause } => {
                 tick_c = tick;
                 settle = cause.is_time_point();
             }
-            Advance::Final(tick) => {
+            SideAdvance::Final(tick) => {
                 tick_c = tick;
                 final_mark = true;
             }
         }
         if tick_c <= now_tick {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({:e} s)", self.now),
             ));
@@ -482,7 +482,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// The failure of a step retaken `rejections` times in a row from the accepted time, last toward `t_c`.
     fn refuse_rejections(&self, rejections: u32, t_c: f64) -> Result<()> {
         if rejections >= self.options.max_rejections {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
                     "{rejections} consecutive rejected attempts from t = {:e} s (last toward {t_c:e} s): \
@@ -496,7 +496,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
 
     /// What the instant changed reaches the analog side: the jump the retake read is recorded, the boundary nets are
     /// delivered with the restart the next step starts from, and the settle commits follow.
-    fn deliver_outcome(&mut self, outcome: &Outcome, unknowns: bool, jump: &mut JumpRetake) {
+    fn deliver_outcome(&mut self, outcome: &SideOutcome, unknowns: bool, jump: &mut JumpRetake) {
         if unknowns {
             jump.delivered(&outcome.boundary, &outcome.settle_boundary);
         }
@@ -513,7 +513,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     fn attempt_step(&mut self, tick_c: Tick, t_c: f64, landing: bool, now_tick: Tick) -> Result<StepAttempt> {
         let attempt = self.analog.attempt(self.offset(tick_c), landing).map_err(|e| Self::at(t_c, e))?;
         let analog = &mut self.analog;
-        self.delivery.keep_traces(AnalysisKind::Transient, |out| analog.drain_traces(out));
+        self.delivery.keep_traces(SideAnalysisKind::Transient, |out| analog.drain_traces(out));
         // A retry: `Some(tick)` to attempt again (`None`: propose again).
         let retry = match attempt {
             Attempt::Converged => None,
@@ -554,11 +554,11 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         crossings: Vec<u32>,
         jump: &mut JumpRetake,
         analog_mark: &A::Mark,
-    ) -> Result<Outcome> {
+    ) -> Result<SideOutcome> {
         let StepInstant { tick: tick_c, time: t_c, settle, unknowns, stop_tick } = *step;
         let mode = InstantMode { is_static: false, settle };
         let crossing = if unknowns { tick_c } else { stop_tick };
-        let limit = Horizon { stop: stop_tick, crossing };
+        let limit = SideHorizon { stop: stop_tick, crossing };
         self.land_settle_commits(tick_c, settle);
         // A step that may be retaken settles once, after its last round (§15 step 4): its
         // instant runs without the settle phase, and the phase follows the retakes.
@@ -566,7 +566,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         let rounds = InstantMode { settle: settle && !deferred, ..mode };
         let mut outcome = if crossings.is_empty() && self.discrete.is_idle_at(tick_c) {
             self.discrete.pass_instant(tick_c);
-            Outcome::default()
+            SideOutcome::default()
         } else {
             self.statistics.record_instant(if crossings.is_empty() { InstantCause::Scheduled } else { InstantCause::Crossing });
             self.run_whole_instant(tick_c, samples, limit, rounds).map_err(|e| Self::at(t_c, e))?
@@ -592,12 +592,12 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// How the accepted step ended: on the landing the discrete side found, on the crossing it was
     /// retaken to, or where the analog side's proposal ended (`bound` says what cut it). A step
     /// that ends on the instant that finishes the analysis ends at the stop.
-    fn step_end(advanced: Advance, retaken: bool, bound: ProposalBound) -> StepEnd {
+    fn step_end(advanced: SideAdvance, retaken: bool, bound: ProposalBound) -> StepEnd {
         match advanced {
-            Advance::Landing { cause, .. } => StepEnd::Landing(cause),
-            Advance::Final(_) => StepEnd::Stop,
-            Advance::Reached if retaken => StepEnd::Crossing,
-            Advance::Reached => match bound {
+            SideAdvance::Landing { cause, .. } => StepEnd::Landing(cause),
+            SideAdvance::Final(_) => StepEnd::Stop,
+            SideAdvance::Reached if retaken => StepEnd::Crossing,
+            SideAdvance::Reached => match bound {
                 ProposalBound::Controller => StepEnd::Proposal,
                 ProposalBound::MaxStep => StepEnd::MaxStep,
                 ProposalBound::Cap => StepEnd::Cap,
@@ -619,7 +619,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// §15 S2 and S3: the settle commits the instant held reach the analog side now, so the solve
     /// that arrives at the next time point reads them; the integrator restarts from them, and that
     /// arriving step reads a jump (`settle_delivered`).
-    pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &Outcome) {
+    pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &SideOutcome) {
         if unknowns && !outcome.settle_boundary.is_empty() {
             self.analog.deliver(&outcome.settle_boundary, Restart::Integrator);
             self.settle_delivered = true;

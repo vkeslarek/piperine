@@ -11,30 +11,30 @@ use std::cell::RefCell;
 use std::sync::{Arc, OnceLock};
 
 use piperine_abi::caller::Handle;
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::{BIT, HIGH, LOW};
-use piperine_abi::raw::{Cell, Field, Layout, List, Module, Shape, Str, cell, leaf, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef};
+use piperine_abi::raw::{ShapeCell, ShapeField, ShapeLayout, List, CallModule, RawShape, Str, cell, leaf, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef};
 use piperine_abi::thunk::module;
 use piperine_digital_solver::error::DigitalError;
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::observe::Obs;
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{Ambient, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{RunAmbient, DirtySet, FunctionRun};
 use piperine_digital_solver::store::Store;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 
 /// The value field of a drive: a `BIT`'s value.
 const VALUE: Str = Str::from_static("v");
 /// The presence field of a drive (design D3): `driving: BOOL`.
 const DRIVING: Str = Str::from_static("driving");
 
-static DRIVE_FIELDS: [Field; 2] = [
-    Field { name: VALUE, leaf: leaf::BOOL, offset: 0, count: 1 },
-    Field { name: DRIVING, leaf: leaf::BOOL, offset: 1, count: 1 },
+static DRIVE_FIELDS: [ShapeField; 2] = [
+    ShapeField { name: VALUE, leaf: leaf::BOOL, offset: 0, count: 1 },
+    ShapeField { name: DRIVING, leaf: leaf::BOOL, offset: 1, count: 1 },
 ];
 /// A drive net's layout (abi.md §9 D1): the value's layout followed by `driving`, size 2.
-static DRIVE: Layout = Layout { size: 2, align: 1, fields: List::from_slice(&DRIVE_FIELDS) };
+static DRIVE: ShapeLayout = ShapeLayout { size: 2, align: 1, fields: List::from_slice(&DRIVE_FIELDS) };
 
 /// The bytes of a drive: its value, then `driving`.
 struct Drive;
@@ -77,8 +77,8 @@ struct Pins;
 
 impl Pins {
     /// The value part of pin `index`.
-    fn cell(index: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part: part::VALUE }
+    fn cell(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 }
 
@@ -87,20 +87,20 @@ impl Pins {
 /// pins: en=0, a=1 (PORT BIT); y=2 (PORT DRIVE, RELAX).  fn 0 "drive": reads [en, a] writes [y]
 struct Driver;
 static DRIVER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static DRIVER: OnceLock<Module> = OnceLock::new();
+static DRIVER: OnceLock<CallModule> = OnceLock::new();
 
 impl Driver {
     /// The shape every `Driver` shares.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let en = s.pin(PinSpec::discrete("en", role::PORT, &BIT));
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &DRIVE) });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "drive",
             reads: vec![Pins::cell(en), Pins::cell(a)],
             writes: vec![Pins::cell(y)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
@@ -112,19 +112,19 @@ impl Driver {
 }
 
 impl Device for Driver {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DRIVER_SHAPE.get_or_init(Driver::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Driver, Arc::clone(DRIVER_SHAPE.get_or_init(Driver::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (en, a) = (cx.bytes(0), cx.bytes(1));
         cx.out_bytes(0).copy_from_slice(&if en[0] != 0 { Drive::present(a[0]) } else { [0; 2] });
         Ok(())
     }
-    fn react(&self, _k: u32, _cx: &mut React) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -133,19 +133,19 @@ impl Device for Driver {
 /// pins: a=0 (PORT BIT); y=1 (PORT DRIVE, RELAX).  fn 0 "keep": reads [a] writes [y]
 struct Keeper;
 static KEEPER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static KEEPER: OnceLock<Module> = OnceLock::new();
+static KEEPER: OnceLock<CallModule> = OnceLock::new();
 
 impl Keeper {
     /// The shape every `Keeper` shares.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &DRIVE) });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "keep",
             reads: vec![Pins::cell(a)],
             writes: vec![Pins::cell(y)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
@@ -157,19 +157,19 @@ impl Keeper {
 }
 
 impl Device for Keeper {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         KEEPER_SHAPE.get_or_init(Keeper::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Keeper, Arc::clone(KEEPER_SHAPE.get_or_init(Keeper::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let level = cx.bytes(0)[0];
         cx.out_bytes(0).copy_from_slice(&Drive::present(level));
         Ok(())
     }
-    fn react(&self, _k: u32, _cx: &mut React) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -180,20 +180,20 @@ impl Device for Keeper {
 /// pins: d0=0, d1=1 (PORT DRIVE, RELAX); v=2 (PORT BIT).  fn 0 "resolve": reads [d0, d1] writes [v]
 struct Resolver;
 static RESOLVER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static RESOLVER: OnceLock<Module> = OnceLock::new();
+static RESOLVER: OnceLock<CallModule> = OnceLock::new();
 
 impl Resolver {
     /// The shape every `Resolver` shares.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let d0 = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("d0", role::PORT, &DRIVE) });
         let d1 = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("d1", role::PORT, &DRIVE) });
         let v = s.pin(PinSpec::discrete("v", role::PORT, &BIT));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "resolve",
             reads: vec![Pins::cell(d0), Pins::cell(d1)],
             writes: vec![Pins::cell(v)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
@@ -211,20 +211,20 @@ impl Resolver {
 }
 
 impl Device for Resolver {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         RESOLVER_SHAPE.get_or_init(Resolver::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Resolver, Arc::clone(RESOLVER_SHAPE.get_or_init(Resolver::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let present: Vec<u8> = (0..2).map(|i| cx.bytes(i)).filter(|b| Drive::is_present(b)).map(|b| b[0]).collect();
         Received::note(present.len());
         cx.out_bytes(0).copy_from_slice(&Resolver::fold(&present));
         Ok(())
     }
-    fn react(&self, _k: u32, _cx: &mut React) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -234,19 +234,19 @@ impl Device for Resolver {
 /// pins: a=0 (PORT BIT); y=1 (PORT DRIVE, RELAX).  fn 0 "flip": reads [a] writes [y]
 struct Oscillator;
 static OSCILLATOR_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static OSCILLATOR: OnceLock<Module> = OnceLock::new();
+static OSCILLATOR: OnceLock<CallModule> = OnceLock::new();
 
 impl Oscillator {
     /// The shape every `Oscillator` shares.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &DRIVE) });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "flip",
             reads: vec![Pins::cell(a)],
             writes: vec![Pins::cell(y)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
@@ -258,19 +258,19 @@ impl Oscillator {
 }
 
 impl Device for Oscillator {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         OSCILLATOR_SHAPE.get_or_init(Oscillator::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Oscillator, Arc::clone(OSCILLATOR_SHAPE.get_or_init(Oscillator::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let level = cx.bytes(0)[0] == 0;
         cx.out_bytes(0).copy_from_slice(&Drive::present(level as u8));
         Ok(())
     }
-    fn react(&self, _k: u32, _cx: &mut React) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -284,7 +284,7 @@ struct Loop {
     /// The functions to run in the current microstep.
     dirty: DirtySet,
     /// What the run observed, flushed after each `run`.
-    obs: Obs,
+    observation: ObservationBuffer,
     /// The microstep of the instant the loop is at.
     step: u32,
 }
@@ -311,28 +311,28 @@ impl Loop {
 
     /// The loop of `devices`, bound by net name.
     fn of(devices: Vec<Placed<'_>>) -> Loop {
-        let plan = PlanBinding::bind_by_name(devices, Resolution::default()).expect("the loop binds");
+        let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the loop binds");
         let store = Store::new(&plan.nets);
         let dirty = DirtySet::none(&plan);
-        Loop { plan, store, dirty, obs: Obs::new(), step: 0 }
+        Loop { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
     }
 
     /// The id of the net called `name`.
-    fn net(&self, name: &str) -> NetId {
+    fn net(&self, name: &str) -> DigitalNetId {
         PlanBinding::net_named(&self.plan, name)
     }
 
     /// The host writes `bytes` to the net called `name` in the current microstep.
     fn write(&mut self, name: &str, bytes: &[u8]) {
         let id = self.net(name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs).write_net(id, 0, bytes, (Tick(5), self.step));
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).write_net(id, 0, bytes, (DigitalTick(5), self.step));
     }
 
     /// Runs the dirty functions of the current microstep.
     fn run(&mut self) -> Result<(), DigitalError> {
-        let ambient = Ambient::at(Tick(5), 1e-15);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs).run((Tick(5), self.step), &ambient)?;
-        self.obs.flush();
+        let ambient = RunAmbient::at(DigitalTick(5), 1e-15);
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run((DigitalTick(5), self.step), &ambient)?;
+        self.observation.flush();
         Ok(())
     }
 
@@ -349,13 +349,13 @@ impl Loop {
 
     /// How many `RELAX` nets the one relaxing cycle of the plan passes through (its drive count).
     fn drive_count(&self) -> usize {
-        use piperine_digital_solver::dag::Step;
+        use piperine_digital_solver::dag::DagStep;
         self.plan
             .dag()
             .order()
             .iter()
             .find_map(|step| match step {
-                Step::Relax { nets, .. } => Some(nets.len()),
+                DagStep::Relax { nets, .. } => Some(nets.len()),
                 _ => None,
             })
             .expect("the loop has one relaxing cycle")

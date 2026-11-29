@@ -10,8 +10,8 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::limiting_report::{AlwaysLimited, LimitedDiode};
 
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver};
 
 
 /// Spec ABI-10: an always-active limiter vetoes Newton convergence — the
@@ -25,7 +25,7 @@ fn active_limiter_vetoes_newton_convergence() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &a, &gnd);
-    b.device(AlwaysLimited::module(), "alwolim", &[], &[Port::Node(a)]);
+    b.device(AlwaysLimited::module(), "alwolim", &[], &[BindPort::Node(a)]);
     let circuit = b.build().expect("build");
     let mut solver = Solver::new(circuit).build();
     let res = solver.dc().unwrap().solve();
@@ -51,13 +51,13 @@ fn a_limited_diode_reaches_the_unlimited_operating_point() {
                 LimitedDiode::module(),
                 "d1",
                 &[("is_sat", ParamValue::Real(1.0e-14))],
-                &[Port::Node(mid.clone()), Port::Node(gnd.clone())],
+                &[BindPort::Node(mid.clone()), BindPort::Node(gnd.clone())],
             );
         } else {
             CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &mid, &gnd);
         }
         let circuit = b.build().expect("build");
-        let mut solver = Solver::new(circuit).with_context(Context::default()).build();
+        let mut solver = Solver::new(circuit).with_context(AnalysisContext::default()).build();
         solver.dc().unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(&mid)).unwrap()
     };
     let (limited, plain) = (solve(true), solve(false));

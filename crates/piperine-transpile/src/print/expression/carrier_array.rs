@@ -11,8 +11,8 @@
 use piperine_abi::raw::part;
 use piperine_ir::{Body, CarrierRole, Expression, ExpressionId, ValueType};
 
-use crate::Error;
-use crate::print::expression::{Piece, Prec};
+use crate::TranspileError;
+use crate::print::expression::{ExpressionPiece, Precedence};
 use crate::print::{Text, ExpressionPrinter};
 
 /// The variables the reads of an array carrier bind, named once for the plan's reads and for the code that uses them.
@@ -44,7 +44,7 @@ pub struct CarrierFacts {
     /// The MSL path a panic names: the body and the carrier.
     pub path: String,
     /// The carried type of one carrier (one element of an array).
-    pub ty: ValueType,
+    pub value_type: ValueType,
     /// The number of elements of an array carrier.
     pub count: Option<u64>,
     /// Whether the carrier is of a resolved nature: a commit to it writes its drive pin (value, then `driving`).
@@ -56,7 +56,7 @@ impl CarrierFacts {
     pub fn of_body(body: Body<'_>) -> Vec<CarrierFacts> {
         body.carriers()
             .iter()
-            .map(|c| CarrierFacts { name: Text::ident(&c.name), path: format!("{}.{}", body.name(), c.name), ty: c.value_type.clone(), count: c.count, resolved: matches!(c.role, CarrierRole::Resolved { .. }) })
+            .map(|c| CarrierFacts { name: Text::identifier(&c.name), path: format!("{}.{}", body.name(), c.name), value_type: c.value_type.clone(), count: c.count, resolved: matches!(c.role, CarrierRole::Resolved { .. }) })
             .collect()
     }
 }
@@ -94,7 +94,7 @@ impl ElementRead {
 
 impl ExpressionPrinter<'_> {
     /// The facts of carrier `carrier`, or the refusal naming the expression `e`.
-    fn carrier_facts(&self, e: ExpressionId, carrier: u32) -> Result<&CarrierFacts, Error> {
+    fn carrier_facts(&self, e: ExpressionId, carrier: u32) -> Result<&CarrierFacts, TranspileError> {
         match self.facts.get(carrier as usize) {
             Some(facts) => Ok(facts),
             None => Err(self.unsupported(e, "an element of a carrier out of range")),
@@ -111,24 +111,24 @@ impl ExpressionPrinter<'_> {
     }
 
     /// `x[i]`, `x[i].prev()` or `x[i].changed()` on carrier `carrier` (CV-24).
-    pub(super) fn element_piece(&self, e: ExpressionId, carrier: u32, index: ExpressionId, read: ElementRead) -> Result<Piece, Error> {
+    pub(super) fn element_piece(&self, e: ExpressionId, carrier: u32, index: ExpressionId, read: ElementRead) -> Result<ExpressionPiece, TranspileError> {
         let facts = self.carrier_facts(e, carrier)?;
         let variable = match self.constant_element(index) {
             Some(element) => self.read(&ElementNames::element(&facts.name, element, read.part())),
             None => format!("{}.{}({})", self.read(&ElementNames::whole(&facts.name)), read.method(), self.index_value(index)?),
         };
         Ok(match read {
-            ElementRead::Changed => Piece::new(variable, Prec::Atom),
+            ElementRead::Changed => ExpressionPiece::new(variable, Precedence::Atom),
             _ => self.carrier_value(e, variable),
         })
     }
 
     /// `x` read whole, an array of carriers as an array value (CV-24).
-    pub(super) fn whole_piece(&self, e: ExpressionId, carrier: u32) -> Result<Piece, Error> {
+    pub(super) fn whole_piece(&self, e: ExpressionId, carrier: u32) -> Result<ExpressionPiece, TranspileError> {
         let facts = self.carrier_facts(e, carrier)?;
         let Some(count) = facts.count else {
             return Err(self.unsupported(e, "a whole read of a carrier that is no array"));
         };
-        Ok(Piece::new(format!("*{}.whole::<{count}>()", self.read(&ElementNames::whole(&facts.name))), Prec::Unary))
+        Ok(ExpressionPiece::new(format!("*{}.whole::<{count}>()", self.read(&ElementNames::whole(&facts.name))), Precedence::Unary))
     }
 }

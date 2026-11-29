@@ -11,9 +11,9 @@ use piperine_device_fixtures::assembly::{Circuits, AssemblySolves};
 use std::collections::HashSet;
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_abi::validate::{Rule, Validator};
-use piperine_abi::verify::Verdict;
+use piperine_abi::verify::VerifyVerdict;
 use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly};
 use piperine_analog_solver::netlist::AnalogReference;
@@ -29,7 +29,7 @@ fn the_pattern_is_terms_times_partials() {
         vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(3)],
     );
     let plan = AnalogPlan::bind(vec![diode], &net).expect("bind");
-    let (a, k) = (PlanCircuits::idx(&n[0]), PlanCircuits::idx(&n[1]));
+    let (a, k) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let want = HashSet::from([(a, a), (a, k), (k, a), (k, k)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
     let mut assembly = Assembly::new(plan);
@@ -46,7 +46,7 @@ fn the_pattern_is_terms_times_partials() {
     // and an equilibrium solve stamps every one of them at any bias.
     let cubic = Circuits::instance("c1", m.cubic, vec![Discrete(0), Circuits::at(&n[2]), Circuits::at(&n[3])]);
     let plan = AnalogPlan::bind(vec![cubic], &net).expect("bind");
-    let (p, q) = (PlanCircuits::idx(&n[2]), PlanCircuits::idx(&n[3]));
+    let (p, q) = (PlanCircuits::index(&n[2]), PlanCircuits::index(&n[3]));
     let want = HashSet::from([(p, p), (p, q), (q, p), (q, q)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
     let mut assembly = Assembly::new(plan);
@@ -72,14 +72,14 @@ fn a_discrete_function_is_not_taken() {
     assert!(plan.analog_functions(0).is_empty(), "the flip-flop's edge function writes an event pin");
     assert_eq!(plan.analog_functions(1), vec![0], "the comparator's function writes watches");
     assert_eq!(plan.analog_functions(2), vec![0, 1, 2, 3, 4]);
-    assert!(plan.pattern().iter().all(|(r, _)| r.idx() == n[0].idx()), "only the diode's anode row");
+    assert!(plan.pattern().iter().all(|(r, _)| r.index() == n[0].index()), "only the diode's anode row");
 }
 
 #[test]
 fn a_term_to_ground_has_one_row() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &["dac.f"]);
-    let (out, f) = (PlanCircuits::idx(&n[0]), PlanCircuits::idx(&n[1]));
+    let (out, f) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let dac = Circuits::instance("dac", m.digital_to_analog, vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1])]);
     let plan = AnalogPlan::bind(vec![dac], &net).expect("bind");
     // T0 FLOW {out, GROUND} ← f;  T1 FLOW {f, GROUND} ← out (and ← vref, a param).
@@ -126,7 +126,7 @@ fn every_fixture_function_passes_the_partials_verifier() {
     let m = FixtureModules::all();
     let t = 300.15;
     // (fixture, function, the bytes of each read cell): points where no limit is active.
-    let points: Vec<(&str, &'static Module, u32, Vec<Vec<u8>>)> = vec![
+    let points: Vec<(&str, &'static CallModule, u32, Vec<Vec<u8>>)> = vec![
         ("resistor", m.resistor, 0, vec![PlanCircuits::real_bytes(1.2), PlanCircuits::real_bytes(0.3), PlanCircuits::real_bytes(1e3)]),
         ("diode limit", m.diode, 0, vec![PlanCircuits::real_bytes(0.6), PlanCircuits::real_bytes(0.0), PlanCircuits::real_bytes(1e-14), PlanCircuits::real_bytes(1.0), PlanCircuits::real_bytes(t), PlanCircuits::real_bytes(0.0), vec![0], vec![1]]),
         ("diode current", m.diode, 1, vec![PlanCircuits::real_bytes(0.6), PlanCircuits::real_bytes(1e-14), PlanCircuits::real_bytes(1.0), PlanCircuits::real_bytes(1e-12), PlanCircuits::real_bytes(t), PlanCircuits::real_bytes(0.0), PlanCircuits::real_bytes(0.0)]),
@@ -161,8 +161,8 @@ fn every_fixture_function_passes_the_partials_verifier() {
     ];
     for (name, module, k, input) in points {
         let h = Handle::create(module, &[]).expect("create");
-        let verdict = Verdict::of_partials(&h, k, &input, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(verdict, Verdict::Exact, "{name}");
+        let verdict = VerifyVerdict::of_partials(&h, k, &input, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(verdict, VerifyVerdict::Exact, "{name}");
     }
 }
 
@@ -173,18 +173,18 @@ impl PlanCircuits {
     /// The pattern as a set of `(row, column)` unknown indices.
     fn positions(plan: &AnalogPlan) -> HashSet<(usize, usize)> {
         let p = plan.pattern();
-        let set: HashSet<_> = p.iter().map(|(r, c)| (r.idx().expect("row"), c.idx().expect("column"))).collect();
+        let set: HashSet<_> = p.iter().map(|(r, c)| (r.index().expect("row"), c.index().expect("column"))).collect();
         assert_eq!(set.len(), p.len(), "the pattern lists each position once");
         set
     }
 
     /// The idx helper `idx`.
-    fn idx(r: &AnalogReference) -> usize {
-        r.idx().expect("an unknown")
+    fn index(r: &AnalogReference) -> usize {
+        r.index().expect("an unknown")
     }
 
     /// The fixtures that must pass every rule (all but `bad_limit`).
-    fn valid(m: &FixtureModules) -> [(&'static str, &'static Module); 26] {
+    fn valid(m: &FixtureModules) -> [(&'static str, &'static CallModule); 26] {
         [
             ("resistor", m.resistor),
             ("diode", m.diode),

@@ -2,7 +2,7 @@
 //! `piperine-transpile` build by hand: one flow branch `(a, gnd)`, the param `td`, and the sites a test writes
 //! (delays, noise sources, session parameters, trace sites).
 
-use crate::devices::{Devices, Ex};
+use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BodyNode, BodySpec, Branch, BranchKind, Carrier, TypeConstant, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
     SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueType,
@@ -45,8 +45,8 @@ impl Operators {
     }
 
     /// The expression helper at the fixed position.
-    pub fn expression_builder(b: &mut IrBuilder) -> Ex<'_> {
-        Ex::new(b, Self::FILE, 3, 5)
+    pub fn expression_builder(b: &mut IrBuilder) -> ExpressionBuilder<'_> {
+        ExpressionBuilder::new(b, Self::FILE, 3, 5)
     }
 
     /// `i(a, gnd) +> value;`

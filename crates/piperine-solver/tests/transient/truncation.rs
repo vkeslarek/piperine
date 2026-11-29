@@ -7,10 +7,10 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::truncation::{CubicCapacitor, FAULTED, FaultOnce, StepSource};
 use std::f64::consts::PI;
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_analog_solver::netlist::BranchIdentifier;
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, TransientAnalysisOptions};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
 
 const FREQUENCY: f64 = 1.0e5;
 
@@ -23,9 +23,9 @@ fn a_source_driven_nonlinear_capacitor_meets_the_current_tolerance() {
     // most `trtol·tol` with `tol = max(abstol + reltol·|i|, reltol·max(|q|, chgtol)/h)`, ngspice's
     // own tolerance. Measured when written: the new basis peaks at 0.27 of that bound, the
     // node-potential basis at 2.28 (it fails).
-    let tol = Context::default().tolerances;
+    let tol = AnalysisContext::default().tolerances;
     let (c0, c1) = (1.0e-10, 1.0e-9);
-    let steps = TruncationRuns::run(c0, c1, Context::default());
+    let steps = TruncationRuns::run(c0, c1, AnalysisContext::default());
     assert!(steps.len() > 100, "{} steps", steps.len());
     let omega = 2.0 * PI * FREQUENCY;
     let charge = |t: f64| {
@@ -49,8 +49,8 @@ fn a_larger_chgtol_takes_fewer_steps() {
     // HYG-07 AC 3: every charge here is under the default `chgtol` (1e-14 C: c0·1 V = 1e-16 C),
     // so the charge floor `reltol·chgtol` sets the bound; raising `chgtol` by 10⁶ loosens it
     // 10⁶-fold and the run takes fewer steps.
-    let default = Context::default();
-    let mut loose = Context::default();
+    let default = AnalysisContext::default();
+    let mut loose = AnalysisContext::default();
     loose.tolerances.chgtol = default.tolerances.chgtol * 1e6;
     let tight_steps = TruncationRuns::run(1.0e-16, 1.0e-16, default).len();
     let loose_steps = TruncationRuns::run(1.0e-16, 1.0e-16, loose).len();
@@ -101,7 +101,7 @@ fn a_failed_step_that_falls_to_the_floor_is_retaken_there_once() {
     // an eighth of it is under the 50 ns floor, so the step is retaken at the floor, counted
     // once, and the retry (which converges) lets the run complete.
     let result = TruncationRuns::run_once_faulting(5.0e-8).expect("the retry at the floor converges");
-    assert_eq!(result.stats.dt_min_floor_hits, 1, "one retake at the floor: {:?}", result.stats);
+    assert_eq!(result.stats.min_time_step_floor_hits, 1, "one retake at the floor: {:?}", result.stats);
     assert!(result.stats.steps_rejected >= 1, "{:?}", result.stats);
     assert_eq!(result.last().expect("a last step").time(), 1.0e-6);
 }
@@ -124,23 +124,23 @@ struct TruncationRuns;
 impl TruncationRuns {
 
     /// The cubic capacitor helper `cubic_capacitor`.
-    fn cubic_capacitor() -> &'static Module {
+    fn cubic_capacitor() -> &'static CallModule {
         CubicCapacitor::module()
     }
 
     /// A 1 V sine of `FREQUENCY` across the cubic capacitor `c0`, `c1`, run for one period with the
     /// step free to grow (`dt_max` = the period) under `context`: every accepted step as
     /// `(time, source branch current)`.
-    fn run(c0: f64, c1: f64, context: Context) -> Vec<(f64, f64)> {
+    fn run(c0: f64, c1: f64, context: AnalysisContext) -> Vec<(f64, f64)> {
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();
         let top = b.node("top");
-        let nodes = [Port::Node(top.clone()), Port::Node(gnd)];
+        let nodes = [BindPort::Node(top.clone()), BindPort::Node(gnd)];
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(FREQUENCY))], &nodes);
         b.device(TruncationRuns::cubic_capacitor(), "c1", &[("c0", ParamValue::Real(c0)), ("c1", ParamValue::Real(c1))], &nodes);
         let period = 1.0 / FREQUENCY;
         let mut options = TransientAnalysisOptions::new(period, period / 1000.0);
-        options.dt_max = period;
+        options.max_time_step = period;
         let mut solver = piperine_solver::prelude::Solver::new(b.build().expect("build")).with_context(context).with_tran_opts(options).build();
         let result = solver.tran().expect("transient").solve().expect("the transient solves");
         let source = BranchIdentifier::new("v1", "f");
@@ -148,39 +148,39 @@ impl TruncationRuns {
     }
 
     /// The step source helper `step_source`.
-    fn step_source() -> &'static Module {
+    fn step_source() -> &'static CallModule {
         StepSource::module()
     }
 
     /// The source across a 1 nF capacitor, run to `stop` with the step cap at 100 ns.
-    fn run_corner(at: f64, width: f64, dt_min: f64, stop: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::Error> {
+    fn run_corner(at: f64, width: f64, dt_min: f64, stop: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::AnalogError> {
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();
         let top = b.node("top");
-        let nodes = [Port::Node(top), Port::Node(gnd)];
+        let nodes = [BindPort::Node(top), BindPort::Node(gnd)];
         b.device(TruncationRuns::step_source(), "v1", &[("at", ParamValue::Real(at)), ("width", ParamValue::Real(width))], &nodes);
         b.device(circuit::Capacitor::module(), "c1", &[("c", ParamValue::Real(1.0e-9))], &nodes);
         let mut options = TransientAnalysisOptions::new(stop, 1.0e-7);
-        options.dt_min = dt_min;
-        options.dt_max = 1.0e-7;
+        options.min_time_step = dt_min;
+        options.max_time_step = 1.0e-7;
         let mut solver = piperine_solver::prelude::Solver::new(b.build().expect("build")).with_tran_opts(options).build();
         solver.tran().and_then(|mut t| t.solve())
     }
 
     /// A 1 kHz sine across 1 nF and the once-faulting conductance, run to 1 us at steps of 100 ns
     /// (the cap and the first step) with the floor at `dt_min`.
-    fn run_once_faulting(dt_min: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::Error> {
+    fn run_once_faulting(dt_min: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::AnalogError> {
         FAULTED.with(|faulted| faulted.set(false));
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();
         let top = b.node("top");
-        let nodes = [Port::Node(top), Port::Node(gnd)];
+        let nodes = [BindPort::Node(top), BindPort::Node(gnd)];
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &nodes);
         b.device(circuit::Capacitor::module(), "c1", &[("c", ParamValue::Real(1.0e-9))], &nodes);
         b.device(FaultOnce::module(), "g1", &[], &nodes);
         let mut options = TransientAnalysisOptions::new(1.0e-6, 1.0e-7);
-        options.dt_min = dt_min;
-        options.dt_max = 1.0e-7;
+        options.min_time_step = dt_min;
+        options.max_time_step = 1.0e-7;
         let mut solver = piperine_solver::prelude::Solver::new(b.build().expect("build")).with_tran_opts(options).build();
         let outcome = solver.tran().and_then(|mut t| t.solve());
         assert!(FAULTED.with(|faulted| faulted.get()), "the Newton failure happened");

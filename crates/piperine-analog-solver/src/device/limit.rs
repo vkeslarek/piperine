@@ -13,9 +13,9 @@
 
 use piperine_abi::raw::input;
 
-use super::assembly::{Held, InstanceState};
+use super::assembly::{AssemblyHeld, InstanceState};
 use super::flow::Linear;
-use super::plan::{InstancePlan, TermPlan};
+use super::plan::{DeviceInstancePlan, TermPlan};
 
 /// The limiting tolerance: absolute part.
 const LIMIT_ABSTOL: f64 = 1e-6;
@@ -47,12 +47,12 @@ impl LimitState {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Limits<'a> {
     /// The instance whose limits these are.
-    instance: &'a InstancePlan,
+    instance: &'a DeviceInstancePlan,
 }
 
 impl<'a> Limits<'a> {
     /// The limits of `instance`.
-    pub fn new(instance: &'a InstancePlan) -> Self {
+    pub fn new(instance: &'a DeviceInstancePlan) -> Self {
         Self { instance }
     }
 
@@ -65,7 +65,7 @@ impl<'a> Limits<'a> {
                 continue;
             }
             let last = st.held[i].last;
-            let read = |at: Option<(usize, usize)>| at.map_or(last, |(f, w)| st.fns[f].f64(w));
+            let read = |at: Option<(usize, usize)>| at.map_or(last, |(f, w)| st.functions[f].f64(w));
             let (limited, proposed) = (read(x.limited), read(x.proposed));
             let h = &mut st.held[i];
             h.value = if small_signal { proposed } else { limited };
@@ -81,14 +81,14 @@ impl<'a> Limits<'a> {
         'a: 's,
     {
         let Some((fi, w)) = t.value else { return Linear::none() };
-        let mut v = st.fns[fi].f64(w);
+        let mut v = st.functions[fi].f64(w);
         for (p, i) in &t.via {
             let x = &self.instance.inputs[*i];
             if x.kind != input::LIMIT {
                 continue;
             }
-            let g = st.fns[fi].jac[*p];
-            let Held { value, proposed, .. } = st.held[*i];
+            let g = st.functions[fi].jacobian[*p];
+            let AssemblyHeld { value, proposed, .. } = st.held[*i];
             v += g * (proposed - value);
         }
         Linear::of(v, t, self.instance, st)

@@ -5,16 +5,16 @@
 
 use ndarray::Array1;
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_analog_solver::convergence::NoDamping;
-use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, Ambient, Assembly, Stage};
+use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, AssemblyAmbient, Assembly, DdtStage};
 use piperine_analog_solver::error::Result;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
 use piperine_analog_solver::math::iv::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
-use piperine_analog_solver::netlist::{AnalogReference, BranchIdentifier, Netlist, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::{Policy, Tolerances};
 
 /// The stamps of one assembly.
@@ -27,9 +27,9 @@ pub struct Dc<'a> {
     /// The asm.
     pub assembly: &'a mut Assembly,
     /// The net.
-    pub net: &'a Netlist,
+    pub net: &'a AnalogNetlist,
     /// The amb.
-    pub ambient: Ambient,
+    pub ambient: AssemblyAmbient,
 }
 
 /// One transient stage over an assembly.
@@ -37,18 +37,18 @@ pub struct Tran<'a> {
     /// The asm.
     pub assembly: &'a mut Assembly,
     /// The net.
-    pub net: &'a Netlist,
+    pub net: &'a AnalogNetlist,
     /// The amb.
-    pub ambient: Ambient,
+    pub ambient: AssemblyAmbient,
     /// The stage.
-    pub stage: Stage,
+    pub stage: DdtStage,
 }
 
 impl NonLinearSystem<AnalogReference, f64> for Tran<'_> {
     fn assemble(&mut self, state: &CircularArrayBuffer2<f64>) -> Result<Stamps> {
         self.assembly.assemble_tran(&AssemblySolves::iterate(state), self.ambient, self.stage)
     }
-    fn netlist(&self) -> &Netlist {
+    fn netlist(&self) -> &AnalogNetlist {
         self.net
     }
     fn before_iter_callback(&mut self, _state: &CircularArrayBuffer2<f64>, iteration: usize) {
@@ -65,7 +65,7 @@ impl NonLinearSystem<AnalogReference, f64> for Dc<'_> {
     fn assemble(&mut self, state: &CircularArrayBuffer2<f64>) -> Result<Stamps> {
         self.assembly.assemble_dc(&AssemblySolves::iterate(state), self.ambient)
     }
-    fn netlist(&self) -> &Netlist {
+    fn netlist(&self) -> &AnalogNetlist {
         self.net
     }
     /// Every iteration after the first starts by advancing the limits.
@@ -86,8 +86,8 @@ pub struct Circuits;
 impl Circuits {
     /// A netlist holding `nodes` node unknowns, then one branch unknown per name
     /// of `branches`, in that order.
-    pub fn netlist(nodes: usize, branches: &[&str]) -> (Netlist, Vec<AnalogReference>) {
-        let mut net = Netlist::new();
+    pub fn netlist(nodes: usize, branches: &[&str]) -> (AnalogNetlist, Vec<AnalogReference>) {
+        let mut net = AnalogNetlist::new();
         let mut refs: Vec<AnalogReference> =
             (0..nodes).map(|i| net.connect_node(NodeIdentifier::Anonymous(i))).collect();
         refs.extend(branches.iter().map(|b| net.connect_branch(BranchIdentifier::from(*b))));
@@ -95,7 +95,7 @@ impl Circuits {
     }
 
     /// An instance of `module` at `path` with these bindings.
-    pub fn instance(path: &str, module: &'static Module, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    pub fn instance(path: &str, module: &'static CallModule, pins: Vec<AnalogBinding>) -> AnalogInstance {
         let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         AnalogInstance { path: path.into(), handle, pins }
     }
@@ -106,7 +106,7 @@ impl Circuits {
     }
 
     /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures.
-    pub fn tagged(path: &str, module: &'static Module, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    pub fn tagged(path: &str, module: &'static CallModule, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
         let bytes = (tag as f64).to_le_bytes();
         let handle = Handle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         AnalogInstance { path: path.into(), handle, pins }
@@ -128,8 +128,8 @@ pub struct AssemblySolves;
 
 impl AssemblySolves {
     /// The transient ambient at time `t`.
-    pub fn at_time(t: f64) -> Ambient {
-        Ambient { time: t, freq: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    pub fn at_time(t: f64) -> AssemblyAmbient {
+        AssemblyAmbient { time: t, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The iterate a system assembles at: the buffer's latest row, else zeros.
@@ -138,18 +138,18 @@ impl AssemblySolves {
     }
 
     /// The equilibrium ambient at rest.
-    pub fn at_rest() -> Ambient {
-        Ambient { time: 0.0, freq: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
+    pub fn at_rest() -> AssemblyAmbient {
+        AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The unknown count of a netlist.
-    pub fn size(net: &Netlist) -> usize {
+    pub fn size(net: &AnalogNetlist) -> usize {
         net.max_index().map_or(0, |i| i + 1)
     }
 
     /// Solves an equilibrium from `start` (one value per unknown) with the
     /// engine's own Newton loop and the default tolerances.
-    pub fn solve_dc(assembly: &mut Assembly, net: &Netlist, start: &[f64]) -> Array1<f64> {
+    pub fn solve_dc(assembly: &mut Assembly, net: &AnalogNetlist, start: &[f64]) -> Array1<f64> {
         AssemblySolves::solve_dc_with(assembly, net, start, &Tolerances::default())
     }
 
@@ -161,13 +161,13 @@ impl AssemblySolves {
     }
 
     /// [`solve_dc`] under `tol`.
-    pub fn solve_dc_with(assembly: &mut Assembly, net: &Netlist, start: &[f64], tol: &Tolerances) -> Array1<f64> {
+    pub fn solve_dc_with(assembly: &mut Assembly, net: &AnalogNetlist, start: &[f64], tol: &Tolerances) -> Array1<f64> {
         let mut sys = Dc { assembly, net, ambient: AssemblySolves::at_rest() };
         let mut solver = Solver::new(&mut sys, AssemblySolves::size(net), 4).expect("dry run");
         let ivs = net
             .all_references()
             .into_iter()
-            .filter_map(|r| r.idx().map(|i| InitialValue { reference: r.clone(), value: start[i] }))
+            .filter_map(|r| r.index().map(|i| InitialValue { reference: r.clone(), value: start[i] }))
             .collect();
         solver.push_initial_conditions(ivs);
         solver.solve_with_strategy(&mut sys, &NoDamping, tol, &Policy::default()).expect("the Newton solve converges")
@@ -175,7 +175,7 @@ impl AssemblySolves {
 
     /// Solves one transient stage with the engine's own Newton loop, then
     /// records the converged solution as the stage's history row.
-    pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &Netlist, ambient: Ambient, stage: Stage) -> Array1<f64> {
+    pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, ambient: AssemblyAmbient, stage: DdtStage) -> Array1<f64> {
         let mut sys = Tran { assembly, net, ambient, stage };
         let x = solver
             .solve_with_strategy(&mut sys, &NoDamping, &Tolerances::default(), &Policy::default())
@@ -190,12 +190,12 @@ impl AssemblySolves {
         for s in stamps {
             match s {
                 Stamp::Matrix(r, c, v) => {
-                    if let (Some(r), Some(c)) = (r.idx(), c.idx()) {
+                    if let (Some(r), Some(c)) = (r.index(), c.index()) {
                         a[r][c] += v;
                     }
                 }
-                Stamp::Rhs(r, v) => {
-                    if let Some(r) = r.idx() {
+                Stamp::RightHandSide(r, v) => {
+                    if let Some(r) = r.index() {
                         b[r] += v;
                     }
                 }
@@ -209,8 +209,8 @@ impl AssemblySolves {
         stamps
             .iter()
             .filter_map(|s| match s {
-                Stamp::Matrix(r, c, _) => Some((r.idx()?, c.idx()?)),
-                Stamp::Rhs(..) => None,
+                Stamp::Matrix(r, c, _) => Some((r.index()?, c.index()?)),
+                Stamp::RightHandSide(..) => None,
             })
             .collect()
     }
@@ -221,8 +221,8 @@ impl AssemblySolves {
     }
 
     /// The ambient of a small-signal sweep point at `freq` hertz.
-    pub fn at_frequency(freq: f64) -> Ambient {
-        Ambient { time: 0.0, freq, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    pub fn at_frequency(freq: f64) -> AssemblyAmbient {
+        AssemblyAmbient { time: 0.0, frequency: freq, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// Solves a complex system with this crate's sparse LU.
@@ -250,12 +250,12 @@ impl AssemblySolves {
         for s in matrix.iter().chain(rhs) {
             match s {
                 Stamp::Matrix(r, c, v) => {
-                    if let (Some(r), Some(c)) = (r.idx(), c.idx()) {
+                    if let (Some(r), Some(c)) = (r.index(), c.index()) {
                         a[r][c] += v;
                     }
                 }
-                Stamp::Rhs(r, v) => {
-                    if let Some(r) = r.idx() {
+                Stamp::RightHandSide(r, v) => {
+                    if let Some(r) = r.index() {
                         b[r] += v;
                     }
                 }

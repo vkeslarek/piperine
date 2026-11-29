@@ -5,8 +5,8 @@
 #![cfg(unix)]
 
 use piperine_parity::source::bytes::CarrierBytes;
-use piperine_parity::project::Project;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_parity::project::ParityProject;
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use piperine_ir_fixtures::mixed::TopDesign;
 
@@ -24,13 +24,13 @@ const TICK: f64 = 1e-15;
 struct TimeModels;
 
 impl TimeModels {
-    fn project() -> Project {
-        Project::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/digital/time.msl"))
+    fn project() -> ParityProject {
+        ParityProject::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/digital/time.msl"))
     }
 }
 
 #[test]
-fn every_from_the_stdlib_fires_once_per_period() {
+fn every_from_the_standard_library_fires_once_per_period() {
     let seen = BuiltDesign::of(&TimeModels::project(), "TimerBench").run(10e-6, 1e-7);
     // DIG-12 AC 1: `every(1u, 2u)` fires at t0 = 1 us and every 2 us after: 1, 3, 5, 7 and 9 us
     // in 10 us, and at no other time; the reaction toggles `hit`, so each firing is one change
@@ -59,7 +59,7 @@ fn a_reaction_reads_now_and_static_from_source() {
     let at_rest: Vec<Vec<u8>> = seen
         .all()
         .into_iter()
-        .filter(|o| o.path == "StampBench.s" && o.analysis == AnalysisKind::OperatingPoint)
+        .filter(|o| o.path == "StampBench.s" && o.analysis == SideAnalysisKind::OperatingPoint)
         .filter_map(|o| match o.kind {
             ObservationKind::Change { bytes } => Some(bytes),
             _ => None,

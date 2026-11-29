@@ -6,16 +6,16 @@
 //! step whose target is the stop ends at the stop bit for bit.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::abi_tran::{ChargedC, FlakyC};
+use piperine_device_fixtures::solver_devices::abi_tran::{ChargedCapacitor, FlakyCapacitor};
 use piperine_device_fixtures::circuits::Counting;
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
 use std::sync::Arc;
 
-use piperine_abi::raw::Module;
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_abi::raw::CallModule;
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::abi::InitialValue;
-use piperine_solver::prelude::{CircuitBuilder, Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
 
 /// One tick of the session's default resolution, 1 fs.
 const TICK: f64 = 1.0e-15;
@@ -39,7 +39,7 @@ fn rc_step_reads_one_minus_exp_on_devices() {
     let mut circuit = b.build().expect("build");
 
     let mut solver = circuit
-        .transient(TransientAnalysisOptions::new(tau, tau / 100.0), Context::default())
+        .transient(TransientAnalysisOptions::new(tau, tau / 100.0), AnalysisContext::default())
         .expect("tran");
     solver.apply_initial_conditions(vec![InitialValue { reference: out.clone(), value: 0.0 }]);
     let result = solver.solve().expect("solve");
@@ -111,9 +111,9 @@ fn the_stop_is_reached_bit_exactly_and_recorded_once() {
     let off_grid: f64 = 1.0e3 * 1.5915494309189535e-9;
     // The `tran_rc` twin's run: 10 us with the step capped at 10 ns.
     let mut capped = TransientAnalysisOptions::new(1.0e-5, 1.0e-8);
-    capped.dt_max = 1.0e-8;
+    capped.max_time_step = 1.0e-8;
     let mut off_grid_capped = TransientAnalysisOptions::new(off_grid * 6.0, 1.0e-8);
-    off_grid_capped.dt_max = 1.0e-8;
+    off_grid_capped.max_time_step = 1.0e-8;
     let runs = [
         TransientAnalysisOptions::new(off_grid, off_grid / 400.0),
         TransientAnalysisOptions::new(1.6e-6, 1.6e-6 / 400.0),
@@ -132,16 +132,16 @@ fn the_stop_is_reached_bit_exactly_and_recorded_once() {
 }
 
 #[test]
-fn a_continuous_init_starts_newton_and_is_held_through_the_operating_point() {
+fn a_continuous_initial_value_starts_newton_and_is_held_through_the_operating_point() {
     let tau = 1.0e3 * 1.0e-6;
     let (mut circuit, out) = ChargedCircuit::discharge();
 
     // A plain operating point has no source: the `init` is not a hold there.
-    let result = circuit.dc(Context::default()).expect("dc").solve().expect("solve");
+    let result = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
     assert!(result.get_node(&CircuitBuilding::node_id(&out)).expect("v(out)").abs() < 1.0e-12);
 
     let result = circuit
-        .transient(TransientAnalysisOptions::new(tau, tau / 100.0), Context::default())
+        .transient(TransientAnalysisOptions::new(tau, tau / 100.0), AnalysisContext::default())
         .expect("tran")
         .solve()
         .expect("solve");
@@ -160,10 +160,10 @@ fn a_rejected_stage_restores_the_term_history() {
     let dt = tau / 100.0;
 
     // The histories after the operating point only: the step budget is spent before any step.
-    let (mut control, _) = ChargedCircuit::discharge_of(ChargedCircuit::flaky_c());
+    let (mut control, _) = ChargedCircuit::discharge_of(ChargedCircuit::flaky_capacitor());
     {
         let options = TransientAnalysisOptions::new(tau, dt).with_max_steps(0);
-        let mut solver = control.transient(options, Context::default()).expect("tran");
+        let mut solver = control.transient(options, AnalysisContext::default()).expect("tran");
         assert!(solver.solve().is_err(), "no step may run");
     }
     let at_start = control.bound().analog.snapshot();
@@ -171,10 +171,10 @@ fn a_rejected_stage_restores_the_term_history() {
     // The first step's first stage converges and pushes a row of every history; its second stage
     // (t = dt, past the time the device faults at) fails, and at `dt_min = dt` the run ends there.
     // The rejected attempt must leave nothing of that first stage behind.
-    let (mut failing, _) = ChargedCircuit::discharge_of(ChargedCircuit::flaky_c());
+    let (mut failing, _) = ChargedCircuit::discharge_of(ChargedCircuit::flaky_capacitor());
     {
-        let options = TransientAnalysisOptions::new(tau, dt).with_dt_min(dt);
-        let mut solver = failing.transient(options, Context::default()).expect("tran");
+        let options = TransientAnalysisOptions::new(tau, dt).with_min_time_step(dt);
+        let mut solver = failing.transient(options, AnalysisContext::default()).expect("tran");
         let err = solver.solve().err().expect("the second stage faults").to_string();
         assert!(err.contains("late"), "{err}");
     }
@@ -182,11 +182,11 @@ fn a_rejected_stage_restores_the_term_history() {
 
     // Accepted steps do move the histories, so the comparison above has teeth.
     let (mut running, _) = ChargedCircuit::discharge();
-    running.transient(TransientAnalysisOptions::new(tau, dt), Context::default()).expect("tran").solve().expect("solve");
+    running.transient(TransientAnalysisOptions::new(tau, dt), AnalysisContext::default()).expect("tran").solve().expect("solve");
     let (mut still, _) = ChargedCircuit::discharge();
     {
         let options = TransientAnalysisOptions::new(tau, dt).with_max_steps(0);
-        let _ = still.transient(options, Context::default()).expect("tran").solve();
+        let _ = still.transient(options, AnalysisContext::default()).expect("tran").solve();
     }
     assert_ne!(running.bound().analog.snapshot(), still.bound().analog.snapshot());
 }
@@ -204,14 +204,14 @@ fn the_transient_driver_iterates_with_the_plans_strategy() {
     };
     let (operating_calls, operating_plan) = counting_plan();
     let mut alone = ChargedCircuit::diode_clamp();
-    let operating = alone.dc(Context::default()).expect("dc").with_plan(operating_plan).solve().expect("the operating point");
+    let operating = alone.dc(AnalysisContext::default()).expect("dc").with_plan(operating_plan).solve().expect("the operating point");
     let operating_iterations = operating_calls.load(std::sync::atomic::Ordering::SeqCst);
     assert!(operating_iterations > 2, "the operating point needs several iterations: {operating_iterations}");
     assert_eq!(operating_iterations, operating.stats.newton_iterations, "the strategy sees every iteration of a DC solve");
 
     let (calls, plan) = counting_plan();
     let mut circuit = ChargedCircuit::diode_clamp();
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-6), Context::default()).expect("tran");
+    let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
     solver.set_plan(plan);
     let result = solver.solve().expect("solve");
     let seen = calls.load(std::sync::atomic::Ordering::SeqCst);
@@ -227,7 +227,7 @@ fn the_step_after_a_jump_is_capped_at_a_tenth_of_the_last() {
     ChargedCircuit::jump_into_rc(&mut b, "a", 1.0e-6);
     let mut circuit = b.build().expect("build");
     let options = TransientAnalysisOptions::new(4.5e-6, 1.0e-7);
-    let result = circuit.transient(options, Context::default()).expect("tran").solve().expect("solve");
+    let result = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
     let times: Vec<f64> = result.iter().map(|s| s.time()).collect();
     let edges = [1.0e-6, 2.0e-6, 3.0e-6, 4.0e-6];
     assert_eq!(StepChecks::assert_jump_steps_are_capped(&times, &edges), 4, "every edge was a landing: {times:?}");
@@ -242,7 +242,7 @@ fn two_jumps_in_one_restart_step_restart_from_the_later() {
     ChargedCircuit::jump_into_rc(&mut b, "b", 1.25e-6);
     let mut circuit = b.build().expect("build");
     let options = TransientAnalysisOptions::new(3.0e-6, 1.0e-7);
-    let result = circuit.transient(options, Context::default()).expect("tran").solve().expect("solve");
+    let result = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
     let times: Vec<f64> = result.iter().map(|s| s.time()).collect();
     let edges = [1.0e-6, 1.25e-6, 2.0e-6, 2.5e-6];
     assert_eq!(StepChecks::assert_jump_steps_are_capped(&times, &edges), 4, "every edge was a landing: {times:?}");
@@ -254,13 +254,13 @@ struct ChargedCircuit;
 impl ChargedCircuit {
 
     /// The charged c helper `charged_c`.
-    fn charged_c() -> &'static Module {
-        ChargedC::module()
+    fn charged_capacitor() -> &'static CallModule {
+        ChargedCapacitor::module()
     }
 
     /// The flaky c helper `flaky_c`.
-    fn flaky_c() -> &'static Module {
-        FlakyC::module()
+    fn flaky_capacitor() -> &'static CallModule {
+        FlakyCapacitor::module()
     }
 
     /// The RC of `rc_step_reads_one_minus_exp_on_devices` with the corner of the `ac_rc`/`tran_rc`
@@ -282,7 +282,7 @@ impl ChargedCircuit {
         CircuitBuilding::add_resistor(&mut b, "r1", r, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", c, &out, &gnd);
         let mut circuit = b.build().expect("build");
-        let mut solver = circuit.transient(options, Context::default()).expect("tran");
+        let mut solver = circuit.transient(options, AnalysisContext::default()).expect("tran");
         solver.apply_initial_conditions(vec![InitialValue { reference: out.clone(), value: 0.0 }]);
         let result = solver.solve().expect("solve");
         let id = CircuitBuilding::node_id(&out);
@@ -300,31 +300,31 @@ impl ChargedCircuit {
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &out, &gnd);
         if let Some(cap) = cap {
-            b.device(mixed::Capped::module(), "cap0", &[("cap", ParamValue::Real(cap))], &[Port::Node(top)]);
+            b.device(mixed::Capped::module(), "cap0", &[("cap", ParamValue::Real(cap))], &[BindPort::Node(top)]);
         }
         let mut circuit = b.build().expect("build");
         let mut options = TransientAnalysisOptions::new(stop, 1.0e-7);
-        options.dt_max = 1.0e-7;
-        let result = circuit.transient(options, Context::default()).expect("tran").solve().expect("solve");
+        options.max_time_step = 1.0e-7;
+        let result = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
         result.iter().map(|step| step.time()).collect()
     }
 
     /// A capacitor of `module` (seeded to `INITIAL_VOLTAGE`) over a resistor to
     /// ground: `v(out)` decays from its `init`.
     fn discharge_of(
-        module: &'static Module,
+        module: &'static CallModule,
     ) -> (piperine_solver::prelude::CircuitInstance, piperine_solver::prelude::AnalogReference) {
         let mut b = CircuitBuilder::new("discharge");
         let gnd = b.ground();
         let out = b.node("out");
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &out, &gnd);
-        b.device(module, "c1", &[("c", ParamValue::Real(1.0e-6))], &[Port::Node(out.clone()), Port::Node(gnd)]);
+        b.device(module, "c1", &[("c", ParamValue::Real(1.0e-6))], &[BindPort::Node(out.clone()), BindPort::Node(gnd)]);
         (b.build().expect("build"), out)
     }
 
     /// The discharge helper `discharge`.
     fn discharge() -> (piperine_solver::prelude::CircuitInstance, piperine_solver::prelude::AnalogReference) {
-        ChargedCircuit::discharge_of(ChargedCircuit::charged_c())
+        ChargedCircuit::discharge_of(ChargedCircuit::charged_capacitor())
     }
 
     /// A 5 V source through 1 kohm into a diode (the operating point needs several Newton
@@ -347,9 +347,9 @@ impl ChargedCircuit {
         let gnd = b.ground();
         let o = b.node(&format!("{name}_o"));
         let c = b.node(&format!("{name}_c"));
-        let code = || Port::Net(format!("{name}_code"));
+        let code = || BindPort::Net(format!("{name}_code"));
         b.device(digital::Timer::module(), &format!("clk_{name}"), &[("half", ParamValue::Real(half))], &[code()]);
-        b.device(mixed::BitDigitalToAnalog::module(), &format!("dac_{name}"), &[("vref", ParamValue::Real(1.0))], &[code(), Port::Node(o.clone())]);
+        b.device(mixed::BitDigitalToAnalog::module(), &format!("dac_{name}"), &[("vref", ParamValue::Real(1.0))], &[code(), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(b, &format!("r_{name}"), 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(b, &format!("c_{name}"), 1.0e-9, &c, &gnd);
     }

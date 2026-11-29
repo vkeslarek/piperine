@@ -1,7 +1,7 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
-use piperine_analog_solver::crossing::{CrossDir, Prediction};
-use piperine_analog_solver::device::Ambient;
+use piperine_analog_solver::crossing::{CrossDirection, Prediction};
+use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
@@ -37,18 +37,18 @@ impl StepKind {
 /// breakpoint table from the PI-proposed step size.
 pub(super) struct StepPrediction {
     /// Absolute landing time.
-    pub(super) t_next: f64,
+    pub(super) time_next: f64,
     /// The step size actually taken: `t_next − t_n`.
-    pub(super) dt_actual: f64,
+    pub(super) time_step_actual: f64,
     /// The step size the PI controller proposed (before breakpoint clamping).
-    pub(super) dt_proposed: f64,
+    pub(super) time_step_proposed: f64,
     /// What the step reads.
     pub(super) kind: StepKind,
 }
 
 /// Why an attempt was rejected.
 #[derive(Clone, Copy)]
-pub(super) enum Rejection {
+pub(super) enum StepControlRejection {
     /// The step failed the truncation-error test.
     Truncation,
     /// Newton did not converge on the step.
@@ -79,7 +79,7 @@ pub(super) struct TimeLoop {
     pub(super) origin: f64,
     /// The stop time, in seconds since `origin`.
     pub(super) stop: f64,
-    pub(super) dt: f64,
+    pub(super) time_step: f64,
     pub(super) steps_accepted: usize,
     /// Attempts rejected by the truncation-error test.
     pub(super) rejected_truncation: usize,
@@ -92,7 +92,7 @@ pub(super) struct TimeLoop {
     /// Accepted steps of the size `max_step`.
     pub(super) steps_at_max_step: usize,
     /// Steps retaken at `dt_min` after a larger attempt failed (ngspice's `delta = delmin`).
-    pub(super) dt_min_floor_hits: usize,
+    pub(super) min_time_step_floor_hits: usize,
     /// Steps accepted at `dt_min` although they fail the truncation test: nothing smaller is
     /// allowed, and ngspice does not fail those either (see [`TransientSolver::device_attempt`]).
     pub(super) floor_accepts: usize,
@@ -104,8 +104,8 @@ pub(super) struct TimeLoop {
     /// its Milne window spans the discontinuity, so it is sized by §15.2 rule 6 and tested by
     /// the first-order jump estimate (`TrBdf2::jump_lte`) instead of the PI controller's error.
     pub(super) sets_just_applied: bool,
-    pub(super) dt_min_seen: f64,
-    pub(super) dt_max_seen: f64,
+    pub(super) min_time_step_seen: f64,
+    pub(super) max_time_step_seen: f64,
 }
 
 impl TimeLoop {
@@ -115,24 +115,24 @@ impl TimeLoop {
     }
 
     /// The loop at `start_time` with its first step `dt`, nothing accepted yet.
-    pub(super) fn new(start_time: f64, stop_time: f64, dt: f64) -> Self {
+    pub(super) fn new(start_time: f64, stop_time: f64, time_step: f64) -> Self {
         Self {
             current_time: start_time,
             origin: 0.0,
             stop: stop_time,
-            dt,
+            time_step,
             steps_accepted: 0,
             rejected_truncation: 0,
             rejected_newton: 0,
             jump_steps: 0,
             jump_retakes: 0,
             steps_at_max_step: 0,
-            dt_min_floor_hits: 0,
+            min_time_step_floor_hits: 0,
             floor_accepts: 0,
             last_step_accepted: false,
             sets_just_applied: false,
-            dt_min_seen: f64::INFINITY,
-            dt_max_seen: 0.0,
+            min_time_step_seen: f64::INFINITY,
+            max_time_step_seen: 0.0,
         }
     }
 }
@@ -145,7 +145,7 @@ impl TransientSolver<'_> {
     /// failing rejects the whole step (TRB-05). The Newton buffer's push
     /// semantics line the history up naturally: phase 1 reads `x_n` at
     /// `view(1)`; phase 2 reads `x_{n+γ}` at `view(1)` and `x_n` at `view(2)`.
-    pub(super) fn execute_timestep(
+    pub(super) fn execute_time_step(
         &mut self,
         origin: f64,
         t_n: f64,
@@ -158,15 +158,15 @@ impl TransientSolver<'_> {
 
         // Phase 1 — Trapezoidal over γ·dt → intermediate point x_{n+γ}.
         self.system.phase = TrBdf2Phase::Trapezoidal;
-        self.system.h = dt;
+        self.system.time_step = dt;
         self.system.time = origin + (t_n + TrBdf2::GAMMA * dt);
         // First-order predictor seed (CP-16): extrapolate the two newest
         // accepted rows — x_n at view(0), x_{n−1+γ} at view(1), separated by
         // (1−γ)·prev_h — forward γ·dt to the TR-stage target. Only when the
         // previous step was accepted and didn't land on a breakpoint
         // (prev_h > 0); phase 2 warm-starts from x_{n+γ} and needs none.
-        if use_predictor && self.system.prev_h > 0.0 {
-            let r = TrBdf2::GAMMA * dt / ((1.0 - TrBdf2::GAMMA) * self.system.prev_h);
+        if use_predictor && self.system.prev_time_step > 0.0 {
+            let r = TrBdf2::GAMMA * dt / ((1.0 - TrBdf2::GAMMA) * self.system.prev_time_step);
             self.solver.set_predictor_ratio(r);
         }
         self.solver.solve_with_strategy(
@@ -176,7 +176,7 @@ impl TransientSolver<'_> {
 
         // Phase 2 — BDF2 over (1−γ)·dt → final point x_{n+1} (warm-start x_{n+γ}).
         self.system.phase = TrBdf2Phase::Bdf2;
-        self.system.h = dt;
+        self.system.time_step = dt;
         self.system.time = origin + t_next;
         self.solver.solve_with_strategy(
             &mut self.system, self.plan.newton(), &tolerances, &policy,
@@ -198,8 +198,8 @@ impl TransientSolver<'_> {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
         let error = match prediction.kind {
-            StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.dt_actual),
-            StepKind::ReadsJump => TrBdf2::jump_lte(&states, tolerances, prediction.dt_actual),
+            StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
+            StepKind::ReadsJump => TrBdf2::jump_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::Retake => return StepAssessment { milne: 0.0, accept: true },
         };
         StepAssessment { milne: error, accept: error <= tolerances.trtol }
@@ -216,7 +216,7 @@ impl TransientSolver<'_> {
     /// Output interpolation onto a fixed print grid is a follow-up
     /// (ROADMAP): the recorded waveform is the adaptive time grid, and
     /// statistics weight by `dt` so they stay correct.
-    pub(super) fn propose_dt(
+    pub(super) fn propose_time_step(
         &mut self,
         milne: f64,
         dt_actual: f64,
@@ -234,10 +234,10 @@ impl TransientSolver<'_> {
             // Normalising `milne` by `trtol` here (tried, reverted) closes the
             // safety band and coarsens the grid enough to break `tran_rc`'s
             // ngspice parity at the steep part of the charging curve.
-            self.plan.stepper_mut().propose_dt(milne, dt_actual, &self.options.step_limits())
+            self.plan.stepper_mut().propose_time_step(milne, dt_actual, &self.options.step_limits())
         };
         if sets_just_applied {
-            dt = (Self::HOST_RESTART_FRACTION * dt_actual).max(self.options.dt_min);
+            dt = (Self::HOST_RESTART_FRACTION * dt_actual).max(self.options.min_time_step);
         }
         dt
     }
@@ -261,7 +261,7 @@ impl TransientSolver<'_> {
             halvings = n.min(1000);
         }
         let e0 = e0 * 0.5f64.powi(halvings as i32);
-        Prediction::from_samples(CrossDir::Rising, t0, e0, t1, e1).map_or(t0, |p| p.t_cross)
+        Prediction::from_samples(CrossDirection::Rising, t0, e0, t1, e1).map_or(t0, |p| p.crossing_time)
     }
 
     /// The end of the next step: the controller's proposal, at most the stop
@@ -270,13 +270,13 @@ impl TransientSolver<'_> {
     /// scheduled time `next_due`, floored at `dt_min` (the step reads a discontinuity; ngspice
     /// breaks the same way, a tenth of the interval, `dctran.c`).
     pub(crate) fn device_propose(&mut self, run: &mut DeviceRun, next_due: Option<f64>) -> f64 {
-        let st = &run.st;
-        let mut dt = st.dt;
+        let st = &run.time_loop;
+        let mut dt = st.time_step;
         if st.sets_just_applied {
-            let last = (run.last_dt > 0.0).then_some(run.last_dt);
+            let last = (run.last_time_step > 0.0).then_some(run.last_time_step);
             let gap = next_due.map(|due| due - st.current_time).filter(|gap| *gap > 0.0);
             if let Some(span) = [last, gap].into_iter().flatten().reduce(f64::min) {
-                dt = dt.min(Self::JUMP_FRACTION * span).max(self.options.dt_min);
+                dt = dt.min(Self::JUMP_FRACTION * span).max(self.options.min_time_step);
             }
         }
         let cap_end = st.current_time + run.cap;
@@ -285,7 +285,7 @@ impl TransientSolver<'_> {
         // remainder would be a step of a few femtoseconds, or less than a tick, which the
         // companion of a charge integrates as noise (a capped step after a jump can end there).
         // The `CAP` bound still holds after the snap: a step is never stretched past it.
-        if st.stop - end < 2.0 * run.spt {
+        if st.stop - end < 2.0 * run.sample_point {
             end = st.stop.min(st.current_time + run.cap);
         }
         run.proposed = end;
@@ -293,7 +293,7 @@ impl TransientSolver<'_> {
             ProposalBound::Cap
         } else if end == st.stop {
             ProposalBound::Stop
-        } else if dt >= self.options.dt_max {
+        } else if dt >= self.options.max_time_step {
             ProposalBound::MaxStep
         } else {
             ProposalBound::Controller
@@ -304,7 +304,7 @@ impl TransientSolver<'_> {
     /// Whether a step of `dt_actual` is at the floor: within one tick of `dt_min` (a step on the
     /// tick grid cannot be told apart from it).
     pub(super) fn is_at_floor(&self, run: &DeviceRun, dt_actual: f64) -> bool {
-        dt_actual <= self.options.dt_min + run.spt
+        dt_actual <= self.options.min_time_step + run.sample_point
     }
 
     /// The step after a failed attempt (Newton, or the truncation test above the floor): the
@@ -312,23 +312,23 @@ impl TransientSolver<'_> {
     /// be at or under `dt_min` is `dt_min` instead, and the attempt retaken there is counted in
     /// `dt_min_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
     /// no retake left.
-    pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: Rejection) -> bool {
-        let at_floor = self.is_at_floor(run, prediction.dt_actual);
-        let st = &mut run.st;
+    pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: StepControlRejection) -> bool {
+        let at_floor = self.is_at_floor(run, prediction.time_step_actual);
+        let st = &mut run.time_loop;
         match cause {
-            Rejection::Truncation => st.rejected_truncation += 1,
-            Rejection::Newton => st.rejected_newton += 1,
+            StepControlRejection::Truncation => st.rejected_truncation += 1,
+            StepControlRejection::Newton => st.rejected_newton += 1,
         }
         st.jump_retakes += usize::from(st.sets_just_applied);
         st.last_step_accepted = false;
         // The step that reads a jump is clamped below the controller's proposal (§15.2 rule 6), so
         // its retake is an eighth of the step that failed, or it would be retaken at the same size.
-        let failed_from = if prediction.kind.reads_jump() { prediction.dt_actual } else { prediction.dt_proposed };
-        st.dt = self.plan.stepper_mut().reject_dt(failed_from, &self.options.step_limits());
-        let falls_to_floor = st.dt <= self.options.dt_min;
+        let failed_from = if prediction.kind.reads_jump() { prediction.time_step_actual } else { prediction.time_step_proposed };
+        st.time_step = self.plan.stepper_mut().reject_time_step(failed_from, &self.options.step_limits());
+        let falls_to_floor = st.time_step <= self.options.min_time_step;
         if falls_to_floor && !at_floor {
-            st.dt = self.options.dt_min;
-            st.dt_min_floor_hits += 1;
+            st.time_step = self.options.min_time_step;
+            st.min_time_step_floor_hits += 1;
         }
         falls_to_floor && at_floor
     }
@@ -341,12 +341,12 @@ impl TransientSolver<'_> {
     /// `None` accepts the attempt: every crossing is within tolerance, or the earliest estimate
     /// rounds to the attempt's own tick.
     pub(super) fn device_locate(&mut self, run: &mut DeviceRun, t1: f64) -> crate::core::result::Result<Option<f64>> {
-        let t0 = run.st.current_time;
+        let t0 = run.time_loop.current_time;
         if run.located.as_ref().is_some_and(|l| l.from != t0) {
             run.located = None;
         }
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = Ambient { time: run.st.origin + t1, ..self.system.ambient() };
+        let amb = AssemblyAmbient { time: run.time_loop.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let rising = self.device_bound().analog.rising(&x, amb)?;
         let mut earliest = f64::INFINITY;
@@ -361,13 +361,13 @@ impl TransientSolver<'_> {
             }
         }
         // The landing tick: the estimate rounded up, after the accepted time's tick.
-        let first = (t0 / run.spt).round() + 1.0;
-        let landing = (earliest / run.spt).ceil().max(first);
-        if !landing.is_finite() || landing >= (t1 / run.spt).round() {
+        let first = (t0 / run.sample_point).round() + 1.0;
+        let landing = (earliest / run.sample_point).ceil().max(first);
+        if !landing.is_finite() || landing >= (t1 / run.sample_point).round() {
             run.located = None;
             return Ok(None);
         }
-        run.retaken.get_or_insert(run.st.dt);
+        run.retaken.get_or_insert(run.time_loop.time_step);
         let located = run.located.get_or_insert_with(|| Located { from: t0, past: Vec::new() });
         for r in &rising {
             let key = (r.instance, r.watch);
@@ -376,7 +376,7 @@ impl TransientSolver<'_> {
                 None => located.past.push((key, (t1, r.now, 1))),
             }
         }
-        Ok(Some(landing * run.spt))
+        Ok(Some(landing * run.sample_point))
     }
 
     /// The `REJECT` trace record of a step that failed the truncation test.
@@ -384,8 +384,8 @@ impl TransientSolver<'_> {
         if self.policy.trace.transient {
             self.policy.trace.sink.write(format!(
                 "REJECT t={:.3e} dt={:.3e} milne={:.3e} (trtol={})",
-                run.st.origin + run.st.current_time,
-                prediction.dt_actual,
+                run.time_loop.origin + run.time_loop.current_time,
+                prediction.time_step_actual,
                 milne,
                 self.system.context.tolerances.trtol
             ));

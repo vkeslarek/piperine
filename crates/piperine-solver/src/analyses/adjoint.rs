@@ -19,15 +19,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::analyses::context::Context;
+use crate::analyses::context::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::sensitivity::{ParamRequest, ParamStampCollector};
 use piperine_analog_solver::tolerances::Policy;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::core::circuit::CircuitInstance;
-use crate::core::net::Net;
+use crate::core::net::CoreNet;
 use crate::core::result::Result;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
@@ -42,12 +42,12 @@ use ndarray::Array1;
 /// the request.
 #[derive(Debug, Clone)]
 pub struct AdjointOptions {
-    pub output: Net,
+    pub output: CoreNet,
     /// Optional reference for a differential read `output − output_ref`
     /// (ground-referenced when `None`). The transpose solve places `+1`
     /// at `output`'s row and `−1` at `output_ref`'s row in `∂f/∂x` —
     /// still one solve, regardless.
-    pub output_ref: Option<Net>,
+    pub output_ref: Option<CoreNet>,
     pub params: Vec<(String, String)>,
     /// For a circuit of devices: difference `∂F/∂p` by re-evaluation instead of
     /// the declared partials (the oracle of the declared route).
@@ -55,7 +55,7 @@ pub struct AdjointOptions {
 }
 
 impl AdjointOptions {
-    pub fn new(output: Net, params: Vec<(String, String)>) -> Self {
+    pub fn new(output: CoreNet, params: Vec<(String, String)>) -> Self {
         Self { output, output_ref: None, params, finite_difference_only: false }
     }
 }
@@ -67,7 +67,7 @@ pub struct AdjointResult {
     /// `∂(output)/∂(label.param)` keyed by `(output label, "label.param")`,
     /// the same key shape [`SensResult`](crate::analyses::sens::SensResult)
     /// uses so a host can drop-in replace.
-    pub d: HashMap<(String, String), f64>,
+    pub derivatives: HashMap<(String, String), f64>,
     /// How many transpose solves the driver ran (DVG-10). Exactly **one**
     /// regardless of parameter count — the whole point of the adjoint.
     pub transpose_solves: usize,
@@ -83,7 +83,7 @@ pub struct AdjointResult {
 impl AdjointResult {
     /// `∂(output)/∂(label.param)`, if computed.
     pub fn get(&self, output: &str, label: &str, param: &str) -> Option<f64> {
-        self.d
+        self.derivatives
             .get(&(output.to_string(), format!("{label}.{param}")))
             .copied()
     }
@@ -93,7 +93,7 @@ impl AdjointResult {
 pub struct AdjointSolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: AdjointOptions,
-    context: Context,
+    context: AnalysisContext,
     /// Convergence tunables applied to the inner DC solve (MD-04).
     pub policy: Policy,
 }
@@ -106,12 +106,12 @@ impl<'a> AdjointSolver<'a> {
     fn restamp_jacobian(
         circuit: &mut CircuitInstance,
         op: &[f64],
-        ctx: &Context,
+        ctx: &AnalysisContext,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::Ambient {
+        let amb = piperine_analog_solver::device::AssemblyAmbient {
             time: 0.0,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: true,
             gmin: ctx.tolerances.gmin,
             source_scale: 1.0,
@@ -128,7 +128,7 @@ impl<'a> AdjointSolver<'a> {
             .netlist()
             .all_references()
             .iter()
-            .filter_map(|r| Some((r.idx()?, dc.get(r.variable().clone())?)))
+            .filter_map(|r| Some((r.index()?, dc.get(r.variable().clone())?)))
             .collect();
         let n = pairs.iter().map(|(i, _)| i + 1).max().unwrap_or(0);
         let mut op = vec![0.0; n];
@@ -144,14 +144,14 @@ impl<'a> AdjointSolver<'a> {
     /// analog unknown at this size.
     fn output_index(
         circuit: &CircuitInstance,
-        output: &Net,
+        output: &CoreNet,
         dc: &DcAnalysisResult,
         op: &[f64],
         size: usize,
     ) -> Result<usize> {
         let Some(var) = output.analog_variable() else {
-            return Err(Error::simple(
-                SolverDomain::Sens,
+            return Err(AnalogError::simple(
+                SolverDomain::Sensitivity,
                 format!(
                     "adjoint output `{}` is not a solved analog net",
                     output.label()
@@ -167,7 +167,7 @@ impl<'a> AdjointSolver<'a> {
             .all_references()
             .iter()
             .find(|r| r.variable().as_ref() == var.as_ref())
-            .and_then(|r| r.idx());
+            .and_then(|r| r.index());
         if let Some(i) = idx
             && i < size
         {
@@ -177,8 +177,8 @@ impl<'a> AdjointSolver<'a> {
         // did not, the requested output was not solved.
         dc.get(var.as_ref().clone())
             .ok_or_else(|| {
-                Error::simple(
-                    SolverDomain::Sens,
+                AnalogError::simple(
+                    SolverDomain::Sensitivity,
                     format!(
                         "adjoint output `{}` is not in the solved DC result",
                         output.label()
@@ -188,8 +188,8 @@ impl<'a> AdjointSolver<'a> {
         // The variable has a value but no netlist index (e.g. a future
         // pseudo-unknown) — the transpose solve needs an index, so fail loud.
         let _ = op;
-        Err(Error::simple(
-            SolverDomain::Sens,
+        Err(AnalogError::simple(
+            SolverDomain::Sensitivity,
             format!(
                 "adjoint output `{}` has no Jacobian row index — not a solved MNA unknown",
                 output.label()
@@ -200,7 +200,7 @@ impl<'a> AdjointSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: AdjointOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> Result<Self> {
         Ok(Self { circuit, options, context, policy: Policy::default() })
     }
@@ -212,8 +212,8 @@ impl<'a> AdjointSolver<'a> {
         // Validate the output is a solved analog net — the same gate
         // `.sens` applies. A digital net or pseudo net fails loud.
         if self.options.output.analog_variable().is_none() {
-            return Err(Error::simple(
-                SolverDomain::Sens,
+            return Err(AnalogError::simple(
+                SolverDomain::Sensitivity,
                 format!(
                     "adjoint output `{}` is not a solved analog net",
                     self.options.output.label()
@@ -240,7 +240,7 @@ impl<'a> AdjointSolver<'a> {
         let (d, fallback_users) = self.parameter_derivatives(&lambda, &op)?;
 
         Ok(AdjointResult {
-            d,
+            derivatives: d,
             transpose_solves,
             fallback_users,
             newton_iterations,
@@ -281,12 +281,12 @@ impl<'a> AdjointSolver<'a> {
         system.apply_stamps(matrix_stamps);
         // The RHS is ∂f/∂x — overwrite anything apply_stamps wrote into
         // b_vec, since the device residual Rhs is not part of this system.
-        for v in &mut system.b_vec {
+        for v in &mut system.right_hand_side_vector {
             *v = 0.0;
         }
-        system.b_vec[out_idx] = 1.0;
+        system.right_hand_side_vector[out_idx] = 1.0;
         if let Some(r) = out_ref_idx {
-            system.b_vec[r] = -1.0;
+            system.right_hand_side_vector[r] = -1.0;
         }
         Ok(system.solve_transpose_with_backend(&symbolic)?)
     }
@@ -309,8 +309,8 @@ impl<'a> AdjointSolver<'a> {
             let deriv = collector.collect(&req, op)?;
             let mut grad = 0.0;
             for s in &deriv.stamps {
-                if let Stamp::Rhs(r, v) = s
-                    && let Some(i) = r.idx()
+                if let Stamp::RightHandSide(r, v) = s
+                    && let Some(i) = r.index()
                 {
                     grad -= lambda[i] * v;
                 }

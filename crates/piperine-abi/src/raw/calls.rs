@@ -2,7 +2,7 @@
 
 use core::ffi::c_void;
 
-use super::{Bytes, List, Shape, Str, part};
+use super::{Bytes, List, RawShape, Str, part};
 use core::mem::size_of;
 
 // ─── Library, module, instance ──────────────────────────────────────────────
@@ -15,17 +15,17 @@ pub struct Library {
     pub minor: u32,
     pub name: Str<'static>,
     pub build: Str<'static>,
-    pub modules: List<'static, Module>,
+    pub modules: List<'static, CallModule>,
 }
 
 /// `create` of abi.md §2.
-pub type CreateFn = for<'a> unsafe extern "C" fn(*const Module, List<'a, Value<'a>>, *mut Note) -> Created;
+pub type CreateFn = for<'a> unsafe extern "C" fn(*const CallModule, List<'a, CallValue<'a>>, *mut Note) -> Created;
 /// `destroy` of abi.md §2.
-pub type DestroyFn = unsafe extern "C" fn(*mut Instance);
+pub type DestroyFn = unsafe extern "C" fn(*mut CallInstance);
 /// `eval` of abi.md §2.
-pub type EvalFn = unsafe extern "C" fn(*mut Instance, u32, *const Eval) -> u32;
+pub type EvalFn = unsafe extern "C" fn(*mut CallInstance, u32, *const CallEval) -> u32;
 /// `react` of abi.md §2.
-pub type ReactFn = unsafe extern "C" fn(*mut Instance, u32, *const React) -> u32;
+pub type ReactFn = unsafe extern "C" fn(*mut CallInstance, u32, *const CallReact) -> u32;
 /// `commit` of abi.md §2, the solver's entry.
 pub type CommitFn =
     unsafe extern "C" fn(*mut c_void, statement: u32, offset: u32, len: u32, bytes: *const u8, after: f64) -> u32;
@@ -45,11 +45,11 @@ pub type ArrayReadFn = unsafe extern "C" fn(context: *const c_void, element: u64
 /// A named factory in a library.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Module {
+pub struct CallModule {
     /// The module's name, the key a host looks it up by.
     pub(crate) name: Str<'static>,
     /// The shape at default values: lists every `PARAM` pin, its layout, its default.
-    pub(crate) prototype: *const Shape<'static>,
+    pub(crate) prototype: *const RawShape<'static>,
     /// The module's own data (an interpreter's IR, an OSDI descriptor).
     pub(crate) data: *const c_void,
     /// The `create` entry: makes an instance of this module.
@@ -62,7 +62,7 @@ pub struct Module {
     pub(crate) react: ReactFn,
 }
 
-impl Module {
+impl CallModule {
     /// A module from foreign parts (a library loaded by its symbol).
     ///
     /// # Safety
@@ -72,14 +72,14 @@ impl Module {
     /// library and its prototypes live until the process ends").
     pub const unsafe fn from_raw_parts(
         name: Str<'static>,
-        prototype: *const Shape<'static>,
+        prototype: *const RawShape<'static>,
         data: *const c_void,
         create: CreateFn,
         destroy: DestroyFn,
         eval: EvalFn,
         react: ReactFn,
-    ) -> Module {
-        Module { name, prototype, data, create, destroy, eval, react }
+    ) -> CallModule {
+        CallModule { name, prototype, data, create, destroy, eval, react }
     }
 
     /// The module's name.
@@ -88,7 +88,7 @@ impl Module {
     }
 
     /// The prototype shape.
-    pub fn prototype(&self) -> &Shape<'static> {
+    pub fn prototype(&self) -> &RawShape<'static> {
         // SAFETY: abi.md §12 "The library and its prototypes live until the
         // process ends"; a `Module` is built only by `module::<D>` or the
         // `unsafe` `from_raw_parts`, both of which keep `prototype` valid.
@@ -97,7 +97,7 @@ impl Module {
 
     /// The prototype pointer, as the C entry `create` receives it. Kept for a device plugin host that
     /// calls that entry.
-    pub fn prototype_ptr(&self) -> *const Shape<'static> {
+    pub fn prototype_pointer(&self) -> *const RawShape<'static> {
         self.prototype
     }
 
@@ -130,14 +130,14 @@ impl Module {
 // SAFETY: abi.md §12 "The library and its prototypes live until the process
 // ends" and "A library has no mutable global state": a `Module` is immutable
 // data plus functions callable from any thread on distinct instances.
-unsafe impl Send for Module {}
+unsafe impl Send for CallModule {}
 // SAFETY: as for `Send` above.
-unsafe impl Sync for Module {}
+unsafe impl Sync for CallModule {}
 
 /// An initial value of a `PARAM` pin of the prototype, in its layout.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Value<'a> {
+pub struct CallValue<'a> {
     pub pin: u32,
     pub bytes: Bytes<'a>,
 }
@@ -147,13 +147,13 @@ pub struct Value<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Created {
     pub status: u32,
-    pub instance: *mut Instance,
-    pub shape: *const Shape<'static>,
+    pub instance: *mut CallInstance,
+    pub shape: *const RawShape<'static>,
 }
 
 /// An instance, opaque to the solver.
 #[repr(C)]
-pub struct Instance {
+pub struct CallInstance {
     _opaque: [u8; 0],
 }
 
@@ -179,7 +179,7 @@ impl Note {
 /// The frame of `eval`. Every pointer is non-null and has the length the shape says.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Eval {
+pub struct CallEval {
     pub size: u32,
     /// `[reads.len]` the bytes of each read cell.
     pub input: *const *const u8,
@@ -188,14 +188,14 @@ pub struct Eval {
     /// `[partials.len]` 1 = this partial is wanted.
     pub seed: *const u8,
     /// `[partials.len]` pre-zeroed.
-    pub jac: *mut f64,
+    pub jacobian: *mut f64,
     pub note: *mut Note,
 }
 
 /// The frame of `react`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct React {
+pub struct CallReact {
     pub size: u32,
     /// `[reads.len]`.
     pub input: *const *const u8,

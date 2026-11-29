@@ -4,7 +4,7 @@
 
 use piperine_ir_fixtures::devices;
 
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use piperine_ir_fixtures::operators::Operators;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Derivative, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem,
@@ -134,8 +134,8 @@ impl Switching {
     const FILE: &'static str = "switching.msl";
 
     /// The expression helper at a fixed position.
-    fn expression_builder(b: &mut IrBuilder) -> Ex<'_> {
-        Ex::new(b, Self::FILE, 3, 5)
+    fn expression_builder(b: &mut IrBuilder) -> ExpressionBuilder<'_> {
+        ExpressionBuilder::new(b, Self::FILE, 3, 5)
     }
 
     /// `i(a, gnd) +> value;` or `v(a, gnd) +> value;`.
@@ -587,7 +587,7 @@ impl Placements {
         b.reach(top_body, Reach { child: 0, item: ReachedItem::Node { node: 1, child_node: 1 } }).expect("a body this builder handed out");
         b.reach(top_body, Reach { child: 0, item: ReachedItem::Carrier { carrier: seen, child_carrier: leaf_q } }).expect("a body this builder handed out");
         if drive {
-            let value = Ex::new(&mut b, "placements.msl", 6, 1).boolean(true);
+            let value = ExpressionBuilder::new(&mut b, "placements.msl", 6, 1).boolean(true);
             b.drive(top_body, Drive { carrier: seen, value, after: None, origin: Self::at(6), element: None, path: vec![] }).expect("a body this builder handed out");
         }
         let top = b.next_instance_id();

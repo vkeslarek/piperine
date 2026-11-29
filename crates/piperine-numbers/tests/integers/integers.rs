@@ -107,7 +107,7 @@ fn limbs_agree_with_big_integers_on_every_operation() {
 }
 
 use num_bigint::BigInt;
-use piperine_numbers::wide::{WideInt, WideUInt};
+use piperine_numbers::wide::{WideInteger, WideUnsignedInteger};
 
 /// The `u128`/`i128` oracle for an integer type of `N` bits (`N <= 128`): wrapping arithmetic
 /// masked to `N` bits, as section 1 rule 6 states it.
@@ -150,14 +150,14 @@ impl<const N: u32, const L: usize> NativeReference<N, L> {
         values
     }
 
-    /// Checks every operator and H.1 method of `WideUInt<N, L>` on the operand pairs.
+    /// Checks every operator and H.1 method of `WideUnsignedInteger<N, L>` on the operand pairs.
     fn check_unsigned(count: usize) {
         let mut random = ShiftGenerator::new(u64::from(N));
         let values = Self::operands(&mut random, count);
         let maximum = Self::mask(u128::MAX);
         for (index, &a) in values.iter().enumerate() {
             let b = values[(index * 7 + 3) % values.len()];
-            let (x, y) = (WideUInt::<N, L>::from_u128(a), WideUInt::<N, L>::from_u128(b));
+            let (x, y) = (WideUnsignedInteger::<N, L>::from_u128(a), WideUnsignedInteger::<N, L>::from_u128(b));
             let amount = random.next_bits() % (u64::from(N) + 8);
             let note = format!("N={N} a={a} b={b} amount={amount}");
             assert_eq!((x + y).low_u128(), Self::mask(a.wrapping_add(b)), "add {note}");
@@ -174,9 +174,9 @@ impl<const N: u32, const L: usize> NativeReference<N, L> {
             assert_eq!(x.rem_euclid_checked(y).map(|v| v.low_u128()), a.checked_rem_euclid(b), "rem_euclid {note}");
             assert_eq!((x.minimum(y).low_u128(), x.maximum_of(y).low_u128()), (a.min(b), a.max(b)), "min/max {note}");
             let (low, high) = (a.min(b), a.max(b));
-            assert_eq!(x.clamp_checked(WideUInt::from_u128(low), WideUInt::from_u128(high)).map(|v| v.low_u128()), Some(a.clamp(low, high)), "clamp {note}");
+            assert_eq!(x.clamp_checked(WideUnsignedInteger::from_u128(low), WideUnsignedInteger::from_u128(high)).map(|v| v.low_u128()), Some(a.clamp(low, high)), "clamp {note}");
             if a != b {
-                assert!(x.clamp_checked(WideUInt::from_u128(high), WideUInt::from_u128(low)).is_none(), "clamp lo > hi {note}");
+                assert!(x.clamp_checked(WideUnsignedInteger::from_u128(high), WideUnsignedInteger::from_u128(low)).is_none(), "clamp lo > hi {note}");
             }
             let exponent = (random.next_bits() % 9) as u32;
             assert_eq!(x.pow(exponent).low_u128(), Self::mask(a.wrapping_pow(exponent)), "pow {note}");
@@ -199,13 +199,13 @@ impl<const N: u32, const L: usize> NativeReference<N, L> {
         }
     }
 
-    /// Checks every operator and H.1 method of `WideInt<N, L>` on the operand pairs.
+    /// Checks every operator and H.1 method of `WideInteger<N, L>` on the operand pairs.
     fn check_signed(count: usize) {
         let mut random = ShiftGenerator::new(1000 + u64::from(N));
         let values: Vec<i128> = Self::operands(&mut random, count).into_iter().map(Self::signed).chain([-1, Self::minimum(), Self::maximum(), Self::minimum() + 1]).collect();
         for (index, &a) in values.iter().enumerate() {
             let b = values[(index * 7 + 3) % values.len()];
-            let (x, y) = (WideInt::<N, L>::from_i128(a), WideInt::<N, L>::from_i128(b));
+            let (x, y) = (WideInteger::<N, L>::from_i128(a), WideInteger::<N, L>::from_i128(b));
             let amount = random.next_bits() % (u64::from(N) + 8);
             let note = format!("N={N} a={a} b={b} amount={amount}");
             assert_eq!(x.low_i128(), a, "round trip {note}");
@@ -225,9 +225,9 @@ impl<const N: u32, const L: usize> NativeReference<N, L> {
             assert_eq!(x.signum().low_i128(), a.signum(), "signum {note}");
             assert_eq!((x.minimum_of(y).low_i128(), x.maximum_of(y).low_i128()), (a.min(b), a.max(b)), "min/max {note}");
             let (low, high) = (a.min(b), a.max(b));
-            assert_eq!(x.clamp_checked(WideInt::from_i128(low), WideInt::from_i128(high)).map(|v| v.low_i128()), Some(a.clamp(low, high)), "clamp {note}");
+            assert_eq!(x.clamp_checked(WideInteger::from_i128(low), WideInteger::from_i128(high)).map(|v| v.low_i128()), Some(a.clamp(low, high)), "clamp {note}");
             if a != b {
-                assert!(x.clamp_checked(WideInt::from_i128(high), WideInt::from_i128(low)).is_none(), "clamp lo > hi {note}");
+                assert!(x.clamp_checked(WideInteger::from_i128(high), WideInteger::from_i128(low)).is_none(), "clamp lo > hi {note}");
             }
             let exponent = (random.next_bits() % 9) as u32;
             assert_eq!(x.pow(exponent).low_i128(), Self::wrap_signed(a.wrapping_pow(exponent)), "pow {note}");
@@ -300,18 +300,18 @@ impl<const N: u32, const L: usize> ModularReference<N, L> {
         values
     }
 
-    /// The unsigned operation set of `WideUInt<N, L>` against exact arithmetic.
+    /// The unsigned operation set of `WideUnsignedInteger<N, L>` against exact arithmetic.
     fn check_unsigned(count: usize) {
         let mut random = ShiftGenerator::new(u64::from(N) * 3);
         let values: Vec<BigInt> = Self::operands(&mut random, count).iter().map(Self::wrap_unsigned).collect();
         let maximum = Self::modulus() - 1;
         for (index, a) in values.iter().enumerate() {
             let b = &values[(index * 5 + 1) % values.len()];
-            let x = WideUInt::<N, L>::from_limbs(&Self::limbs(a));
-            let y = WideUInt::<N, L>::from_limbs(&Self::limbs(b));
+            let x = WideUnsignedInteger::<N, L>::from_limbs(&Self::limbs(a));
+            let y = WideUnsignedInteger::<N, L>::from_limbs(&Self::limbs(b));
             let amount = random.next_bits() % (u64::from(N) + 8);
             let note = format!("N={N} a={a} b={b} amount={amount}");
-            let pattern = |value: WideUInt<N, L>| BigInt::from(BigOracle::value(value.limbs()));
+            let pattern = |value: WideUnsignedInteger<N, L>| BigInt::from(BigOracle::value(value.limbs()));
             assert_eq!(pattern(x + y), Self::wrap_unsigned(&(a + b)), "add {note}");
             assert_eq!(pattern(x - y), Self::wrap_unsigned(&(a - b)), "sub {note}");
             assert_eq!(pattern(x * y), Self::wrap_unsigned(&(a * b)), "mul {note}");
@@ -343,18 +343,18 @@ impl<const N: u32, const L: usize> ModularReference<N, L> {
         }
     }
 
-    /// The signed operation set of `WideInt<N, L>` against exact arithmetic.
+    /// The signed operation set of `WideInteger<N, L>` against exact arithmetic.
     fn check_signed(count: usize) {
         let mut random = ShiftGenerator::new(u64::from(N) * 5);
         let values: Vec<BigInt> = Self::operands(&mut random, count).iter().map(Self::wrap_signed).collect();
         let (minimum, maximum) = (-(BigInt::from(1u32) << (N - 1)), (BigInt::from(1u32) << (N - 1)) - 1);
         for (index, a) in values.iter().enumerate() {
             let b = &values[(index * 5 + 1) % values.len()];
-            let x = WideInt::<N, L>::from_limbs(&Self::limbs(a));
-            let y = WideInt::<N, L>::from_limbs(&Self::limbs(b));
+            let x = WideInteger::<N, L>::from_limbs(&Self::limbs(a));
+            let y = WideInteger::<N, L>::from_limbs(&Self::limbs(b));
             let amount = random.next_bits() % (u64::from(N) + 8);
             let note = format!("N={N} a={a} b={b} amount={amount}");
-            let value = |wide: WideInt<N, L>| Self::wrap_signed(&BigInt::from(BigOracle::value(wide.limbs())));
+            let value = |wide: WideInteger<N, L>| Self::wrap_signed(&BigInt::from(BigOracle::value(wide.limbs())));
             assert_eq!(value(x), a.clone(), "round trip {note}");
             assert_eq!(value(x + y), Self::wrap_signed(&(a + b)), "add {note}");
             assert_eq!(value(x - y), Self::wrap_signed(&(a - b)), "sub {note}");
@@ -395,7 +395,7 @@ impl<const N: u32, const L: usize> ModularReference<N, L> {
 }
 
 #[test]
-fn wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_n() {
+fn wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_width() {
     ModularReference::<129, 3>::check_unsigned(2_000);
     ModularReference::<200, 4>::check_unsigned(2_000);
     ModularReference::<256, 4>::check_unsigned(2_000);

@@ -8,8 +8,8 @@ use piperine_parity::probe::OutputProbe;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, Solver, TransientAnalysisOptions};
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::ObservationKind;
 
 use piperine_parity::mixed::BuiltDesign;
@@ -18,9 +18,9 @@ use piperine_parity::mixed::BuiltDesign;
 struct DerivativeModels;
 
 impl DerivativeModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/derivative.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 
@@ -44,7 +44,7 @@ impl DerivativeReadings {
     fn accepted_steps(top: &str) -> usize {
         let built = BuiltDesign::of(&DerivativeModels::project(), top);
         let mut options = TransientAnalysisOptions::new(10e-6, 10e-6);
-        options.dt_max = 10e-6;
+        options.max_time_step = 10e-6;
         let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let mut solver = Solver::new(circuit).with_tran_opts(options).build();
         solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}")).iter().count()
@@ -52,7 +52,7 @@ impl DerivativeReadings {
 }
 
 #[test]
-fn a_derivative_times_a_probe_is_k_v_dv_dt() {
+fn a_derivative_times_a_probe_is_gain_voltage_derivative_over_time() {
     // AS-07 AC 2: `i +> k * v(c) * ddt(v(a))` into 1 ohm, k = 1 m, v(c) = 2 V. On a 1 kV/s ramp the
     // current is k * v(c) * dv/dt = 1e-3 * 2 * 1000 = 2 A: v(o) = 2 V at every step after the first
     // (the operating point has no derivative). In AC it is k * v(c) * j w * v(a): |v(o)| =
@@ -67,7 +67,7 @@ fn a_derivative_times_a_probe_is_k_v_dv_dt() {
     }
     let mut running = DerivativeModels::project().compile("ProductAcBench").unwrap_or_else(|r| panic!("{r}"));
     let o = OutputProbe::node(&running.ir, "ProductAcBench", "o");
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e5, steps: 3, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
     for step in sweep.iter() {
         let wanted = 1e-3 * 2.0 * 2.0 * std::f64::consts::PI * step.frequency;

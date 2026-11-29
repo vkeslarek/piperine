@@ -1,7 +1,7 @@
 //! The layout of any pin that holds a value: a scalar's static layout (`CarrierLayout`) or a
 //! composite's (`CompositeLayout`).
 
-use piperine_abi::raw::{Field, Layout, List};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List};
 use piperine_ir::{TypeConstant, Ir, ValueType};
 
 use crate::composite::CompositeLayout;
@@ -11,7 +11,7 @@ use crate::digital::CarrierLayout;
 #[derive(Clone, Debug)]
 pub enum PinLayout {
     /// A scalar (`bool`, `f64`, an integer, an enum that is its tag): one of `CarrierLayout`'s.
-    Scalar(&'static Layout<'static>),
+    Scalar(&'static ShapeLayout<'static>),
     /// A tuple, an array, a struct, an enum with a payload, an `Option`.
     Composite(CompositeLayout),
 }
@@ -50,7 +50,7 @@ impl PinLayout {
     }
 
     /// The ABI fields of the layout.
-    pub fn fields(&self) -> Vec<Field<'_>> {
+    pub fn fields(&self) -> Vec<ShapeField<'_>> {
         match self {
             PinLayout::Scalar(layout) => layout.fields.iter().copied().collect(),
             PinLayout::Composite(layout) => layout.abi_fields(),
@@ -58,7 +58,7 @@ impl PinLayout {
     }
 
     /// The ABI layout over `fields` (`fields`).
-    pub fn layout<'a>(&self, fields: &'a [Field<'a>]) -> Layout<'a> {
-        Layout { size: self.size(), align: self.align(), fields: List::from_slice(fields) }
+    pub fn layout<'a>(&self, fields: &'a [ShapeField<'a>]) -> ShapeLayout<'a> {
+        ShapeLayout { size: self.size(), align: self.align(), fields: List::from_slice(fields) }
     }
 }

@@ -26,5 +26,5 @@ mod test_devices;
 pub mod tf;
 pub mod transient;
 
-pub use context::{AnalysisKind, Context};
+pub use context::{ContextAnalysisKind, AnalysisContext};
 pub use solver::Solver;

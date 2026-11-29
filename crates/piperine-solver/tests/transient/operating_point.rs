@@ -8,8 +8,8 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, Bound, ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context};
+use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
 
 #[test]
 fn a_mixed_loop_settles_at_its_operating_point() {
@@ -20,7 +20,7 @@ fn a_mixed_loop_settles_at_its_operating_point() {
     // (a falling edge: q holds). Nothing an analog function reads changes: settled.
     let (b, a, r) = LoopOperatingPoint::mixed_loop("q");
     let mut circuit = b.build().expect("build");
-    let op = circuit.dc(Context::default()).expect("dc").solve().expect("the loop settles");
+    let op = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the loop settles");
 
     assert!(op.get_node(&CircuitBuilding::node_id(&a)).unwrap().abs() < 1e-12, "v(a) = {:?}", op.get_node(&CircuitBuilding::node_id(&a)));
     assert!((op.get_node(&CircuitBuilding::node_id(&r)).unwrap() - 0.5).abs() < 1e-12);
@@ -39,7 +39,7 @@ fn operating_point_rounds_beyond_the_bound_are_e0506() {
     // flips the code and `a` crosses the reference again.
     let (b, _, _) = LoopOperatingPoint::mixed_loop("cmp");
     let mut circuit = b.build().expect("build");
-    let err = circuit.dc(Context::default()).expect("dc").solve().expect_err("an oscillator does not settle");
+    let err = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect_err("an oscillator does not settle");
     let text = format!("{err}");
     assert!(text.contains("E0506"), "{text}");
     assert!(text.contains("20 rounds"), "{text}");
@@ -58,7 +58,7 @@ fn globals_hold_the_session_values() {
     b.session_param("vdd", ParamValue::Real(1.8));
     b.device(mixed::Globals::module(), "probe", &[], &[]);
     let mut circuit = b.build().expect("build");
-    circuit.dc(Context::default()).expect("dc").solve().expect("dc");
+    circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("dc");
 
     let bound = circuit.bound();
     let read = |name: &str| -> f64 {
@@ -77,12 +77,12 @@ struct LoopOperatingPoint;
 
 impl LoopOperatingPoint {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The bytes of helper `bytes_of`.
-    fn bytes_of(bound: &Bound, name: &str) -> Vec<u8> {
+    fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
         let id = bound.names.nets[&format!("net:{name}")];
         bound.digital.read(id).to_vec()
     }
@@ -96,8 +96,8 @@ impl LoopOperatingPoint {
         let a = b.node("a");
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[LoopOperatingPoint::net("code"), Port::Node(a.clone())]);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(a.clone()), Port::Node(r.clone()), LoopOperatingPoint::net("cmp")]);
+        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[LoopOperatingPoint::net("code"), BindPort::Node(a.clone())]);
+        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r.clone()), LoopOperatingPoint::net("cmp")]);
         b.device(digital::DataFlipFlop::module(), "ff", &[], &[LoopOperatingPoint::net("cmp"), LoopOperatingPoint::net("code"), LoopOperatingPoint::net("q")]);
         b.device(digital::Inverter::module(), "inv", &[], &[LoopOperatingPoint::net(code_from), LoopOperatingPoint::net("code")]);
         b.device(mixed::SettleCount::module(), "settle", &[], &[]);

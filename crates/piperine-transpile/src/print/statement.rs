@@ -6,8 +6,8 @@
 
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Projection, QuantityRole, Statement, StatementId, ModelTypeKind, ValueType};
 
-use crate::Error;
-use crate::print::expression::{Piece, Prec};
+use crate::TranspileError;
+use crate::print::expression::{ExpressionPiece, Precedence};
 use crate::print::{ContributionSums, ExpressionPrinter};
 
 /// Prints the statements of one owner: what it reads of each local (its type, whether it is
@@ -50,14 +50,14 @@ impl StatementPrinter {
 
     /// Statement `s` of the owner `expressions` prints: `let name = init;`, `expr;`, a
     /// contribution, an assignment, or a record write.
-    pub fn statement(&self, expressions: &ExpressionPrinter<'_>, s: StatementId) -> Result<String, Error> {
+    pub fn statement(&self, expressions: &ExpressionPrinter<'_>, s: StatementId) -> Result<String, TranspileError> {
         let ir = expressions.ir;
         match ir.statement(s) {
             Statement::Let { local, initial_value: init } => self.let_statement(expressions, *local, *init),
             Statement::Expression(e) => Self::expression_statement(expressions, *e),
             Statement::Contribute { branch, quantity, addends } => match &self.sums {
                 Some(sums) => Self::contribution(expressions, sums, *branch, *quantity, addends),
-                None => Err(Error::Unsupported {
+                None => Err(TranspileError::Unsupported {
                     form: "contribution".into(),
                     path: format!("{} s{}", expressions.path, s.index()),
                     origin: addends.first().map_or_else(|| expressions.origin.clone(), |a| ir.expression_origin(a.value).clone()),
@@ -72,11 +72,11 @@ impl StatementPrinter {
     }
 
     /// `let name = init;`: `let mut` for a local declared so, an annotation for a function value.
-    fn let_statement(&self, expressions: &ExpressionPrinter<'_>, local: u32, init: ExpressionId) -> Result<String, Error> {
+    fn let_statement(&self, expressions: &ExpressionPrinter<'_>, local: u32, init: ExpressionId) -> Result<String, TranspileError> {
         let Some(name) = expressions.local(local) else {
             return Err(expressions.unsupported(init, "a let of a local out of range"));
         };
-        let init = expressions.expr(init)?;
+        let init = expressions.expression(init)?;
         // a deferred `let x;` starts at a placeholder its first assignment overwrites
         // a temporary the elaborator makes for a `match` (`match$0.val`) is unread when its arm binds nothing (`Some(_)`)
         let keyword = if self.mutable.get(local as usize).copied().unwrap_or(false) {
@@ -95,17 +95,17 @@ impl StatementPrinter {
     }
 
     /// `e` as a statement: an `if` closes with its brace; anything else takes a `;`.
-    fn expression_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId) -> Result<String, Error> {
-        let piece: Piece = expressions.piece(e)?;
+    fn expression_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId) -> Result<String, TranspileError> {
+        let piece: ExpressionPiece = expressions.piece(e)?;
         let ir = expressions.ir;
-        let block = matches!(ir.expression(e), Expression::If { .. }) && *ir.expression_type(e) == ValueType::Unit && piece.prec == Prec::Low;
+        let block = matches!(ir.expression(e), Expression::If { .. }) && *ir.expression_type(e) == ValueType::Unit && piece.precedence == Precedence::Low;
         Ok(if block { piece.text } else { format!("{};", piece.text) })
     }
 
     /// A contribution of the structured form (`ContributionSums`): each addend added to its
     /// branch's sum, then the flag of its quantity set when the branch has one. An arm not taken
     /// never runs this, so it adds nothing (§11 rule 4).
-    fn contribution(expressions: &ExpressionPrinter<'_>, sums: &ContributionSums, branch: u32, quantity: QuantityRole, addends: &[Addend]) -> Result<String, Error> {
+    fn contribution(expressions: &ExpressionPrinter<'_>, sums: &ContributionSums, branch: u32, quantity: QuantityRole, addends: &[Addend]) -> Result<String, TranspileError> {
         let mut lines = Vec::with_capacity(addends.len() + 2);
         if let Some(first) = addends.first() {
             lines.push(sums.comment(branch, quantity, expressions.ir.expression_origin(first.value)));
@@ -121,7 +121,7 @@ impl StatementPrinter {
 
     /// `place = value;`, or `place = place op value;` for `place op= value;`: the `rt` integers,
     /// `Real` has the operators but no `op=` forms (§1.5.12).
-    fn assign(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, Error> {
+    fn assign(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
         if !place.path.is_empty() {
             return self.assign_through(expressions, place, op, value);
         }
@@ -132,20 +132,20 @@ impl StatementPrinter {
     }
 
     /// `target = value;` or `target = target op value;`, `target` a Rust place of type `ty`.
-    fn assign_to(expressions: &ExpressionPrinter<'_>, name: &str, ty: &ValueType, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, Error> {
+    fn assign_to(expressions: &ExpressionPrinter<'_>, name: &str, ty: &ValueType, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
         let Some(op) = op else {
             // a temporary an inlined `Option` call assigns may never be read (`f().is_some()`): an
             // attribute on an assignment is unstable, on a block statement it is not
-            return Ok(format!("#[allow(unused_assignments)] {{ {name} = {}; }}", expressions.expr(value)?));
+            return Ok(format!("#[allow(unused_assignments)] {{ {name} = {}; }}", expressions.expression(value)?));
         };
         let real = *ty == ValueType::F64 && !expressions.plain;
         let (symbol, prec) = expressions.operator(value, op, real)?;
-        if matches!(prec, Prec::Compare | Prec::And | Prec::Or) {
+        if matches!(prec, Precedence::Compare | Precedence::And | Precedence::Or) {
             return Err(expressions.unsupported(value, &format!("`{op:?}=`: only an arithmetic or bit operator has a compound assignment")));
         }
         let right = expressions.piece(value)?;
         let right = match prec {
-            Prec::BitAnd | Prec::BitOr | Prec::BitXor | Prec::Shift => right.at(Prec::Unary),
+            Precedence::BitAnd | Precedence::BitOr | Precedence::BitXor | Precedence::Shift => right.at(Precedence::Unary),
             _ => right.at(ExpressionPrinter::stronger(prec)),
         };
         // the last assignment of a loop may never be read: an attribute on an assignment is
@@ -155,7 +155,7 @@ impl StatementPrinter {
 
     /// `place = value;` or `place op= value;` where the place has projections: Rust's place
     /// expression, each index checked.
-    fn assign_through(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, Error> {
+    fn assign_through(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
         let (Some(name), Some(local_ty)) = (expressions.local(place.local), self.local_types.get(place.local as usize)) else {
             return Err(expressions.unsupported(value, "an assignment to a local out of range"));
         };

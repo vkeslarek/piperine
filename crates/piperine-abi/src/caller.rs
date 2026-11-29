@@ -8,8 +8,8 @@ use std::ffi::c_void;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-use crate::device::{Access, Flow};
-use crate::raw::{self, Host, Instance, List, Module, NOTE_TEXT, Note, Shape, Value, status};
+use crate::device::{Access, DeviceFlow};
+use crate::raw::{self, Host, CallInstance, List, CallModule, NOTE_TEXT, Note, RawShape, CallValue, status};
 
 /// A call that did not return `OK` (or `FINISH` from a reaction).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,7 +48,7 @@ impl CallError {
 
 /// One commit a reaction made, as the solver receives it (abi.md §6).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Commit<'a> {
+pub struct CallerCommit<'a> {
     pub statement: u32,
     /// The element of an array pin the commit names (`Host.commit_element`); `None` for one carrier.
     pub element: Option<u64>,
@@ -112,9 +112,9 @@ pub struct Handle {
 /// The instance behind every share of one handle.
 #[derive(Debug)]
 struct Inner {
-    module: &'static Module,
-    instance: *mut Instance,
-    shape: *const Shape<'static>,
+    module: &'static CallModule,
+    instance: *mut CallInstance,
+    shape: *const RawShape<'static>,
     /// The cell lengths of each function, computed once at `create`.
     frames: Vec<FunctionFrame>,
     /// Calls on one instance never overlap (abi.md §12 "Threads"): shares of a
@@ -133,7 +133,7 @@ struct FunctionFrame {
 
 impl FunctionFrame {
     /// The frame of function `f` of `shape`.
-    fn of(shape: &Shape<'_>, f: &raw::Function<'_>) -> Self {
+    fn of(shape: &RawShape<'_>, f: &raw::ShapeFunction<'_>) -> Self {
         let reads = shape.cell_lens_of(&f.reads, &f.elements, Access::FunctionRead);
         let writes = shape.cell_lens(&f.writes, Access::FunctionWrite);
         Self { cells: reads.zip(writes).map(|(reads, writes)| (reads.into(), writes.into())) }
@@ -158,7 +158,7 @@ unsafe impl Sync for Inner {}
 /// The data of the `Host` a `react` call passes: the solver's closure, and a
 /// panic it raised, resumed once the device has returned.
 struct Trampoline<'f> {
-    commit: &'f mut dyn FnMut(Commit<'_>) -> u32,
+    commit: &'f mut dyn FnMut(CallerCommit<'_>) -> u32,
     panic: Option<Box<dyn Any + Send>>,
 }
 
@@ -191,7 +191,7 @@ impl Trampoline<'_> {
             unsafe { core::slice::from_raw_parts(bytes, len as usize) }
         };
         let commit = &mut t.commit;
-        match catch_unwind(AssertUnwindSafe(|| commit(Commit { statement, element, offset, bytes, after }))) {
+        match catch_unwind(AssertUnwindSafe(|| commit(CallerCommit { statement, element, offset, bytes, after }))) {
             Ok(s) => s,
             Err(payload) => {
                 t.panic = Some(payload);
@@ -223,10 +223,10 @@ unsafe extern "C" fn element_trampoline(
 
 impl Handle {
     /// Creates an instance with initial values `(PARAM pin, bytes)`.
-    pub fn create(module: &'static Module, values: &[(u32, &[u8])]) -> Result<Handle, CallError> {
-        let values: Vec<Value> = values
+    pub fn create(module: &'static CallModule, values: &[(u32, &[u8])]) -> Result<Handle, CallError> {
+        let values: Vec<CallValue> = values
             .iter()
-            .map(|(pin, b)| Value { pin: *pin, bytes: raw::Bytes::from_slice(b) })
+            .map(|(pin, b)| CallValue { pin: *pin, bytes: raw::Bytes::from_slice(b) })
             .collect();
         let mut note = Note::EMPTY;
         // SAFETY: abi.md §2 entry 2: `module` is a live module; `values` and
@@ -236,7 +236,7 @@ impl Handle {
             return Err(CallError::from_note(made.status, &note));
         }
         // SAFETY: abi.md §9: the shape lives until the last instance created with it is destroyed.
-        let shape: &Shape<'_> = unsafe { &*made.shape };
+        let shape: &RawShape<'_> = unsafe { &*made.shape };
         let frames = shape.functions.iter().map(|f| FunctionFrame::of(shape, f)).collect();
         Ok(Handle {
             inner: std::sync::Arc::new(Inner {
@@ -257,12 +257,12 @@ impl Handle {
     }
 
     /// The module this instance came from.
-    pub fn module(&self) -> &'static Module {
+    pub fn module(&self) -> &'static CallModule {
         self.inner.module
     }
 
     /// The instance's shape.
-    pub fn shape(&self) -> &Shape<'_> {
+    pub fn shape(&self) -> &RawShape<'_> {
         // SAFETY: abi.md §9 "Any other shape lives until the last instance
         // created with it is destroyed": the instance lives as long as `self`.
         unsafe { &*self.inner.shape }
@@ -343,12 +343,12 @@ impl Handle {
             )));
         }
         let mut note = Note::EMPTY;
-        let frame = raw::Eval {
-            size: size_of::<raw::Eval>() as u32,
+        let frame = raw::CallEval {
+            size: size_of::<raw::CallEval>() as u32,
             input: buffers.input.as_ptr(),
             output: buffers.output.as_ptr(),
             seed: seed.as_ptr(),
-            jac: jac.as_mut_ptr(),
+            jacobian: jac.as_mut_ptr(),
             note: &mut note,
         };
         // SAFETY: abi.md §3 Eval "Every pointer is non-null and has the length
@@ -366,8 +366,8 @@ impl Handle {
         &mut self,
         k: u32,
         input: &[&[u8]],
-        commit: &mut dyn FnMut(Commit<'_>) -> u32,
-    ) -> Result<Flow, CallError> {
+        commit: &mut dyn FnMut(CallerCommit<'_>) -> u32,
+    ) -> Result<DeviceFlow, CallError> {
         let shape = self.shape();
         let Some(r) = shape.reactions.get(k as usize) else {
             return Err(CallError::frame(format!("reaction {k} does not exist")));
@@ -380,8 +380,8 @@ impl Handle {
         let host = Host { size: size_of::<Host>() as u32, commit: trampoline, commit_element: element_trampoline };
         let mut data = Trampoline { commit, panic: None };
         let mut note = Note::EMPTY;
-        let frame = raw::React {
-            size: size_of::<raw::React>() as u32,
+        let frame = raw::CallReact {
+            size: size_of::<raw::CallReact>() as u32,
             input: input.as_ptr(),
             host: &host,
             host_data: (&mut data as *mut Trampoline<'_>).cast::<c_void>(),
@@ -397,8 +397,8 @@ impl Handle {
             resume_unwind(payload);
         }
         match s {
-            status::OK => Ok(Flow::Continue),
-            status::FINISH => Ok(Flow::Finish),
+            status::OK => Ok(DeviceFlow::Continue),
+            status::FINISH => Ok(DeviceFlow::Finish),
             _ => Err(CallError::from_note(s, &note)),
         }
     }

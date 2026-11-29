@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_abi::thunk::Thunk;
 use crate::device::BodyFactory;
 use crate::rejected::Rejected;
@@ -14,7 +14,7 @@ use crate::generics::GenericForms;
 use crate::operators::OperatorForms;
 use crate::param_types::ParamTypes;
 use crate::widths::NumberWidths;
-use piperine_plan::{BodyPlan, Modules, Netlist};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 /// A checked `Ir`, each body that runs planned and turned into a module.
@@ -22,7 +22,7 @@ use piperine_solver::prelude::CircuitInstance;
 pub struct Interpreter {
     ir: Arc<Ir>,
     /// One module per body, by body index; `None` for a body with nothing to run.
-    modules: Vec<Option<&'static Module>>,
+    modules: Vec<Option<&'static CallModule>>,
 }
 
 impl Interpreter {
@@ -79,7 +79,7 @@ impl Interpreter {
             let factory = BodyFactory { ir: Arc::clone(&ir), body: body.id(), plan: Arc::new(plan) };
             let factory: &'static BodyFactory = Box::leak(Box::new(factory));
             let name: &'static str = Box::leak(body.name().to_string().into_boxed_str());
-            let module: &'static Module = Box::leak(Box::new(Thunk::module_with(name, factory)));
+            let module: &'static CallModule = Box::leak(Box::new(Thunk::module_with(name, factory)));
             modules.push(Some(module));
         }
         Ok(Interpreter { ir, modules })
@@ -192,7 +192,7 @@ impl Interpreter {
 
     /// The module of `body`; `None` for a body with no `analog` block and no held node, or an id
     /// out of range.
-    pub fn module(&self, body: BodyId) -> Option<&'static Module> {
+    pub fn module(&self, body: BodyId) -> Option<&'static CallModule> {
         self.modules.get(body.index()).copied().flatten()
     }
 
@@ -204,12 +204,12 @@ impl Interpreter {
     /// The design as a solver circuit, each instance bound to its body's module
     /// (`Netlist::circuit`).
     pub fn circuit(&self) -> piperine_solver::prelude::Result<CircuitInstance> {
-        Netlist::new(&self.ir).circuit(self)
+        PlanNetlist::new(&self.ir).circuit(self)
     }
 }
 
 impl Modules for Interpreter {
-    fn module(&self, body: BodyId) -> Option<&'static Module> {
+    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
         Interpreter::module(self, body)
     }
 }

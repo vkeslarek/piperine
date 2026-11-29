@@ -13,18 +13,18 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::abi::{AnalogReference, ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{Observation, ObservationKind, Sink};
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions, TransientAnalysisResult};
+use piperine_solver::protocol::{SideObservation, ObservationKind, Sink};
 
 /// The time of the digital reaction, inside the first step of a whole period.
 const LANDING: f64 = 8.0e-4;
 
 /// A sink that keeps what it sees.
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, observation: &Observation) {
+    fn observe(&mut self, observation: &SideObservation) {
         self.0.borrow_mut().push(observation.clone());
     }
 }
@@ -34,8 +34,8 @@ struct JumpCircuit;
 
 impl JumpCircuit {
     /// The port of the net called `name`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The sine-driven RC low-pass; returns its output node.
@@ -47,7 +47,7 @@ impl JumpCircuit {
             circuit::SineSource::module(),
             "v1",
             &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))],
-            &[Port::Node(top.clone()), Port::Node(ground.clone())],
+            &[BindPort::Node(top.clone()), BindPort::Node(ground.clone())],
         );
         CircuitBuilding::add_resistor(builder, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(builder, "c1", 1.0e-6, &out, &ground);
@@ -70,12 +70,12 @@ impl JumpCircuit {
             mixed::BitDigitalToAnalog::module(),
             "dac",
             &[("vref", ParamValue::Real(1.0))],
-            &[JumpCircuit::net("code"), Port::Node(source.clone())],
+            &[JumpCircuit::net("code"), BindPort::Node(source.clone())],
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", resistance, &source, &output);
         CircuitBuilding::add_capacitor(&mut builder, "c1", capacitance, &output, &ground);
         let mut circuit = builder.build().expect("build");
-        let mut solver = circuit.transient(options, Context::default()).expect("tran");
+        let mut solver = circuit.transient(options, AnalysisContext::default()).expect("tran");
         if raised {
             solver.schedule_write(JUMP_AT, "code", ParamValue::Bool(true));
         }
@@ -93,7 +93,7 @@ impl JumpRun {
         let mut builder = CircuitBuilder::new("landing inside the first step");
         let out = JumpCircuit::sine_rc(&mut builder);
         builder.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(LANDING))], &[JumpCircuit::net("go")]);
-        builder.device(digital::Sampler::module(), "sample", &[], &[Port::Node(out), JumpCircuit::net("go"), JumpCircuit::net("sampled")]);
+        builder.device(digital::Sampler::module(), "sample", &[], &[BindPort::Node(out), JumpCircuit::net("go"), JumpCircuit::net("sampled")]);
         builder.device(digital::MultiRecorder::module(), "rec", &[], &[JumpCircuit::net("go"), JumpCircuit::net("log")]);
         let seen = Rc::new(RefCell::new(Vec::new()));
         let mut solver = Solver::new(builder.build().expect("build"))
@@ -152,9 +152,9 @@ fn the_instants_run_ahead_of_a_rejected_step_leave_no_record() {
 const JUMP_AT: f64 = 2.0e-5;
 
 #[test]
-fn an_ideal_step_is_read_by_an_rc_to_one_minus_e_to_the_minus_one() {
+fn an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one() {
     // 1 kOhm and 1 nF: the time constant is 1 us.
-    let tolerance = Context::default().tolerances.reltol;
+    let tolerance = AnalysisContext::default().tolerances.reltol;
     let options = TransientAnalysisOptions::new(JUMP_AT + 3.0e-6, 1.0e-7);
     let (result, output) = JumpCircuit::rc_behind_a_step(1.0e3, 1.0e-9, true, options);
     let expected = 1.0 - (-1.0_f64).exp();
@@ -167,7 +167,7 @@ fn an_ideal_step_is_read_by_an_rc_to_one_minus_e_to_the_minus_one() {
 fn a_jump_step_over_the_tolerance_is_retaken_smaller() {
     // The circuit settles, so the last step before the jump is long; a tenth of it is still many
     // time constants of a 1 ns RC, and the first-order estimate refuses it.
-    let options = TransientAnalysisOptions::new(JUMP_AT + 1.0e-6, 1.0e-7).with_dt_min(1.0e-15);
+    let options = TransientAnalysisOptions::new(JUMP_AT + 1.0e-6, 1.0e-7).with_min_time_step(1.0e-15);
     let (result, _) = JumpCircuit::rc_behind_a_step(1.0e3, 1.0e-12, true, options);
     assert_eq!(result.stats.jump_steps, 1);
     assert!(result.stats.jump_retakes >= 1, "the jump step was retaken ({})", result.stats.jump_retakes);
@@ -177,7 +177,7 @@ fn a_jump_step_over_the_tolerance_is_retaken_smaller() {
 #[test]
 fn a_jump_step_at_the_floor_is_accepted_and_counted() {
     // The floor is far above the 1 ns time constant: the step cannot be smaller, so it is accepted.
-    let options = TransientAnalysisOptions::new(JUMP_AT + 1.0e-6, 1.0e-7).with_dt_min(1.0e-7);
+    let options = TransientAnalysisOptions::new(JUMP_AT + 1.0e-6, 1.0e-7).with_min_time_step(1.0e-7);
     let (result, _) = JumpCircuit::rc_behind_a_step(1.0e3, 1.0e-12, true, options.clone());
     let (quiet, _) = JumpCircuit::rc_behind_a_step(1.0e3, 1.0e-12, false, options);
     assert_eq!(result.stats.jump_steps, 1);
@@ -189,7 +189,7 @@ fn a_jump_step_at_the_floor_is_accepted_and_counted() {
 #[test]
 fn a_jump_step_within_the_tolerance_is_not_retaken() {
     // A cap of 1 ns on every step: the jump step is a tenth of that against a 1 us time constant.
-    let options = TransientAnalysisOptions::new(JUMP_AT + 1.0e-6, 1.0e-9).with_dt_max(1.0e-9);
+    let options = TransientAnalysisOptions::new(JUMP_AT + 1.0e-6, 1.0e-9).with_max_time_step(1.0e-9);
     let (result, _) = JumpCircuit::rc_behind_a_step(1.0e3, 1.0e-9, true, options);
     assert_eq!(result.stats.jump_steps, 1);
     assert_eq!(result.stats.jump_retakes, 0);

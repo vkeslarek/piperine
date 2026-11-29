@@ -6,7 +6,7 @@
 
 /// A runtime parameter, query, or operating-variable value.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value {
+pub enum IntrospectValue {
     Real(f64),
     Integer(i64),
     Boolean(bool),
@@ -15,15 +15,15 @@ pub enum Value {
     Bytes(Vec<u8>),
 }
 
-impl Value {
+impl IntrospectValue {
     /// The kind this value carries.
     pub fn kind(&self) -> ValueKind {
         match self {
-            Value::Real(_) => ValueKind::Real,
-            Value::Integer(_) => ValueKind::Integer,
-            Value::Boolean(_) => ValueKind::Boolean,
-            Value::Text(_) => ValueKind::Text,
-            Value::Bytes(_) => ValueKind::Bytes,
+            IntrospectValue::Real(_) => ValueKind::Real,
+            IntrospectValue::Integer(_) => ValueKind::Integer,
+            IntrospectValue::Boolean(_) => ValueKind::Boolean,
+            IntrospectValue::Text(_) => ValueKind::Text,
+            IntrospectValue::Bytes(_) => ValueKind::Bytes,
         }
     }
 
@@ -31,8 +31,8 @@ impl Value {
     /// Kept for a host that reads an introspected value as a real (`piperine-parity` `tests/source_generics.rs`).
     pub fn as_real(&self) -> Option<f64> {
         match self {
-            Value::Real(v) => Some(*v),
-            Value::Integer(v) => Some(*v as f64),
+            IntrospectValue::Real(v) => Some(*v),
+            IntrospectValue::Integer(v) => Some(*v as f64),
             _ => None,
         }
     }

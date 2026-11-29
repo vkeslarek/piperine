@@ -8,17 +8,17 @@ use crate::manifest::GitRef;
 /// Why a repository could not be fetched or checked out; each carries git's own message.
 #[derive(Debug)]
 pub enum GitError {
-    CloneFailed { url: String, msg: String },
-    FetchFailed { path: PathBuf, msg: String },
-    CheckoutFailed { path: PathBuf, target: String, msg: String },
+    CloneFailed { url: String, message: String },
+    FetchFailed { path: PathBuf, message: String },
+    CheckoutFailed { path: PathBuf, target: String, message: String },
 }
 
 impl fmt::Display for GitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            GitError::CloneFailed { url, msg } => write!(f, "Failed to clone repository {url}: {msg}"),
-            GitError::FetchFailed { path, msg } => write!(f, "Failed to fetch repository at {}: {msg}", path.display()),
-            GitError::CheckoutFailed { path, target, msg } => write!(f, "Failed to checkout {target} in {}: {msg}", path.display()),
+            GitError::CloneFailed { url, message: msg } => write!(f, "Failed to clone repository {url}: {msg}"),
+            GitError::FetchFailed { path, message: msg } => write!(f, "Failed to fetch repository at {}: {msg}", path.display()),
+            GitError::CheckoutFailed { path, target, message: msg } => write!(f, "Failed to checkout {target} in {}: {msg}", path.display()),
         }
     }
 }
@@ -79,14 +79,14 @@ impl GitCheckout {
             GitRef::Tag(t) => format!("tag {t}"),
             GitRef::Rev(r) => format!("revision {r}"),
         };
-        let checkout_failed = |msg: String| GitError::CheckoutFailed { path: dest.to_path_buf(), target: target.clone(), msg };
-        let fetch_failed = |msg: String| GitError::FetchFailed { path: dest.to_path_buf(), msg };
+        let checkout_failed = |msg: String| GitError::CheckoutFailed { path: dest.to_path_buf(), target: target.clone(), message: msg };
+        let fetch_failed = |msg: String| GitError::FetchFailed { path: dest.to_path_buf(), message: msg };
 
         let repo = if !dest.exists() {
             RepoBuilder::new().clone(url, dest).map_err(|e| {
                 // A failed clone may leave a directory that would read as a repository next time.
                 let _ = std::fs::remove_dir_all(dest);
-                GitError::CloneFailed { url: url.to_string(), msg: e.to_string() }
+                GitError::CloneFailed { url: url.to_string(), message: e.to_string() }
             })?
         } else {
             Repository::open(dest).map_err(|e| fetch_failed(e.to_string()))?

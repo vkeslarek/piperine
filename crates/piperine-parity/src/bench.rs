@@ -37,7 +37,7 @@ impl Bench {
 
     /// Loads `tests/e2e/twins/<fixture>.msl` on the interpreter.
     pub fn load(fixture: &str) -> Bench {
-        Self::load_on(fixture, Backend::Interp)
+        Self::load_on(fixture, Backend::Interpreter)
     }
 
     /// Loads `tests/e2e/twins/<fixture>.msl` on `backend`.
@@ -47,7 +47,7 @@ impl Bench {
 
     /// Loads the twin text at `path` on the interpreter, reported under the name `fixture`.
     pub fn load_file(fixture: &str, path: impl Into<PathBuf>) -> Bench {
-        Self::load_file_on(fixture, path, Backend::Interp)
+        Self::load_file_on(fixture, path, Backend::Interpreter)
     }
 
     /// Loads the twin text at `path` on `backend`, reported under the name `fixture`. The Rust
@@ -73,7 +73,7 @@ impl Bench {
         }
         let ir = Elaborator::new(&design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
         let (circuit, compiled, cache) = match backend {
-            Backend::Interp => {
+            Backend::Interpreter => {
                 let interpreter = match Interpreter::new(Arc::new(ir.clone())) {
                     Ok(interpreter) => interpreter,
                     Err(rejected) => panic!("{fixture}: stage `interpret`: {} entries\n{:#?}", rejected.entries.len(), rejected.entries),

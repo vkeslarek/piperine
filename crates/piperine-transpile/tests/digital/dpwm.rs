@@ -33,7 +33,7 @@ struct DpwmDesign;
 impl DpwmDesign {
     fn oscillator() -> TopDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::oscillator(&mut w.b);
+        let osc = Buck::oscillator(&mut w.builder);
         w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
         w
     }
@@ -42,14 +42,14 @@ impl DpwmDesign {
     /// inputs known false.
     fn dpwm_design() -> BuiltDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::oscillator(&mut w.b);
-        let dpwm = Buck::dpwm(&mut w.b);
+        let osc = Buck::oscillator(&mut w.builder);
+        let dpwm = Buck::dpwm(&mut w.builder);
         let run = w.hold("Run", BIT, TypeConstant::Bool(true));
-        let duty = w.hold("Duty", ValueAliases::u(12), TypeConstant::Integer(1325));
+        let duty = w.hold("Duty", ValueAliases::unsigned(12), TypeConstant::Integer(1325));
         let off = w.hold("Off", BIT, TypeConstant::Bool(false));
         w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
         w.place("run", run, vec![], &[("run", BIT)]);
-        w.place("duty", duty, vec![], &[("duty", ValueAliases::u(12))]);
+        w.place("duty", duty, vec![], &[("duty", ValueAliases::unsigned(12))]);
         w.place("oc_off", off, vec![], &[("oc", BIT)]);
         w.place("sink_off", off, vec![], &[("sink_oc", BIT)]);
         // clk, run, duty, oc, sink_oc, hs, ls, sample, cut, then the signals count, width, frame,
@@ -61,17 +61,17 @@ impl DpwmDesign {
             &[
                 ("clk", BIT),
                 ("run", BIT),
-                ("duty", ValueAliases::u(12)),
+                ("duty", ValueAliases::unsigned(12)),
                 ("oc", BIT),
                 ("sink_oc", BIT),
                 ("hs", BIT),
                 ("ls", BIT),
                 ("sample", BIT),
                 ("cut", BIT),
-                ("dpwm.count", ValueAliases::u(9)),
-                ("dpwm.width", ValueAliases::u(9)),
-                ("dpwm.frame", ValueAliases::u(3)),
-                ("dpwm.hs_off", ValueAliases::u(9)),
+                ("dpwm.count", ValueAliases::unsigned(9)),
+                ("dpwm.width", ValueAliases::unsigned(9)),
+                ("dpwm.frame", ValueAliases::unsigned(3)),
+                ("dpwm.hs_off", ValueAliases::unsigned(9)),
                 ("dpwm.hs_cut", BIT),
                 ("dpwm.ls_cut", BIT),
             ],

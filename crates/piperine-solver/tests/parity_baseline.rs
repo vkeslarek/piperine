@@ -11,12 +11,12 @@
 //! literals and tolerances are byte-identical to their pre-port originals.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::parity_baseline::{DigitalSource, FixedDiode, GatedISink, SineVsrc, ThresholdComparator};
+use piperine_device_fixtures::solver_devices::parity_baseline::{DigitalSource, FixedDiode, GatedCurrentSink, SineVoltageSource, ThresholdComparator};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 use piperine_solver::prelude::AcSweepAnalysisOptions;
 
@@ -50,7 +50,7 @@ fn parity_diode_dc_point() {
     let anode = b.node("anode");
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &src, &gnd);
     CircuitBuilding::add_resistor(&mut b, "r1", 1000.0, &src, &anode);
-    b.device(FixedDiode::module(), "d", &[], &[Port::Node(anode.clone()), Port::Node(gnd)]);
+    b.device(FixedDiode::module(), "d", &[], &[BindPort::Node(anode.clone()), BindPort::Node(gnd)]);
     let mut solver = Solver::new(b.build().unwrap()).build();
     let res = solver.dc().unwrap().solve().unwrap();
     let vd = res.get_node(&CircuitBuilding::node_id(&anode)).unwrap();
@@ -68,7 +68,7 @@ fn parity_rc_transient() {
     let gnd = b.ground();
     let top = b.node("top");
     let mid = b.node("mid");
-    b.device(SineVsrc::module(), "v1", &[], &[Port::Node(top.clone()), Port::Node(gnd.clone())]);
+    b.device(SineVoltageSource::module(), "v1", &[], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1000.0, &top, &mid);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1e-7, &mid, &gnd);
     let opts = TransientAnalysisOptions::new(1e-3, 1e-5);
@@ -111,10 +111,10 @@ fn parity_rlc_ac_resonant_peak() {
     let mut b = CircuitBuilder::new("rlc");
     let gnd = b.ground();
     let node = b.node("node");
-    b.device(circuit::AcCurrentSource::module(), "iac", &[("i", ParamValue::Real(1.0))], &[Port::Node(node.clone())]);
+    b.device(circuit::AcCurrentSource::module(), "iac", &[("i", ParamValue::Real(1.0))], &[BindPort::Node(node.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 10_000.0, &node, &gnd);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1e-9, &node, &gnd);
-    b.device(circuit::Inductor::module(), "l1", &[("l", ParamValue::Real(1e-3))], &[Port::Node(node.clone()), Port::Node(gnd)]);
+    b.device(circuit::Inductor::module(), "l1", &[("l", ParamValue::Real(1e-3))], &[BindPort::Node(node.clone()), BindPort::Node(gnd)]);
     let mut solver = Solver::new(b.build().unwrap()).build();
     let opts = AcSweepAnalysisOptions {
         start_frequency: 1e4,
@@ -154,9 +154,9 @@ fn parity_mixed_signal_dc_settle() {
     CircuitBuilding::add_voltage_source(&mut b, "v1", 5.0, &top, &gnd);
     CircuitBuilding::add_resistor(&mut b, "r1", 1000.0, &top, &mid);
     CircuitBuilding::add_resistor(&mut b, "r2", 1000.0, &mid, &gnd);
-    let ctrl = || Port::Net("ctrl".to_string());
-    b.device(ThresholdComparator::module(), "cmp", &[], &[Port::Node(mid.clone()), ctrl()]);
-    b.device(GatedISink::module(), "gsink", &[], &[ctrl(), Port::Node(mid.clone())]);
+    let ctrl = || BindPort::Net("ctrl".to_string());
+    b.device(ThresholdComparator::module(), "cmp", &[], &[BindPort::Node(mid.clone()), ctrl()]);
+    b.device(GatedCurrentSink::module(), "gsink", &[], &[ctrl(), BindPort::Node(mid.clone())]);
     let mut solver = Solver::new(b.build().unwrap()).build();
     let res = solver.dc().unwrap().solve().unwrap();
     let vmid = res.get_node(&CircuitBuilding::node_id(&mid)).unwrap();
@@ -175,7 +175,7 @@ fn parity_mixed_signal_dc_settle() {
 #[test]
 fn parity_digital_scheduler_snapshot() {
     let mut b = CircuitBuilder::new("dig");
-    let n = |i: usize| Port::Net(format!("net{i}"));
+    let n = |i: usize| BindPort::Net(format!("net{i}"));
     b.device(DigitalSource::module(), "src", &[], &[n(0)]);
     b.device(digital::Inverter::module(), "inv0", &[], &[n(0), n(1)]);
     b.device(digital::Inverter::module(), "inv1", &[], &[n(1), n(2)]);

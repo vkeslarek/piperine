@@ -53,20 +53,20 @@ fn number_width_types_and_constants_are_checked_printed_and_serialized() {
         let half_float = Widths::sum_as_f64(b, ValueType::F16, 4, |b, line| Widths::expression(b, Expression::FloatBits(0x3c00), ValueType::F16, line));
         let quad = Widths::sum_as_f64(b, ValueType::F128, 5, |b, line| Widths::expression(b, Expression::FloatBits(0x3fff_0000_0000_0000_0000_0000_0000_0000), ValueType::F128, line));
         let wide = Widths::wide(b, &[7, 0, 0, 0]);
-        let wide_value = Widths::sum_as_f64(b, ValueAliases::u(200), 6, |b, line| Widths::expression(b, Expression::Wide(wide), ValueAliases::u(200), line));
+        let wide_value = Widths::sum_as_f64(b, ValueAliases::unsigned(200), 6, |b, line| Widths::expression(b, Expression::Wide(wide), ValueAliases::unsigned(200), line));
         // `x.floor()` of an `f32`, `a < b` of two `f16`, `n.min(m)` of two wide integers
         let lit32 = Widths::expression(b, Expression::FloatBits(0x3fc0_0000), ValueType::F32, 7);
         let floor = Widths::expression(b, Expression::Method { method: ValueMethod::Floor, receiver: lit32, arguments: vec![] }, ValueType::F32, 7);
         let floor_f64 = Widths::expression(b, Expression::Cast { expression: floor, to: ValueType::F64 }, ValueType::F64, 7);
         let (low, high) = (Widths::expression(b, Expression::FloatBits(0x3c00), ValueType::F16, 8), Widths::expression(b, Expression::FloatBits(0x4000), ValueType::F16, 8));
         let less = Widths::expression(b, Expression::Binary { operator: BinaryOp::LessThan, left: low, right: high }, ValueType::Bool, 8);
-        let (n, m) = (Widths::expression(b, Expression::Wide(wide), ValueAliases::u(200), 9), Widths::expression(b, Expression::Wide(wide), ValueAliases::u(200), 9));
-        let minimum = Widths::expression(b, Expression::Method { method: ValueMethod::Min, receiver: n, arguments: vec![m] }, ValueAliases::u(200), 9);
+        let (n, m) = (Widths::expression(b, Expression::Wide(wide), ValueAliases::unsigned(200), 9), Widths::expression(b, Expression::Wide(wide), ValueAliases::unsigned(200), 9));
+        let minimum = Widths::expression(b, Expression::Method { method: ValueMethod::Min, receiver: n, arguments: vec![m] }, ValueAliases::unsigned(200), 9);
         let minimum_f64 = Widths::expression(b, Expression::Cast { expression: minimum, to: ValueType::F64 }, ValueType::F64, 9);
         let zero = Shape::digital_expression_builder(b, 10).real(0.0);
         let picked = Widths::expression(b, Expression::If { condition: less, then: minimum_f64, otherwise: zero }, ValueType::F64, 10);
         let total = [one_and_a_half, half_float, quad, wide_value, floor_f64, picked].into_iter().reduce(|lhs, rhs| Widths::expression(b, Expression::Binary { operator: BinaryOp::Add, left: lhs, right: rhs }, ValueType::F64, 11)).expect("six terms");
-        let locals = [ValueType::F32, ValueType::F16, ValueType::F128, ValueAliases::u(200), ValueAliases::i(100), ValueAliases::u(4_294_967_295), ValueAliases::i(65)].into_iter().enumerate().map(|(i, value_type)| Shape::local(&format!("v{i}"), value_type)).collect();
+        let locals = [ValueType::F32, ValueType::F16, ValueType::F128, ValueAliases::unsigned(200), ValueAliases::signed(100), ValueAliases::unsigned(4_294_967_295), ValueAliases::signed(65)].into_iter().enumerate().map(|(i, value_type)| Shape::local(&format!("v{i}"), value_type)).collect();
         (locals, total)
     });
     assert_eq!(ir.check(), vec![], "a design of the number widths checks (§1 rule 5)");
@@ -109,7 +109,7 @@ fn a_design_without_number_widths_serializes_without_the_arena() {
 #[test]
 fn a_malformed_number_width_form_is_refused() {
     // §1 rule 5: a width below 1 is refused, any width from 1 is not.
-    let zero = Widths::ir(|b| (vec![Shape::local("v", ValueAliases::u(0)), Shape::local("w", ValueAliases::i(0))], Shape::digital_expression_builder(b, 3).real(0.0)));
+    let zero = Widths::ir(|b| (vec![Shape::local("v", ValueAliases::unsigned(0)), Shape::local("w", ValueAliases::signed(0))], Shape::digital_expression_builder(b, 3).real(0.0)));
     assert_eq!(Entries::with(&zero.check(), "has a width outside 1..=4294967295").len(), 2);
 
     // a `FloatBits` literal is typed `f32`, `f16` or `f128`, and holds no bit past the width
@@ -127,14 +127,14 @@ fn a_malformed_number_width_form_is_refused() {
 
     // a `Wide` literal names an entry, has an integer type over 64 bits, and is canonical
     let outside = Widths::ir(|b| {
-        let literal = Widths::expression(b, Expression::Wide(WideId(5)), ValueAliases::u(200), 3);
+        let literal = Widths::expression(b, Expression::Wide(WideId(5)), ValueAliases::unsigned(200), 3);
         let value = Widths::expression(b, Expression::Cast { expression: literal, to: ValueType::F64 }, ValueType::F64, 3);
         (vec![], value)
     });
     assert_eq!(Entries::with(&outside.check(), "is outside the arena").len(), 1);
     let narrow = Widths::ir(|b| {
         let wide = Widths::wide(b, &[1, 0]);
-        let literal = Widths::expression(b, Expression::Wide(wide), ValueAliases::u(64), 3);
+        let literal = Widths::expression(b, Expression::Wide(wide), ValueAliases::unsigned(64), 3);
         let value = Widths::expression(b, Expression::Cast { expression: literal, to: ValueType::F64 }, ValueType::F64, 3);
         (vec![], value)
     });
@@ -143,8 +143,8 @@ fn a_malformed_number_width_form_is_refused() {
         // `UnsignedInteger<70>` holds 6 bits of its second limb: bit 6 of the limb is past the width
         let too_big = Widths::wide(b, &[0, 1 << 6]);
         let wrong_count = Widths::wide(b, &[0, 0, 0]);
-        let (a, c) = (Widths::expression(b, Expression::Wide(too_big), ValueAliases::u(70), 3), Widths::expression(b, Expression::Wide(wrong_count), ValueAliases::u(70), 4));
-        let sum = Widths::expression(b, Expression::Binary { operator: BinaryOp::Add, left: a, right: c }, ValueAliases::u(70), 5);
+        let (a, c) = (Widths::expression(b, Expression::Wide(too_big), ValueAliases::unsigned(70), 3), Widths::expression(b, Expression::Wide(wrong_count), ValueAliases::unsigned(70), 4));
+        let sum = Widths::expression(b, Expression::Binary { operator: BinaryOp::Add, left: a, right: c }, ValueAliases::unsigned(70), 5);
         let value = Widths::expression(b, Expression::Cast { expression: sum, to: ValueType::F64 }, ValueType::F64, 5);
         (vec![], value)
     });
@@ -152,7 +152,7 @@ fn a_malformed_number_width_form_is_refused() {
     // an `Integer<70>` sign-extends: all ones in the high bits of the top limb is the value -1 and is canonical
     let negative = Widths::ir(|b| {
         let minus_one = Widths::wide(b, &[u64::MAX, u64::MAX]);
-        let literal = Widths::expression(b, Expression::Wide(minus_one), ValueAliases::i(70), 3);
+        let literal = Widths::expression(b, Expression::Wide(minus_one), ValueAliases::signed(70), 3);
         let value = Widths::expression(b, Expression::Cast { expression: literal, to: ValueType::F64 }, ValueType::F64, 3);
         (vec![], value)
     });

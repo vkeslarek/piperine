@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Failure, Field, Overrides, Project as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{Failure, ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_transpile::Settings;
 
@@ -61,7 +61,7 @@ impl Levels {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == name)
             .map(|r| match r.fields.iter().find(|(candidate, _)| candidate == field) {
-                Some((_, Field::Real(value))) => *value,
+                Some((_, ApiRecordField::Real(value))) => *value,
                 other => panic!("a real field `{field}`, found {other:?}"),
             })
             .collect()
@@ -78,21 +78,21 @@ impl RecordSink for Ignore {
 /// One MSL file of `tests/nets/`.
 struct Model {
     /// The project read from that file.
-    project: Project,
+    project: ParityProject,
 }
 
 impl Model {
     /// The project of `tests/nets/<file>`.
     fn of(file: &str) -> Model {
         let root: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/nets").join(file);
-        Model { project: Project::new(&root) }
+        Model { project: ParityProject::new(&root) }
     }
 
     /// The operating point of `top`, as the host runs it on the Rust backend.
     fn operating_point(file: &str, top: &str) -> Result<piperine_api::Table, Failure> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/nets").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some(top.into()), backend: Some("rust".into()), analysis: Some("op".into()), ..Overrides::default() };
+        let overrides = RequestOverrides { top: Some(top.into()), backend: Some("rust".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
@@ -125,7 +125,7 @@ impl Model {
             .filter(|r| r.stream == "line")
             .map(|r| {
                 let real = |name: &str| match r.fields.iter().find(|(field, _)| field == name) {
-                    Some((_, Field::Real(value))) => *value,
+                    Some((_, ApiRecordField::Real(value))) => *value,
                     other => panic!("a real field `{name}`, found {other:?}"),
                 };
                 Held { level: real("level"), strength: real("strength") }
@@ -219,7 +219,7 @@ fn a_pull_wins_only_while_every_stronger_drive_is_released() {
 }
 
 #[test]
-fn a_keeper_drives_weak_x_until_it_sees_a_level_then_holds_it() {
+fn a_keeper_drives_weak_unknown_until_it_sees_a_level_then_holds_it() {
     // §22.3.6: a keeper drives X at `Weak` until the others have driven a 0 or a 1, then that level at `Weak`; a contended X
     // is not a level, so it is not recorded. A clock drives the tribufs from 5 ns to 10 ns.
     let line = Model::of("line.msl");
@@ -242,7 +242,7 @@ fn tran_drives_each_side_with_the_others_of_the_other() {
 }
 
 #[test]
-fn tgate_joins_while_s_high_or_sn_low() {
+fn tgate_joins_while_select_high_or_select_complement_low() {
     // §22.3.8: `Tgate` is two `Tran`s, one enabled by `s` and one by `!sn`: it conducts when `s` is high, when `sn` is low,
     // and not when `s` is low and `sn` is high
     let line = Model::of("line.msl");
@@ -331,7 +331,7 @@ fn a_change_of_driving_is_a_time_point_and_a_jump() {
 }
 
 #[test]
-fn two_bidirs_alone_stop_the_run_with_e0511() {
+fn two_bidirectionals_alone_stop_the_run_with_e0511() {
     // §22.4.3 rules 3 and 4: two pads alone on one net each drive because the other does not, a loop with no fixed point:
     // the run stops with `E0511` naming both drives by their holders' instance paths
     match Model::operating_point("line.msl", "TwoBidirsBench") {
@@ -399,7 +399,7 @@ fn the_hosts_drive_of_a_top_port_comes_first() {
     let rows = |drive: Option<f64>| {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/nets/edges.msl");
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some("HostFirstBench".into()), backend: Some("rust".into()), analysis: Some("op".into()), print: vec!["w".into()], ..Overrides::default() };
+        let overrides = RequestOverrides { top: Some("HostFirstBench".into()), backend: Some("rust".into()), analysis: Some("op".into()), print: vec!["w".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
@@ -409,7 +409,7 @@ fn the_hosts_drive_of_a_top_port_comes_first() {
         }
         let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
         match table.rows[0].last().expect("a cell") {
-            piperine_api::Cell::Real(value) => *value,
+            piperine_api::TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
         }
     };

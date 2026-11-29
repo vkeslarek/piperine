@@ -1,6 +1,6 @@
 //! Why a look-ahead stops before an instant (abi.md §5 R4 and R6), and which rule decides it.
 
-use crate::net::NetId;
+use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
 use crate::run::Firing;
 use crate::store::Store;
@@ -9,7 +9,7 @@ use piperine_abi::raw::reaction_flag;
 /// Why the look-ahead stopped before an instant: the instant is a landing, untouched, and the
 /// analog step must end on its time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LandingCause {
+pub enum DigitalLandingCause {
     /// A carrier the analog side reads changed at a microstep of the instant.
     AnalogReadChanged,
     /// A firing reaction reads a continuous pin itself.
@@ -23,12 +23,12 @@ pub enum LandingCause {
     HostWaiter,
 }
 
-impl LandingCause {
+impl DigitalLandingCause {
     /// Whether the instant is a time point of §17.2 rule 2 (R4). An `IRREVERSIBLE` reaction and a
     /// host waiter land the step without making the instant a time point, so `settle` does not
     /// run there.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, LandingCause::Irreversible | LandingCause::HostWaiter)
+        !matches!(self, DigitalLandingCause::Irreversible | DigitalLandingCause::HostWaiter)
     }
 }
 
@@ -49,7 +49,7 @@ pub enum TimePointRule {
 pub struct LandingTest<'a> {
     rule: TimePointRule,
     plan: &'a DigitalPlan,
-    waited: &'a [NetId],
+    waited: &'a [DigitalNetId],
 }
 
 impl<'a> LandingTest<'a> {
@@ -57,7 +57,7 @@ impl<'a> LandingTest<'a> {
     /// rule in force is `Declared` whatever `rule` says when some pin is bound to `SETTLE` (a
     /// reaction on `settle`, or the event function that guards one) or a host waiter is
     /// registered: a settle phase or the host can see every time point.
-    pub fn new(rule: TimePointRule, plan: &'a DigitalPlan, waited: &'a [NetId]) -> LandingTest<'a> {
+    pub fn new(rule: TimePointRule, plan: &'a DigitalPlan, waited: &'a [DigitalNetId]) -> LandingTest<'a> {
         let seen = !plan.analysis().settle_nets().is_empty() || !waited.is_empty();
         let rule = if seen { TimePointRule::Declared } else { rule };
         LandingTest { rule, plan, waited }
@@ -66,19 +66,19 @@ impl<'a> LandingTest<'a> {
     /// The cause that makes the instant a landing after the functions of a microstep, or `None`
     /// when it may run ahead. `firing` are the reactions about to run, `analog_read_changed` says
     /// a carrier the analog side reads changed. The causes are tried in the order of the enum.
-    pub fn after_functions(&self, store: &Store, firing: &[Firing], analog_read_changed: bool) -> Option<LandingCause> {
+    pub fn after_functions(&self, store: &Store, firing: &[Firing], analog_read_changed: bool) -> Option<DigitalLandingCause> {
         let analysis = self.plan.analysis();
         let any = |test: &dyn Fn(&Firing) -> bool| firing.iter().any(test);
         if analog_read_changed {
-            Some(LandingCause::AnalogReadChanged)
+            Some(DigitalLandingCause::AnalogReadChanged)
         } else if any(&|f| analysis.samples(f.instance as u32, f.reaction as u32)) {
-            Some(LandingCause::ContinuousRead)
+            Some(DigitalLandingCause::ContinuousRead)
         } else if self.rule == TimePointRule::Declared && any(&|f| analysis.probes(f.instance as u32, f.reaction as u32)) {
-            Some(LandingCause::DeclaredReach)
+            Some(DigitalLandingCause::DeclaredReach)
         } else if any(&|f| self.is_irreversible(f)) {
-            Some(LandingCause::Irreversible)
+            Some(DigitalLandingCause::Irreversible)
         } else if self.waited.iter().any(|w| store.fired(*w)) {
-            Some(LandingCause::HostWaiter)
+            Some(DigitalLandingCause::HostWaiter)
         } else {
             None
         }

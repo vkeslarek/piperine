@@ -21,7 +21,7 @@
 | C12 | `run digital / test a_host_waiter_keeps_every_declared_landing ... ok` | pass |
 | C13 | `run digital / test a_change_found_at_a_later_microstep_rewinds_the_instant_and_leaves_no_record ... ok` | pass |
 | C14 | `run digital / test a_commit_delayed_by_an_expression_makes_no_landing_at_its_making ... ok` | pass |
-| C15 | `run buckacc / test the_first_100_us_land_at_most_1000_times ... ok` | pass |
+| C15 | `run buckacc / test the_first_100_microseconds_land_at_most_1000_times ... ok` | pass |
 | C16 | `run solver / test a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller ... ok` | pass |
 | C17 | `run solver / test the_instants_run_ahead_of_a_rejected_step_leave_no_record ... ok` | pass |
 | C18 | `run spectext / test appendix_c_2_tests_the_landing_step_and_the_jump_step ... ok` | pass |
@@ -43,7 +43,7 @@
 | C33 | `run newton / test without_timing_a_solve_reads_no_clock ... ok` | pass |
 | C34 | `run newton / test with_timing_a_solve_reports_both_totals ... ok` | pass |
 | C35 | `run solver / test a_pure_analog_circuit_runs_no_instant ... ok` | pass |
-| C36 | `run buckacc / test the_first_100_us_run_an_instant_only_where_something_is_due ... ok` | pass |
+| C36 | `run buckacc / test the_first_100_microseconds_run_an_instant_only_where_something_is_due ... ok` | pass |
 | C37 | `run solver / test the_open_loop_fixture_gives_the_same_observations_in_both_rules ... ok` | pass |
 | C38 | `run solver / test the_instants_run_ahead_of_a_rejected_step_leave_no_record ... ok` | pass |
 | C39 | `run solver / test the_observations_of_both_rules_come_in_time_order ... ok` | pass |
@@ -168,10 +168,10 @@ test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 `Run buckacc` - exit 0
 
 ```
-test the_first_100_us_run_an_instant_only_where_something_is_due has been running for over 60 seconds
+test the_first_100_microseconds_run_an_instant_only_where_something_is_due has been running for over 60 seconds
 test the_digital_columns_equal_the_fine_reference_row_for_row ... ok
-test the_first_100_us_land_at_most_1000_times ... ok
-test the_first_100_us_run_an_instant_only_where_something_is_due ... ok
+test the_first_100_microseconds_land_at_most_1000_times ... ok
+test the_first_100_microseconds_run_an_instant_only_where_something_is_due ... ok
 test the_first_100_us_match_the_fine_reference_within_0_104_mv ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 81.17s

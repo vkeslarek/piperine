@@ -7,7 +7,7 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::sides::{AnalogSide, AnalysisKind, DiscreteSide, Horizon, InstantMode, Outcome, Restart, Shadow, Tick};
+use super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, SideOutcome, Restart, SideShadow, Tick};
 use super::transient::Protocol;
 
 /// What became of a host write.
@@ -26,13 +26,13 @@ pub enum SetOutcome {
 type Write<'a> = dyn FnMut(u32, u32, &[u8]) -> Result<SetOutcome> + 'a;
 
 /// What a waiter sees: the instant, the event that fired, and a way to write.
-pub struct HostCx<'a> {
+pub struct HostContext<'a> {
     time: f64,
     event: u32,
     write: &'a mut Write<'a>,
 }
 
-impl HostCx<'_> {
+impl HostContext<'_> {
     /// The time of the instant.
     pub fn time(&self) -> f64 {
         self.time
@@ -50,7 +50,7 @@ impl HostCx<'_> {
 }
 
 /// A host waiter.
-pub type Waiter = Box<dyn FnMut(&mut HostCx<'_>)>;
+pub type Waiter = Box<dyn FnMut(&mut HostContext<'_>)>;
 
 
 impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
@@ -64,15 +64,15 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         at: Tick,
     ) -> Result<SetOutcome> {
         Ok(match discrete.shadow(net, offset, bytes)? {
-            Shadow::Accept => {
+            SideShadow::Accept => {
                 discrete.host_commit(net, offset, bytes, at)?;
                 SetOutcome::Committed
             }
-            Shadow::Refused { check } => SetOutcome::Refused { reason: format!("check {check} is false") },
-            Shadow::Reshape { instance } if in_transient => {
+            SideShadow::Refused { check } => SetOutcome::Refused { reason: format!("check {check} is false") },
+            SideShadow::Reshape { instance } if in_transient => {
                 SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") }
             }
-            Shadow::Reshape { instance } => SetOutcome::Reshape { instance },
+            SideShadow::Reshape { instance } => SetOutcome::Reshape { instance },
         })
     }
 
@@ -94,7 +94,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         if outcome == SetOutcome::Committed && self.started && !self.in_transient && tick == now_tick {
             let samples = std::mem::take(&mut self.samples);
             let mode = InstantMode { is_static: false, settle: false };
-            let ran = self.run_whole_instant(now_tick, &samples, Horizon { stop: now_tick, crossing: now_tick }, mode);
+            let ran = self.run_whole_instant(now_tick, &samples, SideHorizon { stop: now_tick, crossing: now_tick }, mode);
             self.samples = samples;
             let ran = ran?;
             if self.analog.has_unknowns() && !ran.boundary.is_empty() {
@@ -104,7 +104,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             if ran.finish {
                 self.finished = Some(self.now);
             }
-            let analysis = if self.now > 0.0 { AnalysisKind::Transient } else { AnalysisKind::OperatingPoint };
+            let analysis = if self.now > 0.0 { SideAnalysisKind::Transient } else { SideAnalysisKind::OperatingPoint };
             self.collect(analysis);
             self.delivery.flush(self.now);
         }
@@ -119,8 +119,8 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
 
     /// Runs the instant `at` to its end, calling the waiters of each host event
     /// it fires and queuing their writes at the next microstep.
-    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: Horizon, mode: InstantMode) -> Result<Outcome> {
-        let mut whole = Outcome::default();
+    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<SideOutcome> {
+        let mut whole = SideOutcome::default();
         loop {
             let part = self.discrete.run_instant(at, samples, limit, mode)?;
             whole.boundary.extend(part.boundary);
@@ -138,7 +138,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             for event in part.host_events {
                 for (net, waiter) in waiters.iter_mut().filter(|(net, _)| *net == event) {
                     let mut write = |n: u32, offset: u32, bytes: &[u8]| Self::host_write(discrete, in_transient, n, offset, bytes, at);
-                    waiter(&mut HostCx { time, event: *net, write: &mut write });
+                    waiter(&mut HostContext { time, event: *net, write: &mut write });
                 }
             }
         }

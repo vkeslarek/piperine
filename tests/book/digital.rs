@@ -6,7 +6,7 @@
 
 use crate::support;
 
-use piperine::{Cell, Field, Overrides, Record};
+use piperine::{TableCell, ApiRecordField, RequestOverrides, Record};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::{Model, Ran};
@@ -61,7 +61,7 @@ impl Debouncer {
 
     /// A transient to 7 ms keeping the stream `stream`.
     fn run(model: &Model, stream: &str) -> Ran {
-        let overrides = Overrides { analysis: Some("transient".to_string()), stop: Some(7e-3), streams: vec![stream.to_string()], ..Overrides::default() };
+        let overrides = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(7e-3), streams: vec![stream.to_string()], ..RequestOverrides::default() };
         model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"))
     }
 }
@@ -87,13 +87,13 @@ struct Commands;
 
 impl Commands {
     /// A transient to `stop`, as `piperine run <file> --analysis transient --stop <stop>`.
-    fn transient(stop: f64) -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(stop), ..Overrides::default() }
+    fn transient(stop: f64) -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(stop), ..RequestOverrides::default() }
     }
 
     /// A transient of the top `top` to `stop`.
-    fn transient_of(top: &str, stop: f64) -> Overrides {
-        Overrides { top: Some(top.to_string()), ..Self::transient(stop) }
+    fn transient_of(top: &str, stop: f64) -> RequestOverrides {
+        RequestOverrides { top: Some(top.to_string()), ..Self::transient(stop) }
     }
 }
 
@@ -109,7 +109,7 @@ impl Table {
     /// The value of the bit-vector cell of `row` under `column` as an integer.
     fn integer(ran: &Ran, row: usize, column: &str) -> i128 {
         match ran.cell(row, column) {
-            Cell::Int(value) => *value,
+            TableCell::Integer(value) => *value,
             other => panic!("row {row}, column `{column}`: an integer, found {other:?}"),
         }
     }
@@ -135,7 +135,7 @@ impl Counter {
     }
 
     /// The `state` records of a run of `model` to 257 us.
-    fn states(model: &Model) -> Vec<(f64, Vec<(String, Field)>)> {
+    fn states(model: &Model) -> Vec<(f64, Vec<(String, ApiRecordField)>)> {
         let ran = model.run(Commands::transient(257e-6)).unwrap_or_else(|failure| panic!("{failure}"));
         ran.stream("state").iter().map(|record| (record.time, record.fields.clone())).collect()
     }
@@ -151,19 +151,19 @@ fn the_counter_raises_full_exactly_while_the_count_is_255() {
     // us (count 254, full false), 255.5 us (255, true) and 256.5 us (0, false)
     let chapter = Chapter::read();
     let model = chapter.lone("count.msl", &["digital#1", "digital#3"]).with_source("count.msl", &Oscillator::text(&chapter));
-    let overrides = Overrides { print: vec!["full".to_string()], ..Commands::transient(257e-6) };
+    let overrides = RequestOverrides { print: vec!["full".to_string()], ..Commands::transient(257e-6) };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let states = ran.stream("state");
     assert_eq!(states.len(), 257, "one record per rising edge of the 1 MHz clock, at 0.5, 1.5, ... 256.5 us");
-    let counts: Vec<&Field> = states.iter().map(|record| Fields::of(record, "count")).collect();
+    let counts: Vec<&ApiRecordField> = states.iter().map(|record| Fields::of(record, "count")).collect();
     for (edge, count) in counts.iter().enumerate() {
-        assert_eq!(**count, Field::Int((edge % 256) as i128), "the state the reaction found at edge {edge}");
+        assert_eq!(**count, ApiRecordField::Integer((edge % 256) as i128), "the state the reaction found at edge {edge}");
     }
-    let full: Vec<&&Record> = states.iter().filter(|record| *Fields::of(record, "full") == Field::Bool(true)).collect();
+    let full: Vec<&&Record> = states.iter().filter(|record| *Fields::of(record, "full") == ApiRecordField::Bool(true)).collect();
     assert_eq!(full.len(), 1, "exactly one record has `full` true");
     Printed::holds("2.555000e-4", full[0].time, "the edge where count reads 255");
-    assert_eq!(Fields::of(states[254], "full"), &Field::Bool(false), "(254.5 us, 0): count = 254, full = false");
-    assert_eq!(Fields::of(states[256], "count"), &Field::Int(0), "(256.5 us, 0): count = 0");
+    assert_eq!(Fields::of(states[254], "full"), &ApiRecordField::Bool(false), "(254.5 us, 0): count = 254, full = false");
+    assert_eq!(Fields::of(states[256], "count"), &ApiRecordField::Integer(0), "(256.5 us, 0): count = 0");
     assert_eq!(ran.table.columns, ["time", "Count.full"], "the table of the run holds the printed signal");
     let last = ran.table.rows.len() - 1;
     Printed::holds("2.570000e-4", ran.real(last, "time"), "a transient of a design with no analog node runs to its stop");
@@ -187,9 +187,9 @@ fn the_set_reset_latch_needs_no_reaction() {
     // and a pulse on `r` resets it
     let chapter = Chapter::read();
     let after = "module Top() { signal s: Bit = false; signal r: Bit = false; signal q: Bit; signal qn: Bit; let l = SrLatch(s, r, q, qn); }\ndigital for Top { on at(1u) { s <- true; } on at(2u) { s <- false; } on at(3u) { r <- true; } on at(4u) { r <- false; } }\n";
-    let overrides = Overrides { print_step: Some(5e-7), ..Commands::transient_of("Top", 6e-6) };
+    let overrides = RequestOverrides { print_step: Some(5e-7), ..Commands::transient_of("Top", 6e-6) };
     let ran = chapter.wrapped("latch.msl", "", "digital#5", after).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let at = |microseconds: f64| ran.table.rows.iter().position(|row| matches!(row[0], Cell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
+    let at = |microseconds: f64| ran.table.rows.iter().position(|row| matches!(row[0], TableCell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
     let levels = |microseconds: f64| (Table::text(&ran, at(microseconds), "Top.q"), Table::text(&ran, at(microseconds), "Top.qn"));
     assert_eq!(levels(0.5), ("Bool(false)".to_string(), "Bool(true)".to_string()), "reset to begin with");
     assert_eq!(levels(1.5), ("Bool(true)".to_string(), "Bool(false)".to_string()), "set by the pulse on s");
@@ -228,9 +228,9 @@ fn the_phase_detector_runs_assignment_and_events_read_as_bools() {
     // raises `up`, a rising `fvco` at 2 us brings the state back, and both rising at 3 us cancel
     let chapter = Chapter::read();
     let after = "module Top() { signal a: Bit = false; signal b: Bit = false; signal up: Bit; signal dn: Bit; let p = Pfd3(a, b, up, dn); }\ndigital for Top { on at(1u) { a <- true; } on at(2u) { b <- true; } on at(2.2u) { a <- false; b <- false; } on at(3u) { a <- true; b <- true; } }\n";
-    let overrides = Overrides { print_step: Some(5e-7), ..Commands::transient_of("Top", 4e-6) };
+    let overrides = RequestOverrides { print_step: Some(5e-7), ..Commands::transient_of("Top", 4e-6) };
     let ran = chapter.wrapped("pfd.msl", "", "digital#6", after).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let at = |microseconds: f64| ran.table.rows.iter().position(|row| matches!(row[0], Cell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
+    let at = |microseconds: f64| ran.table.rows.iter().position(|row| matches!(row[0], TableCell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
     let levels = |microseconds: f64| (Table::text(&ran, at(microseconds), "Top.up"), Table::text(&ran, at(microseconds), "Top.dn"));
     assert_eq!(levels(0.5), ("Bool(false)".to_string(), "Bool(false)".to_string()), "no edge yet");
     assert_eq!(levels(1.5), ("Bool(true)".to_string(), "Bool(false)".to_string()), "fref first: up");
@@ -244,15 +244,15 @@ fn the_debouncer_pwm_and_pwm_check_print_their_records() {
     // integer params `n: u8`, `period: u8`, `limit: u8` and `cycles: u32` unedited, build and print the records the
     // listings of digital#10 and digital#13 show: digital~c92f9704 "the output flipped once, at the fourth clean sample"
     let chapter = Chapter::read();
-    let debounce = Overrides { analysis: Some("transient".to_string()), stop: Some(7e-3), streams: vec!["flip".to_string()], ..Overrides::default() };
+    let debounce = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(7e-3), streams: vec!["flip".to_string()], ..RequestOverrides::default() };
     let flips = chapter.marked("debounce.msl", "digital#7").run(debounce).unwrap_or_else(|failure| panic!("digital#7 runs with its integer param: {failure:#}"));
     assert_eq!(flips.stream("flip").len(), 1, "the output flipped once");
     Printed::holds("5.500000e-3", flips.stream("flip")[0].time, "the fourth clean sample");
 
-    let pwm = Overrides { analysis: Some("transient".to_string()), stop: Some(450e-6), streams: vec!["cycle".to_string()], ..Overrides::default() };
+    let pwm = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(450e-6), streams: vec!["cycle".to_string()], ..RequestOverrides::default() };
     let cycles = chapter.marked("pwm.msl", "digital#11").run(pwm).unwrap_or_else(|failure| panic!("digital#11 runs with its integer param: {failure:#}"));
-    let duties: Vec<&Field> = cycles.stream("cycle").iter().map(|record| Fields::of(record, "duty")).collect();
-    assert_eq!(duties, [&Field::Int(25), &Field::Int(25), &Field::Int(60), &Field::Int(60)], "one record per period, the duty word of the cycle");
+    let duties: Vec<&ApiRecordField> = cycles.stream("cycle").iter().map(|record| Fields::of(record, "duty")).collect();
+    assert_eq!(duties, [&ApiRecordField::Integer(25), &ApiRecordField::Integer(25), &ApiRecordField::Integer(60), &ApiRecordField::Integer(60)], "one record per period, the duty word of the cycle");
 
     // digital#14 placed in the bench as digital~a0ca3f9d says: its `limit: u8` and `cycles: u32` take their defaults
     let checked = Generator::accepted(&chapter, true).run(Commands::transient(3e-3)).unwrap_or_else(|failure| panic!("digital#14 runs with its integer params: {failure:#}"));
@@ -273,14 +273,14 @@ fn the_debouncer_flips_once_at_the_fourth_clean_sample() {
     assert_eq!(flip.len(), 1, "the output flipped once");
     assert_eq!(flip[0].instance, "Press.db");
     Printed::holds("5.500000e-3", flip[0].time, "the fourth clean sample");
-    assert_eq!(Fields::of(flip[0], "to"), &Field::Bool(true));
+    assert_eq!(Fields::of(flip[0], "to"), &ApiRecordField::Bool(true));
     let states = Debouncer::run(&model, "state");
     let rows: Vec<(f64, i128, bool, bool)> = states
         .stream("state")
         .iter()
         .map(|record| {
-            let level = |name: &str| *Fields::of(record, name) == Field::Bool(true);
-            (record.time, match Fields::of(record, "run") { Field::Int(run) => *run, other => panic!("{other:?}") }, level("raw"), level("clean"))
+            let level = |name: &str| *Fields::of(record, name) == ApiRecordField::Bool(true);
+            (record.time, match Fields::of(record, "run") { ApiRecordField::Integer(run) => *run, other => panic!("{other:?}") }, level("raw"), level("clean"))
         })
         .collect();
     let expected = [(0.5e-3, 0, false, false), (1.5e-3, 0, false, false), (2.5e-3, 0, true, false), (3.5e-3, 1, true, false), (4.5e-3, 2, true, false), (5.5e-3, 3, true, false), (6.5e-3, 0, true, true)];
@@ -299,8 +299,8 @@ fn a_press_released_before_the_fourth_sample_gives_no_flip() {
     let chapter = Chapter::read();
     let model = Debouncer::accepted(&chapter, Debouncer::SHORT_PRESS_BENCH);
     let states = Debouncer::run(&model, "state");
-    let runs: Vec<&Field> = states.stream("state").iter().map(|record| Fields::of(record, "run")).collect();
-    assert_eq!(runs, [&Field::Int(0), &Field::Int(0), &Field::Int(0), &Field::Int(1), &Field::Int(2), &Field::Int(0), &Field::Int(0)], "the run column up to 6.5 ms");
+    let runs: Vec<&ApiRecordField> = states.stream("state").iter().map(|record| Fields::of(record, "run")).collect();
+    assert_eq!(runs, [&ApiRecordField::Integer(0), &ApiRecordField::Integer(0), &ApiRecordField::Integer(0), &ApiRecordField::Integer(1), &ApiRecordField::Integer(2), &ApiRecordField::Integer(0), &ApiRecordField::Integer(0)], "the run column up to 6.5 ms");
     assert!(Debouncer::run(&model, "flip").stream("flip").is_empty(), "no flip record appears");
 }
 
@@ -312,13 +312,13 @@ fn the_pwm_latches_its_duty_word_at_the_wrap() {
     // the duty word that period will use": the records at 99.5, 199.5, 299.5 and 399.5 us carry duty 25,
     // 25, 60 and 60, the change made at 250 us showing up at the next wrap
     let chapter = Chapter::read();
-    let overrides = Overrides { streams: vec!["cycle".to_string()], ..Commands::transient(450e-6) };
+    let overrides = RequestOverrides { streams: vec!["cycle".to_string()], ..Commands::transient(450e-6) };
     let ran = Generator::accepted(&chapter, false).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let cycles = ran.stream("cycle");
     assert_eq!(cycles.len(), 4, "one record per period of 100 us over 450 us");
     for ((record, instant), duty) in cycles.iter().zip(["9.950000e-5", "1.995000e-4", "2.995000e-4", "3.995000e-4"]).zip([25, 25, 60, 60]) {
         Printed::holds(instant, record.time, "the wrap");
-        assert_eq!(Fields::of(record, "duty"), &Field::Int(duty), "the duty word of the cycle");
+        assert_eq!(Fields::of(record, "duty"), &ApiRecordField::Integer(duty), "the duty word of the cycle");
     }
     let period = cycles[1].time - cycles[0].time;
     assert!((1.0 / period - 10e3).abs() < 1.0, "a 1 MHz clock and a period of 100 clocks is 10 kHz: {period:e} s");
@@ -336,10 +336,10 @@ fn the_check_passes_every_cycle_and_ends_the_run_at_the_twentieth() {
     let ran = Generator::accepted(&chapter, true).run(Commands::transient(3e-3)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 20, "one `duty_limit` check per wrap, twenty cycles");
-    assert!(checks.iter().all(|record| *Fields::of(record, "pass") == Field::Bool(true) && *Fields::of(record, "name") == Field::Text("duty_limit".to_string())), "no failing record: {checks:?}");
+    assert!(checks.iter().all(|record| *Fields::of(record, "pass") == ApiRecordField::Bool(true) && *Fields::of(record, "name") == ApiRecordField::Text("duty_limit".to_string())), "no failing record: {checks:?}");
     let finish = ran.stream("sim");
     assert_eq!(finish.len(), 1, "one `sim` record");
-    assert_eq!(Fields::of(finish[0], "finish"), &Field::Bool(true));
+    assert_eq!(Fields::of(finish[0], "finish"), &ApiRecordField::Bool(true));
     Printed::holds("1.900500e-3", finish[0].time, "the twentieth wrap");
     let last = ran.table.rows.len() - 1;
     Printed::holds("1.900500e-3", ran.real(last, "time"), "the analysis ends at the instant of finish()");
@@ -356,9 +356,9 @@ fn require_writes_to_checks_as_a_pass_or_a_failure() {
     let ran = Model::written("require.msl", source).run(Commands::transient_of("Top", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 2, "one record per require");
-    assert_eq!(Fields::of(checks[0], "pass"), &Field::Bool(true));
-    assert_eq!(Fields::of(checks[1], "name"), &Field::Text("bad".to_string()));
-    assert_eq!(Fields::of(checks[1], "pass"), &Field::Bool(false), "a failed check is a failure, with no third verdict");
+    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(true));
+    assert_eq!(Fields::of(checks[1], "name"), &ApiRecordField::Text("bad".to_string()));
+    assert_eq!(Fields::of(checks[1], "pass"), &ApiRecordField::Bool(false), "a failed check is a failure, with no third verdict");
     assert_eq!(ran.stream("sim").len(), 1, "finish() writes to `sim`");
     let last = ran.table.rows.len() - 1;
     Printed::holds("2.000000e-6", ran.real(last, "time"), "the analysis ends at the instant of finish()");
@@ -376,8 +376,8 @@ fn the_library_declares_the_monitors_and_never_runs() {
     let ran = Model::written("never.msl", source).run(Commands::transient_of("Top", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1, "one `never` check at the one rising edge");
-    assert_eq!(Fields::of(checks[0], "name"), &Field::Text("never".to_string()));
-    assert_eq!(Fields::of(checks[0], "pass"), &Field::Bool(true));
+    assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("never".to_string()));
+    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(true));
 }
 
 #[test]
@@ -552,8 +552,8 @@ digital for Top { on at(1u) { a <- Some(5); } on at(2u) { b <- Some(7); } on at(
 
     /// A transient of `Top` to `stop` printing the net `signal` every microsecond: what a listing's own net holds, which no
     /// stream of the bench writes.
-    fn sampled(signal: &str, stop: f64) -> Overrides {
-        Overrides { print_step: Some(1e-6), print: vec![signal.to_string()], ..Commands::transient_of("Top", stop) }
+    fn sampled(signal: &str, stop: f64) -> RequestOverrides {
+        RequestOverrides { print_step: Some(1e-6), print: vec![signal.to_string()], ..Commands::transient_of("Top", stop) }
     }
 
     /// `rows` as the owned texts `NetBench::rows` gives, for a table written in the test.
@@ -580,7 +580,7 @@ fn the_irq_line_runs_on_its_resolved_nature() {
 }
 
 #[test]
-fn the_four_worked_nets_give_the_tables_of_f_4() {
+fn the_four_worked_nets_give_the_tables_of_function_4() {
     // digital#17, digital#18, digital#19 and digital#20 (run; Appendix F.4.1 to F.4.4): each net's table of outcomes, one bench per listing
     // F.4.1: a plain bool into a wired-AND net
     let ran = NetBench::model("digital#17", NetBench::AND_WIRE_BENCH).run(Commands::transient_of("Top", 4e-6)).unwrap_or_else(|failure| panic!("digital#17: {failure}"));
@@ -634,11 +634,11 @@ fn the_flip_flop_runs_for_a_type_with_a_default() {
                  digital for Top { on q.changed() { emit(\"q\", v: q.unwrap_or(7u8), some: q.is_some()); } }\n";
     let model = chapter.wrapped("dff.msl", &Oscillator::text(&chapter), "digital#21", after);
     let ran = model.run(Commands::transient_of("Top", 2e-6)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "digital#21")));
-    let seen: Vec<Field> = ran.stream("q").iter().map(|record| Fields::of(record, "v").clone()).collect();
-    let flags: Vec<Field> = ran.stream("q").iter().map(|record| Fields::of(record, "some").clone()).collect();
-    assert_eq!(flags, [Field::Bool(false), Field::Bool(true)], "`q.is_some()` is false at the start and true once `d` is committed: a record as large as `q` is no change of `q`");
+    let seen: Vec<ApiRecordField> = ran.stream("q").iter().map(|record| Fields::of(record, "v").clone()).collect();
+    let flags: Vec<ApiRecordField> = ran.stream("q").iter().map(|record| Fields::of(record, "some").clone()).collect();
+    assert_eq!(flags, [ApiRecordField::Bool(false), ApiRecordField::Bool(true)], "`q.is_some()` is false at the start and true once `d` is committed: a record as large as `q` is no change of `q`");
     let (first, then) = (None::<u8>, Some(42u8));
-    assert_eq!(seen, [Field::Int(i128::from(first.unwrap_or(7))), Field::Int(i128::from(then.unwrap_or(7)))], "None at the start, then `d` committed at the first edge");
+    assert_eq!(seen, [ApiRecordField::Integer(i128::from(first.unwrap_or(7))), ApiRecordField::Integer(i128::from(then.unwrap_or(7)))], "None at the start, then `d` committed at the first edge");
     Printed::holds("5.000000e-7", ran.stream("q")[1].time, "the first rising edge of the 1 MHz clock");
 }
 
@@ -684,7 +684,7 @@ impl Pipeline {
 
     /// The accumulator and the valid flag at each microsecond from 1 to 7.
     fn trace(model: &Model) -> Vec<(i128, String)> {
-        let overrides = Overrides { print_step: Some(1e-6), print: vec!["acc".to_string(), "vo".to_string()], ..Commands::transient_of("Top", 7e-6) };
+        let overrides = RequestOverrides { print_step: Some(1e-6), print: vec!["acc".to_string(), "vo".to_string()], ..Commands::transient_of("Top", 7e-6) };
         let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
         (0..ran.table.rows.len()).map(|row| (Table::integer(&ran, row, "Top.acc"), Table::text(&ran, row, "Top.vo"))).collect()
     }

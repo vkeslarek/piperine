@@ -93,7 +93,7 @@ pub enum GitRef {
 
 /// Where a dependency is: a directory, or a git repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Source {
+pub enum ManifestSource {
     /// As written: relative to the directory of the manifest that names it, or absolute.
     Path(String),
     Git { url: String, reference: GitRef },
@@ -106,7 +106,7 @@ pub struct Dependency {
     pub name: String,
     /// The span of the key in the manifest text.
     pub name_span: Span,
-    pub source: Source,
+    pub source: ManifestSource,
     pub requirement: Option<Requirement>,
     /// The located package's own name, when it differs from the key.
     pub package: Option<String>,
@@ -114,7 +114,7 @@ pub struct Dependency {
 
 /// A manifest as read and validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Manifest {
+pub struct ProjectManifest {
     pub package: Package,
     /// In source order.
     pub dependencies: Vec<Dependency>,
@@ -123,10 +123,10 @@ pub struct Manifest {
     pub run: Option<Span>,
 }
 
-impl Manifest {
+impl ProjectManifest {
     /// Read `dir/Piperine.toml`. A missing file, text that is not UTF-8 and text that is not
     /// TOML are each one `E0170`; every other fault is an `E0171`, in source order.
-    pub fn load(dir: &Path) -> Result<Manifest, Vec<PackageError>> {
+    pub fn load(dir: &Path) -> Result<ProjectManifest, Vec<PackageError>> {
         let file = dir.join(MANIFEST);
         let fail = |text: String, diagnostic: Diagnostic| vec![PackageError { file: file.clone(), text, diagnostic }];
         let bytes = std::fs::read(&file).map_err(|e| {
@@ -134,7 +134,7 @@ impl Manifest {
             fail(String::new(), Diagnostic::new("E0170", message, Span::new(0, 0), "a package holds a `Piperine.toml`"))
         })?;
         match String::from_utf8(bytes) {
-            Ok(text) => Manifest::parse_at(&file, &text),
+            Ok(text) => ProjectManifest::parse_at(&file, &text),
             Err(e) => {
                 let at = e.utf8_error().valid_up_to();
                 // The lossy text holds one U+FFFD (three bytes) for the offending sequence.
@@ -146,25 +146,25 @@ impl Manifest {
     }
 
     /// Read manifest text; its errors name the file `Piperine.toml`.
-    pub fn parse(text: &str) -> Result<Manifest, Vec<PackageError>> {
-        Manifest::parse_at(Path::new(MANIFEST), text)
+    pub fn parse(text: &str) -> Result<ProjectManifest, Vec<PackageError>> {
+        ProjectManifest::parse_at(Path::new(MANIFEST), text)
     }
 
-    fn parse_at(file: &Path, text: &str) -> Result<Manifest, Vec<PackageError>> {
+    fn parse_at(file: &Path, text: &str) -> Result<ProjectManifest, Vec<PackageError>> {
         let table = match DeTable::parse(text) {
             Ok(table) => table,
             Err(e) => {
-                let span = Manifest::widen(text, e.span().unwrap_or(0..0));
+                let span = ProjectManifest::widen(text, e.span().unwrap_or(0..0));
                 let diagnostic = Diagnostic::new("E0170", format!("the manifest is not valid TOML: {}", e.message()), span, "not valid TOML");
                 return Err(vec![PackageError { file: file.to_path_buf(), text: text.to_string(), diagnostic }]);
             }
         };
-        let mut walk = Walk { text, faults: Vec::new() };
+        let mut walk = ManifestWalk { text, faults: Vec::new() };
         let (package, dependencies, run) = walk.manifest(table.get_ref());
         let mut faults = walk.faults;
         faults.sort_by_key(|d| d.span().start);
         match package {
-            Some(package) if faults.is_empty() => Ok(Manifest { package, dependencies, run }),
+            Some(package) if faults.is_empty() => Ok(ProjectManifest { package, dependencies, run }),
             _ => Err(faults.into_iter().map(|diagnostic| PackageError { file: file.to_path_buf(), text: text.to_string(), diagnostic }).collect()),
         }
     }
@@ -178,14 +178,14 @@ const PACKAGE_KEYS: &[&str] = &["name", "version", "authors", "description"];
 const DEPENDENCY_KEYS: &[&str] = &["path", "git", "branch", "tag", "rev", "version", "package"];
 
 /// The faults of one manifest, found by walking its spanned table.
-struct Walk<'t> {
+struct ManifestWalk<'t> {
     text: &'t str,
     faults: Vec<Diagnostic>,
 }
 
-impl Walk<'_> {
+impl ManifestWalk<'_> {
     fn fault(&mut self, span: Range<usize>, message: String, label: &str, help: Option<String>) {
-        let mut d = Diagnostic::new("E0171", message, Manifest::widen(self.text, span), label);
+        let mut d = Diagnostic::new("E0171", message, ProjectManifest::widen(self.text, span), label);
         d.help = help;
         self.faults.push(d);
     }
@@ -210,7 +210,7 @@ impl Walk<'_> {
         let mut dependencies = Vec::new();
         let mut run = None;
         let mut seen = false;
-        for (key, value) in Manifest::entries(table) {
+        for (key, value) in ProjectManifest::entries(table) {
             match key.get_ref().as_ref() {
                 "package" => {
                     seen = true;
@@ -238,7 +238,7 @@ impl Walk<'_> {
     }
 
     fn dependencies(&mut self, table: &DeTable<'_>, out: &mut Vec<Dependency>) {
-        for (key, value) in Manifest::entries(table) {
+        for (key, value) in ProjectManifest::entries(table) {
             let name = key.get_ref().to_string();
             let mut broken = false;
             if !CrateGraph::is_crate_name(&name) {
@@ -265,7 +265,7 @@ impl Walk<'_> {
         let (mut path, mut git, mut package, mut requirement) = (None, None, None, None);
         // Reference keys in source order, with the span of the key.
         let mut refs: Vec<(&str, Range<usize>, String)> = Vec::new();
-        for (k, v) in Manifest::entries(entry) {
+        for (k, v) in ProjectManifest::entries(entry) {
             let k_name = k.get_ref().as_ref();
             match k_name {
                 "path" | "git" | "branch" | "tag" | "rev" | "version" | "package" => {
@@ -314,12 +314,12 @@ impl Walk<'_> {
     }
 
     /// The source a dependency names; `None` (reported) unless exactly one of `path` and `git` is given.
-    fn dependency_source(&mut self, key: &Key<'_>, name: &str, entry: &DeTable<'_>, path: Option<String>, git: Option<String>) -> Option<Source> {
+    fn dependency_source(&mut self, key: &Key<'_>, name: &str, entry: &DeTable<'_>, path: Option<String>, git: Option<String>) -> Option<ManifestSource> {
         // A source key of the wrong type was reported at its value: it is not also a missing source.
         let (has_path, has_git) = (entry.contains_key("path"), entry.contains_key("git"));
         match (path, git) {
-            (Some(path), None) => Some(Source::Path(path)),
-            (None, Some(url)) => Some(Source::Git { url, reference: GitRef::DefaultBranch }),
+            (Some(path), None) => Some(ManifestSource::Path(path)),
+            (None, Some(url)) => Some(ManifestSource::Git { url, reference: GitRef::DefaultBranch }),
             (None, None) if has_path != has_git => None,
             _ => {
                 self.fault(key.span(), format!("dependency `{name}` needs exactly one of `path` and `git`"), "name a `path` or a `git` source", None);
@@ -329,9 +329,9 @@ impl Walk<'_> {
     }
 
     /// Applies the `branch`/`tag`/`rev` keys to `source`; `false` when one is faulty (reported).
-    fn apply_references(&mut self, name: &str, source: &mut Source, refs: &[(&str, Range<usize>, String)]) -> bool {
+    fn apply_references(&mut self, name: &str, source: &mut ManifestSource, refs: &[(&str, Range<usize>, String)]) -> bool {
         match source {
-            Source::Git { reference, .. } => {
+            ManifestSource::Git { reference, .. } => {
                 let Some((first, rest)) = refs.split_first() else { return true };
                 if let Some((second, span, _)) = rest.first() {
                     let message = format!("dependency `{name}` names `{}` and `{second}`: at most one of `branch`, `tag` and `rev`", first.0);
@@ -345,7 +345,7 @@ impl Walk<'_> {
                 };
                 true
             }
-            Source::Path(_) => {
+            ManifestSource::Path(_) => {
                 let Some((which, span, _)) = refs.first() else { return true };
                 self.fault(span.clone(), format!("`{which}` needs a `git` source, but dependency `{name}` has a `path`"), "a reference belongs to a `git` dependency", None);
                 false
@@ -377,7 +377,7 @@ impl Walk<'_> {
         let (mut name, mut version) = (None, None);
         let (mut authors, mut description) = (Vec::new(), String::new());
         let mut broken = false;
-        for (key, value) in Manifest::entries(table) {
+        for (key, value) in ProjectManifest::entries(table) {
             match key.get_ref().as_ref() {
                 "name" => match value.get_ref().as_str() {
                     Some(s) if CrateGraph::is_crate_name(s) => name = Some(s.to_string()),
@@ -475,7 +475,7 @@ impl GitRef {
     }
 }
 
-impl Manifest {
+impl ProjectManifest {
     /// A span `toml` reports empty (the place something was expected) covers the next character, so
     /// that a report can underline it; at the end of the text, the last one.
     pub(crate) fn widen(text: &str, range: Range<usize>) -> Span {

@@ -17,9 +17,9 @@ mod settings;
 mod transpiler;
 
 pub use abi_source::AbiSource;
-pub use cache::{Cache, Entry, Key, Manifest};
-pub use compiled::{Compiled, Report};
-pub use error::Error;
+pub use cache::{Cache, CacheEntry, Key, CacheManifest};
+pub use compiled::{Compiled, CompiledReport};
+pub use error::TranspileError;
 pub use load::Loaded;
 pub use rustc::Rustc;
 pub use settings::Settings;

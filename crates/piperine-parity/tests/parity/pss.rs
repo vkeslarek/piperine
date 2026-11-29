@@ -8,9 +8,9 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
-use piperine_parity::ngspice::{Ngspice, Reference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{Context, PssAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, PssAnalysisOptions};
 
 /// The twin's drive and the run's configuration.
 struct PssRun;
@@ -28,8 +28,8 @@ impl PssRun {
 
     fn options() -> PssAnalysisOptions {
         let mut options = PssAnalysisOptions::new(Self::PERIOD).with_tstab(Self::TSTAB);
-        options.dt = Some(Self::STEP);
-        options.dt_max = Some(Self::STEP);
+        options.time_step = Some(Self::STEP);
+        options.max_time_step = Some(Self::STEP);
         options
     }
 }
@@ -38,12 +38,12 @@ impl PssRun {
 struct PssComparison;
 
 impl PssComparison {
-    fn compare(reference: &Reference, backend: Backend) {
+    fn compare(reference: &NgspiceReference, backend: Backend) {
         let mut bench = Bench::load_on("pss_rc", backend);
         let out = bench.node("vout");
         let orbit = bench
             .circuit()
-            .pss(PssRun::options(), Context::default())
+            .pss(PssRun::options(), AnalysisContext::default())
             .and_then(|solver| solver.solve())
             .unwrap_or_else(|error| panic!("pss_rc: no orbit on {}: {error}", backend.name()));
         let steps: Vec<_> = orbit.trace.iter().collect();
@@ -64,7 +64,7 @@ impl PssComparison {
         let at = Point::new("pss_rc", "v(vout), end of the high half", Coordinate::Time(half)).with_backend(backend.name());
         ToleranceContract::TRAN_VOLTAGE.assert(&at, closed, actual);
 
-        if let Reference::Golden(golden) = reference {
+        if let NgspiceReference::Golden(golden) = reference {
             let rows = golden.real("pss_rc_tran");
             golden.expect_rows("pss_rc_tran", &rows, 1001);
             // the last period of the transient: [(N - 1) T, N T], at the phase of the orbit's [t0, t0 + T]
@@ -118,7 +118,7 @@ fn pss_rc_through_a_session() {
     let half = HostRun::real(&table.rows[50][1]);
     let at = Point::new("pss_rc", "v(vout), end of the high half, through a session", Coordinate::Time(PssRun::TSTAB + PssRun::PERIOD / 2.0)).with_backend(backend.name());
     ToleranceContract::TRAN_VOLTAGE.assert(&at, closed, half);
-    if let Reference::Golden(golden) = &reference {
+    if let NgspiceReference::Golden(golden) = &reference {
         let rows = golden.real("pss_rc_tran");
         let last: Vec<&(f64, f64)> = rows.iter().filter(|(time, _)| *time >= (PssRun::PERIODS - 1.0) * PssRun::PERIOD - 1e-12).collect();
         assert_eq!(last.len(), table.rows.len(), "pss_rc: ngspice's last period holds one row per row of the table");

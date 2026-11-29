@@ -7,14 +7,14 @@
 
 use piperine_ir::{BinaryOp, Expression, ExpressionId, LevelPart, IrTypeId, ModelTypeKind, ValueType};
 
-use crate::Error;
-use crate::print::expression::{Piece, Prec};
+use crate::TranspileError;
+use crate::print::expression::{ExpressionPiece, Precedence};
 use crate::print::{Text, TypeItems, ExpressionPrinter};
 
 impl ExpressionPrinter<'_> {
     /// The Rust of the aggregate form `e`.
-    pub(super) fn aggregate(&self, e: ExpressionId) -> Result<Piece, Error> {
-        let atom = |text: String| Ok(Piece::new(text, Prec::Atom));
+    pub(super) fn aggregate(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        let atom = |text: String| Ok(ExpressionPiece::new(text, Precedence::Atom));
         match self.ir.expression(e) {
             Expression::Tuple(parts) => {
                 if !matches!(self.ir.expression_type(e), ValueType::Tuple(_)) {
@@ -36,7 +36,7 @@ impl ExpressionPrinter<'_> {
                 if !matches!(self.ir.expression_type(e), ValueType::Array(..)) {
                     return Err(self.unsupported(e, "an array expression that is not typed as an array"));
                 }
-                atom(format!("[{}; {count}]", self.expr(*element)?))
+                atom(format!("[{}; {count}]", self.expression(*element)?))
             }
             Expression::StructOf { value_type: ty, fields } => self.struct_expression(e, *ty, fields),
             Expression::VariantOf { value_type: ty, variant, fields } => self.variant_expression(e, *ty, *variant, fields),
@@ -53,13 +53,13 @@ impl ExpressionPrinter<'_> {
             Expression::VariantField { expression: expr, variant, field } => {
                 let (name, fields) = self.variant_label(self.ir.expression_type(*expr), *variant).ok_or_else(|| self.unsupported(e, "a variant field of a value that is not an enum"))?;
                 let label = fields.get(*field as usize).map(|(label, _)| label.clone()).ok_or_else(|| self.unsupported(e, "a variant field out of range"))?;
-                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => field_, _ => rt::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Prec::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
+                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => field_, _ => rt::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Precedence::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
             }
             Expression::OptionPack { is, value } => {
                 if !matches!(self.ir.expression_type(e), ValueType::Option(_)) {
                     return Err(self.unsupported(e, "an option that is not typed as an Option"));
                 }
-                Ok(Piece::new(format!("if {} {{ Some({}) }} else {{ None }}", self.if_condition(*is)?, self.expr(*value)?), Prec::Low))
+                Ok(ExpressionPiece::new(format!("if {} {{ Some({}) }} else {{ None }}", self.if_condition(*is)?, self.expression(*value)?), Precedence::Low))
             }
             Expression::OptionPart { option, part: LevelPart::Is } => atom(format!("{}.is_some()", self.operand(*option)?)),
             // `None` unpacks to the zero of the payload; an array has no `Default` past 32 elements (T54)
@@ -71,8 +71,8 @@ impl ExpressionPrinter<'_> {
     }
 
     /// `parts` each as a Rust expression.
-    fn parts(&self, parts: &[ExpressionId]) -> Result<Vec<String>, Error> {
-        parts.iter().map(|part| self.expr(*part)).collect()
+    fn parts(&self, parts: &[ExpressionId]) -> Result<Vec<String>, TranspileError> {
+        parts.iter().map(|part| self.expression(*part)).collect()
     }
 
     /// `where` an access was written: `file:line:col`, what a panic names.
@@ -94,7 +94,7 @@ impl ExpressionPrinter<'_> {
 
     /// A field name as it prints: a number as it is, a name as `Text::ident`.
     fn label(name: &str) -> String {
-        if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { Text::ident(name) }
+        if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { Text::identifier(name) }
     }
 
     /// `Enum::Variant` and the labelled fields of variant `variant` of the enum `ty`.
@@ -103,20 +103,20 @@ impl ExpressionPrinter<'_> {
         let ModelTypeKind::Enum { variants, .. } = &self.ir.type_data(*id).kind else { return None };
         let chosen = variants.get(variant as usize)?;
         let fields = chosen.fields.iter().map(|(name, ty)| (Self::label(name), ty.clone())).collect();
-        Some((format!("{}::{}", TypeItems::new(self.ir).name(*id), Text::ident(&chosen.name)), fields))
+        Some((format!("{}::{}", TypeItems::new(self.ir).name(*id), Text::identifier(&chosen.name)), fields))
     }
 
     /// `S { a: x, b: y }`, `S(x, y)` or `S` for the struct `ty`.
-    fn struct_expression(&self, e: ExpressionId, ty: IrTypeId, fields: &[ExpressionId]) -> Result<Piece, Error> {
+    fn struct_expression(&self, e: ExpressionId, ty: IrTypeId, fields: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         let data = self.ir.type_data(ty);
         let ModelTypeKind::Struct { form, fields: declared } = &data.kind else { return Err(self.unsupported(e, "a struct expression of a type that is not a struct")) };
         let values = self.parts(fields)?;
         let name = TypeItems::new(self.ir).name(ty).to_string();
-        Ok(Piece::new(self.constructed(&name, *form, declared, &values), Self::literal_prec(*form)))
+        Ok(ExpressionPiece::new(self.constructed(&name, *form, declared, &values), Self::literal_precedence(*form)))
     }
 
     /// `E::V { n: x }`, `E::V(x)` or `E::V` for variant `variant` of the enum `ty`.
-    fn variant_expression(&self, e: ExpressionId, ty: IrTypeId, variant: u32, fields: &[ExpressionId]) -> Result<Piece, Error> {
+    fn variant_expression(&self, e: ExpressionId, ty: IrTypeId, variant: u32, fields: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         let ModelTypeKind::Enum { variants, .. } = &self.ir.type_data(ty).kind else { return Err(self.unsupported(e, "a variant expression of a type that is not an enum")) };
         let chosen = variants.get(variant as usize).ok_or_else(|| self.unsupported(e, "a variant out of range"))?;
         let values = self.parts(fields)?;
@@ -125,15 +125,15 @@ impl ExpressionPrinter<'_> {
         // for Rust to infer: it is written on the instance, `Shape::<f64>::Dot`
         let real = if self.plain { "f64" } else { "R" };
         let owner = if items.holds_real(&ValueType::Enum(ty)) { format!("{}::<{real}>", items.name(ty)) } else { items.name(ty).to_string() };
-        let name = format!("{owner}::{}", Text::ident(&chosen.name));
-        Ok(Piece::new(self.constructed(&name, chosen.form, &chosen.fields, &values), Self::literal_prec(chosen.form)))
+        let name = format!("{owner}::{}", Text::identifier(&chosen.name));
+        Ok(ExpressionPiece::new(self.constructed(&name, chosen.form, &chosen.fields, &values), Self::literal_precedence(chosen.form)))
     }
 
     /// How strongly a literal of `form` binds: a braced one (`S { a: x }`) is no atom, because Rust
     /// refuses it bare in the head of an `if`, a `while` or a `match`, so it is parenthesized wherever
     /// it is an operand or a scrutinee; a unit or a tuple one is an atom.
-    fn literal_prec(form: piperine_ir::TypeFieldsForm) -> Prec {
-        if form == piperine_ir::TypeFieldsForm::Named { Prec::Low } else { Prec::Atom }
+    fn literal_precedence(form: piperine_ir::TypeFieldsForm) -> Precedence {
+        if form == piperine_ir::TypeFieldsForm::Named { Precedence::Low } else { Precedence::Atom }
     }
 
     /// `name` built from `values` the way `form` writes it.
@@ -149,12 +149,12 @@ impl ExpressionPrinter<'_> {
     }
 
     /// An index as a Rust `i128`: the integer's value, whatever its width and sign.
-    pub(crate) fn index_value(&self, index: ExpressionId) -> Result<String, Error> {
+    pub(crate) fn index_value(&self, index: ExpressionId) -> Result<String, TranspileError> {
         Ok(format!("{}.get() as i128", self.operand(index)?))
     }
 
     /// `base[index]` with the index checked.
-    fn element_read(&self, e: ExpressionId, base: ExpressionId, index: ExpressionId) -> Result<String, Error> {
+    fn element_read(&self, e: ExpressionId, base: ExpressionId, index: ExpressionId) -> Result<String, TranspileError> {
         let (base_text, site) = (self.operand(base)?, self.site(e));
         Ok(format!("rt::Index::at(&{base_text}, {}, {site:?})", self.index_value(index)?))
     }
@@ -166,7 +166,7 @@ impl ExpressionPrinter<'_> {
 
     /// `a == b`, `a < b` over two aggregates: Rust's derived operators. The code's real `R` compares
     /// by value (`rt::Real` is `PartialEq + PartialOrd`), so an aggregate that holds one derives them.
-    pub(super) fn aggregate_comparison(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<Piece, Error> {
+    pub(super) fn aggregate_comparison(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let symbol = match op {
             BinaryOp::Eq => "==",
             BinaryOp::Ne => "!=",
@@ -176,6 +176,6 @@ impl ExpressionPrinter<'_> {
             BinaryOp::GreaterEqual => ">=",
             _ => return Err(self.unsupported(e, "an operator that does not apply to aggregates")),
         };
-        Ok(Piece::new(format!("{} {symbol} {}", self.piece(lhs)?.at(Prec::Unary), self.piece(rhs)?.at(Prec::Unary)), Prec::Compare))
+        Ok(ExpressionPiece::new(format!("{} {symbol} {}", self.piece(lhs)?.at(Precedence::Unary), self.piece(rhs)?.at(Precedence::Unary)), Precedence::Compare))
     }
 }

@@ -75,7 +75,7 @@ impl WidthBench {
     }
 
     /// The model `file` of the directory as a project.
-    pub fn project(file: &str) -> crate::project::Project {
+    pub fn project(file: &str) -> crate::project::ParityProject {
         Self::RUN.project(file)
     }
 

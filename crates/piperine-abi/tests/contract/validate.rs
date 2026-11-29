@@ -6,9 +6,9 @@
 
 use piperine_abi::layout::{BIT, BYTE, F64, LOW};
 use piperine_abi::raw::{
-    Shape, Cell, DEFAULT, Partial, ShapeStatement, ambient, cell, fn_flag, global, input, kind, op, part, pin_flag, role, watch,
+    RawShape, ShapeCell, DEFAULT, Partial, ShapeStatement, ambient, cell, fn_flag, global, input, kind, op, part, pin_flag, role, watch,
 };
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec, WatchSpec};
 use piperine_abi::validate::{Rule, Validator};
 
 /// The specs of a shape, mutable before it is built.
@@ -18,13 +18,13 @@ struct Specs {
     terms: Vec<TermSpec<'static>>,
     inputs: Vec<InputSpec<'static>>,
     watches: Vec<WatchSpec<'static>>,
-    functions: Vec<FunctionSpec<'static>>,
+    functions: Vec<ShapeFunctionSpec<'static>>,
     reactions: Vec<ReactionSpec<'static>>,
 }
 
 impl Specs {
     fn build(self) -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         for p in self.pins {
             s.pin(p);
         }
@@ -50,7 +50,7 @@ impl Specs {
 const R_DEFAULT: [u8; 8] = [0, 0, 0, 0, 0, 0x40, 0x8f, 0x40];
 
 /// (rule, a defect planted in the raw shape, the entry the error names, its origin)
-type RawRow = (Rule, fn(&mut Shape), &'static str, &'static str);
+type RawRow = (Rule, fn(&mut RawShape), &'static str, &'static str);
 
 /// (rule, the defect, the entry the error names, its origin)
 type Row = (Rule, fn() -> Specs, &'static str, &'static str);
@@ -71,7 +71,7 @@ fn every_shape_local_rule_is_enforced() {
         (Rule::MixedSorts, || { let mut s = CheckedShapes::resistor(); s.functions[0].writes.push(CheckedShapes::pin_cell(0, part::VALUE)); s }, "function i", "res.msl:3:9"),
         (Rule::DiscreteReadsAnalog, || {
             let mut s = CheckedShapes::flip_flop();
-            s.functions[0].reads.push(Cell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE });
+            s.functions[0].reads.push(ShapeCell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE });
             s
         }, "function rise", "dff.msl:2:5"),
         (Rule::ChangedReadByWriter, || { let mut s = CheckedShapes::flip_flop(); s.functions[0].writes = vec![CheckedShapes::pin_cell(2, part::VALUE)]; s }, "function rise", "dff.msl:2:5"),
@@ -114,11 +114,11 @@ fn every_shape_local_rule_is_enforced() {
             s
         }, "reaction sample", "dff.msl:3:5"),
         (Rule::ArrayNotDiscrete, || { let mut s = CheckedShapes::resistor(); s.pins[1].count = 4; s }, "pin p", "res.msl:1:17"),
-        (Rule::ArrayInitLength, || {
+        (Rule::ArrayInitialValueLength, || {
             let mut s = CheckedShapes::flip_flop();
             s.pins[2].count = 4;
             s.pins[2].flags = pin_flag::HAS_INIT;
-            s.pins[2].init = &[0, 0, 0];
+            s.pins[2].initial_value = &[0, 0, 0];
             s
         }, "pin q", "dff.msl:1:18"),
         (Rule::ElementOutOfRange, || {
@@ -132,7 +132,7 @@ fn every_shape_local_rule_is_enforced() {
     let raw_rows: [RawRow; 1] = [(
         Rule::UnreadableList,
         // SAFETY: the same live pointer and length, read by a stride that is refused.
-        |s| s.terms = unsafe { piperine_abi::raw::List::from_raw_parts(s.terms.as_ptr(), s.terms.len(), 8) },
+        |s| s.terms = unsafe { piperine_abi::raw::List::from_raw_parts(s.terms.as_pointer(), s.terms.len(), 8) },
         "shape",
         "",
     )];
@@ -159,7 +159,7 @@ fn every_shape_local_rule_is_enforced() {
     // A3, the second half: with OWNS_CORRECTION, a partial against that limit.
     let mut s = CheckedShapes::resistor_writing_a_limit(fn_flag::OWNS_CORRECTION);
     assert!(Validator::validate(s.clone().build().shape()).is_ok(), "OWNS_CORRECTION and no partial against the limit is legal");
-    s.functions[0].reads.push(Cell { kind: cell::INPUT, index: 0, part: part::VALUE });
+    s.functions[0].reads.push(ShapeCell { kind: cell::INPUT, index: 0, part: part::VALUE });
     s.functions[0].partials.push(Partial { write: 0, to: 0, read: 3, at: 0 });
     let err = Validator::validate(s.build().shape()).expect_err("a partial against the owned limit");
     assert_eq!((err.rule, err.entry.as_str()), (Rule::LimitCorrection, "function i"));
@@ -168,7 +168,7 @@ fn every_shape_local_rule_is_enforced() {
 #[test]
 fn a_zeroed_shape_entry_is_an_unknown_constant() {
     let zero_pin = PinSpec { kind: 0, role: 0, ..PinSpec::event("", role::PRIVATE) };
-    let mut s = ShapeBuf::new();
+    let mut s = ShapeBuffer::new();
     s.pin(zero_pin);
     let err = Validator::validate(s.freeze().shape()).expect_err("a zeroed pin");
     assert_eq!(err.rule, Rule::UnknownConstant);
@@ -179,7 +179,7 @@ fn a_zeroed_shape_entry_is_an_unknown_constant() {
     assert_eq!(err.rule, Rule::UnknownConstant);
 
     let mut specs = CheckedShapes::resistor();
-    specs.functions[0].reads[0] = Cell { kind: 0, index: 0, part: 0 };
+    specs.functions[0].reads[0] = ShapeCell { kind: 0, index: 0, part: 0 };
     let err = Validator::validate(specs.build().shape()).expect_err("a zeroed cell");
     assert_eq!((err.rule, err.entry.as_str()), (Rule::UnknownConstant, "function i"));
 
@@ -219,7 +219,7 @@ fn an_index_is_checked_before_it_is_followed() {
 fn the_valid_fixtures_pass() {
     assert_eq!(Validator::validate(CheckedShapes::resistor().build().shape()), Ok(()));
     assert_eq!(Validator::validate(CheckedShapes::flip_flop().build().shape()), Ok(()));
-    assert_eq!(Validator::validate(ShapeBuf::new().freeze().shape()), Ok(()), "an empty shape");
+    assert_eq!(Validator::validate(ShapeBuffer::new().freeze().shape()), Ok(()), "an empty shape");
     // The legal forms of the three bound rules: a CROSS watch firing an event
     // pin, a term bound read from a discrete F64 pin, a statement on a discrete pin.
     let mut ff = CheckedShapes::flip_flop();
@@ -253,13 +253,13 @@ fn a_shape_with_an_unreadable_list_is_refused() {
     let built = CheckedShapes::resistor().build();
     let mut shape = *built.shape();
     // SAFETY: the shape's live pins, read by a stride below the element (refused).
-    shape.pins = unsafe { piperine_abi::raw::List::from_raw_parts(shape.pins.as_ptr(), shape.pins.len(), size_of::<piperine_abi::raw::Pin>() - 8) };
+    shape.pins = unsafe { piperine_abi::raw::List::from_raw_parts(shape.pins.as_pointer(), shape.pins.len(), size_of::<piperine_abi::raw::Pin>() - 8) };
     let err = Validator::validate(&shape).expect_err("a pin list read below its element size");
     assert_eq!(err.rule, Rule::UnreadableList);
     let mut shape = *built.shape();
     let mut f = *shape.functions.get(0).unwrap();
     // SAFETY: the function's live reads, read by a stride of 4 (refused).
-    f.reads = unsafe { piperine_abi::raw::List::from_raw_parts(f.reads.as_ptr(), f.reads.len(), 4) };
+    f.reads = unsafe { piperine_abi::raw::List::from_raw_parts(f.reads.as_pointer(), f.reads.len(), 4) };
     let fs = [f];
     shape.functions = piperine_abi::raw::List::from_slice(&fs);
     let err = Validator::validate(&shape).expect_err("a cell list read below its element size");
@@ -272,7 +272,7 @@ fn a_reaction_may_read_gmin_and_source_scale() {
     // environment `gmin()` and `source_scale()` as the ambient inputs GMIN and SOURCE_SCALE.
     // FREQ stays refused in a reaction, TIME in a discrete function (it changes at every
     // instant and no event follows it).
-    let ambient_cell = |index| Cell { kind: cell::AMBIENT, index, part: part::VALUE };
+    let ambient_cell = |index| ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE };
     for index in [ambient::GMIN, ambient::SOURCE_SCALE] {
         let mut s = CheckedShapes::flip_flop();
         s.reactions[0].reads.push(ambient_cell(index));
@@ -295,8 +295,8 @@ struct CheckedShapes;
 
 impl CheckedShapes {
     /// The pin cell helper `pin_cell`.
-    fn pin_cell(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin_cell(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
      // 1e3f64, little-endian
@@ -309,7 +309,7 @@ impl CheckedShapes {
                 PinSpec {
                     origin: "res.msl:2:5",
                     flags: pin_flag::HAS_INIT,
-                    init: &R_DEFAULT,
+                    initial_value: &R_DEFAULT,
                     ..PinSpec::discrete("r", role::PARAM, &F64)
                 },
                 PinSpec { origin: "res.msl:1:17", ..PinSpec::continuous("p", role::PORT) },
@@ -324,13 +324,13 @@ impl CheckedShapes {
                 abstol: DEFAULT,
                 max: DEFAULT,
             }],
-            functions: vec![FunctionSpec {
+            functions: vec![ShapeFunctionSpec {
                 name: "i",
                 origin: "res.msl:3:9",
                 reads: vec![CheckedShapes::pin_cell(1, part::VALUE), CheckedShapes::pin_cell(2, part::VALUE), CheckedShapes::pin_cell(0, part::VALUE)],
-                writes: vec![Cell { kind: cell::TERM, index: 0, part: part::VALUE }],
+                writes: vec![ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }],
                 partials: (0..3).map(|read| Partial { write: 0, to: 0, read, at: 0 }).collect(),
-                ..FunctionSpec::default()
+                ..ShapeFunctionSpec::default()
             }],
             ..Specs::default()
         }
@@ -348,17 +348,17 @@ impl CheckedShapes {
                 PinSpec {
                     origin: "dff.msl:1:18",
                     flags: pin_flag::HAS_INIT,
-                    init: &LOW,
+                    initial_value: &LOW,
                     ..PinSpec::discrete("q", role::PORT, &BIT)
                 },
                 PinSpec { origin: "dff.msl:2:5", ..PinSpec::event("rise", role::PRIVATE) },
             ],
-            functions: vec![FunctionSpec {
+            functions: vec![ShapeFunctionSpec {
                 name: "rise",
                 origin: "dff.msl:2:5",
                 reads: vec![CheckedShapes::pin_cell(0, part::VALUE), CheckedShapes::pin_cell(0, part::PREVIOUS), CheckedShapes::pin_cell(0, part::CHANGED)],
                 writes: vec![CheckedShapes::pin_cell(3, part::CHANGED)],
-                ..FunctionSpec::default()
+                ..ShapeFunctionSpec::default()
             }],
             reactions: vec![ReactionSpec {
                 name: "sample",
@@ -377,7 +377,7 @@ impl CheckedShapes {
         let mut s = CheckedShapes::resistor();
         s.inputs.push(InputSpec { name: "vd", origin: "res.msl:4:5", kind: input::LIMIT });
         s.functions[0].flags = flags;
-        s.functions[0].writes.push(Cell { kind: cell::INPUT, index: 0, part: part::PROPOSED });
+        s.functions[0].writes.push(ShapeCell { kind: cell::INPUT, index: 0, part: part::PROPOSED });
         s
     }
 }

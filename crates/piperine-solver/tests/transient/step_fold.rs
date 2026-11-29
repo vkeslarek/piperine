@@ -53,23 +53,23 @@ struct HalvingStepper {
 }
 
 impl StepperStrategy for HalvingStepper {
-    fn propose_dt(
+    fn propose_time_step(
         &mut self,
         _lte: f64,
         dt_actual: f64,
         opts: &StepLimits,
     ) -> f64 {
         self.proposes.fetch_add(1, Ordering::SeqCst);
-        dt_actual.clamp(opts.dt_min, opts.dt_max)
+        dt_actual.clamp(opts.min_time_step, opts.max_time_step)
     }
 
-    fn reject_dt(
+    fn reject_time_step(
         &mut self,
         failed_dt: f64,
         opts: &StepLimits,
     ) -> f64 {
         self.rejects.fetch_add(1, Ordering::SeqCst);
-        (failed_dt * 0.5).max(opts.dt_min)
+        (failed_dt * 0.5).max(opts.min_time_step)
     }
 }
 
@@ -110,10 +110,10 @@ fn custom_stepper_receives_propose_calls_through_plan() {
 fn default_plan_stepper_is_routed_through_accessor() {
     let mut plan = ConvergencePlan::default();
     let opts = TransientAnalysisOptions::new(1e-3, 1e-5);
-    let dt = plan.stepper_mut().propose_dt(1.0, 1e-5, &opts.step_limits());
+    let dt = plan.stepper_mut().propose_time_step(1.0, 1e-5, &opts.step_limits());
     assert!(dt > 0.0, "default stepper returns a positive dt: {dt}");
 
-    let dt_after_reject = plan.stepper_mut().reject_dt(1e-5, &opts.step_limits());
+    let dt_after_reject = plan.stepper_mut().reject_time_step(1e-5, &opts.step_limits());
     assert!(dt_after_reject > 0.0 && dt_after_reject < 1e-5,
         "default reject_dt shrinks dt: {dt_after_reject}");
 }

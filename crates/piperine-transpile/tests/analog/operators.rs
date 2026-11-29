@@ -6,7 +6,7 @@
 #![cfg(unix)]
 
 use piperine_abi::raw::status;
-use piperine_abi::caller::{Commit, Handle};
+use piperine_abi::caller::{CallerCommit, Handle};
 use piperine_ir::{BinaryOp, IrOrigin, Carrier, CarrierRole, TypeConstant, ValueEnvironment, Event, EventSource, Expression, Ir, NoiseSource, DigitalReaction, Statement, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::{Settings, Transpiler};
@@ -72,7 +72,7 @@ impl Bodies {
 }
 
 #[test]
-fn the_delay_terms_clamp_td_to_max() {
+fn the_delay_terms_clamp_delay_to_max() {
     // §14.6.4: `td` above `max` reads as `max`. `terms` reads `a`, the output pin `u` and the
     // param `td`, and writes the flow `0.5·u`, the term `u`, the history term `-x = -a`, and the
     // `TIME` of that term, `min(td, max)`; with `max = 2e-9`:
@@ -164,7 +164,7 @@ fn a_reaction_reads_noise_as_zero() {
     let reaction = *handle.shape().reactions.get(0).expect("one reaction");
     assert_eq!(reaction.reads.len(), 0, "the reaction reads no cell, so no input");
     let mut made = Vec::new();
-    handle.react(0, &[], &mut |c: Commit<'_>| {
+    handle.react(0, &[], &mut |c: CallerCommit<'_>| {
         made.push(c.bytes.to_vec());
         status::OK
     }).expect("the reaction runs");

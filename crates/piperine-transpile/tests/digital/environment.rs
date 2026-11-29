@@ -8,7 +8,7 @@
 #![cfg(unix)]
 
 use piperine_ir::{BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, IrBuilder, ValueType};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
@@ -59,16 +59,16 @@ impl AmbientBody {
 #[test]
 fn a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scale() {
     let mut w = TopDesign::new();
-    let osc = Buck::oscillator(&mut w.b);
+    let osc = Buck::oscillator(&mut w.builder);
     w.place("osc", osc, vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(200e6))], &[("clk", ValueType::Bool)]);
-    let body = AmbientBody::ambient(&mut w.b);
+    let body = AmbientBody::ambient(&mut w.builder);
     let nets: Vec<(&str, ValueType)> = ["clk", "t", "g", "s", "dt", "dg", "ds"]
         .into_iter()
         .map(|n| (n, if n == "clk" { ValueType::Bool } else { ValueType::F64 }))
         .collect();
     w.place("amb", body, vec![], &nets);
     let built = BuiltDesign::new(w.finish());
-    let mut context = Context::default();
+    let mut context = AnalysisContext::default();
     context.tolerances.temperature = KELVIN;
     context.tolerances.gmin = GMIN;
     // 6 ns: the clock changes at 2.5 ns

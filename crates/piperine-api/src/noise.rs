@@ -132,8 +132,8 @@ impl NoiseReport {
         }
         NoiseReport {
             frequencies: result.frequencies.clone(),
-            output: root(&result.out_noise_sq),
-            input: result.input_noise_sq.as_deref().map(root),
+            output: root(&result.out_noise_squared),
+            input: result.input_noise_squared.as_deref().map(root),
             output_total: result.output_total,
             input_total: result.input_total,
             groups: powers.into_iter().map(|(name, series)| (name, root(&series))).collect(),

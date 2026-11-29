@@ -215,7 +215,7 @@ impl DecimalText {
     fn special(pattern: u128, format: BinaryFormat) -> String {
         let sign = if format.is_negative(pattern) { "-" } else { "" };
         match format.classify(pattern) {
-            FloatClass::NaN => "NaN".to_string(),
+            FloatClass::NotANumber => "NaN".to_string(),
             FloatClass::Infinite => format!("{sign}inf"),
             _ => format!("{sign}0"),
         }
@@ -252,15 +252,15 @@ struct ShortestDigits {
     /// The decimal exponent of the leading digit.
     exponent: i64,
     /// The scaled lower boundary of the rounding interval and whether it is included.
-    lower: Boundary,
+    lower: DecimalBoundary,
     /// The scaled upper boundary of the rounding interval and whether it is included.
-    upper: Boundary,
+    upper: DecimalBoundary,
     /// The remainder of the division that produced `scaled`, and its denominator, to rank candidates.
     fraction: (Vec<u64>, Vec<u64>),
 }
 
 /// A boundary of the rounding interval as `numerator / denominator`, scaled like the digits.
-struct Boundary {
+struct DecimalBoundary {
     /// The numerator.
     numerator: Vec<u64>,
     /// The denominator.
@@ -269,7 +269,7 @@ struct Boundary {
     included: bool,
 }
 
-impl Boundary {
+impl DecimalBoundary {
     /// The ordering of the integer `value` against the boundary.
     fn compare(&self, value: u128) -> Ordering {
         value.to_limbs().times(&self.denominator).compare_magnitude(&self.numerator)
@@ -329,7 +329,7 @@ impl ShortestDigits {
     }
 
     /// The boundaries of the values that round to `significand * 2^exponent`, scaled by `10^(35 - decimal)`.
-    fn interval(format: BinaryFormat, significand: u128, exponent: i64, decimal: i64) -> (Boundary, Boundary) {
+    fn interval(format: BinaryFormat, significand: u128, exponent: i64, decimal: i64) -> (DecimalBoundary, DecimalBoundary) {
         let power_of_two = significand == 1u128 << format.fraction_bits() && exponent > format.minimum_exponent() as i64 - format.fraction_bits() as i64;
         let included = significand & 1 == 0;
         let (below, above) = if power_of_two { (1u128, 2u128) } else { (2, 2) };
@@ -338,7 +338,7 @@ impl ShortestDigits {
             let quarter = 4 * significand;
             let total = if subtract { quarter - offset_numerator } else { quarter + offset_numerator };
             let (numerator, denominator) = Self::scaled_fraction(total, exponent - 2, 35 - decimal);
-            Boundary { numerator, denominator, included }
+            DecimalBoundary { numerator, denominator, included }
         };
         (build(below, true), build(above, false))
     }

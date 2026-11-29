@@ -9,9 +9,9 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use std::result::Result;
 
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, BranchIdentifier, CircuitBuilder, Context, FlowOutput, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, Tolerances,
+    AcSweepAnalysisOptions, BranchIdentifier, CircuitBuilder, AnalysisContext, FlowOutput, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, Tolerances,
 };
 
 /// The options of the sweeps of this target.
@@ -23,9 +23,9 @@ impl Sweep {
         let mut builder = CircuitBuilder::new("twin");
         let gnd = builder.ground();
         let top = builder.node("top");
-        builder.device(TwinFlicker::module(), "x1", &[("r", ParamValue::Real(1.0e3))], &[Port::Node(top.clone()), Port::Node(gnd)]);
+        builder.device(TwinFlicker::module(), "x1", &[("r", ParamValue::Real(1.0e3))], &[BindPort::Node(top.clone()), BindPort::Node(gnd)]);
         let mut circuit = builder.build().expect("build");
-        circuit.noise(Sweep::options(CircuitBuilding::node_id(&top), 1.0e3, 1.0e6, steps), Context::default()).expect("noise").solve().expect("solve")
+        circuit.noise(Sweep::options(CircuitBuilding::node_id(&top), 1.0e3, 1.0e6, steps), AnalysisContext::default()).expect("noise").solve().expect("solve")
     }
 
     /// The options of a sweep from `start` to `stop` Hz over `steps` log-spaced points, output `out`.
@@ -54,11 +54,11 @@ fn the_band_total_integrates_the_density_as_ngspice_does() {
     let (top, mid) = (builder.node("top"), builder.node("mid"));
     CircuitBuilding::add_voltage_source(&mut builder, "v1", 1.0, &top, &gnd);
     for (path, r, p, n) in [("r1", r1, &top, &mid), ("r2", r2, &mid, &gnd)] {
-        builder.device(circuit::NoisyResistor::module(), path, &[("r", ParamValue::Real(r))], &[Port::Node(p.clone()), Port::Node(n.clone())]);
+        builder.device(circuit::NoisyResistor::module(), path, &[("r", ParamValue::Real(r))], &[BindPort::Node(p.clone()), BindPort::Node(n.clone())]);
     }
     let mut circuit = builder.build().expect("build");
     let result = circuit
-        .noise(Sweep::options(CircuitBuilding::node_id(&mid), 1.0e3, 1.0e5, 5), Context::default())
+        .noise(Sweep::options(CircuitBuilding::node_id(&mid), 1.0e3, 1.0e5, 5), AnalysisContext::default())
         .expect("noise")
         .solve()
         .expect("solve");
@@ -105,13 +105,13 @@ impl RcWithCurrentInput {
         let mut builder = CircuitBuilder::new("rc");
         let gnd = builder.ground();
         let out = builder.node("out");
-        builder.device(circuit::AcCurrentSource::module(), "iin", &[("i", ParamValue::Real(1.0))], &[Port::Node(out.clone())]);
-        builder.device(circuit::NoisyResistor::module(), "r1", &[("r", ParamValue::Real(1.0e3))], &[Port::Node(out.clone()), Port::Node(gnd.clone())]);
+        builder.device(circuit::AcCurrentSource::module(), "iin", &[("i", ParamValue::Real(1.0))], &[BindPort::Node(out.clone())]);
+        builder.device(circuit::NoisyResistor::module(), "r1", &[("r", ParamValue::Real(1.0e3))], &[BindPort::Node(out.clone()), BindPort::Node(gnd.clone())]);
         CircuitBuilding::add_capacitor(&mut builder, "c1", 1.5915494309189535e-9, &out, &gnd);
         let mut circuit = builder.build().expect("build");
         let mut noise_options = Sweep::options(CircuitBuilding::node_id(&out), 1.0e3, 1.0e6, steps);
         noise_options.input_source_name = input.map(str::to_string);
-        let mut solver = circuit.noise(noise_options, Context::default()).map_err(|e| e.to_string())?;
+        let mut solver = circuit.noise(noise_options, AnalysisContext::default()).map_err(|e| e.to_string())?;
         solver.solve().map_err(|e| e.to_string())
     }
 }
@@ -124,11 +124,11 @@ fn the_input_referred_density_divides_by_the_transfer_from_the_input() {
     let (resistance, capacitance) = (1.0e3, 1.5915494309189535e-9);
     let result = RcWithCurrentInput::run(Some("iin"), 7).expect("noise");
     let current_density = 4.0 * K_B * Tolerances::default().temperature / resistance;
-    let input_noise_sq = result.input_noise_sq.as_ref().expect("an input gives inoise");
+    let input_noise_sq = result.input_noise_squared.as_ref().expect("an input gives inoise");
     for (point, frequency) in result.frequencies.iter().enumerate() {
         let impedance_squared = resistance * resistance / (1.0 + (2.0 * std::f64::consts::PI * frequency * resistance * capacitance).powi(2));
         let expected_out = current_density * impedance_squared;
-        assert!((result.out_noise_sq[point] - expected_out).abs() <= 1.0e-9 * expected_out, "onoise² at {frequency} Hz");
+        assert!((result.out_noise_squared[point] - expected_out).abs() <= 1.0e-9 * expected_out, "onoise² at {frequency} Hz");
         assert!((input_noise_sq[point] - current_density).abs() <= 1.0e-9 * current_density, "inoise² at {frequency} Hz");
     }
     let width = result.frequencies[6] - result.frequencies[0];
@@ -138,7 +138,7 @@ fn the_input_referred_density_divides_by_the_transfer_from_the_input() {
 
     // Without an input the result has no input-referred quantity.
     let alone = RcWithCurrentInput::run(None, 7).expect("noise");
-    assert!(alone.input_noise_sq.is_none() && alone.input_total.is_none());
+    assert!(alone.input_noise_squared.is_none() && alone.input_total.is_none());
 }
 
 #[test]
@@ -164,11 +164,11 @@ impl ShortedResistor {
         let gnd = builder.ground();
         let top = builder.node("top");
         CircuitBuilding::add_voltage_source(&mut builder, "v1", 0.0, &top, &gnd);
-        builder.device(circuit::NoisyResistor::module(), "r1", &[("r", ParamValue::Real(1.0e3))], &[Port::Node(top.clone()), Port::Node(gnd.clone())]);
+        builder.device(circuit::NoisyResistor::module(), "r1", &[("r", ParamValue::Real(1.0e3))], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
         let mut circuit = builder.build().expect("build");
         let mut noise_options = Sweep::options(CircuitBuilding::node_id(&top), 1.0e3, 1.0e5, 5);
         noise_options.output_flow = Some(flow);
-        circuit.noise(noise_options, Context::default()).expect("noise").solve().expect("solve")
+        circuit.noise(noise_options, AnalysisContext::default()).expect("noise").solve().expect("solve")
     }
 }
 
@@ -180,7 +180,7 @@ fn a_flow_output_reads_amperes_per_root_hertz() {
     let expected = (4.0 * K_B * Tolerances::default().temperature / 1.0e3).sqrt();
     for flow in [FlowOutput::Branch(BranchIdentifier::new("v1", "f")), FlowOutput::Term { instance: "r1".into(), term: "i".into() }] {
         let result = ShortedResistor::run(flow.clone());
-        for (point, density) in result.out_noise_sq.iter().enumerate() {
+        for (point, density) in result.out_noise_squared.iter().enumerate() {
             let amperes = density.sqrt();
             assert!((amperes - expected).abs() <= 1.0e-9 * expected, "{flow:?} point {point}: {amperes:e} against {expected:e}");
         }
@@ -198,13 +198,13 @@ impl ResistorLoop {
         let gnd = builder.ground();
         let (a, node_b) = (builder.node("a"), builder.node("b"));
         for (path, r, p, n) in [("r1", 1.0e3, &gnd, &a), ("r2", 2.0e3, &a, &node_b), ("r3", 3.0e3, &node_b, &gnd)] {
-            builder.device(circuit::NoisyResistor::module(), path, &[("r", ParamValue::Real(r))], &[Port::Node(p.clone()), Port::Node(n.clone())]);
+            builder.device(circuit::NoisyResistor::module(), path, &[("r", ParamValue::Real(r))], &[BindPort::Node(p.clone()), BindPort::Node(n.clone())]);
         }
         let mut circuit = builder.build().expect("build");
         let nodes = [CircuitBuilding::node_id(&a), CircuitBuilding::node_id(&node_b)];
         let mut noise_options = Sweep::options(nodes[0].clone(), 1.0e3, 1.0e5, steps);
         configure(&mut noise_options, &nodes);
-        circuit.noise(noise_options, Context::default()).expect("noise").solve().expect("solve")
+        circuit.noise(noise_options, AnalysisContext::default()).expect("noise").solve().expect("solve")
     }
 }
 
@@ -221,7 +221,7 @@ fn a_term_output_adds_its_direct_noise_to_the_circuit_path() {
     let expected: f64 =
         (0..3).map(|index| 4.0 * K_B * Tolerances::default().temperature * g[index] * transfers[index] * transfers[index]).sum();
     let result = ResistorLoop::run(3, |noise_options, _| noise_options.output_flow = Some(FlowOutput::Term { instance: "r2".into(), term: "i".into() }));
-    for (point, got) in result.out_noise_sq.iter().enumerate() {
+    for (point, got) in result.out_noise_squared.iter().enumerate() {
         assert!((got - expected).abs() <= 1.0e-9 * expected, "point {point}: {got:e} against {expected:e}");
     }
 }
@@ -244,9 +244,9 @@ fn a_differential_output_reads_the_pair() {
     assert!((differential - single_ended).abs() > 0.05 * single_ended, "the two outputs must differ");
 
     let result = ResistorLoop::run(3, |noise_options, nodes| noise_options.reference_node = nodes[1].clone());
-    for (point, got) in result.out_noise_sq.iter().enumerate() {
+    for (point, got) in result.out_noise_squared.iter().enumerate() {
         assert!((got - differential).abs() <= 1.0e-9 * differential, "point {point}: {got:e} against {differential:e}");
     }
     let alone = ResistorLoop::run(3, |_, _| {});
-    assert!((alone.out_noise_sq[0] - single_ended).abs() <= 1.0e-9 * single_ended, "{:e} against {single_ended:e}", alone.out_noise_sq[0]);
+    assert!((alone.out_noise_squared[0] - single_ended).abs() <= 1.0e-9 * single_ended, "{:e} against {single_ended:e}", alone.out_noise_squared[0]);
 }

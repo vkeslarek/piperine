@@ -51,7 +51,7 @@ impl IeeeArithmetic {
 
     /// Whether the pattern is a NaN.
     pub fn is_nan(&self, pattern: u128) -> bool {
-        self.format.classify(pattern) == FloatClass::NaN
+        self.format.classify(pattern) == FloatClass::NotANumber
     }
 
     /// Whether the pattern is an infinity.
@@ -61,7 +61,7 @@ impl IeeeArithmetic {
 
     /// Whether the pattern is neither infinite nor NaN.
     pub fn is_finite(&self, pattern: u128) -> bool {
-        !matches!(self.format.classify(pattern), FloatClass::Infinite | FloatClass::NaN)
+        !matches!(self.format.classify(pattern), FloatClass::Infinite | FloatClass::NotANumber)
     }
 
     /// Whether the pattern is a zero.

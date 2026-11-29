@@ -5,7 +5,7 @@
 use super::resolved_graph::ResolvedGraph;
 use crate::support;
 
-use piperine_project::{Manifest, Requirement, Version};
+use piperine_project::{ProjectManifest, Requirement, Version};
 use support::{PackageDirectory};
 
 #[test]
@@ -35,12 +35,12 @@ fn the_graph_mirrors_the_manifests() {
         assert_eq!(node.name, name);
         assert_eq!(node.root, base.join(name).join("src/lib.msl"));
     }
-    let edges = |i: usize| crates[i].dependencies.iter().map(|d| (d.name.clone(), d.crate_name)).collect::<Vec<_>>();
-    assert_eq!(edges(0), [("util".to_string(), graph.packages[1].krate)]);
-    assert_eq!(edges(1), [("base".to_string(), graph.packages[2].krate)]);
+    let edges = |i: usize| crates[i].dependencies.iter().map(|d| (d.name.clone(), d.crate_id)).collect::<Vec<_>>();
+    assert_eq!(edges(0), [("util".to_string(), graph.packages[1].crate_id)]);
+    assert_eq!(edges(1), [("base".to_string(), graph.packages[2].crate_id)]);
     assert!(edges(2).is_empty());
     // The first crate is the root package.
-    assert_eq!(graph.packages[0].dir, app);
+    assert_eq!(graph.packages[0].directory, app);
     assert_eq!(graph.packages[0].manifest.package.name, "app");
     assert_eq!(graph.packages[1].manifest.package.version.minor, 3);
     assert_eq!(graph.packages[0].commit, None);
@@ -56,7 +56,7 @@ fn a_shared_dependency_is_one_crate() {
     let graph = ResolvedGraph::ok(&app);
     let crates = graph.graph.crates();
     assert_eq!(crates.len(), 3);
-    let base_id = |i: usize| crates[i].dependencies.iter().find(|d| d.name == "base").unwrap().crate_name;
+    let base_id = |i: usize| crates[i].dependencies.iter().find(|d| d.name == "base").unwrap().crate_id;
     assert_eq!(base_id(0), base_id(1));
     assert_eq!(crates[base_id(0).index()].name, "base");
 }
@@ -118,7 +118,7 @@ fn package_key_renames_a_dependency() {
     assert_eq!(crates[1].name, "util");
     let edge = &crates[0].dependencies[0];
     assert_eq!(edge.name, "u2");
-    assert_eq!(edge.crate_name, graph.packages[1].krate);
+    assert_eq!(edge.crate_id, graph.packages[1].crate_id);
     // With `package` given, the key is no longer the name asked for.
     let app = PackageDirectory::package(&base.join("app3"), "app3", "1.0.0", &["util = { path = \"../util\", package = \"other\" }"], "");
     let error = ResolvedGraph::only(&app);
@@ -144,7 +144,7 @@ fn version_requirements_follow_the_caret_table() {
     for (text, lower, last, below, past) in rows {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Piperine.toml"), format!("[package]\nname = \"a\"\nversion = \"1.0.0\"\n[dependencies]\nx = {{ path = \".\", version = \"{text}\" }}\n")).unwrap();
-        let manifest = Manifest::load(dir.path()).unwrap();
+        let manifest = ProjectManifest::load(dir.path()).unwrap();
         let requirement = manifest.dependencies[0].requirement.expect("a requirement");
         assert!(requirement.admits(lower), "{text} must admit its lower bound {lower:?}");
         assert!(requirement.admits(last), "{text} must admit {last:?}");
@@ -174,7 +174,7 @@ fn a_requirement_at_the_integer_limit_does_not_overflow() {
     for text in ["18446744073709551615", "0.18446744073709551615", "0.0.18446744073709551615"] {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("Piperine.toml"), format!("[package]\nname = \"a\"\nversion = \"1.0.0\"\n[dependencies]\nx = {{ path = \".\", version = \"{text}\" }}\n")).unwrap();
-        let requirement = Manifest::load(dir.path()).unwrap().dependencies[0].requirement.expect("a requirement");
+        let requirement = ProjectManifest::load(dir.path()).unwrap().dependencies[0].requirement.expect("a requirement");
         let (inside, outside) = match text.matches('.').count() {
             0 => (v(max, max, max), v(0, 0, 0)),
             1 => (v(0, max, max), v(1, 0, 0)),

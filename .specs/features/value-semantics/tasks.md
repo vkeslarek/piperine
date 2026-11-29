@@ -560,7 +560,7 @@ Proof: run booktypes | test e0101_nothing_is_lent ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C37** - The transpile goldens are byte-identical. (VS-11, AC 2, AC 3; T3)
-Proof: run goldens | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run goldens | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C38** - The IR holds no slice type and no slice expression. (VS-12, AC 1; T12)
 Proof: run iragg | test the_ir_holds_no_slice ... ok

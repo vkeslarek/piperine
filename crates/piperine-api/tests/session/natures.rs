@@ -7,9 +7,9 @@
 
 use std::fs;
 
-use piperine_api::{Failure, Overrides, Probe, Project, Session};
+use piperine_api::{Failure, RequestOverrides, Probe, ApiProject, Session};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::{BranchIdentifier, Context, Tolerances};
+use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
 use piperine_transpile::Settings;
 
 /// `HvElectrical` is compatible with `Electrical` (same quantity names) and tolerates 1 mV of
@@ -48,8 +48,8 @@ impl Designs {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         fs::write(&file, format!("{NATURES}{top}")).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = Overrides { analysis: Some("op".into()), backend: Some("interp".into()), top: Some("Top".into()), ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("interp".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().to_path_buf() })
     }
@@ -81,7 +81,7 @@ impl Designs {
     /// `v(entry)` at the operating point of `session`.
     fn operating_point(session: &mut Session, entry: &str) -> f64 {
         let id = Designs::node(session, entry);
-        let solved = session.circuit().expect("a circuit").dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = session.circuit().expect("a circuit").dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&id).expect("a solved node")
     }
 }
@@ -98,8 +98,8 @@ fn a_potential_abstol_of_one_millivolt_reaches_its_node() {
     let circuit = session.circuit().expect("a circuit");
     let bound = circuit.bound();
     let netlist = circuit.netlist();
-    let unknowns = netlist.all_references().into_iter().filter_map(|reference| reference.idx()).count();
-    let at = netlist.reference_for(&piperine_solver::prelude::AnalogVariable::Node(id)).and_then(|reference| reference.idx()).expect("the node is an unknown");
+    let unknowns = netlist.all_references().into_iter().filter_map(|reference| reference.index()).count();
+    let at = netlist.reference_for(&piperine_solver::prelude::AnalogVariable::Node(id)).and_then(|reference| reference.index()).expect("the node is an unknown");
     let scale = vec![0.0; unknowns];
     let accepts = |session_vntol: f64, residual_at_node: f64| {
         let mut tolerances = Tolerances { vntol: session_vntol, ..Tolerances::default() };
@@ -131,8 +131,8 @@ fn a_flow_abstol_of_one_nanoampere_reaches_its_branch() {
     let mut tolerances = Tolerances { abstol: 1e-6, ..Tolerances::default() };
     bound.tighten(&mut tolerances);
     let netlist = circuit.netlist();
-    let unknowns = netlist.all_references().into_iter().filter_map(|r| r.idx()).count();
-    let at = netlist.reference_for(&piperine_solver::prelude::AnalogVariable::Branch(branch)).and_then(|r| r.idx()).expect("the branch is an unknown");
+    let unknowns = netlist.all_references().into_iter().filter_map(|r| r.index()).count();
+    let at = netlist.reference_for(&piperine_solver::prelude::AnalogVariable::Branch(branch)).and_then(|r| r.index()).expect("the branch is an unknown");
     let mut moved = ndarray::Array1::zeros(unknowns);
     moved[at] = 5e-10;
     let still = ndarray::Array1::zeros(unknowns);
@@ -158,8 +158,8 @@ fn a_nature_only_tightens_the_session_abstol_of_a_branch() {
     let bound = circuit.bound();
     assert_eq!(bound.branch_abstol.get(&branch).copied(), Some(1e-12), "{:?}", bound.branch_abstol);
     let netlist = circuit.netlist();
-    let unknowns = netlist.all_references().into_iter().filter_map(|reference| reference.idx()).count();
-    let at = netlist.reference_for(&piperine_solver::prelude::AnalogVariable::Branch(branch)).and_then(|reference| reference.idx()).expect("the branch is an unknown");
+    let unknowns = netlist.all_references().into_iter().filter_map(|reference| reference.index()).count();
+    let at = netlist.reference_for(&piperine_solver::prelude::AnalogVariable::Branch(branch)).and_then(|reference| reference.index()).expect("the branch is an unknown");
     let scale = vec![0.0; unknowns];
     let accepts = |session_abstol: f64, residual_at_branch: f64| {
         let mut tolerances = Tolerances { abstol: session_abstol, ..Tolerances::default() };

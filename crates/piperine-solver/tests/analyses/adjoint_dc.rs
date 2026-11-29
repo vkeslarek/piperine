@@ -7,7 +7,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_solver::prelude::{AdjointOptions, CircuitInstance, Context};
+use piperine_solver::prelude::{AdjointOptions, CircuitInstance, AnalysisContext};
 
 // ── DVG-10: one transpose solve serves every requested parameter ──────────
 //
@@ -33,7 +33,7 @@ fn one_transpose_solve_serves_every_requested_parameter() {
     }
 
     let result = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params), Context::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("solve");
@@ -53,13 +53,13 @@ fn one_transpose_solve_serves_every_requested_parameter() {
 // transpose solve produced a meaningful λ — a wrong indexing or sign on
 // either half surfaces as a wrong value here.
 #[test]
-fn df_dx_is_built_for_a_scalar_output_from_the_converged_dc_solution() {
+fn derivative_is_built_for_a_scalar_output_from_the_converged_dc_solution() {
     let (mut circuit, info) = AdjointDcCircuit::build("Top");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
 
     let params = vec![("r2".into(), "r".into()), ("v1".into(), "dc".into())];
     let result = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params), Context::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("solve");
@@ -96,7 +96,7 @@ fn adjoint_runs_on_a_nonlinear_circuit() {
     let result = circuit
         .adjoint(
             AdjointOptions::new(mid.clone(), vec![("r1".into(), "r".into())]),
-            Context::default(),
+            AnalysisContext::default(),
         )
         .expect("adjoint")
         .solve()

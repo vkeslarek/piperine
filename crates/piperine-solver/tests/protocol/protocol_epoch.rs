@@ -9,7 +9,7 @@ use piperine_device_fixtures::scripted::Call;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
-use piperine_solver::protocol::{Attempt, Ended, Origin, Protocol, ProtocolOptions};
+use piperine_solver::protocol::{Attempt, Ended, SideOrigin, Protocol, ProtocolOptions};
 
 /// One second per tick: a time and its tick are the same number.
 const SPT: f64 = 1.0;
@@ -32,7 +32,7 @@ impl Epoch {
     }
 
     /// The `ChangeOrigin` calls of a log.
-    fn rebases(log: &Log) -> Vec<Origin> {
+    fn rebases(log: &Log) -> Vec<SideOrigin> {
         ScriptedLog::calls(log, |call| matches!(call, Call::ChangeOrigin(_))).into_iter().map(|call| match call {
             Call::ChangeOrigin(origin) => origin,
             other => unreachable!("{other:?}"),

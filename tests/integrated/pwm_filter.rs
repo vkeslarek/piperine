@@ -22,7 +22,7 @@ impl PwmHost {
 
     /// The schedule the run takes.
     fn stimulus() -> Stimulus {
-        PwmHost::DUTIES.iter().fold(Stimulus::new(), |stimulus, (at, duty)| stimulus.drive("duty", ParamValue::Int(*duty), *at))
+        PwmHost::DUTIES.iter().fold(Stimulus::new(), |stimulus, (at, duty)| stimulus.drive("duty", ParamValue::Integer(*duty), *at))
     }
 }
 

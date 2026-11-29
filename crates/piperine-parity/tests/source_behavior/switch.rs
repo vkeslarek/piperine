@@ -8,9 +8,9 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, BranchIdentifier, Context, NodeIdentifier};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AcSweepAnalysisOptions, BranchIdentifier, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::mixed::BuiltDesign;
 
@@ -18,9 +18,9 @@ use piperine_parity::mixed::BuiltDesign;
 struct SwitchModels;
 
 impl SwitchModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/switch.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 
@@ -32,14 +32,14 @@ impl SwitchReadings {
     fn operating_point(top: &str) -> f64 {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&a).expect("v(a)")
     }
 
     /// What the operating point of `top` fails with.
     fn operating_point_failure(top: &str) -> String {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
-        match running.circuit.dc(Context::default()).and_then(|mut dc| dc.solve()) {
+        match running.circuit.dc(AnalysisContext::default()).and_then(|mut dc| dc.solve()) {
             Ok(_) => String::new(),
             Err(e) => e.to_string(),
         }
@@ -67,7 +67,7 @@ impl SwitchReadings {
     fn operating_point_result(top: &str) -> Result<f64, String> {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        match running.circuit.dc(Context::default()).and_then(|mut dc| dc.solve()) {
+        match running.circuit.dc(AnalysisContext::default()).and_then(|mut dc| dc.solve()) {
             Ok(solved) => Ok(solved.get_node(&a).expect("v(a)")),
             Err(e) => Err(e.to_string()),
         }
@@ -76,7 +76,7 @@ impl SwitchReadings {
     /// The drop across `tests/e2e/twins/rdiode.cir`'s junction (5 V behind 1 kOhm into a diode of `is` 1e-14 at
     /// 27 C, `gmin` 1e-12): the root of `(5 - v) / 1k = is (exp(v / vt) - 1) + gmin v`, by bisection, so it
     /// is written from the circuit and not read from the model under test.
-    fn rdiode_drop() -> f64 {
+    fn resistor_and_diode_drop() -> f64 {
         let thermal_voltage = 1.380649e-23 * 300.15 / 1.602176634e-19;
         let residual = |v: f64| (5.0 - v) / 1e3 - 1e-14 * ((v / thermal_voltage).exp() - 1.0) - 1e-12 * v;
         let (mut low, mut high) = (0.0_f64, 5.0_f64);
@@ -91,7 +91,7 @@ impl SwitchReadings {
     fn ac_magnitude(top: &str) -> f64 {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e5, stop_frequency: 1e5, steps: 1, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
         sweep.iter().next().expect("a point").get_node(&a).expect("v(a)").norm()
     }
@@ -171,7 +171,7 @@ fn an_ac_sweep_takes_the_switch_kind_with_static_false() {
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("sweep", "v(a)", Coordinate::OperatingPoint), 1.0, SwitchReadings::operating_point("SweepBench"));
     let mut running = SwitchModels::project().compile("SweepBench").unwrap_or_else(|r| panic!("{r}"));
     let a = NodeIdentifier::Anonymous(running.ir.node_at("SweepBench.a").expect("node a").id().index());
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac
         .solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e6, steps: 4, logarithmic: true })
         .unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
@@ -192,12 +192,12 @@ fn a_limit_under_an_untaken_branch_neither_vetoes_nor_moves() {
 }
 
 #[test]
-fn a_junction_enabled_after_the_operating_point_reaches_the_rdiode_solution() {
+fn a_junction_enabled_after_the_operating_point_reaches_the_resistor_and_diode_solution() {
     // AS-06 AC 2: the limited junction behind 1 kOhm from 5 V is open (v(a) = 5 V) until `en` rises at
     // 1 us; once it runs, the circuit settles at the `rdiode` solution (about 0.7 V): `rdiode.cir`'s
     // `v(out)` where ngspice is present, the root of that circuit's equation otherwise, under
     // `DC_VOLTAGE`; the same junction with no enable lands there too.
-    let wanted = SwitchReadings::rdiode_drop();
+    let wanted = SwitchReadings::resistor_and_diode_drop();
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("ungated junction", "v(a)", Coordinate::OperatingPoint), wanted, SwitchReadings::operating_point_result("JunctionBench").expect("the ungated junction solves"));
     let built = BuiltDesign::of(&SwitchModels::project(), "GatedJunctionBench");
     let a = NodeIdentifier::Anonymous(built.ir.node_at("GatedJunctionBench.a").expect("node a").id().index());
@@ -207,7 +207,7 @@ fn a_junction_enabled_after_the_operating_point_reaches_the_rdiode_solution() {
     ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("gated junction", "v(a) before", Coordinate::Time(before.0)), 5.0, before.1);
     let last = points.last().expect("points");
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("gated junction", "v(a) after", Coordinate::Time(last.0)), wanted, last.1);
-    if let Reference::Golden(golden) = Ngspice::from_environment().run("rdiode") {
+    if let NgspiceReference::Golden(golden) = Ngspice::from_environment().run("rdiode") {
         let at = Point::new("gated junction", "v(a) after against ngspice", Coordinate::Time(last.0)).with_ngspice(golden.version());
         ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(out)"), last.1);
     }
@@ -263,7 +263,7 @@ fn a_bound_step_under_an_if_caps_only_the_steps_that_executed_it() {
 }
 
 #[test]
-fn capic_has_the_admittance_of_a_capacitor_in_ac() {
+fn capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac() {
     // AS-03 AC 6 (§16 H7, §11.1.5): in a sweep `analysis(Analysis::Transient)` is false, so `CapIc` is the
     // capacitor `i +> ddt(c * v)` and `ic` is gone. With R = 1 kOhm, C = 1/(2 pi 100 kHz R) the
     // divider is 1 / (1 + j w R C) = 1 / (1 + j) at 100 kHz: |v(a)| = 1 / sqrt(2).

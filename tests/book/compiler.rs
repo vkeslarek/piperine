@@ -10,13 +10,13 @@ use crate::support;
 
 use std::path::{Path, PathBuf};
 
-use piperine::{Cell, Overrides, Project, Session};
+use piperine::{TableCell, RequestOverrides, ApiProject, Session};
 use piperine_cli::{Cli, Invocation};
 use piperine_lang::elab::Elaborator;
 use piperine_lang::pom::Design;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
-use piperine_parity::ngspice::{Ngspice, Reference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_transpile::Settings;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
@@ -36,7 +36,7 @@ impl Divider {
     }
 
     /// The operating point of the top `Divider`.
-    fn operating_point() -> Overrides {
+    fn operating_point() -> RequestOverrides {
         Faulty::operating_point_of("Divider")
     }
 }
@@ -52,10 +52,10 @@ struct BuiltFiles {
 
 impl BuiltFiles {
     /// Opens a session of `model` on the compiled backend, building into a new cache directory.
-    fn of(model: &Model, overrides: &Overrides) -> BuiltFiles {
+    fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
         let cache = tempfile::tempdir().expect("a cache directory");
-        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
-        let spec = project.request(None, &Overrides { backend: Some("rust".to_string()), ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let spec = project.request(None, &RequestOverrides { backend: Some("rust".to_string()), ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
         let mut files = Vec::new();
         Self::collect(cache.path(), &mut files);
@@ -85,7 +85,7 @@ struct Circuit;
 
 impl Circuit {
     /// The overrides of the twin's `.command`, parsed as the binary parses it.
-    fn overrides(twin: &Twin) -> Overrides {
+    fn overrides(twin: &Twin) -> RequestOverrides {
         let line = std::iter::once("piperine".to_string()).chain(twin.command_arguments());
         match Cli::parse(line) {
             Ok(Invocation::Run { overrides, .. }) => overrides,
@@ -112,12 +112,12 @@ fn the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same() {
     let mid = ran.signal("Divider.mid");
     assert!((mid - 7.5).abs() < 1e-9, "10 V * 3k / (1k + 3k): {mid}");
     match Ngspice::from_environment().run("divider") {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let wanted = golden.printed("v(mid)");
             assert!((wanted - 7.5).abs() < 1e-9, "ngspice prints the same number: {wanted}");
             ToleranceContract::DC_VOLTAGE.assert(&Point::new("divider", "v(mid)", Coordinate::OperatingPoint), wanted, mid);
         }
-        Reference::Skipped => {}
+        NgspiceReference::Skipped => {}
     }
 }
 
@@ -148,7 +148,7 @@ fn the_rust_backend_prints_one_source_file_and_loads_the_library_it_builds() {
     assert_eq!(sources.len(), 1, "one source file for the whole design: {:?}", built.files);
     assert_eq!(built.of_the_design("libdesign.so").len(), 1, "and the library compiled from it, beside it");
     let source = std::fs::read_to_string(sources[0]).expect("the generated source");
-    assert!(source.contains("use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};"), "the library is loaded through the device ABI");
+    assert!(source.contains("use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};"), "the library is loaded through the device ABI");
     assert!(source.contains("// Resistor.analog @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
     assert!(source.contains("// contribution to i(p, n), branch b0 @ devices.msl:8:34"), "and the position of the contribution inside it");
     assert!(source.contains("fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");
@@ -183,8 +183,8 @@ fn a_digital_if_runs_the_arm_its_condition_selects_and_only_that_arm_commits() {
         let column = ran.table.columns.iter().position(|name| name == "Top.q").expect("the table shows q");
         ran.table.rows.last().expect("a last row")[column].clone()
     };
-    assert_eq!(run("false"), Cell::Bool(false), "the arm did not run");
-    assert_eq!(run("true"), Cell::Bool(true), "the arm ran");
+    assert_eq!(run("false"), TableCell::Bool(false), "the arm did not run");
+    assert_eq!(run("true"), TableCell::Bool(true), "the arm ran");
 }
 
 #[test]
@@ -225,8 +225,8 @@ fn the_reverse_bias_sweep_goes_down_to_minus_20_volts() {
     let twin = Corpus::of_repository().twin("diode_rev");
     let ran = Circuit::model(&twin).run(Circuit::overrides(&twin)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.rows.len(), 20, "-1 V to -20 V in steps of 1 V");
-    assert_eq!(ran.cell(0, "DiodeRev.v1.dc"), &Cell::Real(-1.0));
-    assert_eq!(ran.cell(19, "DiodeRev.v1.dc"), &Cell::Real(-20.0));
+    assert_eq!(ran.cell(0, "DiodeRev.v1.dc"), &TableCell::Real(-1.0));
+    assert_eq!(ran.cell(19, "DiodeRev.v1.dc"), &TableCell::Real(-20.0));
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn the_reverse_sweep_worst_difference_is_the_one_the_book_prints() {
     // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance
     let twin = Corpus::of_repository().twin("diode_rev");
     let ran = Circuit::model(&twin).run(Circuit::overrides(&twin)).unwrap_or_else(|failure| panic!("{failure}"));
-    let Reference::Golden(golden) = Ngspice::from_environment().run("diode_rev") else { return };
+    let NgspiceReference::Golden(golden) = Ngspice::from_environment().run("diode_rev") else { return };
     let wanted = golden.real("diode_rev_sweep");
     assert_eq!(wanted.len(), ran.table.rows.len(), "one row per sweep value");
     let worst = wanted.iter().enumerate().map(|(row, (_, current))| (current - ran.real(row, "i(DiodeRev.v1)")).abs()).fold(0.0, f64::max);

@@ -8,14 +8,14 @@ use piperine_device_fixtures::analog::{FixtureModules};
 use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_analog_solver::device::AnalogBinding::Discrete;
-use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, Stage};
+use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 
 const US: f64 = 1e-6;
-const STAGE: Stage = Stage { phase: TrBdf2Phase::Bdf2, h: 0.5 * US, prev_h: 0.5 * US, jump: JumpPosition::None };
+const STAGE: DdtStage = DdtStage { phase: TrBdf2Phase::Bdf2, time_step: 0.5 * US, prev_time_step: 0.5 * US, jump: JumpPosition::None };
 
 #[test]
-fn a_delay_term_reads_its_history_at_t_minus_td() {
+fn a_delay_term_reads_its_history_at_time_minus_delay() {
     // At 4 µs with td = 1.5 µs: t − td = 2.5 µs, between two accepted
     // points, so v = 2.5 from history and the current value weighs 0.
     let mut assembly = DelayCircuits::ramp(1.5 * US, 10.0 * US);

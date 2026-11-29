@@ -287,7 +287,7 @@ fn test_prints_no_table_and_no_other_record() {
 }
 
 #[test]
-fn test_prints_fail_fatal_with_the_msg() {
+fn test_prints_fail_fatal_with_the_message() {
     // Book claims held here: cli~906cefdd
     // HII-15 AC 2: a run whose bench calls `fatal("brownout")` is `FAIL <run> (fatal at <t>: <msg>)` and
     // exit 1; the other run of the project still runs and passes
@@ -649,7 +649,7 @@ impl Repository {
 }
 
 #[test]
-fn fmt_check_passes_on_every_stdlib_file() {
+fn fmt_check_passes_on_every_standard_library_file() {
     // PI-11 AC 2: `piperine fmt --check` names every file of `crates/piperine-lang/std/` and exits 0
     // with no output, the standard library being in the formatter's form
     let std = Repository::root().join("crates/piperine-lang/std");

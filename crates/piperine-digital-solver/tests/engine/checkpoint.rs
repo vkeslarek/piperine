@@ -7,10 +7,10 @@
 use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{CallCounts, Counter, DataFlipFlop, Inverter, MultiRecorder, Settler, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
-use piperine_digital_solver::engine::{Digital, Horizon, Mode};
-use piperine_digital_solver::net::{NetId, NetSpec};
-use piperine_digital_solver::observe::Observation;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
 
@@ -21,16 +21,16 @@ fn restore_returns_store_queue_and_observations_byte_for_byte() {
     // C30
     let mut d = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    EngineBinding::instant(&mut d, Tick(10 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    EngineBinding::instant(&mut d, DigitalTick(10 * NS));
     let cp = d.checkpoint();
     let observed = d.observations().to_vec();
     let q = EngineBinding::net(&d, "q");
     let q_then = d.read(q).to_vec();
     assert!(!observed.is_empty());
 
-    EngineBinding::instant(&mut d, Tick(20 * NS));
-    EngineBinding::instant(&mut d, Tick(30 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(20 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(30 * NS));
     assert_ne!(d.checkpoint(), cp, "the run moved on");
     CallCounts::reset();
     d.restore(&cp);
@@ -44,10 +44,10 @@ fn restore_returns_store_queue_and_observations_byte_for_byte() {
     // the run from the restored state is the run it was
     let mut fresh = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     fresh.start().unwrap();
-    EngineBinding::instant(&mut fresh, Tick(0));
-    EngineBinding::instant(&mut fresh, Tick(10 * NS));
-    EngineBinding::instant(&mut d, Tick(20 * NS));
-    EngineBinding::instant(&mut fresh, Tick(20 * NS));
+    EngineBinding::instant(&mut fresh, DigitalTick(0));
+    EngineBinding::instant(&mut fresh, DigitalTick(10 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(20 * NS));
+    EngineBinding::instant(&mut fresh, DigitalTick(20 * NS));
     assert_eq!(d.observations(), fresh.observations());
 }
 
@@ -56,14 +56,14 @@ fn two_runs_give_identical_observations() {
     // C31: five instances assembled in two different insertion orders
     let mut a = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     let mut b = DividerEngine::divider(&[4, 3, 2, 1, 0]);
-    DividerEngine::run_to_60ns(&mut a);
-    DividerEngine::run_to_60ns(&mut b);
+    DividerEngine::run_to_60nanoseconds(&mut a);
+    DividerEngine::run_to_60nanoseconds(&mut b);
     let (oa, ob) = (a.drain_observations(), b.drain_observations());
     assert!(oa.len() > 50, "a real run: {} observations", oa.len());
     assert_eq!(oa, ob);
     // and the same plan twice
     let mut c = DividerEngine::divider(&[0, 1, 2, 3, 4]);
-    DividerEngine::run_to_60ns(&mut c);
+    DividerEngine::run_to_60nanoseconds(&mut c);
     assert_eq!(c.drain_observations(), oa);
 }
 
@@ -72,33 +72,33 @@ fn every_change_commit_and_record_is_observed_in_order() {
     // C37: eight records through one statement
     let mut d = EngineBinding::engine(vec![("r", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
+    EngineBinding::instant(&mut d, DigitalTick(0));
     d.drain_observations();
-    d.fire(EngineBinding::net(&d, "go"), Tick(3)).unwrap();
-    EngineBinding::instant(&mut d, Tick(3));
+    d.fire(EngineBinding::net(&d, "go"), DigitalTick(3)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(3));
     let seen = d.drain_observations();
-    let records: Vec<&Observation> = seen.iter().filter(|o| matches!(o, Observation::Record { .. })).collect();
-    let want: Vec<Observation> = (1..=8u8)
-        .map(|i| Observation::Record { stream: "r.log".into(), reaction: 0, statement: 0, at: (Tick(3), 0), bytes: vec![i] })
+    let records: Vec<&ObserveObservation> = seen.iter().filter(|o| matches!(o, ObserveObservation::Record { .. })).collect();
+    let want: Vec<ObserveObservation> = (1..=8u8)
+        .map(|i| ObserveObservation::Record { stream: "r.log".into(), reaction: 0, statement: 0, at: (DigitalTick(3), 0), bytes: vec![i] })
         .collect();
     assert_eq!(records, want.iter().collect::<Vec<_>>(), "eight records, none lost to transport");
-    let commits = seen.iter().filter(|o| matches!(o, Observation::Commit { instance, statement: 0, .. } if instance == "r")).count();
+    let commits = seen.iter().filter(|o| matches!(o, ObserveObservation::Commit { instance, statement: 0, .. } if instance == "r")).count();
     assert_eq!(commits, 8);
     assert_eq!(d.read(EngineBinding::net(&d, "log")), [8], "transport leaves the last value in the pin");
-    let changes: Vec<&Observation> = seen.iter().filter(|o| matches!(o, Observation::Change { net, .. } if net == "log")).collect();
+    let changes: Vec<&ObserveObservation> = seen.iter().filter(|o| matches!(o, ObserveObservation::Change { net, .. } if net == "log")).collect();
     // the write of a record pin is delivered as its records alone: a stream may share its path with a signal of the same size, and a
     // change at that path would be read as the signal's (generics: `emit` of an `Option` carrier's own name)
     assert_eq!(changes.len(), 0, "the pin of a record stream reports no change of a net");
-    assert_eq!(seen.first(), Some(&Observation::Fire { net: "go".into(), at: (Tick(3), 0) }));
+    assert_eq!(seen.first(), Some(&ObserveObservation::Fire { net: "go".into(), at: (DigitalTick(3), 0) }));
 
     // the whole stream of a longer run never goes back in time
     let mut d = DividerEngine::divider(&[0, 1, 2, 3, 4]);
-    DividerEngine::run_to_60ns(&mut d);
-    let mut last = (Tick(i64::MIN), 0);
+    DividerEngine::run_to_60nanoseconds(&mut d);
+    let mut last = (DigitalTick(i64::MIN), 0);
     for o in d.drain_observations() {
         let at = match o {
-            Observation::Change { at, .. } | Observation::Fire { at, .. } | Observation::Record { at, .. } => at,
-            Observation::Commit { made, .. } => made,
+            ObserveObservation::Change { at, .. } | ObserveObservation::Fire { at, .. } | ObserveObservation::Record { at, .. } => at,
+            ObserveObservation::Commit { made, .. } => made,
         };
         assert!(at >= last, "{at:?} after {last:?}");
         last = at;
@@ -110,16 +110,16 @@ fn observations_after_a_checkpoint_are_gone_after_restore() {
     // C38
     let mut d = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
+    EngineBinding::instant(&mut d, DigitalTick(0));
     let cp = d.checkpoint();
     let before = d.observations().len();
-    EngineBinding::instant(&mut d, Tick(10 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(10 * NS));
     assert!(d.observations().len() > before);
     d.restore(&cp);
     assert_eq!(d.observations().len(), before);
 
     // what the host already drained cannot be taken back, and restore does not fail on it
-    EngineBinding::instant(&mut d, Tick(10 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(10 * NS));
     let drained = d.drain_observations();
     assert!(!drained.is_empty());
     d.restore(&cp);
@@ -175,14 +175,14 @@ fn a_rewind_equals_the_checkpoint_taken_at_the_mark() {
 fn nested_marks_rewind_in_order() {
     let mut d = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
+    EngineBinding::instant(&mut d, DigitalTick(0));
     let outer_cp = d.checkpoint();
     let outer = d.mark();
-    EngineBinding::instant(&mut d, Tick(10 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(10 * NS));
     let inner_cp = d.checkpoint();
     let inner = d.mark();
-    EngineBinding::instant(&mut d, Tick(20 * NS));
-    EngineBinding::instant(&mut d, Tick(30 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(20 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(30 * NS));
     assert_ne!(d.checkpoint(), inner_cp);
     d.rewind(&inner);
     assert_eq!(d.checkpoint(), inner_cp, "the inner rewind stops at the inner mark");
@@ -193,26 +193,26 @@ fn nested_marks_rewind_in_order() {
     // and the run from there is the run it was
     let mut fresh = DividerEngine::divider(&[0, 1, 2, 3, 4]);
     fresh.start().unwrap();
-    EngineBinding::instant(&mut fresh, Tick(0));
-    EngineBinding::instant(&mut d, Tick(10 * NS));
-    EngineBinding::instant(&mut fresh, Tick(10 * NS));
+    EngineBinding::instant(&mut fresh, DigitalTick(0));
+    EngineBinding::instant(&mut d, DigitalTick(10 * NS));
+    EngineBinding::instant(&mut fresh, DigitalTick(10 * NS));
     assert_eq!(d.observations(), fresh.observations());
 }
 
 #[test]
 fn a_mark_journals_only_the_nets_that_changed() {
     // HYG-14 AC 5: 1 of 1 000 nets changes between the mark and the rewind: one entry.
-    let nets: Vec<NetSpec> = (0..1000).map(|i| NetSpec::discrete(&format!("n{i}"), 1, 1)).collect();
-    let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![], Resolution::default()).unwrap();
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let nets: Vec<DigitalNetSpec> = (0..1000).map(|i| DigitalNetSpec::discrete(&format!("n{i}"), 1, 1)).collect();
+    let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![], TickResolution::default()).unwrap();
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
     let mark = d.mark();
-    d.host_commit(NetId(417), 0, &HIGH, Tick(7)).unwrap();
-    EngineBinding::instant(&mut d, Tick(7));
-    assert_eq!(d.read(NetId(417)), HIGH);
+    d.host_commit(DigitalNetId(417), 0, &HIGH, DigitalTick(7)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(7));
+    assert_eq!(d.read(DigitalNetId(417)), HIGH);
     assert_eq!(d.journaled_nets(), 1, "one net changed: one entry, not a thousand");
     d.rewind(&mark);
-    assert_eq!(d.read(NetId(417)), [0]);
+    assert_eq!(d.read(DigitalNetId(417)), [0]);
     assert_eq!(d.next_due(), None);
     d.release(mark);
 }
@@ -231,8 +231,8 @@ fn a_restore_brings_back_the_held_settle_commits() {
     assert!(!d.holds_settle_commits());
     d.restore(&held);
     assert!(d.holds_settle_commits(), "the commit is held again");
-    d.land_settle_commits(Tick(5));
-    EngineBinding::instant(&mut d, Tick(5));
+    d.land_settle_commits(DigitalTick(5));
+    EngineBinding::instant(&mut d, DigitalTick(5));
     assert_eq!(d.read(EngineBinding::net(&d, "out")), HIGH, "and lands as it would have");
     d.restore(&before);
     assert!(!d.holds_settle_commits(), "a checkpoint from before the commit holds none");
@@ -255,8 +255,8 @@ fn a_restore_takes_back_a_landing() {
     d.start().unwrap();
     SettlerEngine::settle_instant(&mut d);
     let cp = d.checkpoint();
-    d.land_settle_commits(Tick(5));
-    assert_eq!(d.next_due(), Some(Tick(5)));
+    d.land_settle_commits(DigitalTick(5));
+    assert_eq!(d.next_due(), Some(DigitalTick(5)));
     d.restore(&cp);
     assert!(d.holds_settle_commits(), "held again");
     assert_eq!(d.next_due(), None, "no commit is due at the time point");
@@ -268,7 +268,7 @@ struct DividerEngine;
 
 impl DividerEngine {
     /// A divide-by-two: a clock, a flip-flop and an inverter in a loop, and a counter on the clock.
-    fn divider(order: &[usize]) -> Digital {
+    fn divider(order: &[usize]) -> EngineDigital {
         let mut parts: Vec<Option<Placed<'static>>> = vec![
             Some(("clock", Timer::handle(), vec![("out", "clk")])),
             Some(("ff0", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "dn"), ("q", "q")])),
@@ -280,10 +280,10 @@ impl DividerEngine {
     }
 
     /// Runs the start and every instant up to 60 ns.
-    fn run_to_60ns(d: &mut Digital) {
+    fn run_to_60nanoseconds(d: &mut EngineDigital) {
         d.start().unwrap();
         while let Some(t) = d.next_due() {
-            if t > Tick(60 * NS) {
+            if t > DigitalTick(60 * NS) {
                 break;
             }
             EngineBinding::instant(d, t);
@@ -294,16 +294,16 @@ impl DividerEngine {
     /// `tick` event (the clock re-arms through a REPLACE commit and a transported commit, which remove
     /// the commits of their statements that are still pending: the queue's `Removed` undo), or the
     /// next due instant.
-    fn random_step(d: &mut Digital, rng: &mut Lcg) {
+    fn random_step(d: &mut EngineDigital, rng: &mut Lcg) {
         match rng.next(4) {
             0 => {
                 let net = EngineBinding::net(d, ["q2", "dn"][rng.next(2) as usize]);
                 let value = if rng.next(2) == 0 { HIGH } else { LOW };
-                let at = Tick(d.next_due().map_or(0, |t| t.0) + rng.next(40) as i64 * NS / 4);
+                let at = DigitalTick(d.next_due().map_or(0, |t| t.0) + rng.next(40) as i64 * NS / 4);
                 d.host_commit(net, 0, &value, at).unwrap();
             }
             1 => {
-                let at = Tick(d.next_due().map_or(0, |t| t.0) + rng.next(40) as i64 * NS / 4);
+                let at = DigitalTick(d.next_due().map_or(0, |t| t.0) + rng.next(40) as i64 * NS / 4);
                 let tick = EngineBinding::net(d, "clock.tick");
                 d.fire(tick, at).unwrap();
             }
@@ -321,16 +321,16 @@ struct SettlerEngine;
 
 impl SettlerEngine {
     /// A `settler` design whose `out` the analog side reads and whose commit has no delay.
-    fn settler_engine() -> Digital {
-        let plan = PlanBinding::bind_by_name_with(vec![("s", Settler::handle(), vec![("out", "out")])], Resolution::default(), |nets| {
+    fn settler_engine() -> EngineDigital {
+        let plan = PlanBinding::bind_by_name_with(vec![("s", Settler::handle(), vec![("out", "out")])], TickResolution::default(), |nets| {
             nets.iter_mut().find(|n| n.name == "out").unwrap().analog_reads = true;
         })
         .expect("binds");
-        Digital::new(plan, DigitalLimits::default(), TimePointRule::default())
+        EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default())
     }
 
     /// The settle phase of the instant at tick 0, which makes the held commit.
-    fn settle_instant(d: &mut Digital) {
-        d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), Mode { is_static: false, settle: true }).expect("the instant runs");
+    fn settle_instant(d: &mut EngineDigital) {
+        d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode { is_static: false, settle: true }).expect("the instant runs");
     }
 }

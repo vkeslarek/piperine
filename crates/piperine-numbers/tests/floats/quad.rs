@@ -141,7 +141,7 @@ fn f128_arithmetic_and_square_root_are_correctly_rounded() {
 }
 
 #[test]
-fn f128_exact_methods_follow_h2() {
+fn f128_exact_methods_follow_the_value_method_of_the_methods_appendix() {
     let mut scenario = QuadScenario::new(961);
     let specials = QuadScenario::specials();
     for &left in &specials {

@@ -37,7 +37,7 @@ const DEFAULT_MEMBERS: &[&str] = &[
 ];
 
 #[test]
-fn solver_manifest_has_no_in_tree_dev_dependency() {
+fn solver_manifest_has_no_in_tree_development_dependency() {
     let path = SourceTree::workspace_root().join("crates/piperine-solver/Cargo.toml");
     let manifest = std::fs::read_to_string(&path).expect("read the solver manifest");
     let dev = SourceTree::manifest_section(&manifest, "dev-dependencies");
@@ -243,7 +243,7 @@ fn state_records_the_solver_structure_decision() {
 }
 
 #[test]
-fn the_root_package_is_a_re_export_and_nothing_else() {
+fn the_root_package_is_a_reexport_and_nothing_else() {
     // CLI-01 AC 3 (msl-cli T4): the root `src/lib.rs` holds `pub use piperine_api::*;` and no
     // other item; comments and blank lines are not items
     let root = SourceTree::workspace_root().join("src");

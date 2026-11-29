@@ -9,9 +9,9 @@ use piperine_ir::Ir;
 use piperine_solver::prelude::CircuitInstance;
 
 use super::Session;
-use crate::held::Held;
+use crate::held::ApiHeld;
 use crate::host::HostAction;
-use crate::record::Delivery;
+use crate::record::RecordDelivery;
 
 /// The state every runner takes: one analysis of one session.
 pub(super) struct AnalysisRun<'s> {
@@ -20,11 +20,11 @@ pub(super) struct AnalysisRun<'s> {
     /// The circuit the analysis runs on.
     pub(super) circuit: CircuitInstance,
     /// Where the solver's observations go.
-    pub(super) delivery: Box<Delivery>,
+    pub(super) delivery: Box<RecordDelivery>,
     /// The design, which a fault names its model by.
     pub(super) design: Arc<Ir>,
     /// The params `print` names that no net holds, with their values.
-    pub(super) held: Vec<Held>,
+    pub(super) held: Vec<ApiHeld>,
     /// The host's drives and sets due after the start of a transient.
     pub(super) timed: Vec<HostAction>,
 }

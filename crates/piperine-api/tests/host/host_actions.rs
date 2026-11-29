@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Field, Overrides, ParamPath, ParamValue, Project, Record, Session, Table};
+use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ParamPath, ParamValue, ApiProject, Record, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -19,18 +19,18 @@ const DESIGN: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64
 struct ActionSession;
 
 impl ActionSession {
-    fn session(analysis: &str, extra: Overrides) -> Session {
+    fn session(analysis: &str, extra: RequestOverrides) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 
     fn transient(stop: f64, print: &[&str]) -> Session {
-        ActionSession::session("transient", Overrides { stop: Some(stop), max_step: Some(stop / 20.0), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() })
+        ActionSession::session("transient", RequestOverrides { stop: Some(stop), max_step: Some(stop / 20.0), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() })
     }
 
     fn run(session: &mut Session) -> Result<(Table, Vec<Record>), Failure> {
@@ -41,13 +41,13 @@ impl ActionSession {
     }
 
     fn grid(print: &[&str]) -> Session {
-        ActionSession::session("transient", Overrides { stop: Some(1e-6), max_step: Some(1e-7), print_step: Some(5e-7), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() })
+        ActionSession::session("transient", RequestOverrides { stop: Some(1e-6), max_step: Some(1e-7), print_step: Some(5e-7), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() })
     }
 
     /// A run whose clock rises once, at 1 us, so each of the counter's two streams holds one record.
     fn clocked(session: &mut Session) {
         session.drive("clk", ParamValue::Bool(false), 0.0).expect("clk low");
-        session.drive("level", ParamValue::Int(1), 0.0).expect("level");
+        session.drive("level", ParamValue::Integer(1), 0.0).expect("level");
         session.drive("clk", ParamValue::Bool(true), 1e-6).expect("clk high");
     }
 }
@@ -67,14 +67,14 @@ impl ActionOutput {
         records.iter().filter(|r| r.stream == "edge").collect()
     }
 
-    fn field<'a>(record: &'a Record, name: &str) -> &'a Field {
+    fn field<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
         &record.fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {record:?}")).1
     }
 
     /// The values of column `at` of a grid table, one per row.
     fn column(table: &Table, at: usize) -> Vec<f64> {
         table.rows.iter().map(|row| match &row[at] {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }).collect()
     }
@@ -85,15 +85,15 @@ fn a_drive_at_zero_is_the_initial_value() {
     // HII-12 AC 1 (§23.1 rule 4): the value driven before the run is the port's initial value, so
     // an operating point reads it; HII-12 AC 5 (rule 9): a port never driven keeps the initial
     // value its declaration gives
-    let mut driven = ActionSession::session("op", Overrides { print: vec!["clk".into(), "level".into()], ..Overrides::default() });
+    let mut driven = ActionSession::session("op", RequestOverrides { print: vec!["clk".into(), "level".into()], ..RequestOverrides::default() });
     driven.drive("clk", ParamValue::Bool(true), 0.0).expect("drive clk");
-    driven.drive("Top.level", ParamValue::Int(5), 0.0).expect("drive level, written in full");
+    driven.drive("Top.level", ParamValue::Integer(5), 0.0).expect("drive level, written in full");
     let (table, _) = ActionSession::run(&mut driven).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(table.rows[0][1], Cell::Bool(true));
-    assert_eq!(table.rows[1][1], Cell::Int(5));
-    let mut undriven = ActionSession::session("op", Overrides { print: vec!["clk".into(), "level".into()], ..Overrides::default() });
+    assert_eq!(table.rows[0][1], TableCell::Bool(true));
+    assert_eq!(table.rows[1][1], TableCell::Integer(5));
+    let mut undriven = ActionSession::session("op", RequestOverrides { print: vec!["clk".into(), "level".into()], ..RequestOverrides::default() });
     let (table, _) = ActionSession::run(&mut undriven).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!((&table.rows[0][1], &table.rows[1][1]), (&Cell::Bool(false), &Cell::Int(0)));
+    assert_eq!((&table.rows[0][1], &table.rows[1][1]), (&TableCell::Bool(false), &TableCell::Integer(0)));
 }
 
 #[test]
@@ -103,16 +103,16 @@ fn a_drive_later_fires_a_reaction_at_its_time() {
     // driven at 0
     let mut s = ActionSession::transient(2e-6, &[]);
     s.drive("clk", ParamValue::Bool(false), 0.0).expect("clk low");
-    s.drive("level", ParamValue::Int(7), 0.0).expect("level");
+    s.drive("level", ParamValue::Integer(7), 0.0).expect("level");
     s.drive("clk", ParamValue::Bool(true), 1e-6).expect("clk high at 1 us");
     let (_, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     let edges = ActionOutput::edges(&records);
     assert_eq!(edges.len(), 1, "{records:?}");
     assert!((edges[0].time - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
-    assert_eq!(ActionOutput::field(edges[0], "level"), &Field::Int(7));
+    assert_eq!(ActionOutput::field(edges[0], "level"), &ApiRecordField::Integer(7));
     // the record reads `count` before its non-blocking assignment lands (the Book's Blinky prints
     // `count=0` at its first edge)
-    assert_eq!(ActionOutput::field(edges[0], "count"), &Field::Int(0));
+    assert_eq!(ActionOutput::field(edges[0], "count"), &ApiRecordField::Integer(0));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_drive_of_the_wrong_type_is_e0802() {
     // HII-12 AC 4: `clk` is a bit and `level` a u8: a real, an integer for the bit and 300 for
     // the u8 are not their types; the refusal names the port
     let mut s = ActionSession::transient(1e-6, &[]);
-    for (port, value) in [("clk", ParamValue::Real(1.0)), ("clk", ParamValue::Int(1)), ("level", ParamValue::Int(300)), ("level", ParamValue::Bool(true)), ("level", ParamValue::Bytes(vec![1]))] {
+    for (port, value) in [("clk", ParamValue::Real(1.0)), ("clk", ParamValue::Integer(1)), ("level", ParamValue::Integer(300)), ("level", ParamValue::Bool(true)), ("level", ParamValue::Bytes(vec![1]))] {
         match s.drive(port, value, 0.0).expect_err(port) {
             Failure::Host { code: "E0802", message } => assert!(message.contains(port), "{message}"),
             other => panic!("E0802, found {other}"),
@@ -147,10 +147,10 @@ fn an_undriven_top_input_keeps_its_initial_value() {
     // HII-12 AC 5 (§23.1 rule 9): a transient whose host drives `level` and never `clk` has no
     // edge on `clk`, and `clk` keeps its initial value in every row
     let mut s = ActionSession::transient(1e-6, &["clk", "level"]);
-    s.drive("level", ParamValue::Int(3), 0.0).expect("level");
+    s.drive("level", ParamValue::Integer(3), 0.0).expect("level");
     let (table, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     assert!(ActionOutput::edges(&records).is_empty(), "{records:?}");
-    assert!(table.rows.iter().all(|row| row[1] == Cell::Bool(false) && row[2] == Cell::Int(3)), "{table:?}");
+    assert!(table.rows.iter().all(|row| row[1] == TableCell::Bool(false) && row[2] == TableCell::Integer(3)), "{table:?}");
 }
 
 #[test]

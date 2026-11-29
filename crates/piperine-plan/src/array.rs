@@ -16,7 +16,7 @@ pub struct ArrayPin;
 impl ArrayPin {
     /// The bytes of the initial value of array carrier `carrier` (`init` is `Some`): one element's, or every element's
     /// when the constant is an aggregate of the array type `[T; count]`. `None` when it is a value of neither.
-    pub fn init(ir: &Ir, carrier: &Carrier, init: TypeConstant) -> Option<Vec<u8>> {
+    pub fn initial_value(ir: &Ir, carrier: &Carrier, init: TypeConstant) -> Option<Vec<u8>> {
         let count = carrier.count?;
         let every = ValueType::Array(Box::new(carrier.value_type.clone()), count);
         match init {

@@ -70,7 +70,7 @@ mod bound {
     use super::*;
         use piperine_ir::Ir;
     use piperine_solver::prelude::{
-        AcSweepAnalysisOptions, CircuitInstance, Context, NodeIdentifier, Tolerances, TransientAnalysisOptions,
+        AcSweepAnalysisOptions, CircuitInstance, AnalysisContext, NodeIdentifier, Tolerances, TransientAnalysisOptions,
     };
 
     /// Builds, solves and tolerance-checks the hand-built circuits.
@@ -89,7 +89,7 @@ mod bound {
         }
 
         pub fn dc(circuit: &mut CircuitInstance, id: &NodeIdentifier) -> f64 {
-            let result = circuit.dc(Context::default()).expect("dc").solve().expect("solve");
+            let result = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
             result.get_node(id).expect("the node is solved")
         }
 
@@ -99,20 +99,20 @@ mod bound {
 
         /// Newton's own stopping tolerances tightened: at the defaults a converged diode sits a few
         /// 1e-8 (relative) from the fixed point, the solver's residual test, not the circuit.
-        pub fn tight() -> Context {
-            Context { tolerances: Tolerances { reltol: 1e-12, vntol: 1e-14, abstol: 1e-16, ..Tolerances::default() }, ..Context::default() }
+        pub fn tight() -> AnalysisContext {
+            AnalysisContext { tolerances: Tolerances { reltol: 1e-12, vntol: 1e-14, abstol: 1e-16, ..Tolerances::default() }, ..AnalysisContext::default() }
         }
 
         pub fn ac_magnitude(circuit: &mut CircuitInstance, id: &NodeIdentifier, hz: f64) -> f64 {
             let opts = AcSweepAnalysisOptions { start_frequency: hz, stop_frequency: hz, steps: 1, logarithmic: false };
-            let mut ac = circuit.ac(Context::default()).expect("ac");
+            let mut ac = circuit.ac(AnalysisContext::default()).expect("ac");
             let sweep = ac.solve_sweep(opts).expect("sweep");
             sweep.get(0).expect("one point").get_node(id).expect("the node").norm()
         }
 
         pub fn follow(circuit: &mut CircuitInstance, id: &NodeIdentifier, stop: f64) -> Vec<(f64, f64)> {
             let opts = TransientAnalysisOptions::new(stop, stop / 400.0);
-            let result = circuit.transient(opts, Context::default()).expect("transient").solve().expect("solve");
+            let result = circuit.transient(opts, AnalysisContext::default()).expect("transient").solve().expect("solve");
             result.iter().map(|s| (s.time(), s.get_node(id).expect("the node"))).collect()
         }
     }
@@ -197,7 +197,7 @@ fn a_circuit_binds_instances_nodes_and_params() {
     for node in ir.nodes() {
         let named = circuit.node(node.path()).unwrap_or_else(|| panic!("no solver node {}", node.path()));
         // the reference the path names is node `i` of the IR, `Anonymous(i)`
-        let identity = piperine_solver::prelude::Net::from(named).label().to_string();
+        let identity = piperine_solver::prelude::CoreNet::from(named).label().to_string();
         assert_eq!(identity, format!("v({})", bound::CircuitProbe::node(&ir, node.path())), "{}", node.path());
     }
     // the params hold their bound values: r2 = 3 k, so mid = 7.5 V; and `set` addresses them by path
@@ -219,7 +219,7 @@ fn an_unset_param_keeps_its_default() {
     let v1 = circuit.given("DiodeCircuit.v1").expect("the source instance");
     assert_eq!(v1, [("dc".to_string(), piperine_solver::prelude::ParamValue::Real(0.8))]);
     // the pins take their defaults and the bound values when the first analysis starts
-    circuit.dc(piperine_solver::prelude::Context::default()).expect("dc").solve().expect("solve");
+    circuit.dc(piperine_solver::prelude::AnalysisContext::default()).expect("dc").solve().expect("solve");
     let bound = circuit.bound();
     let read = |param: &str| {
         let net = bound.names.params[&("DiodeCircuit.d1".to_string(), param.to_string())];

@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -17,31 +17,31 @@ const DESIGN: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64
 struct MetadataRun;
 
 impl MetadataRun {
-    fn run(overrides: Overrides) -> Result<Table, Failure> {
+    fn run(overrides: RequestOverrides) -> Result<Table, Failure> {
         MetadataRun::run_text(DESIGN, overrides)
     }
 
     /// The table of the design `text` run with `overrides`.
-    fn run_text(text: &str, overrides: Overrides) -> Result<Table, Failure> {
+    fn run_text(text: &str, overrides: RequestOverrides) -> Result<Table, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &Overrides { backend: Some("rust".into()), top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))
     }
 
-    fn op(print: &[&str]) -> Overrides {
-        Overrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() }
+    fn op(print: &[&str]) -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() }
     }
 
-    fn opened(text: &str, overrides: Overrides) -> Session {
+    fn opened(text: &str, overrides: RequestOverrides) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &Overrides { backend: Some("rust".into()), top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 }
@@ -50,9 +50,9 @@ impl MetadataRun {
 struct RealCell;
 
 impl RealCell {
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }
     }
@@ -63,11 +63,11 @@ fn a_param_prints_its_value_in_every_row() {
     // HII-09 AC 1: `<instance>.<param>` is the value the run used, the elaborated one or a set one,
     // in the operating point and in every row of a transient
     let table = MetadataRun::run(MetadataRun::op(&["r1.r", "Top.r2.r"])).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(table.rows[0], [Cell::Text("Top.r1.r".into()), Cell::Real(1000.0)]);
-    assert_eq!(table.rows[1], [Cell::Text("Top.r2.r".into()), Cell::Real(3000.0)]);
-    let set = Overrides { params: vec![("r1.r".into(), 2000.0)], ..MetadataRun::op(&["r1.r"]) };
-    assert_eq!(MetadataRun::run(set).unwrap_or_else(|f| panic!("{f}")).rows[0][1], Cell::Real(2000.0));
-    let tran = Overrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), params: vec![("r1.r".into(), 2000.0)], print: vec!["r1.r".into(), "mid".into()], ..Overrides::default() };
+    assert_eq!(table.rows[0], [TableCell::Text("Top.r1.r".into()), TableCell::Real(1000.0)]);
+    assert_eq!(table.rows[1], [TableCell::Text("Top.r2.r".into()), TableCell::Real(3000.0)]);
+    let set = RequestOverrides { params: vec![("r1.r".into(), 2000.0)], ..MetadataRun::op(&["r1.r"]) };
+    assert_eq!(MetadataRun::run(set).unwrap_or_else(|f| panic!("{f}")).rows[0][1], TableCell::Real(2000.0));
+    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), params: vec![("r1.r".into(), 2000.0)], print: vec!["r1.r".into(), "mid".into()], ..RequestOverrides::default() };
     let table = MetadataRun::run(tran).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 3);
     for row in &table.rows {
@@ -103,17 +103,17 @@ const PORTS: &str = "module Counter(in clk: Bit, out q: Bit<u8> = 0) { limit: f6
 #[test]
 fn metadata_lists_every_param_with_type_value_where_and_structural() {
     // HII-10 AC 1: full path, type, value (a set one shows), `where` text or none, structural, in instance order
-    let set = Overrides { params: vec![("r1.r".into(), 2000.0)], ..MetadataRun::op(&[]) };
+    let set = RequestOverrides { params: vec![("r1.r".into(), 2000.0)], ..MetadataRun::op(&[]) };
     let session = MetadataRun::opened(DESIGN, set);
     let params = session.metadata().params;
     let find = |path: &str| params.iter().find(|p| p.path == path).unwrap_or_else(|| panic!("no {path} in {params:?}"));
     let r1 = find("Top.r1.r");
-    assert_eq!((r1.name.as_str(), r1.ty.as_str(), r1.structural), ("r", "f64", false));
-    assert_eq!(r1.value, Cell::Real(2000.0), "a set value shows");
+    assert_eq!((r1.name.as_str(), r1.value_type.as_str(), r1.structural), ("r", "f64", false));
+    assert_eq!(r1.value, TableCell::Real(2000.0), "a set value shows");
     assert!(r1.check.as_deref().is_some_and(|c| c.contains('r') && c.contains("0.0")), "{:?}", r1.check);
-    assert_eq!(find("Top.r2.r").value, Cell::Real(3000.0));
+    assert_eq!(find("Top.r2.r").value, TableCell::Real(3000.0));
     assert_eq!(find("Top.v1.dc").check, None, "no `where` is none");
-    assert_eq!(find("Top.v1.dc").value, Cell::Real(10.0));
+    assert_eq!(find("Top.v1.dc").value, TableCell::Real(10.0));
     let order: Vec<&str> = params.iter().map(|p| p.path.as_str()).collect();
     assert!(order.iter().position(|p| *p == "Top.v1.dc") < order.iter().position(|p| *p == "Top.r1.r"), "instance order: {order:?}");
 }
@@ -126,23 +126,23 @@ fn metadata_lists_ports_and_streams() {
     let metadata = session.metadata();
     let counter: Vec<&str> = metadata.params.iter().filter(|p| p.path.starts_with("Top.c.")).map(|p| p.path.as_str()).collect();
     assert_eq!(counter, ["Top.c.limit", "Top.c.wide"]);
-    assert_eq!(metadata.params[0].value, Cell::Real(7.0));
-    assert_eq!((metadata.params[1].ty.as_str(), &metadata.params[1].value), ("bool", &Cell::Bool(true)));
+    assert_eq!(metadata.params[0].value, TableCell::Real(7.0));
+    assert_eq!((metadata.params[1].value_type.as_str(), &metadata.params[1].value), ("bool", &TableCell::Bool(true)));
     assert!(metadata.params[0].check.is_some());
     assert_eq!(metadata.streams.len(), 1, "{:?}", metadata.streams);
     assert_eq!(metadata.streams[0].path, "Top.c.tick");
     assert_eq!(metadata.streams[0].fields, [("n".to_string(), "u8".to_string())]);
     // the top of this design declares no port: its list is empty; a port is listed for `Counter` as a top
     assert!(metadata.ports.is_empty(), "{:?}", metadata.ports);
-    let as_top = Overrides { top: Some("Counter".into()), ..MetadataRun::op(&[]) };
+    let as_top = RequestOverrides { top: Some("Counter".into()), ..MetadataRun::op(&[]) };
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, PORTS).expect("write");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &Overrides { backend: Some("rust".into()), ..as_top }).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), ..as_top }).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let ports = session.metadata().ports;
-    assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.ty.as_str())).collect::<Vec<_>>(), [("clk", "in", "bool"), ("q", "out", "u8")]);
+    assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "bool"), ("q", "out", "u8")]);
 }
 
 #[test]
@@ -167,20 +167,20 @@ fn a_bundle_field_is_named_by_its_dotted_path() {
     // BN-07 AC 1, §7 rule 12: a field of a bundle is a carrier named by its path under the instance, so `s.valid` prints as
     // `Top.s.valid`, its value as the carrier holds it, and the top's own bundle port lists one port per field by path
     let table = MetadataRun::run_text(STREAM, MetadataRun::op(&["s.valid", "Top.s.data", "s.ready"])).unwrap_or_else(|f| panic!("{f}"));
-    let names: Vec<&Cell> = table.rows.iter().map(|row| &row[0]).collect();
-    assert_eq!(names, [&Cell::Text("Top.s.valid".into()), &Cell::Text("Top.s.data".into()), &Cell::Text("Top.s.ready".into())]);
-    assert_eq!(table.rows[0][1], Cell::Bool(true), "the producer's `valid`");
-    assert_eq!(table.rows[1][1], Cell::Int(5), "the producer's `data`");
-    assert_eq!(table.rows[2][1], Cell::Bool(false), "the consumer's `ready`");
+    let names: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
+    assert_eq!(names, [&TableCell::Text("Top.s.valid".into()), &TableCell::Text("Top.s.data".into()), &TableCell::Text("Top.s.ready".into())]);
+    assert_eq!(table.rows[0][1], TableCell::Bool(true), "the producer's `valid`");
+    assert_eq!(table.rows[1][1], TableCell::Integer(5), "the producer's `data`");
+    assert_eq!(table.rows[2][1], TableCell::Bool(false), "the consumer's `ready`");
     // the top of this design is `Prod`, its port `tx`: one entry per field, by path, with the direction the view gives
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, STREAM).expect("write");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &Overrides { backend: Some("rust".into()), top: Some("Prod".into()), ..MetadataRun::op(&[]) }).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), top: Some("Prod".into()), ..MetadataRun::op(&[]) }).unwrap_or_else(|f| panic!("{f}"));
     let ports = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).metadata().ports;
     assert_eq!(
-        ports.iter().map(|p| (p.name.as_str(), p.direction, p.ty.as_str())).collect::<Vec<_>>(),
+        ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(),
         [("tx.valid", "out", "bool"), ("tx.ready", "in", "bool"), ("tx.data", "out", "u8")]
     );
 }
@@ -202,12 +202,12 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     // carrier (the element `1` of the array net `lanes.a`, struct of arrays) or a node (`taps[1].p`), relative or in full
     let entries = ["lanes[0].a", "Top.lanes[1].a", "lanes[1].b", "taps[1].p", "Top.taps[0].p"];
     let table = MetadataRun::run_text(LANES, MetadataRun::op(&entries)).unwrap_or_else(|f| panic!("{f}"));
-    let names: Vec<&Cell> = table.rows.iter().map(|row| &row[0]).collect();
-    let written = ["Top.lanes[0].a", "Top.lanes[1].a", "Top.lanes[1].b", "Top.taps[1].p", "Top.taps[0].p"].map(|name| Cell::Text(name.into()));
+    let names: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
+    let written = ["Top.lanes[0].a", "Top.lanes[1].a", "Top.lanes[1].b", "Top.taps[1].p", "Top.taps[0].p"].map(|name| TableCell::Text(name.into()));
     assert_eq!(names, written.iter().collect::<Vec<_>>());
-    assert_eq!(table.rows[0][1], Cell::Bool(true), "lane 0 is raised");
-    assert_eq!(table.rows[1][1], Cell::Bool(false), "lane 1 is lowered");
-    assert_eq!(table.rows[2][1], Cell::Bool(false), "the echo of lane 1 follows its `a`");
+    assert_eq!(table.rows[0][1], TableCell::Bool(true), "lane 0 is raised");
+    assert_eq!(table.rows[1][1], TableCell::Bool(false), "lane 1 is lowered");
+    assert_eq!(table.rows[2][1], TableCell::Bool(false), "the echo of lane 1 follows its `a`");
     assert!((RealCell::real(&table.rows[3][1]) - 2.0).abs() < 1e-9, "tap 1 is held at 2 V: {:?}", table.rows[3][1]);
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
 }

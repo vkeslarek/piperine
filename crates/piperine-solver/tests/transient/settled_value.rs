@@ -7,11 +7,11 @@ use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::solver_devices::settled_value::{FIRED, SettledWatch, TwoWrites};
 
 use piperine_abi::layout::LOW;
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 #[test]
-fn x_changed_does_not_fire_when_the_settled_value_is_unchanged() {
+fn unknown_changed_does_not_fire_when_the_settled_value_is_unchanged() {
     let mut b = CircuitBuilder::new("settled");
     b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[SettledNet::net("go")]);
     b.device(TwoWrites::module(), "tw", &[], &[SettledNet::net("x"), SettledNet::net("go")]);
@@ -32,7 +32,7 @@ struct SettledNet;
 
 impl SettledNet {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 }

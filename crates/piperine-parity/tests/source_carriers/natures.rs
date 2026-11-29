@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Field, NodeSource, Overrides, Project as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{TableCell, Failure, ApiRecordField, NodeSource, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, Context, NodeIdentifier};
-use piperine_solver::protocol::AnalysisKind;
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier};
+use piperine_solver::protocol::SideAnalysisKind;
 use piperine_transpile::Settings;
 
 use piperine_parity::mixed;
@@ -32,14 +32,14 @@ impl RecordSink for Ignore {
 /// One MSL file of `tests/natures/`.
 struct Model {
     /// The project read from that file.
-    project: Project,
+    project: ParityProject,
 }
 
 impl Model {
     /// The project of `tests/natures/<file>`.
     fn of(file: &str) -> Model {
         let root: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/natures").join(file);
-        Model { project: Project::new(&root) }
+        Model { project: ParityProject::new(&root) }
     }
 
     /// `top` elaborated and compiled once.
@@ -56,13 +56,13 @@ impl Model {
     fn operating_point(&self, top: &str, name: &str) -> f64 {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = Model::node(&running.ir, top, name);
-        running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
+        running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
     }
 
     /// Every branch current of the bench `top` at its operating point: the variable and its value.
     fn branch_currents(&self, top: &str) -> Vec<(String, f64)> {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.values().iter().filter(|(variable, _)| matches!(variable.as_ref(), AnalogVariable::Branch(_))).map(|(variable, value)| (format!("{variable:?}"), *value)).collect()
     }
 
@@ -70,7 +70,7 @@ impl Model {
     fn ac_magnitudes(&self, top: &str, name: &str, start: f64, stop: f64, steps: usize) -> Vec<(f64, f64)> {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = Model::node(&running.ir, top, name);
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
         sweep.iter().map(|step| (step.frequency, step.get_node(&node).expect("a node voltage").norm())).collect()
     }
@@ -86,15 +86,15 @@ impl Model {
 
     /// An `op` session of `top` printing `v(<name>)`, as the host opens it on the Rust backend.
     fn host_session(file: &str, top: &str, name: &str) -> Session {
-        let overrides = Overrides { top: Some(top.into()), analysis: Some("op".into()), print: vec![name.into()], ..Overrides::default() };
+        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("op".into()), print: vec![name.into()], ..RequestOverrides::default() };
         Model::open_host(file, overrides)
     }
 
     /// A session of `file` on the Rust backend with `overrides`.
-    fn open_host(file: &str, overrides: Overrides) -> Session {
+    fn open_host(file: &str, overrides: RequestOverrides) -> Session {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/natures").join(file);
         let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &Overrides { backend: Some("rust".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { backend: Some("rust".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let cache = tempfile::tempdir().expect("a temp dir");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"))
@@ -103,10 +103,10 @@ impl Model {
     /// The `dc` sweep of the param `sweep` of `top` from `from` to `to` in steps of `step`, as the
     /// host runs it: the swept value and `v(<name>)` at each point.
     fn dc_sweep(file: &str, top: &str, sweep: &str, (from, to, step): (f64, f64, f64), name: &str) -> Vec<(f64, f64)> {
-        let overrides = Overrides { top: Some(top.into()), analysis: Some("dc".into()), sweep: Some(sweep.into()), from: Some(from), to: Some(to), step: Some(step), print: vec![name.into()], ..Overrides::default() };
+        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("dc".into()), sweep: Some(sweep.into()), from: Some(from), to: Some(to), step: Some(step), print: vec![name.into()], ..RequestOverrides::default() };
         let table = Model::open_host(file, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-        let real = |cell: &Cell| match cell {
-            Cell::Real(value) => *value,
+        let real = |cell: &TableCell| match cell {
+            TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
         };
         table.rows.iter().map(|row| (real(&row[0]), real(&row[1]))).collect()
@@ -122,7 +122,7 @@ impl Model {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == name)
             .map(|r| r.fields.into_iter().map(|(field, value)| match value {
-                Field::Int(value) => (field, value),
+                ApiRecordField::Integer(value) => (field, value),
                 other => panic!("no integer field `{field}`: {other:?}"),
             }).collect())
             .collect()
@@ -150,12 +150,12 @@ fn a_counter_over_a_project_byte_nature_commits_and_records() {
     let seen_counts: Vec<i128> = seen
         .all()
         .iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient)
+        .filter(|o| o.analysis == SideAnalysisKind::Transient)
         .filter_map(|o| streams.decode(o))
         .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
         .filter(|r| r.stream == "seen")
         .map(|r| match r.fields.iter().find(|(name, _)| name == "count") {
-            Some((_, Field::Int(value))) => *value,
+            Some((_, ApiRecordField::Integer(value))) => *value,
             other => panic!("no integer field `count`: {other:?}"),
         })
         .collect();
@@ -251,6 +251,6 @@ fn an_undriven_top_signal_flow_port_is_driven_by_the_host_or_refused_at_the_run(
     }
     session.source("a", NodeSource::dc(1.5)).expect("a source on `a`");
     let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-    let Cell::Real(volts) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0][1]) };
+    let TableCell::Real(volts) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0][1]) };
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("open chain", "v(c)", Coordinate::OperatingPoint), 9.0, volts);
 }

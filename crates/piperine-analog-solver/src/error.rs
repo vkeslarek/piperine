@@ -17,7 +17,7 @@ pub enum SolverDomain {
     Linear,
     SpaceMatrix,
     Device,
-    Sens,
+    Sensitivity,
     Pss,
     Pz,
     Sp,
@@ -37,7 +37,7 @@ impl SolverDomain {
             SolverDomain::Linear => "Linear",
             SolverDomain::SpaceMatrix => "SpaceMatrix",
             SolverDomain::Device => "Device",
-            SolverDomain::Sens => "Sens",
+            SolverDomain::Sensitivity => "Sens",
             SolverDomain::Pss => "PSS",
             SolverDomain::Pz => "PZ",
             SolverDomain::Sp => "SP",
@@ -115,7 +115,7 @@ impl std::fmt::Display for RunError {
 }
 
 #[derive(Debug, Error)]
-pub enum Error {
+pub enum AnalogError {
     #[error("{0}")]
     Run(RunError),
 
@@ -146,9 +146,9 @@ pub enum Error {
     },
 }
 
-impl Error {
-    pub fn wrap(domain: SolverDomain, detail: impl Into<String>, cause: Error) -> Error {
-        Error::WithCause {
+impl AnalogError {
+    pub fn wrap(domain: SolverDomain, detail: impl Into<String>, cause: AnalogError) -> AnalogError {
+        AnalogError::WithCause {
             domain,
             detail: detail.into(),
             cause: Box::new(cause),
@@ -156,8 +156,8 @@ impl Error {
     }
 
     /// A run failure carrying a Part V code.
-    pub fn run(code: RunCode, domain: SolverDomain, detail: impl Into<String>) -> Error {
-        Error::Run(RunError {
+    pub fn run(code: RunCode, domain: SolverDomain, detail: impl Into<String>) -> AnalogError {
+        AnalogError::Run(RunError {
             code,
             domain,
             detail: detail.into(),
@@ -170,7 +170,7 @@ impl Error {
     /// The run code, when this is a run failure.
     pub fn code(&self) -> Option<RunCode> {
         match self {
-            Error::Run(run) => Some(run.code),
+            AnalogError::Run(run) => Some(run.code),
             _ => None,
         }
     }
@@ -179,7 +179,7 @@ impl Error {
     /// any other error.
     pub fn unsettled(&self) -> Option<(i64, &[String])> {
         match self {
-            Error::Unsettled { tick, drives, .. } => Some((*tick, drives)),
+            AnalogError::Unsettled { tick, drives, .. } => Some((*tick, drives)),
             _ => None,
         }
     }
@@ -187,8 +187,8 @@ impl Error {
     /// Re-code a run error: the driver that sees a failure decides which Part V
     /// code it is (an equilibrium, a step at the floor, a step after a jump).
     /// Kept for a host that tags an error with its code; the language tests read the code.
-    pub fn with_code(mut self, code: RunCode) -> Error {
-        if let Error::Run(run) = &mut self {
+    pub fn with_code(mut self, code: RunCode) -> AnalogError {
+        if let AnalogError::Run(run) = &mut self {
             run.code = code;
         }
         self
@@ -196,52 +196,52 @@ impl Error {
 
     /// Stamp the time of the failure on a run error, unless the failing step
     /// already did (its own time is the precise one); other errors pass through.
-    pub fn with_time(mut self, time: f64) -> Error {
-        if let Error::Run(run) = &mut self {
+    pub fn with_time(mut self, time: f64) -> AnalogError {
+        if let AnalogError::Run(run) = &mut self {
             run.time.get_or_insert(time);
         }
         self
     }
 
     /// Record the unknowns (matrix indices) a run error concerns.
-    pub fn with_unknowns(mut self, unknowns: Vec<usize>) -> Error {
-        if let Error::Run(run) = &mut self {
+    pub fn with_unknowns(mut self, unknowns: Vec<usize>) -> AnalogError {
+        if let AnalogError::Run(run) = &mut self {
             run.unknowns = unknowns;
         }
         self
     }
 
     /// Record the names of the unknowns a run error concerns.
-    pub fn with_names(mut self, names: Vec<String>) -> Error {
-        if let Error::Run(run) = &mut self {
+    pub fn with_names(mut self, names: Vec<String>) -> AnalogError {
+        if let AnalogError::Run(run) = &mut self {
             run.names = names;
         }
         self
     }
 
-    pub fn simple(domain: SolverDomain, description: impl Into<String>) -> Error {
-        Error::Simple {
+    pub fn simple(domain: SolverDomain, description: impl Into<String>) -> AnalogError {
+        AnalogError::Simple {
             domain,
             detail: description.into(),
         }
     }
 
     /// A device-side error of the analog assembly.
-    pub(crate) fn device(detail: String) -> Error {
-        Error::simple(SolverDomain::Device, detail)
+    pub(crate) fn device(detail: String) -> AnalogError {
+        AnalogError::simple(SolverDomain::Device, detail)
     }
 
     /// The device error of one entry of one instance: `what` `name` (`origin`) fails with `detail`.
-    pub(crate) fn device_entry(path: &str, what: &str, name: &str, origin: &str, detail: String) -> Error {
-        Error::device(format!("instance `{path}`: {what} `{name}` ({origin}): {detail}"))
+    pub(crate) fn device_entry(path: &str, what: &str, name: &str, origin: &str, detail: String) -> AnalogError {
+        AnalogError::device(format!("instance `{path}`: {what} `{name}` ({origin}): {detail}"))
     }
 
     pub fn cause(
         domain: SolverDomain,
         description: impl Into<String>,
         cause: Box<dyn std::error::Error + Send + Sync>,
-    ) -> Error {
-        Error::WithCause {
+    ) -> AnalogError {
+        AnalogError::WithCause {
             domain,
             detail: description.into(),
             cause,
@@ -249,7 +249,7 @@ impl Error {
     }
 }
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = std::result::Result<T, AnalogError>;
 
 #[cfg(test)]
 mod tests {
@@ -257,14 +257,14 @@ mod tests {
 
     #[test]
     fn a_run_error_displays_its_code_time_and_names() {
-        let err = Error::run(RunCode::E0503, SolverDomain::Dc, "the solve is singular")
+        let err = AnalogError::run(RunCode::E0503, SolverDomain::Dc, "the solve is singular")
             .with_unknowns(vec![0, 1])
             .with_names(vec!["flow of Top.v1 (b0)".into(), "flow of Top.v2 (b0)".into()]);
         assert_eq!(
             err.to_string(),
             "DC: E0503: the solve is singular: flow of Top.v1 (b0), flow of Top.v2 (b0)"
         );
-        let timed = Error::run(RunCode::E0508, SolverDomain::Transient, "step fails at the floor")
+        let timed = AnalogError::run(RunCode::E0508, SolverDomain::Transient, "step fails at the floor")
             .with_time(1.5e-6)
             .with_names(vec!["node of Top.n1.p".into()]);
         assert_eq!(
@@ -276,17 +276,17 @@ mod tests {
 
     #[test]
     fn an_unsettled_loop_carries_its_drives_and_keeps_its_text() {
-        let err = Error::Unsettled { domain: SolverDomain::Digital, tick: 7, drives: vec!["a$drive0".into(), "a$drive1".into()] };
+        let err = AnalogError::Unsettled { domain: SolverDomain::Digital, tick: 7, drives: vec!["a$drive0".into(), "a$drive1".into()] };
         assert_eq!(err.to_string(), "Digital: E0511: the loop at tick 7 did not settle; its drives: a$drive0, a$drive1");
         assert_eq!(err.unsettled(), Some((7, &["a$drive0".to_string(), "a$drive1".to_string()][..])));
-        assert_eq!(Error::simple(SolverDomain::Digital, "x").unsettled(), None);
+        assert_eq!(AnalogError::simple(SolverDomain::Digital, "x").unsettled(), None);
     }
 
     #[test]
     fn a_run_error_without_names_shows_its_unknowns() {
-        let err = Error::run(RunCode::E0505, SolverDomain::Dc, "no equilibrium")
+        let err = AnalogError::run(RunCode::E0505, SolverDomain::Dc, "no equilibrium")
             .with_unknowns(vec![3, 7]);
         assert_eq!(err.to_string(), "DC: E0505: no equilibrium: unknowns #3, #7");
-        assert_eq!(Error::simple(SolverDomain::Dc, "x").code(), None);
+        assert_eq!(AnalogError::simple(SolverDomain::Dc, "x").code(), None);
     }
 }

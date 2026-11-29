@@ -943,7 +943,7 @@ Proof: run srcw | test f128_is_ieee_binary128_bit_for_bit_in_every_operation_and
 Proof: run quad | test f128_arithmetic_and_square_root_are_correctly_rounded ... ok
 
 **C155** - The exact H.2 methods and predicates on `f128` follow H.2 rules 1 to 5, 8 to 10. (CV-31, AC 1; T96)
-Proof: run quad | test f128_exact_methods_follow_h2 ... ok
+Proof: run conversions | test quad::f128_exact_methods_follow_the_value_method_of_the_methods_appendix ... ok
 
 **C156** - Every `as` conversion among every float and integer width follows §1.4.5, rounded once. (CV-30 AC 1, CV-31 AC 1, CV-32 AC 1; T97)
 Proof: run conversions | test every_as_conversion_follows_the_table_of_1_4_5 ... ok
@@ -967,13 +967,13 @@ Proof: run transcendental | test hyperbolic_functions_match_the_reference_vector
 Proof: run transcendental | test the_reference_vectors_are_complete_and_well_formed ... ok
 
 **C163** - `UInt<N>`/`Int<N>` with `N` over 64 wrap modulo `2^N` in every operation and implement the H.1 methods, from source. (CV-32, AC 1; T122)
-Proof: run srcw | test wide_integers_wrap_modulo_two_to_the_n_in_every_operation ... ok
+Proof: run srcw | test number_widths::wide_integers_wrap_modulo_two_to_the_width_in_every_operation ... ok
 
 **C164** - Wide integers of 65 to 128 bits agree with `u128`/`i128` arithmetic masked to `N` bits. (CV-32, AC 1, the library half; T93)
 Proof: run integers | test wide_integers_up_to_128_bits_agree_with_u128_and_i128 ... ok
 
 **C165** - Wide integers above 128 bits agree with big-integer arithmetic modulo `2^N`. (CV-32, AC 1, the library half; T93)
-Proof: run integers | test wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_n ... ok
+Proof: run integers | test integers::wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_width ... ok
 
 **C166** - A literal that does not fit its type is `E0909`, for every width. (CV-32, AC 3; T115)
 Proof: run typesw | test a_literal_out_of_its_type_is_e0909 ... ok

@@ -68,6 +68,24 @@ code (user, 2026-11-18 and 2026-11-21).
 
 ### After the review
 
+**V1 order after the code-clarity review** (user, 2026-11-29; supersedes the order line of the same day):
+
+1. `code-clarity`, then the user's review (the `///` tasks T141–T147, T151 are suspended for a cheaper model)
+2. `resolved-nets-bundles` (required for v1)
+3. `device-abi-simplification` (approved)
+4. `digital-performance` ("super importante")
+5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
+6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
+7. `spice-models`, the rest (library MSL and parity only, no core change)
+8. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
+9. `foreign-models`
+10. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+11. `python-host`
+12. `lang-server`
+13. `arduino-simulator`, then `esp32-simulator`
+
+Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
+
 | Feature | What it delivers | State |
 | --- | --- | --- |
 | `transient-performance` | Faster transients: only observable landings, the tested landing and jump steps, stamps reused, no instant at an idle step, T25's tick epoch. The buck's start went from 804 136 steps / 151.9 s to 210 188 / ~27 s | **delivered** — verified (round 4) and merged (user, 2026-11-22) |

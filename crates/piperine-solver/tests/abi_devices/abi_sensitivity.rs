@@ -5,14 +5,14 @@
 //! `STRUCTURAL` param.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::abi_sensitivity::{Gd};
+use piperine_device_fixtures::solver_devices::abi_sensitivity::{DiscreteConductance};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_abi::raw::Module;
-use piperine_digital_solver::engine::{Horizon, Mode};
-use piperine_digital_solver::tick::Tick;
-use piperine_solver::abi::{AnalogReference, ParamValue, Port};
-use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, Context, Net};
+use piperine_abi::raw::CallModule;
+use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+use piperine_digital_solver::tick::DigitalTick;
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, AnalysisContext, CoreNet};
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -27,7 +27,7 @@ fn sensitivity_uses_declared_partials_and_falls_back_to_a_finite_difference() {
         let label = output.label().to_string();
         let mut options = AdjointOptions::new(output, wrt.clone());
         options.finite_difference_only = difference;
-        (label, circuit.adjoint(options, Context::default()).expect("adjoint").solve().expect("solve"))
+        (label, circuit.adjoint(options, AnalysisContext::default()).expect("adjoint").solve().expect("solve"))
     };
     let (out, declared) = run(false);
     let (_, differenced) = run(true);
@@ -55,12 +55,12 @@ fn a_structural_param_sensitivity_fails_loud() {
         circuit::OptionalResistor::module(),
         "r1",
         &[("w", ParamValue::Real(2.0e-3))],
-        &[Port::Node(top), Port::Node(mid.clone())],
+        &[BindPort::Node(top), BindPort::Node(mid.clone())],
     );
     CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &mid, &gnd);
     let mut circuit = b.build().expect("build");
     let options = AdjointOptions::new(SensitivityDivider::net_of(&circuit, &mid), SensitivityDivider::params(&[("r1", "w")]));
-    let err = circuit.adjoint(options, Context::default()).expect("adjoint").solve().err().expect("refused");
+    let err = circuit.adjoint(options, AnalysisContext::default()).expect("adjoint").solve().err().expect("refused");
     assert!(err.to_string().contains("STRUCTURAL"), "{err}");
 }
 
@@ -71,7 +71,7 @@ fn a_derivative_chains_through_a_discrete_function() {
     let top = b.node("top");
     let mid = b.node("mid");
     CircuitBuilding::add_voltage_source(&mut b, "v1", 10.0, &top, &gnd);
-    b.device(SensitivityDivider::gd(), "x1", &[("r", ParamValue::Real(1.0e3))], &[Port::Node(top), Port::Node(mid.clone())]);
+    b.device(SensitivityDivider::discrete_conductance(), "x1", &[("r", ParamValue::Real(1.0e3))], &[BindPort::Node(top), BindPort::Node(mid.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &mid, &gnd);
     let mut circuit = b.build().expect("build");
 
@@ -82,7 +82,7 @@ fn a_derivative_chains_through_a_discrete_function() {
         bound.digital.start().expect("start");
         let outcome = bound
             .digital
-            .run_instant(Tick(0), &[], Horizon::uniform(Tick(0)), Mode { is_static: true, settle: false })
+            .run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode { is_static: true, settle: false })
             .expect("instant");
         for (net, bytes) in outcome.boundary {
             let slot = bound.names.slots[&net];
@@ -92,7 +92,7 @@ fn a_derivative_chains_through_a_discrete_function() {
     let output = SensitivityDivider::net_of(&circuit, &mid);
     let out = output.label().to_string();
     let options = AdjointOptions::new(output, SensitivityDivider::params(&[("x1", "r")]));
-    let result = circuit.adjoint(options, Context::default()).expect("adjoint").solve().expect("solve");
+    let result = circuit.adjoint(options, AnalysisContext::default()).expect("adjoint").solve().expect("solve");
 
     // v(mid) = 10 r2 / (r + r2), so dv/dr = -10 r2 / (r + r2)^2 = -2.5e-3.
     let d = result.get(&out, "x1", "r").expect("derivative");
@@ -106,8 +106,8 @@ struct SensitivityDivider;
 impl SensitivityDivider {
 
     /// The gd helper `gd`.
-    fn gd() -> &'static Module {
-        Gd::module()
+    fn discrete_conductance() -> &'static CallModule {
+        DiscreteConductance::module()
     }
 
     // ---------------------------------------------------------------------------
@@ -115,7 +115,7 @@ impl SensitivityDivider {
     // ---------------------------------------------------------------------------
 
     /// The net of helper `net_of`.
-    fn net_of(circuit: &CircuitInstance, node: &AnalogReference) -> Net {
+    fn net_of(circuit: &CircuitInstance, node: &AnalogReference) -> CoreNet {
         let var = node.variable().clone();
         circuit
             .nets()

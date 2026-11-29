@@ -3459,9 +3459,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the naming allowance
-- [ ] `git diff --word-diff` of `crates/piperine-transpile/tests/golden/` shows renamed identifiers and nothing else (pasted in the commit body)
-- [ ] Gate check passes: Golden
+- [x] The crate has no row in the naming allowance
+- [x] `git diff --word-diff` of `crates/piperine-transpile/tests/golden/` shows renamed identifiers and nothing else (pasted in the commit body)
+- [x] Gate check passes: Golden
+
+**Departures (T132)**: the 43 rows of `renames.tsv` owned by T132 were executed (24 types, 1 trait, 11 fields, 5 methods, 1 variant, 1 test function) with rust-analyzer's rename over the whole workspace (a script finds each declaration from its row and asks the server for the rename, so uses, imports, struct shorthands and inline format arguments follow). The embedded names of generated code were then spelled by hand in `piperine-transpile/src/print` (`DeviceEval`, `DeviceReact`, `DeviceValues`, `DeviceFlow`, `CallModule`, `RawShape`, `ShapeCell`, `ShapeField`, `ShapeLayout`, `ShapeBuffer`, `ShapeFunctionSpec`, `cx_.jacobian()`, the `initial_value:` pin field, and the `RESERVED` list of names an MSL name must not shadow); the five goldens moved by identifier only (`git diff 5b8b727b2 abf587233 --word-diff=porcelain` of `tests/golden/`, by token count, shows only renamed spellings: `Cell`→`ShapeCell` 58, `Eval<'_>`→`DeviceEval<'_>` 18, `FunctionSpec`→`ShapeFunctionSpec` 26 (`s.function(` and `..::default()`), `init:`→`initial_value:` 7, `cx_.jac()[n]`→`cx_.jacobian()[n]` 13, and per file 5 each `ShapeBuf`→`ShapeBuffer`, `Shape`→`RawShape`, `Module`→`CallModule`, `Flow`→`DeviceFlow`, `React`→`DeviceReact`, `Values`→`DeviceValues`, plus the reordered `use` lists; no other token changes; the spellings, `Cell`, `Eval<'_>`, `FunctionSpec`, `ShapeBuf`, `Module`, `Flow`, `jac`, ... to the new ones). The names `thunk::module` and `thunk::library` stay (not rows of T132; findings.md 1.2). The Book's Rust device listing and its four abi block fingerprints (`tests/book/inventory.tsv`), and the one source assertion of `tests/book/compiler.rs`, follow. One test was renamed (`repoints/T132.tsv`). Allowances only fell: the 15 `undeclared_words` and 20 `repeated_type_names` rows of piperine-abi are gone, with 8 `repeated_type_names` rows of other crates whose abi twin was the only repeat; the abi-keyed rows of `undocumented_items`, `impls_away_from_their_type` and `test_only_items` were re-keyed net-zero.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3482,8 +3484,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Both crates have no row in the naming allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] Both crates have no row in the naming allowance
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
+
+**Departures (T133)**: the 122 rows owned by T133 (41 types, 1 trait, 43 fields, 25 methods, 10 test functions, 2 variants) were executed with rust-analyzer\'s rename over the workspace, as in T132; three method rows (`set_src_scale`, `propose_dt`, `reject_dt` on `ScriptedDriver` and `StepperStrategy`) were closed by the renames of the trait\'s other implementors, and two fields of enum variants (`DagStep::Relax.fns`, `NetWriter::Function.k`) were renamed by a scope that names the variant. Two rows of the map changed: the two test types `Env` of `piperine-digital-solver/tests/engine/{functions,reactions}.rs` were both mapped to `DeviceEnvironment`, which `collisions_with_declared` refuses once both are executed, so they are `FunctionEnvironment` and `ReactionEnvironment`. Five tests were renamed (`repoints/T133.tsv`) and seven renamed tests (five unit tests of `math/integration.rs`, two of `assembly`) that closed features\' proofs cited are unnamed now: `uncited_tests.tsv` holds seven new verdict rows. Allowances only fell (the sub-solvers\' `undeclared_words` and `repeated_type_names` rows are gone, with the rows of other crates whose twin was the only repeat; abi-style re-keys of `undocumented_items` and worklists net-zero).
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -3504,8 +3508,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the naming allowance or in `no_bare_type_name_is_declared_twice`
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api`
+- [x] The crate has no row in the naming allowance or in `no_bare_type_name_is_declared_twice`
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api`
+
+**Departures (T134)**: the 133 rows owned by T134 were executed with rust-analyzer's rename over the workspace, as in T132 (six struct shorthands of `SpPort` in `sp.rs` tests needed `reference_impedance: z0` by hand). Seventeen tests were renamed (`repoints/T134.tsv`): their rows of `uncited_tests.tsv` were re-keyed with their verdicts, or, where the closed features cited the old name, given a new verdict row. Allowances only fell: the crate's `undeclared_words` and `repeated_type_names` rows are gone, other allowance rows and worklists keyed by a renamed item were re-keyed net-zero.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick
@@ -3526,8 +3532,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three crates have no row in the naming allowance
-- [ ] Gate check passes: Golden
+- [x] The three crates have no row in the naming allowance
+- [x] Gate check passes: Golden
+
+**Departures (T135)**: the 50 rows owned by T135 were executed with rust-analyzer's rename over the workspace, as in T132. The embedded runtime of generated code spells two numbers types (`rt.rs`, `rt/widths.rs`, `print/expression/widths.rs`): `rt::WideUInt` and `rt::WideInt` are `rt::WideUnsignedInteger` and `rt::WideInteger` in the printed text, by hand; no golden holds them. Five tests were renamed (`repoints/T135.tsv`) and their `uncited_tests.tsv` rows follow. Allowances only fell.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3548,9 +3556,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] No crate but `piperine-lang` has a row in the naming allowance
-- [ ] `every_row_names_an_existing_test` passes under `**Run book**`; `cargo test -p piperine --test book` passes
-- [ ] Gate check passes: Golden
+- [x] No crate but `piperine-lang` has a row in the naming allowance
+  - Note: the rows left outside `piperine-lang` are the module rows of T137 (`config`, `iv`, `num`, `sens`, `rt`, `int`), and the nineteen embedded-runtime rows of `src/rt/*.rs` (the twelve named in T136's Departures and seven more, among them `Extrapolation` and the four `to_int`/`to_uint` rows), which moved to T137 (coordinator decision, logged for T155: goldens may move there, by identifier). The nine twin-named tests are named exceptions, not renames: they mirror the ngspice netlist names of the frozen twins, so the glossary holds them as compound terms (`diode_iv`, `delay_tline`, `tran_dq`, `sens_divider`, `temp_res`, `tnom_res`, `isrc_r`), never as plain words (a plain `iv`, `sens` or `res` would clear every unrelated use: fix round 1 of the verification of this phase), `diode_rs` and `diode_rev` are glossary terms of their own too (no longer third-column entries of `rs` and `rev`), and the twin rows are gone from the map and the allowance; the module rows `iv` and `sens` and the lang `res` (resolution) rows stay.
+- [x] `every_row_names_an_existing_test` passes under `**Run book**`; `cargo test -p piperine --test book` passes
+- [x] Gate check passes: Golden
+
+**Departures (T136)**: the rows owned by T136 were executed with rust-analyzer's rename over the workspace, as in T132, with two groups settled by the coordinator (see the Note under the first box) (their rows stay in `renames.tsv` and their allowance rows stay): (1) the nineteen rows of the embedded runtime that generated code spells (`src/rt/{real,int,pin,control,commits,table}.rs`: `Real`, `Dual` and its `v`/`d`, `Int`, `UInt`, `Field`, `Tag`, `Depth`, `Index`, `Entry`, `xs`, `ys`, ...): the goldens spell them, and design.md "What may move" lets the runtime's names move goldens only in T132 and T137, so T136 stops short of them (the executed rename was reverted, `rt/*.rs` and the call sites in `piperine-lang/tests/elab_values/values.rs` and the transpile tests are as at the base; the unit test of `rt/real.rs` names the interpreter's renamed `InterpreterDual`); T137, which moves the `rt` path and may move goldens by identifier, can take them. (2) The nine tests of `tests/scenarios.rs` and of `piperine-parity/tests/parity/` named after their twin (`diode_rev`, `diode_rs`, `diode_iv`, `isrc_r`, `delay_tline`, `sens_divider`, `temp_res`, `tnom_res`, `tran_dq`): `every_twin_has_a_scenario_test` and the Book's `every_circuit_of_the_comparison_table_has_a_twin_and_a_scenario_test` look for `fn <twin>() {`, and the twins are frozen, so the tests keep their names (the glossary holds `diode_rs` and `diode_rev` as compound terms like the other seven twin names, and their map and allowance rows are gone; the two other SPICE diode names of the `rs` row were renamed and left). (3) Nothing else. By hand: `SpPort`/`Panel` struct shorthands rust-analyzer left unresolved, `P._x` is `_unused_abscissa` (the underscore keeps the field unread without a lint), the five rows whose scope named a variant or type renamed earlier in the run (`Analysis::Sens`, ...) were run with the new scope. Map rows changed: the test types that two or three files each declared under one new name, which `collisions_with_declared` refuses once every file is executed, take a file subject (`WalkLaboratory`, `StimulusLaboratory`, `TermsLaboratory`, `GenericRectangle`, `TermsRandomNumberGenerator`). 150 tests were renamed (`repoints/T136.tsv`; proofs of closed features that cite a renamed unit test were rewritten in place, `parity_oracles.tsv` and `duplicate_tests.tsv` re-keyed). `CLAUDE.md` names `ApiProject` and `ApiVerdict`. No Book listing, example or twin names a renamed api item. Allowances only fell.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -3570,6 +3581,8 @@ T152 → T153 → T154 → T155
 **Requirement**: CC-02, CC-05
 **Lane**: single
 **Executor**: Sonnet
+
+**Note (from T136)**: T137 also executes the nineteen embedded-runtime rows (the twelve listed, `Extrapolation` and the `to_int`/`to_uint` rows among the others) that T136 handed over (`piperine-transpile/src/rt/*.rs`: `Real`, `Dual` and its `v`/`d`, `Int`, `UInt`, `Field`, `Tag`, `Depth`, `Index`, `Entry`, `xs`, `ys`, `concat`), together with the `rt` path move; the goldens move by identifier only there.
 
 **Done when**:
 
@@ -3654,6 +3667,8 @@ T152 → T153 → T154 → T155
 
 ### T141: Doc comments: `msl/` and `pom/`
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: A `///` on every struct, enum, trait, alias, method and function of the two directories, and on each field and variant whose meaning its name and type do not give: what it is for; for a method, what it returns or changes; a non-evident block says why and cites its rule (CC-10 AC 3).
 **Where**: `crates/piperine-language/src/pom`
 **Depends on**: T140
@@ -3677,6 +3692,8 @@ T152 → T153 → T154 → T155
 
 ### T142: Doc comments: `types/`
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: The same for `types/`.
 **Where**: `crates/piperine-language/src/types`
 **Depends on**: T141
@@ -3698,6 +3715,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T143: Doc comments: `elaboration/`; the crate denies missing docs
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `elaboration/`, `refusal` and the crate root; `#![deny(missing_docs)]` in `lib.rs`.
 **Where**: `crates/piperine-language/src/elaboration`
@@ -3723,6 +3742,8 @@ T152 → T153 → T154 → T155
 
 ### T144: Doc comments: `piperine-ir`
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: The same for `piperine-ir` (139 methods, 32 types, 393 fields and variants at the inventory; `model/` first); `#![deny(missing_docs)]`.
 **Where**: `crates/piperine-ir/src`
 **Depends on**: T140
@@ -3744,6 +3765,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T145: Doc comments: abi, plan, project, numbers
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `piperine-abi` (the 89 role and flag constants of `raw/constants.rs` among them), `piperine-plan`, `piperine-project`; `#![deny(missing_docs)]` in each (`piperine-numbers` has it).
 **Where**: `crates/piperine-abi/src`
@@ -3767,6 +3790,8 @@ T152 → T153 → T154 → T155
 
 ### T146: Doc comments: the three solver crates
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: The same for `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver` (whose `lib.rs` has no doc at all today); `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-solver/src`
 **Depends on**: T145
@@ -3788,6 +3813,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T147: Doc comments: transpile, interpreter, api, cli, parity, the support crates
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for the remaining crates; `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-api/src`
@@ -3879,6 +3906,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T151: The doc guard is strict
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: Delete the documentation allowances; `every_item_is_documented` holds for every private and public item outside test code.
 **Where**: `crates/piperine-repository-guards/tests/documentation.rs`
@@ -4037,7 +4066,7 @@ Proof: run structure | test the_architecture_document_names_every_step_and_owner
 
 **C12** - The twin goldens, the transpile goldens and the Book's rows are what they were, outside design.md "What may move"; no tolerance changed. (CC-09, AC 1; T155)
 Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
-Proof: run golden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run golden | test the_five_core_bodies_print_as_the_golden_files ... ok
 Proof: run book | test every_block_of_the_book_has_one_row ... ok
 Proof: `cargo test -p piperine-parity --test parity`
 

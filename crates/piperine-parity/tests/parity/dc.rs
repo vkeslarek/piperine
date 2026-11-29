@@ -6,8 +6,8 @@
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::Context;
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_solver::prelude::AnalysisContext;
 
 /// One DC sweep comparison: the fixture, ngspice's export and the rows it prints.
 struct Sweep {
@@ -26,23 +26,23 @@ impl Sweep {
     }
 
     /// The sweep on `backend` against the reference run already made.
-    fn compare_on(&self, reference: &Reference, backend: Backend) {
+    fn compare_on(&self, reference: &NgspiceReference, backend: Backend) {
         let fixture = self.fixture;
         let mut bench = Bench::load_on(fixture, backend);
         let source = bench.source("v1");
         let rows = match reference {
-            Reference::Golden(golden) => {
+            NgspiceReference::Golden(golden) => {
                 let rows = golden.real(self.export);
                 golden.expect_rows(self.export, &rows, self.rows);
                 rows
             }
-            Reference::Skipped => vec![(0.8, 0.0)],
+            NgspiceReference::Skipped => vec![(0.8, 0.0)],
         };
         for (sweep, wanted) in rows {
             bench.set("v1", "dc", sweep);
-            let result = bench.circuit().dc(Context::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{fixture}: solve at {sweep} on {}: {error}", backend.name()));
+            let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{fixture}: solve at {sweep} on {}: {error}", backend.name()));
             let actual = result.get_branch(source.clone()).unwrap_or_else(|| panic!("{fixture}: no flow of v1 at {sweep} on {}", backend.name()));
-            if let Reference::Golden(golden) = reference {
+            if let NgspiceReference::Golden(golden) = reference {
                 let at = Point::new(fixture, "i(v1)", Coordinate::Sweep(sweep)).with_ngspice(golden.version()).with_backend(backend.name());
                 ToleranceContract::DC_CURRENT.assert(&at, wanted, actual);
             }

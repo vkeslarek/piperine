@@ -10,8 +10,8 @@ use piperine_transpile::{Cache, Settings};
 
 use crate::cli::Out;
 use crate::commands::Locate;
-use crate::exit::Exit;
-use crate::render::diagnostic::Report;
+use crate::exit::CliExit;
+use crate::render::diagnostic::DiagnosticReport;
 
 /// What a project's build writes, under the package directory.
 const TARGET: &str = "target";
@@ -25,20 +25,20 @@ pub struct CleanCommand {
 impl CleanCommand {
     /// Exit 0 with `removed target` (and, for the cache, a line on standard error), or
     /// `nothing to remove` when there was nothing; exit 1 when a directory cannot be removed.
-    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> Exit {
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match Locate::package(self.project.as_deref()) {
             Ok(project) => project,
             Err(failure) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
-                let _ = Report::write(&failure, err);
-                return Exit::Failed;
+                let _ = DiagnosticReport::write(&failure, err);
+                return CliExit::Failed;
             }
         };
-        match self.attempt(project.dir(), out, err) {
-            Ok(()) => Exit::Done,
+        match self.attempt(project.directory(), out, err) {
+            Ok(()) => CliExit::Done,
             Err(message) => {
                 let _ = writeln!(err, "error: {message}");
-                Exit::Failed
+                CliExit::Failed
             }
         }
     }

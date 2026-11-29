@@ -4,7 +4,7 @@
 //! first, alone, in a struct, in an array and in a record field. The oracle is the spec's §2 table
 //! (the IEEE 754 bit pattern; two's complement) written out by hand in each expectation.
 
-use piperine_abi::raw::{Layout, Pin, Shape, kind, leaf};
+use piperine_abi::raw::{ShapeLayout, Pin, RawShape, kind, leaf};
 use piperine_ir::{AggregateData, BodyId, BodySpec, Carrier, CarrierRole, TypeConstant, Derives, TypeFieldsForm, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, IrOrigin, TypeData, ModelTypeKind, ValueType, WideData};
 use piperine_plan::{BodyPlan, CarrierLayout, CompositeLayout, NumberLayout, PinLayout};
 
@@ -66,12 +66,12 @@ struct PinReading;
 
 impl PinReading {
     /// A pin of `shape` by name.
-    fn pin<'a, 's>(shape: &'a Shape<'s>, name: &str) -> &'a Pin<'s> {
+    fn pin<'a, 's>(shape: &'a RawShape<'s>, name: &str) -> &'a Pin<'s> {
         shape.pins.iter().find(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no pin `{name}`"))
     }
 
     /// The fields of a layout as `(leaf, offset, count)`.
-    fn fields(layout: &Layout<'_>) -> Vec<(u32, u32, u32)> {
+    fn fields(layout: &ShapeLayout<'_>) -> Vec<(u32, u32, u32)> {
         layout.fields.iter().map(|f| (f.leaf, f.offset, f.count)).collect()
     }
 }
@@ -148,16 +148,16 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
     let mut expected = vec![0u8; 32];
     expected[0] = 3;
     expected[8] = 1;
-    assert_eq!(wide.init.as_slice(), expected.as_slice(), "u200 held as four limbs, low limb first");
+    assert_eq!(wide.initial_value.as_slice(), expected.as_slice(), "u200 held as four limbs, low limb first");
     let minus = PinReading::pin(shape, "minus");
     assert_eq!((minus.layout.size, PinReading::fields(&minus.layout)), (16, vec![(leaf::U64, 0, 2)]));
-    assert_eq!(minus.init.as_slice(), [0xff; 16].as_slice(), "i70 of -1 is sign-extended to the limb boundary");
+    assert_eq!(minus.initial_value.as_slice(), [0xff; 16].as_slice(), "i70 of -1 is sign-extended to the limb boundary");
     assert_eq!(PinReading::fields(&PinReading::pin(shape, "single").layout), vec![(leaf::F32, 0, 1)]);
-    assert_eq!(PinReading::pin(shape, "single").init.as_slice(), [0, 0, 0x80, 0x3f].as_slice());
+    assert_eq!(PinReading::pin(shape, "single").initial_value.as_slice(), [0, 0, 0x80, 0x3f].as_slice());
     assert_eq!(PinReading::fields(&PinReading::pin(shape, "half").layout), vec![(leaf::U16, 0, 1)]);
     let quad = PinReading::pin(shape, "quad");
     assert_eq!((quad.layout.size, quad.layout.align, PinReading::fields(&quad.layout)), (16, 8, vec![(leaf::U64, 0, 2)]));
-    assert_eq!(quad.init.as_slice()[0], 1);
+    assert_eq!(quad.initial_value.as_slice()[0], 1);
 
     // a struct is one leaf per field, each with its own count: `Pair { x: f128, n: u100 }`
     let pair_pin = PinReading::pin(shape, "pair");
@@ -165,8 +165,8 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
     assert_eq!(PinReading::fields(&pair_pin.layout), vec![(leaf::U64, 0, 2), (leaf::U64, 16, 2)]);
     let names: Vec<&str> = pair_pin.layout.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["x", "n"]);
-    assert_eq!(pair_pin.init.as_slice()[14..16], [0xff, 0x3f], "x is 1.0 in binary128: the top two bytes of the sixteen");
-    assert_eq!(pair_pin.init.as_slice()[16], 9, "n is the value 9 in its limbs");
+    assert_eq!(pair_pin.initial_value.as_slice()[14..16], [0xff, 0x3f], "x is 1.0 in binary128: the top two bytes of the sixteen");
+    assert_eq!(pair_pin.initial_value.as_slice()[16], 9, "n is the value 9 in its limbs");
 
     // an array of an f128 carrier is an array pin of elements of one layout; an array value is one leaf per element
     let row = PinReading::pin(shape, "row");
@@ -177,7 +177,7 @@ fn a_new_scalar_inside_a_composite_is_one_leaf_with_its_count() {
     // P4: the layout is a function of the IR type alone, so two pins of one type are equal
     let (first, second) = (PinLayout::in_ir(&ir, &ValueType::UnsignedInteger(200)).expect("u200"), PinLayout::in_ir(&ir, &ValueType::UnsignedInteger(200)).expect("u200"));
     assert_eq!(first.size(), 32);
-    assert!(piperine_abi::raw::Layout::equals(&first.layout(&first.fields()), &second.layout(&second.fields())));
+    assert!(piperine_abi::raw::ShapeLayout::equals(&first.layout(&first.fields()), &second.layout(&second.fields())));
 }
 
 #[test]

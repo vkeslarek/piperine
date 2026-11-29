@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::Cell;
+use piperine::TableCell;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 
@@ -29,11 +29,11 @@ fn the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge() {
     // after the clock rises at 1 us with d high, is high
     let chapter = Chapter::read();
     let after = "module Top() { signal clk: Bit = false; signal d: Bit = true; signal q: Bit; let f = Dff(clk, d, q); }\ndigital for Top { on at(1u) { clk <- true; } }\n";
-    let overrides = piperine::Overrides { print_step: Some(1e-6), ..Faulty::transient_of_top(3e-6, None) };
+    let overrides = piperine::RequestOverrides { print_step: Some(1e-6), ..Faulty::transient_of_top(3e-6, None) };
     let ran = chapter.wrapped("dff.msl", "", "abi#4", after).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(ran.cell(0, "Top.q"), &Cell::Bool(false), "q starts low");
+    assert_eq!(ran.cell(0, "Top.q"), &TableCell::Bool(false), "q starts low");
     let last = ran.table.rows.len() - 1;
-    assert_eq!(ran.cell(last, "Top.q"), &Cell::Bool(true), "q took d at the edge");
+    assert_eq!(ran.cell(last, "Top.q"), &TableCell::Bool(true), "q took d at the edge");
 }
 
 #[test]

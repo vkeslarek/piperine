@@ -3,23 +3,23 @@
 use std::path::{Path, PathBuf};
 
 use crate::ngspice::{Ngspice, Printed};
-use crate::scratch::ScratchDir;
+use crate::scratch::ScratchDirectory;
 
 /// A complex `wrdata` value: real and imaginary part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Complex {
-    pub re: f64,
-    pub im: f64,
+    pub real: f64,
+    pub imaginary: f64,
 }
 
 impl Complex {
     pub fn magnitude(&self) -> f64 {
-        self.re.hypot(self.im)
+        self.real.hypot(self.imaginary)
     }
 
     /// The phase in radians, in (-pi, pi].
     pub fn phase(&self) -> f64 {
-        self.im.atan2(self.re)
+        self.imaginary.atan2(self.real)
     }
 }
 
@@ -31,11 +31,11 @@ pub struct Golden {
     stdout: String,
     stderr: String,
     version: String,
-    scratch: ScratchDir,
+    scratch: ScratchDirectory,
 }
 
 impl Golden {
-    pub(crate) fn new(fixture: &str, stdout: String, stderr: String, version: String, scratch: ScratchDir) -> Self {
+    pub(crate) fn new(fixture: &str, stdout: String, stderr: String, version: String, scratch: ScratchDirectory) -> Self {
         Golden { fixture: fixture.to_string(), stdout, stderr, version, scratch }
     }
 
@@ -90,7 +90,7 @@ impl Golden {
         let found = Ngspice::print_lines(&self.stdout).into_iter().find(|(printed, _)| printed == name);
         match found {
             Some((_, Printed::Complex(value))) => value,
-            Some((_, Printed::Real(re))) => Complex { re, im: 0.0 },
+            Some((_, Printed::Real(re))) => Complex { real: re, imaginary: 0.0 },
             None => panic!("{}: ngspice printed no value for {name}\n{}", self.fixture, self.captured()),
         }
     }
@@ -102,7 +102,7 @@ impl Golden {
 
     /// The rows `x re im` of a complex `wrdata` export.
     pub fn complex(&self, export: &str) -> Vec<(f64, Complex)> {
-        self.rows(export, 3).into_iter().map(|row| (row[0], Complex { re: row[1], im: row[2] })).collect()
+        self.rows(export, 3).into_iter().map(|row| (row[0], Complex { real: row[1], imaginary: row[2] })).collect()
     }
 
     /// Fails naming the fixture, the export and both counts unless `rows` holds `expected` rows.
@@ -212,7 +212,7 @@ mod tests {
     impl UnitGolden {
         /// A golden over a scratch directory holding the given files, with no ngspice involved.
         fn golden_with(files: &[(&str, &str)]) -> Golden {
-            let scratch = ScratchDir::create("unit");
+            let scratch = ScratchDirectory::create("unit");
             for (name, content) in files {
                 std::fs::write(scratch.path().join(name), content).expect("write an export");
             }
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_message_is_found_in_either_stream() {
-        let scratch = ScratchDir::create("unit");
+        let scratch = ScratchDirectory::create("unit");
         let golden = Golden::new("unit", "plain\n".to_string(), "doAnalyses: TRAN:  Timestep too small; time = 1e-06\n".to_string(), "ngspice-test".to_string(), scratch);
         assert!(golden.said("Timestep too small"), "found on stderr");
         assert!(golden.said("plain"), "found on stdout");
@@ -259,7 +259,7 @@ mod tests {
         assert_eq!(suffixed.real("one"), vec![(1.0, 2.0)]);
         let complex = UnitGolden::golden_with(&[("ac", "1.0e3 0.5 -0.5\n")]);
         let rows = complex.complex("ac");
-        assert_eq!(rows[0].1, Complex { re: 0.5, im: -0.5 });
+        assert_eq!(rows[0].1, Complex { real: 0.5, imaginary: -0.5 });
         assert!((rows[0].1.magnitude() - 0.5_f64.sqrt()).abs() < 1e-15);
         assert!((rows[0].1.phase() + std::f64::consts::FRAC_PI_4).abs() < 1e-15);
     }

@@ -1,6 +1,6 @@
 //! A column of a result table found by its name.
 
-use piperine_api::{Cell, Table};
+use piperine_api::{TableCell, Table};
 
 /// Reads of a [`Table`] by column name.
 pub struct TableColumns;
@@ -12,7 +12,7 @@ impl TableColumns {
     }
 
     /// The cell of `table` at `row` under `column`.
-    pub fn cell<'t>(table: &'t Table, row: usize, column: &str) -> &'t Cell {
+    pub fn cell<'t>(table: &'t Table, row: usize, column: &str) -> &'t TableCell {
         &table.rows[row][Self::position(table, column)]
     }
 }

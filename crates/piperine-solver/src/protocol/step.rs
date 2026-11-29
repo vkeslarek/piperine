@@ -23,9 +23,9 @@ pub(super) trait NetRead {
     fn net_bytes(&self, id: u32) -> Option<std::borrow::Cow<'_, [u8]>>;
 }
 
-pub(super) struct Nets<'a, D: DiscreteSide>(pub(super) &'a D);
+pub(super) struct StepNets<'a, D: DiscreteSide>(pub(super) &'a D);
 
-impl<D: DiscreteSide> NetRead for Nets<'_, D> {
+impl<D: DiscreteSide> NetRead for StepNets<'_, D> {
     fn net(&self, id: u32) -> Option<&[u8]> {
         self.0.net(id)
     }
@@ -51,7 +51,7 @@ impl<'a> StepView<'a> {
         analog: &A,
     ) {
         if let Some(observer) = observer {
-            let nets = Nets(discrete);
+            let nets = StepNets(discrete);
             observer.step(&StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets));
         }
     }

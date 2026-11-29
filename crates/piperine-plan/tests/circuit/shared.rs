@@ -7,11 +7,11 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_interp::Interpreter;
 use piperine_ir::{BodyId, Ir};
-use piperine_plan::{BodyPlan, Modules, Netlist};
-use piperine_solver::prelude::{Context, NodeIdentifier};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 use piperine_ir_fixtures::circuits;
 use circuits::HandCircuits;
@@ -56,7 +56,7 @@ struct Supplier {
 }
 
 impl Modules for Supplier {
-    fn module(&self, body: BodyId) -> Option<&'static Module> {
+    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
         let name = self.from.ir().body(body).name();
         if self.withheld.contains(&name) { None } else { self.from.module(body) }
     }
@@ -67,7 +67,7 @@ struct CircuitInstances;
 
 impl CircuitInstances {
     fn instances(ir: &Ir, supplier: &Supplier) -> (Vec<String>, piperine_solver::prelude::CircuitInstance) {
-        let circuit = Netlist::new(ir).circuit(supplier).unwrap_or_else(|e| panic!("circuit: {e}"));
+        let circuit = PlanNetlist::new(ir).circuit(supplier).unwrap_or_else(|e| panic!("circuit: {e}"));
         let mut paths = circuit.bound().names.instances.clone();
         paths.sort();
         (paths, circuit)
@@ -84,7 +84,7 @@ fn the_netlist_binds_whatever_supplies_the_modules() {
     let (paths, mut circuit) = CircuitInstances::instances(&ir, &supplier(&[]));
     assert_eq!(paths, ["Divider.r1", "Divider.r2", "Divider.v1"]);
     let mid = NodeIdentifier::Anonymous(ir.node_at("Divider.mid").expect("mid").id().index());
-    let v = circuit.dc(Context::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+    let v = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
     assert!((v - 7.5).abs() < 1e-9, "v(mid) = {v}");
 
     // a body the supplier does not supply gets no device: only the source is bound

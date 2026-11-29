@@ -7,14 +7,14 @@ use super::{Bytes, List, Str, leaf};
 /// The complete, immutable description of an instance.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Shape<'a> {
+pub struct RawShape<'a> {
     pub size: u32,
     pub pins: List<'a, Pin<'a>>,
-    pub terms: List<'a, Term<'a>>,
+    pub terms: List<'a, ShapeTerm<'a>>,
     pub inputs: List<'a, Input<'a>>,
     pub watches: List<'a, Watch<'a>>,
-    pub functions: List<'a, Function<'a>>,
-    pub reactions: List<'a, Reaction<'a>>,
+    pub functions: List<'a, ShapeFunction<'a>>,
+    pub reactions: List<'a, ShapeReaction<'a>>,
 }
 
 /// A net seen from the instance (abi.md §3.1).
@@ -33,10 +33,10 @@ pub struct Pin<'a> {
     /// `pin_flag::*` bits.
     pub flags: u32,
     /// `CONTINUOUS`: one `F64`. `EVENT`: empty.
-    pub layout: Layout<'a>,
+    pub layout: ShapeLayout<'a>,
     pub unit: Str<'a>,
     /// `HAS_INIT`: the first commit at (0,0), a `PARAM`'s default, or Newton's start.
-    pub init: Bytes<'a>,
+    pub initial_value: Bytes<'a>,
     /// `HAS_CHECK`: a discrete `BOOL` pin that must be true for a host write to be accepted.
     pub check: u32,
     /// `CONTINUOUS`: tolerance of the unknown, of its row; 0 = session default.
@@ -49,16 +49,16 @@ pub struct Pin<'a> {
 /// The only description of bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Layout<'a> {
+pub struct ShapeLayout<'a> {
     pub size: u32,
     pub align: u32,
-    pub fields: List<'a, Field<'a>>,
+    pub fields: List<'a, ShapeField<'a>>,
 }
 
 /// One scalar leaf, or an array of them, inside a layout.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Field<'a> {
+pub struct ShapeField<'a> {
     pub name: Str<'a>,
     /// A `leaf::*` constant, little-endian.
     pub leaf: u32,
@@ -67,10 +67,10 @@ pub struct Field<'a> {
     pub count: u32,
 }
 
-impl Layout<'_> {
+impl ShapeLayout<'_> {
     /// P4: equal size and alignment and, per field, equal leaf, offset and count. Names do not
     /// count.
-    pub fn equals(&self, other: &Layout) -> bool {
+    pub fn equals(&self, other: &ShapeLayout) -> bool {
         self.size == other.size
             && self.align == other.align
             && self.fields.len() == other.fields.len()
@@ -80,7 +80,7 @@ impl Layout<'_> {
     }
 }
 
-impl Field<'_> {
+impl ShapeField<'_> {
     /// The size in bytes of a `leaf::*` constant; `None` for an unknown one.
     pub fn leaf_size(constant: u32) -> Option<usize> {
         match constant {
@@ -96,7 +96,7 @@ impl Field<'_> {
 /// A real value added to a row through an operator.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Term<'a> {
+pub struct ShapeTerm<'a> {
     pub name: Str<'a>,
     pub origin: Str<'a>,
     /// `op::FLOW | DDT | DELAY`.
@@ -129,7 +129,7 @@ pub struct Watch<'a> {
     /// `watch::VAR | CROSS | CAP | TRACE`.
     pub kind: u32,
     /// `VAR`, `TRACE` (`CROSS`, `CAP`: one `F64`).
-    pub layout: Layout<'a>,
+    pub layout: ShapeLayout<'a>,
     /// `CROSS`: the event pin it fires.
     pub event: u32,
     /// Tolerance pins, or `DEFAULT`.
@@ -140,7 +140,7 @@ pub struct Watch<'a> {
 /// The address of one thing a function or reaction reads or writes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Cell {
+pub struct ShapeCell {
     /// `cell::PIN | TERM | INPUT | WATCH | AMBIENT`.
     pub kind: u32,
     /// The entry's index; for `AMBIENT`, an `ambient::*` constant.
@@ -162,13 +162,13 @@ pub struct Partial {
 /// Pure code with declared reads and writes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Function<'a> {
+pub struct ShapeFunction<'a> {
     pub name: Str<'a>,
     pub origin: Str<'a>,
     /// `fn_flag::*` bits.
     pub flags: u32,
-    pub reads: List<'a, Cell>,
-    pub writes: List<'a, Cell>,
+    pub reads: List<'a, ShapeCell>,
+    pub writes: List<'a, ShapeCell>,
     pub partials: List<'a, Partial>,
     /// Empty, or one entry per `reads` entry: the element of an array pin that read names, or [`WHOLE`]
     /// (abi.md §3, arrays of carriers). A read of a non-array pin carries 0.
@@ -178,14 +178,14 @@ pub struct Function<'a> {
 /// Code run once at an instant when an event pin it listens to fires.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-pub struct Reaction<'a> {
+pub struct ShapeReaction<'a> {
     pub name: Str<'a>,
     pub origin: Str<'a>,
     /// `reaction_flag::*` bits.
     pub flags: u32,
     /// Event pins.
     pub on: List<'a, u32>,
-    pub reads: List<'a, Cell>,
+    pub reads: List<'a, ShapeCell>,
     pub writes: List<'a, ShapeStatement>,
     /// Empty, or one entry per `reads` entry: the element of an array pin that read names, or [`WHOLE`]
     /// (abi.md §3, arrays of carriers). A read of a non-array pin carries 0.

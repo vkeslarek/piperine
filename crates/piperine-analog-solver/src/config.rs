@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, Clone, Copy)]
 pub struct GminSchedule {
     /// Starting extra conductance to ground (100 mS — the "easy" problem).
-    pub start_g: f64,
+    pub start_conductance: f64,
     /// Initial multiplicative step (one decade per converged solve).
     pub decade_factor: f64,
     /// Growth applied to the step factor after each converged solve.
@@ -37,7 +37,7 @@ pub struct GminSchedule {
 impl Default for GminSchedule {
     fn default() -> Self {
         Self {
-            start_g: 0.1,
+            start_conductance: 0.1,
             decade_factor: 0.1,
             relax_growth: 1.3,
             relax_cap: 0.5,
@@ -110,9 +110,9 @@ pub struct Schedules {
 #[derive(Debug, Clone, Copy)]
 pub struct StepperGains {
     /// Proportional gain (ngspice lineage).
-    pub kp: f64,
+    pub proportional_gain: f64,
     /// Integral gain on the error history.
-    pub ki: f64,
+    pub integral_gain: f64,
     /// dt growth when there is no usable error signal (non-reactive step or
     /// short history).
     pub grow_factor: f64,
@@ -125,8 +125,8 @@ pub struct StepperGains {
 impl Default for StepperGains {
     fn default() -> Self {
         Self {
-            kp: 0.7,
-            ki: 0.4,
+            proportional_gain: 0.7,
+            integral_gain: 0.4,
             grow_factor: 1.5,
             reject_divisor: 8.0,
             factor_clamp: (0.2, 1.5),
@@ -196,7 +196,7 @@ impl TraceSink {
 impl TraceFlags {
     /// Seed the flags from the `PIPERINE_TRACE_{GMIN,SRC,TRAN,TIMING}` env vars
     /// (present = on), preserving the pre-config toggle mechanism.
-    pub fn from_env() -> Self {
+    pub fn from_environment() -> Self {
         Self {
             gmin: std::env::var("PIPERINE_TRACE_GMIN").is_ok(),
             source: std::env::var("PIPERINE_TRACE_SRC").is_ok(),
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn defaults_equal_the_literals_they_replace() {
         let gmin = GminSchedule::default();
-        assert_eq!(gmin.start_g, 0.1);
+        assert_eq!(gmin.start_conductance, 0.1);
         assert_eq!(gmin.decade_factor, 0.1);
         assert_eq!(gmin.relax_growth, 1.3);
         assert_eq!(gmin.relax_cap, 0.5);
@@ -237,8 +237,8 @@ mod tests {
         assert_eq!(source.knee_decay, 0.1);
 
         let gains = StepperGains::default();
-        assert_eq!(gains.kp, 0.7);
-        assert_eq!(gains.ki, 0.4);
+        assert_eq!(gains.proportional_gain, 0.7);
+        assert_eq!(gains.integral_gain, 0.4);
         assert_eq!(gains.grow_factor, 1.5);
         assert_eq!(gains.reject_divisor, 8.0);
         assert_eq!(gains.factor_clamp, (0.2, 1.5));

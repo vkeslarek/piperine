@@ -1,0 +1,6 @@
+# T135: the tests whose names carried an abbreviation take it spelled out (the rename map, `renames.tsv`).
+replace piperine-numbers/floats::quad::f128_exact_methods_follow_h2 piperine-numbers/floats::quad::f128_exact_methods_follow_value_method
+replace piperine-numbers/integers::integers::wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_n piperine-numbers/integers::integers::wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_width
+replace piperine-plan/shape::amended_shape::freq_reads_the_ambient_and_analysis_reads_its_global_pin piperine-plan/shape::amended_shape::frequency_reads_the_ambient_and_analysis_reads_its_global_pin
+replace piperine-plan/shape::operators_shape::a_delay_without_a_maximum_bounds_the_history_by_td piperine-plan/shape::operators_shape::a_delay_without_a_maximum_bounds_the_history_by_delay
+replace piperine-project/project::git::local_repositories_util_and_util_dot_git_stay_two_crates piperine-project/project::git::local_repositories_utility_and_utility_dot_git_stay_two_crates

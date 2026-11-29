@@ -3,11 +3,11 @@
 use piperine_abi::device::Fault;
 use piperine_ir::{Expression, ExpressionId, FunctionId, Operator, Statement, StatementId};
 
-use super::{Sums, Value, Walk};
-use crate::dual::Dual;
-use piperine_plan::Mode;
+use super::{Sums, WalkValue, InterpreterWalk};
+use crate::dual::InterpreterDual;
+use piperine_plan::PlanMode;
 
-impl<'a> Walk<'a> {
+impl<'a> InterpreterWalk<'a> {
     /// Runs one statement: `let`, expression statements, and in a `Terms` walk a contribution,
     /// each addend added with its sign to its branch's direct or `ddt` sum. Elsewhere a
     /// contribution faults.
@@ -20,7 +20,7 @@ impl<'a> Walk<'a> {
                 Ok(())
             }
             Statement::Expression(e) => self.eval(*e).map(|_| ()),
-            Statement::Contribute { branch, addends, .. } if self.mode() == Some(Mode::Terms) => {
+            Statement::Contribute { branch, addends, .. } if self.mode() == Some(PlanMode::Terms) => {
                 for a in addends {
                     let v = self.eval_real(a.value)?;
                     let v = if a.negated { -v } else { v };
@@ -63,9 +63,9 @@ impl<'a> Walk<'a> {
     }
 
     /// Calls `function` with `args` bound to its leading locals, in a fresh frame.
-    pub fn call(&mut self, function: FunctionId, args: Vec<Value>) -> Result<Value, Fault> {
+    pub fn call(&mut self, function: FunctionId, args: Vec<WalkValue>) -> Result<WalkValue, Fault> {
         let f = self.ir.function(function);
-        let mut frame = vec![Value::Unit; f.locals().len().max(args.len())];
+        let mut frame = vec![WalkValue::Unit; f.locals().len().max(args.len())];
         for (slot, arg) in frame.iter_mut().zip(args) {
             *slot = arg;
         }
@@ -86,8 +86,8 @@ impl<'a> Walk<'a> {
             return Err(self.fault(id, &format!("a closure of {} params called with {}", params.len(), args.len())));
         }
         for (local, value) in params.iter().zip(args) {
-            self.locals()[*local as usize] = Value::Real(Dual::constant(*value));
+            self.locals()[*local as usize] = WalkValue::Real(InterpreterDual::constant(*value));
         }
-        Ok(self.eval_real(*body)?.v)
+        Ok(self.eval_real(*body)?.value)
     }
 }

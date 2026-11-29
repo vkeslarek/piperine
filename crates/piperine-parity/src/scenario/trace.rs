@@ -1,6 +1,6 @@
 //! [`Trace`]: one real column of a run measured over a window.
 
-use piperine_api::{Cell, Table};
+use piperine_api::{TableCell, Table};
 
 use super::column::NamedColumn;
 
@@ -45,7 +45,7 @@ impl Trace {
             .iter()
             .enumerate()
             .map(|(row, cells)| match (&cells[0], &cells[column.index()]) {
-                (Cell::Real(time), Cell::Real(value)) => Sample { time: *time, value: *value },
+                (TableCell::Real(time), TableCell::Real(value)) => Sample { time: *time, value: *value },
                 other => panic!("row {row} of `{}` is not a real number at a real time: {other:?}", column.label()),
             })
             .collect();
@@ -164,7 +164,7 @@ mod tests {
         fn trace(rows: &[(f64, f64)]) -> Trace {
             let table = Table {
                 columns: vec!["time".into(), "buck.vout".into()],
-                rows: rows.iter().map(|&(time, value)| vec![Cell::Real(time), Cell::Real(value)]).collect(),
+                rows: rows.iter().map(|&(time, value)| vec![TableCell::Real(time), TableCell::Real(value)]).collect(),
             };
             Trace::of(&table, "vout")
         }

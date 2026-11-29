@@ -1,11 +1,11 @@
 //! `View`: an ABI shape read as plain values a test compares.
 
-use piperine_abi::raw::{Cell, Partial, Shape};
+use piperine_abi::raw::{ShapeCell, Partial, RawShape};
 
 /// A shape read as plain values.
 pub struct View<'s> {
     /// The shape read.
-    pub shape: &'s Shape<'s>,
+    pub shape: &'s RawShape<'s>,
 }
 
 impl<'s> View<'s> {
@@ -36,7 +36,7 @@ impl<'s> View<'s> {
     }
 
     /// The `(reads, writes, partials)` cells of the function `name`.
-    pub fn function(&self, name: &str) -> (Vec<Cell>, Vec<Cell>, Vec<Partial>) {
+    pub fn function(&self, name: &str) -> (Vec<ShapeCell>, Vec<ShapeCell>, Vec<Partial>) {
         let f = self.shape.functions.iter().find(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
         (f.reads.iter().copied().collect(), f.writes.iter().copied().collect(), f.partials.iter().copied().collect())
     }

@@ -9,8 +9,8 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
 use piperine_device_fixtures::mixed;
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, PssAnalysisOptions};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, PssAnalysisOptions};
 
 /// Converged orbit: `|x(T)−x(0)| < shoot_tol` (residual reported in stats)
 /// and the recorded period's output amplitude matches the analytic phasor
@@ -21,7 +21,7 @@ fn sine_rc_converges_to_the_analytic_phasor() {
     let out = info.id("out");
 
     let opts = PssAnalysisOptions::new(1.0e-3);
-    let result = circuit.pss(opts, Context::default()).expect("pss").solve().expect("orbit");
+    let result = circuit.pss(opts, AnalysisContext::default()).expect("pss").solve().expect("orbit");
     assert!(
         result.stats.residual < 1.0e-6,
         "periodicity residual under shoot_tol: {:.3e}",
@@ -56,7 +56,7 @@ fn non_periodic_circuit_fails_loud() {
     let mut opts = PssAnalysisOptions::new(1.0e-3);
     opts.max_shoot_iter = 6;
     let err = circuit
-        .pss(opts, Context::default())
+        .pss(opts, AnalysisContext::default())
         .expect("pss")
         .solve()
         .expect_err("ramp is not periodic");
@@ -74,10 +74,10 @@ fn non_periodic_circuit_fails_loud() {
 /// T fails loud with the "period appears to be k·T" diagnostic naming k = 2
 /// and the suggested re-run period.
 #[test]
-fn digital_divider_reports_k_times_period() {
+fn digital_divider_reports_count_times_period() {
     let (mut circuit, _info) = PssCircuit::build("DivTop");
     let err = circuit
-        .pss(PssAnalysisOptions::new(1.0e-3), Context::default())
+        .pss(PssAnalysisOptions::new(1.0e-3), AnalysisContext::default())
         .expect("pss")
         .solve()
         .expect_err("divider state closes at 2·T, not T");
@@ -93,7 +93,7 @@ fn digital_divider_reports_k_times_period() {
 fn a_result_with_no_step_has_no_final_step_error() {
     let empty = piperine_solver::prelude::TransientAnalysisResult::new(Vec::new());
     match empty.final_step() {
-        Err(piperine_solver::abi::Error::Simple { domain: piperine_solver::abi::SolverDomain::Transient, detail }) => {
+        Err(piperine_solver::abi::AnalogError::Simple { domain: piperine_solver::abi::SolverDomain::Transient, detail }) => {
             assert!(detail.contains("no step"), "{detail}")
         }
         other => panic!("no step is the transient's error: {other:?}"),
@@ -124,7 +124,7 @@ impl PssCircuit {
             "Top" | "RampTop" => {
                 let top_node = b.node("top");
                 let out = b.node("out");
-                let ports = [Port::Node(top_node.clone()), Port::Node(gnd.clone())];
+                let ports = [BindPort::Node(top_node.clone()), BindPort::Node(gnd.clone())];
                 if top == "Top" {
                     let params = [("amp", ParamValue::Real(5.0)), ("freq", ParamValue::Real(1.0e3))];
                     b.device(circuit::SineSource::module(), "v1", &params, &ports);
@@ -138,12 +138,12 @@ impl PssCircuit {
             "DivTop" => {
                 let clk_a = b.node("clk_a");
                 let vth = b.node("vth");
-                let ports = [Port::Node(clk_a.clone()), Port::Node(gnd.clone())];
+                let ports = [BindPort::Node(clk_a.clone()), BindPort::Node(gnd.clone())];
                 b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(1.0e-3))], &ports);
                 CircuitBuilding::add_voltage_source(&mut b, "vth", 0.5, &vth, &gnd);
-                let ports = [Port::Node(clk_a.clone()), Port::Node(vth), Port::Net("clk".into())];
+                let ports = [BindPort::Node(clk_a.clone()), BindPort::Node(vth), BindPort::Net("clk".into())];
                 b.device(mixed::Comparator::module(), "cmp", &[], &ports);
-                b.device(mixed::ToggleFlipFlop::module(), "tg", &[], &[Port::Net("clk".into()), Port::Net("q".into())]);
+                b.device(mixed::ToggleFlipFlop::module(), "tg", &[], &[BindPort::Net("clk".into()), BindPort::Net("q".into())]);
                 map.insert("clk_a", clk_a);
             }
             other => panic!("no circuit `{other}`"),

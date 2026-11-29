@@ -10,7 +10,7 @@ use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::devices;
 
 use devices::Devices;
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use super::printed::Printed;
 use piperine_ir::{
     ValueAnalysisKind, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Child, ChildValue, TypeConstant, Dependencies, Drive, EmitField, ValueEnvironment, Event, EventSource, Expression, ExpressionId, BuildFunctionSpec, InstanceSpec, Ir,
@@ -58,14 +58,14 @@ impl Design {
 struct Read;
 
 impl Read {
-    fn time(x: &mut Dx<'_>) -> ExpressionId {
+    fn time(x: &mut DigitalExpressionBuilder<'_>) -> ExpressionId {
         let o = x.origin();
-        x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o)
+        x.builder.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o)
     }
 
-    fn is_static(x: &mut Dx<'_>) -> ExpressionId {
+    fn is_static(x: &mut DigitalExpressionBuilder<'_>) -> ExpressionId {
         let o = x.origin();
-        x.b.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o)
+        x.builder.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o)
     }
 }
 
@@ -79,7 +79,7 @@ fn time_and_static_reads_print_and_check() {
     //   digital for Clocked { on q.changed() { q <- if is_static() { false } else { now() > 1u } } }
     const F: &str = "clocked.msl";
     let mut b = IrBuilder::new();
-    let mut x = Dx::new(&mut b, F, 2, 20);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 2, 20);
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
     let stat = Read::is_static(&mut x);
     let zero = x.real(0.0);
@@ -100,7 +100,7 @@ fn time_and_static_reads_print_and_check() {
     });
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 40)).expect("a body this builder handed out");
     let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Design::origin(F, 3, 8) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 3, 30);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 30);
     let stat = Read::is_static(&mut x);
     let off = x.boolean(false);
     let now = Read::time(&mut x);
@@ -133,7 +133,7 @@ fn time_and_static_reads_print_and_check() {
     // A drive, an event guard and, through a function, a drive read neither: an input is read by
     // no discrete function (abi.md §4.2). One entry per read.
     let mut b = IrBuilder::new();
-    let mut x = Dx::new(&mut b, F, 2, 5);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 2, 5);
     let now = Read::time(&mut x);
     let one = x.real(1.0);
     let late = x.bin(piperine_ir::BinaryOp::GreaterThan, now, one, ValueType::Bool);
@@ -141,9 +141,9 @@ fn time_and_static_reads_print_and_check() {
         let stat = Read::is_static(x.at(1, 30));
         b.function(BuildFunctionSpec { name: "quiet".into(), origin: Design::origin(F, 1, 1), params: vec![], return_type: ValueType::Bool, locals: vec![], body: stat })
     };
-    let mut x = Dx::new(&mut b, F, 4, 9);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 4, 9);
     let via_call = x.call(reads_static, vec![], ValueType::Bool);
-    let mut x = Dx::new(&mut b, F, 3, 7);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 7);
     let now = Read::time(&mut x);
     let two = x.real(2.0);
     let guard = x.bin(piperine_ir::BinaryOp::LessThan, now, two, ValueType::Bool);
@@ -193,7 +193,7 @@ fn an_at_event_prints_and_checks() {
     let body = b.body(BodySpec { params: vec![Buck::param("dt", F, 2, Some(1e-6), None)], ..Buck::spec("Pulse", F, 1) });
     b.carrier(body, Buck::carrier("start", ValueType::F64, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 45)).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 3, 17);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 17);
     let start = x.carrier(0, ValueType::F64);
     let dt = x.param(0, ValueType::F64);
     let when = x.bin(piperine_ir::BinaryOp::Add, start, dt, ValueType::F64);
@@ -202,9 +202,9 @@ fn an_at_event_prints_and_checks() {
     let none = x.real(0.0);
     let guard = x.bin(piperine_ir::BinaryOp::GreaterThan, dt, none, ValueType::Bool);
     let first = b.event(body, Event { source: EventSource::At(when), guard: Some(guard), origin: Design::origin(F, 3, 8) }).expect("a body this builder handed out");
-    let at_start = Dx::new(&mut b, F, 4, 17).carrier(0, ValueType::F64);
+    let at_start = DigitalExpressionBuilder::new(&mut b, F, 4, 17).carrier(0, ValueType::F64);
     let second = b.event(body, Event { source: EventSource::At(at_start), guard: None, origin: Design::origin(F, 4, 8) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 3, 62);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 62);
     let yes = x.boolean(true);
     let up = x.commit(1, yes, None);
     x.at(4, 30);
@@ -240,16 +240,16 @@ fn an_at_event_prints_and_checks() {
     // entry each; so is the clock read through a function.
     let mut b = IrBuilder::new();
     let nodes = Design::ports(&mut b, F);
-    let mut x = Dx::new(&mut b, F, 2, 14);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 2, 14);
     let flag = x.boolean(true);
-    let mut x = Dx::new(&mut b, F, 3, 14);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 14);
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
-    let mut x = Dx::new(&mut b, F, 4, 14);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 4, 14);
     let now = Read::time(&mut x);
-    let mut x = Dx::new(&mut b, F, 1, 40);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 1, 40);
     let sensed = Read::time(&mut x);
     let reads = b.function(BuildFunctionSpec { name: "clock".into(), origin: Design::origin(F, 1, 1), params: vec![], return_type: ValueType::F64, locals: vec![], body: sensed });
-    let via_call = Dx::new(&mut b, F, 5, 14).call(reads, vec![], ValueType::F64);
+    let via_call = DigitalExpressionBuilder::new(&mut b, F, 5, 14).call(reads, vec![], ValueType::F64);
     let body = b.body(BodySpec { nodes, ..Buck::spec("Bad", F, 1) });
     for (line, time) in [(2, flag), (3, v), (4, now), (5, via_call)] {
         b.event(body, Event { source: EventSource::At(time), guard: None, origin: Design::origin(F, line, 8) }).expect("a body this builder handed out");
@@ -309,7 +309,7 @@ impl Watch {
             },
         ).expect("a body this builder handed out");
         let rise = Buck::rise(&mut b, body, 1, Watch::F, 3, 8);
-        let mut x = Dx::new(&mut b, Watch::F, 4, 18);
+        let mut x = DigitalExpressionBuilder::new(&mut b, Watch::F, 4, 18);
         let yes = x.boolean(true);
         let seen = x.commit(2, yes, None);
         x.at(5, 12);
@@ -323,7 +323,7 @@ impl Watch {
         let level = x.carrier(0, ValueType::F64);
         let one = x.real(1.0);
         let margin = x.bin(piperine_ir::BinaryOp::Sub, level, one, ValueType::F64);
-        let check = x.b.statement(Statement::Emit {
+        let check = x.builder.statement(Statement::Emit {
             stream: checks,
             fields: vec![
                 EmitField::Text { name: "kind".into(), text: "min".into() },
@@ -336,7 +336,7 @@ impl Watch {
         let guarded = x.statement(guarded);
         x.at(8, 22);
         let stop = x.boolean(true);
-        let last = x.b.statement(Statement::Emit {
+        let last = x.builder.statement(Statement::Emit {
             stream: sim,
             fields: vec![EmitField::Value { field: 0, value: stop }, EmitField::Text { name: "msg".into(), text: "done".into() }],
         });
@@ -389,7 +389,7 @@ fn an_emit_site_prints_and_checks() {
     // one in a function.
     const F: &str = "bad.msl";
     let mut b = IrBuilder::new();
-    let mut x = Dx::new(&mut b, F, 6, 30);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 6, 30);
     let wrong = x.real(1.0);
     x.at(7, 30);
     let yes = x.boolean(true);
@@ -401,10 +401,10 @@ fn an_emit_site_prints_and_checks() {
     let no_stream = b.statement(Statement::Emit { stream: 9, fields: vec![EmitField::Value { field: 0, value: yes }] });
     let no_field = b.statement(Statement::Emit { stream: 0, fields: vec![EmitField::Value { field: 7, value: also }] });
     let in_analog = b.statement(Statement::Emit { stream: 0, fields: vec![EmitField::Value { field: 0, value: stray }] });
-    let mut x = Dx::new(&mut b, F, 11, 30);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 11, 30);
     let flag = x.boolean(true);
     let in_function = b.statement(Statement::Emit { stream: 0, fields: vec![EmitField::Value { field: 0, value: flag }] });
-    let unit = Dx::new(&mut b, F, 11, 10).block(vec![in_function], None, ValueType::Unit);
+    let unit = DigitalExpressionBuilder::new(&mut b, F, 11, 10).block(vec![in_function], None, ValueType::Unit);
     b.function(BuildFunctionSpec { name: "loud".into(), origin: Design::origin(F, 10, 1), params: vec![], return_type: ValueType::Unit, locals: vec![], body: unit });
     let body = b.body(BodySpec { analog: Some(vec![in_analog]), ..Buck::spec("Bad", F, 1) });
     b.carrier(body, Buck::carrier("c", ValueType::Bool, CarrierRole::Out, None, F, 1, 20)).expect("a body this builder handed out");
@@ -460,7 +460,7 @@ impl Inductor {
     fn ir() -> Ir {
         let mut b = IrBuilder::new();
         let check = Buck::positive(&mut b, Inductor::F, 1, 60, 0);
-        let mut x = Dx::new(&mut b, Inductor::F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(&mut b, Inductor::F, 2, 20);
         let l = x.param(0, ValueType::F64);
         let i = Read::flow(&mut x, 0);
         let flux = x.bin(piperine_ir::BinaryOp::Mul, l, i, ValueType::F64);
@@ -488,9 +488,9 @@ impl Inductor {
 }
 
 impl Read {
-    fn flow(x: &mut Dx<'_>, branch: u32) -> ExpressionId {
+    fn flow(x: &mut DigitalExpressionBuilder<'_>, branch: u32) -> ExpressionId {
         let o = x.origin();
-        x.b.expression(Expression::Flow { branch }, ValueType::F64, o)
+        x.builder.expression(Expression::Flow { branch }, ValueType::F64, o)
     }
 }
 
@@ -523,7 +523,7 @@ fn a_flow_read_and_a_potential_ddt_print_and_check() {
     // and one in a function are one entry each.
     const F: &str = "bad.msl";
     let mut b = IrBuilder::new();
-    let mut x = Dx::new(&mut b, F, 3, 14);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 14);
     let flow_branch = Read::flow(&mut x, 0);
     x.at(4, 14);
     let missing = Read::flow(&mut x, 5);
@@ -559,9 +559,9 @@ fn a_flow_read_and_a_potential_ddt_print_and_check() {
 }
 
 impl Read {
-    fn previous(x: &mut Dx<'_>, carrier: u32, value_type: ValueType) -> ExpressionId {
+    fn previous(x: &mut DigitalExpressionBuilder<'_>, carrier: u32, value_type: ValueType) -> ExpressionId {
         let o = x.origin();
-        x.b.expression(Expression::Previous(carrier), value_type, o)
+        x.builder.expression(Expression::Previous(carrier), value_type, o)
     }
 }
 
@@ -580,7 +580,7 @@ fn a_previous_value_read_prints_and_checks() {
     let body = b.body(Buck::spec("Edge", F, 1));
     b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 35)).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 3, 30);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 30);
     let prev = Read::previous(&mut x, 0, ValueType::Bool);
     let was_low = x.unary(piperine_ir::UnaryOp::Not, prev, ValueType::Bool);
     let clk = x.carrier(0, ValueType::Bool);
@@ -589,7 +589,7 @@ fn a_previous_value_read_prints_and_checks() {
     let was_high = Read::previous(&mut x, 0, ValueType::Bool);
     let edge = b.event(body, Event { source: EventSource::Changed(0), guard: Some(rising), origin: Design::origin(F, 3, 8) }).expect("a body this builder handed out");
     let known = b.event(body, Event { source: EventSource::Changed(0), guard: Some(was_high), origin: Design::origin(F, 4, 8) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 3, 70);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 70);
     let yes = x.boolean(true);
     let up = x.commit(1, yes, None);
     x.at(4, 50);
@@ -626,7 +626,7 @@ fn a_previous_value_read_prints_and_checks() {
     const B: &str = "bad.msl";
     let mut b = IrBuilder::new();
     let nodes = Design::ports(&mut b, B);
-    let mut x = Dx::new(&mut b, B, 2, 20);
+    let mut x = DigitalExpressionBuilder::new(&mut b, B, 2, 20);
     let prev = Read::previous(&mut x, 0, ValueType::Bool);
     let one = x.real(1.0);
     let two = x.real(2.0);
@@ -686,7 +686,7 @@ impl Pair {
         let resistor = Devices::resistor(&mut b);
         let el = Buck::electrical(&mut b);
         let check = Buck::positive(&mut b, Pair::F, 2, 30, 0);
-        let mut x = Dx::new(&mut b, Pair::F, 3, 30);
+        let mut x = DigitalExpressionBuilder::new(&mut b, Pair::F, 3, 30);
         let r_top = x.param(0, ValueType::F64);
         let two = x.real(2.0);
         let doubled = x.bin(piperine_ir::BinaryOp::Mul, r_top, two, ValueType::F64);
@@ -766,11 +766,11 @@ fn a_child_param_may_read_the_parents_params() {
     // (through a function), the environment and a local; one of the wrong type, a param out of
     // range, a param set again, a constant of the wrong type, a child out of range.
     let broken = Pair::ir(|b, body, _| {
-        let mut x = Dx::new(b, Pair::F, 5, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Pair::F, 5, 20);
         let probe = x.probe(Terminal::Node(0), Terminal::Node(1));
         x.at(6, 20);
         let o = x.origin();
-        let temperature = x.b.expression(Expression::Environment(ValueEnvironment::Temperature), ValueType::F64, o);
+        let temperature = x.builder.expression(Expression::Environment(ValueEnvironment::Temperature), ValueType::F64, o);
         x.at(7, 20);
         let local = x.local(0, ValueType::F64);
         x.at(8, 20);
@@ -944,7 +944,7 @@ fn a_child_records_its_carrier_bindings() {
     // of range are one entry each.
     let broken = Stage::ir(
         vec![(3, vec![Some(0)]), (1, vec![Some(9)]), (2, vec![Some(4)]), (8, vec![Some(0)])],
-        Some(ValueAliases::u(4)),
+        Some(ValueAliases::unsigned(4)),
     )
     .check();
     let has = |what: &str| broken.iter().filter(|e| e.what.contains(what)).count();
@@ -964,7 +964,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
     use piperine_ir::ValueMethod as M;
     const F: &str = "rows.msl";
     let f = ValueType::F64;
-    let (i8_, i32_, u8_, u32_) = (ValueAliases::i(8), ValueAliases::i(32), ValueAliases::u(8), ValueAliases::u(32));
+    let (i8_, i32_, u8_, u32_) = (ValueAliases::signed(8), ValueAliases::signed(32), ValueAliases::unsigned(8), ValueAliases::unsigned(32));
     // (row, MSL name, receiver, argument types, result)
     let rows: Vec<(M, &str, ValueType, Vec<ValueType>, ValueType)> = vec![
         (M::Sin, "sin", f.clone(), vec![], f.clone()),
@@ -1003,7 +1003,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
         (M::SubOverflows, "sub_overflows", i8_.clone(), vec![i8_.clone()], ValueType::Bool),
         (M::MulOverflows, "mul_overflows", i8_.clone(), vec![i8_.clone()], ValueType::Bool),
     ];
-    let value = |x: &mut Dx<'_>, value_type: &ValueType| match value_type {
+    let value = |x: &mut DigitalExpressionBuilder<'_>, value_type: &ValueType| match value_type {
         ValueType::F64 => x.real(0.5),
         other => x.integer(1, other.clone()),
     };
@@ -1012,7 +1012,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
     let mut b = IrBuilder::new();
     let mut statements = Vec::new();
     for (k, (method, _, recv, args, result)) in rows.iter().enumerate() {
-        let mut x = Dx::new(&mut b, F, 1 + k as u32, 1);
+        let mut x = DigitalExpressionBuilder::new(&mut b, F, 1 + k as u32, 1);
         let r = value(&mut x, recv);
         let a: Vec<ExpressionId> = args.iter().map(|t| value(&mut x, t)).collect();
         let call = x.method(*method, r, a, result.clone());
@@ -1082,7 +1082,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
     let mut b = IrBuilder::new();
     let mut statements = Vec::new();
     for (k, (method, recv, args, result)) in wrong.iter().enumerate() {
-        let mut x = Dx::new(&mut b, F, 1 + k as u32, 1);
+        let mut x = DigitalExpressionBuilder::new(&mut b, F, 1 + k as u32, 1);
         let r = value(&mut x, recv);
         let a: Vec<ExpressionId> = args.iter().map(|t| value(&mut x, t)).collect();
         let call = x.method(*method, r, a, result.clone());
@@ -1116,13 +1116,13 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     const F: &str = "ambient.msl";
     let mut b = IrBuilder::new();
     let nodes = Design::ports(&mut b, F);
-    let mut x = Dx::new(&mut b, F, 2, 20);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 2, 20);
     let step = x.real(2.0);
     let bound = b.statement(Statement::BoundStep { site: 0, value: step, when: None });
-    let mut x = Dx::new(&mut b, F, 3, 20);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 20);
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
-    let ac = x.b.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Ac)), ValueType::Bool, x.origin());
-    let freq = x.b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, x.origin());
+    let ac = x.builder.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Ac)), ValueType::Bool, x.origin());
+    let freq = x.builder.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, x.origin());
     let zero = x.real(0.0);
     let level = x.if_(ac, freq, zero, ValueType::F64);
     let value = x.bin(piperine_ir::BinaryOp::Mul, v, level, ValueType::F64);
@@ -1140,20 +1140,20 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     });
     b.carrier(body, Buck::carrier("flag", ValueType::Bool, CarrierRole::In, None, F, 1, 40)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 52)).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 5, 14);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 5, 14);
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
     let tt = x.param(0, ValueType::F64);
     let et = x.param(1, ValueType::F64);
     let cross = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: Some(tt), etol: Some(et) }, guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
     let flag = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 45) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 6, 17);
-    let fired = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 6, 17);
+    let fired = x.builder.expression(Expression::Fired(0), ValueType::Bool, x.origin());
     let c = x.carrier(0, ValueType::Bool);
     let off = x.boolean(false);
-    let present = x.b.expression(Expression::Unwrap { is: c, value: off, message: None }, ValueType::Bool, x.origin());
+    let present = x.builder.expression(Expression::Unwrap { is: c, value: off, message: None }, ValueType::Bool, x.origin());
     let c = x.carrier(0, ValueType::Bool);
     let off = x.boolean(false);
-    let expected = x.b.expression(Expression::Unwrap { is: c, value: off, message: Some("no flag".into()) }, ValueType::Bool, x.origin());
+    let expected = x.builder.expression(Expression::Unwrap { is: c, value: off, message: Some("no flag".into()) }, ValueType::Bool, x.origin());
     let pick = x.if_(fired, present, expected, ValueType::Bool);
     let commit = x.commit(1, pick, None);
     Buck::reaction(&mut b, body, vec![cross, flag], vec![commit], vec![], F, 5);
@@ -1187,15 +1187,15 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     // tolerance that is a `bool`, one that reads a probe; `freq()` read by a drive.
     let mut b = IrBuilder::new();
     let nodes = Design::ports(&mut b, F);
-    let mut x = Dx::new(&mut b, F, 2, 5);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 2, 5);
     let yes = x.boolean(true);
     let bad_step = b.statement(Statement::BoundStep { site: 0, value: yes, when: None });
-    let x = Dx::new(&mut b, F, 4, 5);
-    let in_analog = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());
+    let x = DigitalExpressionBuilder::new(&mut b, F, 4, 5);
+    let in_analog = x.builder.expression(Expression::Fired(0), ValueType::Bool, x.origin());
     let fired_stmt = b.statement(Statement::Expression(in_analog));
-    let x = Dx::new(&mut b, F, 5, 5);
-    let ac_real = x.b.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Dc)), ValueType::F64, x.origin());
-    let freq_bool = x.b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::Bool, x.origin());
+    let x = DigitalExpressionBuilder::new(&mut b, F, 5, 5);
+    let ac_real = x.builder.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Dc)), ValueType::F64, x.origin());
+    let freq_bool = x.builder.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::Bool, x.origin());
     let wrong_reads = b.statement(Statement::Expression(ac_real));
     let wrong_freq = b.statement(Statement::Expression(freq_bool));
     let body = b.body(BodySpec {
@@ -1205,24 +1205,24 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     });
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 20)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("r", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 30)).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 6, 5);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 6, 5);
     let late = x.real(1.0);
-    let late_step_in_reaction = x.b.statement(Statement::BoundStep { site: 2, value: late, when: None });
-    let out_of_range = x.b.expression(Expression::Fired(7), ValueType::Bool, x.origin());
+    let late_step_in_reaction = x.builder.statement(Statement::BoundStep { site: 2, value: late, when: None });
+    let out_of_range = x.builder.expression(Expression::Fired(7), ValueType::Bool, x.origin());
     let flag_f64 = x.real(1.0);
     let value = x.boolean(true);
-    let unwrapped = x.b.expression(Expression::Unwrap { is: flag_f64, value, message: None }, ValueType::F64, x.origin());
+    let unwrapped = x.builder.expression(Expression::Unwrap { is: flag_f64, value, message: None }, ValueType::F64, x.origin());
     let o = x.commit(0, out_of_range, None);
     let u = x.statement(unwrapped);
     let reaction_stmts = vec![late_step_in_reaction, o, u];
-    let mut x = Dx::new(&mut b, F, 7, 5);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 7, 5);
     let v = x.probe(Terminal::Node(0), Terminal::Node(1));
     let flag_tol = x.boolean(true);
     let probe_tol = x.probe(Terminal::Node(0), Terminal::Node(1));
     let e0 = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: Some(flag_tol), etol: Some(probe_tol) }, guard: None, origin: Design::origin(F, 7, 8) }).expect("a body this builder handed out");
     Buck::reaction(&mut b, body, vec![e0], reaction_stmts, vec![], F, 6);
-    let mut x = Dx::new(&mut b, F, 8, 5);
-    let freq = x.b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, x.origin());
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 8, 5);
+    let freq = x.builder.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, x.origin());
     let level = x.real(0.0);
     let over = x.bin(piperine_ir::BinaryOp::GreaterThan, freq, level, ValueType::Bool);
     b.drive(body, Drive { carrier: 1, value: over, after: None, origin: Design::origin(F, 8, 3), element: None, path: vec![] }).expect("a body this builder handed out");
@@ -1257,11 +1257,11 @@ fn the_guard_of_an_event_reads_another_events_fired_never_its_own() {
         b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::In, None, F, 1, 14)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("en", ValueType::Bool, CarrierRole::In, None, F, 1, 28)).expect("a body this builder handed out");
         let first = b.event(body, Event { source: EventSource::Changed(1), guard: None, origin: Design::origin(F, 2, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(&mut b, F, 3, 8);
-        let read = x.b.expression(Expression::Fired(if own { 1 } else { first }), ValueType::Bool, x.origin());
+        let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 8);
+        let read = x.builder.expression(Expression::Fired(if own { 1 } else { first }), ValueType::Bool, x.origin());
         let guard = x.unary(piperine_ir::UnaryOp::Not, read, ValueType::Bool);
         let second = b.event(body, Event { source: EventSource::Changed(0), guard: Some(guard), origin: Design::origin(F, 3, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(&mut b, F, 4, 8);
+        let mut x = DigitalExpressionBuilder::new(&mut b, F, 4, 8);
         let yes = x.boolean(true);
         let commit = x.commit(0, yes, None);
         Buck::reaction(&mut b, body, vec![second], vec![commit], vec![], F, 4);

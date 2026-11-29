@@ -9,12 +9,12 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use piperine_abi::caller::{CallError, Commit, Handle};
+use piperine_abi::caller::{CallError, CallerCommit, Handle};
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, List, Module, ShapeStatement, cell, status, statement_flag};
+use piperine_abi::raw::{ShapeCell, List, CallModule, ShapeStatement, cell, status, statement_flag};
 use piperine_abi::raw::{ambient, part};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
-use piperine_plan::{Mode, Modules, Source};
+use piperine_plan::{PlanMode, Modules, PlanSource};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::pin_bytes::PinBytes;
@@ -22,7 +22,7 @@ use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::alone;
 
 use alone::Alone;
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 
 const F: &str = "react.msl";
 
@@ -49,21 +49,21 @@ impl ReactionBodies {
         let body = b.body(Buck::spec("Order", F, 1));
         for (name, ty, role, col) in [
             ("clk", ValueType::Bool, CarrierRole::In, 20),
-            ("a", ValueAliases::u(8), CarrierRole::Out, 30),
-            ("b", ValueAliases::u(8), CarrierRole::Out, 40),
+            ("a", ValueAliases::unsigned(8), CarrierRole::Out, 30),
+            ("b", ValueAliases::unsigned(8), CarrierRole::Out, 40),
             ("c", ValueType::Bool, CarrierRole::Out, 50),
         ] {
             b.carrier(body, Buck::carrier(name, ty, role, None, F, 1, col)).expect("a body this builder handed out");
         }
         let rise = Buck::rise(b, body, 0, F, 3, 8);
-        let mut x = Dx::new(b, F, 4, 9);
-        let one = x.integer(1, ValueAliases::u(8));
+        let mut x = DigitalExpressionBuilder::new(b, F, 4, 9);
+        let one = x.integer(1, ValueAliases::unsigned(8));
         let first = x.commit(1, one, None);
         x.at(5, 9);
         let clk = x.carrier(0, ValueType::Bool);
-        let two = x.integer(2, ValueAliases::u(8));
+        let two = x.integer(2, ValueAliases::unsigned(8));
         let then = x.commit(2, two, None);
-        let three = x.integer(3, ValueAliases::u(8));
+        let three = x.integer(3, ValueAliases::unsigned(8));
         let otherwise = x.commit(2, three, None);
         let otherwise = x.block(vec![otherwise], None, ValueType::Unit);
         let branch = x.when(clk, vec![then], Some(otherwise));
@@ -90,23 +90,23 @@ impl ReactionBodies {
         let body = b.body(Buck::spec("Tables", F, 60));
         for (name, ty, role, col) in [
             ("clk", ValueType::Bool, CarrierRole::In, 20),
-            ("a", ValueAliases::u(8), CarrierRole::In, 21),
-            ("b", ValueAliases::u(8), CarrierRole::In, 22),
+            ("a", ValueAliases::unsigned(8), CarrierRole::In, 21),
+            ("b", ValueAliases::unsigned(8), CarrierRole::In, 22),
             ("x", ValueType::F64, CarrierRole::In, 23),
             ("sm", ValueType::Bool, CarrierRole::Out, 24),
-            ("cs", ValueAliases::i(8), CarrierRole::Out, 25),
+            ("cs", ValueAliases::signed(8), CarrierRole::Out, 25),
             ("ex", ValueType::F64, CarrierRole::Out, 26),
         ] {
             b.carrier(body, Buck::carrier(name, ty, role, None, F, 60, col)).expect("a body this builder handed out");
         }
         let rise = Buck::rise(b, body, 0, F, 61, 8);
-        let mut x = Dx::new(b, F, 62, 9);
+        let mut x = DigitalExpressionBuilder::new(b, F, 62, 9);
         let mut stmts = Vec::new();
-        let (a, bb) = (x.carrier(1, ValueAliases::u(8)), x.carrier(2, ValueAliases::u(8)));
+        let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
         let same = x.same(a, bb);
         stmts.push(x.commit(4, same, None));
-        let recast = x.level_cast(a, ValueAliases::i(8), None, ValueType::Option(Box::new(ValueAliases::i(8))));
-        let recast = x.option_value(recast, ValueAliases::i(8));
+        let recast = x.level_cast(a, ValueAliases::signed(8), None, ValueType::Option(Box::new(ValueAliases::signed(8))));
+        let recast = x.option_value(recast, ValueAliases::signed(8));
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
         let exp = x.math(MathFn::Exp, v, ValueType::F64);
@@ -126,13 +126,13 @@ impl ReactionBodies {
             ("clk", ValueType::Bool, CarrierRole::In, 20),
             ("d", ValueType::Bool, CarrierRole::In, 30),
             ("q", ValueType::Bool, CarrierRole::Out, 40),
-            ("r", ValueAliases::u(8), CarrierRole::Out, 50),
+            ("r", ValueAliases::unsigned(8), CarrierRole::Out, 50),
         ] {
             b.carrier(body, Buck::carrier(name, ty, role, None, F, 10, col)).expect("a body this builder handed out");
         }
         let rise = Buck::rise(b, body, 0, F, 11, 8);
-        let mut x = Dx::new(b, F, 11, 20);
-        let nine = x.integer(9, ValueAliases::u(8));
+        let mut x = DigitalExpressionBuilder::new(b, F, 11, 20);
+        let nine = x.integer(9, ValueAliases::unsigned(8));
         let first = x.commit(3, nine, None);
         x.at(12, 9);
         let d = x.carrier(1, ValueType::Bool);
@@ -162,7 +162,7 @@ impl ReactionBodies {
             b.carrier(body, Buck::carrier(name, ty, role, None, F, 20, col)).expect("a body this builder handed out");
         }
         let rise = Buck::rise(b, body, 0, F, 21, 8);
-        let mut x = Dx::new(b, F, 21, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 21, 20);
         let yes = x.boolean(true);
         let t = x.carrier(1, ValueType::F64);
         let commit = x.commit(2, yes, Some(t));
@@ -178,15 +178,15 @@ impl ReactionBodies {
     fn divide(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Divide", F, 40));
         for (name, ty, role, col) in [
-            ("a", ValueAliases::u(8), CarrierRole::In, 20),
-            ("b", ValueAliases::u(8), CarrierRole::In, 30),
-            ("q", ValueAliases::u(8), CarrierRole::Out, 40),
+            ("a", ValueAliases::unsigned(8), CarrierRole::In, 20),
+            ("b", ValueAliases::unsigned(8), CarrierRole::In, 30),
+            ("q", ValueAliases::unsigned(8), CarrierRole::Out, 40),
         ] {
             b.carrier(body, Buck::carrier(name, ty, role, None, F, 40, col)).expect("a body this builder handed out");
         }
-        let mut x = Dx::new(b, F, 41, 9);
-        let (a, c) = (x.carrier(0, ValueAliases::u(8)), x.carrier(1, ValueAliases::u(8)));
-        let quotient = x.bin(BinaryOp::Div, a, c, ValueAliases::u(8));
+        let mut x = DigitalExpressionBuilder::new(b, F, 41, 9);
+        let (a, c) = (x.carrier(0, ValueAliases::unsigned(8)), x.carrier(1, ValueAliases::unsigned(8)));
+        let quotient = x.bin(BinaryOp::Div, a, c, ValueAliases::unsigned(8));
         let origin = IrOrigin { file: F.to_string(), line: 41, column: 5 };
         b.drive(body, Drive { carrier: 2, value: quotient, after: None, origin, element: None, path: vec![] }).expect("a body this builder handed out");
         body
@@ -202,11 +202,11 @@ impl ReactionBodies {
         for (name, role, col) in [("ready", CarrierRole::In, 20), ("q", CarrierRole::Out, 40)] {
             b.carrier(body, Buck::carrier(name, ValueType::Bool, role, None, F, 50, col)).expect("a body this builder handed out");
         }
-        let mut x = Dx::new(b, F, 51, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 51, 20);
         let ready = x.carrier(0, ValueType::Bool);
         let settle = b.event(body, Event { source: EventSource::Settle, guard: Some(ready), origin: Buck::origin(F, 51, 8) }).expect("a body this builder handed out");
-        let yes = Dx::new(b, F, 52, 9).boolean(true);
-        let commit = Dx::new(b, F, 52, 9).commit(1, yes, None);
+        let yes = DigitalExpressionBuilder::new(b, F, 52, 9).boolean(true);
+        let commit = DigitalExpressionBuilder::new(b, F, 52, 9).commit(1, yes, None);
         Buck::reaction(b, body, vec![settle], vec![commit], vec![], F, 51);
         body
     }
@@ -236,7 +236,7 @@ impl ReactionRun {
     }
 
     /// The module of body `name`.
-    fn module(name: &str) -> &'static Module {
+    fn module(name: &str) -> &'static CallModule {
         let design = ReactionRun::design().lock().unwrap_or_else(|e| e.into_inner());
         let body = design.ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body {name}")).id();
         Modules::module(&design.compiled, body).unwrap_or_else(|| panic!("`{name}` has no module"))
@@ -262,7 +262,7 @@ impl ReactionRun {
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut made: Vec<Made> = Vec::new();
         let result = handle
-            .react(k, &reads, &mut |c: Commit<'_>| {
+            .react(k, &reads, &mut |c: CallerCommit<'_>| {
                 made.push((c.statement, c.bytes.to_vec(), c.after));
                 status::OK
             })
@@ -392,7 +392,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
     let call = |a: u8, b: u8| -> Result<Vec<u8>, CallError> {
         let reads: Vec<Vec<u8>> = ReactionRun::items(&function.reads)
             .iter()
-            .map(|c: &Cell| match ReactionRun::items(&shape.pins)[c.index as usize].name.as_str() {
+            .map(|c: &ShapeCell| match ReactionRun::items(&shape.pins)[c.index as usize].name.as_str() {
                 "a" => PinBytes::pin_bytes(&[a]),
                 _ => PinBytes::pin_bytes(&[b]),
             })
@@ -451,13 +451,13 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
     let plan = transpiler.plan(body).expect("the body runs");
     let shape = plan.shape().shape();
     let temperature = ReactionRun::items(&shape.pins).iter().position(|p| p.name.as_str() == "temperature").expect("a temperature pin") as u32;
-    let value = |kind: u32, index: u32| Cell { kind, index, part: part::VALUE };
+    let value = |kind: u32, index: u32| ShapeCell { kind, index, part: part::VALUE };
     let (temperature_read, gmin_read, scale_read) =
         (value(cell::PIN, temperature), value(cell::AMBIENT, ambient::GMIN), value(cell::AMBIENT, ambient::SOURCE_SCALE));
 
     // the reaction reads the three, as the plan's sources and as the cells of its shape
     let reaction = &plan.reactions()[0];
-    for source in [Source::Temperature, Source::Gmin, Source::SourceScale] {
+    for source in [PlanSource::Temperature, PlanSource::Gmin, PlanSource::SourceScale] {
         assert!(reaction.reads.contains(&source), "the reaction reads {source:?}: {:?}", reaction.reads);
     }
     let reads = ReactionRun::items(&ReactionRun::items(&shape.reactions)[0].reads);
@@ -465,8 +465,8 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
         assert!(reads.contains(&read), "the reaction's shape reads {read:?}: {reads:?}");
     }
     // the drive of `pos` reads `GMIN`
-    let k = plan.functions().iter().position(|f| f.mode == Mode::Drive(0)).expect("the drive's function");
-    assert!(plan.functions()[k].reads.contains(&Source::Gmin), "{:?}", plan.functions()[k].reads);
+    let k = plan.functions().iter().position(|f| f.mode == PlanMode::Drive(0)).expect("the drive's function");
+    assert!(plan.functions()[k].reads.contains(&PlanSource::Gmin), "{:?}", plan.functions()[k].reads);
     assert!(ReactionRun::items(&ReactionRun::items(&shape.functions)[k].reads).contains(&gmin_read));
 
     // the body compiles with no warning, and its library's shape is the plan's (`compile` checks it)

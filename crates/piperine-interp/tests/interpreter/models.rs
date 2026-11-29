@@ -5,18 +5,18 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, Handle};
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_interp::Interpreter;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, IrOrigin,
     QuantityRole, AnalogSite, Statement, Terminal, ValueType,
 };
 
-use piperine_ir_fixtures::devices::{Devices, Ex};
+use piperine_ir_fixtures::devices::{Devices, ExpressionBuilder};
 
 /// An `Interpreter` over a design that holds every M1 device body.
 pub struct Models {
-    pub interp: Interpreter,
+    pub interpreter: Interpreter,
 }
 
 impl Models {
@@ -27,17 +27,17 @@ impl Models {
 
     /// An `Interpreter` over `ir`, which must pass `check()`.
     pub fn of(ir: Ir) -> Models {
-        let interp = Interpreter::new(Arc::new(ir)).unwrap_or_else(|r| panic!("the fixture fails check(): {:?}", r.entries));
-        Models { interp }
+        let interpreter = Interpreter::new(Arc::new(ir)).unwrap_or_else(|r| panic!("the fixture fails check(): {:?}", r.entries));
+        Models { interpreter }
     }
 
     pub fn body(&self, name: &str) -> BodyId {
-        let ir = self.interp.ir();
+        let ir = self.interpreter.ir();
         ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body `{name}`")).id()
     }
 
-    pub fn module(&self, name: &str) -> &'static Module {
-        self.interp.module(self.body(name)).unwrap_or_else(|| panic!("body `{name}` has no module"))
+    pub fn module(&self, name: &str) -> &'static CallModule {
+        self.interpreter.module(self.body(name)).unwrap_or_else(|| panic!("body `{name}` has no module"))
     }
 
     /// `Hold(p, n)`: `i(p, n) +> limit(x, |new, old| old, seed)`, the closure returning `old`
@@ -47,7 +47,7 @@ impl Models {
     pub fn hold(seed: Option<f64>, guarded: bool) -> Models {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let mut e = Ex::new(&mut b, "hold.msl", 3, 9);
+        let mut e = ExpressionBuilder::new(&mut b, "hold.msl", 3, 9);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let x = if guarded {
             e.at(3, 14);
@@ -98,7 +98,7 @@ impl Models {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Out {
     pub values: Vec<f64>,
-    pub jac: Vec<f64>,
+    pub jacobian: Vec<f64>,
 }
 
 /// One read cell's bytes.
@@ -127,11 +127,11 @@ impl Models {
         let seed = seed.unwrap_or(&all);
         let mut jac = vec![0.0; partials];
         h.eval(k, &input, &mut output, seed, &mut jac)?;
-        Ok(Out { values: out.iter().map(|b| f64::from_le_bytes(*b)).collect(), jac })
+        Ok(Out { values: out.iter().map(|b| f64::from_le_bytes(*b)).collect(), jacobian: jac })
     }
 
     /// The bytes of `eval`'s writes and partials, for bit-for-bit comparison.
     pub fn bits(out: &Out) -> (Vec<u64>, Vec<u64>) {
-        (out.values.iter().map(|v| v.to_bits()).collect(), out.jac.iter().map(|v| v.to_bits()).collect())
+        (out.values.iter().map(|v| v.to_bits()).collect(), out.jacobian.iter().map(|v| v.to_bits()).collect())
     }
 }

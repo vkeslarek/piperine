@@ -3815,3 +3815,111 @@ Fold these into T140's comment-and-prose guard.
 
 - N1: base-era warnings of on-demand targets (root `book_buck`'s `Table`) are outside this phase. They should go with P19-1's fix.
 - N2: `LiteralKindRepr` keeps `Repr` through the glossary row `repr` (*the representation of a value*), which is its meaning here. Accepted.
+
+## Phase 20 (B9 Names II: back-end names spelled out, abi, the sub-solvers, solver, plan/project/numbers, the rest, T132 to T136)
+
+**Verdict**: FAIL (one Medium, three Low). No behaviour change found: the ABI layout, symbols and constants hold, goldens moved by identifier only, no test was lost, and every gate is green. The Medium is a glossary decision that hides abbreviations the guard should still flag.
+**Head**: f97f53052 on `feature/code-clarity-p20`. Base 5b8b727b2 (`feature/code-clarity`).
+**Verifier**: independent sub-agent (Opus; author != verifier). Gates rerun with `CARGO_TARGET_DIR=/var/tmp/piperine-target-d`, `TMPDIR=/var/tmp/piperine-tmp-d`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, after touching `crates/piperine-repository-guards/src/*.rs`, one cargo command at a time.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` (Build line) | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 132 passed, 0 failed |
+| `-p piperine-abi -p piperine-device-fixtures -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver` | 672 passed, 0 failed |
+| `-p piperine-plan -p piperine-project -p piperine-numbers` | 143 passed, 0 failed |
+| `-p piperine-transpile -p piperine-interp -p piperine-api -p piperine-cli` | 694 passed, 0 failed |
+| `-p piperine-parity` | 658 passed, 0 failed |
+| `-p piperine --test book --test integrated` | 400 passed, 0 failed |
+
+### Checks
+
+| Check | Evidence | Holds |
+| --- | --- | --- |
+| Goldens by identifier only | `git diff --word-diff=porcelain` of `crates/piperine-transpile/tests/golden/`: every changed token is a renamed identifier (`Cell`→`ShapeCell`, `Eval`→`DeviceEval`, `FunctionSpec`→`ShapeFunctionSpec`, `ShapeBuf`→`ShapeBuffer`, `Module`→`CallModule`, `Shape`→`RawShape`, `Flow`/`React`/`Values`→`Device…`, `jac()`→`jacobian()`, `init:`→`initial_value:`). The only other change is the alphabetical order of a `use` list | yes |
+| Rust diff is identifiers only | a word diff of every `.rs` file, split into identifier, number and punctuation tokens: no number or operator changed. The non-identifier tokens are struct-shorthand expansions (`time_step:`, `reference_impedance:`, …). String-literal changes (script over `-U0` hunks) are only renamed identifiers: the transpiler's print strings, the `RESERVED` list, `rt::WideUInt`/`WideInt` → `WideUnsignedInteger`/`WideInteger`, and the `Int(`→`Integer(` debug text in `api/tests/records/records.rs`, `parity/tests/source_io/records.rs` and `tests/book/natures.rs` | yes |
+| ABI unchanged | `raw` layout test: same sizes and offsets, with only the type paths renamed (its labels keep the C names `"Module"`, `"ptr"`). No `no_mangle`/`export_name`/constant/`repr` changed. `piperine_abi_1` untouched | yes |
+| `thunk::module`/`thunk::library` | unchanged (CC-04 exception) | yes |
+| Book | `content.html`: only the abi listing's identifiers changed. `inventory.tsv`: 4 abi block fingerprints, with claim and test keys re-keyed to the renamed tests. `tests/book/compiler.rs`: one `use` assertion | yes |
+| No test lost | `#[test]` count 4 459 at the base and at the head. 184 distinct test names changed, and each has a new name in the same place: 165 through `repoints/T132–T136.tsv` (1/5/13/5/141), the rest unit tests carried by `uncited_tests.tsv`. No assertion was weakened (see the first two rows) | yes |
+| Twins and parity | no twin file changed. The nine twin-named tests keep `fn <twin>()` | yes |
+| Rename rows executed | for all 749 rows of T132–T136, the new name is present in the row's file. The one mismatch is `_x` → map `unused_abscissa`, code `_unused_abscissa`. 19 runtime rows were moved to T137; 18 twin rows were deleted from the map | yes |
+| Allowances only shrank | `undeclared_words` and `repeated_type_names`: deletions only. `undocumented_items`, `impls_away_from_their_type`, worklists, `parity_oracles.tsv`: re-keyed net-zero (equal +/−). But see P20-1 for which deletions are legitimate | partly |
+| Collision fixes | `FunctionEnvironment`/`ReactionEnvironment` and `WalkLaboratory`/`StimulusLaboratory`/`TermsLaboratory`/`GenericRectangle`/`TermsRandomNumberGenerator` are file subjects of test-only types; sound | yes |
+| Code rules | no `#[allow]`/macro/free function added (the one `+#[allow(unused_assignments)]` line is a renamed print string of generated code that was already there) | yes |
+| Commit subjects | the five `refactor(...)` subjects match tasks.md, plus `docs(code-clarity): T136 …`, each with the trailer | yes |
+| Docs that name renamed Rust items | `CLAUDE.md` `ApiProject`/`ApiVerdict` done. See P20-3 for what is left | partly |
+
+### P20-1 (Medium): plain glossary terms for twin names hide unrelated abbreviations
+
+To keep the nine twin-named tests, f97f53052 adds `iv`, `isrc`, `tline`, `sens`, `dq` and `res` to `data/glossary.tsv` as plain terms, beside the compound `isrc_r`. A plain term clears the word in every declared name, with any meaning. The commit then deleted the allowance rows this cleared, and not all of them are twin names:
+
+- **`res` = resolution** in piperine-lang: 13 findings deleted from `allowances/piperine-lang/undeclared_words.tsv`. They are `pom/body.rs::res` ×7 (`pub res: Resolution`, body.rs:32, 95, 117, 139, …), `pom/check.rs::res`, `pom/design.rs::set_segment_res`, `pom/resolve/classify.rs::path_res`, `pom/resolve/imports.rs::res` (imports.rs:105), `pom/resolve/members.rs::res` and `tests/pom/crates.rs::path_res`. These are T128 rows (lane F, P19 in flight). The guard no longer forces them, and lane K edited lane F's allowance file.
+- **module `iv` = initial value** (`piperine-analog-solver/src/math.rs:7`) and **module `sens`** (`piperine-solver/src/analyses.rs:20`): their allowance rows were deleted. T136's own Note says the T137 module rows (`config, iv, num, sens, rt, int`) are left, but only `config`, `num`, `rt` and `int` remain. The glossary now says `iv` is "current against voltage", which is not what the module holds.
+- `sens` as a plain term also re-admits the `sens` abbreviation for sensitivity that T134 and T136 renamed out of ~15 names.
+
+**Fix**: `NamingRules::is_made_of_words` reads compound terms whole (`replace(compound, "_")`). Replace the plain terms with the twin names as compounds: `diode_iv`, `delay_tline`, `tran_dq`, `sens_divider`, `temp_res`, `tnom_res`, and `isrc_r` (which already is one). This also covers `delay_tline_ac` and `TwinReadings::temp_res`, if kept. Then restore the 15 allowance rows above, keeping the lang rows for T128 and the module rows for T137. If a plain `res` is still wanted, give it a third column listing every `res`/`path_res`/`set_segment_res` that means resolution.
+
+### P20-2 (Low): renamed tests whose new name says something else
+
+- `crates/piperine-parity/tests/source_carriers/bundles.rs:121` `diode_voltage_on_a_diff_bundle_…`: `vd` is the bundle's differential voltage (`d.vd()` = `v(d.p, d.n)`), not a diode's. Use `the_vd_method_of_a_diff_bundle_…` or `differential_voltage_of_a_diff_bundle_reads_its_pair`.
+- `crates/piperine-solver/tests/analyses/sensitivity_fallback.rs:47` `the_fallback_does_not_resolve_the_operating_point`: the test proves the fallback does not *re-solve* (solve again). Use `…does_not_solve_the_operating_point_again`.
+- `e0175_the_crate_root_is_always_source_lib_msl` and `a_file_under_source_is_refused_with_p0010` name the literal path `src/`. `every_row_of_aggregate_method_to_aggregate_method_gives_rusts_result` (was `h5_to_h7`) and `f128_exact_methods_follow_value_method` (was `h2`) lost their Appendix-H section references. Dropping the possessive gives `the_solver_own`, `the_run_maxrounds` and `the_worked_example_reaction`. Plurals: `1_volts`, `1_milliamperes`. Units are inconsistent: `us` and `a` are kept while `ms`, `mv` and `ns` are spelled out.
+
+### P20-3 (Low): stale names outside the code
+
+- `CLAUDE.md:53` "`Net` naming": the type is `CoreNet` (`piperine-solver/src/core/net.rs:38`).
+- `docs/spec/appendix_c_implementation.md:74,76,106,115` cite `dt_min`, `prev_h` and `propose_dt`, now `min_time_step`, `prev_time_step` and `propose_time_step`.
+- A user-facing message, `piperine-solver/src/analyses/transient/attempt.rs:413-418`, says "raise `dt_min`", and no option has that name now (`with_min_time_step`). Change the message text: an error text is not pinned by any golden.
+- Intra-doc links now broken, e.g. `analog-solver/src/math/integration.rs:6` `[`TrBdf2::phase_coeffs`]`. These are T140's comment sweep; noted only.
+
+### P20-4 (Low): the ledger text does not match the data
+
+- T136 says the coordinator moved "twelve" runtime rows to T137, in the Note and in the T137 Note. 19 moved (`Extrapolation`, the four `to_int`/`to_uint` rows, …).
+- T136 says "the glossary keeps `diode_rs` and `diode_rev` in its third columns". The diff deletes both third columns (`glossary.tsv` `rev` and `rs` rows), so `diode_rev` (reverse bias) now passes under `rev` = "reversed order", the very case the third column exists for.
+- T132's Done-when asks for the golden word diff pasted in the commit body; b04c51913 only asserts it.
+- The `_x` row's `new` is `unused_abscissa`, and the code uses `_unused_abscissa`.
+
+### Judgements asked for
+
+- **Goldens by identifier, print strings, RESERVED, Book listing/fingerprints, one assertion (T132)**: accepted. The diff is identifiers only.
+- **`FunctionEnvironment`/`ReactionEnvironment` (T133)** and the file-subject test types (T136): accepted.
+- **`WideUInt`/`WideInt` in generated text (T135)**: accepted. Identifiers only, and the `number_widths` test assertions follow.
+- **19 runtime rows to T137**: accepted, given design.md "What may move". Fix the count (P20-4).
+- **Nine twin-named tests as exceptions**: accepted. **The glossary vehicle is not**: see P20-1 for compounds instead of plain terms.
+- **`_unused_abscissa`**: accepted (a Rust mirror of an MSL struct field that is never read). Align the map row.
+- **Rewritten old test names in closed features' proofs**: accepted. The ledger guard passes.
+- **Debug-text `Int(` → `Integer(` assertions**: accepted. They follow the IR variant rename and are not weakened.
+
+## Phase 20 — re-verification (fix round 1, 030c1b9a9)
+
+**Verdict**: PASS. Every finding is closed. Two Low notes remain, for T137/T140.
+**Head**: 030c1b9a9 (3053ff669 + 030c1b9a9 over abf587233). Gates rerun as before (target-d, guard sources touched first).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 133 passed (one new unit test) |
+| `-p piperine-solver -p piperine-analog-solver` | 448 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine-cli -p piperine-api` | 454 passed |
+| `-p piperine --test book --test integrated` | 400 passed |
+| `-p piperine-lang --test pom` | 294 passed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P20-1 | The plain `iv`/`isrc`/`tline`/`sens`/`dq`/`res` terms are gone. The glossary holds the twin compounds `diode_iv`, `delay_tline`, `tran_dq`, `sens_divider`, `temp_res`, `tnom_res` and `isrc_r`. `is_made_of_words` now matches a compound only as whole `_`-delimited words. The unit test `a_glossary_compound_is_read_whole_and_never_inside_a_longer_word` shows that `temp_resistance` is cleared by its words and `temp_res_x` is refused. `allowances/piperine-lang/undeclared_words.tsv` is byte-identical to the base 5b8b727b2. `math.rs::iv` and `analyses.rs::sens` are back. Against the base, no `undeclared_words` row was added (0 `+` rows), so the allowances only shrank or were restored | yes |
+| P20-2 | `repoints/T136b.tsv` (24 renames). The `.rs` word diff of the fix shows only test names, the error text and the new unit test. `differential_voltage_method_on_a_diff_bundle_…`, `…does_not_solve_the_operating_point_again`, `src_lib_msl`/`under_src` (path compounds), the "methods appendix" names, `of the` in place of the dropped possessives, `one_volt`, `one_milliampere`, `microseconds`, `amperes`. `#[test]` count 4 459 → 4 460 (the new guard unit test) | yes |
+| P20-3 | `CLAUDE.md` says `CoreNet`. Appendix C says `min_time_step` and `prev_time_step`. The step-floor error says `min_time_step` (030c1b9a9). That is the declared text change, and the Book CLI listing `solver#21` and its fingerprint follow | yes, see note 2 |
+| P20-4 | "nineteen" runtime rows in T136, its Note and T137's Note. The T132 departure lists the word-diff token counts. The map row is `_unused_abscissa`. `diode_rev`/`diode_rs` are back in the third columns of `rev`/`rs` | yes, see note 1 |
+
+Notes (Low, not blocking):
+
+1. `diode_rev` and `diode_rs` are kept by a third column plus 4 allowance rows and 4 map rows (`diode_rev`→`diode_reverse`, `diode_rs`→`diode_series_resistance`, task T136). Those map rows can never run, because the twin lookup needs `fn diode_rev() {`. Two things now disagree with the data:
+   - T136's Note says "the twin rows are gone from the map and the allowance".
+   - Its first Done-when box ("no crate but `piperine-lang` has a row") is checked.
+
+   T140's `no_renamed_name_survives_in_a_comment` will also read `diode_rev`/`diode_rs` from the `old` column. The consistent form is the one used for the other seven twins: make `diode_rev` and `diode_rs` compound terms, drop the two third-column entries, and delete the 4 map rows and the 4 allowance rows.
+2. `docs/spec/appendix_c_implementation.md:76` still cites `TrBdf2::stage_coeffs` and `TrBdf2::jump_coeffs`, now `stage_coefficients` and `jump_coefficients` (`analog-solver/src/math/integration.rs:104,117`). Also, the error's advice "raise `min_time_step`" names an option that neither the CLI nor the API exposes. That was already true of `dt_min`; it is noted only.

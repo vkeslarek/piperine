@@ -2,10 +2,10 @@
 // design Resistor: the runtime types `Real` and `Dual` (rt.rs) @ devices.msl:5:1
 pub mod rt;
 
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{Cell, DEFAULT, Library, Module, Partial, Shape, cell, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{CallModule, DEFAULT, Library, Partial, RawShape, ShapeCell, cell, op, part, pin_flag, role};
+use piperine_abi::shape::{PinSpec, ShapeBuffer, ShapeFunctionSpec, ShapeRef, TermSpec};
 use piperine_abi::thunk::{library, module};
 use rt::{Dual, Real};
 use std::sync::{Arc, OnceLock};
@@ -21,7 +21,7 @@ pub mod resistor {
         fn shape() -> &'static ShapeRef {
             static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
             SHAPE.get_or_init(|| {
-                let mut s = ShapeBuf::new();
+                let mut s = ShapeBuffer::new();
                 // pin 0 `r` @ devices.msl:6:5
                 s.pin(PinSpec { origin: "devices.msl:6:5", flags: pin_flag::HAS_CHECK, check: 3, ..PinSpec::discrete("r", role::PARAM, &F64) });
                 // pin 1 `p` @ devices.msl:5:21
@@ -33,35 +33,35 @@ pub mod resistor {
                 // term 0 `b0.flow` @ devices.msl:8:32
                 s.term(TermSpec { name: "b0.flow", origin: "devices.msl:8:32", op: op::FLOW, plus: 1, minus: 2, abstol: DEFAULT, max: DEFAULT });
                 // function 0 `terms` @ devices.msl:5:1
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "terms",
                     origin: "devices.msl:5:1",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 1, part: part::VALUE }, // p
-                        Cell { kind: cell::PIN, index: 2, part: part::VALUE }, // n
-                        Cell { kind: cell::PIN, index: 0, part: part::VALUE }, // r
+                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // p
+                        ShapeCell { kind: cell::PIN, index: 2, part: part::VALUE }, // n
+                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // r
                     ],
                     writes: vec![
-                        Cell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
+                        ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
                     ],
                     partials: vec![
                         Partial { write: 0, to: 0, read: 0, at: 0 }, // d b0.flow / d p
                         Partial { write: 0, to: 0, read: 1, at: 0 }, // d b0.flow / d n
                     ],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 // function 1 `check:r` @ devices.msl:6:5
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "check:r",
                     origin: "devices.msl:6:5",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 0, part: part::VALUE }, // r
+                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // r
                     ],
                     writes: vec![
-                        Cell { kind: cell::PIN, index: 3, part: part::VALUE }, // check:r
+                        ShapeCell { kind: cell::PIN, index: 3, part: part::VALUE }, // check:r
                     ],
                     partials: vec![],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 s.freeze()
             })
@@ -75,7 +75,7 @@ pub mod resistor {
         }
 
         // function 0 `terms`: reads p, n, r; writes b0.flow @ devices.msl:5:1
-        fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let p = cx_.f64(0);
             let n = cx_.f64(1);
             let r = cx_.f64(2);
@@ -85,11 +85,11 @@ pub mod resistor {
             cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
             // partial 0: d b0.flow / d p
             if cx_.wanted(0) {
-                cx_.jac()[0] = at_zero_[0].d[0];
+                cx_.jacobian()[0] = at_zero_[0].d[0];
             }
             // partial 1: d b0.flow / d n
             if cx_.wanted(1) {
-                cx_.jac()[1] = at_zero_[0].d[1];
+                cx_.jacobian()[1] = at_zero_[0].d[1];
             }
             Ok(())
         }
@@ -100,7 +100,7 @@ pub mod resistor {
         }
 
         // function 1 `check:r`: reads r; writes check:r @ devices.msl:6:5
-        fn r_check(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn r_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let r = cx_.f64(0);
             let ok_ = Self::r_check_block::<f64>(r);
             cx_.set(0, if ok_ { HIGH } else { LOW });
@@ -110,17 +110,17 @@ pub mod resistor {
 
     impl Device for Resistor {
         // body Resistor: the shape at default values @ devices.msl:5:1
-        fn prototype() -> &'static Shape<'static> {
+        fn prototype() -> &'static RawShape<'static> {
             Self::shape().shape()
         }
 
         // body Resistor: every instance gets the one shape; no param is structural @ devices.msl:5:1
-        fn create(_values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+        fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
             Ok((Resistor, Arc::clone(Self::shape())))
         }
 
         // body Resistor: function `k` of the shape @ devices.msl:5:1
-        fn eval(&self, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+        fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
             match k {
                 // function 0 `terms` @ devices.msl:5:1
                 0 => Self::terms(cx),
@@ -131,7 +131,7 @@ pub mod resistor {
         }
 
         // body Resistor: it has no reaction @ devices.msl:5:1
-        fn react(&self, k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {
+        fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
             Err(Fault::new(2, format!("Resistor: reaction {k} does not exist")))
         }
     }
@@ -140,7 +140,7 @@ pub mod resistor {
 // design Resistor: the library, one module per body that runs, in body order @ devices.msl:5:1
 #[unsafe(no_mangle)]
 pub extern "C" fn piperine_abi_1() -> *const Library {
-    static MODULES: OnceLock<[Module; 1]> = OnceLock::new();
+    static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [

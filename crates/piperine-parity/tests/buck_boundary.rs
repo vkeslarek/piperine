@@ -8,7 +8,7 @@
 #![cfg(unix)]
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -23,13 +23,13 @@ const NS: i64 = 1_000_000;
 struct BuckBoundaryModels;
 
 impl BuckBoundaryModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         BuckProject::with_buck("boundary.msl")
     }
 }
 
 #[test]
-fn the_adc_commits_the_rounded_code_after_tconv() {
+fn the_adc_commits_the_rounded_code_after_conversion_time() {
     // SPEC §4.1: 10-bit, Vref 1.6 V, mid-tread. Five held voltages: 0, one LSB, mid-scale, full
     // scale and above full scale
     const VREF: f64 = 1.6;
@@ -66,18 +66,18 @@ fn the_adc_commits_the_rounded_code_after_tconv() {
 /// `v_inf + (v0 - v_inf) * exp(-(t - t_edge) / tau)`, `v_inf = u * r2 / (rout + r2)`,
 /// `tau = c * rout * r2 / (rout + r2)`; the operating point (gate low, capacitor open) is 0 V.
 struct Network {
-    v: f64,
+    voltage: f64,
     rout: f64,
-    r2: f64,
-    c: f64,
+    second_resistance: f64,
+    capacitance: f64,
     on: f64,
     off: f64,
 }
 
 impl Network {
     fn at(&self, t: f64) -> f64 {
-        let tau = self.c * self.rout * self.r2 / (self.rout + self.r2);
-        let vinf = self.v * self.r2 / (self.rout + self.r2);
+        let tau = self.capacitance * self.rout * self.second_resistance / (self.rout + self.second_resistance);
+        let vinf = self.voltage * self.second_resistance / (self.rout + self.second_resistance);
         if t <= self.on {
             0.0
         } else if t <= self.off {
@@ -94,7 +94,7 @@ fn the_comparator_trips_at_its_thresholds() {
     // 0.625 V rising and false at vth - hyst / 2 = 0.575 V falling
     const UP: f64 = 0.6 + 0.05 / 2.0;
     const DOWN: f64 = 0.6 - 0.05 / 2.0;
-    let net = Network { v: 1.0, rout: 1e3, r2: 9e3, c: 0.5e-9, on: 3e-6, off: 6e-6 };
+    let net = Network { voltage: 1.0, rout: 1e3, second_resistance: 9e3, capacitance: 0.5e-9, on: 3e-6, off: 6e-6 };
     // 8.9 us: the gate rises at 3 us, falls at 6 us and rises again at 9 us
     let seen = BuiltDesign::of(&BuckBoundaryModels::project(), "ComparatorBench").run(8.9e-6, 1e-8);
     let gate = NetChanges::transient(&seen, "ComparatorBench.gate");

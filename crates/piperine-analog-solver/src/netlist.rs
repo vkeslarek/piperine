@@ -103,21 +103,21 @@ impl AnalogVariable {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AnalogReference {
     variable: Arc<AnalogVariable>,
-    idx: Option<usize>,
+    index: Option<usize>,
 }
 
 impl AnalogReference {
     pub fn new(variable: Arc<AnalogVariable>, idx: usize) -> Self {
         Self {
             variable,
-            idx: Some(idx),
+            index: Some(idx),
         }
     }
 
     fn new_unmapped(variable: Arc<AnalogVariable>) -> Self {
         Self {
             variable,
-            idx: None,
+            index: None,
         }
     }
 
@@ -130,8 +130,8 @@ impl AnalogReference {
         &self.variable
     }
 
-    pub fn idx(&self) -> Option<usize> {
-        self.idx
+    pub fn index(&self) -> Option<usize> {
+        self.index
     }
 
     pub fn is_branch(&self) -> bool {
@@ -151,26 +151,26 @@ impl From<AnalogReference> for Arc<AnalogVariable> {
 
 impl AsIndex for AnalogReference {
     fn as_index(&self) -> Option<usize> {
-        self.idx
+        self.index
     }
 }
 
-pub struct Netlist {
+pub struct AnalogNetlist {
     circuit_map: BiMap<AnalogReference, Arc<AnalogVariable>>,
-    last_seen_idx: AtomicUsize,
+    last_seen_index: AtomicUsize,
 }
 
-impl Default for Netlist {
+impl Default for AnalogNetlist {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Netlist {
+impl AnalogNetlist {
     pub fn new() -> Self {
         Self {
             circuit_map: BiMap::new(),
-            last_seen_idx: AtomicUsize::new(0),
+            last_seen_index: AtomicUsize::new(0),
         }
     }
 
@@ -190,7 +190,7 @@ impl Netlist {
         }
 
         let ref_arc = Arc::new(circuit_reference.clone());
-        let idx = self.last_seen_idx.fetch_add(1, Ordering::SeqCst);
+        let idx = self.last_seen_index.fetch_add(1, Ordering::SeqCst);
         let identifier = AnalogReference::new(ref_arc.clone(), idx);
 
         self.circuit_map.insert(identifier.clone(), ref_arc);
@@ -205,7 +205,7 @@ impl Netlist {
         }
 
         let ref_arc = Arc::new(circuit_reference.clone());
-        let idx = self.last_seen_idx.fetch_add(1, Ordering::SeqCst);
+        let idx = self.last_seen_index.fetch_add(1, Ordering::SeqCst);
         let identifier = AnalogReference::new(ref_arc.clone(), idx);
 
         self.circuit_map.insert(identifier.clone(), ref_arc);
@@ -246,6 +246,6 @@ impl Netlist {
     }
 
     pub fn max_index(&self) -> Option<usize> {
-        self.all_references().into_iter().filter_map(|id| id.idx()).max()
+        self.all_references().into_iter().filter_map(|id| id.index()).max()
     }
 }

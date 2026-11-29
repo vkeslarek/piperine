@@ -18,7 +18,7 @@ use crate::print::{Text, ExpressionPrinter};
 
 /// What a branch receives in the `analog` block.
 #[derive(Clone, Copy, Debug, Default)]
-struct Received {
+struct ContributionReceived {
     /// A contribution to the branch's potential is written.
     potential: bool,
     /// A contribution to the branch's flow is written.
@@ -35,7 +35,7 @@ struct Received {
 #[derive(Clone, Debug)]
 pub struct ContributionSums {
     /// Per body branch: its kind and what it receives.
-    branches: Vec<(BranchKind, Received)>,
+    branches: Vec<(BranchKind, ContributionReceived)>,
     /// Per body branch: how its `v(a, b)` and its `i(a, b)` read in a comment.
     access: Vec<(String, String)>,
 }
@@ -50,7 +50,7 @@ impl ContributionSums {
 
     /// The accumulators of `body`'s branches, from the contributions its block holds.
     pub fn of(body: Body<'_>) -> ContributionSums {
-        let mut branches: Vec<(BranchKind, Received)> = body.branches().iter().map(|b| (b.kind, Received::default())).collect();
+        let mut branches: Vec<(BranchKind, ContributionReceived)> = body.branches().iter().map(|b| (b.kind, ContributionReceived::default())).collect();
         for contribution in body.contributions() {
             let Some((_, received)) = branches.get_mut(contribution.branch as usize) else { continue };
             match contribution.quantity {

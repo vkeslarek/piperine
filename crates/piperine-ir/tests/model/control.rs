@@ -8,7 +8,7 @@ use piperine_ir_fixtures::digital;
 
 use crate::shape;
 
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use shape::{Entries, Shape, Written, FILE};
 use piperine_ir::{
     Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, TypeConstant, Dependencies, ValueEnvironment, Expression, FunctionId, InstanceSpec, IrBuilder, NodeRef,
@@ -111,7 +111,7 @@ fn loops_check_type_and_print() {
 
         let (low, high) = {
             let mut x = Shape::digital_expression_builder(b, 4);
-            (x.integer(0, ValueAliases::u(8)), x.integer(4, ValueAliases::u(8)))
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(4, ValueAliases::unsigned(8)))
         };
         let skip = Shape::expression(b, Expression::Continue, ValueType::Unit, 4);
         let skip = b.statement(Statement::Expression(skip));
@@ -120,13 +120,13 @@ fn loops_check_type_and_print() {
 
         let (low, high) = {
             let mut x = Shape::digital_expression_builder(b, 5);
-            (x.integer(0, ValueAliases::u(8)), x.integer(4, ValueAliases::u(8)))
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(4, ValueAliases::unsigned(8)))
         };
         let reversed = Shape::expression(b, Expression::ForRange { local: 1, low, high, inclusive: true, reverse: true, body: vec![] }, ValueType::Unit, 5);
         let reversed = b.statement(Statement::Expression(reversed));
 
         let read = Shape::digital_expression_builder(b, 6).local(0, ValueType::F64);
-        Written { locals: vec![Shape::local("x", ValueType::F64), Shape::local("k", ValueAliases::u(8))], statements: vec![declare, whiled, ranged, reversed], value: read }
+        Written { locals: vec![Shape::local("x", ValueType::F64), Shape::local("k", ValueAliases::unsigned(8))], statements: vec![declare, whiled, ranged, reversed], value: read }
     });
     assert_eq!(ir.check(), vec![], "loops of every kind check");
     let text = ir.to_string();
@@ -144,12 +144,12 @@ fn loops_check_type_and_print() {
         let declare = Shape::digital_expression_builder(b, 2).let_(0, looped);
         let (low, high) = {
             let mut x = Shape::digital_expression_builder(b, 3);
-            (x.integer(0, ValueAliases::u(8)), x.integer(4, ValueAliases::u(9)))
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(4, ValueAliases::unsigned(9)))
         };
         let ranged = Shape::expression(b, Expression::ForRange { local: 1, low, high, inclusive: false, reverse: false, body: vec![] }, ValueType::Unit, 3);
         let ranged = b.statement(Statement::Expression(ranged));
         let read = Shape::digital_expression_builder(b, 4).real(0.0);
-        Written { locals: vec![Shape::local("b", ValueType::Bool), Shape::local("k", ValueAliases::u(8))], statements: vec![declare, ranged], value: read }
+        Written { locals: vec![Shape::local("b", ValueType::Bool), Shape::local("k", ValueAliases::unsigned(8))], statements: vec![declare, ranged], value: read }
     });
     let broken = ir.check();
     assert_eq!(Entries::with(&broken, "the value of a `break` must be bool, found f64").len(), 1, "{broken:?}");
@@ -191,7 +191,7 @@ fn a_commit_in_a_loop_is_one_statement() {
     b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, FILE, 1, 19)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), FILE, 1, 30)).expect("a body this builder handed out");
     let rise = Buck::rise(&mut b, body, 0, FILE, 2, 22);
-    let mut x = Dx::new(&mut b, FILE, 2, 37);
+    let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 2, 37);
     let high = x.boolean(true);
     let commit = x.commit(1, high, None);
     let stop = Shape::expression(&mut b, Expression::Break(None), ValueType::Unit, 2);
@@ -222,12 +222,12 @@ fn a_loop_reaching_a_probe_on_a_later_iteration_reads_it() {
         let (take, remember) = (Shape::assign(b, 1, None, before), Shape::assign(b, 0, None, probe));
         let (low, high) = {
             let mut x = Shape::digital_expression_builder(b, 4);
-            (x.integer(0, ValueAliases::u(8)), x.integer(3, ValueAliases::u(8)))
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(3, ValueAliases::unsigned(8)))
         };
         let ranged = Shape::expression(b, Expression::ForRange { local: 2, low, high, inclusive: false, reverse: false, body: vec![take, remember] }, ValueType::Unit, 4);
         let ranged = b.statement(Statement::Expression(ranged));
         let read = Shape::digital_expression_builder(b, 7).local(1, ValueType::F64);
-        let locals = vec![Shape::mutable("prev", ValueType::F64), Shape::mutable("acc", ValueType::F64), Shape::local("k", ValueAliases::u(8))];
+        let locals = vec![Shape::mutable("prev", ValueType::F64), Shape::mutable("acc", ValueType::F64), Shape::local("k", ValueAliases::unsigned(8))];
         Written { locals, statements: vec![prev, acc, ranged], value: read }
     });
     assert_eq!(looped.check(), vec![]);
@@ -276,8 +276,8 @@ fn a_return_checks_against_the_result_type() {
             let (read, zero) = (x.local(0, ValueType::F64), x.real(0.0));
             let positive = x.bin(BinaryOp::GreaterThan, read, zero, ValueType::Bool);
             let result = x.local(0, ValueType::F64);
-            let returned = Shape::expression(x.b, Expression::Return(Some(result)), ValueType::F64, 9);
-            let returned = x.b.statement(Statement::Expression(returned));
+            let returned = Shape::expression(x.builder, Expression::Return(Some(result)), ValueType::F64, 9);
+            let returned = x.builder.statement(Statement::Expression(returned));
             let guarded = Shape::digital_expression_builder(b, 9).when(positive, vec![returned], None);
             let guarded = Shape::digital_expression_builder(b, 9).statement(guarded);
             let fallback = Shape::digital_expression_builder(b, 10).real(0.0);
