@@ -3523,3 +3523,49 @@ T114 "What": "`types::Method`'s name table and the remaining string comparisons 
 ### P16-8 (Low): Appendix G D2 is stale
 
 `docs/spec/appendix_g_scope.md:434` still decides that "library names exist without a declaration: a closed catalogue …". After T112 and T113, every one is a `std` declaration. **Fix**: amend the decision text, or add a "superseded by S4 (§0.11)" note as D7 does.
+
+## Phase 16 — re-verification (fix round 1, 782fe8253)
+
+**Verdict**: PASS. All eight findings are closed, and three Low notes remain, none of which blocks. Every gate is green, and no golden, twin, record, Book or parity output moved (the fix commit touches none of those files).
+**Verifier**: independent sub-agent (Opus). I reran the gates at 782fe8253 with the same environment as the first pass, after touching the guard sources, and probed the rebuilt binary.
+
+### Gates
+
+| Gate | Result |
+| --- | --- |
+| Build line | 0 warnings, 0 errors |
+| `piperine-repository-guards` (`--test suite` / whole crate) | 29 / 122 passed, 0 failed |
+| `-p piperine-lang` | 1 483 passed (+7 new tests), 0 failed |
+| `-p piperine-lang-fixtures` | 7 passed |
+| `-p piperine-transpile` | 168 passed |
+| `-p piperine-cli` | 144 passed |
+| `piperine --test book --test integrated` | 400 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine-api -p piperine-plan -p piperine-ir -p piperine-interp` | 613 passed |
+
+### Findings re-checked
+
+| Finding | Evidence | Closed |
+| --- | --- | --- |
+| P16-1 `Self` | probe `impl<T> Maybe<T> { fn same(self) -> Self }` checks; `numbers.msl` writes `Self`; `self_in_a_generic_impl_is_the_type_the_impl_is_written_for` covers a user enum, the float family and a width mismatch | yes |
+| P16-2 contract rows | 17 → 3 (`sum`, `fold`, `zip`), named in §3 rule 10, with `every_row_typed_by_its_contract_agrees_with_its_declared_signature`. `Some(1.0).expect(3)` is `E0180` on `3`. `[P{..}].contains(..)` is `E0187` naming `PartialEq` (it was `E0180`; declared in §3 rule 10 and design.md). `map(g)`, `filter(small)` and `fold(0, step)` check and run (probe: an analog `pick` with `a.iter().map(g).sum()` runs). A mismatched `fn` is `E0180` against the bound, also for a user generic `fn` (new check, a refused program; declared in §3 rule 10). `rev` after `filter` stays `E0161`; `rev` after `map` checks (`Method::result_can_run_backward`) | yes |
+| P16-2 `expect` at elaboration | the checker accepts any `str`; elaboration reads a literal or a `const` and otherwise refuses with `P0001` naming `expect`. **Judged acceptable.** It is honest (the fault text is a compile-time text, CAT-03 AC 8), and the claim moved from checker to elaborator through `repoints/T113.tsv`, with `msl-fixes/tasks.md`'s proof line updated. It is not weakened: `a str param` now checks because inlining gives the text | yes |
+| P16-3 spelling | `BuiltinRole` column; `Ty::primitive(BuiltinId)` replaces the three tables; `Default::default` (resolve), `Nature`, `Fn` by item or role; the guard skips `src/msl/`; 97 in 30 → 47 in 22 | yes (note N2) |
+| P16-4 | T100 table cites both new names; the `uncited_tests.tsv` row is gone | yes |
+| P16-5 | `let i: Iterator<f64> = ..` gives "`Iterator<T>` written as a type in a model (H.9)"; H.9 says so; registry +2/−2 forms | yes |
+| P16-6 | `x.changed()` etc. on a local `f64` is `E0161` (`a_carrier_method_on_a_local_value_is_e0161_like_rise`) | yes |
+| P16-7 | row indices gone; `every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows` | yes |
+| P16-8 | Appendix G D2 amended, superseded note to S4–S6 | yes |
+| Tests | no test deleted; one repointed (`expect_with_a_non_literal_message_is_p0001` → `elab_values::values::expect_with_a_message_elaboration_cannot_read_is_p0001`); seven added. `long_functions` −1 | yes |
+
+### Notes (Low, not blocking; for T155 or the next touch of the files)
+
+- **N1: `and_then` with a named function is promised by the spec and refused at elaboration.** §3 rule 10 now says an `F: Fn(T) -> U` bound "admits a closure, a function's name or a closure variable". `Some(x).and_then(h)` checks, but at run elaboration it is `P0001` "a closure argument that is not a closure literal" (probe: analog `pick(v(p, gnd))`). The cause is the general rule that a function with an `Option` result is no value (`FunctionWithOptionParameterOrResultUsed`), recorded only in design.md. **Judged acceptable as `P0001`**, because the limit is general, not `and_then`'s own. But §3 rule 10 should name the exception, and the `P0001` text should name the real reason (a function whose result is an `Option`).
+- **N2: residual spelling lookups are item lookups, not only keywords.** The T114 note says the 47 are "path keywords, attribute names and the like". Several are lookups of `std` items or removed names:
+  - `types/analog/nature.rs:183` and `elab/digital/resolvers.rs:196` compare `"resolve"`, the method of the `std` trait `Resolve`;
+  - `types/traits/derives.rs:216` compares `"default"`;
+  - `types/generics/bounds.rs:372` compares `"clone"`, a removed name that belongs in `RemovedNames`;
+  - `pom/resolve/context.rs:60` compares `"prelude"`, the `std` namespace.
+
+  List them by name in the T155 review, or read them by language item.
+- **N3: §22.10 and `std/sequences.msl` still say a closure is "written in place, its body inlined".** See `part_vii_stdlib.md:2452`, the `impl<T> Iterator<T>` doc at `sequences.msl:53`, and its fence at `:2503`. After P16-2 a function's name or a closure variable is also admitted. Reword it as "a closure literal is inlined, anything else is called as a function value", and update the file and its fence together.
