@@ -11,7 +11,7 @@ use piperine_abi::shape::ShapeRef;
 use piperine_ir::{Body, BodyId, BranchKind, Ir, ValueType};
 
 use crate::dual::Dual;
-use piperine_plan::{BodyPlan, FunctionPlan, Mode, Source, Target, Term};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
 use crate::walk::{Frame, Held, Sums, Value, Walk};
 
 /// The factory of one body: the design, the body, its plan.
@@ -62,7 +62,7 @@ impl Interpreted {
             .map(|_| Value::Unread)
             .collect();
         for (i, source) in f.reads.iter().enumerate() {
-            if matches!(source, Source::LimitLast(_) | Source::LimitAge(_) | Source::Static) {
+            if matches!(source, PlanSource::LimitLast(_) | PlanSource::LimitAge(_) | PlanSource::Static) {
                 continue; // the site's own reads (`Held`), not values of the block
             }
             let read = || {
@@ -70,52 +70,52 @@ impl Interpreted {
                 if i < f.slots { Dual::seeded(v, i, f.slots) } else { Dual::constant(v) }
             };
             let cell = match *source {
-                Source::Node(n) => frame.nodes.get_mut(n as usize),
-                Source::BranchFlow(b) => frame.flows.get_mut(b as usize),
-                Source::LimitValue(k) => frame.limits.get_mut(k as usize),
-                Source::StimValue(k) => frame.stims.get_mut(k as usize),
-                Source::Temperature => Some(&mut frame.temperature),
-                Source::Gmin => Some(&mut frame.gmin),
-                Source::SourceScale => Some(&mut frame.source_scale),
-                Source::Param(p) => {
+                PlanSource::Node(n) => frame.nodes.get_mut(n as usize),
+                PlanSource::BranchFlow(b) => frame.flows.get_mut(b as usize),
+                PlanSource::LimitValue(k) => frame.limits.get_mut(k as usize),
+                PlanSource::StimulusValue(k) => frame.stims.get_mut(k as usize),
+                PlanSource::Temperature => Some(&mut frame.temperature),
+                PlanSource::Gmin => Some(&mut frame.gmin),
+                PlanSource::SourceScale => Some(&mut frame.source_scale),
+                PlanSource::Param(p) => {
                     if let Some(slot) = params.get_mut(p as usize) {
                         let bool_param = body.params().get(p as usize).is_some_and(|x| x.value_type == ValueType::Bool);
                         *slot = if bool_param { Value::Bool(cx.bool(i)) } else { Value::Real(read()) };
                     }
                     None
                 }
-                Source::LimitLast(_) | Source::LimitAge(_) | Source::Static => None,
+                PlanSource::LimitLast(_) | PlanSource::LimitAge(_) | PlanSource::Static => None,
                 // `now()`: `Interpreter::new` refuses every body that reads it (msl-digital T22).
-                Source::Time => None,
+                PlanSource::Time => None,
                 // `freq()` and `analysis(..)`: not a frame cell; the walk refuses the read by name.
-                Source::Freq | Source::Analysis(_) | Source::Fired(_) => None,
+                PlanSource::Frequency | PlanSource::Analysis(_) | PlanSource::Fired(_) => None,
                 // whether the run set its temperature: a flag of the frame, read as a bool
-                Source::TemperatureGiven => {
+                PlanSource::TemperatureGiven => {
                     frame.temperature_given = Some(cx.bool(i));
                     None
                 }
                 // the tick length of a reaction: no body with a reaction runs here (R1)
                 // the settle pin of a `settle` event: refused by name (§13 rule 17)
-                Source::Settle => None,
+                PlanSource::Settle => None,
                 // A carrier read: `Interpreter::new` refuses every body with a carrier (R1).
-                Source::Carrier(_) | Source::Others(_) | Source::CarrierChanged(_) | Source::Delayed(_) | Source::DelayedChanged(_) | Source::Crossed(_) => None,
+                PlanSource::Carrier(_) | PlanSource::Others(_) | PlanSource::CarrierChanged(_) | PlanSource::Delayed(_) | PlanSource::DelayedChanged(_) | PlanSource::Crossed(_) => None,
                 // a timer's pin, a previous value: `Interpreter::new` refuses every body with an
                 // `at` or a carrier (msl-digital T22).
-                Source::Timer(_) | Source::CarrierPrevious(_) => None,
+                PlanSource::Timer(_) | PlanSource::CarrierPrevious(_) => None,
                 // an array carrier, whole or one element: refused by name in the same way (composite-values R1)
-                Source::Whole(..) | Source::Element(..) => None,
+                PlanSource::Whole(..) | PlanSource::Element(..) => None,
                 // a derivative site's rate: no body that has one reaches the interpreter, which
                 // refuses it by name (analog-structure R1, AS-17).
-                Source::Derivative(_) => None,
+                PlanSource::Derivative(_) => None,
                 // a delay site's output: no body that has one reaches the interpreter, which
                 // refuses it by name (analog-operators R1, AO-11)
-                Source::Delay(_) => None,
+                PlanSource::Delay(_) => None,
                 // a noise source's input: refused by name likewise (AO-11)
-                Source::NoiseValue(_) => None,
+                PlanSource::NoiseValue(_) => None,
                 // a session parameter: refused by name likewise (AO-11)
-                Source::SessionParameter(_) => None,
+                PlanSource::SessionParameter(_) => None,
                 // a param's previous value or changed byte: refused by name likewise (T15)
-                Source::ParamPrevious(_) | Source::ParamChanged(_) => None,
+                PlanSource::ParamPrevious(_) | PlanSource::ParamChanged(_) => None,
             };
             if let Some(cell) = cell {
                 *cell = Some(read());
@@ -125,7 +125,7 @@ impl Interpreted {
     }
 
     /// The value of term `t` after a `Terms` walk.
-    fn term(&self, t: Term, sums: &Sums, frame: &Frame) -> Result<Dual, Fault> {
+    fn term(&self, t: PlanTerm, sums: &Sums, frame: &Frame) -> Result<Dual, Fault> {
         let body = self.body();
         let sum = |list: &[Option<Dual>], b: u32| list.get(b as usize).cloned().flatten();
         let missing = |what: &str, b: u32| {
@@ -135,22 +135,22 @@ impl Interpreted {
             Fault::new(Walk::UNDECLARED, format!("{}: branch {b}'s {what} is not a read of its function", body.name()))
         };
         Ok(match t {
-            Term::Flow(b) => sum(&sums.direct, b).ok_or_else(|| missing("direct", b))?,
-            Term::Charge(b) => {
+            PlanTerm::Flow(b) => sum(&sums.direct, b).ok_or_else(|| missing("direct", b))?,
+            PlanTerm::Charge(b) => {
                 let q = sum(&sums.ddt, b).ok_or_else(|| missing("ddt", b))?;
                 let potential = body.branches().get(b as usize).is_some_and(|x| x.kind == BranchKind::Potential);
                 if potential { -q } else { q }
             }
-            Term::Current(b) => frame.flow(b).ok_or_else(|| unread("flow pin", b))?,
+            PlanTerm::Current(b) => frame.flow(b).ok_or_else(|| unread("flow pin", b))?,
             // the interpreter refuses a body with a derivative site by name (R1, AS-17)
-            Term::DerivativeRate(k) | Term::DerivativeState(k) => {
+            PlanTerm::DerivativeRate(k) | PlanTerm::DerivativeState(k) => {
                 return Err(Fault::new(Walk::UNEXECUTED, format!("{}: derivative site {k} is not run by the interpreter", body.name())));
             }
             // the interpreter refuses a body with a delay site by name (R1, AO-11)
-            Term::DelayOutput(k) | Term::DelayHistory(k) => {
+            PlanTerm::DelayOutput(k) | PlanTerm::DelayHistory(k) => {
                 return Err(Fault::new(Walk::UNEXECUTED, format!("{}: delay site {k} is not run by the interpreter", body.name())));
             }
-            Term::Eq(b) => {
+            PlanTerm::Eq(b) => {
                 let branch = &body.branches()[b as usize];
                 let v = frame.probe(branch.plus, branch.minus).ok_or_else(|| unread("probe", b))?;
                 match sum(&sums.direct, b) {
@@ -206,14 +206,14 @@ impl Interpreted {
     /// written when the walk faults.
     fn limit(&self, f: &FunctionPlan, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let name = self.body().name();
-        let at = |s: Source| f.reads.iter().position(|r| *r == s);
-        let (Some(last), Some(age), Some(is_static)) = (at(Source::LimitLast(k)), at(Source::LimitAge(k)), at(Source::Static))
+        let at = |s: PlanSource| f.reads.iter().position(|r| *r == s);
+        let (Some(last), Some(age), Some(is_static)) = (at(PlanSource::LimitLast(k)), at(PlanSource::LimitAge(k)), at(PlanSource::Static))
         else {
             return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: limit {k} does not read LAST, AGE and STATIC")));
         };
         let held = Held { last: cx.f64(last), age: cx.u8(age), is_static: cx.bool(is_static) };
         let (frame, params) = self.inputs(f, cx, false);
-        let mut walk = Walk::analog(self.body(), Mode::Limit(k), frame, params);
+        let mut walk = Walk::analog(self.body(), PlanMode::Limit(k), frame, params);
         walk.hold(held);
         walk.run()?;
         let Some(result) = walk.limited().cloned() else {
@@ -221,8 +221,8 @@ impl Interpreted {
         };
         for (j, w) in f.writes.iter().enumerate() {
             match *w {
-                Target::Proposed(_) => cx.set(j, result.proposed.v),
-                Target::Limited(_) => cx.set(j, result.limited),
+                PlanTarget::Proposed(_) => cx.set(j, result.proposed.v),
+                PlanTarget::Limited(_) => cx.set(j, result.limited),
                 other => return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: limit {k} writes {other:?}"))),
             }
         }
@@ -238,15 +238,15 @@ impl Interpreted {
     fn stim(&self, f: &FunctionPlan, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let name = self.body().name();
         let (frame, params) = self.inputs(f, cx, false);
-        let mut walk = Walk::analog(self.body(), Mode::Stim(k), frame, params);
+        let mut walk = Walk::analog(self.body(), PlanMode::Stimulus(k), frame, params);
         walk.run()?;
         let Some((re, im)) = walk.phasor() else {
             return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: stim {k} wrote nothing")));
         };
         for (j, w) in f.writes.iter().enumerate() {
             match *w {
-                Target::StimRe(_) => cx.set(j, re),
-                Target::StimIm(_) => cx.set(j, im),
+                PlanTarget::StimulusReal(_) => cx.set(j, re),
+                PlanTarget::StimulusImaginary(_) => cx.set(j, im),
                 other => return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: stim {k} writes {other:?}"))),
             }
         }
@@ -268,14 +268,14 @@ impl Interpreted {
     /// One `Terms` walk: the value of each write of `f`, in order.
     fn walk_terms(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> Result<Vec<Dual>, Fault> {
         let (frame, params) = self.inputs(f, cx, pins_at_zero);
-        let mut walk = Walk::analog(self.body(), Mode::Terms, frame, params);
+        let mut walk = Walk::analog(self.body(), PlanMode::Terms, frame, params);
         walk.run()?;
         let Some((sums, frame)) = walk.finish() else {
             return Err(Fault::new(Walk::UNEXECUTED, "the walk lost its frame"));
         };
         let mut values = Vec::with_capacity(f.writes.len());
         for w in &f.writes {
-            let Target::Term(t) = *w else {
+            let PlanTarget::Term(t) = *w else {
                 return Err(Fault::new(Walk::UNEXECUTED, format!("{}: the terms function writes {w:?}", self.body().name())));
             };
             values.push(self.term(t, &sums, &frame)?);
@@ -304,16 +304,16 @@ impl Factory for BodyFactory {
             return Err(Fault::new(Interpreted::UNRUN, format!("{name}: function {k} does not exist")));
         };
         match f.mode {
-            Mode::Terms => instance.terms(f, cx),
-            Mode::Limit(site) => instance.limit(f, site, cx),
-            Mode::Stim(site) => instance.stim(f, site, cx),
-            Mode::Check(param) => instance.check(f, param, cx),
+            PlanMode::Terms => instance.terms(f, cx),
+            PlanMode::Limit(site) => instance.limit(f, site, cx),
+            PlanMode::Stimulus(site) => instance.stim(f, site, cx),
+            PlanMode::Check(param) => instance.check(f, param, cx),
             // `Interpreter::new` refuses every body with a carrier, so no digital function runs (R1).
-            Mode::Cross(_) | Mode::Drive(_) | Mode::Event(_) | Mode::DelayedEvent(_) | Mode::Rearm { .. } => {
+            PlanMode::Cross(_) | PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } => {
                 Err(Fault::new(Interpreted::UNRUN, format!("{name}: function {k} is digital; the interpreter runs none")))
             }
             // `bound_step` and a `cross` tolerance: refused by name (T12).
-            Mode::Cap(_) | Mode::Ttol(_) | Mode::Etol(_) | Mode::DerivativeAbstol(_) | Mode::DelayMaximum(_) | Mode::Noise(_) => {
+            PlanMode::Cap(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) => {
                 Err(Fault::new(Interpreted::UNRUN, format!("{name}: function {k} is digital; the interpreter runs none")))
             }
         }

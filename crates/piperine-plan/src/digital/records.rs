@@ -6,7 +6,7 @@ use piperine_ir::{Body, Ir, Stream, ValueType};
 
 use crate::error::PlanError;
 use crate::pin::PinLayout;
-use crate::digital::{CarrierLayout, Digital};
+use crate::digital::{CarrierLayout, PlanDigital};
 
 /// The layout of a stream's `RECORD` pin: each value field laid out as a pin of its type
 /// (`PinLayout`: a carrier's scalar layout, or a composite's), in the stream's order, at the
@@ -100,7 +100,7 @@ impl RecordLayout {
     }
 }
 
-impl Digital {
+impl PlanDigital {
     /// Adds one `PRIVATE` `RECORD` pin per stream of `body`, named by the stream; returns their
     /// indices. The body passes `check()`, so every field holds `bool`, `f64` or an integer.
     pub(crate) fn record_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Result<Vec<u32>, PlanError> {

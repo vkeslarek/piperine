@@ -12,7 +12,7 @@
 //! A design that derives nothing prints none of it, so its source is the source it always was.
 
 use piperine_ir::Ir;
-use piperine_plan::{Binding, DerivePlan, PinLayout};
+use piperine_plan::{DeriveBinding, DerivePlan, PinLayout};
 
 use crate::Error;
 use crate::print::{Text, ExpressionPrinter};
@@ -37,7 +37,7 @@ impl DerivePrinter {
             let (text, width) = Self::function(ir, binding)?;
             t.line(&text);
             t.line("");
-            arms.push((binding.k, width));
+            arms.push((binding.function_index, width));
         }
         t.comment("the derive export: the host recomputes a derived param through it", ir.top().body().origin());
         t.line("#[unsafe(no_mangle)]");
@@ -70,13 +70,13 @@ impl DerivePrinter {
     }
 
     /// `derive_<k>_` of `binding`, and the width in bytes of the parent's params it reads by position.
-    fn function(ir: &Ir, binding: &Binding) -> Result<(String, usize), Error> {
+    fn function(ir: &Ir, binding: &DeriveBinding) -> Result<(String, usize), Error> {
         let parent = ir.instances().find(|i| i.path() == binding.parent).map(|i| i.body());
         let Some(parent) = parent else {
             return Err(Error::Unsupported { form: "a derived param whose parent is no instance".into(), path: binding.child.clone(), origin: ir.top().body().origin().clone() });
         };
         let printer = ExpressionPrinter::of_placement(ir, parent);
-        let value = printer.expr(binding.expr)?;
+        let value = printer.expr(binding.expression)?;
         let params = Text::generated("params");
         let at = parent.origin();
         let unsupported = |form: String| Error::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: at.clone() };
@@ -91,10 +91,10 @@ impl DerivePrinter {
             }
             offset += size;
         }
-        let child = printer.pin_type(&binding.ty)?;
+        let child = printer.pin_type(&binding.value_type)?;
         let mut t = Text::new();
-        t.comment(&format!("derive {}: {}.{} from the params of {}", binding.k, binding.child, binding.param, binding.parent), at);
-        t.line(&format!("fn {}({params}: &[u8]) -> Vec<u8> {{", Text::generated(&format!("derive_{}", binding.k))));
+        t.comment(&format!("derive {}: {}.{} from the params of {}", binding.function_index, binding.child, binding.param, binding.parent), at);
+        t.line(&format!("fn {}({params}: &[u8]) -> Vec<u8> {{", Text::generated(&format!("derive_{}", binding.function_index))));
         t.indented(|t| {
             for line in &lets {
                 t.line(line);

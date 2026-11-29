@@ -20,7 +20,7 @@ use piperine_ir::{
 };
 
 use crate::dual::Dual;
-use piperine_plan::Mode;
+use piperine_plan::PlanMode;
 
 /// What an expression evaluates to.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,7 +114,7 @@ pub(crate) struct Limited {
 /// What an analog walk runs over.
 struct Analog<'a> {
     body: Body<'a>,
-    mode: Mode,
+    mode: PlanMode,
     frame: Frame,
     sums: Sums,
     held: Option<Held>,
@@ -144,7 +144,7 @@ impl<'a> Walk<'a> {
 
     /// An analog walk of `body` in `mode`, over the reads in `frame` and `params` (one per param
     /// of the body; an unread param is `Unread`).
-    pub(crate) fn analog(body: Body<'a>, mode: Mode, frame: Frame, params: Vec<Value>) -> Walk<'a> {
+    pub(crate) fn analog(body: Body<'a>, mode: PlanMode, frame: Frame, params: Vec<Value>) -> Walk<'a> {
         let branches = body.branches().len();
         let sums = Sums { direct: vec![None; branches], ddt: vec![None; branches] };
         let locals = body.locals().len();
@@ -172,21 +172,21 @@ impl<'a> Walk<'a> {
             }
         }
         match mode {
-            Mode::Terms => Ok(()),
-            Mode::Limit(_)
-            | Mode::Stim(_)
-            | Mode::Check(_)
-            | Mode::Cross(_)
-            | Mode::Drive(_)
-            | Mode::Event(_)
-            | Mode::DelayedEvent(_)
-            | Mode::Rearm { .. }
-            | Mode::Cap(_)
-            | Mode::Ttol(_)
-            | Mode::Etol(_)
-            | Mode::DerivativeAbstol(_)
-            | Mode::DelayMaximum(_)
-            | Mode::Noise(_) => {
+            PlanMode::Terms => Ok(()),
+            PlanMode::Limit(_)
+            | PlanMode::Stimulus(_)
+            | PlanMode::Check(_)
+            | PlanMode::Cross(_)
+            | PlanMode::Drive(_)
+            | PlanMode::Event(_)
+            | PlanMode::DelayedEvent(_)
+            | PlanMode::Rearm { .. }
+            | PlanMode::Cap(_)
+            | PlanMode::Ttol(_)
+            | PlanMode::Etol(_)
+            | PlanMode::DerivativeAbstol(_)
+            | PlanMode::DelayMaximum(_)
+            | PlanMode::Noise(_) => {
                 Err(Fault::new(Self::UNEXECUTED, format!("{}: the walk of {mode:?} ended without reaching its site", body.name())))
             }
         }

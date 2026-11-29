@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
-use piperine_plan::{BodyPlan, DerivePlan, Mode};
+use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
 
 use crate::Error;
 use crate::print::{AnalogPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
@@ -159,28 +159,28 @@ impl LibraryPrinter {
         let mut fn_names: Vec<String> = Vec::new();
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
-                Mode::Terms => (analog.terms(k)?, "terms".to_string()),
-                Mode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
-                Mode::Stim(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
-                Mode::Check(p) => {
+                PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
+                PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
+                PlanMode::Stimulus(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
+                PlanMode::Check(p) => {
                     uses.insert("piperine_abi::layout::HIGH");
                     uses.insert("piperine_abi::layout::LOW");
                     let param = body.params().get(p as usize).map_or_else(|| p.to_string(), |x| x.name.clone());
                     (analog.check(k)?, format!("{param}_check"))
                 }
-                Mode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
-                Mode::Event(_) | Mode::DelayedEvent(_) | Mode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
-                Mode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
-                Mode::Ttol(_) | Mode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
-                Mode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
-                Mode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
-                Mode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
-                Mode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
+                PlanMode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
+                PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
+                PlanMode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
+                PlanMode::Ttol(_) | PlanMode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
+                PlanMode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
+                PlanMode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
+                PlanMode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
+                PlanMode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
             };
-            if matches!(f.mode, Mode::Terms | Mode::Limit(_) | Mode::Cross { .. }) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
                 uses.insert("rt::Dual");
             }
-            if matches!(f.mode, Mode::Terms | Mode::Limit(_) | Mode::Stim(_) | Mode::Check(_) | Mode::Ttol(_) | Mode::Etol(_) | Mode::Cap(_) | Mode::DerivativeAbstol(_) | Mode::DelayMaximum(_) | Mode::Noise(_) | Mode::Cross { .. }) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) {
                 uses.insert("rt::Real");
             }
             uses.insert("piperine_abi::device::DeviceEval");
@@ -375,7 +375,7 @@ impl LibraryPrinter {
     /// order.
     fn reached(ir: &Ir, running: &[(piperine_ir::Body<'_>, &BodyPlan)], derived: &DerivePlan) -> Vec<FunctionId> {
         let mut exprs = Self::roots(ir, running.iter().map(|(b, _)| *b));
-        exprs.extend(derived.bindings().iter().map(|b| b.expr));
+        exprs.extend(derived.bindings().iter().map(|b| b.expression));
         let mut found = BTreeSet::new();
         // the `encode` and `decode` of a hand-written `Repr` are called by the type's own `Carried` impl (GN-05)
         for data in ir.types() {

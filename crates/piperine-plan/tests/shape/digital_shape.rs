@@ -13,7 +13,7 @@ use piperine_ir::{
 use piperine_digital_solver::dag::{Dag, DagStep};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::plan::FnNode;
-use piperine_plan::{BodyPlan, Mode, RecordLayout, Source, Target};
+use piperine_plan::{BodyPlan, PlanMode, RecordLayout, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
 
@@ -100,7 +100,7 @@ struct PinView {
     kind: u32,
     role: u32,
     flags: u32,
-    init: Vec<u8>,
+    initial_value: Vec<u8>,
     origin: String,
 }
 
@@ -111,7 +111,7 @@ impl PinView {
             kind: p.kind,
             role: p.role,
             flags: p.flags,
-            init: p.initial_value.as_slice().to_vec(),
+            initial_value: p.initial_value.as_slice().to_vec(),
             origin: p.origin.as_str().to_string(),
         }
     }
@@ -350,7 +350,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     let pins: Vec<PinView> = plan.shape().shape().pins.iter().map(PinView::of).collect();
     let names: Vec<&str> = pins.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["ron", "roff", "p", "n", "check:ron", "check:roff", "g"]);
-    assert_eq!(pins[6], PinView { name: "g".into(), kind: kind::DISCRETE, role: role::PORT, flags: 0, init: vec![], origin: "switch.msl:1:52".into() });
+    assert_eq!(pins[6], PinView { name: "g".into(), kind: kind::DISCRETE, role: role::PORT, flags: 0, initial_value: vec![], origin: "switch.msl:1:52".into() });
     assert_eq!(DigitalShapeProbe::layout(&plan.shape().shape().pins.get(6).expect("pin g").layout), DigitalShapeProbe::layout(&BIT));
 
     // The Dpwm: ports first, then signals, each with its `= 0` or `= false`.
@@ -360,7 +360,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     let carrier_pins: Vec<PinView> =
         shape.pins.iter().filter(|p| p.kind == kind::DISCRETE && p.role != role::PARAM && p.role != role::GLOBAL).map(PinView::of).collect();
     assert!(!DigitalShapeProbe::has_pin(shape, "resolution"), "no reaction decides on an unknown, so no `RESOLUTION` pin");
-    let summary: Vec<(&str, u32, Vec<u8>)> = carrier_pins.iter().map(|p| (p.name.as_str(), p.role, p.init.clone())).collect();
+    let summary: Vec<(&str, u32, Vec<u8>)> = carrier_pins.iter().map(|p| (p.name.as_str(), p.role, p.initial_value.clone())).collect();
     let (port, private) = (role::PORT, role::PRIVATE);
     assert_eq!(
         summary,
@@ -399,8 +399,8 @@ fn a_drive_is_a_discrete_function() {
     let f = shape.functions.iter().find(|f| f.name.as_str() == "drive:at_target").expect("drive:at_target");
     assert_eq!(f.origin.as_str(), "control.msl:24:5", "the drive's origin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:at_target").expect("its index");
-    assert_eq!(plan.functions()[k].mode, Mode::Drive(0));
-    assert_eq!(plan.functions()[k].writes, [Target::Carrier(4)]);
+    assert_eq!(plan.functions()[k].mode, PlanMode::Drive(0));
+    assert_eq!(plan.functions()[k].writes, [PlanTarget::Carrier(4)]);
     // A discrete function writes a discrete pin (F2): no term, input or watch.
     assert!(shape.pins.get(at_target as usize).is_some_and(|p| p.kind == kind::DISCRETE));
 
@@ -442,7 +442,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     assert_eq!(reads, [DigitalShapeProbe::pin(0, part::VALUE), DigitalShapeProbe::pin(0, part::CHANGED)]);
     assert_eq!(writes, [DigitalShapeProbe::pin(3, part::CHANGED)], "fires the event pin: abi.md §4.1, an event pin is written through CHANGED");
     assert_eq!(partials, []);
-    assert_eq!(plan.functions()[0].mode, Mode::Event(0));
+    assert_eq!(plan.functions()[0].mode, PlanMode::Event(0));
 
     // The oscillator's bare `clk.changed()` (no guard) reads the same two cells of `clk`.
     let (ir, body) = Alone::design(Buck::oscillator);
@@ -465,7 +465,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     assert_eq!(got, want, "the carrier's VALUE and CHANGED and every pin of the guard, once each");
     assert_eq!(writes, [DigitalShapeProbe::pin(ShapeEntry::pin(shape, "event:0"), part::CHANGED)]);
     assert!(shape.pins.get(ShapeEntry::pin(shape, "event:0") as usize).is_some_and(|p| p.kind == kind::EVENT && p.role == role::PRIVATE));
-    assert_eq!(plan.functions()[0].reads.iter().filter(|r| matches!(r, Source::CarrierChanged(_))).count(), 1);
+    assert_eq!(plan.functions()[0].reads.iter().filter(|r| matches!(r, PlanSource::CarrierChanged(_))).count(), 1);
 }
 
 #[test]
@@ -549,8 +549,8 @@ fn a_reaction_lists_its_events_reads_and_statements() {
     let lens: Vec<u32> = statements.iter().map(|st| st.2).collect();
     assert_eq!(lens, [2, 2, 2, 1, 1, 1, 1, 1, 1]);
     assert!(statements.iter().all(|st| st.1 == 0 && st.3 == 0));
-    let carriers: Vec<Target> = plan.reactions()[0].statements.iter().map(|st| st.target).collect();
-    assert_eq!(carriers, [9, 10, 12, 13, 14, 5, 6, 11, 8].map(Target::Carrier), "the plan's statements name the carriers, in the same order");
+    let carriers: Vec<PlanTarget> = plan.reactions()[0].statements.iter().map(|st| st.target).collect();
+    assert_eq!(carriers, [9, 10, 12, 13, 14, 5, 6, 11, 8].map(PlanTarget::Carrier), "the plan's statements name the carriers, in the same order");
 
     // RefRamp: three commits to `reference` in one `if`/`else if` chain are three statements.
     let (ir, body) = Alone::design(Buck::ref_ramp);
@@ -573,8 +573,8 @@ fn an_if_lists_its_then_statement_before_its_else() {
     // `else` commit (2 ns)
     let (_, _, statements) = ShapeEntry::reaction(shape, "reaction:0");
     assert_eq!(statements, [(b, 0, 1, later, 1e-9), (b, 0, 1, later, 2e-9)]);
-    let mins: Vec<(Target, Option<f64>)> = plan.reactions()[0].statements.iter().map(|st| (st.target, st.min_after)).collect();
-    assert_eq!(mins, [(Target::Carrier(2), Some(1e-9)), (Target::Carrier(2), Some(2e-9))]);
+    let mins: Vec<(PlanTarget, Option<f64>)> = plan.reactions()[0].statements.iter().map(|st| (st.target, st.min_after)).collect();
+    assert_eq!(mins, [(PlanTarget::Carrier(2), Some(1e-9)), (PlanTarget::Carrier(2), Some(2e-9))]);
 }
 
 #[test]
@@ -613,7 +613,7 @@ fn a_probing_reaction_reads_the_continuous_pin() {
         reads,
         [DigitalShapeProbe::pin(ain, part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "vref"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "tconv"), part::VALUE), DigitalShapeProbe::pin(ShapeEntry::pin(shape, "tstrobe"), part::VALUE)]
     );
-    assert!(plan.reactions()[0].reads.contains(&Source::Node(0)));
+    assert!(plan.reactions()[0].reads.contains(&PlanSource::Node(0)));
     // code (a `u10`: 4 bytes), done, done: the three commits in source order
     let (code, done) = (ShapeEntry::pin(shape, "code"), ShapeEntry::pin(shape, "done"));
     assert_eq!(statements, [(code, 0, 2, 0, 0.0), (done, 0, 1, 0, 0.0), (done, 0, 1, 0, 0.0)]);
@@ -662,7 +662,7 @@ fn a_cross_event_is_a_watch_with_partials() {
         assert_eq!(partials, [(0, 0)], "(0 <- a)");
     }
     assert_eq!(Find::function_names(shape), ["cross:0", "cross:1"], "no function writes an event pin: the watches do (P1)");
-    assert_eq!(plan.functions()[0].mode, Mode::Cross(0));
+    assert_eq!(plan.functions()[0].mode, PlanMode::Cross(0));
     // reaction 0: on [up] writes [S0 {out}]; reaction 1: on [down] writes [S0 {out}]
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![up], vec![], vec![(d, 0, 1, 0, 0.0)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![down], vec![], vec![(d, 0, 1, 0, 0.0)]));
@@ -693,8 +693,8 @@ fn an_analog_read_of_a_carrier_is_a_read_of_terms() {
     assert_eq!(reads, [DigitalShapeProbe::pin(p, part::VALUE), DigitalShapeProbe::pin(n, part::VALUE), DigitalShapeProbe::pin(ron, part::VALUE), DigitalShapeProbe::pin(roff, part::VALUE), DigitalShapeProbe::pin(g, part::VALUE)]);
     assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)], "against p and n only");
-    let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
-    assert_eq!(terms.reads.last(), Some(&Source::Carrier(0)));
+    let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
+    assert_eq!(terms.reads.last(), Some(&PlanSource::Carrier(0)));
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
     assert_eq!(terms.affine, [true], "a carrier read is constant in the node potentials");
 }
@@ -853,7 +853,7 @@ fn a_guard_or_a_decision_adds_no_read_and_no_resolution_pin() {
     let (ir, body) = Alone::design(|b| Merging::deciding(b, "Known"));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape().shape();
-    assert_eq!(plan.reactions()[0].reads, [Source::Carrier(1)]);
+    assert_eq!(plan.reactions()[0].reads, [PlanSource::Carrier(1)]);
     assert!(!DigitalShapeProbe::has_pin(shape, "resolution"));
     assert_eq!(shape.pins.len(), 4, "go, en, q and the event pin");
 }
@@ -894,7 +894,7 @@ fn a_settle_event_reads_the_global_settle_pin() {
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
     assert_eq!(reads, [DigitalShapeProbe::pin(settle, part::CHANGED)], "an unguarded settle reads the settle pin alone");
     assert_eq!(writes, [DigitalShapeProbe::pin(event, part::CHANGED)]);
-    assert_eq!(plan.functions()[0].reads, [Source::Settle]);
+    assert_eq!(plan.functions()[0].reads, [PlanSource::Settle]);
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0").0, vec![event], "the reaction listens to the event pin, never to SETTLE");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 
@@ -988,7 +988,7 @@ fn an_event_function_reading_another_event_runs_after_it() {
     assert_eq!(writes, [DigitalShapeProbe::pin(guarded, part::CHANGED)]);
     let (_, writes, _) = ShapeEntry::function(shape, "event:1");
     assert_eq!(writes, [DigitalShapeProbe::pin(read, part::CHANGED)], "the read event writes its own pin");
-    assert_eq!(plan.functions()[0].reads.iter().filter(|s| **s == Source::Fired(1)).count(), 1, "{:?}", plan.functions()[0].reads);
+    assert_eq!(plan.functions()[0].reads.iter().filter(|s| **s == PlanSource::Fired(1)).count(), 1, "{:?}", plan.functions()[0].reads);
     let declared = Find::function_names(shape);
     assert!(declared.iter().position(|n| n == "event:0") < declared.iter().position(|n| n == "event:1"), "declaration order is the wrong one: {declared:?}");
     let levelized = Levelized::order(shape);
@@ -1076,11 +1076,11 @@ fn a_resolved_carrier_has_value_drive_and_others_pins() {
     let (_, writes, _) = ShapeEntry::function(shape, "drive:w");
     assert_eq!(writes, [DigitalShapeProbe::pin(drive, part::VALUE)], "a definition of a resolved carrier writes its drive pin, not the value pin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:w").expect("its index");
-    assert_eq!(plan.functions()[k].writes, [Target::ResolvedDrive(0)]);
+    assert_eq!(plan.functions()[k].writes, [PlanTarget::ResolvedDrive(0)]);
     let (reads, _, _) = ShapeEntry::function(shape, "drive:seen");
     assert_eq!(reads, [DigitalShapeProbe::pin(others, part::VALUE)], "`w.others()` reads the others pin");
     let k = Find::function_names(shape).iter().position(|n| n == "drive:seen").expect("its index");
-    assert_eq!(plan.functions()[k].reads, [Source::Others(0)]);
+    assert_eq!(plan.functions()[k].reads, [PlanSource::Others(0)]);
 }
 
 #[test]
@@ -1206,7 +1206,7 @@ fn a_resolved_net_binds_drives_value_and_others() {
         let body = ir.bodies().find(|b| b.name() == body).expect("the body");
         let _ = cell.set(std::sync::Arc::clone(BodyPlan::build(body).expect("the body plans").shape()));
     }
-    let circuit = piperine_plan::Netlist::new(&ir).circuit(&Stub).unwrap_or_else(|e| panic!("circuit: {e}"));
+    let circuit = piperine_plan::PlanNetlist::new(&ir).circuit(&Stub).unwrap_or_else(|e| panic!("circuit: {e}"));
     let names = &circuit.bound().names;
     let net_of = |instance: &str, pin: &str| -> String {
         let i = names.instances.iter().position(|p| p == instance).unwrap_or_else(|| panic!("no instance {instance}"));

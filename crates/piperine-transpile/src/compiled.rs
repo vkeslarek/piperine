@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use piperine_abi::raw::CallModule;
 use piperine_ir::{BodyId, Ir};
-use piperine_plan::{BodyPlan, DerivePlan, Modules, Netlist};
+use piperine_plan::{BodyPlan, DerivePlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::Entry;
@@ -84,7 +84,7 @@ impl Compiled {
     /// The design as a solver circuit, each instance bound to its body's compiled module
     /// (`Netlist::circuit`, the loop the interpreter's circuit runs).
     pub fn circuit(&self) -> piperine_solver::prelude::Result<CircuitInstance> {
-        Netlist::new(&self.ir).circuit(self)
+        PlanNetlist::new(&self.ir).circuit(self)
     }
 
     /// Derived param `k` of the design's `DerivePlan` (a parent before its children) over the pin

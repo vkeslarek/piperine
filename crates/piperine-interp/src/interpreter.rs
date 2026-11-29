@@ -14,7 +14,7 @@ use crate::generics::GenericForms;
 use crate::operators::OperatorForms;
 use crate::param_types::ParamTypes;
 use crate::widths::NumberWidths;
-use piperine_plan::{BodyPlan, Modules, Netlist};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
 /// A checked `Ir`, each body that runs planned and turned into a module.
@@ -204,7 +204,7 @@ impl Interpreter {
     /// The design as a solver circuit, each instance bound to its body's module
     /// (`Netlist::circuit`).
     pub fn circuit(&self) -> piperine_solver::prelude::Result<CircuitInstance> {
-        Netlist::new(&self.ir).circuit(self)
+        PlanNetlist::new(&self.ir).circuit(self)
     }
 }
 

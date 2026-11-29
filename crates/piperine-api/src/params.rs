@@ -9,7 +9,7 @@
 
 use piperine_interp::{Dual, Value as Walked, Walk};
 use piperine_ir::{TypeConstant, Ir, ValueType};
-use piperine_plan::{Binding, CompositeLayout, DerivePlan, PinLayout};
+use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::abi::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
@@ -41,7 +41,7 @@ pub struct Evaluated<'ir> {
     /// The design.
     ir: &'ir Ir,
     /// The plan's bindings, by `k`.
-    bindings: Vec<Binding>,
+    bindings: Vec<DeriveBinding>,
 }
 
 impl<'ir> Evaluated<'ir> {
@@ -71,7 +71,7 @@ impl Derive for Evaluated<'_> {
             });
             at += width;
         }
-        match (Walk::new(self.ir, values, 0).eval(binding.expr), &binding.ty) {
+        match (Walk::new(self.ir, values, 0).eval(binding.expression), &binding.value_type) {
             (Ok(Walked::Real(real)), ValueType::F64) => Ok(real.v.to_le_bytes().to_vec()),
             (Ok(Walked::Bool(flag)), ValueType::Bool) => Ok(vec![u8::from(flag)]),
             (Ok(_), ty) => Err(refused(&format!("an expression giving a value of type {ty}"))),
@@ -483,7 +483,7 @@ impl Params {
                 continue;
             }
             let inputs = working.parent_bytes(&binding.parent)?;
-            let derived = derive.derive(binding.k, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{}`: {reason}", binding.child, binding.param, changes[0].label()) })?;
+            let derived = derive.derive(binding.function_index, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{}`: {reason}", binding.child, binding.param, changes[0].label()) })?;
             let change = working.derived(binding, derived);
             if change.bytes != change.old_bytes {
                 working.apply(std::slice::from_ref(&change));
@@ -517,14 +517,14 @@ impl Params {
     }
 
     /// The change `binding` makes when its expression gives the pin bytes `bytes`.
-    fn derived(&self, binding: &Binding, bytes: Vec<u8>) -> Changed {
+    fn derived(&self, binding: &DeriveBinding, bytes: Vec<u8>) -> Changed {
         let old_bytes = match self.held_bytes(&binding.child, &binding.param) {
             Some(held) => Some(held.to_vec()),
             None => self.slot(&binding.child).and_then(|s| s.params.iter().zip(&s.widths).find(|((n, _, _), _)| *n == binding.param)).map(|((n, ty, value), width)| PinBytes::encode(ty, *value, self.exact_integer(&binding.child, n), *width)),
         };
-        let value = PinBytes::decode(&binding.ty, &bytes).0;
+        let value = PinBytes::decode(&binding.value_type, &bytes).0;
         let old = self.get(&binding.child, &binding.param).unwrap_or(f64::NAN);
-        Changed { instance: binding.child.clone(), param: binding.param.clone(), ty: binding.ty.clone(), old, value, derived: true, bytes: Some(bytes), old_bytes, text: None }
+        Changed { instance: binding.child.clone(), param: binding.param.clone(), ty: binding.value_type.clone(), old, value, derived: true, bytes: Some(bytes), old_bytes, text: None }
     }
 
     /// Writes `changes` through `write`, undoing the writes already made when one is refused, then takes them into the table.

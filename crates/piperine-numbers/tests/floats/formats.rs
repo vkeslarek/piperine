@@ -124,7 +124,7 @@ impl RoundingScenario {
                 let round_trip = self.format.round(negative, &significand.to_limbs(), exponent, false);
                 assert_eq!(round_trip, pattern, "decode/round of {pattern:#x} in {} bits", self.format.bits);
             } else {
-                assert!(matches!(self.format.classify(pattern), FloatClass::Infinite | FloatClass::NaN));
+                assert!(matches!(self.format.classify(pattern), FloatClass::Infinite | FloatClass::NotANumber));
             }
         }
     }

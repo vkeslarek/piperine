@@ -6,11 +6,11 @@ use piperine_abi::shape::{PinSpec, ShapeBuffer, WatchSpec};
 use piperine_ir::{Body, CarrierRole, EventSource, ExpressionId, DependencyTarget as Query};
 
 use crate::pin::PinLayout;
-use crate::digital::Digital;
+use crate::digital::PlanDigital;
 use crate::plan::{BodyPlan, DelayedPins};
 use crate::resolved::DriveLayout;
 
-impl Digital {
+impl PlanDigital {
     /// Adds one event pin `event:<k>` per event of `body`; returns their indices.
     pub(crate) fn event_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Vec<u32> {
         body.events()

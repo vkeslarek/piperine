@@ -18,7 +18,7 @@ pub trait Modules {
 
 /// The instance table of one design, ready to be bound to the modules of its bodies.
 #[derive(Clone, Debug)]
-pub struct Netlist<'a> {
+pub struct PlanNetlist<'a> {
     ir: &'a Ir,
     resolution: Option<f64>,
     microsteps: Option<usize>,
@@ -26,34 +26,34 @@ pub struct Netlist<'a> {
     session_parameters: Vec<(String, f64)>,
 }
 
-impl<'a> Netlist<'a> {
-    pub fn new(ir: &'a Ir) -> Netlist<'a> {
-        Netlist { ir, resolution: None, microsteps: None, time_point_rule: None, session_parameters: Vec::new() }
+impl<'a> PlanNetlist<'a> {
+    pub fn new(ir: &'a Ir) -> PlanNetlist<'a> {
+        PlanNetlist { ir, resolution: None, microsteps: None, time_point_rule: None, session_parameters: Vec::new() }
     }
 
     /// This netlist with the session's tick length (the `RESOLUTION` global), in seconds; the
     /// solver's own default (one femtosecond) when never given.
-    pub fn with_resolution(self, seconds_per_tick: f64) -> Netlist<'a> {
-        Netlist { resolution: Some(seconds_per_tick), ..self }
+    pub fn with_resolution(self, seconds_per_tick: f64) -> PlanNetlist<'a> {
+        PlanNetlist { resolution: Some(seconds_per_tick), ..self }
     }
 
     /// This netlist with the bound on the microsteps of one instant of the digital engine; the
     /// engine's own default (1000) when never given.
-    pub fn with_microsteps(self, bound: usize) -> Netlist<'a> {
-        Netlist { microsteps: Some(bound), ..self }
+    pub fn with_microsteps(self, bound: usize) -> PlanNetlist<'a> {
+        PlanNetlist { microsteps: Some(bound), ..self }
     }
 
     /// This netlist with the rule that decides which scheduled instants the digital engine lands
     /// the analog step on; the engine's own default (`Observable`) when never given.
-    pub fn with_time_point_rule(self, rule: TimePointRule) -> Netlist<'a> {
-        Netlist { time_point_rule: Some(rule), ..self }
+    pub fn with_time_point_rule(self, rule: TimePointRule) -> PlanNetlist<'a> {
+        PlanNetlist { time_point_rule: Some(rule), ..self }
     }
 
     /// This netlist with the session's parameters, each handed to the builder as the value of the
     /// `GLOBAL NAMED` pin of that name (`simparam`, §14.4): a pin of a name not given here stays
     /// unknown, which an `OPTIONAL` pin reads as its default.
-    pub fn with_session_parameters(self, parameters: &[(String, f64)]) -> Netlist<'a> {
-        Netlist { session_parameters: parameters.to_vec(), ..self }
+    pub fn with_session_parameters(self, parameters: &[(String, f64)]) -> PlanNetlist<'a> {
+        PlanNetlist { session_parameters: parameters.to_vec(), ..self }
     }
 
     /// The session parameters this netlist hands to the builder, in the order given.
@@ -164,7 +164,7 @@ impl<'a> Netlist<'a> {
             for (c, carrier) in instance.body().carriers().iter().enumerate() {
                 let Some(count) = carrier.count else { continue };
                 let Some(net) = instance.net(c).filter(|n| n.declared_by().id() == instance.id()) else { continue };
-                let init = carrier.initial_value.and_then(|value| ArrayPin::init(self.ir, carrier, value)).unwrap_or_default();
+                let init = carrier.initial_value.and_then(|value| ArrayPin::initial_value(self.ir, carrier, value)).unwrap_or_default();
                 builder.array_net(net.path(), count, &init);
             }
         }
@@ -295,9 +295,9 @@ mod tests {
         // HII-02 AC 7: the bound a netlist carries is the bound the circuit binds the digital
         // engine with; a netlist that was never given one keeps the engine's 1000
         let ir = EmptyDesign::empty_design();
-        let given = Netlist::new(&ir).with_microsteps(7).circuit(&Nothing).expect("binds");
+        let given = PlanNetlist::new(&ir).with_microsteps(7).circuit(&Nothing).expect("binds");
         assert_eq!(given.bound().microsteps, 7);
-        let default = Netlist::new(&ir).circuit(&Nothing).expect("binds");
+        let default = PlanNetlist::new(&ir).circuit(&Nothing).expect("binds");
         assert_eq!(default.bound().microsteps, 1000);
     }
 
@@ -305,9 +305,9 @@ mod tests {
     fn with_time_point_rule_reaches_the_digital_engine() {
         // the rule a netlist carries is the rule the engine binds with; the default is Observable
         let ir = EmptyDesign::empty_design();
-        let given = Netlist::new(&ir).with_time_point_rule(TimePointRule::Declared).circuit(&Nothing).expect("binds");
+        let given = PlanNetlist::new(&ir).with_time_point_rule(TimePointRule::Declared).circuit(&Nothing).expect("binds");
         assert_eq!(given.bound().digital.time_point_rule(), TimePointRule::Declared);
-        let default = Netlist::new(&ir).circuit(&Nothing).expect("binds");
+        let default = PlanNetlist::new(&ir).circuit(&Nothing).expect("binds");
         assert_eq!(default.bound().digital.time_point_rule(), TimePointRule::Observable);
     }
 }

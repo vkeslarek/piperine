@@ -7,8 +7,8 @@ use piperine_abi::raw::{DEFAULT, GROUND, global, input, op, pin_flag, role};
 use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, TermSpec};
 use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
 
-use super::{BodyPlan, FunctionPlan, Mode, Pins, ReadSet, Received, Source, Target, Term};
-use crate::digital::{CarrierLayout, Digital};
+use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
+use crate::digital::{CarrierLayout, PlanDigital};
 use crate::error::PlanError;
 use crate::pin::PinLayout;
 
@@ -23,7 +23,7 @@ struct GlobalPins {
 pub(super) struct BodyPlanBuilder<'a> {
     body: Body<'a>,
     shape: ShapeBuffer,
-    received: Vec<Received>,
+    received: Vec<PlanReceived>,
 }
 
 impl<'a> BodyPlanBuilder<'a> {
@@ -38,7 +38,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let terms = self.terms(&pins)?;
         self.inputs();
         let functions = self.functions(&pins, &terms);
-        let reactions = Digital::reactions(&mut self.shape, &pins, self.body);
+        let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
         Ok(BodyPlan { shape: self.shape.freeze(), functions, reactions })
     }
 
@@ -50,7 +50,7 @@ impl<'a> BodyPlanBuilder<'a> {
     // ---- pins ---------------------------------------------------------------------------------
 
     /// Every pin of the shape, in the order it lists them.
-    fn pins(&mut self) -> Result<Pins, PlanError> {
+    fn pins(&mut self) -> Result<PlanPins, PlanError> {
         let body = self.body;
         let check_pins = self.param_pins();
         let nodes = body.params().len() as u32;
@@ -61,25 +61,25 @@ impl<'a> BodyPlanBuilder<'a> {
         let globals = self.global_pins();
         let checks = self.check_pins(&check_pins);
         let s = &mut self.shape;
-        let carriers = Digital::carrier_pins(s, body)?;
-        let events = Digital::event_pins(s, body);
-        let crossed = Digital::crossed_pins(s, body);
-        let delayed = Digital::delayed_pins(s, body);
-        let timers = Digital::timer_pins(s, body);
-        let start = Digital::start_pin(s, body);
-        let rearms = Digital::rearm_pins(s, body);
-        let records = Digital::record_pins(s, body)?;
-        let tolerances = Digital::tolerance_pins(s, body);
-        let derivative_abstols = Digital::derivative_abstol_pins(s, body);
-        let delay_maxima = Digital::delay_maximum_pins(s, body);
-        let settle = Digital::settle_pin(s, body);
-        let element_drives = Digital::element_drive_pins(s, body);
-        let resolved = Digital::resolved_pins(s, body)?;
+        let carriers = PlanDigital::carrier_pins(s, body)?;
+        let events = PlanDigital::event_pins(s, body);
+        let crossed = PlanDigital::crossed_pins(s, body);
+        let delayed = PlanDigital::delayed_pins(s, body);
+        let timers = PlanDigital::timer_pins(s, body);
+        let start = PlanDigital::start_pin(s, body);
+        let rearms = PlanDigital::rearm_pins(s, body);
+        let records = PlanDigital::record_pins(s, body)?;
+        let tolerances = PlanDigital::tolerance_pins(s, body);
+        let derivative_abstols = PlanDigital::derivative_abstol_pins(s, body);
+        let delay_maxima = PlanDigital::delay_maximum_pins(s, body);
+        let settle = PlanDigital::settle_pin(s, body);
+        let element_drives = PlanDigital::element_drive_pins(s, body);
+        let resolved = PlanDigital::resolved_pins(s, body)?;
         let session_parameters = BodyPlan::session_parameter_pins(s, body);
-        let watches = Digital::watches(s, body, &events, &crossed, &tolerances);
-        let caps = Digital::cap_watches(s, body);
-        let traces = Digital::trace_watches(s, body)?;
-        Ok(Pins {
+        let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);
+        let caps = PlanDigital::cap_watches(s, body);
+        let traces = PlanDigital::trace_watches(s, body)?;
+        Ok(PlanPins {
             nodes,
             branches,
             derivatives,
@@ -264,7 +264,7 @@ impl<'a> BodyPlanBuilder<'a> {
 
     /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
     /// rate and state terms, then the delay sites'.
-    fn terms(&mut self, pins: &Pins) -> Result<Vec<Term>, PlanError> {
+    fn terms(&mut self, pins: &PlanPins) -> Result<Vec<PlanTerm>, PlanError> {
         let mut terms = Vec::new();
         self.branch_terms(pins, &mut terms)?;
         self.derivative_terms(pins, &mut terms);
@@ -274,13 +274,13 @@ impl<'a> BodyPlanBuilder<'a> {
 
     /// The terms of each branch: a flow branch has a `FLOW` term for its direct addends and a `DDT`
     /// term for its `ddt` addends; a potential branch has the two `FLOW` terms of abi.md A1.
-    fn branch_terms(&mut self, pins: &Pins, terms: &mut Vec<Term>) -> Result<(), PlanError> {
+    fn branch_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) -> Result<(), PlanError> {
         let body = self.body;
         for (b, branch) in body.branches().iter().enumerate() {
             let at = self.branch_origin(b);
             let (plus, minus) = (pins.terminal(body, branch.plus)?, pins.terminal(body, branch.minus)?);
             let shape = &mut self.shape;
-            let mut term = |name: String, operator: u32, plus: u32, minus: u32, what: Term| {
+            let mut term = |name: String, operator: u32, plus: u32, minus: u32, what: PlanTerm| {
                 shape.term(TermSpec { name: &name, origin: &at, op: operator, plus, minus, abstol: DEFAULT, max: DEFAULT });
                 terms.push(what);
             };
@@ -288,18 +288,18 @@ impl<'a> BodyPlanBuilder<'a> {
             let b32 = b as u32;
             match (branch.kind, pins.branches[b]) {
                 (BranchKind::Potential | BranchKind::Switch, Some(f)) => {
-                    term(format!("b{b}.flow"), op::FLOW, plus, minus, Term::Current(b32));
-                    term(format!("b{b}.eq"), op::FLOW, f, GROUND, Term::Eq(b32));
+                    term(format!("b{b}.flow"), op::FLOW, plus, minus, PlanTerm::Current(b32));
+                    term(format!("b{b}.eq"), op::FLOW, f, GROUND, PlanTerm::Eq(b32));
                     if received.ddt {
-                        term(format!("b{b}.charge"), op::DDT, f, GROUND, Term::Charge(b32));
+                        term(format!("b{b}.charge"), op::DDT, f, GROUND, PlanTerm::Charge(b32));
                     }
                 }
                 _ => {
                     if received.direct {
-                        term(format!("b{b}.flow"), op::FLOW, plus, minus, Term::Flow(b32));
+                        term(format!("b{b}.flow"), op::FLOW, plus, minus, PlanTerm::Flow(b32));
                     }
                     if received.ddt {
-                        term(format!("b{b}.charge"), op::DDT, plus, minus, Term::Charge(b32));
+                        term(format!("b{b}.charge"), op::DDT, plus, minus, PlanTerm::Charge(b32));
                     }
                 }
             }
@@ -308,17 +308,17 @@ impl<'a> BodyPlanBuilder<'a> {
     }
 
     /// Derivative sites: the rate term `u` and the state term `-x`, after the branch terms.
-    fn derivative_terms(&mut self, pins: &Pins, terms: &mut Vec<Term>) {
+    fn derivative_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in self.body.derivatives().iter().enumerate() {
             let (k, at) = (k as u32, BodyPlan::origin_text(&site.origin));
             let rate = pins.derivative(k);
             let shape = &mut self.shape;
-            let mut term = |name: &str, operator: u32, abstol: u32, what: Term| {
+            let mut term = |name: &str, operator: u32, abstol: u32, what: PlanTerm| {
                 shape.term(TermSpec { name, origin: &at, op: operator, plus: rate, minus: GROUND, abstol, max: DEFAULT });
                 terms.push(what);
             };
-            term(&format!("d{k}.rate"), op::FLOW, DEFAULT, Term::DerivativeRate(k));
-            term(&format!("d{k}.state"), op::DDT, pins.derivative_abstol(k), Term::DerivativeState(k));
+            term(&format!("d{k}.rate"), op::FLOW, DEFAULT, PlanTerm::DerivativeRate(k));
+            term(&format!("d{k}.state"), op::DDT, pins.derivative_abstol(k), PlanTerm::DerivativeState(k));
         }
     }
 
@@ -340,7 +340,7 @@ impl<'a> BodyPlanBuilder<'a> {
 
     /// Functions: one per site, then the terms, then one per check, bound step and derivative
     /// tolerance, then the digital ones and the delay bounds.
-    fn functions(&mut self, pins: &Pins, terms: &[Term]) -> Vec<FunctionPlan> {
+    fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
         let mut functions = Vec::new();
         self.limit_functions(pins, terms, &mut functions);
@@ -349,23 +349,23 @@ impl<'a> BodyPlanBuilder<'a> {
         BodyPlan::terms_function(&mut self.shape, pins, terms, body, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
-        functions.extend(Digital::functions(&mut self.shape, pins, body));
+        functions.extend(PlanDigital::functions(&mut self.shape, pins, body));
         self.derivative_abstol_functions(pins, terms, &mut functions);
         BodyPlan::delay_functions(&mut self.shape, pins, terms, body, &mut functions);
         functions
     }
 
     /// `limit:<site>` per `limit` site.
-    fn limit_functions(&mut self, pins: &Pins, terms: &[Term], functions: &mut Vec<FunctionPlan>) {
+    fn limit_functions(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
         let body = self.body;
         for (k, site) in body.limits().iter().enumerate() {
             let k = k as u32;
             let set = ReadSet::target(body, Query::Limit(k));
-            let mut plan = BodyPlan::function(Mode::Limit(k), &set, vec![(Target::Proposed(k), Some(&set)), (Target::Limited(k), None)]);
-            plan.reads.extend([Source::LimitLast(k), Source::LimitAge(k)]);
+            let mut plan = BodyPlan::function(PlanMode::Limit(k), &set, vec![(PlanTarget::Proposed(k), Some(&set)), (PlanTarget::Limited(k), None)]);
+            plan.reads.extend([PlanSource::LimitLast(k), PlanSource::LimitAge(k)]);
             // a site that reads `static()` itself already has the ambient among its reads
-            if !plan.reads.contains(&Source::Static) {
-                plan.reads.push(Source::Static);
+            if !plan.reads.contains(&PlanSource::Static) {
+                plan.reads.push(PlanSource::Static);
             }
             let name = format!("limit:{}", site.name);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &name, &BodyPlan::origin_text(&site.origin), &plan);
@@ -374,19 +374,19 @@ impl<'a> BodyPlanBuilder<'a> {
     }
 
     /// `stim:<k>` per `ac_stim` site.
-    fn stimulus_functions(&mut self, pins: &Pins, terms: &[Term], functions: &mut Vec<FunctionPlan>) {
+    fn stimulus_functions(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
         let body = self.body;
         for (k, site) in body.stimuli().iter().enumerate() {
             let k = k as u32;
             let set = ReadSet::target(body, Query::Stimulus(k));
-            let plan = BodyPlan::function(Mode::Stim(k), &set, vec![(Target::StimRe(k), None), (Target::StimIm(k), None)]);
+            let plan = BodyPlan::function(PlanMode::Stimulus(k), &set, vec![(PlanTarget::StimulusReal(k), None), (PlanTarget::StimulusImaginary(k), None)]);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("stim:{k}"), &BodyPlan::origin_text(&site.origin), &plan);
             functions.push(plan);
         }
     }
 
     /// `check:<p>` per param with a `where`: it reads what the condition reads and writes the check pin.
-    fn check_functions(&mut self, pins: &Pins, terms: &[Term], functions: &mut Vec<FunctionPlan>) {
+    fn check_functions(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
         let body = self.body;
         for (p, param) in body.params().iter().enumerate() {
             if param.check.is_none() {
@@ -394,18 +394,18 @@ impl<'a> BodyPlanBuilder<'a> {
             }
             let p = p as u32;
             let set = ReadSet::target(body, Query::Check(p));
-            let plan = BodyPlan::function(Mode::Check(p), &set, vec![(Target::Check(p), None)]);
+            let plan = BodyPlan::function(PlanMode::Check(p), &set, vec![(PlanTarget::Check(p), None)]);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("check:{}", param.name), &BodyPlan::origin_text(&param.origin), &plan);
             functions.push(plan);
         }
     }
 
     /// `cap:<site>` per `bound_step` site.
-    fn cap_functions(&mut self, pins: &Pins, terms: &[Term], functions: &mut Vec<FunctionPlan>) {
+    fn cap_functions(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
         let body = self.body;
         for (site, _) in &pins.caps {
             let set = ReadSet::target(body, Query::BoundStep(*site));
-            let plan = BodyPlan::function(Mode::Cap(*site), &set, vec![(Target::Cap(*site), None)]);
+            let plan = BodyPlan::function(PlanMode::Cap(*site), &set, vec![(PlanTarget::Cap(*site), None)]);
             let at = BodyPlan::origin_text(body.origin());
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("cap:{site}"), &at, &plan);
             functions.push(plan);
@@ -413,12 +413,12 @@ impl<'a> BodyPlanBuilder<'a> {
     }
 
     /// `d<k>.abstol` per derivative site that gives an absolute tolerance.
-    fn derivative_abstol_functions(&mut self, pins: &Pins, terms: &[Term], functions: &mut Vec<FunctionPlan>) {
+    fn derivative_abstol_functions(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
         let body = self.body;
         for (k, site) in body.derivatives().iter().enumerate().filter(|(_, site)| site.abstol.is_some()) {
             let k = k as u32;
             let set = ReadSet::target(body, Query::DerivativeAbstol(k));
-            let plan = BodyPlan::function(Mode::DerivativeAbstol(k), &set, vec![(Target::DerivativeAbstol(k), None)]);
+            let plan = BodyPlan::function(PlanMode::DerivativeAbstol(k), &set, vec![(PlanTarget::DerivativeAbstol(k), None)]);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("d{k}.abstol"), &BodyPlan::origin_text(&site.origin), &plan);
             functions.push(plan);
         }

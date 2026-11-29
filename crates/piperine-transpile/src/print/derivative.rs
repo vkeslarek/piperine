@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_plan::{Mode, Source, Target};
+use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::Error;
 use crate::print::{AnalogPrinter, Text};
@@ -21,7 +21,7 @@ pub struct States {
     /// One `let d<k>_state_ = …;` per site, in site order.
     pub lines: Vec<String>,
     /// The reads the states use.
-    pub sources: BTreeSet<Source>,
+    pub sources: BTreeSet<PlanSource>,
 }
 
 /// Prints the derivative sites of one body from its plan.
@@ -48,7 +48,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         let mut states = States::default();
         for (k, site) in body.derivatives().iter().enumerate() {
             let mut locals = BTreeSet::new();
-            self.printer.reads(site.state, Mode::Terms, &mut locals, &mut states.sources);
+            self.printer.reads(site.state, PlanMode::Terms, &mut locals, &mut states.sources);
             if !locals.is_empty() {
                 return Err(self.printer.unsupported(&format!("the state of derivative site {k}, which reads a local")));
             }
@@ -64,7 +64,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
     pub fn abstol(&self, k: usize) -> Result<String, Error> {
         let printer = self.printer;
         let Some((f, site)) = printer.plan.functions().get(k).and_then(|f| match f.mode {
-            Mode::DerivativeAbstol(s) => Some((f, s)),
+            PlanMode::DerivativeAbstol(s) => Some((f, s)),
             _ => None,
         }) else {
             return Err(printer.unsupported(&format!("function {k} as a derivative abstol function")));
@@ -74,7 +74,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("derivative site {site}, which has no abstol")));
         };
         let name = format!("derivative{site}_abstol");
-        let reads: Vec<(usize, Source)> = f.reads.iter().copied().enumerate().collect();
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.derivative {site}: its abstol", printer.body.name()), &derivative.origin);
         t.line(&format!("fn {name}_block<R: Real>({}) -> R {{", printer.block_params(&reads)?));
@@ -95,7 +95,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_args(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                Target::DerivativeAbstol(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::DerivativeAbstol(_) => body.push(format!("cx_.set({j}, value_);")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the abstol of derivative site {site}"))),
             }
         }

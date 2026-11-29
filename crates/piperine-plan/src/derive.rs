@@ -9,9 +9,9 @@ use piperine_ir::{ChildValue, Expression, ExpressionId, Ir, ValueType};
 
 /// One derived param: `child`'s `param` is `expr` over the params of `parent`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Binding {
+pub struct DeriveBinding {
     /// The index of the generated function that computes it: the binding's place in the plan.
-    pub k: u32,
+    pub function_index: u32,
     /// The path of the instance whose params the expression reads.
     pub parent: String,
     /// The path of the instance whose param it gives.
@@ -21,17 +21,17 @@ pub struct Binding {
     /// The index of that param in the child's body.
     pub param_index: u32,
     /// The type of that param.
-    pub ty: ValueType,
+    pub value_type: ValueType,
     /// The names of the parent's params the expression reads, in the parent's param order.
     pub reads: Vec<String>,
     /// The expression, over the parent body's params.
-    pub expr: ExpressionId,
+    pub expression: ExpressionId,
 }
 
 /// Every derived param of a design, in instance order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DerivePlan {
-    bindings: Vec<Binding>,
+    bindings: Vec<DeriveBinding>,
 }
 
 impl DerivePlan {
@@ -47,17 +47,17 @@ impl DerivePlan {
             for (index, value) in parent_body.child_params(placed) {
                 let ChildValue::Expression(expr) = value else { continue };
                 let Some(param) = child.body().params().get(*index as usize) else { continue };
-                let read = ParamReads::of(ir, *expr);
+                let read = DeriveParamReads::of(ir, *expr);
                 let reads = parent_body.params().iter().enumerate().filter(|(i, _)| read.contains(&(*i as u32))).map(|(_, p)| p.name.clone()).collect();
-                bindings.push(Binding {
-                    k: bindings.len() as u32,
+                bindings.push(DeriveBinding {
+                    function_index: bindings.len() as u32,
                     parent: parent.path().to_string(),
                     child: child.path().to_string(),
                     param: param.name.clone(),
                     param_index: *index,
-                    ty: param.value_type.clone(),
+                    value_type: param.value_type.clone(),
                     reads,
-                    expr: *expr,
+                    expression: *expr,
                 });
             }
         }
@@ -65,7 +65,7 @@ impl DerivePlan {
     }
 
     /// The bindings, `k` the index of each.
-    pub fn bindings(&self) -> &[Binding] {
+    pub fn bindings(&self) -> &[DeriveBinding] {
         &self.bindings
     }
 
@@ -76,11 +76,11 @@ impl DerivePlan {
 
     /// The bindings (by `k`) that read `param` of `instance`, in plan order.
     pub fn readers(&self, instance: &str, param: &str) -> Vec<u32> {
-        self.bindings.iter().filter(|b| b.parent == instance && b.reads.iter().any(|r| r == param)).map(|b| b.k).collect()
+        self.bindings.iter().filter(|b| b.parent == instance && b.reads.iter().any(|r| r == param)).map(|b| b.function_index).collect()
     }
 
     /// The binding that gives `param` of `instance`, if the design derives it.
-    pub fn giving(&self, instance: &str, param: &str) -> Option<&Binding> {
+    pub fn giving(&self, instance: &str, param: &str) -> Option<&DeriveBinding> {
         self.bindings.iter().find(|b| b.child == instance && b.param == param)
     }
 }
@@ -88,20 +88,20 @@ impl DerivePlan {
 /// The params an expression reads: one walk over every form of `Expr`, shared by the derive plan
 /// (which bindings a `set` must recompute) and by the host's refusals (which params others derive
 /// from). A form that is added to `Expr` fails to compile here until the walk says what it reads.
-pub struct ParamReads;
+pub struct DeriveParamReads;
 
-impl ParamReads {
+impl DeriveParamReads {
     /// The indices of the params of the body that `expr` reads, in the order the walk meets them
     /// (a param read twice appears twice).
     pub fn of(ir: &Ir, expr: ExpressionId) -> Vec<u32> {
         let mut found = Vec::new();
-        ParamReads::walk(ir, expr, &mut found);
+        DeriveParamReads::walk(ir, expr, &mut found);
         found
     }
 
     /// Whether `expr` reads the param at `index`.
     pub fn reads(ir: &Ir, expr: ExpressionId, index: u32) -> bool {
-        ParamReads::of(ir, expr).contains(&index)
+        DeriveParamReads::of(ir, expr).contains(&index)
     }
 
     /// Adds to `out` every param index `expr` reads.
@@ -109,31 +109,31 @@ impl ParamReads {
         match ir.expression(expr) {
             Expression::Param(index) => out.push(*index),
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::LevelCast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } => ParamReads::walk(ir, *expr, out),
-            Expression::Closure { body, .. } => ParamReads::walk(ir, *body, out),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => ParamReads::walk(ir, *index, out),
-            Expression::Binary { left: first, right: second, .. } | Expression::Unwrap { is: first, value: second, .. } | Expression::Same { first, second } => ParamReads::walk_all(ir, &[*first, *second], out),
-            Expression::If { condition: cond, then, otherwise } => ParamReads::walk_all(ir, &[*cond, *then, *otherwise], out),
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => ParamReads::walk_all(ir, args, out),
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::LevelCast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } => DeriveParamReads::walk(ir, *expr, out),
+            Expression::Closure { body, .. } => DeriveParamReads::walk(ir, *body, out),
+            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => DeriveParamReads::walk(ir, *index, out),
+            Expression::Binary { left: first, right: second, .. } | Expression::Unwrap { is: first, value: second, .. } | Expression::Same { first, second } => DeriveParamReads::walk_all(ir, &[*first, *second], out),
+            Expression::If { condition: cond, then, otherwise } => DeriveParamReads::walk_all(ir, &[*cond, *then, *otherwise], out),
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => DeriveParamReads::walk_all(ir, args, out),
             Expression::Method { receiver, arguments: args, .. } => {
-                ParamReads::walk(ir, *receiver, out);
-                ParamReads::walk_all(ir, args, out);
+                DeriveParamReads::walk(ir, *receiver, out);
+                DeriveParamReads::walk_all(ir, args, out);
             }
             Expression::Block { statements: stmts, value } => {
                 for stmt in stmts {
-                    ParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);
+                    DeriveParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);
                 }
                 if let Some(value) = value {
-                    ParamReads::walk(ir, *value, out);
+                    DeriveParamReads::walk(ir, *value, out);
                 }
             }
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => ParamReads::walk_all(ir, &[*x, *f].into_iter().chain(*seed).collect::<Vec<_>>(), out),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => DeriveParamReads::walk_all(ir, &[*x, *f].into_iter().chain(*seed).collect::<Vec<_>>(), out),
             Expression::SessionParameter { .. } => {}
-            Expression::Stimulus { magnitude: mag, phase, .. } => ParamReads::walk_all(ir, &[*mag].into_iter().chain(*phase).collect::<Vec<_>>(), out),
+            Expression::Stimulus { magnitude: mag, phase, .. } => DeriveParamReads::walk_all(ir, &[*mag].into_iter().chain(*phase).collect::<Vec<_>>(), out),
             control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => {
-                ParamReads::walk_all(ir, &control.operands(), out);
+                DeriveParamReads::walk_all(ir, &control.operands(), out);
                 for stmt in control.statements() {
-                    ParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);
+                    DeriveParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);
                 }
             }
         }
@@ -142,7 +142,7 @@ impl ParamReads {
     /// Adds to `out` every param index each of `exprs` reads.
     fn walk_all(ir: &Ir, exprs: &[ExpressionId], out: &mut Vec<u32>) {
         for expr in exprs {
-            ParamReads::walk(ir, *expr, out);
+            DeriveParamReads::walk(ir, *expr, out);
         }
     }
 }
@@ -212,7 +212,7 @@ mod tests {
             let root = b.expression(form, ValueType::F64, DerivedBodies::origin());
             let instance = b.instance(DerivedBodies::instance("Body", "Body", body, None, vec![DerivedBodies::real(1.0)]));
             let ir = b.finish(instance);
-            ParamReads::of(&ir, root)
+            DeriveParamReads::of(&ir, root)
         }
     }
 
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(first.reads, ["t"]);
         assert_eq!(plan.readers("Top", "t"), [0]);
         assert!(plan.readers("Top", "other").is_empty());
-        assert_eq!(plan.giving("Top.m", "rr").map(|b| b.k), Some(0));
+        assert_eq!(plan.giving("Top.m", "rr").map(|b| b.function_index), Some(0));
         assert!(plan.giving("Top", "t").is_none(), "a param no placement gives is not derived");
     }
 
@@ -236,7 +236,7 @@ mod tests {
         let plan = DerivePlan::of(&DerivedBodies::chain());
         let order: Vec<(&str, &str)> = plan.bindings().iter().map(|b| (b.child.as_str(), b.param.as_str())).collect();
         assert_eq!(order, [("Top.m", "rr"), ("Top.m.l", "r")]);
-        assert_eq!(plan.bindings().iter().map(|b| b.k).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(plan.bindings().iter().map(|b| b.function_index).collect::<Vec<_>>(), [0, 1]);
         assert_eq!(plan.readers("Top.m", "rr"), [1]);
     }
 

@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 
 use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream, ValueType};
-use piperine_plan::{RecordLayout, StatementPlan, Target};
+use piperine_plan::{RecordLayout, StatementPlan, PlanTarget};
 
 use crate::Error;
 use crate::print::ExpressionPrinter;
@@ -113,7 +113,7 @@ impl RecordPrinter {
         let path = target.map_or(&[][..], |t| t.path.as_slice());
         let statement = StatementPlan::commit_through(expressions.ir, carrier, &held.ty, held.count, after, path);
         // a commit of a resolved carrier writes its drive pin
-        Ok(if held.resolved { StatementPlan { target: Target::ResolvedDrive(carrier), ..statement } } else { statement })
+        Ok(if held.resolved { StatementPlan { target: PlanTarget::ResolvedDrive(carrier), ..statement } } else { statement })
     }
 
     /// The call that makes a commit through statement number `index`: an element commit names the element, checked

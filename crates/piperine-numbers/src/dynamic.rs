@@ -1,7 +1,7 @@
 //! `DynamicInteger`: an integer of any width the const evaluator folds (composite-values phase D,
 //! CV-32, CV-36), held in the numbers crate so the evaluator and the host share one implementation.
 //!
-//! The widths of the generated code are const generics (`rt::WideUInt<N, L>`); an elaboration holds
+//! The widths of the generated code are const generics (`rt::WideUnsignedInteger<N, L>`); an elaboration holds
 //! a width only as a number, so this type computes the same modulo-`2^N` semantics (§1 rule 6) on
 //! limbs with the width as a field. Every result is the exact mathematical value, wrapped (or
 //! saturated, or refused) by one rule, so each method states its rule and none repeats the

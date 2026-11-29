@@ -6,8 +6,8 @@ use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Pro
 
 use crate::array::ArrayPin;
 use crate::pin::PinLayout;
-use crate::digital::{Digital, RecordLayout};
-use crate::plan::{BodyPlan, FunctionPlan, Mode, Pins, ReadSet, Source, Target};
+use crate::digital::{PlanDigital, RecordLayout};
+use crate::plan::{BodyPlan, FunctionPlan, PlanMode, PlanPins, ReadSet, PlanSource, PlanTarget};
 
 /// What a reaction of the shape runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub struct ReactionPlan {
     /// The event pins it listens to, parallel to the reaction's `on`.
     pub on: Vec<u32>,
     /// Parallel to the reaction's reads, each a `VALUE` of a pin.
-    pub reads: Vec<Source>,
+    pub reads: Vec<PlanSource>,
     /// Parallel to the reaction's statements.
     pub statements: Vec<StatementPlan>,
 }
@@ -37,7 +37,7 @@ pub struct ReactionPlan {
 pub struct StatementPlan {
     /// `Target::Carrier` for a commit; `Target::EventPin` or `Target::Timer` for the statement
     /// of an arming reaction.
-    pub target: Target,
+    pub target: PlanTarget,
     /// `Some`: the statement is `LATER` with this `min_after`, in seconds.
     pub min_after: Option<f64>,
     /// The statement is `REPLACE` (abi.md C3): a commit through it removes every pending one.
@@ -50,7 +50,7 @@ pub struct StatementPlan {
 impl StatementPlan {
     /// The statement of a commit to `carrier` delayed by `after`.
     pub fn commit(ir: &Ir, carrier: u32, after: Option<ExpressionId>) -> StatementPlan {
-        StatementPlan { target: Target::Carrier(carrier), min_after: after.and_then(|a| Self::min_after(ir, a)), replace: false, range: None }
+        StatementPlan { target: PlanTarget::Carrier(carrier), min_after: after.and_then(|a| Self::min_after(ir, a)), replace: false, range: None }
     }
 
     /// The statement of a commit to `carrier` (an element of type `ty`, an array of `count` of them when `Some`) delayed
@@ -64,7 +64,7 @@ impl StatementPlan {
     /// The statement of an emit site of stream `s`: the whole of its `RECORD` pin, due at the
     /// next microstep.
     pub fn record(s: u32) -> StatementPlan {
-        StatementPlan { target: Target::Record(s), min_after: None, replace: false, range: None }
+        StatementPlan { target: PlanTarget::Record(s), min_after: None, replace: false, range: None }
     }
 
     /// The statements of reaction `k` of `body`, one per commit and per emit site, in ABI order.
@@ -78,7 +78,7 @@ impl StatementPlan {
                     let path = target.as_ref().map_or(&[][..], |t| t.path.as_slice());
                     let statement = StatementPlan::commit_through(ir, *carrier, &held.value_type, held.count, *after, path);
                     // a commit of a resolved carrier writes its drive pin
-                    Some(if Digital::is_resolved(body, *carrier) { StatementPlan { target: Target::ResolvedDrive(*carrier), ..statement } } else { statement })
+                    Some(if PlanDigital::is_resolved(body, *carrier) { StatementPlan { target: PlanTarget::ResolvedDrive(*carrier), ..statement } } else { statement })
                 }
                 Statement::Emit { stream, .. } => Some(StatementPlan::record(*stream)),
                 Statement::Let { .. } | Statement::Expression(_) | Statement::Assign { .. } | Statement::Contribute { .. } | Statement::BoundStep { .. } | Statement::Trace { .. } => None,
@@ -90,7 +90,7 @@ impl StatementPlan {
     /// timer fires.
     pub fn arm(body: Body<'_>, k: u32) -> StatementPlan {
         let guarded = body.events().get(k as usize).is_some_and(|e| e.guard.is_some());
-        StatementPlan { target: if guarded { Target::Timer(k) } else { Target::EventPin(k) }, min_after: None, replace: true, range: None }
+        StatementPlan { target: if guarded { PlanTarget::Timer(k) } else { PlanTarget::EventPin(k) }, min_after: None, replace: true, range: None }
     }
 
     /// The `min_after` of a commit delayed by `after`: the delay itself when it is a real
@@ -103,10 +103,10 @@ impl StatementPlan {
     }
 }
 
-impl Digital {
+impl PlanDigital {
     /// Declares the discrete functions of `body`: `cross:*`, `ttol:*`, `etol:*`, `drive:*`,
     /// `event:*`, `drive:*.changed`, `at:*.*`.
-    pub(crate) fn functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>) -> Vec<FunctionPlan> {
+    pub(crate) fn functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>) -> Vec<FunctionPlan> {
         let mut functions = Vec::new();
         Self::cross_functions(s, pins, body, &mut functions);
         Self::tolerance_functions(s, pins, body, &mut functions);
@@ -118,112 +118,112 @@ impl Digital {
     }
 
     /// Declares `plan` as function `name` of `body` and appends it to `functions`.
-    fn declare_function(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
+    fn declare_function(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
         BodyPlan::declare(s, pins, &[], body, &name, &Self::at(origin), &plan);
         functions.push(plan);
     }
 
     /// The `cross:*` functions, one per crossing event.
-    fn cross_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn cross_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let EventSource::Cross { .. } = e.source else { continue };
             let k = k as u32;
             let set = ReadSet::target(body, Query::Cross(k));
-            let plan = BodyPlan::function(Mode::Cross(k), &set, vec![(Target::Watch(k), Some(&set))]);
+            let plan = BodyPlan::function(PlanMode::Cross(k), &set, vec![(PlanTarget::Watch(k), Some(&set))]);
             Self::declare_function(s, pins, body, functions, format!("cross:{k}"), &e.origin, plan);
         }
     }
 
     /// The `ttol:*` and `etol:*` functions of the crossing events that carry a tolerance.
-    fn tolerance_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn tolerance_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let k = k as u32;
             let EventSource::Cross { ttol, etol, .. } = e.source else { continue };
             if ttol.is_some() {
                 let set = ReadSet::target(body, Query::Ttol(k));
-                let plan = BodyPlan::function(Mode::Ttol(k), &set, vec![(Target::Ttol(k), None)]);
+                let plan = BodyPlan::function(PlanMode::Ttol(k), &set, vec![(PlanTarget::Ttol(k), None)]);
                 Self::declare_function(s, pins, body, functions, format!("ttol:{k}"), &e.origin, plan);
             }
             if etol.is_some() {
                 let set = ReadSet::target(body, Query::Etol(k));
-                let plan = BodyPlan::function(Mode::Etol(k), &set, vec![(Target::Etol(k), None)]);
+                let plan = BodyPlan::function(PlanMode::Etol(k), &set, vec![(PlanTarget::Etol(k), None)]);
                 Self::declare_function(s, pins, body, functions, format!("etol:{k}"), &e.origin, plan);
             }
         }
     }
 
     /// The `drive:*` functions, one per drive.
-    fn drive_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn drive_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, d) in body.drives().iter().enumerate() {
             let k = k as u32;
             let set = ReadSet::target(body, Query::Drive(k));
             let write = match (d.after.is_some(), d.element.is_some()) {
-                (true, _) => Target::Delayed(k),
-                (false, true) => Target::ElementDrive(k),
-                (false, false) if Self::is_resolved(body, d.carrier) => Target::ResolvedDrive(d.carrier),
-                (false, false) => Target::Carrier(d.carrier),
+                (true, _) => PlanTarget::Delayed(k),
+                (false, true) => PlanTarget::ElementDrive(k),
+                (false, false) if Self::is_resolved(body, d.carrier) => PlanTarget::ResolvedDrive(d.carrier),
+                (false, false) => PlanTarget::Carrier(d.carrier),
             };
             let name = Self::drive_name(body, k);
-            let plan = BodyPlan::function(Mode::Drive(k), &set, vec![(write, None)]);
+            let plan = BodyPlan::function(PlanMode::Drive(k), &set, vec![(write, None)]);
             Self::declare_function(s, pins, body, functions, name, &d.origin, plan);
         }
     }
 
     /// The `event:*` functions, one per event a function has to gate.
-    fn event_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn event_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let k = k as u32;
             let mut set = ReadSet::target(body, Query::Guard(k));
             match e.source {
-                EventSource::Changed(c) => set.0.extend([Source::Carrier(c), Source::CarrierChanged(c)]),
+                EventSource::Changed(c) => set.0.extend([PlanSource::Carrier(c), PlanSource::CarrierChanged(c)]),
                 // `p.changed()`: the param pin's value and the byte the host's `set` stamps
-                EventSource::ParamChanged(p) => set.0.extend([Source::Param(p), Source::ParamChanged(p)]),
+                EventSource::ParamChanged(p) => set.0.extend([PlanSource::Param(p), PlanSource::ParamChanged(p)]),
                 EventSource::Cross { .. } if e.guard.is_some() => {
-                    set.0.insert(Source::Crossed(k));
+                    set.0.insert(PlanSource::Crossed(k));
                 }
                 EventSource::Cross { .. } => continue,
                 // a guarded timer fires its own pin, which the event function gates
                 EventSource::At(_) if e.guard.is_some() => {
-                    set.0.insert(Source::Timer(k));
+                    set.0.insert(PlanSource::Timer(k));
                 }
                 // an unguarded one is fired by its arming reaction's statement
                 EventSource::At(_) => continue,
                 // `settle` (§13 rule 17): the settle pin's `CHANGED` byte, gated by the guard
                 EventSource::Settle => {
-                    set.0.insert(Source::Settle);
+                    set.0.insert(PlanSource::Settle);
                 }
                 // `lines[k].changed()` (§13 rule 9): the element's value and `CHANGED` byte, gated by the guard
                 EventSource::ElementChanged { carrier, element } => {
-                    set.0.extend([Source::Element(carrier, element, part::VALUE), Source::Element(carrier, element, part::CHANGED)]);
+                    set.0.extend([PlanSource::Element(carrier, element, part::VALUE), PlanSource::Element(carrier, element, part::CHANGED)]);
                 }
             }
-            let plan = BodyPlan::function(Mode::Event(k), &set, vec![(Target::EventPin(k), None)]);
+            let plan = BodyPlan::function(PlanMode::Event(k), &set, vec![(PlanTarget::EventPin(k), None)]);
             Self::declare_function(s, pins, body, functions, format!("event:{k}"), &e.origin, plan);
         }
     }
 
     /// The `drive:*.changed` functions of the delayed drives.
-    fn delayed_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn delayed_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, d) in body.drives().iter().enumerate() {
             if d.after.is_none() {
                 continue;
             }
             let k = k as u32;
-            let set = ReadSet([Source::Delayed(k), Source::DelayedChanged(k)].into_iter().collect());
+            let set = ReadSet([PlanSource::Delayed(k), PlanSource::DelayedChanged(k)].into_iter().collect());
             let name = format!("drive:{}.changed", Self::carrier_name(body, d.carrier));
-            let plan = BodyPlan::function(Mode::DelayedEvent(k), &set, vec![(Target::DelayedEventPin(k), None)]);
+            let plan = BodyPlan::function(PlanMode::DelayedEvent(k), &set, vec![(PlanTarget::DelayedEventPin(k), None)]);
             Self::declare_function(s, pins, body, functions, name, &d.origin, plan);
         }
     }
 
     /// The `at:*.*` functions that re-arm an event when a carrier changes.
-    fn rearm_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn rearm_functions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let event = k as u32;
             for &(carrier, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
-                let set = ReadSet([Source::CarrierChanged(carrier)].into_iter().collect());
+                let set = ReadSet([PlanSource::CarrierChanged(carrier)].into_iter().collect());
                 let name = format!("at:{k}.{}", Self::carrier_name(body, carrier));
-                let plan = BodyPlan::function(Mode::Rearm { event, carrier }, &set, vec![(Target::Rearm { event, carrier }, None)]);
+                let plan = BodyPlan::function(PlanMode::Rearm { event, carrier }, &set, vec![(PlanTarget::Rearm { event, carrier }, None)]);
                 Self::declare_function(s, pins, body, functions, name, &e.origin, plan);
             }
         }
@@ -244,7 +244,7 @@ impl Digital {
     }
 
     /// Declares the reactions of `body`: its own, then one per drive with `after`.
-    pub(crate) fn reactions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>) -> Vec<ReactionPlan> {
+    pub(crate) fn reactions(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>) -> Vec<ReactionPlan> {
         let ir = body.ir();
         let mut reactions = Vec::new();
         for (k, r) in body.reactions().iter().enumerate() {
@@ -253,7 +253,7 @@ impl Digital {
                 on: r.on.iter().map(|e| pins.events.get(*e as usize).copied().unwrap_or(u32::MAX)).collect(),
                 // abi.md §4.2: a reaction reads no `FREQ`; the `freq()` of a function it calls is 0
                 // (§14.4.4), which the printer binds
-                reads: Self::reaction_reads(body, k as u32).0.into_iter().filter(|s| *s != Source::Freq).collect(),
+                reads: Self::reaction_reads(body, k as u32).0.into_iter().filter(|s| *s != PlanSource::Frequency).collect(),
                 statements: StatementPlan::of_reaction(body, k as u32),
             };
             Self::declare(s, pins, body, &format!("reaction:{k}"), &Self::at(&r.origin), &plan);
@@ -263,13 +263,13 @@ impl Digital {
             let k = k as u32;
             let Some(delayed) = pins.delayed(k) else { continue };
             let mut set = ReadSet::target(body, Query::DriveAfter(k));
-            set.0.insert(Source::Delayed(k));
+            set.0.insert(PlanSource::Delayed(k));
             let plan = ReactionPlan {
                 mode: ReactionMode::Delayed(k),
                 on: vec![delayed.event],
                 reads: set.0.into_iter().collect(),
                 statements: vec![match StatementPlan::commit(ir, d.carrier, d.after) {
-                    statement if Self::is_resolved(body, d.carrier) => StatementPlan { target: Target::ResolvedDrive(d.carrier), ..statement },
+                    statement if Self::is_resolved(body, d.carrier) => StatementPlan { target: PlanTarget::ResolvedDrive(d.carrier), ..statement },
                     statement => statement,
                 }],
             };
@@ -281,7 +281,7 @@ impl Digital {
             let EventSource::At(_) = e.source else { continue };
             let event = k as u32;
             let mut set = ReadSet::target(body, Query::At(event));
-            set.0.insert(Source::Time);
+            set.0.insert(PlanSource::Time);
             let mut on: Vec<u32> = pins.start.into_iter().collect();
             on.extend(pins.rearms.get(k).map_or(&[][..], Vec::as_slice).iter().map(|(_, pin)| *pin));
             let plan = ReactionPlan {
@@ -298,7 +298,7 @@ impl Digital {
 
     /// Adds `plan` to the shape as reaction `name`: each statement commits the whole of its
     /// carrier's pin, or fires an event pin (`len` 0, abi.md C4).
-    pub(super) fn declare(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
+    pub(super) fn declare(s: &mut ShapeBuffer, pins: &PlanPins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
         let limits = body.limits().len() as u32;
         let stims = body.stimuli().len() as u32;
         let writes = plan
@@ -306,13 +306,13 @@ impl Digital {
             .iter()
             .map(|st| {
                 let (pin, len) = match st.target {
-                    Target::Carrier(c) => {
+                    PlanTarget::Carrier(c) => {
                         (pins.carrier(c), body.carriers().get(c as usize).and_then(|x| PinLayout::in_ir(body.ir(), &x.value_type)).map_or(0, |l| l.size()))
                     }
-                    Target::ResolvedDrive(c) => (pins.resolved_drive(c), Self::drive_size(body, c)),
-                    Target::EventPin(k) => (pins.events.get(k as usize).copied().unwrap_or(GROUND), 0),
-                    Target::Timer(k) => (pins.timer(k), 0),
-                    Target::Record(r) => {
+                    PlanTarget::ResolvedDrive(c) => (pins.resolved_drive(c), Self::drive_size(body, c)),
+                    PlanTarget::EventPin(k) => (pins.events.get(k as usize).copied().unwrap_or(GROUND), 0),
+                    PlanTarget::Timer(k) => (pins.timer(k), 0),
+                    PlanTarget::Record(r) => {
                         (pins.record(r), body.streams().get(r as usize).and_then(|stream| RecordLayout::in_ir(body.ir(), stream)).map_or(0, |l| l.size))
                     }
                     _ => (GROUND, 0),

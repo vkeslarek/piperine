@@ -23,7 +23,7 @@
 //! later, at the next microstep when `t` is now, never when `t` is past.
 
 use piperine_ir::{ValueEnvironment, EventSource};
-use piperine_plan::{ReactionMode, ReactionPlan, Source, StatementPlan};
+use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, StatementPlan};
 
 use crate::Error;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
@@ -131,7 +131,7 @@ impl<'a> DigitalPrinter<'a> {
             None => return Err(self.reaction_unsupported(&format!("drive {d} without an `after`"))),
         };
         // the undelayed value is read from the `.now` pin and committed as it is
-        let now = self.names.read_name(Source::Delayed(d));
+        let now = self.names.read_name(PlanSource::Delayed(d));
         Ok(ReactionLines { values, lines: vec![format!("commits_.commit(0, {now}, {delay});")], origin: drive.origin.clone() })
     }
 
@@ -146,7 +146,7 @@ impl<'a> DigitalPrinter<'a> {
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
         let at = values.expr(time)?;
         // the time is compared with the instant's own `TIME` (abi.md §4.2)
-        let now = self.names.read_name(Source::Time);
+        let now = self.names.read_name(PlanSource::Time);
         Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now});")], origin: event.origin.clone() })
     }
 
@@ -177,10 +177,10 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The sources the reaction binds whatever its statements read: a drive's `.now` pin, an
     /// arming's `TIME`.
-    fn forced_sources(plan: &ReactionPlan) -> Vec<Source> {
+    fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
-            ReactionMode::Delayed(d) => vec![Source::Delayed(d)],
-            ReactionMode::Arm(_) => vec![Source::Time],
+            ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
+            ReactionMode::Arm(_) => vec![PlanSource::Time],
             ReactionMode::Reaction(_) => Vec::new(),
         }
     }

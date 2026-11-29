@@ -11,11 +11,11 @@ use piperine_lang::pom::{CrateGraph, CrateId, GraphError};
 use crate::error::PackageError;
 use crate::git::{GitCheckout, GitError};
 use crate::lockfile::{LOCKFILE, LockedPackage, Lockfile};
-use crate::manifest::{Dependency, GitRef, MANIFEST, Manifest, Source};
+use crate::manifest::{Dependency, GitRef, MANIFEST, ProjectManifest, ManifestSource};
 
 /// What a resolution may do beyond reading.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Options {
+pub struct ResolverOptions {
     /// Resolve every reference again, ignoring the recorded commits, and rewrite the lockfile.
     pub update: bool,
 }
@@ -32,10 +32,10 @@ pub struct PackageGraph {
 /// A package the walk located.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPackage {
-    pub krate: CrateId,
+    pub crate_name: CrateId,
     /// The package directory, canonical.
-    pub dir: PathBuf,
-    pub manifest: Manifest,
+    pub directory: PathBuf,
+    pub manifest: ProjectManifest,
     /// The commit of a package fetched by git.
     pub commit: Option<String>,
 }
@@ -54,13 +54,13 @@ type Errors = Vec<PackageError>;
 
 
 
-struct Walk {
+struct ResolverWalk {
     /// The commit the lockfile records for each git source.
     lock: HashMap<String, String>,
     /// The git packages of this run: what the lockfile will say.
     recorded: BTreeSet<LockedPackage>,
     /// `<root package>/target/deps`: the repositories and checkouts of git dependencies.
-    deps: PathBuf,
+    dependencies: PathBuf,
     /// The commit each git source resolved to in this run.
     resolved: HashMap<String, String>,
     graph: CrateGraph,
@@ -70,13 +70,13 @@ struct Walk {
     stack: Vec<(Identity, String)>,
 }
 
-impl Walk {
+impl ResolverWalk {
     /// Make the crate of the package at `dir` and walk its dependencies.
-    fn enter(&mut self, dir: &Path, identity: Identity, manifest: Manifest, commit: Option<String>) -> Result<CrateId, Errors> {
+    fn enter(&mut self, dir: &Path, identity: Identity, manifest: ProjectManifest, commit: Option<String>) -> Result<CrateId, Errors> {
         let name = manifest.package.name.clone();
         let id = self.graph.add_crate(&name, Resolver::crate_root(dir)).map_err(|e| vec![Resolver::graph_fault(dir, Span::new(0, 0), &e)])?;
         self.ids.insert(identity.clone(), id);
-        self.packages.push(ResolvedPackage { krate: id, dir: dir.to_path_buf(), manifest: manifest.clone(), commit });
+        self.packages.push(ResolvedPackage { crate_name: id, directory: dir.to_path_buf(), manifest: manifest.clone(), commit });
         self.stack.push((identity, name));
         for dependency in &manifest.dependencies {
             let child = self.dependency(dir, dependency)?;
@@ -90,7 +90,7 @@ impl Walk {
     /// cloned or fetched into `<deps>/<url>/db`, and the commit checked out into
     /// `<deps>/<url>/<commit>`.
     fn checkout(&mut self, url: &str, reference: &GitRef) -> Result<(PathBuf, String), GitError> {
-        let home = self.deps.join(Resolver::sanitize(&GitCheckout::normalize_url(url)));
+        let home = self.dependencies.join(Resolver::sanitize(&GitCheckout::normalize_url(url)));
         let source = GitCheckout::source_text(&GitCheckout::normalize_url(url), reference);
         let commit = match self.resolved.get(&source) {
             Some(commit) => commit.clone(),
@@ -112,21 +112,21 @@ impl Walk {
             let _ = std::fs::remove_dir_all(&partial);
             let db = home.join("db");
             let made = GitCheckout::sync_and_checkout(&db.to_string_lossy(), &partial, &GitRef::Rev(commit.clone())).and_then(|_| {
-                std::fs::rename(&partial, &checkout).map_err(|e| GitError::CheckoutFailed { path: checkout.clone(), target: commit.clone(), msg: e.to_string() })
+                std::fs::rename(&partial, &checkout).map_err(|e| GitError::CheckoutFailed { path: checkout.clone(), target: commit.clone(), message: e.to_string() })
             });
             if let Err(e) = made {
                 let _ = std::fs::remove_dir_all(&partial);
                 return Err(e);
             }
         }
-        let checkout = checkout.canonicalize().map_err(|e| GitError::CheckoutFailed { path: checkout.clone(), target: commit.clone(), msg: e.to_string() })?;
+        let checkout = checkout.canonicalize().map_err(|e| GitError::CheckoutFailed { path: checkout.clone(), target: commit.clone(), message: e.to_string() })?;
         Ok((checkout, commit))
     }
 
     /// Locate one dependency of the package at `dir`.
     fn dependency(&mut self, dir: &Path, dependency: &Dependency) -> Result<CrateId, Errors> {
         let (target, identity, commit) = match &dependency.source {
-            Source::Path(path) => {
+            ManifestSource::Path(path) => {
                 let target = dir.join(path);
                 if !target.join(MANIFEST).is_file() {
                     let message = format!("dependency `{}` is not at `{}`: no `{MANIFEST}` there", dependency.name, target.display());
@@ -139,7 +139,7 @@ impl Walk {
                 let identity = Identity::Path(target.clone());
                 (target, identity, None)
             }
-            Source::Git { url, reference } => {
+            ManifestSource::Git { url, reference } => {
                 let (target, commit) = self.checkout(url, reference).map_err(|e| {
                     let message = format!("dependency `{}` cannot be fetched: {e}", dependency.name);
                     vec![Resolver::fault(dir, dependency.name_span, "E0172", message, "git could not provide this", None)]
@@ -152,7 +152,7 @@ impl Walk {
                 (target, identity, Some(commit))
             }
         };
-        let manifest = Manifest::load(&target)?;
+        let manifest = ProjectManifest::load(&target)?;
         let wanted = dependency.package.as_deref().unwrap_or(&dependency.name);
         if manifest.package.name != wanted {
             let message = format!("dependency `{}` asks for the package `{wanted}`, but `{}` holds the package `{}`", dependency.name, target.display(), manifest.package.name);
@@ -165,7 +165,7 @@ impl Walk {
                 return Err(vec![Resolver::fault(dir, dependency.name_span, "E0173", message, "the version does not satisfy the requirement", None)]);
             }
         }
-        if let (Source::Git { url, reference }, Some(commit)) = (&dependency.source, &commit) {
+        if let (ManifestSource::Git { url, reference }, Some(commit)) = (&dependency.source, &commit) {
             let (name, version) = (manifest.package.name.clone(), manifest.package.version);
             self.recorded.insert(LockedPackage { name, version, source: GitCheckout::source_text(&GitCheckout::normalize_url(url), reference), commit: commit.clone() });
         }
@@ -196,16 +196,16 @@ impl Resolver {
     }
 
     /// Resolve the package at `dir` and everything it depends on.
-    pub fn resolve(dir: &Path, options: Options) -> Result<PackageGraph, Vec<PackageError>> {
-        let manifest = Manifest::load(dir)?;
+    pub fn resolve(dir: &Path, options: ResolverOptions) -> Result<PackageGraph, Vec<PackageError>> {
+        let manifest = ProjectManifest::load(dir)?;
         let root = dir.canonicalize().map_err(|e| {
             let message = format!("cannot read the package directory `{}`: {e}", dir.display());
             vec![Resolver::fault(dir, Span::new(0, 0), "E0170", message, "a package holds a `Piperine.toml`", None)]
         })?;
         let lock = Lockfile::load(&root).map_err(|e| vec![e])?.unwrap_or_default();
-        let mut walk = Walk {
+        let mut walk = ResolverWalk {
             lock: lock.packages.iter().filter(|_| !options.update).map(|p| (p.source.clone(), p.commit.clone())).collect(),
-            recorded: BTreeSet::new(), deps: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
+            recorded: BTreeSet::new(), dependencies: root.join("target").join("deps"), graph: CrateGraph::new(), packages: Vec::new(), ids: HashMap::new(), stack: Vec::new(), resolved: HashMap::new() };
         if !Resolver::crate_root(&root).is_file() {
             let message = format!("the package `{}` has no crate root `{}`", manifest.package.name, Resolver::crate_root(&root).display());
             return Err(vec![Resolver::fault(&root, Span::new(0, 0), "E0175", message, "the crate root is `src/lib.msl`", None)]);

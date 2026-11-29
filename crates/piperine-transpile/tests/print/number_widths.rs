@@ -16,7 +16,7 @@ use piperine_transpile::print::ExpressionPrinter;
 use piperine_transpile::rt::int::{Int, UInt};
 use piperine_transpile::rt::numbers::half::Float16;
 use piperine_transpile::rt::numbers::quad::Float128;
-use piperine_transpile::rt::numbers::wide::{WideInt, WideUInt};
+use piperine_transpile::rt::numbers::wide::{WideInteger, WideUnsignedInteger};
 use piperine_transpile::rt::widths::{Convert, FloatRepr};
 use piperine_transpile::rt::{NUMBER_FILES, Runtime, RuntimeForms};
 use piperine_transpile::Rustc;
@@ -55,7 +55,7 @@ fn a_design_without_number_widths_gets_todays_runtime_files() {
         assert!(with.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
     let root = with[0].1;
-    for spelled in ["pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInt, WideUInt};", "pub use widths::{Convert, FloatRepr, IntegerRepr};"] {
+    for spelled in ["pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};"] {
         assert!(root.contains(spelled), "the root re-exports `{spelled}`:\n{root}");
     }
     // the library's own files are what the leaf crate holds on disk: verbatim, not a copy that can drift
@@ -90,7 +90,7 @@ pub use numbers::half::Float16;
 #[allow(unused_imports)]
 pub use numbers::quad::Float128;
 #[allow(unused_imports)]
-pub use numbers::wide::{WideInt, WideUInt};
+pub use numbers::wide::{WideInteger, WideUnsignedInteger};
 #[allow(unused_imports)]
 pub use widths::{Convert, FloatRepr, IntegerRepr};
 ";
@@ -252,11 +252,11 @@ trait WideSample: Copy + Ord + Add<Output = Self> + Sub<Output = Self> + Mul<Out
     fn clamped(self, lo: Self, hi: Self) -> Self;
 }
 
-impl WideSample for WideUInt<200, 4> {
+impl WideSample for WideUnsignedInteger<200, 4> {
     fn ir_type() -> ValueType { ValueType::UnsignedInteger(200) }
-    fn spelled() -> &'static str { "rt::WideUInt::<200, 4>" }
+    fn spelled() -> &'static str { "rt::WideUnsignedInteger::<200, 4>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0x1234_5678_9abc_def0 ^ seed, 0xfedc_ba98_7654_3210, 0x0f0f_0f0f_0f0f_0f0f, seed & 0xff] }
-    fn of(limbs: &[u64]) -> Self { WideUInt::from_limbs(limbs) }
+    fn of(limbs: &[u64]) -> Self { WideUnsignedInteger::from_limbs(limbs) }
     fn decimal(self) -> String { self.to_decimal_string() }
     fn power(self, exponent: u32) -> Self { self.pow(exponent) }
     fn euclid(self, divisor: Self) -> Self { self.rem_euclid(divisor) }
@@ -265,11 +265,11 @@ impl WideSample for WideUInt<200, 4> {
     fn clamped(self, lo: Self, hi: Self) -> Self { self.clamp(lo, hi) }
 }
 
-impl WideSample for WideInt<100, 2> {
+impl WideSample for WideInteger<100, 2> {
     fn ir_type() -> ValueType { ValueType::Integer(100) }
-    fn spelled() -> &'static str { "rt::WideInt::<100, 2>" }
+    fn spelled() -> &'static str { "rt::WideInteger::<100, 2>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0xdead_beef_0bad_f00d ^ seed, 0x0000_0007_bcde_f012] }
-    fn of(limbs: &[u64]) -> Self { WideInt::from_limbs(limbs) }
+    fn of(limbs: &[u64]) -> Self { WideInteger::from_limbs(limbs) }
     fn decimal(self) -> String { self.to_decimal_string() }
     fn power(self, exponent: u32) -> Self { self.pow(exponent) }
     fn euclid(self, divisor: Self) -> Self { self.rem_euclid(divisor) }
@@ -278,11 +278,11 @@ impl WideSample for WideInt<100, 2> {
     fn clamped(self, lo: Self, hi: Self) -> Self { self.clamp(lo, hi) }
 }
 
-impl WideSample for WideUInt<65, 2> {
+impl WideSample for WideUnsignedInteger<65, 2> {
     fn ir_type() -> ValueType { ValueType::UnsignedInteger(65) }
-    fn spelled() -> &'static str { "rt::WideUInt::<65, 2>" }
+    fn spelled() -> &'static str { "rt::WideUnsignedInteger::<65, 2>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0xffff_ffff_ffff_fff0 ^ seed, 1] }
-    fn of(limbs: &[u64]) -> Self { WideUInt::from_limbs(limbs) }
+    fn of(limbs: &[u64]) -> Self { WideUnsignedInteger::from_limbs(limbs) }
     fn decimal(self) -> String { self.to_decimal_string() }
     fn power(self, exponent: u32) -> Self { self.pow(exponent) }
     fn euclid(self, divisor: Self) -> Self { self.rem_euclid(divisor) }
@@ -400,7 +400,7 @@ impl Library {
             self.expect(&format!("{prefix}_{name}({at}, rt::UInt::<8>::new(70))"), &ty, want.decimal());
             let (ty_a, amount) = (ty.clone(), ValueType::UnsignedInteger(70));
             self.function(&format!("{prefix}_{name}_wide"), &[ty_a.clone(), amount], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
-            self.expect(&format!("{prefix}_{name}_wide({at}, rt::WideUInt::<70, 2>::from_u64(70))"), &ty, want.decimal());
+            self.expect(&format!("{prefix}_{name}_wide({at}, rt::WideUnsignedInteger::<70, 2>::from_u64(70))"), &ty, want.decimal());
         }
         for (name, method, want) in [("min", ValueMethod::Min, a.min(b)), ("max", ValueMethod::Max, a.max(b)), ("rem_euclid", ValueMethod::RemEuclid, a.euclid(divisor)), ("saturating_add", ValueMethod::SaturatingAdd, a.saturated(b))] {
             let ty_a = ty.clone();
@@ -448,7 +448,7 @@ impl Library {
         self.expect(&format!("{prefix}_from_bool(true)"), &ty, T::of(&[1, 0, 0, 0]).decimal());
         let (other, ty_a) = (ValueType::Integer(130), ty.clone());
         self.function(&format!("{prefix}_to_i130"), &[ty_a.clone()], other.clone(), |x, p| x.cast(p[0], ValueType::Integer(130), ValueType::Integer(130)));
-        self.expect(&format!("{prefix}_to_i130({at})"), &other, Convert::integer_to_integer::<T, WideInt<130, 3>>(a).to_decimal_string());
+        self.expect(&format!("{prefix}_to_i130({at})"), &other, Convert::integer_to_integer::<T, WideInteger<130, 3>>(a).to_decimal_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_to_f32"), &[ty_a.clone()], ValueType::F32, |x, p| x.cast(p[0], ValueType::F32, ValueType::F32));
         self.expect(&format!("{prefix}_to_f32({at})"), &ValueType::F32, Convert::integer_to_float::<T, f32>(a).bits().to_string());
@@ -540,10 +540,10 @@ impl Library {
         self.expect(&format!("{prefix}_from_i32(rt::Int::<32>::new(-7))"), &ty, Convert::integer_to_float::<Int<32>, T>(Int::new(-7)).bits().to_string());
         let (wide_ty, ty_a) = (ValueType::UnsignedInteger(200), ty.clone());
         self.function(&format!("{prefix}_to_u200"), &[ty_a.clone()], wide_ty.clone(), |x, p| x.cast(p[0], wide_ty.clone(), wide_ty));
-        self.expect(&format!("{prefix}_to_u200({at})"), &ValueType::UnsignedInteger(200), Convert::float_to_integer::<T, WideUInt<200, 4>>(a).to_decimal_string());
+        self.expect(&format!("{prefix}_to_u200({at})"), &ValueType::UnsignedInteger(200), Convert::float_to_integer::<T, WideUnsignedInteger<200, 4>>(a).to_decimal_string());
         let (wide_ty, ty_a) = (ValueType::Integer(100), ty.clone());
         self.function(&format!("{prefix}_from_i100"), &[wide_ty.clone()], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
-        self.expect(&format!("{prefix}_from_i100(rt::WideInt::<100, 2>::from_i128(-123456789012345678))"), &ty, Convert::integer_to_float::<WideInt<100, 2>, T>(WideInt::from_i128(-123456789012345678)).bits().to_string());
+        self.expect(&format!("{prefix}_from_i100(rt::WideInteger::<100, 2>::from_i128(-123456789012345678))"), &ty, Convert::integer_to_float::<WideInteger<100, 2>, T>(WideInteger::from_i128(-123456789012345678)).bits().to_string());
         self.float_pair::<T, f32>(prefix, at, a);
         self.float_pair::<T, Float16>(prefix, at, a);
         self.float_pair::<T, Float128>(prefix, at, a);
@@ -570,8 +570,8 @@ fn number_widths_compile_and_compute_as_their_library() {
     library.float_cases::<Float16>();
     library.float_cases::<Float128>();
     // CV-32 AC 1: every operator, shift, `as` and method of a wide integer wraps modulo 2^N as the library does
-    library.wide_cases::<WideUInt<200, 4>>("u200");
-    library.wide_cases::<WideInt<100, 2>>("i100");
-    library.wide_cases::<WideUInt<65, 2>>("u65");
+    library.wide_cases::<WideUnsignedInteger<200, 4>>("u200");
+    library.wide_cases::<WideInteger<100, 2>>("i100");
+    library.wide_cases::<WideUnsignedInteger<65, 2>>("u65");
     library.check();
 }

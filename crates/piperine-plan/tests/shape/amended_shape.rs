@@ -10,7 +10,7 @@ use piperine_ir::{
     Addend, ValueAnalysisKind, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir,
     IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, Statement, Stream, StreamField, Terminal, ValueType,
 };
-use piperine_plan::{BodyPlan, Mode, Source, Target};
+use piperine_plan::{BodyPlan, PlanMode, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
 
@@ -149,8 +149,8 @@ fn time_and_static_are_ambient_reads() {
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), stat, time]);
     assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against TIME or STATIC");
-    let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
-    assert_eq!(terms.reads, [Source::Node(0), Source::Node(1), Source::Static, Source::Time]);
+    let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
+    assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::Node(1), PlanSource::Static, PlanSource::Time]);
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
 
     // the `cross:0` function is analog too: it reads TIME beside the pins, differentiated
@@ -164,7 +164,7 @@ fn time_and_static_are_ambient_reads() {
     // HORIZON": the reaction reads both, and commits t then s
     let (t, s, event) = (ShapeEntry::pin(shape, "t"), ShapeEntry::pin(shape, "s"), ShapeEntry::pin(shape, "event:0"));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event], vec![stat, time], vec![(t, 0, 8, 0, 0.0), (s, 0, 1, 0, 0.0)]));
-    assert_eq!(plan.reactions()[0].reads, [Source::Static, Source::Time]);
+    assert_eq!(plan.reactions()[0].reads, [PlanSource::Static, PlanSource::Time]);
 
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
@@ -230,7 +230,7 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     // the guarded timer's event function: the guard's carrier and the timer pin's CHANGED
     assert_eq!(ShapeEntry::function(shape, "event:1"), (vec![AmendedShapeProbe::pin(dt, part::VALUE), AmendedShapeProbe::pin(timer1, part::CHANGED)], vec![AmendedShapeProbe::pin(event1, part::CHANGED)], vec![]));
     assert!(shape.functions.iter().all(|f| f.name.as_str() != "event:0"), "an unguarded timer fires its event pin itself");
-    assert_eq!(plan.functions().iter().filter(|f| matches!(f.mode, Mode::Rearm { .. })).count(), 3);
+    assert_eq!(plan.functions().iter().filter(|f| matches!(f.mode, PlanMode::Rearm { .. })).count(), 3);
 
     // the arming reactions: on START and the re-arming pins; they read what the time reads and
     // TIME (abi.md §4.1: a reaction reads TIME); one REPLACE statement on the pin the timer fires,
@@ -314,7 +314,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
     assert_eq!((on, reads), (vec![event], vec![]));
     assert_eq!(statements, [(trace, 0, 24, 0, 0.0), (x, 0, 1, 0, 0.0), (trace, 0, 24, 0, 0.0)]);
-    assert_eq!(plan.reactions()[0].statements.iter().map(|s| s.target).collect::<Vec<_>>(), [Target::Record(0), Target::Carrier(1), Target::Record(0)]);
+    assert_eq!(plan.reactions()[0].statements.iter().map(|s| s.target).collect::<Vec<_>>(), [PlanTarget::Record(0), PlanTarget::Carrier(1), PlanTarget::Record(0)]);
     // nothing reads the pin (P7: RECORD implies QUIET)
     let read = |c: &ShapeCell| c.kind == cell::PIN && c.index == trace;
     assert!(shape.functions.iter().all(|f| !f.reads.iter().any(read)) && shape.reactions.iter().all(|r| !r.reads.iter().any(read)));
@@ -340,8 +340,8 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     // own, after the nodes): `terms` reads p, n, f, then l
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), AmendedShapeProbe::pin(f, part::VALUE), AmendedShapeProbe::pin(l, part::VALUE)]);
-    let terms_plan = plan.functions().iter().find(|x| x.mode == Mode::Terms).expect("terms");
-    assert_eq!(terms_plan.reads, [Source::Node(0), Source::Node(1), Source::BranchFlow(0), Source::Param(0)]);
+    let terms_plan = plan.functions().iter().find(|x| x.mode == PlanMode::Terms).expect("terms");
+    assert_eq!(terms_plan.reads, [PlanSource::Node(0), PlanSource::Node(1), PlanSource::BranchFlow(0), PlanSource::Param(0)]);
     assert_eq!(terms_plan.slots, 3);
     // write 0 (KCL) against f; write 1 (the row, v(p, n) with no direct addend) against p and n;
     // write 2 (the charge `l·f`) against f
@@ -357,7 +357,7 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     let shape = plan.shape().shape();
     let (_, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(partials, [(0, 2), (1, 0), (1, 1), (1, 2)], "the row against p, n and f");
-    let terms_plan = plan.functions().iter().find(|x| x.mode == Mode::Terms).expect("terms");
+    let terms_plan = plan.functions().iter().find(|x| x.mode == PlanMode::Terms).expect("terms");
     assert_eq!(terms_plan.affine, [true, true]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
@@ -406,10 +406,10 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
     assert_eq!(reads, [AmendedShapeProbe::pin(clk, part::VALUE), AmendedShapeProbe::pin(clk, part::PREVIOUS), AmendedShapeProbe::pin(clk, part::CHANGED)]);
     assert_eq!(writes, [AmendedShapeProbe::pin(event, part::CHANGED)]);
-    assert_eq!(plan.functions().iter().find(|f| f.mode == Mode::Event(0)).map(|f| f.reads.clone()), Some(vec![
-        Source::Carrier(0),
-        Source::CarrierPrevious(0),
-        Source::CarrierChanged(0),
+    assert_eq!(plan.functions().iter().find(|f| f.mode == PlanMode::Event(0)).map(|f| f.reads.clone()), Some(vec![
+        PlanSource::Carrier(0),
+        PlanSource::CarrierPrevious(0),
+        PlanSource::CarrierChanged(0),
     ]));
     // abi.md §4.1: "PREVIOUS ... changes exactly when VALUE does, so any function or reaction may
     // read it": the reaction reads d's PREVIOUS (not its VALUE) and commits q
@@ -425,7 +425,7 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
 }
 
 #[test]
-fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
+fn frequency_reads_the_ambient_and_analysis_reads_its_global_pin() {
     // ```text
     // module Probe(p, n) {
     //     analog { i(p, n) +> v(p, n) * if analysis(Analysis::Dc) { 1.0 } else if analysis(Analysis::Ac) { freq() } else { 0.0 }; }
@@ -476,10 +476,10 @@ fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), AmendedShapeProbe::ambient(ambient::FREQ), AmendedShapeProbe::pin(dc, part::VALUE), AmendedShapeProbe::pin(ac, part::VALUE)]);
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against FREQ or a global");
-    let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
+    let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
     assert_eq!(
         terms.reads,
-        [Source::Node(0), Source::Node(1), Source::Freq, Source::Analysis(ValueAnalysisKind::Dc), Source::Analysis(ValueAnalysisKind::Ac)]
+        [PlanSource::Node(0), PlanSource::Node(1), PlanSource::Frequency, PlanSource::Analysis(ValueAnalysisKind::Dc), PlanSource::Analysis(ValueAnalysisKind::Ac)]
     );
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
@@ -539,8 +539,8 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
     assert_eq!(ShapeEntry::function(shape, "ttol:0"), (vec![AmendedShapeProbe::pin(tt, part::VALUE)], vec![AmendedShapeProbe::pin(ttol, part::VALUE)], vec![]));
     assert_eq!(ShapeEntry::function(shape, "etol:0"), (vec![AmendedShapeProbe::pin(et, part::VALUE)], vec![AmendedShapeProbe::pin(etol, part::VALUE)], vec![]));
     assert_eq!(ShapeEntry::function(shape, "cap:0"), (vec![AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE)], vec![value(cell::WATCH, 1)], vec![]));
-    let modes: Vec<Mode> = plan.functions().iter().map(|f| f.mode).collect();
-    assert!(modes.contains(&Mode::Cap(0)) && modes.contains(&Mode::Ttol(0)) && modes.contains(&Mode::Etol(0)), "{modes:?}");
+    let modes: Vec<PlanMode> = plan.functions().iter().map(|f| f.mode).collect();
+    assert!(modes.contains(&PlanMode::Cap(0)) && modes.contains(&PlanMode::Ttol(0)) && modes.contains(&PlanMode::Etol(0)), "{modes:?}");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
 
@@ -574,6 +574,6 @@ fn a_fired_read_names_the_event_pin() {
     // abi.md §4.1: a reaction reads the `CHANGED` byte of an event pin: here event 0's, and
     // nothing of event 1 (which the reaction only waits on).
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0, event1], vec![AmendedShapeProbe::pin(event0, part::CHANGED)], vec![(q, 0, 1, 0, 0.0)]));
-    assert_eq!(plan.reactions()[0].reads, [Source::Fired(0)]);
+    assert_eq!(plan.reactions()[0].reads, [PlanSource::Fired(0)]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }

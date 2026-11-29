@@ -5,7 +5,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId, MathFn, UnaryOp};
 
 use super::{Frame, Value, Walk};
 use crate::dual::Dual;
-use piperine_plan::Mode;
+use piperine_plan::PlanMode;
 
 impl<'a> Walk<'a> {
     /// The locals of the innermost frame.
@@ -103,8 +103,8 @@ impl<'a> Walk<'a> {
                 }))
             }
             Expression::Closure { .. } => Ok(Value::Closure(id)),
-            Expression::Stimulus { site, magnitude: mag, phase } if self.mode() == Some(Mode::Stim(*site)) => self.stim_site(*mag, *phase),
-            Expression::Limit { site, unlimited: x, limiter: f, seed } if self.mode() == Some(Mode::Limit(*site)) => {
+            Expression::Stimulus { site, magnitude: mag, phase } if self.mode() == Some(PlanMode::Stimulus(*site)) => self.stim_site(*mag, *phase),
+            Expression::Limit { site, unlimited: x, limiter: f, seed } if self.mode() == Some(PlanMode::Limit(*site)) => {
                 self.limit_site(id, *x, *f, *seed)
             }
             other => Err(self.fault(id, &format!("the IR {} is not executed by this walk", Self::form(other)))),
@@ -112,7 +112,7 @@ impl<'a> Walk<'a> {
     }
 
     /// The mode of the analog walk, or `None` for a value walk.
-    pub(super) fn mode(&self) -> Option<Mode> {
+    pub(super) fn mode(&self) -> Option<PlanMode> {
         self.analog.as_ref().map(|a| a.mode)
     }
 
@@ -138,8 +138,8 @@ impl<'a> Walk<'a> {
             // §18 rule 3, abi.md A2: the held value stands in for `x`; `x`, `f` and the seed are
             // the site function's, not evaluated here.
             // Any other site's function reads the site's value too, never its arguments.
-            Expression::Limit { site, .. } if analog.mode != Mode::Limit(*site) => Frame::read(f.limits.get(*site as usize)),
-            Expression::Stimulus { site, .. } if analog.mode != Mode::Stim(*site) => Frame::read(f.stims.get(*site as usize)),
+            Expression::Limit { site, .. } if analog.mode != PlanMode::Limit(*site) => Frame::read(f.limits.get(*site as usize)),
+            Expression::Stimulus { site, .. } if analog.mode != PlanMode::Stimulus(*site) => Frame::read(f.stims.get(*site as usize)),
             _ => return None,
         };
         Some(read.map_or(Value::Unread, Value::Real))

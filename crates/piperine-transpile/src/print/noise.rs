@@ -8,7 +8,7 @@
 //! evaluated at `freq() == 0`, §14.8.3). A density that is negative or not finite is the fault
 //! 454 naming the source and the frequency it was read at.
 
-use piperine_plan::{Mode, Source, Target};
+use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::Error;
 use crate::print::{AnalogPrinter, Text};
@@ -37,7 +37,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
     pub fn density(&self, k: usize) -> Result<String, Error> {
         let printer = self.printer;
         let Some((f, source)) = printer.plan.functions().get(k).and_then(|f| match f.mode {
-            Mode::Noise(s) => Some((f, s)),
+            PlanMode::Noise(s) => Some((f, s)),
             _ => None,
         }) else {
             return Err(printer.unsupported(&format!("function {k} as a noise density function")));
@@ -47,11 +47,11 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         };
         let value = printer.values.expr(noise.density)?;
         let name = format!("noise{source}");
-        let reads: Vec<(usize, Source)> = f.reads.iter().copied().enumerate().collect();
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         // the block takes what the density reads; the frequency a fault names stays with the function
         let (mut locals, mut used) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
-        printer.reads(noise.density, Mode::Noise(source), &mut locals, &mut used);
-        let block_reads: Vec<(usize, Source)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
+        printer.reads(noise.density, PlanMode::Noise(source), &mut locals, &mut used);
+        let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
         t.comment(&format!("{}.noise {source}: its density", printer.body.name()), &noise.origin);
         t.line(&format!("fn {name}_density_block<R: Real>({}) -> R {{", printer.block_params(&block_reads)?));
@@ -65,7 +65,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_density_block::<f64>({});", printer.block_args(&block_reads)));
         // the frequency the density was read at, when it reads one
-        let at = if f.reads.contains(&Source::Freq) { format!(" at {{}} Hz\", value_, {}", printer.read_name(Source::Freq)) } else { "\", value_".to_string() };
+        let at = if f.reads.contains(&PlanSource::Frequency) { format!(" at {{}} Hz\", value_, {}", printer.read_name(PlanSource::Frequency)) } else { "\", value_".to_string() };
         let label = match &noise.group {
             Some(group) => format!("{source} `{group}`"),
             None => source.to_string(),
@@ -73,7 +73,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         body.push(format!("if !(value_ >= 0.0 && value_.is_finite()) {{ return Err(Fault::new(454, format!(\"E0454: noise source {label} has the density {{}}{at}))); }}"));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                Target::NoiseDensity(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::NoiseDensity(_) => body.push(format!("cx_.set({j}, value_);")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the density of noise source {source}"))),
             }
         }

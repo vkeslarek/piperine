@@ -48,8 +48,8 @@ crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-
 crates/piperine-numbers/src/precision.rs::Rounding::opposite	-
-crates/piperine-numbers/src/wide.rs::WideInt::minimum_of	-
-crates/piperine-numbers/src/wide.rs::WideUInt::low_u128	-
+crates/piperine-numbers/src/wide.rs::WideInteger::minimum_of	-
+crates/piperine-numbers/src/wide.rs::WideUnsignedInteger::low_u128	-
 crates/piperine-parity/src/buck_fixture.rs::BuckProject::with_buck	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/compiled.rs::CompiledDevice::run_with_partials	kept: the transpile analog target reads a function's writes and partials through it
 crates/piperine-parity/src/contract.rs::ToleranceContract::phase_applies	-

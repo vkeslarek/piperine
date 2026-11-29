@@ -5,7 +5,7 @@ use piperine_ir::{Expression, ExpressionId, FunctionId, Operator, Statement, Sta
 
 use super::{Sums, Value, Walk};
 use crate::dual::Dual;
-use piperine_plan::Mode;
+use piperine_plan::PlanMode;
 
 impl<'a> Walk<'a> {
     /// Runs one statement: `let`, expression statements, and in a `Terms` walk a contribution,
@@ -20,7 +20,7 @@ impl<'a> Walk<'a> {
                 Ok(())
             }
             Statement::Expression(e) => self.eval(*e).map(|_| ()),
-            Statement::Contribute { branch, addends, .. } if self.mode() == Some(Mode::Terms) => {
+            Statement::Contribute { branch, addends, .. } if self.mode() == Some(PlanMode::Terms) => {
                 for a in addends {
                     let v = self.eval_real(a.value)?;
                     let v = if a.negated { -v } else { v };

@@ -22,7 +22,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::digital::{Digital, ReactionPlan};
+use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
 use piperine_abi::raw::{ShapeCell, DEFAULT, ShapeField, GROUND, ShapeLayout, List, Partial, Str, WHOLE, ambient, cell, global, input, leaf, op, part, pin_flag, role};
 use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
@@ -43,7 +43,7 @@ pub static SESSION_PARAMETER: ShapeLayout = ShapeLayout { size: 16, align: 8, fi
 
 /// What one term of the shape computes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Term {
+pub enum PlanTerm {
     /// A flow branch's direct addends, summed.
     Flow(u32),
     /// A branch's `ddt` addends, summed (negated on a potential branch, abi.md A1).
@@ -71,11 +71,11 @@ pub enum Term {
 
 /// What a function computes: one walk of the `analog` block in one mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
+pub enum PlanMode {
     /// The function of `limit` site `k`: its `PROPOSED` and `LIMITED`.
     Limit(u32),
     /// The function of `ac_stim` site `k`: its `RE` and `IM`.
-    Stim(u32),
+    Stimulus(u32),
     /// Every term of the body.
     Terms,
     /// The `where` of param `p`: its check pin.
@@ -108,7 +108,7 @@ pub enum Mode {
 
 /// Where a read of a function comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Source {
+pub enum PlanSource {
     /// A body node's pin.
     Node(u32),
     /// A potential branch's private flow pin.
@@ -122,7 +122,7 @@ pub enum Source {
     /// A `limit` site's input `VALUE`.
     LimitValue(u32),
     /// An `ac_stim` site's input `VALUE`.
-    StimValue(u32),
+    StimulusValue(u32),
     /// A noise source's input `VALUE`: 0 in every solve, the source's input in a noise sweep
     /// (abi.md A2).
     NoiseValue(u32),
@@ -162,7 +162,7 @@ pub enum Source {
     /// The ambient `TIME`: the time of the solve or of the instant (abi.md §4.2).
     Time,
     /// The ambient `FREQ`: the analysis frequency, 0 outside an AC analysis (abi.md §4.2).
-    Freq,
+    Frequency,
     /// The `GLOBAL` pin of an analysis kind: whether the running analysis is of this kind.
     Analysis(ValueAnalysisKind),
     /// The `CHANGED` byte of the event pin of event `k`: whether the event fired in this
@@ -185,36 +185,36 @@ pub enum Source {
     Element(u32, u64, u32),
 }
 
-impl Source {
+impl PlanSource {
     /// The element a cell of this read names: `WHOLE` for a whole array read, the element for a
     /// constant element read, 0 for every other read (abi.md §3).
     pub fn element(self) -> u64 {
         match self {
-            Source::Whole(..) => WHOLE,
-            Source::Element(_, element, _) => element,
+            PlanSource::Whole(..) => WHOLE,
+            PlanSource::Element(_, element, _) => element,
             _ => 0,
         }
     }
 
     /// A continuous pin: read as 0 by the affine rule (INT-12).
     pub fn is_pin(self) -> bool {
-        matches!(self, Source::Node(_) | Source::BranchFlow(_) | Source::Derivative(_) | Source::Delay(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_))
     }
 
     /// A read the walk carries a tangent for.
     pub fn is_differentiable(self) -> bool {
-        matches!(self, Source::Node(_) | Source::BranchFlow(_) | Source::Derivative(_) | Source::Delay(_) | Source::LimitValue(_) | Source::StimValue(_) | Source::NoiseValue(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
     }
 }
 
 /// What a write of a function is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    Term(Term),
+pub enum PlanTarget {
+    Term(PlanTerm),
     Proposed(u32),
     Limited(u32),
-    StimRe(u32),
-    StimIm(u32),
+    StimulusReal(u32),
+    StimulusImaginary(u32),
     /// The check pin of param `p`.
     Check(u32),
     /// The `VALUE` of a carrier's pin.
@@ -258,13 +258,13 @@ pub enum Target {
 /// What one function of the shape computes, entry by entry parallel to the shape.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunctionPlan {
-    pub mode: Mode,
+    pub mode: PlanMode,
     /// Parallel to the function's reads.
-    pub reads: Vec<Source>,
+    pub reads: Vec<PlanSource>,
     /// The differentiable reads: the leading `slots` entries of `reads`.
     pub slots: usize,
     /// Parallel to the function's writes.
-    pub writes: Vec<Target>,
+    pub writes: Vec<PlanTarget>,
     /// `(write, slot)`, parallel to the function's partials.
     pub partials: Vec<(usize, usize)>,
     /// Per write: a `FLOW` term affine in the node potentials (INT-12).
@@ -273,7 +273,7 @@ pub struct FunctionPlan {
 
 /// A set of reads, kept in read order by `Source`'s order.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ReadSet(pub(crate) BTreeSet<Source>);
+pub(crate) struct ReadSet(pub(crate) BTreeSet<PlanSource>);
 
 impl ReadSet {
     pub(crate) fn of(deps: &Dependencies) -> ReadSet {
@@ -283,21 +283,21 @@ impl ReadSet {
     }
 
     fn add(&mut self, deps: &Dependencies) {
-        self.0.extend(deps.nodes.iter().map(|i| Source::Node(*i)));
-        self.0.extend(deps.limits.iter().map(|i| Source::LimitValue(*i)));
-        self.0.extend(deps.stimuli.iter().map(|i| Source::StimValue(*i)));
-        self.0.extend(deps.params.iter().map(|i| Source::Param(*i)));
+        self.0.extend(deps.nodes.iter().map(|i| PlanSource::Node(*i)));
+        self.0.extend(deps.limits.iter().map(|i| PlanSource::LimitValue(*i)));
+        self.0.extend(deps.stimuli.iter().map(|i| PlanSource::StimulusValue(*i)));
+        self.0.extend(deps.params.iter().map(|i| PlanSource::Param(*i)));
         self.0.extend(deps.environment.iter().filter_map(|e| match e {
-            ValueEnvironment::Temperature => Some(Source::Temperature),
-            ValueEnvironment::TemperatureGiven => Some(Source::TemperatureGiven),
-            ValueEnvironment::Gmin => Some(Source::Gmin),
-            ValueEnvironment::SourceScale => Some(Source::SourceScale),
+            ValueEnvironment::Temperature => Some(PlanSource::Temperature),
+            ValueEnvironment::TemperatureGiven => Some(PlanSource::TemperatureGiven),
+            ValueEnvironment::Gmin => Some(PlanSource::Gmin),
+            ValueEnvironment::SourceScale => Some(PlanSource::SourceScale),
             // ambient reads (abi.md §4.2): `check()` lets only `terms`, `cross:*` and reactions
             // hold them, the readers abi.md gives `TIME` and `STATIC`
-            ValueEnvironment::Time => Some(Source::Time),
-            ValueEnvironment::Static => Some(Source::Static),
-            ValueEnvironment::Frequency => Some(Source::Freq),
-            ValueEnvironment::Analysis(kind) => Some(Source::Analysis(*kind)),
+            ValueEnvironment::Time => Some(PlanSource::Time),
+            ValueEnvironment::Static => Some(PlanSource::Static),
+            ValueEnvironment::Frequency => Some(PlanSource::Frequency),
+            ValueEnvironment::Analysis(kind) => Some(PlanSource::Analysis(*kind)),
         }));
     }
 
@@ -311,34 +311,34 @@ impl ReadSet {
     /// differentiable read) and the carriers whose previous value it reads (`c.prev()`, A7).
     pub(crate) fn target(body: Body<'_>, target: Query) -> ReadSet {
         let mut set = ReadSet::of(&body.dependencies(target));
-        let carrier = |c: u32, plain: Source| {
-            if body.carriers().get(c as usize).is_some_and(|x| x.count.is_some()) { Source::Whole(c) } else { plain }
+        let carrier = |c: u32, plain: PlanSource| {
+            if body.carriers().get(c as usize).is_some_and(|x| x.count.is_some()) { PlanSource::Whole(c) } else { plain }
         };
-        set.0.extend(body.carrier_reads(target).into_iter().map(|c| carrier(c, Source::Carrier(c))));
-        set.0.extend(body.flow_reads(target).into_iter().map(Source::BranchFlow));
-        set.0.extend(body.others_reads(target).into_iter().map(Source::Others));
-        set.0.extend(body.previous_reads(target).into_iter().map(|c| carrier(c, Source::CarrierPrevious(c))));
-        set.0.extend(body.whole_changed_reads(target).into_iter().map(Source::Whole));
-        set.0.extend(body.element_reads(target).into_iter().map(|(c, k)| Source::Element(c, k, part::VALUE)));
-        set.0.extend(body.element_previous_reads(target).into_iter().map(|(c, k)| Source::Element(c, k, part::PREVIOUS)));
-        set.0.extend(body.element_changed_reads(target).into_iter().map(|(c, k)| Source::Element(c, k, part::CHANGED)));
-        set.0.extend(body.fired_reads(target).into_iter().map(Source::Fired));
-        set.0.extend(body.derivative_reads(target).into_iter().map(Source::Derivative));
-        set.0.extend(body.delay_reads(target).into_iter().map(Source::Delay));
+        set.0.extend(body.carrier_reads(target).into_iter().map(|c| carrier(c, PlanSource::Carrier(c))));
+        set.0.extend(body.flow_reads(target).into_iter().map(PlanSource::BranchFlow));
+        set.0.extend(body.others_reads(target).into_iter().map(PlanSource::Others));
+        set.0.extend(body.previous_reads(target).into_iter().map(|c| carrier(c, PlanSource::CarrierPrevious(c))));
+        set.0.extend(body.whole_changed_reads(target).into_iter().map(PlanSource::Whole));
+        set.0.extend(body.element_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, part::VALUE)));
+        set.0.extend(body.element_previous_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, part::PREVIOUS)));
+        set.0.extend(body.element_changed_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, part::CHANGED)));
+        set.0.extend(body.fired_reads(target).into_iter().map(PlanSource::Fired));
+        set.0.extend(body.derivative_reads(target).into_iter().map(PlanSource::Derivative));
+        set.0.extend(body.delay_reads(target).into_iter().map(PlanSource::Delay));
         // A noise source's input is read by the analog evaluation alone (abi.md §4.2): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
         if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::NoiseDensity(_) | Query::Trace(_)) {
-            set.0.extend(body.noise_reads(target).into_iter().map(Source::NoiseValue));
+            set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
-        set.0.extend(body.session_parameter_reads(target).into_iter().map(Source::SessionParameter));
-        set.0.extend(body.param_previous_reads(target).into_iter().map(Source::ParamPrevious));
+        set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
+        set.0.extend(body.param_previous_reads(target).into_iter().map(PlanSource::ParamPrevious));
         set
     }
 }
 
 /// What a branch receives from the `analog` block, and where it was first written.
 #[derive(Clone, Debug, Default)]
-struct Received {
+struct PlanReceived {
     direct: bool,
     ddt: bool,
     origin: Option<IrOrigin>,
@@ -346,7 +346,7 @@ struct Received {
 
 /// The pin indices of a body's shape.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Pins {
+pub struct PlanPins {
     /// The first body-node pin; param `i` is pin `i`.
     pub nodes: u32,
     /// The private flow pin of each branch; `None` for a flow branch.
@@ -432,7 +432,7 @@ pub struct DelayedPins {
     pub event: u32,
 }
 
-impl Pins {
+impl PlanPins {
     /// The pin of body node `i`.
     pub fn node(&self, i: u32) -> u32 {
         self.nodes + i
@@ -575,17 +575,17 @@ impl BodyPlan {
     }
 
     /// Delay sites: the output term `u` and the history term `-x` that carries `TIME` and `max`, after the derivative terms.
-    fn delay_terms(s: &mut ShapeBuffer, body: Body<'_>, pins: &Pins, terms: &mut Vec<Term>) {
+    fn delay_terms(s: &mut ShapeBuffer, body: Body<'_>, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (k, site) in body.delays().iter().enumerate() {
             let (k, at) = (k as u32, Self::origin_text(&site.origin));
             let output = pins.delay(k);
             let max = pins.delay_maximum(k);
-            let mut term = |name: &str, operator: u32, max: u32, what: Term| {
+            let mut term = |name: &str, operator: u32, max: u32, what: PlanTerm| {
                 s.term(TermSpec { name, origin: &at, op: operator, plus: output, minus: GROUND, abstol: DEFAULT, max });
                 terms.push(what);
             };
-            term(&format!("delay{k}.value"), op::FLOW, DEFAULT, Term::DelayOutput(k));
-            term(&format!("delay{k}.history"), op::DELAY, max, Term::DelayHistory(k));
+            term(&format!("delay{k}.value"), op::FLOW, DEFAULT, PlanTerm::DelayOutput(k));
+            term(&format!("delay{k}.history"), op::DELAY, max, PlanTerm::DelayHistory(k));
         }
     }
 
@@ -601,33 +601,33 @@ impl BodyPlan {
     }
 
     /// One density function per noise source.
-    fn noise_functions(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn noise_functions(s: &mut ShapeBuffer, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, source) in body.noise_sources().iter().enumerate() {
             let k = k as u32;
             // the density is read at a frequency of the sweep: the function always reads `FREQ`, so
             // a fault names it
             let mut set = ReadSet::target(body, Query::NoiseDensity(k));
-            set.0.insert(Source::Freq);
-            let plan = Self::function(Mode::Noise(k), &set, vec![(Target::NoiseDensity(k), None)]);
+            set.0.insert(PlanSource::Frequency);
+            let plan = Self::function(PlanMode::Noise(k), &set, vec![(PlanTarget::NoiseDensity(k), None)]);
             Self::declare(s, pins, terms, body, &format!("noise:{k}"), &Self::origin_text(&source.origin), &plan);
             functions.push(plan);
         }
     }
 
     /// One bound function per delay site, for the history the solver keeps.
-    fn delay_functions(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn delay_functions(s: &mut ShapeBuffer, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, site) in body.delays().iter().enumerate() {
             let k = k as u32;
             // without a `max` the bound is `td` itself (D4)
             let set = ReadSet::target(body, if site.maximum.is_some() { Query::DelayMaximum(k) } else { Query::DelayTime(k) });
-            let plan = Self::function(Mode::DelayMaximum(k), &set, vec![(Target::DelayMaximum(k), None)]);
+            let plan = Self::function(PlanMode::DelayMaximum(k), &set, vec![(PlanTarget::DelayMaximum(k), None)]);
             Self::declare(s, pins, terms, body, &format!("delay{k}.max"), &Self::origin_text(&site.origin), &plan);
             functions.push(plan);
         }
     }
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any.
-    fn terms_function(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn terms_function(s: &mut ShapeBuffer, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         if terms.is_empty() && body.traces().is_empty() {
             return;
         }
@@ -653,18 +653,18 @@ impl BodyPlan {
         for set in &traced {
             all.union(set);
         }
-        let mut writes: Vec<(Target, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (Target::Term(*t), Some(set))).collect();
-        writes.extend((0..times.len() as u32).map(|k| (Target::DelayTime(k), None)));
-        writes.extend((0..traced.len() as u32).map(|k| (Target::Trace(k), None)));
-        let mut plan = Self::function(Mode::Terms, &all, writes);
+        let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
+        writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
+        writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
+        let mut plan = Self::function(PlanMode::Terms, &all, writes);
         plan.affine = terms
             .iter()
             .map(|t| match t {
-                Term::Flow(b) => body.is_affine(*b),
+                PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
-                Term::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
-                Term::Current(_) | Term::DerivativeRate(_) | Term::DelayOutput(_) => true,
-                Term::Charge(_) | Term::DerivativeState(_) | Term::DelayHistory(_) => false,
+                PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
+                PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) => true,
+                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) => false,
             })
             .chain(std::iter::repeat_n(false, times.len() + traced.len()))
             .collect();
@@ -689,25 +689,25 @@ impl BodyPlan {
     }
 
     /// What term `t` reads.
-    fn term_set(body: Body<'_>, t: Term) -> ReadSet {
+    fn term_set(body: Body<'_>, t: PlanTerm) -> ReadSet {
         match t {
-            Term::Flow(b) => ReadSet::target(body, Query::Flow(b)),
-            Term::Charge(b) => ReadSet::target(body, Query::Charge(b)),
-            Term::Current(b) => ReadSet([Source::BranchFlow(b)].into_iter().collect()),
-            Term::DerivativeRate(k) => ReadSet([Source::Derivative(k)].into_iter().collect()),
-            Term::DerivativeState(k) => ReadSet::target(body, Query::Derivative(k)),
-            Term::DelayOutput(k) => ReadSet([Source::Delay(k)].into_iter().collect()),
-            Term::DelayHistory(k) => ReadSet::target(body, Query::DelayInput(k)),
-            Term::Eq(b) => {
+            PlanTerm::Flow(b) => ReadSet::target(body, Query::Flow(b)),
+            PlanTerm::Charge(b) => ReadSet::target(body, Query::Charge(b)),
+            PlanTerm::Current(b) => ReadSet([PlanSource::BranchFlow(b)].into_iter().collect()),
+            PlanTerm::DerivativeRate(k) => ReadSet([PlanSource::Derivative(k)].into_iter().collect()),
+            PlanTerm::DerivativeState(k) => ReadSet::target(body, Query::Derivative(k)),
+            PlanTerm::DelayOutput(k) => ReadSet([PlanSource::Delay(k)].into_iter().collect()),
+            PlanTerm::DelayHistory(k) => ReadSet::target(body, Query::DelayInput(k)),
+            PlanTerm::Eq(b) => {
                 let mut set = ReadSet::target(body, Query::Flow(b));
                 let branch = &body.branches()[b as usize];
                 // a switch branch's equation is `f - Σ flow` or `f` when no potential is enabled
                 if branch.kind == BranchKind::Switch {
-                    set.0.insert(Source::BranchFlow(b));
+                    set.0.insert(PlanSource::BranchFlow(b));
                 }
                 for end in [branch.plus, branch.minus] {
                     if let Terminal::Node(i) = end {
-                        set.0.insert(Source::Node(i));
+                        set.0.insert(PlanSource::Node(i));
                     }
                 }
                 set
@@ -717,8 +717,8 @@ impl BodyPlan {
 
     /// A function reading `all`, writing `writes`; a write with a set gets one partial per
     /// differentiable read of that set.
-    pub(crate) fn function(mode: Mode, all: &ReadSet, writes: Vec<(Target, Option<&ReadSet>)>) -> FunctionPlan {
-        let reads: Vec<Source> = all.0.iter().copied().collect();
+    pub(crate) fn function(mode: PlanMode, all: &ReadSet, writes: Vec<(PlanTarget, Option<&ReadSet>)>) -> FunctionPlan {
+        let reads: Vec<PlanSource> = all.0.iter().copied().collect();
         let slots = reads.iter().take_while(|s| s.is_differentiable()).count();
         let mut partials = Vec::new();
         for (w, (_, set)) in writes.iter().enumerate() {
@@ -734,7 +734,7 @@ impl BodyPlan {
     }
 
     /// Adds `plan` to the shape as function `name`.
-    pub(crate) fn declare(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, name: &str, origin: &str, plan: &FunctionPlan) {
+    pub(crate) fn declare(s: &mut ShapeBuffer, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, name: &str, origin: &str, plan: &FunctionPlan) {
         let limits = body.limits().len() as u32;
         let stims = body.stimuli().len() as u32;
         let at = |kind: u32, index: u32, part: u32| ShapeCell { kind, index, part };
@@ -745,31 +745,31 @@ impl BodyPlan {
             .writes
             .iter()
             .map(|w| match *w {
-                Target::Term(t) => value(cell::TERM, terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32),
-                Target::Proposed(k) => at(cell::INPUT, k, part::PROPOSED),
-                Target::Limited(k) => at(cell::INPUT, k, part::LIMITED),
-                Target::StimRe(k) => at(cell::INPUT, limits + k, part::RE),
-                Target::StimIm(k) => at(cell::INPUT, limits + k, part::IM),
-                Target::Check(p) => value(cell::PIN, pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND)),
-                Target::Carrier(c) => value(cell::PIN, pins.carrier(c)),
-                Target::ResolvedDrive(c) => value(cell::PIN, pins.resolved_drive(c)),
+                PlanTarget::Term(t) => value(cell::TERM, terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32),
+                PlanTarget::Proposed(k) => at(cell::INPUT, k, part::PROPOSED),
+                PlanTarget::Limited(k) => at(cell::INPUT, k, part::LIMITED),
+                PlanTarget::StimulusReal(k) => at(cell::INPUT, limits + k, part::RE),
+                PlanTarget::StimulusImaginary(k) => at(cell::INPUT, limits + k, part::IM),
+                PlanTarget::Check(p) => value(cell::PIN, pins.checks.get(p as usize).copied().flatten().unwrap_or(GROUND)),
+                PlanTarget::Carrier(c) => value(cell::PIN, pins.carrier(c)),
+                PlanTarget::ResolvedDrive(c) => value(cell::PIN, pins.resolved_drive(c)),
                 // abi.md §4.1: an event pin is written through its `CHANGED` byte (nonzero fires it).
-                Target::EventPin(k) => at(cell::PIN, pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
-                Target::Delayed(k) => value(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value)),
-                Target::ElementDrive(k) => value(cell::PIN, pins.element_drive(k)),
-                Target::DelayedEventPin(k) => at(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.event), part::CHANGED),
-                Target::Watch(k) => value(cell::WATCH, pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
-                Target::Timer(k) => at(cell::PIN, pins.timer(k), part::CHANGED),
-                Target::Rearm { event, carrier } => at(cell::PIN, pins.rearm(event, carrier), part::CHANGED),
-                Target::Record(stream) => value(cell::PIN, pins.record(stream)),
-                Target::Cap(site) => value(cell::WATCH, pins.cap(site)),
-                Target::Ttol(k) => value(cell::PIN, pins.ttol(k)),
-                Target::Etol(k) => value(cell::PIN, pins.etol(k)),
-                Target::DerivativeAbstol(k) => value(cell::PIN, pins.derivative_abstol(k)),
-                Target::Trace(k) => value(cell::WATCH, pins.trace(k)),
-                Target::NoiseDensity(k) => at(cell::INPUT, limits + stims + k, part::PSD),
-                Target::DelayTime(k) => at(cell::TERM, terms.iter().position(|x| *x == Term::DelayHistory(k)).unwrap_or(usize::MAX) as u32, part::TIME),
-                Target::DelayMaximum(k) => value(cell::PIN, pins.delay_maximum(k)),
+                PlanTarget::EventPin(k) => at(cell::PIN, pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
+                PlanTarget::Delayed(k) => value(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value)),
+                PlanTarget::ElementDrive(k) => value(cell::PIN, pins.element_drive(k)),
+                PlanTarget::DelayedEventPin(k) => at(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.event), part::CHANGED),
+                PlanTarget::Watch(k) => value(cell::WATCH, pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
+                PlanTarget::Timer(k) => at(cell::PIN, pins.timer(k), part::CHANGED),
+                PlanTarget::Rearm { event, carrier } => at(cell::PIN, pins.rearm(event, carrier), part::CHANGED),
+                PlanTarget::Record(stream) => value(cell::PIN, pins.record(stream)),
+                PlanTarget::Cap(site) => value(cell::WATCH, pins.cap(site)),
+                PlanTarget::Ttol(k) => value(cell::PIN, pins.ttol(k)),
+                PlanTarget::Etol(k) => value(cell::PIN, pins.etol(k)),
+                PlanTarget::DerivativeAbstol(k) => value(cell::PIN, pins.derivative_abstol(k)),
+                PlanTarget::Trace(k) => value(cell::WATCH, pins.trace(k)),
+                PlanTarget::NoiseDensity(k) => at(cell::INPUT, limits + stims + k, part::PSD),
+                PlanTarget::DelayTime(k) => at(cell::TERM, terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, part::TIME),
+                PlanTarget::DelayMaximum(k) => value(cell::PIN, pins.delay_maximum(k)),
             })
             .collect();
         let partials =
@@ -778,49 +778,49 @@ impl BodyPlan {
     }
 
     /// The `elements` list of `reads` (abi.md §3): one element per read, or empty when no read names one.
-    pub(crate) fn elements(reads: &[Source]) -> Vec<u64> {
+    pub(crate) fn elements(reads: &[PlanSource]) -> Vec<u64> {
         if reads.iter().all(|r| r.element() == 0) { Vec::new() } else { reads.iter().map(|r| r.element()).collect() }
     }
 
     /// The cell a read names; `limits` is the body's count of `limit` sites (the `STIM` inputs
     /// follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
-    pub(crate) fn read(pins: &Pins, limits: u32, stims: u32, r: Source) -> ShapeCell {
+    pub(crate) fn read(pins: &PlanPins, limits: u32, stims: u32, r: PlanSource) -> ShapeCell {
         let at = |kind: u32, index: u32, part: u32| ShapeCell { kind, index, part };
         let value = |kind: u32, index: u32| at(kind, index, part::VALUE);
         match r {
-            Source::Node(i) => value(cell::PIN, pins.node(i)),
-            Source::BranchFlow(b) => value(cell::PIN, pins.branches[b as usize].unwrap_or(GROUND)),
-            Source::Derivative(k) => value(cell::PIN, pins.derivative(k)),
-            Source::Delay(k) => value(cell::PIN, pins.delay(k)),
-            Source::LimitValue(k) => value(cell::INPUT, k),
-            Source::StimValue(k) => value(cell::INPUT, limits + k),
-            Source::NoiseValue(k) => value(cell::INPUT, limits + stims + k),
-            Source::Param(i) => value(cell::PIN, i),
-            Source::ParamPrevious(i) => at(cell::PIN, i, part::PREVIOUS),
-            Source::ParamChanged(i) => at(cell::PIN, i, part::CHANGED),
-            Source::Carrier(c) => value(cell::PIN, pins.carrier(c)),
-            Source::Others(c) => value(cell::PIN, pins.others(c)),
-            Source::CarrierPrevious(c) => at(cell::PIN, pins.carrier(c), part::PREVIOUS),
-            Source::CarrierChanged(c) => at(cell::PIN, pins.carrier(c), part::CHANGED),
-            Source::Delayed(k) => value(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value)),
-            Source::DelayedChanged(k) => at(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value), part::CHANGED),
-            Source::Crossed(k) => at(cell::PIN, pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), part::CHANGED),
-            Source::Timer(k) => at(cell::PIN, pins.timer(k), part::CHANGED),
-            Source::Temperature => value(cell::PIN, pins.temperature.unwrap_or(GROUND)),
-            Source::TemperatureGiven => value(cell::PIN, pins.temperature_given.unwrap_or(GROUND)),
-            Source::Gmin => value(cell::AMBIENT, ambient::GMIN),
-            Source::SourceScale => value(cell::AMBIENT, ambient::SOURCE_SCALE),
-            Source::LimitLast(k) => at(cell::INPUT, k, part::LAST),
-            Source::LimitAge(k) => at(cell::INPUT, k, part::AGE),
-            Source::Static => value(cell::AMBIENT, ambient::STATIC),
-            Source::Time => value(cell::AMBIENT, ambient::TIME),
-            Source::Freq => value(cell::AMBIENT, ambient::FREQ),
-            Source::Analysis(kind) => value(cell::PIN, pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin)),
-            Source::Fired(k) => at(cell::PIN, pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
-            Source::Settle => at(cell::PIN, pins.settle.unwrap_or(GROUND), part::CHANGED),
-            Source::SessionParameter(k) => value(cell::PIN, pins.session_parameter(k)),
-            Source::Whole(c) => value(cell::PIN, pins.carrier(c)),
-            Source::Element(c, _, part) => at(cell::PIN, pins.carrier(c), part),
+            PlanSource::Node(i) => value(cell::PIN, pins.node(i)),
+            PlanSource::BranchFlow(b) => value(cell::PIN, pins.branches[b as usize].unwrap_or(GROUND)),
+            PlanSource::Derivative(k) => value(cell::PIN, pins.derivative(k)),
+            PlanSource::Delay(k) => value(cell::PIN, pins.delay(k)),
+            PlanSource::LimitValue(k) => value(cell::INPUT, k),
+            PlanSource::StimulusValue(k) => value(cell::INPUT, limits + k),
+            PlanSource::NoiseValue(k) => value(cell::INPUT, limits + stims + k),
+            PlanSource::Param(i) => value(cell::PIN, i),
+            PlanSource::ParamPrevious(i) => at(cell::PIN, i, part::PREVIOUS),
+            PlanSource::ParamChanged(i) => at(cell::PIN, i, part::CHANGED),
+            PlanSource::Carrier(c) => value(cell::PIN, pins.carrier(c)),
+            PlanSource::Others(c) => value(cell::PIN, pins.others(c)),
+            PlanSource::CarrierPrevious(c) => at(cell::PIN, pins.carrier(c), part::PREVIOUS),
+            PlanSource::CarrierChanged(c) => at(cell::PIN, pins.carrier(c), part::CHANGED),
+            PlanSource::Delayed(k) => value(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value)),
+            PlanSource::DelayedChanged(k) => at(cell::PIN, pins.delayed(k).map_or(GROUND, |d| d.value), part::CHANGED),
+            PlanSource::Crossed(k) => at(cell::PIN, pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), part::CHANGED),
+            PlanSource::Timer(k) => at(cell::PIN, pins.timer(k), part::CHANGED),
+            PlanSource::Temperature => value(cell::PIN, pins.temperature.unwrap_or(GROUND)),
+            PlanSource::TemperatureGiven => value(cell::PIN, pins.temperature_given.unwrap_or(GROUND)),
+            PlanSource::Gmin => value(cell::AMBIENT, ambient::GMIN),
+            PlanSource::SourceScale => value(cell::AMBIENT, ambient::SOURCE_SCALE),
+            PlanSource::LimitLast(k) => at(cell::INPUT, k, part::LAST),
+            PlanSource::LimitAge(k) => at(cell::INPUT, k, part::AGE),
+            PlanSource::Static => value(cell::AMBIENT, ambient::STATIC),
+            PlanSource::Time => value(cell::AMBIENT, ambient::TIME),
+            PlanSource::Frequency => value(cell::AMBIENT, ambient::FREQ),
+            PlanSource::Analysis(kind) => value(cell::PIN, pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin)),
+            PlanSource::Fired(k) => at(cell::PIN, pins.events.get(k as usize).copied().unwrap_or(GROUND), part::CHANGED),
+            PlanSource::Settle => at(cell::PIN, pins.settle.unwrap_or(GROUND), part::CHANGED),
+            PlanSource::SessionParameter(k) => value(cell::PIN, pins.session_parameter(k)),
+            PlanSource::Whole(c) => value(cell::PIN, pins.carrier(c)),
+            PlanSource::Element(c, _, part) => at(cell::PIN, pins.carrier(c), part),
         }
     }
 
@@ -828,9 +828,9 @@ impl BodyPlan {
     /// addend under a condition is a `Charge` term of a flow or potential branch, but not of a
     /// switch branch: there only an unconditional whole `ddt` addend is (a conditional one is a
     /// derivative site, design mechanism 2).
-    fn received(body: Body<'_>) -> Vec<Received> {
+    fn received(body: Body<'_>) -> Vec<PlanReceived> {
         let ir = body.ir();
-        let mut received = vec![Received::default(); body.branches().len()];
+        let mut received = vec![PlanReceived::default(); body.branches().len()];
         for contribution in body.contributions() {
             let Some(r) = received.get_mut(contribution.branch as usize) else { continue };
             let switch = body.branches()[contribution.branch as usize].kind == BranchKind::Switch;
@@ -936,7 +936,7 @@ impl BodyPlan {
     /// Whether carrier `c` of `body` is a `PORT` pin of its shape, bound by the netlist to the
     /// instance's net: an `in` or `out` port, or a `signal` a child's carrier port is bound to.
     pub fn carrier_is_port(body: Body<'_>, c: u32) -> bool {
-        Digital::is_port(body, c)
+        PlanDigital::is_port(body, c)
     }
 
     /// The shape every instance of this body gets.

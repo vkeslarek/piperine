@@ -3520,8 +3520,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The three crates have no row in the naming allowance
-- [ ] Gate check passes: Golden
+- [x] The three crates have no row in the naming allowance
+- [x] Gate check passes: Golden
+
+**Departures (T135)**: the 50 rows owned by T135 were executed with rust-analyzer's rename over the workspace, as in T132. The embedded runtime of generated code spells two numbers types (`rt.rs`, `rt/widths.rs`, `print/expression/widths.rs`): `rt::WideUInt` and `rt::WideInt` are `rt::WideUnsignedInteger` and `rt::WideInteger` in the printed text, by hand; no golden holds them. Five tests were renamed (`repoints/T135.tsv`) and their `uncited_tests.tsv` rows follow. Allowances only fell.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden

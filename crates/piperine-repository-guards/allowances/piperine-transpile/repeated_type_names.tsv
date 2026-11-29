@@ -1,7 +1,5 @@
 crates/piperine-transpile/src/cache.rs::Entry	1
-crates/piperine-transpile/src/cache.rs::Manifest	1
 crates/piperine-transpile/src/compiled.rs::Report	1
-crates/piperine-transpile/src/print/contribution.rs::Received	1
 crates/piperine-transpile/src/print/limit.rs::Site	1
 crates/piperine-transpile/src/print/types.rs::Shape	1
 crates/piperine-transpile/src/rt/commits.rs::Entry	1

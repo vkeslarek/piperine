@@ -86,7 +86,7 @@ impl FloatCell {
 
     /// Whether the value is neither NaN nor an infinity.
     pub fn is_finite(&self) -> bool {
-        !matches!(self.format.binary().classify(self.bits), FloatClass::NaN | FloatClass::Infinite)
+        !matches!(self.format.binary().classify(self.bits), FloatClass::NotANumber | FloatClass::Infinite)
     }
 
     /// The nearest `f64`, rounded once from the value (a plot's coordinate).

@@ -15,7 +15,7 @@ use piperine_ir::{
     BodyId, BodySpec, Carrier, CarrierRole, Child, TypeConstant, Event, EventSource, InstanceSpec, Ir, IrBuilder, BuildNetSpec, IrOrigin, DigitalReaction,
     UnaryOp, ValueType,
 };
-use piperine_plan::{Modules, Netlist};
+use piperine_plan::{Modules, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::{Settings, Transpiler};
 
@@ -182,7 +182,7 @@ impl CircuitRun {
         assert_eq!(compiled.report().warnings, "");
         // `Osc.clk` and `Dff.clk` meet on the net `Top.clk`: the solver has the nets by the names the
         // IR gave them, and each instance's carrier ports are on them
-        let mut circuit = Netlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
+        let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
         // 200 MHz: the oscillator toggles every 2.5 ns, so rising edges at 2.5 ns, 7.5 ns, …; 30 ns
         // holds six of them
         circuit
@@ -262,7 +262,7 @@ fn a_net_starts_at_its_own_init() {
         let cache = tempfile::tempdir().expect("a temp dir");
         let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CircuitRun::settings(&cache)).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(compiled.report().warnings, "");
-        let mut circuit = Netlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
+        let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
         let bound = circuit.bound_mut();
         let net = *bound.names.nets.get("net:Top.clk").unwrap_or_else(|| panic!("no net `Top.clk`"));
         bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));

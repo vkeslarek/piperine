@@ -9,7 +9,7 @@ use crate::array::ArrayPin;
 use crate::error::PlanError;
 use crate::pin::PinLayout;
 use crate::widths::NumberLayout;
-use crate::digital::Digital;
+use crate::digital::PlanDigital;
 use crate::plan::ResolvedPins;
 use crate::resolved::DriveLayout;
 
@@ -120,7 +120,7 @@ impl CarrierLayout {
     }
 }
 
-impl Digital {
+impl PlanDigital {
     /// Adds one pin per carrier of `body`, in declaration order; returns the index of the first
     /// (the index the next pin would get when the body has none). The body passes `check()`, so
     /// every carrier holds `bool`, `f64` or an integer type.
@@ -131,7 +131,7 @@ impl Digital {
             let at = format!("{}:{}:{}", c.origin.file, c.origin.line, c.origin.column);
             // a resolved carrier's initial value is its first drive's: it starts the drive pin (`resolved_pins`)
             let init = match c.initial_value.filter(|_| !matches!(c.role, CarrierRole::Resolved { .. })) {
-                Some(value) => ArrayPin::init(body.ir(), c, value).or_else(|| PinLayout::bytes_in(body.ir(), &c.value_type, value)).ok_or_else(|| {
+                Some(value) => ArrayPin::initial_value(body.ir(), c, value).or_else(|| PinLayout::bytes_in(body.ir(), &c.value_type, value)).ok_or_else(|| {
                     PlanError::new(body.name(), format!("carrier {} at {at}: initial value {value:?} is not a value of {}", c.name, c.value_type))
                 })?,
                 None => Vec::new(),
@@ -176,7 +176,7 @@ impl Digital {
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
                 // an initial value is the first drive at `(0, 0)`: the value then `driving` 1
-                let init = c.initial_value.and_then(|value| layout.init_bytes(body.ir(), driven, value)).unwrap_or_default();
+                let init = c.initial_value.and_then(|value| layout.initial_value_bytes(body.ir(), driven, value)).unwrap_or_default();
                 let flags = if init.is_empty() { pin_flag::RELAX } else { pin_flag::RELAX | pin_flag::HAS_INIT };
                 let drive = s.pin(PinSpec { origin: &at, flags, initial_value: &init, ..PinSpec::discrete(&format!("{}.drive", c.name), role::PORT, &abi) });
                 let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {

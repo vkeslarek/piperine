@@ -14,7 +14,7 @@ use super::numbers::convert::NumberConversion;
 use super::numbers::format::BinaryFormat;
 use super::numbers::half::Float16;
 use super::numbers::quad::Float128;
-use super::numbers::wide::{WideInt, WideUInt};
+use super::numbers::wide::{WideInteger, WideUnsignedInteger};
 use super::pin::{Carried, LevelWords};
 
 impl Default for Float16 {
@@ -31,17 +31,17 @@ impl Default for Float128 {
     }
 }
 
-impl<const N: u32, const L: usize> Default for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Default for WideUnsignedInteger<N, L> {
     /// Zero, the `Default` of an integer (H.1).
     fn default() -> Self {
-        WideUInt::ZERO
+        WideUnsignedInteger::ZERO
     }
 }
 
-impl<const N: u32, const L: usize> Default for WideInt<N, L> {
+impl<const N: u32, const L: usize> Default for WideInteger<N, L> {
     /// Zero, the `Default` of an integer (H.1).
     fn default() -> Self {
-        WideInt::ZERO
+        WideInteger::ZERO
     }
 }
 
@@ -65,7 +65,7 @@ impl Float128 {
     }
 }
 
-impl<const N: u32, const L: usize> WideUInt<N, L> {
+impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
     /// `self` limited to `lowest..=highest`; `lowest > highest` panics (H.1 rule 3).
     pub fn clamp(self, lowest: Self, highest: Self) -> Self {
         match self.clamp_checked(lowest, highest) {
@@ -83,7 +83,7 @@ impl<const N: u32, const L: usize> WideUInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> WideInt<N, L> {
+impl<const N: u32, const L: usize> WideInteger<N, L> {
     /// `self` limited to `lowest..=highest`; `lowest > highest` panics (H.1 rule 3).
     pub fn clamp(self, lowest: Self, highest: Self) -> Self {
         match self.clamp_checked(lowest, highest) {
@@ -101,8 +101,8 @@ impl<const N: u32, const L: usize> WideInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> Div for WideUInt<N, L> {
-    type Output = WideUInt<N, L>;
+impl<const N: u32, const L: usize> Div for WideUnsignedInteger<N, L> {
+    type Output = WideUnsignedInteger<N, L>;
     /// Truncating division; a zero divisor panics naming the operation (§1 rule 11).
     fn div(self, rhs: Self) -> Self {
         match self.checked_divide(rhs) {
@@ -112,8 +112,8 @@ impl<const N: u32, const L: usize> Div for WideUInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> Rem for WideUInt<N, L> {
-    type Output = WideUInt<N, L>;
+impl<const N: u32, const L: usize> Rem for WideUnsignedInteger<N, L> {
+    type Output = WideUnsignedInteger<N, L>;
     /// The remainder; a zero divisor panics naming the operation (§1 rule 11).
     fn rem(self, rhs: Self) -> Self {
         match self.checked_remainder(rhs) {
@@ -123,8 +123,8 @@ impl<const N: u32, const L: usize> Rem for WideUInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> Div for WideInt<N, L> {
-    type Output = WideInt<N, L>;
+impl<const N: u32, const L: usize> Div for WideInteger<N, L> {
+    type Output = WideInteger<N, L>;
     /// Truncating division, the least value over `-1` wrapping to itself; a zero divisor panics.
     fn div(self, rhs: Self) -> Self {
         match self.checked_divide(rhs) {
@@ -134,8 +134,8 @@ impl<const N: u32, const L: usize> Div for WideInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> Rem for WideInt<N, L> {
-    type Output = WideInt<N, L>;
+impl<const N: u32, const L: usize> Rem for WideInteger<N, L> {
+    type Output = WideInteger<N, L>;
     /// The remainder with the sign of the dividend; a zero divisor panics.
     fn rem(self, rhs: Self) -> Self {
         match self.checked_remainder(rhs) {
@@ -171,7 +171,7 @@ impl<const N: u32> ShiftAmount for Int<N> {
     }
 }
 
-impl<const N: u32, const L: usize> ShiftAmount for WideUInt<N, L> {
+impl<const N: u32, const L: usize> ShiftAmount for WideUnsignedInteger<N, L> {
     fn amount(self, _operator: &str) -> u64 {
         match self.to_u128() {
             Some(value) => u64::try_from(value).unwrap_or(u64::MAX),
@@ -180,44 +180,44 @@ impl<const N: u32, const L: usize> ShiftAmount for WideUInt<N, L> {
     }
 }
 
-impl<const N: u32, const L: usize> ShiftAmount for WideInt<N, L> {
+impl<const N: u32, const L: usize> ShiftAmount for WideInteger<N, L> {
     fn amount(self, operator: &str) -> u64 {
         if self.is_negative() {
             Panic::raise(format!("a shift by a negative amount: `{operator}` by Int<{N}> {}", self.to_decimal_string()));
         }
-        WideInt::<N, L>::magnitude(&self).amount(operator)
+        WideInteger::<N, L>::magnitude(&self).amount(operator)
     }
 }
 
-impl<const N: u32, const L: usize> WideShiftAmount for WideUInt<N, L> {}
-impl<const N: u32, const L: usize> WideShiftAmount for WideInt<N, L> {}
+impl<const N: u32, const L: usize> WideShiftAmount for WideUnsignedInteger<N, L> {}
+impl<const N: u32, const L: usize> WideShiftAmount for WideInteger<N, L> {}
 
-impl<const N: u32, const L: usize, A: ShiftAmount> Shl<A> for WideUInt<N, L> {
-    type Output = WideUInt<N, L>;
+impl<const N: u32, const L: usize, A: ShiftAmount> Shl<A> for WideUnsignedInteger<N, L> {
+    type Output = WideUnsignedInteger<N, L>;
     /// `self << amount` modulo `2^N`; an amount of `N` or more gives 0.
     fn shl(self, rhs: A) -> Self {
         self.shift_left(rhs.amount("<<"))
     }
 }
 
-impl<const N: u32, const L: usize, A: ShiftAmount> Shr<A> for WideUInt<N, L> {
-    type Output = WideUInt<N, L>;
+impl<const N: u32, const L: usize, A: ShiftAmount> Shr<A> for WideUnsignedInteger<N, L> {
+    type Output = WideUnsignedInteger<N, L>;
     /// `floor(self / 2^amount)`.
     fn shr(self, rhs: A) -> Self {
         self.shift_right(rhs.amount(">>"))
     }
 }
 
-impl<const N: u32, const L: usize, A: ShiftAmount> Shl<A> for WideInt<N, L> {
-    type Output = WideInt<N, L>;
+impl<const N: u32, const L: usize, A: ShiftAmount> Shl<A> for WideInteger<N, L> {
+    type Output = WideInteger<N, L>;
     /// `self << amount` modulo `2^N`; an amount of `N` or more gives 0.
     fn shl(self, rhs: A) -> Self {
         self.shift_left(rhs.amount("<<"))
     }
 }
 
-impl<const N: u32, const L: usize, A: ShiftAmount> Shr<A> for WideInt<N, L> {
-    type Output = WideInt<N, L>;
+impl<const N: u32, const L: usize, A: ShiftAmount> Shr<A> for WideInteger<N, L> {
+    type Output = WideInteger<N, L>;
     /// `floor(self / 2^amount)`, filling with the sign.
     fn shr(self, rhs: A) -> Self {
         self.shift_right(rhs.amount(">>"))
@@ -356,37 +356,37 @@ impl Carried for Float128 {
     }
 }
 
-impl<const N: u32, const L: usize> Carried for WideUInt<N, L> {
+impl<const N: u32, const L: usize> Carried for WideUnsignedInteger<N, L> {
     const WIDTH: usize = 8 * L;
     fn encode(self, out: &mut [u8]) {
         LimbLevels::write(self.limbs(), out);
     }
     fn decode(bytes: &[u8]) -> Self {
-        WideUInt::from_limbs(&LimbLevels::read(bytes, L))
+        WideUnsignedInteger::from_limbs(&LimbLevels::read(bytes, L))
     }
     const LEVELS: u32 = N;
     fn to_levels(self) -> LevelWords {
         LimbLevels::of(self.limbs(), N)
     }
     fn from_levels(words: &LevelWords) -> Self {
-        WideUInt::from_limbs(&LimbLevels::limbs(words, L))
+        WideUnsignedInteger::from_limbs(&LimbLevels::limbs(words, L))
     }
 }
 
-impl<const N: u32, const L: usize> Carried for WideInt<N, L> {
+impl<const N: u32, const L: usize> Carried for WideInteger<N, L> {
     const WIDTH: usize = 8 * L;
     fn encode(self, out: &mut [u8]) {
         LimbLevels::write(&self.sign_extended_limbs(), out);
     }
     fn decode(bytes: &[u8]) -> Self {
-        WideInt::from_limbs(&LimbLevels::read(bytes, L))
+        WideInteger::from_limbs(&LimbLevels::read(bytes, L))
     }
     const LEVELS: u32 = N;
     fn to_levels(self) -> LevelWords {
         LimbLevels::of(self.limbs(), N)
     }
     fn from_levels(words: &LevelWords) -> Self {
-        WideInt::from_limbs(&LimbLevels::limbs(words, L))
+        WideInteger::from_limbs(&LimbLevels::limbs(words, L))
     }
 }
 
@@ -499,13 +499,13 @@ impl<const N: u32> IntegerRepr for Int<N> {
     }
 }
 
-impl<const N: u32, const L: usize> IntegerRepr for WideUInt<N, L> {
+impl<const N: u32, const L: usize> IntegerRepr for WideUnsignedInteger<N, L> {
     const LIMBS: usize = L;
     fn negative(self) -> bool {
         false
     }
     fn magnitude(self) -> Vec<u64> {
-        WideUInt::magnitude(&self)
+        WideUnsignedInteger::magnitude(&self)
     }
     fn extended(self, count: usize) -> Vec<u64> {
         let mut limbs = self.limbs().to_vec();
@@ -513,20 +513,20 @@ impl<const N: u32, const L: usize> IntegerRepr for WideUInt<N, L> {
         limbs
     }
     fn truncated(limbs: &[u64]) -> Self {
-        WideUInt::from_limbs(limbs)
+        WideUnsignedInteger::from_limbs(limbs)
     }
     fn from_float(format: BinaryFormat, pattern: u128) -> Self {
         NumberConversion::float_to_unsigned::<N, L>(format, pattern)
     }
 }
 
-impl<const N: u32, const L: usize> IntegerRepr for WideInt<N, L> {
+impl<const N: u32, const L: usize> IntegerRepr for WideInteger<N, L> {
     const LIMBS: usize = L;
     fn negative(self) -> bool {
         self.is_negative()
     }
     fn magnitude(self) -> Vec<u64> {
-        WideInt::magnitude(&self).limbs().to_vec()
+        WideInteger::magnitude(&self).limbs().to_vec()
     }
     fn extended(self, count: usize) -> Vec<u64> {
         let mut limbs = self.sign_extended_limbs().to_vec();
@@ -534,7 +534,7 @@ impl<const N: u32, const L: usize> IntegerRepr for WideInt<N, L> {
         limbs
     }
     fn truncated(limbs: &[u64]) -> Self {
-        WideInt::from_limbs(limbs)
+        WideInteger::from_limbs(limbs)
     }
     fn from_float(format: BinaryFormat, pattern: u128) -> Self {
         NumberConversion::float_to_signed::<N, L>(format, pattern)
@@ -576,22 +576,22 @@ mod tests {
     fn the_runtime_raises_msl_panics_and_carries_every_width() {
         // §1 rule 11: an integer `/` or `%` by zero, and `clamp` with crossed bounds, name the operation
         let divided = PanicText::panic_of(|| {
-            let _ = WideUInt::<200, 4>::from_u64(7) / WideUInt::ZERO;
+            let _ = WideUnsignedInteger::<200, 4>::from_u64(7) / WideUnsignedInteger::ZERO;
         })
         .expect("a zero divisor panics");
         assert!(divided.contains("integer division by zero") && divided.contains("UInt<200>") && divided.contains("7 / 0"), "{divided}");
         let remainder = PanicText::panic_of(|| {
-            let _ = WideInt::<100, 2>::from_i64(-7) % WideInt::ZERO;
+            let _ = WideInteger::<100, 2>::from_i64(-7) % WideInteger::ZERO;
         })
         .expect("a zero divisor panics");
         assert!(remainder.contains("integer remainder by zero") && remainder.contains("Int<100>") && remainder.contains("-7 % 0"), "{remainder}");
         let euclid = PanicText::panic_of(|| {
-            let _ = WideUInt::<65, 2>::from_u64(5).rem_euclid(WideUInt::ZERO);
+            let _ = WideUnsignedInteger::<65, 2>::from_u64(5).rem_euclid(WideUnsignedInteger::ZERO);
         })
         .expect("a zero divisor panics");
         assert!(euclid.contains("`rem_euclid`") && euclid.contains("UInt<65>"), "{euclid}");
         let crossed = PanicText::panic_of(|| {
-            let _ = WideInt::<70, 2>::from_i64(0).clamp(WideInt::from_i64(2), WideInt::from_i64(1));
+            let _ = WideInteger::<70, 2>::from_i64(0).clamp(WideInteger::from_i64(2), WideInteger::from_i64(1));
         })
         .expect("crossed bounds panic");
         assert!(crossed.contains("`clamp`") && crossed.contains("Int<70>"), "{crossed}");
@@ -605,24 +605,24 @@ mod tests {
         })
         .expect("crossed bounds panic");
         assert!(quad_crossed.contains("`clamp` on f128"), "{quad_crossed}");
-        assert_eq!(WideUInt::<200, 4>::from_u64(17) / WideUInt::from_u64(5), WideUInt::from_u64(3));
-        assert_eq!(WideInt::<100, 2>::from_i64(-17) % WideInt::from_i64(5), WideInt::from_i64(-2));
-        assert_eq!(WideInt::<100, 2>::from_i64(-17).rem_euclid(WideInt::from_i64(5)), WideInt::from_i64(3));
+        assert_eq!(WideUnsignedInteger::<200, 4>::from_u64(17) / WideUnsignedInteger::from_u64(5), WideUnsignedInteger::from_u64(3));
+        assert_eq!(WideInteger::<100, 2>::from_i64(-17) % WideInteger::from_i64(5), WideInteger::from_i64(-2));
+        assert_eq!(WideInteger::<100, 2>::from_i64(-17).rem_euclid(WideInteger::from_i64(5)), WideInteger::from_i64(3));
 
         // §2: bytes round trip and level counts, for each type
-        let wide = WideUInt::<200, 4>::from_limbs(&[1, 2, 3, 0xff]);
-        let mut bytes = vec![0u8; WideUInt::<200, 4>::WIDTH];
+        let wide = WideUnsignedInteger::<200, 4>::from_limbs(&[1, 2, 3, 0xff]);
+        let mut bytes = vec![0u8; WideUnsignedInteger::<200, 4>::WIDTH];
         wide.encode(&mut bytes);
         assert_eq!(bytes.len(), 32);
-        assert_eq!(WideUInt::<200, 4>::decode(&bytes), wide);
-        assert_eq!(WideUInt::<200, 4>::from_levels(&wide.to_levels()), wide);
-        assert_eq!((WideUInt::<200, 4>::LEVELS, wide.to_levels().len()), (200, 200));
-        let negative = WideInt::<70, 2>::from_i64(-3);
+        assert_eq!(WideUnsignedInteger::<200, 4>::decode(&bytes), wide);
+        assert_eq!(WideUnsignedInteger::<200, 4>::from_levels(&wide.to_levels()), wide);
+        assert_eq!((WideUnsignedInteger::<200, 4>::LEVELS, wide.to_levels().len()), (200, 200));
+        let negative = WideInteger::<70, 2>::from_i64(-3);
         let mut bytes = vec![0u8; 16];
         negative.encode(&mut bytes);
         assert_eq!(bytes[8..], [0xff; 8], "an Int<70> is sign-extended to its limbs");
-        assert_eq!(WideInt::<70, 2>::decode(&bytes), negative);
-        assert_eq!(WideInt::<70, 2>::from_levels(&negative.to_levels()), negative);
+        assert_eq!(WideInteger::<70, 2>::decode(&bytes), negative);
+        assert_eq!(WideInteger::<70, 2>::from_levels(&negative.to_levels()), negative);
         let half = Float16::from_bits(0x3c00);
         assert_eq!(Float16::decode(&half.pin()), half);
         assert_eq!(Float16::from_levels(&half.to_levels()), half);
@@ -640,15 +640,15 @@ mod tests {
         assert_eq!(direct.to_bits(), 0x3c01, "rounded once from f64, not through f32");
         let widened: Float128 = Convert::float_to_float(0.1f32);
         assert_eq!(widened.to_bits(), NumberConversion::float_to_float(BinaryFormat::SINGLE, u128::from(0.1f32.to_bits()), BinaryFormat::QUAD));
-        assert_eq!(Convert::integer_to_integer::<Int<8>, WideUInt<70, 2>>(Int::new(-1)), WideUInt::<70, 2>::from_limbs(&[u64::MAX, 0x3f]), "sign-extended, then truncated to 70 bits");
-        assert_eq!(Convert::integer_to_integer::<WideUInt<200, 4>, UInt<8>>(WideUInt::from_limbs(&[0x1ff, 5, 0, 0])).get(), 0xff);
+        assert_eq!(Convert::integer_to_integer::<Int<8>, WideUnsignedInteger<70, 2>>(Int::new(-1)), WideUnsignedInteger::<70, 2>::from_limbs(&[u64::MAX, 0x3f]), "sign-extended, then truncated to 70 bits");
+        assert_eq!(Convert::integer_to_integer::<WideUnsignedInteger<200, 4>, UInt<8>>(WideUnsignedInteger::from_limbs(&[0x1ff, 5, 0, 0])).get(), 0xff);
         let saturated: UInt<8> = Convert::float_to_integer(300.5f32);
         assert_eq!(saturated.get(), 255);
         let truncated: Int<8> = Convert::float_to_integer(-3.9f64);
         assert_eq!(truncated.get(), -3);
-        let from_nan: WideUInt<100, 2> = Convert::float_to_integer(f64::NAN);
-        assert_eq!(from_nan, WideUInt::ZERO);
-        let big: f32 = Convert::integer_to_float(WideUInt::<200, 4>::from_limbs(&[0, 1, 0, 0]));
+        let from_nan: WideUnsignedInteger<100, 2> = Convert::float_to_integer(f64::NAN);
+        assert_eq!(from_nan, WideUnsignedInteger::ZERO);
+        let big: f32 = Convert::integer_to_float(WideUnsignedInteger::<200, 4>::from_limbs(&[0, 1, 0, 0]));
         assert_eq!(big, 2f32.powi(64));
         let negative_float: f64 = Convert::integer_to_float(Int::<8>::new(-5));
         assert_eq!(negative_float, -5.0);

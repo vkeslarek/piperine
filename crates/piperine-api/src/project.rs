@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use piperine_lang::msl::{Diagnostic, Span};
 use piperine_lang::pom::{CrateGraph, CrateId, Design};
 use piperine_lang::types::Types;
-use piperine_project::{Options, PackageError, PackageGraph, ProjectRoot, Resolver};
+use piperine_project::{ResolverOptions, PackageError, PackageGraph, ProjectRoot, Resolver};
 
 use crate::failure::Failure;
 use crate::request::{Overrides, RunSpec};
@@ -66,14 +66,14 @@ impl Project {
 
     /// The package at `dir`; no search upward.
     pub fn at(dir: &Path) -> Result<Project, Failure> {
-        let packages = Resolver::resolve(dir, Options::default()).map_err(Failure::Package)?;
+        let packages = Resolver::resolve(dir, ResolverOptions::default()).map_err(Failure::Package)?;
         let root = &packages.packages[0];
-        let file = root.dir.join(MANIFEST);
+        let file = root.directory.join(MANIFEST);
         let text = std::fs::read_to_string(&file).map_err(|error| Failure::Io { path: file.clone(), error })?;
         let runs = RunSpec::read(&text, &file).unwrap_or_default();
         Ok(Project {
             name: root.manifest.package.name.clone(),
-            dir: root.dir.clone(),
+            dir: root.directory.clone(),
             runs,
             manifest: Some(text),
             packages: Some(packages),

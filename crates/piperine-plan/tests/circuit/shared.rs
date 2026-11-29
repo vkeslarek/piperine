@@ -10,7 +10,7 @@ use piperine_abi::caller::Handle;
 use piperine_abi::raw::CallModule;
 use piperine_interp::Interpreter;
 use piperine_ir::{BodyId, Ir};
-use piperine_plan::{BodyPlan, Modules, Netlist};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 use piperine_ir_fixtures::circuits;
@@ -67,7 +67,7 @@ struct CircuitInstances;
 
 impl CircuitInstances {
     fn instances(ir: &Ir, supplier: &Supplier) -> (Vec<String>, piperine_solver::prelude::CircuitInstance) {
-        let circuit = Netlist::new(ir).circuit(supplier).unwrap_or_else(|e| panic!("circuit: {e}"));
+        let circuit = PlanNetlist::new(ir).circuit(supplier).unwrap_or_else(|e| panic!("circuit: {e}"));
         let mut paths = circuit.bound().names.instances.clone();
         paths.sort();
         (paths, circuit)

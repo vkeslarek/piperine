@@ -15,7 +15,7 @@ use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_lang::elab::Elaborator;
 use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_lang::types::Types;
-use piperine_plan::{Netlist, ParamReads};
+use piperine_plan::{PlanNetlist, DeriveParamReads};
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CoreNet, NodeIdentifier, ParamValue,
@@ -171,7 +171,7 @@ impl ParamPath {
         for (at, child) in body.children().iter().enumerate() {
             for (param, value) in body.child_params(at) {
                 let ChildValue::Expression(expr) = value else { continue };
-                if ParamReads::reads(ir, *expr, index as u32) {
+                if DeriveParamReads::reads(ir, *expr, index as u32) {
                     let name = ir.body(child.body).params().get(*param as usize).map_or("?", |p| p.name.as_str()).to_string();
                     derived.push(format!("{}.{name}", child.name));
                 }
@@ -430,7 +430,7 @@ impl Session {
     }
 
     /// The design bound to a circuit on `backend`, with the compiled library when the backend has one.
-    fn bind(backend: Backend, ir: &Arc<Ir>, netlist: &Option<Netlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Option<Compiled>), Failure> {
+    fn bind(backend: Backend, ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Option<Compiled>), Failure> {
         Ok(match backend {
             Backend::Interp => {
                 let interpreter = Interpreter::new(ir.clone()).map_err(|rejected| {
@@ -524,11 +524,11 @@ impl Session {
 
     /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro` or the design reads session parameters; `None`
     /// leaves the backend's own `circuit()`, which is what a run with neither has always used.
-    fn netlist_of<'a>(ir: &'a Ir, options: &Options, session_parameters: &[(String, f64)]) -> Option<Netlist<'a>> {
+    fn netlist_of<'a>(ir: &'a Ir, options: &Options, session_parameters: &[(String, f64)]) -> Option<PlanNetlist<'a>> {
         if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() {
             return None;
         }
-        let mut netlist = Netlist::new(ir).with_session_parameters(session_parameters);
+        let mut netlist = PlanNetlist::new(ir).with_session_parameters(session_parameters);
         if let Some(seconds) = options.resolution {
             netlist = netlist.with_resolution(seconds);
         }

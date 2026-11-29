@@ -1,7 +1,7 @@
 //! The number widths as Rust (composite-values phase D): how `f32`, `f16`, `f128` and an integer
 //! wider than 64 bits are spelled in generated code. `f32` is Rust's own `f32`; the others are the
-//! types of the embedded numeric library (`rt::Float16`, `rt::Float128`, `rt::WideUInt<N, L>`,
-//! `rt::WideInt<N, L>`, with `L = ceil(N/64)` limbs).
+//! types of the embedded numeric library (`rt::Float16`, `rt::Float128`, `rt::WideUnsignedInteger<N, L>`,
+//! `rt::WideInteger<N, L>`, with `L = ceil(N/64)` limbs).
 
 use std::collections::BTreeSet;
 
@@ -22,8 +22,8 @@ impl NumberTypes {
             ValueType::F32 => "f32".to_string(),
             ValueType::F16 => "rt::Float16".to_string(),
             ValueType::F128 => "rt::Float128".to_string(),
-            ValueType::UnsignedInteger(width) if *width > 64 => format!("rt::WideUInt<{width}, {}>", width.div_ceil(64)),
-            ValueType::Integer(width) if *width > 64 => format!("rt::WideInt<{width}, {}>", width.div_ceil(64)),
+            ValueType::UnsignedInteger(width) if *width > 64 => format!("rt::WideUnsignedInteger<{width}, {}>", width.div_ceil(64)),
+            ValueType::Integer(width) if *width > 64 => format!("rt::WideInteger<{width}, {}>", width.div_ceil(64)),
             other => other.to_string(),
         }
     }
@@ -93,11 +93,11 @@ impl ExpressionPrinter<'_> {
     }
 
     /// The wide integer type `ty` as the path its associated functions are called through:
-    /// `rt::WideUInt::<200, 4>`.
+    /// `rt::WideUnsignedInteger::<200, 4>`.
     fn wide_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, Error> {
         match ty {
-            ValueType::UnsignedInteger(width) if *width > 64 => Ok(format!("rt::WideUInt::<{width}, {}>", width.div_ceil(64))),
-            ValueType::Integer(width) if *width > 64 => Ok(format!("rt::WideInt::<{width}, {}>", width.div_ceil(64))),
+            ValueType::UnsignedInteger(width) if *width > 64 => Ok(format!("rt::WideUnsignedInteger::<{width}, {}>", width.div_ceil(64))),
+            ValueType::Integer(width) if *width > 64 => Ok(format!("rt::WideInteger::<{width}, {}>", width.div_ceil(64))),
             other => Err(self.unsupported(e, &format!("a wide integer of type {other}"))),
         }
     }
@@ -127,8 +127,8 @@ impl ExpressionPrinter<'_> {
             ValueType::F32 => Some("0.0_f32".to_string()),
             ValueType::F16 => Some("rt::Float16::from_bits(0)".to_string()),
             ValueType::F128 => Some("rt::Float128::from_bits(0)".to_string()),
-            ValueType::UnsignedInteger(width) if *width > 64 => Some(format!("rt::WideUInt::<{width}, {}>::ZERO", width.div_ceil(64))),
-            ValueType::Integer(width) if *width > 64 => Some(format!("rt::WideInt::<{width}, {}>::ZERO", width.div_ceil(64))),
+            ValueType::UnsignedInteger(width) if *width > 64 => Some(format!("rt::WideUnsignedInteger::<{width}, {}>::ZERO", width.div_ceil(64))),
+            ValueType::Integer(width) if *width > 64 => Some(format!("rt::WideInteger::<{width}, {}>::ZERO", width.div_ceil(64))),
             _ => None,
         }
     }

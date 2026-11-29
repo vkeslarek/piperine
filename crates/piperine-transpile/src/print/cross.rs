@@ -9,7 +9,7 @@
 //! (a plain `T`, not differentiable, like every read of `terms` that is no pin).
 
 use piperine_ir::EventSource;
-use piperine_plan::Mode;
+use piperine_plan::PlanMode;
 
 use crate::Error;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
@@ -25,7 +25,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(unsupported(format!("function {k} as a cross watch")));
         };
-        let Mode::Cross(e) = f.mode else {
+        let PlanMode::Cross(e) = f.mode else {
             return Err(unsupported(format!("function {k} as a cross watch")));
         };
         let Some(event) = self.body.events().get(e as usize) else {
@@ -47,7 +47,7 @@ impl<'a> DigitalPrinter<'a> {
             binds.push(self.names.decode("cx_", *i, *s)?);
         }
         let names: Vec<String> = f.reads.iter().map(|s| self.names.read_name(*s)).collect();
-        let write = self.names.write_name(f.writes.first().copied().unwrap_or(piperine_plan::Target::Watch(e)));
+        let write = self.names.write_name(f.writes.first().copied().unwrap_or(piperine_plan::PlanTarget::Watch(e)));
         let name = self.function_name(f);
         let args: Vec<String> = reads
             .iter()
@@ -96,7 +96,7 @@ impl<'a> DigitalPrinter<'a> {
 
 #[cfg(test)]
 mod tests {
-    use piperine_plan::{BodyPlan, Mode};
+    use piperine_plan::{BodyPlan, PlanMode};
 
     use super::*;
     use piperine_ir_fixtures::alone::Alone;
@@ -110,7 +110,7 @@ mod tests {
         let printer = DigitalPrinter::new(ir.body(body), &plan);
         let print = |name: &str| {
             let k = plan.shape().shape().functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no `{name}`"));
-            assert!(matches!(plan.functions()[k].mode, Mode::Cross { .. }));
+            assert!(matches!(plan.functions()[k].mode, PlanMode::Cross { .. }));
             printer.cross(k).unwrap_or_else(|e| panic!("{e}"))
         };
         // convert.msl:11 `on cross(v(a) - vth - hyst / 2.0)`: abi.md §11.5's comparator function
@@ -175,7 +175,7 @@ fn cross1(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // them (a carrier is constant in the node potentials)
         let (ir, body) = Alone::design(Buck::switch);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-        let k = plan.functions().iter().position(|f| f.mode == Mode::Terms).expect("a terms function");
+        let k = plan.functions().iter().position(|f| f.mode == PlanMode::Terms).expect("a terms function");
         let text = AnalogPrinter::new(ir.body(body), &plan).terms(k).unwrap_or_else(|e| panic!("{e}"));
         let expected = "\
 // Switch.analog @ switch.msl:1:1

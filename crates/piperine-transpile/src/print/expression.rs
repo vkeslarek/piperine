@@ -1381,7 +1381,7 @@ fn dithered_width(duty: rt::UInt<12>, frame: rt::UInt<3>) -> rt::UInt<9> {
     #[test]
     fn a_type_rust_lacks_is_refused_by_name() {
         // §1 rule 5: an integer width is any `N >= 1`; a width of 0 has no Rust type and is named. (RS-Q6's 1..=64 is
-        // superseded by Q4 of the number widths: `UInt<65>` and wider print as `rt::WideUInt`, tests/number_widths.rs.)
+        // superseded by Q4 of the number widths: `UInt<65>` and wider print as `rt::WideUnsignedInteger`, tests/number_widths.rs.)
         let at = IrOrigin { file: "dpwm.msl".into(), line: 1, column: 1 };
         for (ty, name) in [(ValueAliases::u(0), "UInt<0>"), (ValueAliases::i(0), "Int<0>")] {
             let mut b = IrBuilder::new();

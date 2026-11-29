@@ -53,7 +53,7 @@ pub struct GitRepository;
 impl GitRepository {
     /// A new repository at `dir` (created, with its directories). Every repository of the tests is
     /// a local one, named to the resolver by its filesystem path: no test contacts the network.
-    pub fn repo(dir: &Path) -> git2::Repository {
+    pub fn repository(dir: &Path) -> git2::Repository {
         fs::create_dir_all(dir).unwrap();
         git2::Repository::init(dir).unwrap()
     }

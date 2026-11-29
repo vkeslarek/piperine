@@ -7,7 +7,7 @@
 use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, CallModule, RawShape, cell, global, input, kind, op, part, pin_flag, role};
 use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, Mode, Modules, Netlist, Source, Target, Term};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm};
 
 use piperine_ir_fixtures::operators;
 
@@ -44,7 +44,7 @@ impl Find {
 
     /// The plan of the `terms` function.
     fn terms_plan(plan: &BodyPlan) -> &FunctionPlan {
-        plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("a terms function")
+        plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("a terms function")
     }
 }
 
@@ -99,9 +99,9 @@ fn a_delay_site_has_its_pin_terms_and_maximum() {
     // `terms` reads the node the input reads, the output pin (a tangent slot) and the param `td`;
     // it writes the three terms and then the `TIME` of the history term
     let function = Find::terms_plan(&plan);
-    assert_eq!(function.reads, [Source::Node(0), Source::Delay(0), Source::Param(0)]);
+    assert_eq!(function.reads, [PlanSource::Node(0), PlanSource::Delay(0), PlanSource::Param(0)]);
     assert_eq!(function.slots, 2);
-    assert_eq!(function.writes, [Target::Term(Term::Flow(0)), Target::Term(Term::DelayOutput(0)), Target::Term(Term::DelayHistory(0)), Target::DelayTime(0)]);
+    assert_eq!(function.writes, [PlanTarget::Term(PlanTerm::Flow(0)), PlanTarget::Term(PlanTerm::DelayOutput(0)), PlanTarget::Term(PlanTerm::DelayHistory(0)), PlanTarget::DelayTime(0)]);
     // partials as (write, slot): the flow reads the output, the output term is the output, the
     // history term `-x` reads the node `x` reads
     assert_eq!(function.partials, [(0, 1), (1, 1), (2, 0)]);
@@ -110,24 +110,24 @@ fn a_delay_site_has_its_pin_terms_and_maximum() {
     assert_eq!(writes[3], ShapeCell { kind: cell::TERM, index: 2, part: part::TIME });
     // `delay0.max`: a literal bound reads nothing and writes the pin
     assert_eq!(Find::function_names(shape), ["terms", "delay0.max"]);
-    let bound_function = plan.functions().iter().find(|f| f.mode == Mode::DelayMaximum(0)).expect("the max function");
+    let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
     assert!(bound_function.reads.is_empty());
-    assert_eq!(bound_function.writes, [Target::DelayMaximum(0)]);
+    assert_eq!(bound_function.writes, [PlanTarget::DelayMaximum(0)]);
     let g = shape.functions.iter().find(|f| f.name.as_str() == "delay0.max").expect("max");
     assert_eq!(g.writes.iter().copied().collect::<Vec<_>>(), [Find::value(max)]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
 
 #[test]
-fn a_delay_without_a_maximum_bounds_the_history_by_td() {
+fn a_delay_without_a_maximum_bounds_the_history_by_delay() {
     // D4: the `max` function of a site with no `max` reads `td`'s cone and writes the pin.
     let ir = Operators::ir(|b| {
         let site = Operators::delay_site(b, None);
         OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let bound_function = plan.functions().iter().find(|f| f.mode == Mode::DelayMaximum(0)).expect("the max function");
-    assert_eq!(bound_function.reads, [Source::Param(0)]);
+    let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
+    assert_eq!(bound_function.reads, [PlanSource::Param(0)]);
     assert_eq!(piperine_abi::validate::Validator::validate(plan.shape().shape()), Ok(()));
 }
 
@@ -157,22 +157,22 @@ fn a_noise_source_is_an_input_with_its_density_function() {
     // the input is named by the source's group (`thermal`)
     assert_eq!(inputs, [("thermal", input::NOISE)]);
     let function = Find::terms_plan(&plan);
-    assert_eq!(function.reads, [Source::NoiseValue(0)]);
-    assert!(Source::NoiseValue(0).is_differentiable() && !Source::NoiseValue(0).is_pin());
+    assert_eq!(function.reads, [PlanSource::NoiseValue(0)]);
+    assert!(PlanSource::NoiseValue(0).is_differentiable() && !PlanSource::NoiseValue(0).is_pin());
     assert_eq!(function.slots, 1);
     assert_eq!(function.partials, [(0, 0)]);
-    let noise = plan.functions().iter().find(|f| f.mode == Mode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
     // the density function always reads the sweep's frequency, so that a fault names it
-    assert_eq!(noise.reads, [Source::Freq]);
-    assert_eq!(noise.writes, [Target::NoiseDensity(0)]);
+    assert_eq!(noise.reads, [PlanSource::Frequency]);
+    assert_eq!(noise.writes, [PlanTarget::NoiseDensity(0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "noise:0").expect("noise:0");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [ShapeCell { kind: cell::INPUT, index: 0, part: part::PSD }]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
     // a density that reads `freq()` reads the ambient `FREQ`, in the density function only
     let plan = Find::plan(&Bodies::noisy(true));
-    let noise = plan.functions().iter().find(|f| f.mode == Mode::Noise(0)).expect("the density function");
-    assert_eq!(noise.reads, [Source::Freq]);
-    assert_eq!(Find::terms_plan(&plan).reads, [Source::NoiseValue(0)]);
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    assert_eq!(noise.reads, [PlanSource::Frequency]);
+    assert_eq!(Find::terms_plan(&plan).reads, [PlanSource::NoiseValue(0)]);
     assert_eq!(piperine_abi::validate::Validator::validate(plan.shape().shape()), Ok(()));
 }
 
@@ -187,7 +187,7 @@ fn a_session_parameter_is_a_named_global_optional_pin() {
     assert_eq!((pin.kind, pin.role, pin.global), (kind::DISCRETE, role::GLOBAL, global::NAMED));
     assert_eq!(pin.flags & pin_flag::OPTIONAL, pin_flag::OPTIONAL);
     let function = Find::terms_plan(&plan);
-    assert_eq!(function.reads, [Source::SessionParameter(0)]);
+    assert_eq!(function.reads, [PlanSource::SessionParameter(0)]);
     assert_eq!(function.slots, 0);
     let reads: Vec<ShapeCell> = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms").reads.iter().copied().collect();
     assert_eq!(reads, [Find::value(2)]);
@@ -209,10 +209,10 @@ fn the_netlist_hands_its_session_parameters_to_the_builder() {
     // (their effect on a bound pin is proved with the host, `piperine-api`'s `session_parameters`).
     let ir = Bodies::parameterised();
     let given = [("gmin".to_string(), 1e-9), ("tnom".to_string(), 27.0)];
-    let netlist = Netlist::new(&ir).with_session_parameters(&given);
+    let netlist = PlanNetlist::new(&ir).with_session_parameters(&given);
     assert_eq!(netlist.session_parameters(), given);
     assert!(netlist.circuit(&Nothing).is_ok());
-    assert!(Netlist::new(&ir).session_parameters().is_empty());
+    assert!(PlanNetlist::new(&ir).session_parameters().is_empty());
 }
 
 #[test]
@@ -230,8 +230,8 @@ fn a_trace_site_is_a_trace_watch_written_by_terms() {
     assert_eq!((watch.layout.size, watch.layout.align), (16, 8));
     // `terms` has no term, reads the node the field reads, and writes the watch
     let function = Find::terms_plan(&plan);
-    assert_eq!(function.reads, [Source::Node(0)]);
-    assert_eq!(function.writes, [Target::Trace(0)]);
+    assert_eq!(function.reads, [PlanSource::Node(0)]);
+    assert_eq!(function.writes, [PlanTarget::Trace(0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [ShapeCell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));

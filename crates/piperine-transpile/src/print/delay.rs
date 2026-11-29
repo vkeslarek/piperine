@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_plan::{Mode, Source, Target};
+use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::Error;
 use crate::print::{AnalogPrinter, Text};
@@ -23,7 +23,7 @@ pub struct DelayStates {
     /// The `let`s of every site, in site order: input, time, then bound.
     pub lines: Vec<String>,
     /// The reads the bindings use.
-    pub sources: BTreeSet<Source>,
+    pub sources: BTreeSet<PlanSource>,
 }
 
 /// Prints the delay sites of one body from its plan.
@@ -68,7 +68,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
             let mut locals = BTreeSet::new();
             let bound = site.maximum.unwrap_or(site.time);
             for expr in [site.input, site.time, bound] {
-                self.printer.reads(expr, Mode::Terms, &mut locals, &mut states.sources);
+                self.printer.reads(expr, PlanMode::Terms, &mut locals, &mut states.sources);
             }
             if !locals.is_empty() {
                 return Err(self.printer.unsupported(&format!("the arguments of delay site {k}, which read a local")));
@@ -93,7 +93,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
     pub fn maximum(&self, k: usize) -> Result<String, Error> {
         let printer = self.printer;
         let Some((f, site)) = printer.plan.functions().get(k).and_then(|f| match f.mode {
-            Mode::DelayMaximum(s) => Some((f, s)),
+            PlanMode::DelayMaximum(s) => Some((f, s)),
             _ => None,
         }) else {
             return Err(printer.unsupported(&format!("function {k} as a delay maximum function")));
@@ -104,7 +104,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         let explicit = delay.maximum.is_some();
         let value = printer.values.expr(delay.maximum.unwrap_or(delay.time))?;
         let name = format!("delay{site}_maximum");
-        let reads: Vec<(usize, Source)> = f.reads.iter().copied().enumerate().collect();
+        let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.delay {site}: its maximum", printer.body.name()), &delay.origin);
         t.line(&format!("fn {name}_block<R: Real>({}) -> R {{", printer.block_params(&reads)?));
@@ -125,7 +125,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         });
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                Target::DelayMaximum(_) => body.push(format!("cx_.set({j}, value_);")),
+                PlanTarget::DelayMaximum(_) => body.push(format!("cx_.set({j}, value_);")),
                 other => return Err(printer.unsupported(&format!("the write {other:?} of the maximum of delay site {site}"))),
             }
         }

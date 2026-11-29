@@ -14,7 +14,7 @@ use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, List, CallModule, ShapeStatement, cell, status, statement_flag};
 use piperine_abi::raw::{ambient, part};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
-use piperine_plan::{Mode, Modules, Source};
+use piperine_plan::{PlanMode, Modules, PlanSource};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::pin_bytes::PinBytes;
@@ -457,7 +457,7 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
 
     // the reaction reads the three, as the plan's sources and as the cells of its shape
     let reaction = &plan.reactions()[0];
-    for source in [Source::Temperature, Source::Gmin, Source::SourceScale] {
+    for source in [PlanSource::Temperature, PlanSource::Gmin, PlanSource::SourceScale] {
         assert!(reaction.reads.contains(&source), "the reaction reads {source:?}: {:?}", reaction.reads);
     }
     let reads = ReactionRun::items(&ReactionRun::items(&shape.reactions)[0].reads);
@@ -465,8 +465,8 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
         assert!(reads.contains(&read), "the reaction's shape reads {read:?}: {reads:?}");
     }
     // the drive of `pos` reads `GMIN`
-    let k = plan.functions().iter().position(|f| f.mode == Mode::Drive(0)).expect("the drive's function");
-    assert!(plan.functions()[k].reads.contains(&Source::Gmin), "{:?}", plan.functions()[k].reads);
+    let k = plan.functions().iter().position(|f| f.mode == PlanMode::Drive(0)).expect("the drive's function");
+    assert!(plan.functions()[k].reads.contains(&PlanSource::Gmin), "{:?}", plan.functions()[k].reads);
     assert!(ReactionRun::items(&ReactionRun::items(&shape.functions)[k].reads).contains(&gmin_read));
 
     // the body compiles with no warning, and its library's shape is the plan's (`compile` checks it)
