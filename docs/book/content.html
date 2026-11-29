@@ -9572,7 +9572,7 @@ reltol   = 1e-4</pre>
 <pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout</pre>
 <pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-3">compiling run `filter` (top Filter) with rustc
 error: the transient analysis failed: Transient: at t = 6.02857418308e-4 s
-Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s (11.06% of the run) with dt = 5.000e-5 s (accepted 20, rejected 0, dt_min floor hits 0, smallest dt seen 5.000e-6 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, raise `dt_min` to make the floor fail instead of crawl, or soften the discontinuity.</pre>
+Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s (11.06% of the run) with dt = 5.000e-5 s (accepted 20, rejected 0, min_time_step floor hits 0, smallest dt seen 5.000e-6 s). The timestep has collapsed: the circuit is either stiff at a switching edge or has a discontinuity the stepper cannot land on. Raise `max_steps` to let it run longer, raise `min_time_step` to make the floor fail instead of crawl, or soften the discontinuity.</pre>
 
 <p>The numbers in the message are the ones to read. Here every attempt was accepted and the step had grown from 5&nbsp;µs to 50&nbsp;µs, which is <code>stop</code>/1000 and <code>stop</code>/100: the run was healthy and the budget was simply too small for it. Many rejections at a step near the floor mean the opposite, a jump the solver cannot land on.</p>
 
