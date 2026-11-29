@@ -3781,3 +3781,34 @@ To keep the nine twin-named tests, f97f53052 adds `iv`, `isrc`, `tline`, `sens`,
 - **`_unused_abscissa`**: accepted (a Rust mirror of an MSL struct field that is never read). Align the map row.
 - **Rewritten old test names in closed features' proofs**: accepted. The ledger guard passes.
 - **Debug-text `Int(` → `Integer(` assertions**: accepted. They follow the IR variant rename and are not weakened.
+
+## Phase 20 — re-verification (fix round 1, 030c1b9a9)
+
+**Verdict**: PASS. Every finding is closed. Two Low notes remain, for T137/T140.
+**Head**: 030c1b9a9 (3053ff669 + 030c1b9a9 over abf587233). Gates rerun as before (target-d, guard sources touched first).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 133 passed (one new unit test) |
+| `-p piperine-solver -p piperine-analog-solver` | 448 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine-cli -p piperine-api` | 454 passed |
+| `-p piperine --test book --test integrated` | 400 passed |
+| `-p piperine-lang --test pom` | 294 passed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P20-1 | The plain `iv`/`isrc`/`tline`/`sens`/`dq`/`res` terms are gone. The glossary holds the twin compounds `diode_iv`, `delay_tline`, `tran_dq`, `sens_divider`, `temp_res`, `tnom_res` and `isrc_r`. `is_made_of_words` now matches a compound only as whole `_`-delimited words. The unit test `a_glossary_compound_is_read_whole_and_never_inside_a_longer_word` shows that `temp_resistance` is cleared by its words and `temp_res_x` is refused. `allowances/piperine-lang/undeclared_words.tsv` is byte-identical to the base 5b8b727b2. `math.rs::iv` and `analyses.rs::sens` are back. Against the base, no `undeclared_words` row was added (0 `+` rows), so the allowances only shrank or were restored | yes |
+| P20-2 | `repoints/T136b.tsv` (24 renames). The `.rs` word diff of the fix shows only test names, the error text and the new unit test. `differential_voltage_method_on_a_diff_bundle_…`, `…does_not_solve_the_operating_point_again`, `src_lib_msl`/`under_src` (path compounds), the "methods appendix" names, `of the` in place of the dropped possessives, `one_volt`, `one_milliampere`, `microseconds`, `amperes`. `#[test]` count 4 459 → 4 460 (the new guard unit test) | yes |
+| P20-3 | `CLAUDE.md` says `CoreNet`. Appendix C says `min_time_step` and `prev_time_step`. The step-floor error says `min_time_step` (030c1b9a9). That is the declared text change, and the Book CLI listing `solver#21` and its fingerprint follow | yes, see note 2 |
+| P20-4 | "nineteen" runtime rows in T136, its Note and T137's Note. The T132 departure lists the word-diff token counts. The map row is `_unused_abscissa`. `diode_rev`/`diode_rs` are back in the third columns of `rev`/`rs` | yes, see note 1 |
+
+Notes (Low, not blocking):
+
+1. `diode_rev` and `diode_rs` are kept by a third column plus 4 allowance rows and 4 map rows (`diode_rev`→`diode_reverse`, `diode_rs`→`diode_series_resistance`, task T136). Those map rows can never run, because the twin lookup needs `fn diode_rev() {`. Two things now disagree with the data:
+   - T136's Note says "the twin rows are gone from the map and the allowance".
+   - Its first Done-when box ("no crate but `piperine-lang` has a row") is checked.
+
+   T140's `no_renamed_name_survives_in_a_comment` will also read `diode_rev`/`diode_rs` from the `old` column. The consistent form is the one used for the other seven twins: make `diode_rev` and `diode_rs` compound terms, drop the two third-column entries, and delete the 4 map rows and the 4 allowance rows.
+2. `docs/spec/appendix_c_implementation.md:76` still cites `TrBdf2::stage_coeffs` and `TrBdf2::jump_coeffs`, now `stage_coefficients` and `jump_coefficients` (`analog-solver/src/math/integration.rs:104,117`). Also, the error's advice "raise `min_time_step`" names an option that neither the CLI nor the API exposes. That was already true of `dt_min`; it is noted only.
