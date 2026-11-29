@@ -3923,3 +3923,58 @@ Notes (Low, not blocking):
 
    T140's `no_renamed_name_survives_in_a_comment` will also read `diode_rev`/`diode_rs` from the `old` column. The consistent form is the one used for the other seven twins: make `diode_rev` and `diode_rs` compound terms, drop the two third-column entries, and delete the 4 map rows and the 4 allowance rows.
 2. `docs/spec/appendix_c_implementation.md:76` still cites `TrBdf2::stage_coeffs` and `TrBdf2::jump_coeffs`, now `stage_coefficients` and `jump_coefficients` (`analog-solver/src/math/integration.rs:104,117`). Also, the error's advice "raise `min_time_step`" names an option that neither the CLI nor the API exposes. That was already true of `dt_min`; it is noted only.
+
+## Phase 19 — re-verification (fix round 1, 9a4d2c688)
+
+**Verdict**: FAIL (one Medium, one Low). Every gate is green and P19-1 and P19-3 to P19-8 are closed. P19-2 is only partly closed: `docs/pom` still names removed items, and in three cells it now shows a type where it lists variants.
+**Head**: 9a4d2c688 on `feature/code-clarity-p19` (8943498fc merges P20, 5b94c87a8 is the fix, 9a4d2c688 corrects one map row). Gates were rerun as before (target-a, guard sources touched first).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings |
+| The README's four `--no-run` lines | 12 test executables built, 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 134 passed, 0 failed |
+| `-p piperine-lang -p piperine-lang-fixtures` (with doctests) | 1 490 passed, 0 failed |
+| `-p piperine-transpile` | 168 passed, 0 failed |
+| `-p piperine-api -p piperine-plan -p piperine-interp -p piperine-cli -p piperine-project` | 647 passed, 0 failed |
+| `-p piperine-parity` | 658 passed, 0 failed |
+| `-p piperine --test book --test integrated` | 400 passed, 0 failed |
+
+| Finding | Re-check | Closed |
+| --- | --- | --- |
+| P19-1 | `buck_whole` compiles (`initial_value`, `TopDesign::rising_edge`); the unused imports are gone from the seven targets and from root `book_buck`. `the_on_demand_targets_are_compiled_by_a_documented_command` requires every `ON_DEMAND_TARGETS` entry (checked against each manifest's `test = false`) on a `--no-run` line of the README, with a planted case on each side. `CLAUDE.md` points the reader there. The class is closed for whoever runs those lines, but see P19-R2 | yes |
+| P19-2 | the cells I named are fixed, and `mapping_has_a_crate_row` requires `design.crate_named(`. Others remain (P19-R1) | partly |
+| P19-3 | `crate_id` on `SourceFileData`/`SourceFileRepr`/`DependencyData` and P20's `ResolvedPackage`; `Design::crate_named`; `SourceFile::owning_crate`/`Reflect::owning_crate`; the serde key in `tests/pom/crates.rs` follows. `owning` is a dictionary word. The new `test_only_items` row for `crate_named` is accepted: before the rename the scan matched product uses of the field `krate` by spelling | yes |
+| P19-4 | six tests renamed through `repoints/T130b.tsv` (its header says "seven"; six rows). Each new name is declared and each old name is gone. The names say what the bodies assert (`…under_discrete_control…`, `…module_hash_index`, `a_form_a_later_phase_delivers_stays_p0001_by_name`, …). Bodies are unchanged | yes |
+| P19-5 | `BinaryOperator`, `SyntaxUnaryOperator`; no `BinOp`/`UnOp` is left in the tree (the `syn::BinOp` in a test is the `syn` crate's) | yes |
+| P19-6 | `PomMetadata`, `SyntaxMetadata`, `PomDoc`, `SyntaxPlaceStep`, `IterationOutcome`, `HostSourceParam::Potential0/1` (the printed `v0`/`v1` are unchanged) | yes |
+| P19-7 | the boxes are ticked; one Departures paragraph per task, and T130's names every edit outside `elab/` | yes |
+| P19-8 | the `Debug` texts follow the handle names; `long_functions.tsv` no longer says `ExprKind` | yes |
+| P20 merge intact | outside lang, the tree differs from f2e563197 only by P19's own edits (api, parity, project `crate_id`, the guard, the README and CLAUDE.md lines). All 1 755 rows of T126–T136 were rechecked. The rows that do not match the tree (some T133/T134 field rows that are really multi-line parameters, and some T134–T136 test-function rows) match f2e563197 byte for byte in their files, so no P20 rename was undone. The transpile `rt/` `repeated_type_names` rows were stale and are gone, and the guard is green | yes |
+| Allowances | against f2e563197: lang `undeclared_words` 550 → 10 and `repeated_type_names` 78 → 0; transpile 3 → 0; `undocumented_items`, `impls_away_from_their_type`, `long_functions` and `duplicate_tests` keep their row count and sum (re-keyed); `test_only_items` +1 (the kept `crate_named` row above) | yes |
+| Tests not weakened | round diff: 419 assertion or `#[test]` lines removed, 424 added. The removed lines are renames, and the additions are the planted cases of the new guard | yes |
+
+### P19-R1 (Medium): `docs/pom` still names removed items, and three cells now show a type where they list variants
+
+T128's done-when ("`docs/pom/` names existing items") still fails:
+- **Variants replaced by type names.** T131's pass replaced variant names with type names in `docs/pom/mapping.md`:
+  - `:19` lists `NatureFieldNode` (`ReflectedQuantity`, `Value`); the variants are `Quantity` and `Value`.
+  - `:34` lists `BodyTypeKind` (`ReflectedPath`, `Array`, `Flip`); the variant is `Path`.
+  - `:45` lists `BodyExpressionKind` (`ReflectedPath`, `PomIndex`, `ReflectedField`); the variants are `Path`, `Index` and `Field`.
+
+  The T131 Departures say that a variant spelled like a type stays as it is; these three cells contradict that.
+- **Stale type names.**
+  - `Index` for the type `PomIndex`: `model.md:186` (the `index` field's type) and the heading `reflection.md:1443` (`#### Index`, whose table is `references`/`writers`/`instantiated_by`).
+  - `Resolution` for the type `PomResolution`: `model.md:33,837`, `reflection.md:1146,1331`, `resolution.md:5`.
+  - `Vec<Doc>` at `model.md:1198` (now `PomDoc`).
+  - "a `Binding`/`Nature`/`Quantity`/`Trait` handle" at `reflection.md:297-317` and "`Module`, `Port`, `Signal`, …" at `:258`. The handles are `ReflectedBinding`, … (`Signal` is right).
+  - "An `Instance` is not stored" at `model.md:36` (`ReflectedInstance`).
+- **Stale methods.**
+  - `ReflectedPort::ty`, `Signal::ty`, `ReflectedField::ty` at `mapping.md:34,133`; T128 made them `value_type`.
+  - `Reflect::decl` at `model.md:1742` and `decl()` at `reflection.md:25`; they are now `declaration`.
+
+Fix: correct these cells. The three `mapping.md` cells take the variant names back. A mechanical check would stop the class recurring: resolve every backticked `Name`/`Name::member` of `docs/pom` against the names declared in `piperine-lang/src`, with variants listed per enum, either in `tests/pom/docs.rs` or as a one-off script before T137 and T139 rename modules and the crate.
+
+### P19-R2 (Low): the feature's `**Build**` line does not carry the `--no-run` lines
+
+`CLAUDE.md` and design.md say the Build line also runs the README's four `--no-run` lines. But `tasks.md:14`'s `**Build**` is still only `cargo build --workspace --all-targets …` plus the guards. Those `--no-run` lines are also not held to the zero-warnings filter. T137 to T140 rename modules and crates, and the executor reads that line. Fix: add the four `--no-run` lines to `**Build**`, piped through the same `grep -qE '^(warning|error)'` filter.
