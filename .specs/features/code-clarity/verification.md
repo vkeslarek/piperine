@@ -3978,3 +3978,32 @@ Fix: correct these cells. The three `mapping.md` cells take the variant names ba
 ### P19-R2 (Low): the feature's `**Build**` line does not carry the `--no-run` lines
 
 `CLAUDE.md` and design.md say the Build line also runs the README's four `--no-run` lines. But `tasks.md:14`'s `**Build**` is still only `cargo build --workspace --all-targets …` plus the guards. Those `--no-run` lines are also not held to the zero-warnings filter. T137 to T140 rename modules and crates, and the executor reads that line. Fix: add the four `--no-run` lines to `**Build**`, piped through the same `grep -qE '^(warning|error)'` filter.
+
+## Phase 19 — re-verification 2 (fix round 2, 007b95f3d)
+
+**Verdict**: PASS. P19-R1 and P19-R2 are closed and every gate is green. There are two Low notes on the new docs check, neither blocking.
+**Head**: 007b95f3d on `feature/code-clarity-p19`. Gates rerun as before (target-a, guard sources touched first).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings |
+| The four `--no-run` lines of the `**Build**` line | 12 executables built, 0 warnings |
+| `cargo test -p piperine-repository-guards` | 134 passed, 0 failed |
+| `-p piperine-lang -p piperine-lang-fixtures` (with doctests) | 1 491 passed, 0 failed |
+| `-p piperine-api -p piperine-plan -p piperine-interp -p piperine-cli -p piperine-transpile -p piperine-project` | 815 passed, 0 failed |
+| `-p piperine-parity` | 658 passed, 0 failed |
+| `-p piperine --test book --test integrated` | 400 passed, 0 failed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P19-R1 cells | `mapping.md:19,34,45` list the variants again (`Quantity`, `Path`, `Index`, `Field`). Other fixes: `PomIndex` at `model.md:186` and the heading `reflection.md:1443`, `PomResolution`, `PomDoc` and `Reflected*` handle prose, `value_type` for `::ty` (`mapping.md:34,133`), and `declaration` for `decl`. `BuiltinKind` rows now name only the variants it has (`Type`, `Trait`, `Method`, `Node`). Two independent scans find nothing stale: (a) backticked CamelCase names outside fences, composites included, that `piperine-lang`/`piperine-ir` sources do not spell (only `Send`/`Sync`, which are std); (b) `Type::member` and `method(&self …)` inside composite cells (only the wildcard `Declaration::as_*`) | yes |
+| New check `every_rust_looking_name_of_the_docs_is_declared` | uses a `syn` visitor over `piperine-lang/src` (types with fields, methods, associated constants and variants, plus variant fields; every fn name). It judges `Type::member`, `name()` and bare CamelCase tokens outside fences, and its planted case shows three stale names caught while a current name and a fenced one are not. The allowlists are narrow: `MSL_NAMES` holds 34 grammar productions, MSL keywords and std spellings; `OTHER_CRATES` holds 8 (`Vec`, `String`, `PathBuf`, `Copy`, `Clone`, `Deserialize`, `Self`, `QuantityRole`). It does catch stale names. See N1 and N2 for its limits | yes |
+| `dir` → `direction` | the five map rows (msl `Field`/`Port`, `FieldData`/`PortData`, `ReflectedField`) are now `direction`. Each holds `Option<Direction>`, so the name is honest. The path-directory rows (T135/T136) keep `directory`. No `directory` holding a `Direction` remains in any crate; `docs/pom` uses `direction(self)` and `ReflectedPort::direction`/`ReflectedField::direction`. The `undocumented_items` row was re-keyed with no net change | yes |
+| P19-R2 | `tasks.md:14` `**Build**` carries the four `--no-run` lines, each piped through the warnings filter | yes |
+| `repoints/T130b.tsv` header | says six, matching its six rows | yes |
+| Behaviour and tests | the src diff is the `direction` rename only, and the test edits rename the accessor in four assertions with the same expected values. One test added, with a `kept` verdict in `uncited_tests.tsv` | yes |
+
+### Notes (Low, not blocking)
+
+- N1: the docs check skips any backticked span that is not a bare word, `Type::member` or `name()`. That covers signatures (`type_node(&self, id: TypeId)`), generics (`Option<ReflectedBinding<'d>>`, `Vec<PomDoc>`) and struct-like cells (`{ meta: PomMetadata, … }`), which hold most of the type names in the Returns columns. A stale `Vec<Doc>` would pass. Fix: split such spans into their identifiers and `A::b` pairs and judge each, ignoring lower-case identifiers. Do it before T137/T139, or with T140.
+- N2: a bare CamelCase token passes when *any* enum declares a variant of that spelling, so a stale type name that is also some variant (`Index`, `Path`, `Field`) passes. That is how the P19-R1 type-for-variant cells would also slip past. Accepted as a limit of a spelling-level check. Judging a `Kind` (`A`, `B`) list against the enum named before it would close it.
