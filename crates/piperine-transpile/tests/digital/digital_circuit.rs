@@ -141,7 +141,7 @@ impl CircuitDesigns {
         let bindings = if bound { vec![Some(0), Some(0), None] } else { vec![None, None, None] };
         b.bind_child_carriers(top_body, 0, bindings).expect("a body this builder handed out");
         let changed = b.event(top_body, Event { source: EventSource::Changed(0), guard: None, origin: CircuitDesigns::at() }).expect("a body this builder handed out");
-        let mut x = digital::Dx::new(&mut b, "top.msl", 6, 40);
+        let mut x = digital::DigitalExpressionBuilder::new(&mut b, "top.msl", 6, 40);
         let clk = x.carrier(0, ValueType::Bool);
         let toggled = x.unary(UnaryOp::Not, clk, ValueType::Bool);
         let half = x.real(2.5e-9);
@@ -172,7 +172,7 @@ impl CircuitRun {
     }
 
     /// Compiles `ir`, runs the circuit for 30 ns and returns the bytes of the net `Top.q`.
-    fn q_after(ir: Ir) -> Vec<u8> {
+    fn output_after(ir: Ir) -> Vec<u8> {
         let ir = Arc::new(ir);
         let cache = tempfile::tempdir().expect("a temp dir");
         let compiled = Transpiler::new(ir.clone())
@@ -204,10 +204,10 @@ impl CircuitRun {
 fn carrier_ports_bind_to_design_nets() {
     // dpwm.msl:10 the oscillator runs, and lib.msl's flip-flop takes `d` (the same net as its
     // clock) high at a rising edge: `q`, read by its net name, is true
-    assert_eq!(CircuitRun::q_after(CircuitDesigns::oscillator_into_flip_flop(true)), HIGH, "q holds the level d had at the first rising edge");
+    assert_eq!(CircuitRun::output_after(CircuitDesigns::oscillator_into_flip_flop(true)), HIGH, "q holds the level d had at the first rising edge");
     // the binding is what carries it: with `d` on a net nothing writes, the flip-flop samples an
     // unknown and `q` is never true
-    assert_ne!(CircuitRun::q_after(CircuitDesigns::oscillator_into_flip_flop(false)), HIGH, "an undriven d gives no true q");
+    assert_ne!(CircuitRun::output_after(CircuitDesigns::oscillator_into_flip_flop(false)), HIGH, "an undriven d gives no true q");
 }
 
 #[test]
@@ -236,11 +236,11 @@ fn a_parent_signal_reaches_its_childrens_ports() {
     // part II §5: a parent's `signal` is the net its children's ports meet on, so the parent's
     // commits reach them. The parent toggles clk every 2.5 ns from false, so its first rise is
     // at 2.5 ns, where the flip-flop samples d (clk itself, high): q is true from then on
-    assert_eq!(CircuitRun::q_after(CircuitDesigns::parent_clocked(true, Some(false))), HIGH, "q holds the level d had at the first rising edge");
+    assert_eq!(CircuitRun::output_after(CircuitDesigns::parent_clocked(true, Some(false))), HIGH, "q holds the level d had at the first rising edge");
     // the binding is what carries it: with ff's clk and d on a net of their own, nothing writes
     // them, the flip-flop sees no edge and q never leaves its initial value (`q: Bit = false`,
     // abi.md §11.4: q is `init LOW`)
-    assert_eq!(CircuitRun::q_after(CircuitDesigns::parent_clocked(false, Some(false))), LOW, "q is never true with the signal bound to no child");
+    assert_eq!(CircuitRun::output_after(CircuitDesigns::parent_clocked(false, Some(false))), LOW, "q is never true with the signal bound to no child");
     // the signal is a PORT pin of the top's shape, and the shape is valid (abi.md §3.1: a PORT is
     // bound by the netlist)
     let ir = CircuitDesigns::parent_clocked(true, Some(false));
@@ -252,7 +252,7 @@ fn a_parent_signal_reaches_its_childrens_ports() {
 }
 
 #[test]
-fn a_net_starts_at_its_own_init() {
+fn a_net_starts_at_its_own_initial_value() {
     use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
     use piperine_digital_solver::tick::DigitalTick;
     // part II §5: a net's `init` is its value before any write. At (0, 0) the parent's

@@ -1395,7 +1395,7 @@ Frame	WalkFrame	type	piperine-interp	crates/piperine-interp/src/walk.rs		T136
 Held	WalkHeld	type	piperine-interp	crates/piperine-interp/src/walk.rs		T136
 Value	WalkValue	type	piperine-interp	crates/piperine-interp/src/walk.rs		T136
 Walk	InterpreterWalk	type	piperine-interp	crates/piperine-interp/src/walk.rs		T136
-Lab	Laboratory	type	piperine-interp	crates/piperine-interp/src/walk.rs	tests	T136
+Lab	WalkLaboratory	type	piperine-interp	crates/piperine-interp/src/walk.rs	tests	T136
 stim_site	stimulus_site	method	piperine-interp	crates/piperine-interp/src/walk/sites.rs	Walk	T136
 env	environment	method	piperine-interp	crates/piperine-interp/tests/interpreter/frozen.rs	Added	T136
 n	emission_coefficient	field	piperine-interp	crates/piperine-interp/tests/interpreter/limit.rs	Junction	T136
@@ -1408,9 +1408,9 @@ a_held_node_gives_has_init	a_held_node_gives_has_initial_value	function	piperine
 every_m1_shape_validates	every_core_shape_validates	function	piperine-interp	crates/piperine-interp/tests/interpreter/shape.rs		T136
 sites_declare_limit_and_stim_inputs	sites_declare_limit_and_stimulus_inputs	function	piperine-interp	crates/piperine-interp/tests/interpreter/shape.rs		T136
 a_stim_writes_its_phasor	a_stimulus_writes_its_phasor	function	piperine-interp	crates/piperine-interp/tests/interpreter/stimulus.rs		T136
-Lab	Laboratory	type	piperine-interp	crates/piperine-interp/tests/interpreter/stimulus.rs		T136
+Lab	StimulusLaboratory	type	piperine-interp	crates/piperine-interp/tests/interpreter/stimulus.rs		T136
 the_terms_function_reads_the_stim_value	the_terms_function_reads_the_stimulus_value	function	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
-Lab	Laboratory	type	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
+Lab	TermsLaboratory	type	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
 b	builder	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T136
 col	column	field	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Ex	T126
 isource	current_source	method	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/devices.rs	Devices	T126
@@ -1530,7 +1530,7 @@ hi	high	field	piperine-parity	crates/piperine-parity/tests/source_structure/gene
 lo	low	field	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs	Window	T136
 a_function_bounded_by_an_h8_trait_or_repr_runs_per_instance	a_function_bounded_by_a_derivable_trait_or_repr_runs_per_instance	function	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs		T136
 Pt	FunctionPoint	type	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs		T136
-Rect	Rectangle	type	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs		T136
+Rect	GenericRectangle	type	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs		T136
 Sq	SquareModel	type	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs		T136
 B	Second	variant	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs	Phase	T136
 C	Third	variant	piperine-parity	crates/piperine-parity/tests/source_structure/generics.rs	Phase	T136
@@ -1680,7 +1680,7 @@ kmax	step_limit	field	piperine-api	crates/piperine-api/src/recorder.rs	Grid	T136
 wrt	with_respect_to	field	piperine-api	crates/piperine-api/src/request.rs	Analysis::Sens	T136
 fns	functions	field	piperine-digital-solver	crates/piperine-digital-solver/src/dag.rs	Step::Relax	T133
 k	function_index	field	piperine-digital-solver	crates/piperine-digital-solver/src/plan.rs	NetWriter::Function	T133
-Rng	RandomNumberGenerator	type	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
+Rng	TermsRandomNumberGenerator	type	piperine-interp	crates/piperine-interp/tests/interpreter/terms.rs		T136
 args	arguments	field	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task::Return	T126
 e	expression	field	piperine-ir	crates/piperine-ir/src/model/digital.rs	EventSource::Cross	T126
 args	arguments	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Call	T126

@@ -22,7 +22,7 @@ use piperine_ir_fixtures::structure;
 use piperine_ir_fixtures::operators;
 
 use devices::Devices;
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use models::{In, Models};
 use piperine_device_fixtures::shapes::View;
 use operators::Operators;
@@ -85,12 +85,12 @@ impl Amended {
 
     /// `i(p, n) +> v(p, n) * if is_static() { 0.0 } else { now() };`
     fn clocked(b: &mut IrBuilder) {
-        let mut x = Dx::new(b, Amended::F, 2, 10);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 2, 10);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let stat = x.b.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o.clone());
+        let stat = x.builder.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o.clone());
         let zero = x.real(0.0);
-        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o);
+        let now = x.builder.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o);
         let level = x.if_(stat, zero, now, ValueType::F64);
         let value = x.bin(BinaryOp::Mul, v, level, ValueType::F64);
         let stmt = b.statement(Statement::Contribute {
@@ -109,11 +109,11 @@ impl Amended {
 
     /// The shape of the elaborator's host source (PI-07): `v(p, gnd) +> now() + ac_stim(1.0);`
     fn host_source(b: &mut IrBuilder) {
-        let mut x = Dx::new(b, Amended::F, 30, 10);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 30, 10);
         let o = x.origin();
-        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
+        let now = x.builder.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
         let mag = x.real(1.0);
-        let stim = x.b.expression(Expression::Stimulus { site: 0, magnitude: mag, phase: None }, ValueType::F64, o);
+        let stim = x.builder.expression(Expression::Stimulus { site: 0, magnitude: mag, phase: None }, ValueType::F64, o);
         let value = x.bin(BinaryOp::Add, now, stim, ValueType::F64);
         let stmt = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let el = Buck::electrical(b);
@@ -128,9 +128,9 @@ impl Amended {
 
     /// `v(p, n) +> ddt(i(p, n));`
     fn inductor(b: &mut IrBuilder) {
-        let x = Dx::new(b, Amended::F, 12, 10);
+        let x = DigitalExpressionBuilder::new(b, Amended::F, 12, 10);
         let o = x.origin();
-        let flow = x.b.expression(Expression::Flow { branch: 0 }, ValueType::F64, o);
+        let flow = x.builder.expression(Expression::Flow { branch: 0 }, ValueType::F64, o);
         let stmt = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Potential,
@@ -149,9 +149,9 @@ impl Amended {
     fn timer(b: &mut IrBuilder) {
         let body = b.body(Buck::spec("Timer", Amended::F, 21));
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 21, 20)).expect("a body this builder handed out");
-        let when = Dx::new(b, Amended::F, 22, 10).real(1.0);
+        let when = DigitalExpressionBuilder::new(b, Amended::F, 22, 10).real(1.0);
         let event = b.event(body, Event { source: EventSource::At(when), guard: None, origin: Amended::at(22) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Amended::F, 22, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 22, 20);
         let yes = x.boolean(true);
         let commit = x.commit(0, yes, None);
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Amended::F, 22);
@@ -162,7 +162,7 @@ impl Amended {
         let body = b.body(Buck::spec("Settling", Amended::F, 51));
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 51, 20)).expect("a body this builder handed out");
         let event = b.event(body, Event { source: EventSource::Settle, guard: None, origin: Amended::at(52) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Amended::F, 52, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 52, 20);
         let yes = x.boolean(true);
         let commit = x.commit(0, yes, None);
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Amended::F, 52);
@@ -174,17 +174,17 @@ impl Amended {
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 31, 20)).expect("a body this builder handed out");
         let sim = b.stream(body, Stream { name: "sim".into(), fields: vec![StreamField { name: "finish".into(), value_type: ValueType::Bool }] }).expect("a body this builder handed out");
         let event = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Amended::at(32) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Amended::F, 32, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 32, 20);
         let yes = x.boolean(true);
-        let emit = x.b.statement(Statement::Emit { stream: sim, fields: vec![EmitField::Value { field: 0, value: yes }] });
+        let emit = x.builder.statement(Statement::Emit { stream: sim, fields: vec![EmitField::Value { field: 0, value: yes }] });
         Buck::reaction(b, body, vec![event], vec![emit], vec![], Amended::F, 32);
     }
 
     /// `i(p, n) +> if clk.prev() { 1.0 } else { 0.0 };`
     fn edge(b: &mut IrBuilder) {
-        let mut x = Dx::new(b, Amended::F, 42, 10);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 42, 10);
         let o = x.origin();
-        let was_high = x.b.expression(Expression::Previous(0), ValueType::Bool, o);
+        let was_high = x.builder.expression(Expression::Previous(0), ValueType::Bool, o);
         let one = x.real(1.0);
         let zero = x.real(0.0);
         let value = x.if_(was_high, one, zero, ValueType::F64);
@@ -341,17 +341,17 @@ impl Added {
     }
 
     /// `i(p, n) +> v(p, n) * <read>`, the read an environment form of `ty`.
-    fn env(b: &mut IrBuilder, name: &str, env: ValueEnvironment) {
-        let mut x = Dx::new(b, Amended::F, 2, 10);
+    fn environment(b: &mut IrBuilder, name: &str, env: ValueEnvironment) {
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 2, 10);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
         let read = match env {
             ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven => {
-                let on = x.b.expression(Expression::Environment(env), ValueType::Bool, o);
+                let on = x.builder.expression(Expression::Environment(env), ValueType::Bool, o);
                 let (one, zero) = (x.real(1.0), x.real(0.0));
                 x.if_(on, one, zero, ValueType::F64)
             }
-            _ => x.b.expression(Expression::Environment(env), ValueType::F64, o),
+            _ => x.builder.expression(Expression::Environment(env), ValueType::F64, o),
         };
         let value = x.bin(BinaryOp::Mul, v, read, ValueType::F64);
         Added::contribution(b, name, value, vec![]);
@@ -362,14 +362,14 @@ impl Added {
         let nodes = Amended::ports(b);
         let body = b.body(BodySpec { nodes, ..Buck::spec(name, Amended::F, 1) });
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 1, 20)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Amended::F, 2, 10);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 2, 10);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let tol = x.real(1e-9);
         let event = b.event(
             body,
             Event { source: EventSource::Cross { expression: v, ttol: ttol.then_some(tol), etol: etol.then_some(tol) }, guard: None, origin: Amended::at(2) },
         ).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Amended::F, 3, 10);
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 3, 10);
         let yes = x.boolean(true);
         let commit = x.commit(0, yes, None);
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Amended::F, 3);
@@ -378,8 +378,8 @@ impl Added {
     /// `Row(p, n)`: `i(p, n) +> <the row as an f64>`, run through its `terms` function.
     fn row(method: M, recv: &ValueType, args: &[ValueType], result: &ValueType) -> String {
         let mut b = IrBuilder::new();
-        let mut x = Dx::new(&mut b, Amended::F, 2, 10);
-        let operand = |x: &mut Dx<'_>, ty: &ValueType| match ty {
+        let mut x = DigitalExpressionBuilder::new(&mut b, Amended::F, 2, 10);
+        let operand = |x: &mut DigitalExpressionBuilder<'_>, ty: &ValueType| match ty {
             ValueType::F64 => x.probe(Terminal::Node(0), Terminal::Node(1)),
             other => x.integer(1, other.clone()),
         };
@@ -418,21 +418,21 @@ impl Added {
 #[test]
 fn the_interpreter_refuses_each_new_form_by_name() {
     // `Interpreter::new` names the body-level forms, one entry per body and form.
-    assert_eq!(Added::refused(|b| Added::env(b, "Freq", ValueEnvironment::Frequency)), ["freq()"]);
+    assert_eq!(Added::refused(|b| Added::environment(b, "Freq", ValueEnvironment::Frequency)), ["freq()"]);
     for (kind, name) in [
         (ValueAnalysisKind::Dc, "analysis(Dc)"),
         (ValueAnalysisKind::Transient, "analysis(Transient)"),
         (ValueAnalysisKind::Ac, "analysis(Ac)"),
         (ValueAnalysisKind::Noise, "analysis(Noise)"),
     ] {
-        assert_eq!(Added::refused(|b| Added::env(b, "Kind", ValueEnvironment::Analysis(kind))), [name]);
+        assert_eq!(Added::refused(|b| Added::environment(b, "Kind", ValueEnvironment::Analysis(kind))), [name]);
     }
     assert_eq!(
         Added::refused(|b| {
-            let mut x = Dx::new(b, Amended::F, 2, 10);
+            let mut x = DigitalExpressionBuilder::new(b, Amended::F, 2, 10);
             let step = x.real(1e-9);
             let cap = b.statement(Statement::BoundStep { site: 0, value: step, when: None });
-            let value = Dx::new(b, Amended::F, 3, 10).real(0.0);
+            let value = DigitalExpressionBuilder::new(b, Amended::F, 3, 10).real(0.0);
             Added::contribution(b, "Cap", value, vec![cap]);
         }),
         ["bound_step"]
@@ -447,8 +447,8 @@ fn the_interpreter_refuses_each_new_form_by_name() {
             let body = b.body(Buck::spec("Which", Amended::F, 1));
             b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Amended::F, 1, 20)).expect("a body this builder handed out");
             let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Amended::at(2) }).expect("a body this builder handed out");
-            let mut x = Dx::new(b, Amended::F, 3, 10);
-            let fired = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());
+            let mut x = DigitalExpressionBuilder::new(b, Amended::F, 3, 10);
+            let fired = x.builder.expression(Expression::Fired(0), ValueType::Bool, x.origin());
             let commit = x.commit(0, fired, None);
             Buck::reaction(b, body, vec![changed], vec![commit], vec![], Amended::F, 3);
         })
@@ -459,7 +459,7 @@ fn the_interpreter_refuses_each_new_form_by_name() {
     );
 
     // The walk names a method row, `unwrap` and `expect` when it meets one: one case per row.
-    let (f, i8_, u8_, u32_, i32_) = (ValueType::F64, ValueAliases::i(8), ValueAliases::u(8), ValueAliases::u(32), ValueAliases::i(32));
+    let (f, i8_, u8_, u32_, i32_) = (ValueType::F64, ValueAliases::signed(8), ValueAliases::unsigned(8), ValueAliases::unsigned(32), ValueAliases::signed(32));
     let rows: Vec<(M, ValueType, Vec<ValueType>, ValueType)> = vec![
         (M::Sin, f.clone(), vec![], f.clone()),
         (M::Cos, f.clone(), vec![], f.clone()),
@@ -502,10 +502,10 @@ fn the_interpreter_refuses_each_new_form_by_name() {
     }
     for (message, name) in [(None, "unwrap"), (Some("no flag".to_string()), "expect")] {
         let mut b = IrBuilder::new();
-        let mut x = Dx::new(&mut b, Amended::F, 2, 10);
+        let mut x = DigitalExpressionBuilder::new(&mut b, Amended::F, 2, 10);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let yes = x.boolean(true);
-        let value = x.b.expression(Expression::Unwrap { is: yes, value: v, message }, ValueType::F64, x.origin());
+        let value = x.builder.expression(Expression::Unwrap { is: yes, value: v, message }, ValueType::F64, x.origin());
         let body = Added::contribution(&mut b, "Row", value, vec![]);
         let top = Devices::alone(&mut b, body, "H", 1, vec![]);
         let got = Added::terms(Models::of(b.finish(top)));
@@ -518,15 +518,15 @@ fn the_interpreter_refuses_each_new_form_by_name() {
 #[test]
 fn resolved_forms_are_refused_by_name() {
     let named = Added::refused(|b| {
-        let mut x = Dx::new(b, Amended::F, 2, 10);
-        let zero = x.integer(0, ValueAliases::u(8));
+        let mut x = DigitalExpressionBuilder::new(b, Amended::F, 2, 10);
+        let zero = x.integer(0, ValueAliases::unsigned(8));
         let instances: Vec<_> = (0..=1u64)
             .map(|count| {
                 b.function(BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: Amended::at(2),
                     params: vec![Local { name: "drives".into(), value_type: ValueType::Array(Box::new(ValueType::Bool), count), mutable: false }],
-                    return_type: ValueAliases::u(8),
+                    return_type: ValueAliases::unsigned(8),
                     locals: vec![],
                     body: zero,
                 })
@@ -534,15 +534,15 @@ fn resolved_forms_are_refused_by_name() {
             .collect();
         let resolver = b.body(Buck::spec("Resolver", Amended::F, 1));
         b.carrier(resolver, Buck::carrier("d0", ValueType::Bool, CarrierRole::In, None, Amended::F, 1, 20)).expect("a body this builder handed out");
-        b.carrier(resolver, Buck::carrier("v", ValueAliases::u(8), CarrierRole::Out, None, Amended::F, 1, 30)).expect("a body this builder handed out");
-        let x = Dx::new(b, Amended::F, 3, 10);
-        let resolve = x.b.expression(Expression::Resolve { by_count: instances, drives: vec![0], except: None }, ValueAliases::u(8), x.origin());
+        b.carrier(resolver, Buck::carrier("v", ValueAliases::unsigned(8), CarrierRole::Out, None, Amended::F, 1, 30)).expect("a body this builder handed out");
+        let x = DigitalExpressionBuilder::new(b, Amended::F, 3, 10);
+        let resolve = x.builder.expression(Expression::Resolve { by_count: instances, drives: vec![0], except: None }, ValueAliases::unsigned(8), x.origin());
         b.drive(resolver, piperine_ir::Drive { carrier: 1, value: resolve, after: None, origin: Amended::at(3), element: None, path: vec![] }).expect("a body this builder handed out");
         let holder = b.body(Buck::spec("Holder", Amended::F, 1));
-        b.carrier(holder, Buck::carrier("w", ValueAliases::u(8), CarrierRole::Resolved { driven: ValueType::Bool, port: true }, None, Amended::F, 1, 20)).expect("a body this builder handed out");
-        b.carrier(holder, Buck::carrier("seen", ValueAliases::u(8), CarrierRole::Signal, None, Amended::F, 1, 30)).expect("a body this builder handed out");
-        let x = Dx::new(b, Amended::F, 4, 10);
-        let others = x.b.expression(Expression::Others(0), ValueAliases::u(8), x.origin());
+        b.carrier(holder, Buck::carrier("w", ValueAliases::unsigned(8), CarrierRole::Resolved { driven: ValueType::Bool, port: true }, None, Amended::F, 1, 20)).expect("a body this builder handed out");
+        b.carrier(holder, Buck::carrier("seen", ValueAliases::unsigned(8), CarrierRole::Signal, None, Amended::F, 1, 30)).expect("a body this builder handed out");
+        let x = DigitalExpressionBuilder::new(b, Amended::F, 4, 10);
+        let others = x.builder.expression(Expression::Others(0), ValueAliases::unsigned(8), x.origin());
         b.drive(holder, piperine_ir::Drive { carrier: 1, value: others, after: None, origin: Amended::at(4), element: None, path: vec![] }).expect("a body this builder handed out");
     });
     assert!(named.contains(&"others() of a resolved carrier".to_string()), "`others()` is named: {named:?}");
@@ -554,14 +554,14 @@ fn the_level_nodes_are_refused_by_name() {
     // The walk names `same` and `cast` when it meets one, as the source spells them (R1, the
     // interpreter is frozen at the M1 analog subset): `same(v, v)` of a value read from a probe,
     // in a statement of the block that gives the contribution its value.
-    type Node = fn(&mut Dx<'_>, piperine_ir::ExpressionId) -> piperine_ir::ExpressionId;
+    type Node = fn(&mut DigitalExpressionBuilder<'_>, piperine_ir::ExpressionId) -> piperine_ir::ExpressionId;
     let nodes: [(&str, Node); 2] = [
         ("same", |x, v| x.same(v, v)),
-        ("cast", |x, v| x.level_cast(v, ValueAliases::u(64), None, ValueType::Option(Box::new(ValueAliases::u(64))))),
+        ("cast", |x, v| x.level_cast(v, ValueAliases::unsigned(64), None, ValueType::Option(Box::new(ValueAliases::unsigned(64))))),
     ];
     for (name, node) in nodes {
         let mut b = IrBuilder::new();
-        let mut x = Dx::new(&mut b, Amended::F, 2, 10);
+        let mut x = DigitalExpressionBuilder::new(&mut b, Amended::F, 2, 10);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let form = node(&mut x, v);
         let held = x.statement(form);
@@ -777,11 +777,11 @@ fn each_composite_values_form_is_refused_by_name() {
     assert_eq!(whiled, ["a while loop", "continue"]);
     let ranged = Composite::refused(|b| {
         let (low, high) = {
-            let mut x = Dx::new(b, "composite.msl", 2, 5);
-            (x.integer(0, ValueAliases::u(8)), x.integer(2, ValueAliases::u(8)))
+            let mut x = DigitalExpressionBuilder::new(b, "composite.msl", 2, 5);
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(2, ValueAliases::unsigned(8)))
         };
         let kind = Expression::ForRange { local: 0, low, high, inclusive: false, reverse: false, body: vec![] };
-        (vec![Local { name: "k".into(), value_type: ValueAliases::u(8), mutable: false }], vec![Composite::run(b, kind, ValueType::Unit)])
+        (vec![Local { name: "k".into(), value_type: ValueAliases::unsigned(8), mutable: false }], vec![Composite::run(b, kind, ValueType::Unit)])
     });
     assert_eq!(ranged, ["a for loop"]);
 
@@ -818,7 +818,7 @@ fn each_composite_values_form_is_refused_by_name() {
         let array_type = ValueType::Array(Box::new(ValueType::F64), 2);
         let repeated = b.expression(Expression::ArrayRepeat { element: field, count: 2 }, array_type.clone(), Switching::at());
         let listed = b.expression(Expression::Array(vec![one, two]), array_type, Switching::at());
-        let zero = Dx::new(b, "composite.msl", 2, 5).integer(0, ValueAliases::u(8));
+        let zero = DigitalExpressionBuilder::new(b, "composite.msl", 2, 5).integer(0, ValueAliases::unsigned(8));
         let element = b.expression(Expression::Index { expression: listed, index: zero }, ValueType::F64, Switching::at());
         let length = b.expression(Expression::Length(repeated), ValueType::UnsignedInteger(64), Switching::at());
         let shape = b.type_data(TypeData {
@@ -873,9 +873,9 @@ fn each_composite_values_form_is_refused_by_name() {
     // `mem[1]`, `mem[1].prev()` and `mem[1].changed()` read in the `analog` block, and `on mem[1].changed()` (CV-34,
     // T70): each is named, after the carrier the body holds
     let reads = CarrierArrays::refused(true, |b| {
-        let one = Dx::new(b, "ram.msl", 4, 5).integer(1, ValueAliases::u(8));
-        let value = b.expression(Expression::CarrierElement { carrier: 0, index: one }, ValueAliases::u(8), Switching::at());
-        let before = b.expression(Expression::ElementPrevious { carrier: 0, index: one }, ValueAliases::u(8), Switching::at());
+        let one = DigitalExpressionBuilder::new(b, "ram.msl", 4, 5).integer(1, ValueAliases::unsigned(8));
+        let value = b.expression(Expression::CarrierElement { carrier: 0, index: one }, ValueAliases::unsigned(8), Switching::at());
+        let before = b.expression(Expression::ElementPrevious { carrier: 0, index: one }, ValueAliases::unsigned(8), Switching::at());
         let flag = b.expression(Expression::ElementChanged { carrier: 0, index: one }, ValueType::Bool, Switching::at());
         vec![value, before, flag]
     });
@@ -911,7 +911,7 @@ impl CarrierArrays {
         let at = |line: u32| IrOrigin { file: "ram.msl".into(), line, column: 1 };
         let leaf = window.then(|| {
             let leaf = b.body(BodySpec { name: "Leaf".into(), origin: at(8), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
-            b.carrier(leaf, Carrier { name: "q".into(), value_type: ValueAliases::u(8), role: CarrierRole::Out, initial_value: None, origin: at(8), count: None }).expect("a body this builder handed out");
+            b.carrier(leaf, Carrier { name: "q".into(), value_type: ValueAliases::unsigned(8), role: CarrierRole::Out, initial_value: None, origin: at(8), count: None }).expect("a body this builder handed out");
             leaf
         });
         let mut analog: Vec<StatementId> = forms(&mut b).into_iter().map(|e| b.statement(Statement::Expression(e))).collect();
@@ -928,15 +928,15 @@ impl CarrierArrays {
             analog: Some(analog),
             children: leaf.map(|body| vec![piperine_ir::Child { name: "leaf".into(), body, nodes: vec![], params: vec![], origin: at(9) }]).unwrap_or_default(),
         });
-        b.carrier(body, Carrier { name: "mem".into(), value_type: ValueAliases::u(8), role: CarrierRole::Signal, initial_value: None, origin: at(2), count: Some(4) }).expect("a body this builder handed out");
+        b.carrier(body, Carrier { name: "mem".into(), value_type: ValueAliases::unsigned(8), role: CarrierRole::Signal, initial_value: None, origin: at(2), count: Some(4) }).expect("a body this builder handed out");
         if event {
             b.event(body, Event { source: EventSource::ElementChanged { carrier: 0, element: 1 }, guard: None, origin: at(3) }).expect("a body this builder handed out");
         }
         if writes {
-            let one = Dx::new(&mut b, "ram.msl", 5, 5).integer(1, ValueAliases::u(8));
-            let seven = Dx::new(&mut b, "ram.msl", 5, 9).integer(7, ValueAliases::u(8));
+            let one = DigitalExpressionBuilder::new(&mut b, "ram.msl", 5, 5).integer(1, ValueAliases::unsigned(8));
+            let seven = DigitalExpressionBuilder::new(&mut b, "ram.msl", 5, 9).integer(7, ValueAliases::unsigned(8));
             b.drive(body, piperine_ir::Drive { carrier: 0, value: one, after: None, origin: at(5), element: Some(2), path: vec![] }).expect("a body this builder handed out");
-            let at_one = Dx::new(&mut b, "ram.msl", 6, 5).integer(1, ValueAliases::u(8));
+            let at_one = DigitalExpressionBuilder::new(&mut b, "ram.msl", 6, 5).integer(1, ValueAliases::unsigned(8));
             let commit = b.statement(Statement::Commit { carrier: 0, value: seven, after: None, target: Some(piperine_ir::CommitTarget { element: Some(at_one), path: vec![] }) });
             let go = b.event(body, Event { source: EventSource::Settle, guard: None, origin: at(6) }).expect("a body this builder handed out");
             b.reaction(body, piperine_ir::DigitalReaction { on: vec![go], statements: vec![commit], locals: vec![], origin: at(6) }).expect("a body this builder handed out");
@@ -946,7 +946,7 @@ impl CarrierArrays {
             b.bind_child_windows(body, 0, vec![Some(piperine_ir::CarrierWindow { first: 2, length: None })]).expect("a body this builder handed out");
         }
         let top = b.next_instance_id();
-        let net = b.net(BuildNetSpec { path: "Ram.mem".into(), value_type: ValueAliases::u(8), declared_by: top, initial_value: None, origin: at(2) });
+        let net = b.net(BuildNetSpec { path: "Ram.mem".into(), value_type: ValueAliases::unsigned(8), declared_by: top, initial_value: None, origin: at(2) });
         let top = b.instance(InstanceSpec { path: "Ram".into(), name: "Ram".into(), body, parent: None, nodes: vec![NodeRef::Ground], params: vec![], origin: at(1) });
         b.bind_nets(top, vec![net]).unwrap();
         let ir = b.finish(top);
@@ -993,7 +993,7 @@ fn each_generics_form_is_refused_by_name() {
     });
     assert_eq!(plain, Vec::<String>::new());
     // whether the run set its temperature (GN-29 AC 1, the given half of `temperature()`) is a flag of the frame: it runs
-    Added::accepted(|b| Added::env(b, "Given", ValueEnvironment::TemperatureGiven));
+    Added::accepted(|b| Added::environment(b, "Given", ValueEnvironment::TemperatureGiven));
     // a body that lowers an instance of a generic module (GN-15, T66) is named with its instance
     let module = {
         let mut b = IrBuilder::new();

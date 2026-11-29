@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use piperine_ir_fixtures::digital;
@@ -27,8 +27,8 @@ struct BuckWholeBench;
 
 impl BuckWholeBench {
     /// The buck package as the root crate.
-    fn project() -> Project {
-        Project::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl"))
+    fn project() -> ParityProject {
+        ParityProject::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl"))
     }
 
     /// `Buck` compiled and run for 10 periods, `en` not driven.

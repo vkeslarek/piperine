@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, Session, Table};
 use piperine_solver::prelude::{AnalysisContext, TimePointRule};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -22,22 +22,22 @@ struct OptionsSession;
 
 impl OptionsSession {
     /// The session of `text` (a lone file, top `Top`) with `overrides`.
-    fn open(text: &str, overrides: Overrides) -> Result<Session, Failure> {
+    fn open(text: &str, overrides: RequestOverrides) -> Result<Session, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
         OptionsSession::open_file(&file, overrides)
     }
 
-    fn open_file(path: &Path, overrides: Overrides) -> Result<Session, Failure> {
-        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some("Top".into()), ..overrides };
+    fn open_file(path: &Path, overrides: RequestOverrides) -> Result<Session, Failure> {
+        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
     /// The table of one run of `text`, and the records it delivered.
-    fn run(text: &str, overrides: Overrides) -> Result<(Table, Vec<Record>), Failure> {
+    fn run(text: &str, overrides: RequestOverrides) -> Result<(Table, Vec<Record>), Failure> {
         let mut session = OptionsSession::open(text, overrides)?;
         let kept = Rc::new(RefCell::new(Kept::default()));
         let table = session.run(kept.clone())?;
@@ -45,12 +45,12 @@ impl OptionsSession {
         Ok((table, records))
     }
 
-    fn op(print: &[&str]) -> Overrides {
-        Overrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), backend: Some("interp".into()), ..Overrides::default() }
+    fn op(print: &[&str]) -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), backend: Some("interp".into()), ..RequestOverrides::default() }
     }
 
-    fn rust(overrides: Overrides) -> Overrides {
-        Overrides { backend: Some("rust".into()), ..overrides }
+    fn rust(overrides: RequestOverrides) -> RequestOverrides {
+        RequestOverrides { backend: Some("rust".into()), ..overrides }
     }
 }
 
@@ -74,9 +74,9 @@ struct OperatingPointReading;
 impl OperatingPointReading {
     /// The value of the row named `signal` of an operating point.
     fn value(table: &Table, signal: &str) -> f64 {
-        let row = table.rows.iter().find(|r| r[0] == Cell::Text(signal.into())).unwrap_or_else(|| panic!("no row `{signal}` in {table:?}"));
+        let row = table.rows.iter().find(|r| r[0] == TableCell::Text(signal.into())).unwrap_or_else(|| panic!("no row `{signal}` in {table:?}"));
         match &row[1] {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }
     }
@@ -90,8 +90,8 @@ impl StepBudget {
     /// with the budget `max_steps`.
     fn tran_rc_with_budget(max_steps: Option<u32>) -> Result<Table, Failure> {
         let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-        let overrides = Overrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol: Some(0.001), max_steps, backend: Some("interp".into()), top: Some("TranRc".into()), ..Overrides::default() };
-        let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol: Some(0.001), max_steps, backend: Some("interp".into()), top: Some("TranRc".into()), ..RequestOverrides::default() };
+        let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Kept::default())))
     }
@@ -102,8 +102,8 @@ impl StepBudget {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, OptionsSource::with_parts(THERMOMETER)).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some("Top".into()), ..OptionsSession::op(&["a"]) };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), ..OptionsSession::op(&["a"]) };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         spec.options.time_point_rule = rule;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -135,11 +135,11 @@ fn no_option_gives_the_default_context() {
 #[test]
 fn tolerance_keys_reach_the_context() {
     // HII-02 AC 2: each given tolerance replaces the default in the context, the others stay
-    let overrides = Overrides { reltol: Some(1e-5), abstol: Some(1e-14), vntol: Some(2e-7), trtol: Some(3.0), ..OptionsSession::op(&["a"]) };
+    let overrides = RequestOverrides { reltol: Some(1e-5), abstol: Some(1e-14), vntol: Some(2e-7), trtol: Some(3.0), ..OptionsSession::op(&["a"]) };
     let session = OptionsSession::open(&OptionsSource::with_parts(THERMOMETER), overrides).unwrap_or_else(|f| panic!("{f}"));
     let got = &session.context().tolerances;
     assert_eq!((got.reltol, got.abstol, got.vntol, got.trtol), (1e-5, 1e-14, 2e-7, 3.0));
-    let only = Overrides { reltol: Some(1e-5), ..OptionsSession::op(&["a"]) };
+    let only = RequestOverrides { reltol: Some(1e-5), ..OptionsSession::op(&["a"]) };
     let session = OptionsSession::open(&OptionsSource::with_parts(THERMOMETER), only).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.context().tolerances.abstol, AnalysisContext::default().tolerances.abstol, "an option not given keeps its default");
 }
@@ -148,7 +148,7 @@ fn tolerance_keys_reach_the_context() {
 fn temp_is_celsius_read_by_temperature() {
     // HII-02 AC 3: `temp = 75` makes `temperature()` read 75 + 273.15 kelvin; a design whose source
     // is `temperature()` volts shows it
-    let hot = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), Overrides { temp: Some(75.0), ..OptionsSession::op(&["a"]) }).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
+    let hot = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), RequestOverrides { temp: Some(75.0), ..OptionsSession::op(&["a"]) }).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
     let default = AnalysisContext::default().tolerances.temperature;
     let cold = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), OptionsSession::op(&["a"])).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
     // The operating point stops Newton when the update is within `reltol * |x| + vntol` (the
@@ -161,7 +161,7 @@ fn temp_is_celsius_read_by_temperature() {
     assert!((cold - default).abs() <= bound(default), "no `temp` leaves the default {default} K: {cold}");
     assert!((hot - cold - (348.15 - default)).abs() <= bound(348.15) + bound(default), "the two runs differ by the 75 C step: {hot} against {cold}");
     // tightened, the same run converges to the exact value: the bound above is the criterion, not a defect
-    let tight = Overrides { temp: Some(75.0), reltol: Some(1e-9), vntol: Some(1e-12), ..OptionsSession::op(&["a"]) };
+    let tight = RequestOverrides { temp: Some(75.0), reltol: Some(1e-9), vntol: Some(1e-12), ..OptionsSession::op(&["a"]) };
     let exact = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), tight).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
     assert!((exact - 348.15).abs() < 1e-6, "{exact}");
 }
@@ -172,7 +172,7 @@ fn a_nodeset_seeds_the_operating_point_and_keeps_its_solution() {
     // Newton there and converges to 3, a seed near 1 to 1, and each answer is still a root of the
     // circuit's own equation (the seed moved the start, not the equation)
     let at = |seed: f64| {
-        let overrides = Overrides { nodeset: vec![("a".into(), seed)], ..OptionsSession::op(&["a"]) };
+        let overrides = RequestOverrides { nodeset: vec![("a".into(), seed)], ..OptionsSession::op(&["a"]) };
         OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(CUBIC), overrides).unwrap_or_else(|f| panic!("{f}")).0, "Top.a")
     };
     let high = at(3.4);
@@ -183,14 +183,14 @@ fn a_nodeset_seeds_the_operating_point_and_keeps_its_solution() {
         assert!(((root - 1.0) * (root - 2.0) * (root - 3.0)).abs() < 1e-5, "{root} is a root of the circuit");
     }
     // the full path names the same node as the relative one
-    let full = Overrides { nodeset: vec![("Top.a".into(), 3.4)], ..OptionsSession::op(&["a"]) };
+    let full = RequestOverrides { nodeset: vec![("Top.a".into(), 3.4)], ..OptionsSession::op(&["a"]) };
     assert!((OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(CUBIC), full).unwrap_or_else(|f| panic!("{f}")).0, "Top.a") - 3.0).abs() < 1e-6);
 }
 
 #[test]
 fn a_nodeset_naming_nothing_is_e0801() {
     // HII-01 AC 6: an entry that names no node is `E0801` naming it, before any analysis
-    let overrides = Overrides { nodeset: vec![("nowhere".into(), 1.0)], ..OptionsSession::op(&["a"]) };
+    let overrides = RequestOverrides { nodeset: vec![("nowhere".into(), 1.0)], ..OptionsSession::op(&["a"]) };
     let error = OptionsSession::open(&OptionsSource::with_parts(CUBIC), overrides).err().expect("the entry names nothing");
     assert!(matches!(&error, Failure::Host { code: "E0801", message } if message.contains("nowhere")), "{error:?}");
 }
@@ -201,13 +201,13 @@ fn resolution_rounds_an_at_to_its_tick() {
     // the default tick it fires at 1.4 us
     let m = "module M() {}\ndigital for M { on at(1.4u) { emit(\"s\", k: 1); } }\n";
     let design = OptionsSource::mixed(m, "    let m = M();\n");
-    let time_of = |overrides: Overrides| {
-        let (_, records) = OptionsSession::run(&design, Overrides { top: Some("Top".into()), max_step: Some(1e-7), ..OptionsSession::rust(overrides) }).unwrap_or_else(|f| panic!("{f}"));
+    let time_of = |overrides: RequestOverrides| {
+        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(1e-7), ..OptionsSession::rust(overrides) }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(records.len(), 1, "{records:?}");
         records[0].time
     };
-    let stop = Overrides { analysis: Some("transient".into()), stop: Some(3e-6), ..Overrides::default() };
-    let rounded = time_of(Overrides { resolution: Some(1e-6), ..stop.clone() });
+    let stop = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
+    let rounded = time_of(RequestOverrides { resolution: Some(1e-6), ..stop.clone() });
     assert!((rounded - 1e-6).abs() < 1e-12, "{rounded}");
     let exact = time_of(stop);
     assert!((exact - 1.4e-6).abs() < 1e-12, "{exact}");
@@ -225,7 +225,7 @@ fn maxrounds_bounds_the_operating_point() {
     let design = OptionsSource::with_parts(TWO_ROUNDS);
     let (table, _) = OptionsSession::run(&design, OptionsSession::rust(OptionsSession::op(&["a"]))).unwrap_or_else(|f| panic!("{f}"));
     assert!((OperatingPointReading::value(&table, "Top.a") - 1.0).abs() < 2e-3, "{table:?}");
-    let error = OptionsSession::run(&design, OptionsSession::rust(Overrides { maxrounds: Some(1), ..OptionsSession::op(&["a"]) })).err().expect("one round is not enough");
+    let error = OptionsSession::run(&design, OptionsSession::rust(RequestOverrides { maxrounds: Some(1), ..OptionsSession::op(&["a"]) })).err().expect("one round is not enough");
     let text = error.to_string();
     assert!(text.contains("E0506"), "{text}");
     assert!(text.contains("1 rounds"), "{text}");
@@ -239,7 +239,7 @@ fn maxmicro_bounds_an_instant() {
     // HII-02 AC 7: with `maxmicro = 5` the zero-delay toggle fails naming 5; with no key it
     // fails naming the engine's 1000
     let design = OptionsSource::mixed(TOGGLER, "    signal q: Bit;\n    let f = Flip(q);\n");
-    let bounded = OptionsSession::run(&design, OptionsSession::rust(Overrides { maxmicro: Some(5), ..OptionsSession::op(&["a"]) })).err().expect("5 microsteps are not enough");
+    let bounded = OptionsSession::run(&design, OptionsSession::rust(RequestOverrides { maxmicro: Some(5), ..OptionsSession::op(&["a"]) })).err().expect("5 microsteps are not enough");
     let text = bounded.to_string();
     assert!(text.contains("E0501") && text.contains("5 microsteps"), "{text}");
     let default = OptionsSession::run(&design, OptionsSession::rust(OptionsSession::op(&["a"]))).err().expect("an instant that never goes quiet fails");
@@ -253,8 +253,8 @@ fn a_smaller_trtol_takes_more_steps() {
     // retries make the accepted grid finer: more accepted steps than with no `trtol`
     let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
     let steps = |trtol: Option<f64>| {
-        let overrides = Overrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol, backend: Some("interp".into()), top: Some("TranRc".into()), ..Overrides::default() };
-        let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol, backend: Some("interp".into()), top: Some("TranRc".into()), ..RequestOverrides::default() };
+        let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}")).rows.len()
@@ -300,7 +300,7 @@ fn simparam_flag_is_repeatable_and_a_non_number_is_p0010() {
     // not a number is a P0010.
     let table = Manifest::run("simparam = { gain = 2, bias = 0.5 }\n").unwrap_or_else(|f| panic!("{f:?}"));
     assert_eq!(table.options.session_parameters, [("gain".to_string(), 2.0), ("bias".to_string(), 0.5)]);
-    let flags = Overrides { simparam: vec![("gain".into(), 9.0), ("extra".into(), 1.0)], ..Overrides::default() };
+    let flags = RequestOverrides { simparam: vec![("gain".into(), 9.0), ("extra".into(), 1.0)], ..RequestOverrides::default() };
     let merged = table.merged(&flags).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(merged.options.session_parameters, [("gain".to_string(), 9.0), ("bias".to_string(), 0.5), ("extra".to_string(), 1.0)]);
     let faults = Manifest::run("simparam = { gain = \"two\" }\n").expect_err("a string is no number");
@@ -314,7 +314,7 @@ fn a_simparam_entry_naming_an_option_is_p0010() {
     for name in ["reltol", "abstol", "vntol", "trtol", "temp"] {
         let faults = Manifest::run(&format!("simparam = {{ {name} = 1 }}\n")).expect_err(name);
         assert!(format!("{faults:?}").contains("P0010") && format!("{faults:?}").contains(name), "{name}: {faults:?}");
-        let flags = Overrides { analysis: Some("op".into()), simparam: vec![(name.into(), 1.0)], ..Overrides::default() };
+        let flags = RequestOverrides { analysis: Some("op".into()), simparam: vec![(name.into(), 1.0)], ..RequestOverrides::default() };
         let fault = piperine_api::RunSpec::from_flags("a", &flags).expect_err(name);
         assert!(format!("{fault:?}").contains("P0010"), "{name}: {fault:?}");
     }
@@ -345,7 +345,7 @@ struct LongRun {
 impl LongRun {
     /// The instants of the `stream` records of the run.
     fn instants(&self, stream: &str) -> Vec<f64> {
-        let overrides = Overrides { top: Some("Top".into()), max_step: Some(0.25), analysis: Some("transient".into()), stop: Some(self.seconds as f64 + self.past), ..OptionsSession::rust(Overrides::default()) };
+        let overrides = RequestOverrides { top: Some("Top".into()), max_step: Some(0.25), analysis: Some("transient".into()), stop: Some(self.seconds as f64 + self.past), ..OptionsSession::rust(RequestOverrides::default()) };
         let (_, records) = OptionsSession::run(SLOW_DESIGN, overrides).unwrap_or_else(|f| panic!("{f}"));
         records.iter().filter(|r| r.stream == stream).map(|r| r.time).collect()
     }

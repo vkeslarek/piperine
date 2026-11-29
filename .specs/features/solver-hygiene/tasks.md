@@ -1026,10 +1026,10 @@ Proof: run analogddt | test a_nonlinear_charge_through_a_limit_keeps_the_operati
 Proof: run analogddt | test the_ddt_history_holds_the_charge_at_the_solution ... ok
 
 **C6** - `tran_dq` agrees with ngspice under `TRAN_VOLTAGE` on both backends. (HYG-06, AC 3; T4)
-Proof: run parity | test tran_dq ... ok
+Proof: run deviation | test tran::tran_dq ... ok
 
 **C7** - Every twin has a `.cir` and a test. (HYG-06, AC 3; T4)
-Proof: run parity | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run deviation | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C8** - A controller resumed from another's memory proposes the same step, bit for bit. (HYG-04, AC 3; T5)
 Proof: run analoglib | test convergence::tests::the_pi_controller_resumes_its_memory ... ok
@@ -1092,7 +1092,7 @@ Proof: run failure | test a_step_that_fails_newton_at_the_floor_is_e0508_with_it
 Proof: run failure | test a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier ... ok
 
 **C28** - Two `Vsource`s in parallel from source fail `E0503` naming both, on both backends. (HYG-01, AC 7; T17)
-Proof: run runerrors | test a_loop_of_two_vsources_from_source_is_e0503 ... ok
+Proof: run boundary | test run_errors::a_loop_of_two_voltage_sources_from_source_is_e0503 ... ok
 
 **C29** - A floating node from source fails `E0503` naming its pins. (HYG-01, AC 1; T17)
 Proof: run runerrors | test a_floating_node_from_source_is_e0503 ... ok
@@ -1149,7 +1149,7 @@ Proof: run abidc | test the_dc_driver_iterates_with_the_plans_strategy ... ok
 Proof: run abitran | test the_transient_driver_iterates_with_the_plans_strategy ... ok
 
 **C47** - The diode sweep converges at every point with the default strategy, within `DC_CURRENT`. (HYG-10, AC 3; T26)
-Proof: run parity | test diode_iv ... ok
+Proof: run deviation | test dc::diode_iv ... ok
 
 **C48** - The proposal sees the next scheduled time. (HYG-11, AC 1; T28)
 Proof: run protocol | test the_proposal_sees_the_next_due_time ... ok

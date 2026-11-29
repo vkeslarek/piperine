@@ -24,40 +24,40 @@ const RUN: SourceRun = SourceRun::in_directory("tests/aggregates");
 
 /// A struct as the model `structs.msl` declares it, in Rust.
 #[derive(Clone, Copy)]
-struct P {
-    x: f64,
-    y: u8,
+struct PointValue {
+    abscissa: f64,
+    ordinate: u8,
 }
 
 /// `struct Gains { a: u8, b: f64 }` of the model `params.msl`.
 #[derive(Clone, Copy)]
 struct Gains {
     a: u8,
-    b: f64,
+    second: f64,
 }
 
 /// `struct Line { from: P, to: P }`.
 #[derive(Clone, Copy)]
 struct Line {
-    from: P,
-    to: P,
+    from: PointValue,
+    to: PointValue,
 }
 
 #[test]
 fn struct_expressions_give_rusts_values() {
     // CV-09 AC 1 (§1.3.3): named fields in any order, shorthand, a tuple struct built by a call, a
     // unit struct by its name, a struct inside a struct.
-    let make_p = P { y: 3, x: 1.5 };
+    let make_p = PointValue { ordinate: 3, abscissa: 1.5 };
     let y: u8 = 7;
-    let shorthand = P { y, x: 0.5 };
-    let line = Line { from: P { x: 0.0, y: 1 }, to: shorthand };
+    let shorthand = PointValue { ordinate: y, abscissa: 0.5 };
+    let line = Line { from: PointValue { abscissa: 0.0, ordinate: 1 }, to: shorthand };
     #[derive(Clone, Copy)]
     struct Pair(f64, bool);
     let pair = Pair(2.5, true);
     RUN.assert_commits(
         "structs.msl",
         &["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"],
-        &[CarrierBytes::byte(make_p.y), CarrierBytes::real(make_p.x), CarrierBytes::byte(shorthand.y), CarrierBytes::real(shorthand.x), CarrierBytes::real(pair.0), CarrierBytes::byte(u8::from(pair.1)), CarrierBytes::byte(line.to.y), CarrierBytes::byte(line.from.y), CarrierBytes::real(line.to.x), CarrierBytes::byte(9)],
+        &[CarrierBytes::byte(make_p.ordinate), CarrierBytes::real(make_p.abscissa), CarrierBytes::byte(shorthand.ordinate), CarrierBytes::real(shorthand.abscissa), CarrierBytes::real(pair.0), CarrierBytes::byte(u8::from(pair.1)), CarrierBytes::byte(line.to.ordinate), CarrierBytes::byte(line.from.ordinate), CarrierBytes::real(line.to.abscissa), CarrierBytes::byte(9)],
     );
 }
 
@@ -68,24 +68,24 @@ fn a_braced_literal_in_a_condition_keeps_its_parentheses() {
     #[derive(PartialEq)]
     struct Pair {
         a: u8,
-        b: bool,
+        second: bool,
     }
     #[derive(PartialEq)]
     enum Shape {
         Dot,
-        Rect { width: u8, height: u8 },
+        Rectangle { width: u8, height: u8 },
     }
-    let p = Pair { a: 3, b: false };
-    let in_if = if p == (Pair { a: 3, b: false }) { 1u8 } else { 2 };
-    let in_variant = if (Shape::Rect { width: 1, height: 3 }) == (Shape::Rect { width: 1, height: 2 }) { 1u8 } else { 2 };
-    let mut counted = Pair { a: 0, b: false };
+    let p = Pair { a: 3, second: false };
+    let in_if = if p == (Pair { a: 3, second: false }) { 1u8 } else { 2 };
+    let in_variant = if (Shape::Rectangle { width: 1, height: 3 }) == (Shape::Rectangle { width: 1, height: 2 }) { 1u8 } else { 2 };
+    let mut counted = Pair { a: 0, second: false };
     let mut trips = 0u8;
-    while counted != (Pair { a: 3, b: false }) {
+    while counted != (Pair { a: 3, second: false }) {
         counted.a += 1;
         trips += 1;
     }
-    let in_reaction = if p == (Pair { a: 3, b: false }) { 1u8 } else { 2 };
-    let dot = if Shape::Dot == (Shape::Rect { width: 1, height: 2 }) { 1u8 } else { 2 };
+    let in_reaction = if p == (Pair { a: 3, second: false }) { 1u8 } else { 2 };
+    let dot = if Shape::Dot == (Shape::Rectangle { width: 1, height: 2 }) { 1u8 } else { 2 };
     RUN.assert_commits(
         "literal_conditions.msl",
         &["f0", "f1", "f2", "r0", "r1"],
@@ -106,26 +106,26 @@ fn assigning_a_field_changes_that_field_only() {
     // CV-09 AC 4 (§1.5.12, §1.4.6): `q.y = 9` changes `q.y` and nothing else; the value it was copied
     // from is unchanged; a nested field and a compound assignment do the same; a value passed to a
     // function is a copy, so the caller's is unchanged.
-    let p = P { x: 1.0, y: 1 };
+    let p = PointValue { abscissa: 1.0, ordinate: 1 };
     let mut q = p;
-    q.y = 9;
-    let l = Line { from: P { x: 0.0, y: 1 }, to: P { x: 0.0, y: 2 } };
+    q.ordinate = 9;
+    let l = Line { from: PointValue { abscissa: 0.0, ordinate: 1 }, to: PointValue { abscissa: 0.0, ordinate: 2 } };
     let mut m = l;
-    m.to.y = 5;
-    let mut compound = P { x: 0.0, y: 4 };
-    compound.y += 3;
-    compound.y *= 2;
-    let bumped = |p: P| {
+    m.to.ordinate = 5;
+    let mut compound = PointValue { abscissa: 0.0, ordinate: 4 };
+    compound.ordinate += 3;
+    compound.ordinate *= 2;
+    let bumped = |p: PointValue| {
         let mut q = p;
-        q.y += 1;
+        q.ordinate += 1;
         q
     };
-    let argument = P { x: 0.0, y: 10 };
+    let argument = PointValue { abscissa: 0.0, ordinate: 10 };
     let result = bumped(argument);
     RUN.assert_commits(
         "structs.msl",
         &["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"],
-        &[CarrierBytes::byte(p.y), CarrierBytes::byte(q.y), CarrierBytes::real(q.x), CarrierBytes::byte(l.to.y), CarrierBytes::byte(m.to.y), CarrierBytes::byte(compound.y), CarrierBytes::byte(argument.y), CarrierBytes::byte(result.y)],
+        &[CarrierBytes::byte(p.ordinate), CarrierBytes::byte(q.ordinate), CarrierBytes::real(q.abscissa), CarrierBytes::byte(l.to.ordinate), CarrierBytes::byte(m.to.ordinate), CarrierBytes::byte(compound.ordinate), CarrierBytes::byte(argument.ordinate), CarrierBytes::byte(result.ordinate)],
     );
 }
 
@@ -152,16 +152,16 @@ fn tuple_patterns_bind_each_component() {
     // `match` (with guards and `..`) and an `if let`.
     let swap = |t: (u8, u8)| (t.1, t.0);
     let (a, b) = swap((1, 2));
-    let P { x, y } = P { x: 2.0, y: 6 };
+    let PointValue { abscissa: x, ordinate: y } = PointValue { abscissa: 2.0, ordinate: 6 };
     let (ta, tb) = (3.0f64, true);
     let match_tuple = |a: u8, b: u8| match (a, b) {
         (0, n) => n,
         (1, n) if n > 4 => n * 2,
         (_, n) => n + 100,
     };
-    let match_struct = |a: u8, b: u8| match (P { x: 0.0, y: b }) {
-        P { y: 4, .. } if a == 0 => 1u8,
-        P { y, .. } => y + 50,
+    let match_struct = |a: u8, b: u8| match (PointValue { abscissa: 0.0, ordinate: b }) {
+        PointValue { ordinate: 4, .. } if a == 0 => 1u8,
+        PointValue { ordinate: y, .. } => y + 50,
     };
     let if_let = |a: u8, b: u8| if let (1, n) = (a, b) { n } else { 0 };
     let rest = match (1u8, 2u8, 3u8) {
@@ -189,7 +189,7 @@ fn tuple_patterns_bind_each_component() {
 
 /// `enum Tx { Idle, Start, Data { count: u3 }, Stop }` of `enums.msl`, in Rust.
 #[derive(Clone, Copy, PartialEq)]
-enum Tx {
+enum TransmitState {
     Idle,
     Start,
     Data { count: u8 },
@@ -198,7 +198,7 @@ enum Tx {
 
 /// `enum Msg { Quit, Move(u8, u8), Say { len: u8 } }`.
 #[derive(Clone, Copy)]
-enum Msg {
+enum Message {
     Quit,
     Move(u8, u8),
     Say { len: u8 },
@@ -218,39 +218,39 @@ fn payload_variants_build_and_match() {
     // CV-11 AC 1 (§1.3.5, §1.3.6, §1.6.5): a variant is built by its name, by a call and by a struct
     // expression, matched with the bindings of its fields in a `match` and an `if let`, and two
     // values are equal when they are the same variant with equal fields (H.8 rule 2).
-    let size = |t: Tx| match t {
-        Tx::Idle => 0u8,
-        Tx::Start => 1,
-        Tx::Data { count } => count + 10,
-        Tx::Stop => 2,
+    let size = |t: TransmitState| match t {
+        TransmitState::Idle => 0u8,
+        TransmitState::Start => 1,
+        TransmitState::Data { count } => count + 10,
+        TransmitState::Stop => 2,
     };
     let build = |k: u8| match k {
-        0 => Tx::Idle,
-        1 => Tx::Data { count: 5 },
-        _ => Tx::Stop,
+        0 => TransmitState::Idle,
+        1 => TransmitState::Data { count: 5 },
+        _ => TransmitState::Stop,
     };
-    let weight = |m: Msg| match m {
-        Msg::Quit => 0u8,
-        Msg::Move(a, b) => a * 10 + b,
-        Msg::Say { len } => len + 100,
+    let weight = |m: Message| match m {
+        Message::Quit => 0u8,
+        Message::Move(a, b) => a * 10 + b,
+        Message::Say { len } => len + 100,
     };
-    let data = |t: Tx| if let Tx::Data { count } = t { count } else { 99 };
+    let data = |t: TransmitState| if let TransmitState::Data { count } = t { count } else { 99 };
     RUN.assert_commits(
         "enums.msl",
         &["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "o2", "o3"],
         &[
-            CarrierBytes::byte(size(Tx::Idle)),
-            CarrierBytes::byte(size(Tx::Start)),
-            CarrierBytes::byte(size(Tx::Data { count: 5 })),
-            CarrierBytes::byte(size(Tx::Stop)),
+            CarrierBytes::byte(size(TransmitState::Idle)),
+            CarrierBytes::byte(size(TransmitState::Start)),
+            CarrierBytes::byte(size(TransmitState::Data { count: 5 })),
+            CarrierBytes::byte(size(TransmitState::Stop)),
             CarrierBytes::byte(size(build(0))),
             CarrierBytes::byte(size(build(1))),
             CarrierBytes::byte(size(build(2))),
-            CarrierBytes::byte(weight(Msg::Quit)),
-            CarrierBytes::byte(weight(Msg::Move(3, 4))),
-            CarrierBytes::byte(weight(Msg::Say { len: 6 })),
-            CarrierBytes::byte(u8::from(build(1) == Tx::Data { count: 5 })),
-            CarrierBytes::byte(u8::from(build(1) == Tx::Data { count: 4 })),
+            CarrierBytes::byte(weight(Message::Quit)),
+            CarrierBytes::byte(weight(Message::Move(3, 4))),
+            CarrierBytes::byte(weight(Message::Say { len: 6 })),
+            CarrierBytes::byte(u8::from(build(1) == TransmitState::Data { count: 5 })),
+            CarrierBytes::byte(u8::from(build(1) == TransmitState::Data { count: 4 })),
             CarrierBytes::byte(data(build(1))),
             CarrierBytes::byte(data(build(0))),
         ],
@@ -284,24 +284,24 @@ fn options_of_aggregates_behave_as_enums() {
     // CV-11 AC 5 (§3.2): an `Option` of a struct, a tuple, an array or an enum with a payload variant is matched,
     // tested and unwrapped like any `Option`, and one held as a field of a struct (one value, not a pair) reads
     // back as it was written.
-    struct P {
-        _x: f64,
-        y: u8,
+    struct PointValue {
+        _unused_abscissa: f64,
+        ordinate: u8,
     }
-    let pick = |b: bool| if b { Some(P { _x: 0.5, y: 8 }) } else { None };
+    let pick = |b: bool| if b { Some(PointValue { _unused_abscissa: 0.5, ordinate: 8 }) } else { None };
     let pick_y = |b: bool| match pick(b) {
-        Some(P { y, .. }) => y,
+        Some(PointValue { ordinate: y, .. }) => y,
         None => 0,
     };
     struct Wrapped {
-        inner: Option<P>,
+        inner: Option<PointValue>,
     }
-    let wrapped = Wrapped { inner: Some(P { _x: 1.0, y: 3 }) };
+    let wrapped = Wrapped { inner: Some(PointValue { _unused_abscissa: 1.0, ordinate: 3 }) };
     let empty = Wrapped { inner: None };
     RUN.assert_commits(
         "enums.msl",
         &["o0", "o1", "o4", "o5"],
-        &[CarrierBytes::byte(pick_y(true)), CarrierBytes::byte(pick_y(false)), CarrierBytes::byte(match wrapped.inner { Some(p) => p.y, None => 0 }), CarrierBytes::byte(u8::from(empty.inner.is_none()))],
+        &[CarrierBytes::byte(pick_y(true)), CarrierBytes::byte(pick_y(false)), CarrierBytes::byte(match wrapped.inner { Some(p) => p.ordinate, None => 0 }), CarrierBytes::byte(u8::from(empty.inner.is_none()))],
     );
     // an `Option` of a tuple, of an array and of an enum with a payload variant, each built, matched and compared
     // with Rust's own
@@ -316,26 +316,26 @@ fn options_of_aggregates_behave_as_enums() {
         None => 0,
     };
     #[derive(Clone, Copy)]
-    enum Msg {
+    enum Message {
         Quit,
         Move(u8, u8),
         Say { len: u8 },
     }
     let message = |k: u8| {
         if k == 0 {
-            Some(Msg::Move(1, 2))
+            Some(Message::Move(1, 2))
         } else if k == 1 {
-            Some(Msg::Say { len: 9 })
+            Some(Message::Say { len: 9 })
         } else if k == 2 {
-            Some(Msg::Quit)
+            Some(Message::Quit)
         } else {
             None
         }
     };
     let message_weight = |k: u8| match message(k) {
-        Some(Msg::Move(a, b)) => a * 10 + b,
-        Some(Msg::Say { len }) => len,
-        Some(Msg::Quit) => 1,
+        Some(Message::Move(a, b)) => a * 10 + b,
+        Some(Message::Say { len }) => len,
+        Some(Message::Quit) => 1,
         None => 0,
     };
     RUN.assert_commits(
@@ -370,8 +370,8 @@ fn arrays_give_rusts_values() {
     let mut bumped = original;
     bumped[0] += 1;
     let ten = [10u8, 20, 30];
-    let mut ps = [P { x: 0.0, y: 4 }; 2];
-    ps[1].y = 6;
+    let mut ps = [PointValue { abscissa: 0.0, ordinate: 4 }; 2];
+    ps[1].ordinate = 6;
     RUN.assert_commits(
         "arrays.msl",
         &["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"],
@@ -385,7 +385,7 @@ fn arrays_give_rusts_values() {
             CarrierBytes::byte(bumped[0]),
             CarrierBytes::byte(ten[2]),
             CarrierBytes::byte(ten[0]),
-            CarrierBytes::byte(ps[0].y + ps[1].y),
+            CarrierBytes::byte(ps[0].ordinate + ps[1].ordinate),
         ],
     );
     // array patterns: `[x, .., z]`, `[h, rest @ ..]`, literals and `..` in a `match`
@@ -474,9 +474,9 @@ struct Wrap {
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 struct Ordered {
     /// First field.
-    x: f64,
+    first: f64,
     /// Second field.
-    y: u8,
+    second: u8,
 }
 
 /// `struct Slots { a: Option<u8> }` as `compare.msl` derives it.
@@ -492,7 +492,7 @@ fn derived_comparisons_and_defaults_give_rusts_results() {
     // tuples, arrays, enums (discriminant first, then fields) and `Option`s (`None` lowest), and
     // `T::default()`, each the result Rust's derives give.
     let flag = |b: bool| CarrierBytes::byte(u8::from(b));
-    let p = |x: f64, y: u8| Ordered { x, y };
+    let p = |x: f64, y: u8| Ordered { first: x, second: y };
     let mid = Level::Mid;
     let high = |a: u8, bit: u8| Level::High { a, bit };
     let none: Option<u8> = None;
@@ -605,12 +605,12 @@ impl IteratorRows {
             ("for_break", CarrierBytes::byte({ let a = [3u8, 1, 4, 1, 5]; let mut acc = 0u8; for x in a { if x == 4 { break; } acc = acc * 2 + x; } acc })),
             ("for_continue", CarrierBytes::byte({ let a = [3u8, 1, 4, 1, 5]; let mut acc = 0u8; for x in a.iter().copied().filter(|x| *x != 5) { if x == 1 { continue; } acc = acc * 2 + x; } acc })),
             ("for_named", CarrierBytes::byte({ let a = [3u8, 1, 4, 1, 5]; let it = a.iter().copied().map(|x| x * 3); let mut acc = 0u8; for x in it { acc = acc + x; } acc })),
-            ("zi_nd", CarrierBytes::real(Self::zi_acc([0.5, 0.25, 0.125], [1.5, -2.0], [0.75, -0.5], [0.3, 0.7], 2.0))),
+            ("zi_nd", CarrierBytes::real(Self::zi_accumulator([0.5, 0.25, 0.125], [1.5, -2.0], [0.75, -0.5], [0.3, 0.7], 2.0))),
         ]
     }
 
     /// `zi_nd`'s reaction body value code, in the order the stdlib writes it.
-    fn zi_acc(num: [f64; 3], xs: [f64; 2], den: [f64; 2], ys: [f64; 2], x: f64) -> f64 {
+    fn zi_accumulator(num: [f64; 3], xs: [f64; 2], den: [f64; 2], ys: [f64; 2], x: f64) -> f64 {
         let mut acc = num[0] * x;
         for k in 1..3 {
             acc += num[k] * xs[k - 1];
@@ -623,7 +623,7 @@ impl IteratorRows {
 }
 
 #[test]
-fn every_row_of_h5_to_h7_gives_rusts_result() {
+fn every_row_of_aggregate_method_to_aggregate_method_gives_rusts_result() {
     // CV-15 AC 1 (H.5 rules 1 to 5, H.6 rules 1 to 3, H.7 rules 4 to 10): each row of the three tables, on
     // arrays, ranges and adaptor chains, gives the result Rust's own array, range and iterator give;
     // `get` past the end is `None`. The `for` rows are in `for_visits_elements_in_rusts_order`.
@@ -853,18 +853,18 @@ fn composite_params_bind_and_read_everywhere() {
     let seen = built.run(10e-9, 1e-9);
     let at_edge = |name: &str| NetChanges::transient(&seen, &format!("Bench.{name}"))[0].1.clone();
     // the defaults: g = Gains { a: 3, b: 0.5 }, t = (4, 5), arr = [1, 2, 3]
-    let defaults = (Gains { a: 3, b: 0.5 }, (4u8, 5u8), [1u8, 2, 3]);
+    let defaults = (Gains { a: 3, second: 0.5 }, (4u8, 5u8), [1u8, 2, 3]);
     assert_eq!(at_edge("dq"), CarrierBytes::byte(defaults.0.a), "g.a");
     assert_eq!(at_edge("dr"), CarrierBytes::byte(defaults.1.1), "t.1");
     assert_eq!(at_edge("ds"), CarrierBytes::byte(defaults.2[2]), "arr[2]");
-    assert_eq!(at_edge("dw"), CarrierBytes::byte((defaults.0.b * 10.0) as u8), "g.b converted");
+    assert_eq!(at_edge("dw"), CarrierBytes::byte((defaults.0.second * 10.0) as u8), "g.b converted");
     // the placement binds g, t and arr; `g.b` is over the parent's `scale = 0.5`
     let scale = 0.5f64;
-    let bound = (Gains { a: 9, b: scale * 1.5 }, (7u8, 8u8), [4u8, 5, 6]);
+    let bound = (Gains { a: 9, second: scale * 1.5 }, (7u8, 8u8), [4u8, 5, 6]);
     assert_eq!(at_edge("pq"), CarrierBytes::byte(bound.0.a));
     assert_eq!(at_edge("pr"), CarrierBytes::byte(bound.1.1));
     assert_eq!(at_edge("ps"), CarrierBytes::byte(bound.2[2]));
-    assert_eq!(at_edge("pw"), CarrierBytes::byte((bound.0.b * 10.0) as u8));
+    assert_eq!(at_edge("pw"), CarrierBytes::byte((bound.0.second * 10.0) as u8));
     // the analog block: a source held at `g.b * 4.0`, by default and bound
     let (_, result) = built.run_with(10e-9, 1e-9);
     let volts = |name: &str| {

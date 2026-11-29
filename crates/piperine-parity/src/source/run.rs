@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_api::{Record, Streams};
-use crate::project::Project;
+use crate::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use crate::buck_fixture::NetChanges;
@@ -25,9 +25,9 @@ impl SourceRun {
     }
 
     /// The lone file `file` of the directory, as a project.
-    pub fn project(&self, file: &str) -> Project {
+    pub fn project(&self, file: &str) -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join(self.directory).join(file);
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 
     /// What `Bench` of `file` committed at its first rising edge (2.5 ns of a 200 MHz oscillator): the

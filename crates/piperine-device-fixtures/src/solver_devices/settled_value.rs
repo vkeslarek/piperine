@@ -23,10 +23,10 @@ static TW: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for TwoWrites {
     fn prototype() -> &'static RawShape<'static> {
-        TW_SHAPE.get_or_init(SettledValueShapes::tw_shape).shape()
+        TW_SHAPE.get_or_init(SettledValueShapes::two_writes_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((TwoWrites, Arc::clone(TW_SHAPE.get_or_init(SettledValueShapes::tw_shape))))
+        Ok((TwoWrites, Arc::clone(TW_SHAPE.get_or_init(SettledValueShapes::two_writes_shape))))
     }
     fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
@@ -46,10 +46,10 @@ static W: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for SettledWatch {
     fn prototype() -> &'static RawShape<'static> {
-        W_SHAPE.get_or_init(SettledValueShapes::w_shape).shape()
+        W_SHAPE.get_or_init(SettledValueShapes::write_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((SettledWatch, Arc::clone(W_SHAPE.get_or_init(SettledValueShapes::w_shape))))
+        Ok((SettledWatch, Arc::clone(W_SHAPE.get_or_init(SettledValueShapes::write_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let changed = cx.bytes(0) == [1];
@@ -80,7 +80,7 @@ pub struct SettledValueShapes;
 
 impl SettledValueShapes {
     /// The shape of `TwoWrites`, built once and shared by every instance.
-    pub fn tw_shape() -> ShapeRef {
+    pub fn two_writes_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let x = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &LOW, ..PinSpec::discrete("x", role::PORT, &BIT) });
         let go = s.pin(PinSpec::event("go", role::PORT));
@@ -90,7 +90,7 @@ impl SettledValueShapes {
     }
 
     /// The shape of `SettledWatch`, built once and shared by every instance.
-    pub fn w_shape() -> ShapeRef {
+    pub fn write_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let x = s.pin(PinSpec::discrete("x", role::PORT, &BIT));
         let flip = s.pin(PinSpec::event("flip", role::PRIVATE));

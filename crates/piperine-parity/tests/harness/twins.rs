@@ -13,25 +13,25 @@ struct PinnedTwin {
     name: &'static str,
     top: &'static str,
     nodes: &'static [&'static str],
-    cir_len: usize,
-    cir_hash: u64,
+    circuit_len: usize,
+    circuit_hash: u64,
 }
 
 impl PinnedTwin {
     const CORPUS: [PinnedTwin; 6] = [
-        PinnedTwin { name: "divider", top: "Divider", nodes: &["vin", "mid"], cir_len: 104, cir_hash: 0x2f3f_d602_5d58_c5ff },
-        PinnedTwin { name: "diode_iv", top: "DiodeIv", nodes: &["vin", "a"], cir_len: 204, cir_hash: 0xcc21_858d_eaee_1c5c },
-        PinnedTwin { name: "diode_series", top: "DiodeSeries", nodes: &["vin", "a", "b"], cir_len: 143, cir_hash: 0x1a5a_30c8_e33a_cc25 },
-        PinnedTwin { name: "ac_rc", top: "AcRc", nodes: &["vin", "out"], cir_len: 444, cir_hash: 0x8e02_2cbb_257a_8509 },
-        PinnedTwin { name: "tran_rc", top: "TranRc", nodes: &["vin", "out"], cir_len: 634, cir_hash: 0x6ee1_832a_fc61_ae3a },
-        PinnedTwin { name: "isrc_r", top: "IsrcR", nodes: &["a"], cir_len: 145, cir_hash: 0x360b_0e01_bc89_c304 },
+        PinnedTwin { name: "divider", top: "Divider", nodes: &["vin", "mid"], circuit_len: 104, circuit_hash: 0x2f3f_d602_5d58_c5ff },
+        PinnedTwin { name: "diode_iv", top: "DiodeIv", nodes: &["vin", "a"], circuit_len: 204, circuit_hash: 0xcc21_858d_eaee_1c5c },
+        PinnedTwin { name: "diode_series", top: "DiodeSeries", nodes: &["vin", "a", "b"], circuit_len: 143, circuit_hash: 0x1a5a_30c8_e33a_cc25 },
+        PinnedTwin { name: "ac_rc", top: "AcRc", nodes: &["vin", "out"], circuit_len: 444, circuit_hash: 0x8e02_2cbb_257a_8509 },
+        PinnedTwin { name: "tran_rc", top: "TranRc", nodes: &["vin", "out"], circuit_len: 634, circuit_hash: 0x6ee1_832a_fc61_ae3a },
+        PinnedTwin { name: "isrc_r", top: "IsrcR", nodes: &["a"], circuit_len: 145, circuit_hash: 0x360b_0e01_bc89_c304 },
     ];
 
     fn directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins")
     }
 
-    fn cir(&self) -> PathBuf {
+    fn circuit(&self) -> PathBuf {
         Self::directory().join(format!("{}.cir", self.name))
     }
 
@@ -57,7 +57,7 @@ fn the_corpus_holds_the_library_and_the_twins() {
     }
     for fixture in &PinnedTwin::CORPUS {
         assert!(fixture.twin().is_file(), "{} has no twin {}", fixture.name, fixture.twin().display());
-        assert!(fixture.cir().is_file(), "{} has no .cir {}", fixture.name, fixture.cir().display());
+        assert!(fixture.circuit().is_file(), "{} has no .cir {}", fixture.name, fixture.circuit().display());
     }
 }
 
@@ -71,7 +71,7 @@ fn every_twin_builds_without_diagnostics() {
 }
 
 #[test]
-fn top_nodes_carry_the_cir_names() {
+fn top_nodes_carry_the_circuit_names() {
     for fixture in &PinnedTwin::CORPUS {
         let design = fixture.build();
         let top = design.module(fixture.top).unwrap_or_else(|| panic!("{} has no module {}", fixture.name, fixture.top));
@@ -84,11 +84,11 @@ fn top_nodes_carry_the_cir_names() {
 }
 
 #[test]
-fn the_cir_fixtures_are_byte_identical() {
+fn the_circuit_fixtures_are_byte_identical() {
     for fixture in &PinnedTwin::CORPUS {
-        let bytes = std::fs::read(fixture.cir()).expect("read the .cir");
-        assert_eq!(bytes.len(), fixture.cir_len, "{}.cir changed length", fixture.name);
-        assert_eq!(PinnedTwin::fnv1a(&bytes), fixture.cir_hash, "{}.cir changed content", fixture.name);
+        let bytes = std::fs::read(fixture.circuit()).expect("read the .cir");
+        assert_eq!(bytes.len(), fixture.circuit_len, "{}.cir changed length", fixture.name);
+        assert_eq!(PinnedTwin::fnv1a(&bytes), fixture.circuit_hash, "{}.cir changed content", fixture.name);
     }
 }
 
@@ -96,7 +96,7 @@ fn the_cir_fixtures_are_byte_identical() {
 fn the_current_source_twin_exists() {
     let fixture = &PinnedTwin::CORPUS[5];
     assert_eq!(fixture.name, "isrc_r");
-    let cir = std::fs::read_to_string(fixture.cir()).expect("read isrc_r.cir");
+    let cir = std::fs::read_to_string(fixture.circuit()).expect("read isrc_r.cir");
     assert!(cir.contains("print v(a)"), "isrc_r.cir prints v(a)");
     assert!(fixture.twin().is_file(), "isrc_r.msl exists");
 }

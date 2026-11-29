@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::Overrides;
+use piperine::RequestOverrides;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -19,7 +19,7 @@ struct Commands;
 
 impl Commands {
     /// `piperine run <file> --top Top --analysis op`.
-    fn operating_point() -> Overrides {
+    fn operating_point() -> RequestOverrides {
         Faulty::operating_point_of("Top")
     }
 }
@@ -135,7 +135,7 @@ fn the_template_card_runs() {
     let chapter = Chapter::read();
     let before = "struct Cell { in wl: Bit, bl: Electrical }\nmodule Dram(c: Cell) { }\nanalog for Dram { i(c.bl, gnd) +> v(c.bl) - 0.25; }\nmodule Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Electrical) { l: f64 = 1u; w: f64 = 1u; vth0: f64 = 0.4; }\nanalog for Bsim4 { i(d, gnd) +> v(d) - vth0; i(g, gnd) +> v(g); i(s, gnd) +> v(s); }\npub fn nch(l: f64, w: f64) -> Bsim4 { Bsim4 { l: l, w: w, vth0: 0.4 } }\nmodule Inner<C: Fn(Cell)>() {\n    signal w: Bit = false;\n    pub signal b: Electrical;\n    pub signal d: Electrical;\n    signal g: Electrical;\n    signal s: Electrical;\n";
     let after = "}\nmodule Top() { let i = Inner::<Dram>() { cell: Dram { } }; }\n";
-    let overrides = Overrides { print: ["Top.i.b", "Top.i.d"].map(String::from).to_vec(), ..Commands::operating_point() };
+    let overrides = RequestOverrides { print: ["Top.i.b", "Top.i.d"].map(String::from).to_vec(), ..Commands::operating_point() };
     let ran = chapter.wrapped("templates.msl", before, "cheatsheet#8", after).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.i.b") - 0.25).abs() < 1e-9, "the cell holds its bit line: {}", ran.signal("Top.i.b"));
     assert!((ran.signal("Top.i.d") - 0.4).abs() < 1e-9, "the binned transistor pulls its drain to `vth0`: {}", ran.signal("Top.i.d"));
@@ -162,11 +162,11 @@ fn the_files_card_runs() {
             .with_source("src/logic.msl", "pub module Sar() {}\n")
             .with_source("src/iv.tbl", &(0..64).map(|row| format!("{} {}\n", row, row)).collect::<String>())
     };
-    let whole = Refusal::of(package(format!("{card}\nmodule Top() {{ }}\n")).run(Overrides::default()), "cheatsheet#9");
+    let whole = Refusal::of(package(format!("{card}\nmodule Top() {{ }}\n")).run(RequestOverrides::default()), "cheatsheet#9");
     assert!(whole.iter().any(|(code, message)| code == "E0900" && message == "unexpected `(`, expected `!`"), "{whole:?}");
     let reading = "module Top() { signal a: Electrical; }\nanalog for Top { i(a) +> table_model(v(a), IV, \"3L\"); }\n";
     let items_only = package(format!("{items}\n{reading}"));
-    items_only.run(Overrides::default()).unwrap_or_else(|failure| panic!("the card without its statement runs: {failure:#}"));
+    items_only.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("the card without its statement runs: {failure:#}"));
 }
 
 #[test]

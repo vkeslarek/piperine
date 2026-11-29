@@ -10,9 +10,9 @@ use piperine_abi::raw::RawShape;
 use piperine_abi::shape::ShapeRef;
 use piperine_ir::{Body, BodyId, BranchKind, Ir, ValueType};
 
-use crate::dual::Dual;
+use crate::dual::InterpreterDual;
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
-use crate::walk::{Frame, Held, Sums, Value, Walk};
+use crate::walk::{WalkFrame, WalkHeld, Sums, WalkValue, InterpreterWalk};
 
 /// The factory of one body: the design, the body, its plan.
 #[derive(Debug)]
@@ -47,19 +47,19 @@ impl Interpreted {
     /// seeded in its slot, every other read a plain value; a cell `f` does not read is `None`
     /// and a param it does not read `Value::Unread` (see `walk`). With `pins_at_zero`, every continuous pin reads 0 (its
     /// tangent kept): the walk of the affine rule.
-    fn inputs(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> (Frame, Vec<Value>) {
+    fn inputs(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> (WalkFrame, Vec<WalkValue>) {
         let body = self.body();
-        let mut frame = Frame {
+        let mut frame = WalkFrame {
             nodes: vec![None; body.nodes().len()],
             flows: vec![None; body.branches().len()],
             limits: vec![None; body.limits().len()],
-            stims: vec![None; body.stimuli().len()],
-            ..Frame::default()
+            stimuli: vec![None; body.stimuli().len()],
+            ..WalkFrame::default()
         };
-        let mut params: Vec<Value> = body
+        let mut params: Vec<WalkValue> = body
             .params()
             .iter()
-            .map(|_| Value::Unread)
+            .map(|_| WalkValue::Unread)
             .collect();
         for (i, source) in f.reads.iter().enumerate() {
             if matches!(source, PlanSource::LimitLast(_) | PlanSource::LimitAge(_) | PlanSource::Static) {
@@ -67,20 +67,20 @@ impl Interpreted {
             }
             let read = || {
                 let v = if pins_at_zero && source.is_pin() { 0.0 } else { cx.f64(i) };
-                if i < f.slots { Dual::seeded(v, i, f.slots) } else { Dual::constant(v) }
+                if i < f.slots { InterpreterDual::seeded(v, i, f.slots) } else { InterpreterDual::constant(v) }
             };
             let cell = match *source {
                 PlanSource::Node(n) => frame.nodes.get_mut(n as usize),
                 PlanSource::BranchFlow(b) => frame.flows.get_mut(b as usize),
                 PlanSource::LimitValue(k) => frame.limits.get_mut(k as usize),
-                PlanSource::StimulusValue(k) => frame.stims.get_mut(k as usize),
+                PlanSource::StimulusValue(k) => frame.stimuli.get_mut(k as usize),
                 PlanSource::Temperature => Some(&mut frame.temperature),
                 PlanSource::Gmin => Some(&mut frame.gmin),
                 PlanSource::SourceScale => Some(&mut frame.source_scale),
                 PlanSource::Param(p) => {
                     if let Some(slot) = params.get_mut(p as usize) {
                         let bool_param = body.params().get(p as usize).is_some_and(|x| x.value_type == ValueType::Bool);
-                        *slot = if bool_param { Value::Bool(cx.bool(i)) } else { Value::Real(read()) };
+                        *slot = if bool_param { WalkValue::Bool(cx.bool(i)) } else { WalkValue::Real(read()) };
                     }
                     None
                 }
@@ -125,14 +125,14 @@ impl Interpreted {
     }
 
     /// The value of term `t` after a `Terms` walk.
-    fn term(&self, t: PlanTerm, sums: &Sums, frame: &Frame) -> Result<Dual, Fault> {
+    fn term(&self, t: PlanTerm, sums: &Sums, frame: &WalkFrame) -> Result<InterpreterDual, Fault> {
         let body = self.body();
-        let sum = |list: &[Option<Dual>], b: u32| list.get(b as usize).cloned().flatten();
+        let sum = |list: &[Option<InterpreterDual>], b: u32| list.get(b as usize).cloned().flatten();
         let missing = |what: &str, b: u32| {
-            Fault::new(Walk::UNEXECUTED, format!("{}: branch {b} has no {what} sum after the walk", body.name()))
+            Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: branch {b} has no {what} sum after the walk", body.name()))
         };
         let unread = |what: &str, b: u32| {
-            Fault::new(Walk::UNDECLARED, format!("{}: branch {b}'s {what} is not a read of its function", body.name()))
+            Fault::new(InterpreterWalk::UNDECLARED, format!("{}: branch {b}'s {what} is not a read of its function", body.name()))
         };
         Ok(match t {
             PlanTerm::Flow(b) => sum(&sums.direct, b).ok_or_else(|| missing("direct", b))?,
@@ -144,11 +144,11 @@ impl Interpreted {
             PlanTerm::Current(b) => frame.flow(b).ok_or_else(|| unread("flow pin", b))?,
             // the interpreter refuses a body with a derivative site by name (R1, AS-17)
             PlanTerm::DerivativeRate(k) | PlanTerm::DerivativeState(k) => {
-                return Err(Fault::new(Walk::UNEXECUTED, format!("{}: derivative site {k} is not run by the interpreter", body.name())));
+                return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: derivative site {k} is not run by the interpreter", body.name())));
             }
             // the interpreter refuses a body with a delay site by name (R1, AO-11)
             PlanTerm::DelayOutput(k) | PlanTerm::DelayHistory(k) => {
-                return Err(Fault::new(Walk::UNEXECUTED, format!("{}: delay site {k} is not run by the interpreter", body.name())));
+                return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: delay site {k} is not run by the interpreter", body.name())));
             }
             PlanTerm::Eq(b) => {
                 let branch = &body.branches()[b as usize];
@@ -173,11 +173,11 @@ impl Interpreted {
             || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
         let iterate = if at_iterate { Some(self.walk_terms(f, cx, false)?) } else { None };
         let zero = if f.affine.iter().any(|a| *a) { Some(self.walk_terms(f, cx, true)?) } else { None };
-        let pick = |w: usize, slot: Option<usize>| -> Result<&Dual, Fault> {
+        let pick = |w: usize, slot: Option<usize>| -> Result<&InterpreterDual, Fault> {
             let from_zero = affine(w) && slot.is_none_or(pin);
             let walk = if from_zero { zero.as_ref() } else { iterate.as_ref() };
             walk.and_then(|values| values.get(w))
-                .ok_or_else(|| Fault::new(Walk::UNEXECUTED, format!("write {w} has no walk to read from")))
+                .ok_or_else(|| Fault::new(InterpreterWalk::UNEXECUTED, format!("write {w} has no walk to read from")))
         };
         for w in 0..f.writes.len() {
             let value = pick(w, None)?;
@@ -187,9 +187,9 @@ impl Interpreted {
                     .iter()
                     .filter(|(pw, slot)| *pw == w && pin(*slot))
                     .fold(0.0, |s, (_, slot)| s + value.tangent(*slot) * cx.f64(*slot));
-                value.v + fold
+                value.value + fold
             } else {
-                value.v
+                value.value
             };
             cx.set(w, v);
         }
@@ -209,21 +209,21 @@ impl Interpreted {
         let at = |s: PlanSource| f.reads.iter().position(|r| *r == s);
         let (Some(last), Some(age), Some(is_static)) = (at(PlanSource::LimitLast(k)), at(PlanSource::LimitAge(k)), at(PlanSource::Static))
         else {
-            return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: limit {k} does not read LAST, AGE and STATIC")));
+            return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{name}: limit {k} does not read LAST, AGE and STATIC")));
         };
-        let held = Held { last: cx.f64(last), age: cx.u8(age), is_static: cx.bool(is_static) };
+        let held = WalkHeld { last: cx.f64(last), age: cx.u8(age), is_static: cx.bool(is_static) };
         let (frame, params) = self.inputs(f, cx, false);
-        let mut walk = Walk::analog(self.body(), PlanMode::Limit(k), frame, params);
+        let mut walk = InterpreterWalk::analog(self.body(), PlanMode::Limit(k), frame, params);
         walk.hold(held);
         walk.run()?;
         let Some(result) = walk.limited().cloned() else {
-            return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: limit {k} wrote nothing")));
+            return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{name}: limit {k} wrote nothing")));
         };
         for (j, w) in f.writes.iter().enumerate() {
             match *w {
-                PlanTarget::Proposed(_) => cx.set(j, result.proposed.v),
+                PlanTarget::Proposed(_) => cx.set(j, result.proposed.value),
                 PlanTarget::Limited(_) => cx.set(j, result.limited),
-                other => return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: limit {k} writes {other:?}"))),
+                other => return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{name}: limit {k} writes {other:?}"))),
             }
         }
         for (p, (_, slot)) in f.partials.iter().enumerate() {
@@ -235,19 +235,19 @@ impl Interpreted {
     }
 
     /// The function of `ac_stim` site `k`: `RE` and `IM`.
-    fn stim(&self, f: &FunctionPlan, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
+    fn stimulus(&self, f: &FunctionPlan, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let name = self.body().name();
         let (frame, params) = self.inputs(f, cx, false);
-        let mut walk = Walk::analog(self.body(), PlanMode::Stimulus(k), frame, params);
+        let mut walk = InterpreterWalk::analog(self.body(), PlanMode::Stimulus(k), frame, params);
         walk.run()?;
         let Some((re, im)) = walk.phasor() else {
-            return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: stim {k} wrote nothing")));
+            return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{name}: stim {k} wrote nothing")));
         };
         for (j, w) in f.writes.iter().enumerate() {
             match *w {
                 PlanTarget::StimulusReal(_) => cx.set(j, re),
                 PlanTarget::StimulusImaginary(_) => cx.set(j, im),
-                other => return Err(Fault::new(Walk::UNEXECUTED, format!("{name}: stim {k} writes {other:?}"))),
+                other => return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{name}: stim {k} writes {other:?}"))),
             }
         }
         Ok(())
@@ -257,26 +257,26 @@ impl Interpreted {
     fn check(&self, f: &FunctionPlan, p: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let body = self.body();
         let Some(condition) = body.params().get(p as usize).and_then(|x| x.check) else {
-            return Err(Fault::new(Walk::UNEXECUTED, format!("{}: param {p} has no `where`", body.name())));
+            return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: param {p} has no `where`", body.name())));
         };
         let (_, params) = self.inputs(f, cx, false);
-        let ok = Walk::new(self.ir.as_ref(), params, body.locals().len()).eval_bool(condition)?;
+        let ok = InterpreterWalk::new(self.ir.as_ref(), params, body.locals().len()).eval_bool(condition)?;
         cx.out_bytes(0).copy_from_slice(if ok { &HIGH } else { &LOW });
         Ok(())
     }
 
     /// One `Terms` walk: the value of each write of `f`, in order.
-    fn walk_terms(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> Result<Vec<Dual>, Fault> {
+    fn walk_terms(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> Result<Vec<InterpreterDual>, Fault> {
         let (frame, params) = self.inputs(f, cx, pins_at_zero);
-        let mut walk = Walk::analog(self.body(), PlanMode::Terms, frame, params);
+        let mut walk = InterpreterWalk::analog(self.body(), PlanMode::Terms, frame, params);
         walk.run()?;
         let Some((sums, frame)) = walk.finish() else {
-            return Err(Fault::new(Walk::UNEXECUTED, "the walk lost its frame"));
+            return Err(Fault::new(InterpreterWalk::UNEXECUTED, "the walk lost its frame"));
         };
         let mut values = Vec::with_capacity(f.writes.len());
         for w in &f.writes {
             let PlanTarget::Term(t) = *w else {
-                return Err(Fault::new(Walk::UNEXECUTED, format!("{}: the terms function writes {w:?}", self.body().name())));
+                return Err(Fault::new(InterpreterWalk::UNEXECUTED, format!("{}: the terms function writes {w:?}", self.body().name())));
             };
             values.push(self.term(t, &sums, &frame)?);
         }
@@ -306,7 +306,7 @@ impl Factory for BodyFactory {
         match f.mode {
             PlanMode::Terms => instance.terms(f, cx),
             PlanMode::Limit(site) => instance.limit(f, site, cx),
-            PlanMode::Stimulus(site) => instance.stim(f, site, cx),
+            PlanMode::Stimulus(site) => instance.stimulus(f, site, cx),
             PlanMode::Check(param) => instance.check(f, param, cx),
             // `Interpreter::new` refuses every body with a carrier, so no digital function runs (R1).
             PlanMode::Cross(_) | PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } => {

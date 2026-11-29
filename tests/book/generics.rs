@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::{Failure, Overrides};
+use piperine::{Failure, RequestOverrides};
 use support::chapter::Chapter;
 use support::model::{Model, Ran};
 use support::printed::Printed;
@@ -21,8 +21,8 @@ struct Reached;
 
 impl Reached {
     /// The overrides of `piperine run <file> --top Top --analysis transient --stop 2e-6`.
-    fn overrides() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() }
+    fn overrides() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() }
     }
 
     /// The text after a listing that makes a top run `statements` in a reaction at 1 us.
@@ -64,7 +64,7 @@ fn the_methods_of_a_trait_run_where_a_top_reaches_them() {
     let supply = |ttl: bool, vdd: f64| if ttl { 1.4 } else { 0.5 * vdd };
     let chapter = Chapter::read();
     let constant = chapter.wrapped("levels.msl", "", "generics#1", &Reached::top("emit(\"r\", n: Family::LEVELS);")).run(Reached::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
-    ValueFile::int(constant.stream("r")[0], "n", 2);
+    ValueFile::integer(constant.stream("r")[0], "n", 2);
     let own = Reached::run("generics#1", "", "emit(\"r\", s: Family::Ttl.switches_at(5.0));").unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("1.400000e0", Fields::real(own.stream("r")[0], "s"), "Family::Ttl.switches_at(5.0)");
     assert_eq!(supply(true, 5.0), 1.4);
@@ -88,7 +88,7 @@ fn the_generic_listings_run_where_a_top_reaches_them() {
     let picked = Reached::run("generics#2", &receiver, "emit(\"r\", s: pick(true, 3.3, 0.0));").unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("3.300000e0", Fields::real(picked.stream("r")[0], "s"), "pick(true, 3.3, 0.0)");
     let larger = Reached::run("generics#2", &receiver, "emit(\"r\", s: larger(3u8, 200));").unwrap_or_else(|failure| panic!("{failure}"));
-    ValueFile::int(larger.stream("r")[0], "s", i128::from(3u8.max(200)));
+    ValueFile::integer(larger.stream("r")[0], "s", i128::from(3u8.max(200)));
     let over = Reached::run("generics#2", &receiver, "emit(\"r\", s: overdrive(Family::Cmos, 2.8, 3.3));").unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("1.150000e0", Fields::real(over.stream("r")[0], "s"), "overdrive(Family::Cmos, 2.8, 3.3)");
     let window = Reached::run("generics#4", "", "emit(\"r\", s: in_tolerance(3.3));").unwrap_or_else(|failure| panic!("{failure}"));
@@ -115,14 +115,14 @@ fn a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it() {
     // box loses it)
     // the const parameter `N` read as a value, the smallest model of the forms the box once listed, now runs
     let width = ValueFile::written("fn width<const N: usize>() -> usize { N }", "emit(\"r\", y: width::<4>());");
-    ValueFile::int(&width, "y", 4);
+    ValueFile::integer(&width, "y", 4);
     // generics~c212674a: a generic module, which the box no longer lists since T71: the smallest one placed runs
-    let model = piperine::Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..piperine::Overrides::default() };
+    let model = piperine::RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..piperine::RequestOverrides::default() };
     Model::written("hold.msl", "module Hold<T: Repr + Default>(in d: Bit<T>, out q: Bit<T>) {}\nmodule Top() { signal d: Bit<Option<u8>> = None; signal q: Bit<Option<u8>>; let h = Hold::<Option<u8>>(d, q); }\n").run(model).unwrap_or_else(|failure| panic!("a generic module is refused: {:?}", Refusal::of(Err(failure), "g")));
     // generation in a module body runs since T77 (the smallest one: a placement in a `for`)
-    Model::written("repeat.msl", "module Top() { signal a: Electrical; for k in 0..2 { let r = Short(a, gnd); } }\n").run(piperine::Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..piperine::Overrides::default() }).unwrap_or_else(|failure| panic!("generation in a body is refused: {:?}", Refusal::of(Err(failure), "g")));
+    Model::written("repeat.msl", "module Top() { signal a: Electrical; for k in 0..2 { let r = Short(a, gnd); } }\n").run(piperine::RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..piperine::RequestOverrides::default() }).unwrap_or_else(|failure| panic!("generation in a body is refused: {:?}", Refusal::of(Err(failure), "g")));
     // generation in a `digital` block runs since T80 (the smallest one: a `for` around a reaction)
-    Model::written("reactions.msl", "module Top() { signal lines: [Bit; 2] = [false; 2]; }\ndigital for Top { for k in 0..2 { on lines[k].rise() { } } }\n").run(piperine::Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..piperine::Overrides::default() }).unwrap_or_else(|failure| panic!("generation in a digital block is refused: {:?}", Refusal::of(Err(failure), "g")));
+    Model::written("reactions.msl", "module Top() { signal lines: [Bit; 2] = [false; 2]; }\ndigital for Top { for k in 0..2 { on lines[k].rise() { } } }\n").run(piperine::RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..piperine::RequestOverrides::default() }).unwrap_or_else(|failure| panic!("generation in a digital block is refused: {:?}", Refusal::of(Err(failure), "g")));
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn e0900_a_bound_is_not_a_where_an_impl_type_or_a_qualified_path() {
     let qualified = ValueFile::refused("generics~80317d1d", receiver, "emit(\"r\", y: <Family as Receiver>::LEVELS);");
     assert_eq!(qualified.first("E0900").message, "qualified paths are not part of the language");
     let through_the_type = ValueFile::written(receiver, "emit(\"r\", y: Family::LEVELS);");
-    ValueFile::int(&through_the_type, "y", 2);
+    ValueFile::integer(&through_the_type, "y", 2);
 }
 
 #[test]

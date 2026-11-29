@@ -25,7 +25,7 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 /// A compiler wrapper in a directory of its own: logs each call's arguments to `rustc.log`, then
 /// runs the real `rustc`.
 struct Counting {
-    _dir: tempfile::TempDir,
+    _directory: tempfile::TempDir,
     program: PathBuf,
     log: PathBuf,
     cache: PathBuf,
@@ -40,7 +40,7 @@ impl Counting {
         std::fs::write(&program, text).expect("write the wrapper");
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("chmod");
         let cache = dir.path().join("cache");
-        Counting { _dir: dir, program, log, cache }
+        Counting { _directory: dir, program, log, cache }
     }
 
     fn compile(&self, ir: &Ir) -> Compiled {

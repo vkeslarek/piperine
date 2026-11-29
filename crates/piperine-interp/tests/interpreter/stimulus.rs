@@ -6,18 +6,18 @@ use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, Nod
 use piperine_ir_fixtures::devices;
 use crate::models;
 
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use models::{In, Models};
 use piperine_device_fixtures::shapes::View;
 
 /// `Phased`: `i(p, n) +> ac_stim(mag, phase)` over real constants.
-struct Lab;
+struct StimulusLaboratory;
 
-impl Lab {
+impl StimulusLaboratory {
     fn phased(mag: f64, phase: f64) -> Models {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let mut e = Ex::new(&mut b, "phased.msl", 2, 9);
+        let mut e = ExpressionBuilder::new(&mut b, "phased.msl", 2, 9);
         let (m, p) = (e.real(mag), e.real(phase));
         let stim = e.stimulus(0, m, Some(p));
         let contribute = b.statement(Statement::Contribute {
@@ -45,7 +45,7 @@ impl Lab {
 }
 
 #[test]
-fn a_stim_writes_its_phasor() {
+fn a_stimulus_writes_its_phasor() {
     // The Vsource's site has no phase: RE is `ac`, IM exactly 0.
     let m = Models::all();
     let v = m.instance("Vsource");
@@ -58,12 +58,12 @@ fn a_stim_writes_its_phasor() {
     }
     // A site with a phase of pi/2: RE within 1e-16 of 0, IM = mag.
     for (mag, phase) in [(2.0, std::f64::consts::FRAC_PI_2), (0.5, 0.3), (1.0, -1.1)] {
-        let p = Lab::phased(mag, phase);
+        let p = StimulusLaboratory::phased(mag, phase);
         let h = p.instance("Phased");
         let out = Models::eval(&h, 0, &[], None).expect("stim");
         assert_eq!(out.values, [mag * phase.cos(), mag * phase.sin()]);
     }
-    let p = Lab::phased(2.0, std::f64::consts::FRAC_PI_2);
+    let p = StimulusLaboratory::phased(2.0, std::f64::consts::FRAC_PI_2);
     let out = Models::eval(&p.instance("Phased"), 0, &[], None).expect("stim");
     assert!(out.values[0].abs() <= 1e-16 * 2.0 + 1e-16, "RE {}", out.values[0]);
     assert_eq!(out.values[1], 2.0);

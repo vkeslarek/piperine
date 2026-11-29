@@ -22,7 +22,7 @@ use piperine_ir_fixtures::circuits;
 use crate::models;
 
 use circuits::HandCircuits;
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use models::Models;
 use piperine_device_fixtures::shapes::View;
 
@@ -39,7 +39,7 @@ impl Odd {
     fn quiet() -> Models {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let mut e = Ex::new(&mut b, "odd.msl", 4, 9);
+        let mut e = ExpressionBuilder::new(&mut b, "odd.msl", 4, 9);
         let one = e.real(1.0);
         let let_x = b.statement(Statement::Let { local: 0, initial_value: one });
         let body = b.body(BodySpec {
@@ -70,7 +70,7 @@ impl Odd {
 }
 
 #[test]
-fn a_held_node_gives_has_init() {
+fn a_held_node_gives_has_initial_value() {
     // `RcHeld.out` is held at 0 V; `Quiet.s` at 0.25 V.
     let held = Interpreter::new(Arc::new(HandCircuits::rc_held())).expect("checked");
     let top = held.ir().top().body().id();
@@ -148,7 +148,7 @@ fn a_potential_branch_declares_its_pin_and_two_terms() {
 }
 
 #[test]
-fn sites_declare_limit_and_stim_inputs() {
+fn sites_declare_limit_and_stimulus_inputs() {
     let m = Models::all();
     let inputs = |body: &str| View { shape: m.module(body).prototype() }.inputs();
     assert_eq!(inputs("Diode"), [("vd".to_string(), input::LIMIT)]);
@@ -358,7 +358,7 @@ fn every_entry_carries_its_origin() {
 }
 
 #[test]
-fn every_m1_shape_validates() {
+fn every_core_shape_validates() {
     let (m, quiet) = (Models::all(), Odd::quiet());
     let held = Interpreter::new(Arc::new(HandCircuits::rc_held())).expect("checked");
     let shapes = Cells::every_shape(&m, &quiet, &held);

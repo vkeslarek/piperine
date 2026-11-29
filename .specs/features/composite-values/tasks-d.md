@@ -967,7 +967,7 @@ Proof: run transcendental | test hyperbolic_functions_match_the_reference_vector
 Proof: run transcendental | test the_reference_vectors_are_complete_and_well_formed ... ok
 
 **C163** - `UInt<N>`/`Int<N>` with `N` over 64 wrap modulo `2^N` in every operation and implement the H.1 methods, from source. (CV-32, AC 1; T122)
-Proof: run srcw | test wide_integers_wrap_modulo_two_to_the_n_in_every_operation ... ok
+Proof: run srcw | test number_widths::wide_integers_wrap_modulo_two_to_the_width_in_every_operation ... ok
 
 **C164** - Wide integers of 65 to 128 bits agree with `u128`/`i128` arithmetic masked to `N` bits. (CV-32, AC 1, the library half; T93)
 Proof: run integers | test wide_integers_up_to_128_bits_agree_with_u128_and_i128 ... ok

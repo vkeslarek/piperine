@@ -7,7 +7,7 @@
 //! time stays pending; `SETTLE` fires at the stop time.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::protocol_real::{FAULTED, FlakyG};
+use piperine_device_fixtures::solver_devices::protocol_real::{FAULTED, ProtocolFlakyConductance};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
@@ -199,7 +199,7 @@ impl RealCircuit {
         ]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
-        b.device(FlakyG::module(), "g1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd)]);
+        b.device(ProtocolFlakyConductance::module(), "g1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd)]);
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(1.0e-5))], &[RealCircuit::net("clk")]);
         b.device(digital::Counter::module(), "cnt", &[], &[RealCircuit::net("clk"), RealCircuit::net("n")]);
         (b.build().expect("build"), out)

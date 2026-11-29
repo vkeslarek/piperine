@@ -17,7 +17,7 @@ use crate::params::{Changed, Derive, Params};
 
 use crate::failure::Failure;
 use piperine_lang::types::LogicPattern;
-use crate::request::Analysis;
+use crate::request::RequestAnalysis;
 use crate::session::{ParamPath, ParamTarget, Session};
 
 /// A `set` the host scheduled at `at > 0`, as it gave it.
@@ -219,8 +219,8 @@ impl Session {
             return Err(Session::ran());
         }
         match &self.spec().analysis {
-            Analysis::Transient { stop, .. } if at > *stop => Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s, after the run's stop at {stop:e} s: the run never reaches it") }),
-            Analysis::Transient { .. } => Ok(()),
+            RequestAnalysis::Transient { stop, .. } if at > *stop => Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s, after the run's stop at {stop:e} s: the run never reaches it") }),
+            RequestAnalysis::Transient { .. } => Ok(()),
             other if at > 0.0 => Err(Failure::Host { code: "P0010", message: format!("{action} is scheduled at {at:e} s: only a `transient` run has a time to land on, this run is `{}`", other.name()) }),
             _ => Ok(()),
         }

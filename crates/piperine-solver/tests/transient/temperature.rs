@@ -5,7 +5,7 @@
 //! is untouched by either.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::temperature::{Thermo};
+use piperine_device_fixtures::solver_devices::temperature::{Thermal};
 
 use piperine_solver::abi::{AnalogReference, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Solver, Tolerances};
@@ -78,7 +78,7 @@ impl TemperatureCircuit {
         let out = b.node("out");
         let src = b.node("src");
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &out, &gnd);
-        b.device(Thermo::module(), "t1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd.clone())]);
+        b.device(Thermal::module(), "t1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd.clone())]);
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &src, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &src, &gnd);
         (b.build().expect("build"), out)

@@ -104,7 +104,7 @@ pub struct BuiltDesign {
 
 impl BuiltDesign {
     /// `top` of `project`, elaborated and compiled once.
-    pub fn of(project: &crate::project::Project, top: &str) -> BuiltDesign {
+    pub fn of(project: &crate::project::ParityProject, top: &str) -> BuiltDesign {
         let ir = project.elaborate(top).unwrap_or_else(|r| panic!("{r}"));
         BuiltDesign::new(ir)
     }

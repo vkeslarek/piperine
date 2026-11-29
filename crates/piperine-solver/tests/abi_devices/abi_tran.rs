@@ -6,7 +6,7 @@
 //! step whose target is the stop ends at the stop bit for bit.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::abi_tran::{ChargedC, FlakyC};
+use piperine_device_fixtures::solver_devices::abi_tran::{ChargedCapacitor, FlakyCapacitor};
 use piperine_device_fixtures::circuits::Counting;
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
@@ -255,12 +255,12 @@ impl ChargedCircuit {
 
     /// The charged c helper `charged_c`.
     fn charged_capacitor() -> &'static CallModule {
-        ChargedC::module()
+        ChargedCapacitor::module()
     }
 
     /// The flaky c helper `flaky_c`.
     fn flaky_capacitor() -> &'static CallModule {
-        FlakyC::module()
+        FlakyCapacitor::module()
     }
 
     /// The RC of `rc_step_reads_one_minus_exp_on_devices` with the corner of the `ac_rc`/`tran_rc`

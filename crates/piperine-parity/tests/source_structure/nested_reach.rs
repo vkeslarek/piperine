@@ -7,7 +7,7 @@
 use piperine_parity::source::network::UnitBranchNetwork;
 use piperine_parity::source::run;
 
-use piperine_api::{Field, Record};
+use piperine_api::{ApiRecordField, Record};
 use run::SourceRun;
 
 /// The model files of `tests/nested_reach/`.
@@ -18,7 +18,7 @@ const TOLERANCE: f64 = 1e-9;
 
 /// The value of the cell of the model `reach.msl`, at conductance `k` and driven at `drive` volts.
 struct CellOracle {
-    k: f64,
+    gain: f64,
     drive: f64,
 }
 
@@ -26,12 +26,12 @@ impl CellOracle {
     /// The storage node of the cell: the middle of a divider of the conductances `k` and `1` driven at `drive`, which is also what
     /// the `let` over the solve (`vs = v(sn)`) reads.
     fn storage(&self) -> f64 {
-        self.drive * self.k / (self.k + 1.0)
+        self.drive * self.gain / (self.gain + 1.0)
     }
 
     /// The five values a rig reads, in the order of its nodes: `v(sn)`, `vs`, `q` (its initial value), `k`, `twice` (`2 k`).
     fn reads(&self) -> [f64; 5] {
-        [self.storage(), self.storage(), 2.5, self.k, 2.0 * self.k]
+        [self.storage(), self.storage(), 2.5, self.gain, 2.0 * self.gain]
     }
 }
 
@@ -42,7 +42,7 @@ impl NestedReads {
     /// The five reads of the rig `top`, whose cell is at conductance `k`, against the cell's own values.
     fn assert_reads(top: &str, k: f64) {
         let seen = RUN.operating_point("reach.msl", top, &["sn_read", "vs_read", "q_read", "k_read", "twice_read"]);
-        for (value, wanted) in seen.iter().zip(CellOracle { k, drive: 1.0 }.reads()) {
+        for (value, wanted) in seen.iter().zip(CellOracle { gain: k, drive: 1.0 }.reads()) {
             assert!((value - wanted).abs() < TOLERANCE, "{top}: {value} is not {wanted}: {seen:?}");
         }
     }
@@ -53,7 +53,7 @@ impl NestedReads {
         records
             .iter()
             .map(|record| match record.fields.iter().find(|(name, _)| name == "value") {
-                Some((_, Field::Bool(value))) => *value,
+                Some((_, ApiRecordField::Bool(value))) => *value,
                 other => panic!("`value` is a bool: {other:?}"),
             })
             .collect()
@@ -127,15 +127,15 @@ fn a_cycle_of_node_connections_through_a_generation_four_levels_deep_runs_as_har
 /// The three `let`s of the cell of `mixed.msl` over a param and the solve, at conductance `k`, gain `g`, driven at 1 V: `deep = k vs`,
 /// `gated = vs` when `k > 0.5` else `0`, `gi = g v(sn)`, with `vs = v(sn)` the storage node of the divider (`CellOracle`).
 struct MixOracle {
-    k: f64,
-    g: f64,
+    gain: f64,
+    conductance: f64,
 }
 
 impl MixOracle {
     /// The reads of a rig, in the order of its nodes: `deep`, `gated`, `gi`.
     fn reads(&self) -> [f64; 3] {
-        let storage = CellOracle { k: self.k, drive: 1.0 }.storage();
-        [self.k * storage, if self.k > 0.5 { storage } else { 0.0 }, self.g * storage]
+        let storage = CellOracle { gain: self.gain, drive: 1.0 }.storage();
+        [self.gain * storage, if self.gain > 0.5 { storage } else { 0.0 }, self.conductance * storage]
     }
 }
 
@@ -146,7 +146,7 @@ fn a_let_over_a_param_and_the_solve_one_three_and_four_levels_down_reads_the_pla
     // placement), three through a template (`k = 0.25`, under the threshold, so `gated` is 0), four in generation (`k = 0.25 + j`)
     for (top, k, g) in [("MixRig1", 2.0, 1.5), ("MixRig3", 1.0, 2.0), ("MixRigTemplate3", 0.25, 4.0), ("MixRigRows4", 1.25, 3.0), ("MixRigRows4First", 0.25, 3.0)] {
         let seen = RUN.operating_point("mixed.msl", top, &["deep_read", "gated_read", "gi_read"]);
-        for (value, wanted) in seen.iter().zip(MixOracle { k, g }.reads()) {
+        for (value, wanted) in seen.iter().zip(MixOracle { gain: k, conductance: g }.reads()) {
             assert!((value - wanted).abs() < TOLERANCE, "{top}: {value} is not {wanted}: {seen:?}");
         }
     }
@@ -159,7 +159,7 @@ fn a_given_value_over_a_param_of_the_reader_one_and_three_levels_down_reads_the_
     // cell's node `sn`, `vs = v(sn)` and `deep = k vs` of the divider at that `k`
     let m = 1.5;
     for (top, k) in [("MixParamRig1", m * 2.0), ("MixParamRig3", m * 2.0), ("MixParamRigRows3", m * 0.5 * 2.0)] {
-        let storage = CellOracle { k, drive: 1.0 }.storage();
+        let storage = CellOracle { gain: k, drive: 1.0 }.storage();
         let seen = RUN.operating_point("mixed.msl", top, &["sn_read", "vs_read", "deep_read"]);
         for (value, wanted) in seen.iter().zip([storage, storage, k * storage]) {
             assert!((value - wanted).abs() < TOLERANCE, "{top}: {value} is not {wanted}: {seen:?}");
@@ -173,7 +173,7 @@ fn a_cell_in_generation_whose_param_reads_a_param_and_the_loop_variable_runs_at_
     // `k = 1.75` (its node, `vs` and `deep = k vs` read through three levels) and `cells[0]` at `k = 0.75`
     let m = 1.5;
     let (k1, k0) = (m * 0.5 + 1.0, m * 0.5);
-    let (s1, s0) = (CellOracle { k: k1, drive: 1.0 }.storage(), CellOracle { k: k0, drive: 1.0 }.storage());
+    let (s1, s0) = (CellOracle { gain: k1, drive: 1.0 }.storage(), CellOracle { gain: k0, drive: 1.0 }.storage());
     let seen = RUN.operating_point("mixed.msl", "MixLoopRig3", &["sn_read", "vs_read", "deep_read", "first_read"]);
     for (value, wanted) in seen.iter().zip([s1, s1, k1 * s1, s0]) {
         assert!((value - wanted).abs() < TOLERANCE, "{value} is not {wanted}: {seen:?}");
@@ -198,7 +198,7 @@ fn a_body_reads_the_params_of_its_own_cells_in_generation_one_level_down() {
     // condition `c[1].k > 1.0` holds, so the gated read is the node of `c[1]`, the divider at `k = 1.25`
     let m = 0.25;
     let (k1, k0) = (m + 1.0, m);
-    let gated = if k1 > 1.0 { CellOracle { k: k1, drive: 1.0 }.storage() } else { 0.0 };
+    let gated = if k1 > 1.0 { CellOracle { gain: k1, drive: 1.0 }.storage() } else { 0.0 };
     let seen = RUN.operating_point("mixed.msl", "MixOwnRig1", &["k_read", "first_k_read", "gated_read"]);
     for (value, wanted) in seen.iter().zip([k1, k0, gated]) {
         assert!((value - wanted).abs() < TOLERANCE, "{value} is not {wanted}: {seen:?}");

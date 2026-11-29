@@ -17,7 +17,7 @@ use piperine_plan::{BodyPlan, PlanMode, RecordLayout, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
 
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 
 /// One body alone in a design, under an empty top body, as the IR's own tests place it.
 struct Alone;
@@ -126,7 +126,7 @@ impl ShapeBodies {
     // `Option<f64>` is the presence byte then the eight bytes of the real
     fn options(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Options", "options.msl", 1));
-        let carriers = [("o", ValueType::Option(Box::new(ValueAliases::u(8)))), ("x", ValueType::Option(Box::new(ValueType::F64)))];
+        let carriers = [("o", ValueType::Option(Box::new(ValueAliases::unsigned(8)))), ("x", ValueType::Option(Box::new(ValueType::F64)))];
         for (k, (name, ty)) in carriers.into_iter().enumerate() {
             b.carrier(body, Buck::carrier(name, ty, CarrierRole::Signal, None, "options.msl", 2 + k as u32, 5)).expect("a body this builder handed out");
         }
@@ -139,20 +139,20 @@ impl ShapeBodies {
         let carriers: [(&str, ValueType, CarrierRole, Option<TypeConstant>); 16] = [
             ("b", ValueType::Bool, CarrierRole::In, None),
             ("r", ValueType::F64, CarrierRole::Out, Some(TypeConstant::Real(IrReal::new(1.5)))),
-            ("u1", ValueAliases::u(1), CarrierRole::Out, Some(TypeConstant::Integer(1))),
-            ("u8", ValueAliases::u(8), CarrierRole::Signal, Some(TypeConstant::Integer(255))),
-            ("u9", ValueAliases::u(9), CarrierRole::Signal, Some(TypeConstant::Integer(300))),
-            ("u16", ValueAliases::u(16), CarrierRole::Signal, None),
-            ("u17", ValueAliases::u(17), CarrierRole::Signal, None),
-            ("u32", ValueAliases::u(32), CarrierRole::Signal, None),
-            ("u33", ValueAliases::u(33), CarrierRole::Signal, None),
-            ("u64", ValueAliases::u(64), CarrierRole::Signal, Some(TypeConstant::Integer(u64::MAX as i128))),
-            ("i1", ValueAliases::i(1), CarrierRole::Signal, Some(TypeConstant::Integer(-1))),
-            ("i8", ValueAliases::i(8), CarrierRole::Signal, Some(TypeConstant::Integer(-128))),
-            ("i9", ValueAliases::i(9), CarrierRole::Signal, Some(TypeConstant::Integer(-2))),
-            ("i32", ValueAliases::i(32), CarrierRole::Signal, None),
-            ("i33", ValueAliases::i(33), CarrierRole::Signal, None),
-            ("i64", ValueAliases::i(64), CarrierRole::Signal, Some(TypeConstant::Integer(i64::MIN as i128))),
+            ("u1", ValueAliases::unsigned(1), CarrierRole::Out, Some(TypeConstant::Integer(1))),
+            ("u8", ValueAliases::unsigned(8), CarrierRole::Signal, Some(TypeConstant::Integer(255))),
+            ("u9", ValueAliases::unsigned(9), CarrierRole::Signal, Some(TypeConstant::Integer(300))),
+            ("u16", ValueAliases::unsigned(16), CarrierRole::Signal, None),
+            ("u17", ValueAliases::unsigned(17), CarrierRole::Signal, None),
+            ("u32", ValueAliases::unsigned(32), CarrierRole::Signal, None),
+            ("u33", ValueAliases::unsigned(33), CarrierRole::Signal, None),
+            ("u64", ValueAliases::unsigned(64), CarrierRole::Signal, Some(TypeConstant::Integer(u64::MAX as i128))),
+            ("i1", ValueAliases::signed(1), CarrierRole::Signal, Some(TypeConstant::Integer(-1))),
+            ("i8", ValueAliases::signed(8), CarrierRole::Signal, Some(TypeConstant::Integer(-128))),
+            ("i9", ValueAliases::signed(9), CarrierRole::Signal, Some(TypeConstant::Integer(-2))),
+            ("i32", ValueAliases::signed(32), CarrierRole::Signal, None),
+            ("i33", ValueAliases::signed(33), CarrierRole::Signal, None),
+            ("i64", ValueAliases::signed(64), CarrierRole::Signal, Some(TypeConstant::Integer(i64::MIN as i128))),
         ];
         for (k, (name, ty, role, init)) in carriers.into_iter().enumerate() {
             b.carrier(body, Buck::carrier(name, ty, role, init, "widths.msl", 2 + k as u32, 5)).expect("a body this builder handed out");
@@ -166,7 +166,7 @@ impl ShapeBodies {
         let body = b.body(BodySpec { params: vec![Buck::param("k", "g.msl", 1, Some(1.0), None)], ..Buck::spec("Guarded", "g.msl", 1) });
         b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, "g.msl", 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("en", ValueType::Bool, CarrierRole::In, None, "g.msl", 1, 30)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "g.msl", 2, 22);
+        let mut x = DigitalExpressionBuilder::new(b, "g.msl", 2, 22);
         let en = x.carrier(1, ValueType::Bool);
         let k = x.param(0, ValueType::F64);
         let zero = x.real(0.0);
@@ -186,14 +186,14 @@ impl ShapeBodies {
         let body = b.body(Buck::spec("Arms", "a.msl", 1));
         b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::In, None, "a.msl", 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("c", ValueType::Bool, CarrierRole::In, Some(TypeConstant::Bool(false)), "a.msl", 1, 30)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("b", ValueAliases::u(8), CarrierRole::Out, None, "a.msl", 1, 40)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("b", ValueAliases::unsigned(8), CarrierRole::Out, None, "a.msl", 1, 40)).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin("a.msl", 2, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "a.msl", 3, 9);
+        let mut x = DigitalExpressionBuilder::new(b, "a.msl", 3, 9);
         let c = x.carrier(1, ValueType::Bool);
-        let two = x.integer(2, ValueAliases::u(8));
+        let two = x.integer(2, ValueAliases::unsigned(8));
         let one_ns = x.real(1e-9);
         let then = x.commit(2, two, Some(one_ns));
-        let three = x.integer(3, ValueAliases::u(8));
+        let three = x.integer(3, ValueAliases::unsigned(8));
         let two_ns = x.real(2e-9);
         let otherwise = x.commit(2, three, Some(two_ns));
         let otherwise = x.block(vec![otherwise], None, ValueType::Unit);
@@ -217,7 +217,7 @@ impl ShapeBodies {
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "d.msl", 1, 40)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("y", ValueType::Bool, CarrierRole::Out, None, "d.msl", 1, 50)).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin("d.msl", 2, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "d.msl", 3, 9);
+        let mut x = DigitalExpressionBuilder::new(b, "d.msl", 3, 9);
         let mut stmts = Vec::new();
         for delay in 0..6 {
             let value = x.carrier(1, ValueType::Bool);
@@ -236,7 +236,7 @@ impl ShapeBodies {
             stmts.push(x.commit(2, value, after));
         }
         Buck::reaction(b, body, vec![changed], stmts, vec![], "d.msl", 2);
-        let mut x = Dx::new(b, "d.msl", 5, 9);
+        let mut x = DigitalExpressionBuilder::new(b, "d.msl", 5, 9);
         let value = x.carrier(1, ValueType::Bool);
         let after = x.real(3e-9);
         b.drive(body, piperine_ir::Drive { carrier: 3, value, after: Some(after), origin: Buck::origin("d.msl", 5, 5), element: None, path: vec![] }).expect("a body this builder handed out");
@@ -253,7 +253,7 @@ impl ShapeBodies {
             ..Buck::spec("GuardedCross", "gc.msl", 1)
         });
         b.carrier(body, Buck::carrier("en", ValueType::Bool, CarrierRole::In, None, "gc.msl", 1, 30)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, "gc.msl", 2, 12);
+        let mut x = DigitalExpressionBuilder::new(b, "gc.msl", 2, 12);
         let v = x.probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground);
         let en = x.carrier(0, ValueType::Bool);
         let guard = en;
@@ -808,17 +808,17 @@ impl Merging {
     /// `on go.changed() && <guard> { q <- <value>; }`.
     fn react(b: &mut IrBuilder, body: BodyId, guard: Option<piperine_ir::ExpressionId>, value: piperine_ir::ExpressionId) {
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard, origin: Buck::origin(Merging::F, 2, 8) }).expect("a body this builder handed out");
-        let commit = Dx::new(b, Merging::F, 3, 9).commit(2, value, None);
+        let commit = DigitalExpressionBuilder::new(b, Merging::F, 3, 9).commit(2, value, None);
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], Merging::F, 2);
     }
 
     /// `on go.changed() && <guard> { q <- true; }` with the guard `en` when `guarded`, or none.
     fn guarded(b: &mut IrBuilder, name: &str, guarded: bool) -> BodyId {
         let body = Merging::body(b, name);
-        let mut x = Dx::new(b, Merging::F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Merging::F, 2, 20);
         let en = x.carrier(1, ValueType::Bool);
         let guard = guarded.then_some(en);
-        let yes = Dx::new(b, Merging::F, 3, 14).boolean(true);
+        let yes = DigitalExpressionBuilder::new(b, Merging::F, 3, 14).boolean(true);
         Merging::react(b, body, guard, yes);
         body
     }
@@ -826,7 +826,7 @@ impl Merging {
     /// `on go.changed() { q <- if en { true } else { false }; }`.
     fn deciding(b: &mut IrBuilder, name: &str) -> BodyId {
         let body = Merging::body(b, name);
-        let mut x = Dx::new(b, Merging::F, 3, 14);
+        let mut x = DigitalExpressionBuilder::new(b, Merging::F, 3, 14);
         let cond = x.carrier(1, ValueType::Bool);
         let (yes, no) = (x.boolean(true), x.boolean(false));
         let value = x.if_(cond, yes, no, ValueType::Bool);
@@ -869,12 +869,12 @@ impl Settling {
         let body = b.body(Buck::spec("Settling", Settling::F, 1));
         b.carrier(body, Buck::carrier("ready", ValueType::Bool, CarrierRole::In, None, Settling::F, 1, 14)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Settling::F, 1, 28)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Settling::F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, Settling::F, 2, 20);
         let ready = x.carrier(0, ValueType::Bool);
         let guard = guarded.then_some(ready);
         let event = b.event(body, Event { source: EventSource::Settle, guard, origin: Buck::origin(Settling::F, 2, 8) }).expect("a body this builder handed out");
-        let yes = Dx::new(b, Settling::F, 3, 14).boolean(true);
-        let commit = Dx::new(b, Settling::F, 3, 9).commit(1, yes, None);
+        let yes = DigitalExpressionBuilder::new(b, Settling::F, 3, 14).boolean(true);
+        let commit = DigitalExpressionBuilder::new(b, Settling::F, 3, 9).commit(1, yes, None);
         Buck::reaction(b, body, vec![event], vec![commit], vec![], Settling::F, 2);
         body
     }
@@ -932,13 +932,13 @@ impl Guarding {
         b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::In, None, Guarding::F, 1, 28)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, Guarding::F, 1, 40)).expect("a body this builder handed out");
         // the guard reads the event declared next: `Fired(1)`
-        let mut x = Dx::new(b, Guarding::F, 2, 30);
-        let still = x.b.expression(piperine_ir::Expression::Fired(1), ValueType::Bool, x.origin());
+        let mut x = DigitalExpressionBuilder::new(b, Guarding::F, 2, 30);
+        let still = x.builder.expression(piperine_ir::Expression::Fired(1), ValueType::Bool, x.origin());
         let guard = x.unary(piperine_ir::UnaryOp::Not, still, ValueType::Bool);
         let d_changed = b.event(body, Event { source: EventSource::Changed(1), guard: Some(guard), origin: Buck::origin(Guarding::F, 2, 8) }).expect("a body this builder handed out");
         b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(Guarding::F, 2, 8) }).expect("a body this builder handed out");
-        let yes = Dx::new(b, Guarding::F, 3, 14).boolean(true);
-        let commit = Dx::new(b, Guarding::F, 3, 9).commit(2, yes, None);
+        let yes = DigitalExpressionBuilder::new(b, Guarding::F, 3, 14).boolean(true);
+        let commit = DigitalExpressionBuilder::new(b, Guarding::F, 3, 9).commit(2, yes, None);
         Buck::reaction(b, body, vec![d_changed], vec![commit], vec![], Guarding::F, 2);
         body
     }
@@ -1014,26 +1014,26 @@ impl Resolved {
     /// The holder: `w` is resolved (value `u8`, driven `bool`), driven with `true`; `seen` follows `w.others()`.
     fn holder(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Source", Resolved::F, 1));
-        b.carrier(body, Buck::carrier("w", ValueAliases::u(8), CarrierRole::Resolved { driven: ValueType::Bool, port: true }, None, Resolved::F, 2, 5)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("seen", ValueAliases::u(8), CarrierRole::Signal, None, Resolved::F, 3, 5)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, Resolved::F, 2, 9);
+        b.carrier(body, Buck::carrier("w", ValueAliases::unsigned(8), CarrierRole::Resolved { driven: ValueType::Bool, port: true }, None, Resolved::F, 2, 5)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("seen", ValueAliases::unsigned(8), CarrierRole::Signal, None, Resolved::F, 3, 5)).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(b, Resolved::F, 2, 9);
         let drive = x.boolean(true);
         b.drive(body, piperine_ir::Drive { carrier: 0, value: drive, after: None, origin: Resolved::at(2), element: None, path: vec![] }).expect("a body this builder handed out");
-        let others = b.expression(piperine_ir::Expression::Others(0), ValueAliases::u(8), Resolved::at(3));
+        let others = b.expression(piperine_ir::Expression::Others(0), ValueAliases::unsigned(8), Resolved::at(3));
         b.drive(body, piperine_ir::Drive { carrier: 1, value: others, after: None, origin: Resolved::at(3), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
 
     /// The resolver of two `bool` drives into a `u8`: `v = resolve(d0, d1)` over one instance per count.
     fn resolver(b: &mut IrBuilder) -> BodyId {
-        let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::u(8), Resolved::at(4));
+        let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::unsigned(8), Resolved::at(4));
         let by_count: Vec<_> = (0..=2u64)
             .map(|count| {
                 b.function(piperine_ir::BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: Resolved::at(4),
                     params: vec![piperine_ir::Local { name: "drives".into(), value_type: ValueType::Array(Box::new(ValueType::Bool), count), mutable: false }],
-                    return_type: ValueAliases::u(8),
+                    return_type: ValueAliases::unsigned(8),
                     locals: vec![],
                     body: zero,
                 })
@@ -1043,8 +1043,8 @@ impl Resolved {
         for name in ["d0", "d1"] {
             b.carrier(body, Buck::carrier(name, ValueType::Bool, CarrierRole::In, None, Resolved::F, 4, 5)).expect("a body this builder handed out");
         }
-        b.carrier(body, Buck::carrier("v", ValueAliases::u(8), CarrierRole::Out, None, Resolved::F, 4, 5)).expect("a body this builder handed out");
-        let resolve = b.expression(piperine_ir::Expression::Resolve { by_count, drives: vec![0, 1], except: None }, ValueAliases::u(8), Resolved::at(4));
+        b.carrier(body, Buck::carrier("v", ValueAliases::unsigned(8), CarrierRole::Out, None, Resolved::F, 4, 5)).expect("a body this builder handed out");
+        let resolve = b.expression(piperine_ir::Expression::Resolve { by_count, drives: vec![0, 1], except: None }, ValueAliases::unsigned(8), Resolved::at(4));
         b.drive(body, piperine_ir::Drive { carrier: 2, value: resolve, after: None, origin: Resolved::at(4), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
@@ -1108,7 +1108,7 @@ fn the_drive_layout_appends_a_plain_driving_byte() {
         fields.iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset)).collect::<Vec<_>>(),
         [("v".to_string(), leaf::F64, 0), ("driving".to_string(), leaf::BOOL, 8)]
     );
-    let u16 = piperine_plan::DriveLayout::of(&ir, &ValueAliases::u(16)).expect("a u16 is driven");
+    let u16 = piperine_plan::DriveLayout::of(&ir, &ValueAliases::unsigned(16)).expect("a u16 is driven");
     assert_eq!((u16.driving_at(), u16.size(), u16.align()), (2, 4, 2));
 }
 
@@ -1178,11 +1178,11 @@ impl Resolved {
         let top = b.next_instance_id();
         let at = || Resolved::at(1);
         let net = |b: &mut IrBuilder, path: &str, ty: ValueType| b.net(piperine_ir::BuildNetSpec { path: path.into(), value_type: ty, declared_by: top, initial_value: None, origin: at() });
-        let value = net(&mut b, "Source.w", ValueAliases::u(8));
-        let seen = net(&mut b, "Source.seen", ValueAliases::u(8));
+        let value = net(&mut b, "Source.w", ValueAliases::unsigned(8));
+        let seen = net(&mut b, "Source.seen", ValueAliases::unsigned(8));
         let first = net(&mut b, "Source.w$drive0", ValueType::Bool);
         let second = net(&mut b, "Source.w$drive1", ValueType::Bool);
-        let others = net(&mut b, "Source.w$others0", ValueAliases::u(8));
+        let others = net(&mut b, "Source.w$others0", ValueAliases::unsigned(8));
         let root = b.instance(InstanceSpec { path: "Source".into(), name: "Source".into(), body: holder, parent: None, nodes: vec![], params: vec![], origin: at() });
         b.bind_nets(root, vec![value, seen]).unwrap();
         let child = b.instance(InstanceSpec { path: "Source.w$resolve".into(), name: "w$resolve".into(), body: resolver, parent: Some(root), nodes: vec![], params: vec![], origin: at() });

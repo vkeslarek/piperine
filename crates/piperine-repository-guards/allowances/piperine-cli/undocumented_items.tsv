@@ -1,5 +1,5 @@
-crates/piperine-cli/src/cli.rs::::ArgKind	1
-crates/piperine-cli/src/cli.rs::Cli::arg	1
+crates/piperine-cli/src/cli.rs::::ArgumentKind	1
+crates/piperine-cli/src/cli.rs::Cli::argument	1
 crates/piperine-cli/src/commands/build.rs::BuildCommand::listed	1
 crates/piperine-cli/src/commands/clean.rs::CleanCommand::attempt	1
 crates/piperine-cli/src/commands/fmt.rs::FmtCommand::fail	1

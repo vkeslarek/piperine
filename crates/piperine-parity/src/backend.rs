@@ -16,8 +16,8 @@ impl BackendSelection {
     /// naming the two valid values.
     pub fn parse(value: Option<&str>) -> Result<Vec<Backend>, String> {
         match value.filter(|v| !v.is_empty()) {
-            None => Ok(vec![Backend::Interp, Backend::Rust]),
-            Some("interp") => Ok(vec![Backend::Interp]),
+            None => Ok(vec![Backend::Interpreter, Backend::Rust]),
+            Some("interp") => Ok(vec![Backend::Interpreter]),
             Some("rust") => Ok(vec![Backend::Rust]),
             Some(other) => Err(format!("{}={other} is not a backend; the valid values are `interp` and `rust`", Self::VARIABLE)),
         }

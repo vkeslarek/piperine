@@ -4,17 +4,17 @@
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 use crate::mixed::BuiltDesign;
-use crate::project::Project;
+use crate::project::ParityProject;
 use crate::waveform::Waveform;
 
 /// The output node `o` of the benches of one project, read at each analysis.
 pub struct OutputProbe {
-    project: Project,
+    project: ParityProject,
 }
 
 impl OutputProbe {
     /// A probe over the benches of `project`.
-    pub fn new(project: Project) -> OutputProbe {
+    pub fn new(project: ParityProject) -> OutputProbe {
         OutputProbe { project }
     }
 
@@ -54,7 +54,7 @@ pub struct NodeVoltages;
 
 impl NodeVoltages {
     /// The voltage of each node in `names` of `top` of `file` at its operating point.
-    pub fn at_operating_point(project: &Project, top: &str, names: &[&str]) -> Vec<f64> {
+    pub fn at_operating_point(project: &ParityProject, top: &str, names: &[&str]) -> Vec<f64> {
         let mut running = project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         names

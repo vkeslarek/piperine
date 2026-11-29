@@ -6,7 +6,7 @@
 use piperine_solver::prelude::{CircuitInstance, ParamValue};
 
 /// The device pins a param write reaches.
-pub(crate) trait Pins {
+pub(crate) trait PinPins {
     /// Whether a pin holds the param `param` of `instance`.
     fn holds(&self, instance: &str, param: &str) -> bool;
 
@@ -17,7 +17,7 @@ pub(crate) trait Pins {
     fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String>;
 }
 
-impl Pins for CircuitInstance {
+impl PinPins for CircuitInstance {
     fn holds(&self, instance: &str, param: &str) -> bool {
         self.bound().names.params.contains_key(&(instance.to_string(), param.to_string()))
     }
@@ -35,7 +35,7 @@ impl Pins for CircuitInstance {
 #[derive(Debug, Default)]
 pub(crate) struct Unbound;
 
-impl Pins for Unbound {
+impl PinPins for Unbound {
     fn holds(&self, _instance: &str, _param: &str) -> bool {
         false
     }

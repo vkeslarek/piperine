@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::{Field, Overrides};
+use piperine::{ApiRecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -20,8 +20,8 @@ struct Reached;
 
 impl Reached {
     /// The overrides of `piperine run <file> --top Top --analysis transient --stop 2e-6`.
-    fn overrides() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() }
+    fn overrides() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() }
     }
 
     /// The text after a listing that makes a top run `statements` in a reaction at 1 us.
@@ -64,7 +64,7 @@ fn an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant() {
     ValueFile::variant(&record, "seen", "High");
     ValueFile::flag(&record, "high", true);
     ValueFile::flag(&record, "above", true);
-    ValueFile::int(&record, "weight", 2);
+    ValueFile::integer(&record, "weight", 2);
     let level = "#[derive(PartialEq, PartialOrd, Repr)]\nenum Level { Low, Between, High }\nuse Level::*;";
     let bare = ValueFile::written(level, "let l = Between; emit(\"r\", same: l == Level::Between, ordered: Low < Between && Between < High);");
     ValueFile::flag(&bare, "same", true);
@@ -181,7 +181,7 @@ fn the_forms_still_on_the_way_are_refused_where_the_solver_reaches_them() {
     // row moves to `run`
     let chapter = Chapter::read();
     let reaching = |call: &str| chapter.wrapped("carry.msl", "", "types#17", &format!("module Top() {{ }}\ndigital for Top {{ on at(1u) {{ {call} }} }}\n"));
-    let overrides = || Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() };
+    let overrides = || RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = reaching("let z = range_of(3);").run(overrides());
     assert!(ran.is_ok(), "`range_of` runs: an enum without `Repr` is a value and a range pattern an arm");
     assert!(reaching("let z = mean([1.0, 2.0]);").run(overrides()).is_ok(), "`mean` runs: a generic function over the length of an array");
@@ -234,9 +234,9 @@ fn optional_arguments_may_be_left_out_or_named() {
     let model = chapter.wrapped("scale.msl", "", "types#4", &format!("module Top() {{ }}\ndigital for Top {{ on at(1u) {{ {body} }} }}\n"));
     let s = ValueFile::only(model.run(ValueFile::transient()), "s");
     let s = &s;
-    assert_eq!(Fields::of(s, "left_out"), &Field::Real(10.0), "k = 2.0 unless given");
-    assert_eq!(Fields::of(s, "positional"), &Field::Real(15.0), "k = Some(3.0)");
-    assert_eq!(Fields::of(s, "named"), &Field::Real(1.0), "limit skips k and clamps 10.0 to 1.0");
+    assert_eq!(Fields::of(s, "left_out"), &ApiRecordField::Real(10.0), "k = 2.0 unless given");
+    assert_eq!(Fields::of(s, "positional"), &ApiRecordField::Real(15.0), "k = Some(3.0)");
+    assert_eq!(Fields::of(s, "named"), &ApiRecordField::Real(1.0), "limit skips k and clamps 10.0 to 1.0");
     let integer = Faulty::elaborating("types~4b156a2d", "module Top() { r: f64 = 100; }\n", "Top");
     assert_eq!(integer.first("E0180").message, "mismatched types: expected `f64`, found `an integer literal`");
 }

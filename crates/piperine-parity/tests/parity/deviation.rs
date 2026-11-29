@@ -15,7 +15,7 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, ToleranceContract};
 use piperine_parity::deviation::Deviation;
-use piperine_parity::ngspice::{Ngspice, Reference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_parity::operating_point::OperatingPoint;
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, TransientAnalysisOptions};
@@ -143,7 +143,7 @@ impl TwinReadings {
 
     /// The twin `temp_res` at 75 C (the run key `temp`, ngspice's `.options temp=75`) and at the
     /// default 27 C (what ngspice prints as `cold`), `v(mid)` under `DC_VOLTAGE`.
-    fn temp_res(golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
+    fn temp_resistance(golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
         let measure = |kelvin: Option<f64>, printed: &str, quantity: &str| {
             let mut bench = Bench::load_on("temp_res", backend);
             let mid = bench.node("mid");
@@ -191,37 +191,37 @@ impl TwinReadings {
         let ngspice = Ngspice::from_environment();
         let mut table = BTreeMap::new();
         for (fixture, nodes) in [("divider", &["vin", "mid"][..]), ("diode_series", &["a", "b"][..]), ("isrc_r", &["a"][..])] {
-            let Reference::Golden(golden) = ngspice.run(fixture) else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run(fixture) else { return None };
             table.insert(fixture, TwinReadings::operating_point(&OperatingPoint { fixture, nodes }, &golden, backend));
         }
         for (fixture, export) in [("diode_iv", "diode_iv_sweep"), ("diode_rev", "diode_rev_sweep")] {
-            let Reference::Golden(golden) = ngspice.run(fixture) else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run(fixture) else { return None };
             table.insert(fixture, TwinReadings::sweep(fixture, export, &golden, backend));
         }
-        let Reference::Golden(golden) = ngspice.run("ac_rc") else { return None };
+        let NgspiceReference::Golden(golden) = ngspice.run("ac_rc") else { return None };
         table.insert("ac_rc", TwinReadings::ac(&golden, backend));
-        let Reference::Golden(golden) = ngspice.run("tran_rc") else { return None };
+        let NgspiceReference::Golden(golden) = ngspice.run("tran_rc") else { return None };
         table.insert("tran_rc", TwinReadings::tran("tran_rc", "tran_rc_tran", "out", &golden, backend));
-        let Reference::Golden(golden) = ngspice.run("temp_res") else { return None };
-        table.insert("temp_res", TwinReadings::temp_res(&golden, backend));
-        let Reference::Golden(golden) = ngspice.run("tnom_res") else { return None };
+        let NgspiceReference::Golden(golden) = ngspice.run("temp_res") else { return None };
+        table.insert("temp_res", TwinReadings::temp_resistance(&golden, backend));
+        let NgspiceReference::Golden(golden) = ngspice.run("tnom_res") else { return None };
         table.insert("tnom_res", TwinReadings::operating_point(&OperatingPoint { fixture: "tnom_res", nodes: &["mid"] }, &golden, backend));
-        let Reference::Golden(golden) = ngspice.run("tran_dq") else { return None };
+        let NgspiceReference::Golden(golden) = ngspice.run("tran_dq") else { return None };
         table.insert("tran_dq", TwinReadings::tran("tran_dq", "tran_dq_tran", "a", &golden, backend));
         if backend == Backend::Rust {
-            let Reference::Golden(golden) = ngspice.run("tran_jump") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("tran_jump") else { return None };
             table.insert("tran_jump", TwinReadings::tran_to("tran_jump", "tran_jump_tran", "top", &golden, backend, 2e-6, f64::MIN_POSITIVE));
-            let Reference::Golden(golden) = ngspice.run("tran_corner") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("tran_corner") else { return None };
             table.insert("tran_corner", TwinReadings::tran_to("tran_corner", "tran_corner_tran", "top", &golden, backend, 2e-6, 1e-9));
-            let Reference::Golden(golden) = ngspice.run("tran_floor") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("tran_floor") else { return None };
             table.insert("tran_floor", TwinReadings::floor(&golden));
-            let Reference::Golden(golden) = ngspice.run("pss_rc") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("pss_rc") else { return None };
             table.insert("pss_rc", TwinReadings::pss_rc(&golden, backend));
-            let Reference::Golden(golden) = ngspice.run("uic_rc") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("uic_rc") else { return None };
             table.insert("uic_rc", TwinReadings::tran("uic_rc", "uic_rc_tran", "out", &golden, backend));
-            let Reference::Golden(golden) = ngspice.run("delay_tline") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("delay_tline") else { return None };
             table.insert("delay_tline", TwinReadings::tran("delay_tline", "delay_tline_tran", "out", &golden, backend));
-            let Reference::Golden(golden) = ngspice.run("diode_rs") else { return None };
+            let NgspiceReference::Golden(golden) = ngspice.run("diode_rs") else { return None };
             table.insert("diode_rs", TwinReadings::operating_point(&OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }, &golden, backend));
         }
         Some(table)

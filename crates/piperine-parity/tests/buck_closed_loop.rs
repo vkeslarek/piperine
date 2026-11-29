@@ -166,7 +166,7 @@ fn power_good_is_high_and_no_fault_is_latched() {
 }
 
 #[test]
-fn the_output_settles_within_10_mv_of_0v8() {
+fn the_output_settles_within_10_millivolts_of_0_8_volts() {
     let o = ClosedLoopRun::outcome();
     // DIG-16 AC 3: the mean of v(vout) over the last 20 switching periods, each accepted point
     // weighted by the step that ends at it

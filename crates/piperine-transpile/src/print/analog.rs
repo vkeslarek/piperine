@@ -23,9 +23,9 @@ use std::collections::BTreeSet;
 use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::expression::carrier_array::ElementNames;
-use crate::print::expression::Reads;
+use crate::print::expression::ExpressionReads;
 use crate::print::delay::DelayStates;
 use crate::print::derivative::States;
 use crate::print::{ContributionSums, DelayPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
@@ -46,17 +46,17 @@ pub struct AnalogPrinter<'a> {
 /// reads its expressions use.
 #[derive(Debug, Default)]
 pub struct Slice {
-    pub stmts: Vec<StatementId>,
+    pub statements: Vec<StatementId>,
     pub sources: BTreeSet<PlanSource>,
 }
 
 impl<'a> AnalogPrinter<'a> {
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
-        let reads = Reads {
-            nodes: body.nodes().iter().map(|n| Text::ident(&n.name)).collect(),
+        let reads = ExpressionReads {
+            nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
             limits: body.limits().iter().map(|s| Text::generated(&format!("{}_limit", s.name))).collect(),
-            stims: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
-            carriers: body.carriers().iter().map(|c| Text::ident(&c.name)).collect(),
+            stimuli: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
+            carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
             derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
             delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
@@ -91,7 +91,7 @@ impl<'a> AnalogPrinter<'a> {
         };
         match s {
             PlanSource::Node(i) => {
-                self.body.nodes().get(i as usize).map_or_else(|| Text::generated(&format!("node{i}")), |n| Text::ident(&n.name))
+                self.body.nodes().get(i as usize).map_or_else(|| Text::generated(&format!("node{i}")), |n| Text::identifier(&n.name))
             }
             PlanSource::BranchFlow(b) => Self::flow_name(b),
             PlanSource::Derivative(k) => Self::derivative_pin(k),
@@ -101,10 +101,10 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::NoiseValue(k) => Text::generated(&format!("noise{k}_input")),
             PlanSource::SessionParameter(k) => Text::generated(&format!("simparam{k}")),
             PlanSource::Param(p) => {
-                self.body.params().get(p as usize).map_or_else(|| Text::generated(&format!("param{p}")), |x| Text::ident(&x.name))
+                self.body.params().get(p as usize).map_or_else(|| Text::generated(&format!("param{p}")), |x| Text::identifier(&x.name))
             }
             PlanSource::Carrier(c) => {
-                self.body.carriers().get(c as usize).map_or_else(|| Text::generated(&format!("carrier{c}")), |x| Text::ident(&x.name))
+                self.body.carriers().get(c as usize).map_or_else(|| Text::generated(&format!("carrier{c}")), |x| Text::identifier(&x.name))
             }
             PlanSource::Others(c) => Self::carrier_part(self.body, c, "others"),
             PlanSource::ParamPrevious(p) => Self::param_part(self.body, p, "previous"),
@@ -119,26 +119,26 @@ impl<'a> AnalogPrinter<'a> {
             }
             PlanSource::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
             PlanSource::Timer(k) => Text::generated(&format!("at{k}_changed")),
-            PlanSource::Temperature => ExpressionPrinter::env_name(ValueEnvironment::Temperature).to_string(),
-            PlanSource::TemperatureGiven => ExpressionPrinter::env_name(ValueEnvironment::TemperatureGiven).to_string(),
-            PlanSource::Gmin => ExpressionPrinter::env_name(ValueEnvironment::Gmin).to_string(),
-            PlanSource::SourceScale => ExpressionPrinter::env_name(ValueEnvironment::SourceScale).to_string(),
+            PlanSource::Temperature => ExpressionPrinter::environment_name(ValueEnvironment::Temperature).to_string(),
+            PlanSource::TemperatureGiven => ExpressionPrinter::environment_name(ValueEnvironment::TemperatureGiven).to_string(),
+            PlanSource::Gmin => ExpressionPrinter::environment_name(ValueEnvironment::Gmin).to_string(),
+            PlanSource::SourceScale => ExpressionPrinter::environment_name(ValueEnvironment::SourceScale).to_string(),
             PlanSource::LimitLast(k) => site(self.body.limits(), k, "last"),
             PlanSource::LimitAge(k) => site(self.body.limits(), k, "age"),
             PlanSource::Static => Text::generated("is_static"),
             PlanSource::Time => Text::generated("time"),
             PlanSource::Fired(k) => Text::generated(&format!("event{k}_fired")),
             PlanSource::Settle => Text::generated("settle_changed"),
-            PlanSource::Frequency => ExpressionPrinter::env_name(ValueEnvironment::Frequency).to_string(),
-            PlanSource::Analysis(kind) => ExpressionPrinter::env_name(ValueEnvironment::Analysis(kind)).to_string(),
-            PlanSource::Whole(c) => ElementNames::whole(&self.carrier_ident(c)),
-            PlanSource::Element(c, element, part) => ElementNames::element(&self.carrier_ident(c), element, part),
+            PlanSource::Frequency => ExpressionPrinter::environment_name(ValueEnvironment::Frequency).to_string(),
+            PlanSource::Analysis(kind) => ExpressionPrinter::environment_name(ValueEnvironment::Analysis(kind)).to_string(),
+            PlanSource::Whole(c) => ElementNames::whole(&self.carrier_identifier(c)),
+            PlanSource::Element(c, element, part) => ElementNames::element(&self.carrier_identifier(c), element, part),
         }
     }
 
     /// The printed name of carrier `c` of the body.
-    fn carrier_ident(&self, c: u32) -> String {
-        self.body.carriers().get(c as usize).map_or_else(|| format!("carrier{c}"), |x| Text::ident(&x.name))
+    fn carrier_identifier(&self, c: u32) -> String {
+        self.body.carriers().get(c as usize).map_or_else(|| format!("carrier{c}"), |x| Text::identifier(&x.name))
     }
 
     /// The variable of a part of carrier `c`'s pin: `clk_changed_`, `clk_previous_`.
@@ -263,7 +263,7 @@ impl<'a> AnalogPrinter<'a> {
             kept.push(*id);
         }
         kept.reverse();
-        Slice { stmts: kept, sources }
+        Slice { statements: kept, sources }
     }
 
     /// The locals and the reads `e` uses in `mode`.
@@ -277,7 +277,7 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::Param(p) => {
                     sources.insert(PlanSource::Param(*p));
                 }
-                Expression::Environment(env) => sources.extend(Self::env_source(*env)),
+                Expression::Environment(env) => sources.extend(Self::environment_source(*env)),
                 Expression::Probe { plus, minus } => {
                     for t in [plus, minus] {
                         if let Terminal::Node(i) = t {
@@ -300,11 +300,11 @@ impl<'a> AnalogPrinter<'a> {
                     }
                 }
                 Expression::Call { function, arguments: args } => {
-                    sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source));
+                    sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source));
                     stack.extend(args);
                 }
                 // a function used as a value reads the environment its closure passes on
-                Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::env_reads(self.ir, *function).into_iter().filter_map(Self::env_source)),
+                Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
                 Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
                 Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
@@ -371,7 +371,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The plan read of an environment read.
-    fn env_source(env: ValueEnvironment) -> Option<PlanSource> {
+    fn environment_source(env: ValueEnvironment) -> Option<PlanSource> {
         Some(match env {
             ValueEnvironment::Temperature => PlanSource::Temperature,
             ValueEnvironment::TemperatureGiven => PlanSource::TemperatureGiven,
@@ -390,7 +390,7 @@ impl<'a> AnalogPrinter<'a> {
         let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
         let ty = &self.body.params().get(p as usize)?.value_type;
         let items = TypeItems::new(self.body.ir());
-        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expr(ty, name, &format!("Dual<{slots}>"), 0))
+        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expression(ty, name, &format!("Dual<{slots}>"), 0))
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `Real` (so it is no
@@ -405,7 +405,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The type of read `s` in a generic block: `R`, `bool` (a `bool` param, `is_static()`),
     /// an integer, or for a carrier the `T` its pin decodes to.
-    pub(crate) fn block_type(&self, s: PlanSource) -> Result<String, Error> {
+    pub(crate) fn block_type(&self, s: PlanSource) -> Result<String, TranspileError> {
         match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ty) if *ty != ValueType::F64 => self.values.type_of(ty),
@@ -424,7 +424,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The `let` that binds read `i` of a function from its lens `cx`: a real as an `f64`, a
     /// `bool` param as a `bool`, an integer param decoded (an unwritten one is 0), a carrier's
     /// pin decoded into its value.
-    pub(crate) fn decode(&self, cx: &str, i: usize, s: PlanSource) -> Result<String, Error> {
+    pub(crate) fn decode(&self, cx: &str, i: usize, s: PlanSource) -> Result<String, TranspileError> {
         let name = self.read_name(s);
         Ok(match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
@@ -468,7 +468,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// `terms_block` and `terms`, for function `k` of the plan, which runs `Mode::Terms`.
-    pub fn terms(&self, k: usize) -> Result<String, Error> {
+    pub fn terms(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Terms) else {
             return Err(self.unsupported(&format!("function {k} as the terms function")));
         };
@@ -525,7 +525,7 @@ impl<'a> AnalogPrinter<'a> {
         self.sums.as_ref().is_some_and(ContributionSums::faults)
     }
 
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, PlanSource)]) -> Result<(), Error> {
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let mut params: Vec<String> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
@@ -570,10 +570,10 @@ impl<'a> AnalogPrinter<'a> {
     /// The lines of a block whose contributions are all top-level statements: the slice in
     /// source order, each branch's first contribution defining its sum and each later one
     /// shadowing it with the sum plus its value. Returns the sums defined.
-    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<String>, BTreeSet<String>), Error> {
+    fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<String>, BTreeSet<String>), TranspileError> {
         let mut lines = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
-        for id in &slice.stmts {
+        for id in &slice.statements {
             match self.ir.statement(*id) {
                 Statement::Contribute { branch, quantity, addends } => {
                     if let Some(first) = addends.first() {
@@ -592,7 +592,7 @@ impl<'a> AnalogPrinter<'a> {
                             Operator::Ddt => Self::charge_sum(*branch),
                         };
                         if defined.insert(sum.clone()) {
-                            let value = if a.negated { self.values.negated(a.value)? } else { self.values.expr(a.value)? };
+                            let value = if a.negated { self.values.negated(a.value)? } else { self.values.expression(a.value)? };
                             lines.push(format!("let {sum} = {value};"));
                         } else {
                             let value = if a.negated { self.values.negated(a.value)? } else { self.values.right_of_add(a.value)? };
@@ -600,7 +600,7 @@ impl<'a> AnalogPrinter<'a> {
                         }
                     }
                 }
-                _ => lines.push(self.values.stmt(*id)?),
+                _ => lines.push(self.values.statement(*id)?),
             }
         }
         Ok((lines, defined))
@@ -609,10 +609,10 @@ impl<'a> AnalogPrinter<'a> {
     /// The lines of a block with a nested contribution or a switch branch (`ContributionSums`):
     /// the accumulators, the slice as written (every contribution an addition to its sum where it
     /// stands), and the `E0418` checks.
-    fn structured_lines(&self, sums: &ContributionSums, slice: &Slice) -> Result<Vec<String>, Error> {
+    fn structured_lines(&self, sums: &ContributionSums, slice: &Slice) -> Result<Vec<String>, TranspileError> {
         let mut lines = sums.declarations();
-        for id in &slice.stmts {
-            lines.push(self.values.stmt(*id)?);
+        for id in &slice.statements {
+            lines.push(self.values.statement(*id)?);
         }
         lines.extend(sums.exclusivity_checks(&Self::exclusive()));
         Ok(lines)
@@ -621,7 +621,7 @@ impl<'a> AnalogPrinter<'a> {
     /// The value of each term `f` writes, in the plan's write order. `defined` holds the sums the
     /// shadowed form defined; the structured form defines every sum its branch receives. The
     /// equation of a branch of the structured form is bound first, as `b0_eq_`, in `lines`.
-    fn outputs(&self, f: &FunctionPlan, defined: &BTreeSet<String>, lines: &mut Vec<String>) -> Result<Vec<String>, Error> {
+    fn outputs(&self, f: &FunctionPlan, defined: &BTreeSet<String>, lines: &mut Vec<String>) -> Result<Vec<String>, TranspileError> {
         let mut outputs = Vec::with_capacity(f.writes.len());
         for w in &f.writes {
             let term = match *w {
@@ -674,7 +674,7 @@ impl<'a> AnalogPrinter<'a> {
         Ok(outputs)
     }
 
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), Error> {
+    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
         let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
@@ -782,8 +782,8 @@ impl<'a> AnalogPrinter<'a> {
         Ok(())
     }
 
-    pub(crate) fn unsupported(&self, form: &str) -> Error {
-        Error::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
+    pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
+        TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 }
 

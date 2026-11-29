@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::project::Project;
+use crate::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use crate::mixed::Seen;
@@ -20,9 +20,9 @@ impl BuckProject {
 
     /// The root file `root` of `tests/buck/`, with the buck package of `examples/buck` as the
     /// dependency crate `buck`.
-    pub fn with_buck(root: &str) -> Project {
+    pub fn with_buck(root: &str) -> ParityProject {
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl");
-        Project::new(&BuckProject::fixture(root)).dependency("buck", &buck)
+        ParityProject::new(&BuckProject::fixture(root)).dependency("buck", &buck)
     }
 }
 

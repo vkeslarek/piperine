@@ -59,10 +59,10 @@ static LD: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for LimitedDiode {
     fn prototype() -> &'static RawShape<'static> {
-        LD_SHAPE.get_or_init(LimitingReportShapes::ld_shape).shape()
+        LD_SHAPE.get_or_init(LimitingReportShapes::limited_diode_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((LimitedDiode, Arc::clone(LD_SHAPE.get_or_init(LimitingReportShapes::ld_shape))))
+        Ok((LimitedDiode, Arc::clone(LD_SHAPE.get_or_init(LimitingReportShapes::limited_diode_shape))))
     }
     fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
@@ -138,7 +138,7 @@ impl LimitingReportShapes {
     }
 
     /// The shape of `LimitedDiode`, built once and shared by every instance.
-    pub fn ld_shape() -> ShapeRef {
+    pub fn limited_diode_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let is = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &IS_DEFAULT, ..PinSpec::discrete("is_sat", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));

@@ -5,7 +5,7 @@
 //! `STRUCTURAL` param.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::abi_sensitivity::{Gd};
+use piperine_device_fixtures::solver_devices::abi_sensitivity::{DiscreteConductance};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_abi::raw::CallModule;
@@ -107,7 +107,7 @@ impl SensitivityDivider {
 
     /// The gd helper `gd`.
     fn discrete_conductance() -> &'static CallModule {
-        Gd::module()
+        DiscreteConductance::module()
     }
 
     // ---------------------------------------------------------------------------

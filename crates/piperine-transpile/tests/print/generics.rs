@@ -10,8 +10,8 @@ use crate::probe;
 use piperine_parity::mixed;
 
 use alone::Alone;
-use devices::{Devices, Ex};
-use digital::{Dx, ValueAliases};
+use devices::{Devices, ExpressionBuilder};
+use digital::{DigitalExpressionBuilder, ValueAliases};
 use piperine_ir::{Addend, Branch, BranchKind, BodyId, BodyNode, BodySpec, InstanceSpec, NodeRef, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::{Settings, Transpiler};
 use std::sync::Arc;
@@ -41,7 +41,7 @@ impl Instances {
     fn identity(b: &mut IrBuilder, argument: &str, ty: ValueType, line: u32) {
         let instance = GenericInstance { item: "swap".into(), arguments: vec![argument.into()] };
         let param = Local { name: "x".into(), value_type: ty.clone(), mutable: false };
-        let body = Dx::new(b, FILE, line, 5).local(0, ty.clone());
+        let body = DigitalExpressionBuilder::new(b, FILE, line, 5).local(0, ty.clone());
         let function = b.function(BuildFunctionSpec { name: instance.name(), origin: Self::origin(line), params: vec![param.clone()], return_type: ty, locals: vec![param], body });
         b.mark_instance(function, instance);
     }
@@ -50,10 +50,10 @@ impl Instances {
     /// `Pair<Pair<u8>, u8>` and `Pair<Pair<u8, u8>>` (the last two differ only in their nesting).
     fn design() -> Ir {
         let mut b = IrBuilder::new();
-        let inner = Self::pair(&mut b, "Pair", &["u8"], vec![("0".into(), ValueAliases::u(8))]);
-        Self::pair(&mut b, "Pair", &["Pair<u8>", "u8"], vec![("0".into(), ValueType::Struct(inner)), ("1".into(), ValueAliases::u(8))]);
-        Self::pair(&mut b, "Pair", &["Pair<u8, u8>"], vec![("0".into(), ValueAliases::u(8)), ("1".into(), ValueAliases::u(8))]);
-        Self::identity(&mut b, "u8", ValueAliases::u(8), 10);
+        let inner = Self::pair(&mut b, "Pair", &["u8"], vec![("0".into(), ValueAliases::unsigned(8))]);
+        Self::pair(&mut b, "Pair", &["Pair<u8>", "u8"], vec![("0".into(), ValueType::Struct(inner)), ("1".into(), ValueAliases::unsigned(8))]);
+        Self::pair(&mut b, "Pair", &["Pair<u8, u8>"], vec![("0".into(), ValueAliases::unsigned(8)), ("1".into(), ValueAliases::unsigned(8))]);
+        Self::identity(&mut b, "u8", ValueAliases::unsigned(8), 10);
         Self::identity(&mut b, "Pair<u8>", ValueType::Struct(inner), 12);
         Alone::finish(b)
     }
@@ -113,7 +113,7 @@ impl OneHot {
         let option = ValueType::Option(Box::new(value.clone()));
         let tests: Vec<_> = (0..4)
             .map(|k| {
-                let x = Dx::new(&mut b, FILE, 3, 5).local(0, value.clone());
+                let x = DigitalExpressionBuilder::new(&mut b, FILE, 3, 5).local(0, value.clone());
                 b.expression(Expression::IsVariant { expression: x, variant: k }, ValueType::Bool, Instances::origin(3))
             })
             .collect();
@@ -121,17 +121,17 @@ impl OneHot {
         let x = Local { name: "x".into(), value_type: value.clone(), mutable: false };
         let encode = b.function(BuildFunctionSpec { name: "onehot_encode".into(), origin: Instances::origin(3), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body: written });
         let none = {
-            let (no, payload) = (Dx::new(&mut b, FILE, 7, 40).boolean(false), b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, value.clone(), Instances::origin(7)));
+            let (no, payload) = (DigitalExpressionBuilder::new(&mut b, FILE, 7, 40).boolean(false), b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, value.clone(), Instances::origin(7)));
             b.expression(Expression::OptionPack { is: no, value: payload }, option.clone(), Instances::origin(7))
         };
         let mut chain = none;
         for k in (0..4).rev() {
-            let l = Dx::new(&mut b, FILE, 6, 5).local(0, levels.clone());
-            let index = Dx::new(&mut b, FILE, 6, 8).integer(i128::from(k), ValueAliases::u(8));
+            let l = DigitalExpressionBuilder::new(&mut b, FILE, 6, 5).local(0, levels.clone());
+            let index = DigitalExpressionBuilder::new(&mut b, FILE, 6, 8).integer(i128::from(k), ValueAliases::unsigned(8));
             let level = b.expression(Expression::Index { expression: l, index }, ValueType::Bool, Instances::origin(6));
-            let (yes, payload) = (Dx::new(&mut b, FILE, 6, 12).boolean(true), b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6)));
+            let (yes, payload) = (DigitalExpressionBuilder::new(&mut b, FILE, 6, 12).boolean(true), b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6)));
             let some = b.expression(Expression::OptionPack { is: yes, value: payload }, option.clone(), Instances::origin(6));
-            chain = Dx::new(&mut b, FILE, 6, 20).if_(level, some, chain, option.clone());
+            chain = DigitalExpressionBuilder::new(&mut b, FILE, 6, 20).if_(level, some, chain, option.clone());
         }
         let l = Local { name: "l".into(), value_type: levels.clone(), mutable: false };
         let decode = b.function(BuildFunctionSpec { name: "onehot_decode".into(), origin: Instances::origin(6), params: vec![l.clone()], return_type: option, locals: vec![l], body: chain });
@@ -182,7 +182,7 @@ impl ModuleInstances {
     /// `module Load(p) { }` with `i(p) +> v(p)`, as the body `name`, an instance of `item` at `arguments`.
     fn body(b: &mut IrBuilder, name: &str, item: &str, arguments: &[&str]) -> BodyId {
         let nature = Devices::electrical(b);
-        let value = Ex::new(b, FILE, 2, 5).probe(Terminal::Node(0), Terminal::Ground);
+        let value = ExpressionBuilder::new(b, FILE, 2, 5).probe(Terminal::Node(0), Terminal::Ground);
         let stmt = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let body = b.body(BodySpec {
             name: name.into(),
@@ -253,7 +253,7 @@ impl RunTemperature {
     /// The last value of nets `given` and `kelvin` after a run in the session `context`.
     fn run(context: piperine_solver::prelude::AnalysisContext) -> [f64; 2] {
         let mut w = piperine_ir_fixtures::mixed::TopDesign::new();
-        let body = Self::body(&mut w.b);
+        let body = Self::body(&mut w.builder);
         w.place("reads", body, vec![], &[("given", ValueType::F64), ("kelvin", ValueType::F64)]);
         let (seen, _) = mixed::BuiltDesign::new(w.finish()).run_in(context, 2e-9, 1e-9);
         let last = |name: &str| {

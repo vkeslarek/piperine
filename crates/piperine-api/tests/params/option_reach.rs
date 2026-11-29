@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
 use piperine_solver::prelude::AnalysisContext;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -71,20 +71,20 @@ impl Bistable {
     }
 
     /// The table of the run of the bistable with `overrides`, on the interpreter.
-    fn run(overrides: Overrides) -> Table {
+    fn run(overrides: RequestOverrides) -> Table {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, Bistable::text()).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { top: Some("Top".into()), backend: overrides.backend.or(Some("interp".into())), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), print: vec!["a".into()], ..overrides };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), backend: overrides.backend.or(Some("interp".into())), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), print: vec!["a".into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
     }
 
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }
     }
@@ -94,40 +94,40 @@ impl Bistable {
         assert!((got - wanted).abs() <= 1e-6 * wanted.abs().max(1e-3), "{what}: {got} against {wanted}");
     }
 
-    fn seeded(analysis: Overrides, seed: f64) -> Overrides {
-        Overrides { nodeset: vec![("a".into(), seed)], ..analysis }
+    fn seeded(analysis: RequestOverrides, seed: f64) -> RequestOverrides {
+        RequestOverrides { nodeset: vec![("a".into(), seed)], ..analysis }
     }
 
-    fn hot(analysis: Overrides) -> Overrides {
-        Overrides { temp: Some(Bistable::HOT), ..analysis }
+    fn hot(analysis: RequestOverrides) -> RequestOverrides {
+        RequestOverrides { temp: Some(Bistable::HOT), ..analysis }
     }
 
-    fn op() -> Overrides {
-        Overrides { analysis: Some("op".into()), ..Overrides::default() }
+    fn op() -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }
     }
 
-    fn dc() -> Overrides {
-        Overrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), ..Overrides::default() }
+    fn dc() -> RequestOverrides {
+        RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), ..RequestOverrides::default() }
     }
 
-    fn ac() -> Overrides {
-        Overrides { analysis: Some("ac".into()), from: Some(1e-3), to: Some(1e-2), per_decade: Some(1), ..Overrides::default() }
+    fn ac() -> RequestOverrides {
+        RequestOverrides { analysis: Some("ac".into()), from: Some(1e-3), to: Some(1e-2), per_decade: Some(1), ..RequestOverrides::default() }
     }
 
-    fn transient() -> Overrides {
-        Overrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), ..Overrides::default() }
+    fn transient() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), ..RequestOverrides::default() }
     }
 
-    fn transfer(analysis: &str) -> Overrides {
-        Overrides { analysis: Some(analysis.into()), backend: (analysis == "pz").then(|| "rust".to_string()), input: Some("v1".into()), output: Some("a".into()), print: Vec::new(), ..Overrides::default() }
+    fn transfer(analysis: &str) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.into()), backend: (analysis == "pz").then(|| "rust".to_string()), input: Some("v1".into()), output: Some("a".into()), print: Vec::new(), ..RequestOverrides::default() }
     }
 
-    fn sens() -> Overrides {
-        Overrides { analysis: Some("sens".into()), wrt: vec!["Top.v1.dc".into()], ..Overrides::default() }
+    fn sensitivity() -> RequestOverrides {
+        RequestOverrides { analysis: Some("sens".into()), with_respect_to: vec!["Top.v1.dc".into()], ..RequestOverrides::default() }
     }
 
-    fn pss() -> Overrides {
-        Overrides { analysis: Some("pss".into()), period: Some(1e-6), tstab: Some(0.0), print_step: Some(5e-7), ..Overrides::default() }
+    fn pss() -> RequestOverrides {
+        RequestOverrides { analysis: Some("pss".into()), period: Some(1e-6), tstab: Some(0.0), print_step: Some(5e-7), ..RequestOverrides::default() }
     }
 
     /// The value in the column `at` of the last row.
@@ -137,13 +137,13 @@ impl Bistable {
 
     /// The row of a transfer table named `quantity`.
     fn quantity(table: &Table, quantity: &str) -> f64 {
-        let row = table.rows.iter().find(|r| r[0] == Cell::Text(quantity.into())).unwrap_or_else(|| panic!("no row `{quantity}` in {table:?}"));
+        let row = table.rows.iter().find(|r| r[0] == TableCell::Text(quantity.into())).unwrap_or_else(|| panic!("no row `{quantity}` in {table:?}"));
         Bistable::real(&row[1])
     }
 
     /// The real parts of a pole-zero table's poles.
     fn poles(table: &Table) -> Vec<f64> {
-        table.rows.iter().filter(|r| r[0] == Cell::Text("pole".into())).map(|r| Bistable::real(&r[1])).collect()
+        table.rows.iter().filter(|r| r[0] == TableCell::Text("pole".into())).map(|r| Bistable::real(&r[1])).collect()
     }
 }
 
@@ -171,7 +171,7 @@ fn an_ac_sweep_moves_with_temp_and_nodeset() {
     // (the negative-conductance root 0 against the root sqrt(4 - 1/R)), at the temperature's R
     let cold = Bistable::default_resistance();
     let hot = Bistable::hot_resistance();
-    let magnitude = |overrides: Overrides| Bistable::real(&Bistable::run(overrides).rows[0][1]);
+    let magnitude = |overrides: RequestOverrides| Bistable::real(&Bistable::run(overrides).rows[0][1]);
     Bistable::close(magnitude(Bistable::seeded(Bistable::ac(), 1.7)), Bistable::gain(cold, Bistable::root(cold)).abs(), "the upper root");
     Bistable::close(magnitude(Bistable::seeded(Bistable::ac(), 0.1)), Bistable::gain(cold, 0.0).abs(), "the root at zero");
     Bistable::close(magnitude(Bistable::hot(Bistable::seeded(Bistable::ac(), 1.7))), Bistable::gain(hot, Bistable::root(hot)).abs(), "temp = 126.85");
@@ -192,7 +192,7 @@ fn a_transfer_function_moves_with_temp_and_nodeset() {
     // HII-02 AC 2 to 4 (tf): the gain row is the DC gain at the seeded operating point
     let cold = Bistable::default_resistance();
     let hot = Bistable::hot_resistance();
-    let gain = |overrides: Overrides| Bistable::quantity(&Bistable::run(overrides), "gain");
+    let gain = |overrides: RequestOverrides| Bistable::quantity(&Bistable::run(overrides), "gain");
     Bistable::close(gain(Bistable::seeded(Bistable::transfer("tf"), 1.7)), Bistable::gain(cold, Bistable::root(cold)), "the upper root");
     Bistable::close(gain(Bistable::seeded(Bistable::transfer("tf"), 0.1)), Bistable::gain(cold, 0.0), "the root at zero");
     Bistable::close(gain(Bistable::hot(Bistable::seeded(Bistable::transfer("tf"), 1.7))), Bistable::gain(hot, Bistable::root(hot)), "temp = 126.85");
@@ -203,7 +203,7 @@ fn the_poles_move_with_temp_and_nodeset() {
     // HII-02 AC 2 to 4 (pz): the one pole is -(1/R + 3a^2 - 4) / C at the seeded operating point
     let cold = Bistable::default_resistance();
     let hot = Bistable::hot_resistance();
-    let pole = |overrides: Overrides| Bistable::poles(&Bistable::run(overrides));
+    let pole = |overrides: RequestOverrides| Bistable::poles(&Bistable::run(overrides));
     let upper = pole(Bistable::seeded(Bistable::transfer("pz"), 1.7));
     assert_eq!(upper.len(), 1, "{upper:?}");
     Bistable::close(upper[0], Bistable::pole(cold, Bistable::root(cold)), "the upper root");
@@ -216,10 +216,10 @@ fn a_sensitivity_moves_with_temp_and_nodeset() {
     // HII-02 AC 2 to 4 (sens): d a / d dc of the source is the DC gain at the seeded operating point
     let cold = Bistable::default_resistance();
     let hot = Bistable::hot_resistance();
-    let derivative = |overrides: Overrides| Bistable::real(&Bistable::run(overrides).rows[0][1]);
-    Bistable::close(derivative(Bistable::seeded(Bistable::sens(), 1.7)), Bistable::gain(cold, Bistable::root(cold)), "the upper root");
-    Bistable::close(derivative(Bistable::seeded(Bistable::sens(), 0.1)), Bistable::gain(cold, 0.0), "the root at zero");
-    Bistable::close(derivative(Bistable::hot(Bistable::seeded(Bistable::sens(), 1.7))), Bistable::gain(hot, Bistable::root(hot)), "temp = 126.85");
+    let derivative = |overrides: RequestOverrides| Bistable::real(&Bistable::run(overrides).rows[0][1]);
+    Bistable::close(derivative(Bistable::seeded(Bistable::sensitivity(), 1.7)), Bistable::gain(cold, Bistable::root(cold)), "the upper root");
+    Bistable::close(derivative(Bistable::seeded(Bistable::sensitivity(), 0.1)), Bistable::gain(cold, 0.0), "the root at zero");
+    Bistable::close(derivative(Bistable::hot(Bistable::seeded(Bistable::sensitivity(), 1.7))), Bistable::gain(hot, Bistable::root(hot)), "temp = 126.85");
 }
 
 #[test]

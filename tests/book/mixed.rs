@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{Cell, Field, Overrides};
+use piperine::{TableCell, ApiRecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -23,18 +23,18 @@ struct Commands;
 
 impl Commands {
     /// A transient of the top `top` to `stop`, printing every `print_step` seconds when given.
-    fn transient(top: &str, stop: f64, print_step: Option<f64>) -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), top: Some(top.to_string()), stop: Some(stop), print_step, ..Overrides::default() }
+    fn transient(top: &str, stop: f64, print_step: Option<f64>) -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), top: Some(top.to_string()), stop: Some(stop), print_step, ..RequestOverrides::default() }
     }
 
     /// `piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse`.
-    fn cycles() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(3e-3), print_step: Some(1e-3), print: vec!["count".to_string()], streams: vec!["pulse".to_string()], ..Overrides::default() }
+    fn cycles() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(3e-3), print_step: Some(1e-3), print: vec!["count".to_string()], streams: vec!["pulse".to_string()], ..RequestOverrides::default() }
     }
 
     /// `piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop`.
-    fn buck() -> Overrides {
-        Overrides { analysis: Some("transient".to_string()), stop: Some(12e-3), print: vec!["vout".to_string()], print_step: Some(1e-3), streams: vec!["loop".to_string()], ..Overrides::default() }
+    fn buck() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".to_string()), stop: Some(12e-3), print: vec!["vout".to_string()], print_step: Some(1e-3), streams: vec!["loop".to_string()], ..RequestOverrides::default() }
     }
 }
 
@@ -85,7 +85,7 @@ fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
     assert_eq!(pulses.len(), 3, "three record lines");
     for ((record, count), instant) in pulses.iter().zip(1..).zip(["1.594214e-5", "1.015942e-3", "2.015942e-3"]) {
         assert_eq!(record.instance, "CycleCounter.ctr");
-        assert_eq!(Fields::of(record, "n"), &piperine::Field::Int(count), "n counts the pulses");
+        assert_eq!(Fields::of(record, "n"), &piperine::ApiRecordField::Integer(count), "n counts the pulses");
         Printed::holds(instant, record.time, "the located crossing");
         Printed::holds(instant, Fields::real(record, "t"), "the record's own `t`");
     }
@@ -93,8 +93,8 @@ fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
     assert!((pulses[0].time - rising_through_a_tenth).abs() < 5e-9, "the sine reaches +0.1 V at {rising_through_a_tenth:e} s, about 15.9 us");
     assert_eq!(ran.table.columns, ["time", "CycleCounter.count"], "--print count keeps the one signal");
     assert_eq!(ran.table.rows.len(), 4, "one row per millisecond, from 0 to 3 ms");
-    assert_eq!(ran.table.rows[3][1], Cell::Int(3), "the last row shows the count at 3");
-    let every_step = CycleCounter::model(&chapter).run(Overrides { print_step: None, print: Vec::new(), ..Commands::cycles() }).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(ran.table.rows[3][1], TableCell::Integer(3), "the last row shows the count at 3");
+    let every_step = CycleCounter::model(&chapter).run(RequestOverrides { print_step: None, print: Vec::new(), ..Commands::cycles() }).unwrap_or_else(|failure| panic!("{failure}"));
     let times: Vec<f64> = (0..every_step.table.rows.len()).map(|row| every_step.real(row, "time")).collect();
     assert!(times.len() > 150, "a row for every accepted step: {}", times.len());
     assert!(times.windows(2).all(|pair| pair[1] - pair[0] <= 20e-6 * (1.0 + 1e-6)), "bound_step keeps every step of the sine at most 20 us");
@@ -121,7 +121,7 @@ fn the_comparator_without_hysteresis_reads_its_event_as_a_bool() {
         let after = format!("{SOURCE}module Top() {{ signal a: Electrical; signal b: Electrical; signal q: Bit; let s = Vdc(a) {{ dc: {a:?} }}; let s2 = Vdc(b) {{ dc: {b:?} }}; let c = Comparator(a, b, q); }}\n");
         let ran = chapter.wrapped("comparator.msl", "", "mixed#6", &after).run(Commands::transient("Top", 1e-6, None)).unwrap_or_else(|failure| panic!("the comparator runs: {failure}"));
         let last = ran.table.rows.len() - 1;
-        assert_eq!(ran.cell(last, "Top.q"), &Cell::Bool(wanted), "a = {a} V, b = {b} V: `q` is `up` read as a `bool`");
+        assert_eq!(ran.cell(last, "Top.q"), &TableCell::Bool(wanted), "a = {a} V, b = {b} V: `q` is `up` read as a `bool`");
     }
 }
 
@@ -139,7 +139,7 @@ fn the_digital_to_analog_converter_drives_the_supply_or_ground() {
     let after = format!("{SOURCE}module Top() {{ signal d: Bit = false; signal a: Electrical; signal vdd: Electrical; let s = Vdc(vdd) {{ dc: 2.0 }}; let c = D2A(d, a, vdd) {{ tr: 1u }}; }}\ndigital for Top {{ on at(1u) {{ d <- true; }} on at(3u) {{ d <- false; }} }}\n");
     let ran = chapter.wrapped("d2a.msl", "", "mixed#7", &after).run(Commands::transient("Top", 5e-6, Some(5e-7))).unwrap_or_else(|failure| panic!("{failure}"));
     let level = |microseconds: f64| {
-        let row = ran.table.rows.iter().position(|row| matches!(row[0], Cell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
+        let row = ran.table.rows.iter().position(|row| matches!(row[0], TableCell::Real(time) if (time - microseconds * 1e-6).abs() < 1e-9)).unwrap_or_else(|| panic!("no row at {microseconds} us"));
         ran.real(row, "Top.a")
     };
     assert!(level(0.5).abs() < 1e-6, "a low input is ground: {}", level(0.5));
@@ -165,11 +165,11 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     with_checks.streams.push("checks".to_string());
     let checked = chapter.marked("buck.msl", "mixed#10").run(with_checks).unwrap_or_else(|failure| panic!("mixed#10, the converter with its `settle` check: {failure}"));
     // UE-06 AC 2: every `regulated` check record after 10 ms is a pass (the bound is 50 mV, the Book's own)
-    let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), Field::Text(name) if name == "regulated")).collect();
+    let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), ApiRecordField::Text(name) if name == "regulated")).collect();
     assert!(!regulated.is_empty(), "the check runs at the time points after 10 ms");
     for record in &regulated {
         assert!(record.time > 10e-3, "the check is guarded by now() > 10m: {}", record.time);
-        assert_eq!(Fields::of(record, "pass"), &Field::Bool(true), "regulated at {:e} s: {:?}", record.time, record.fields);
+        assert_eq!(Fields::of(record, "pass"), &ApiRecordField::Bool(true), "regulated at {:e} s: {:?}", record.time, record.fields);
     }
     let records = Buck::loop_records(&chapter.marked("buck.msl", "mixed#8"));
     assert_eq!(records.len(), 1201, "one record per switching period of 10 us over 12 ms, the first at 0");
@@ -246,7 +246,7 @@ fn the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero() {
     let after = format!("{SOURCE}module Top() {{ signal vin: Electrical; signal clk: Bit; signal bit: Bit; let s = Vdc(vin) {{ dc: 0.3 }}; let m = DeltaSigma1(vin, clk, bit); let o = Osc(clk) {{ f: 1M }}; }}\n{clock}");
     let model = chapter.wrapped("delta_sigma.msl", "", "mixed#14", &after);
     let ran = model.run(Commands::transient("Top", 200e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
-    let high = (0..ran.table.rows.len()).filter(|row| ran.cell(*row, "Top.bit") == &Cell::Bool(true)).count();
+    let high = (0..ran.table.rows.len()).filter(|row| ran.cell(*row, "Top.bit") == &TableCell::Bool(true)).count();
     let density = high as f64 / ran.table.rows.len() as f64;
     assert!((density - 0.65).abs() < 0.03, "the average of the bit is (0.3 / 1 + 1) / 2: {density}");
     let singular = Refusal::of(model.run(Faulty::operating_point_of("Top")), "mixed~ac0aefe3");

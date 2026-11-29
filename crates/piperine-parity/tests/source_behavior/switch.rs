@@ -8,8 +8,8 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_parity::project::Project;
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, BranchIdentifier, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::mixed::BuiltDesign;
@@ -18,9 +18,9 @@ use piperine_parity::mixed::BuiltDesign;
 struct SwitchModels;
 
 impl SwitchModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/switch.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 
@@ -76,7 +76,7 @@ impl SwitchReadings {
     /// The drop across `tests/e2e/twins/rdiode.cir`'s junction (5 V behind 1 kOhm into a diode of `is` 1e-14 at
     /// 27 C, `gmin` 1e-12): the root of `(5 - v) / 1k = is (exp(v / vt) - 1) + gmin v`, by bisection, so it
     /// is written from the circuit and not read from the model under test.
-    fn rdiode_drop() -> f64 {
+    fn resistor_and_diode_drop() -> f64 {
         let thermal_voltage = 1.380649e-23 * 300.15 / 1.602176634e-19;
         let residual = |v: f64| (5.0 - v) / 1e3 - 1e-14 * ((v / thermal_voltage).exp() - 1.0) - 1e-12 * v;
         let (mut low, mut high) = (0.0_f64, 5.0_f64);
@@ -192,12 +192,12 @@ fn a_limit_under_an_untaken_branch_neither_vetoes_nor_moves() {
 }
 
 #[test]
-fn a_junction_enabled_after_the_operating_point_reaches_the_rdiode_solution() {
+fn a_junction_enabled_after_the_operating_point_reaches_the_resistor_and_diode_solution() {
     // AS-06 AC 2: the limited junction behind 1 kOhm from 5 V is open (v(a) = 5 V) until `en` rises at
     // 1 us; once it runs, the circuit settles at the `rdiode` solution (about 0.7 V): `rdiode.cir`'s
     // `v(out)` where ngspice is present, the root of that circuit's equation otherwise, under
     // `DC_VOLTAGE`; the same junction with no enable lands there too.
-    let wanted = SwitchReadings::rdiode_drop();
+    let wanted = SwitchReadings::resistor_and_diode_drop();
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("ungated junction", "v(a)", Coordinate::OperatingPoint), wanted, SwitchReadings::operating_point_result("JunctionBench").expect("the ungated junction solves"));
     let built = BuiltDesign::of(&SwitchModels::project(), "GatedJunctionBench");
     let a = NodeIdentifier::Anonymous(built.ir.node_at("GatedJunctionBench.a").expect("node a").id().index());
@@ -207,7 +207,7 @@ fn a_junction_enabled_after_the_operating_point_reaches_the_rdiode_solution() {
     ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("gated junction", "v(a) before", Coordinate::Time(before.0)), 5.0, before.1);
     let last = points.last().expect("points");
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("gated junction", "v(a) after", Coordinate::Time(last.0)), wanted, last.1);
-    if let Reference::Golden(golden) = Ngspice::from_environment().run("rdiode") {
+    if let NgspiceReference::Golden(golden) = Ngspice::from_environment().run("rdiode") {
         let at = Point::new("gated junction", "v(a) after against ngspice", Coordinate::Time(last.0)).with_ngspice(golden.version());
         ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(out)"), last.1);
     }
@@ -263,7 +263,7 @@ fn a_bound_step_under_an_if_caps_only_the_steps_that_executed_it() {
 }
 
 #[test]
-fn capic_has_the_admittance_of_a_capacitor_in_ac() {
+fn capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac() {
     // AS-03 AC 6 (§16 H7, §11.1.5): in a sweep `analysis(Analysis::Transient)` is false, so `CapIc` is the
     // capacitor `i +> ddt(c * v)` and `ic` is gone. With R = 1 kOhm, C = 1/(2 pi 100 kHz R) the
     // divider is 1 / (1 + j w R C) = 1 / (1 + j) at 100 kHz: |v(a)| = 1 / sqrt(2).

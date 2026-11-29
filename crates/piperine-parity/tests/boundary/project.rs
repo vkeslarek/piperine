@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 /// The project files of `tests/boundary/`, with the dependency crate of devices.
@@ -17,9 +17,9 @@ impl BoundaryProject {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/buck/divider").join(file)
     }
 
-    fn project(root: &str) -> Project {
+    fn project(root: &str) -> ParityProject {
         let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("project-cache");
-        Project::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl")).cache(&cache)
+        ParityProject::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl")).cache(&cache)
     }
 }
 

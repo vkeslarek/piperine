@@ -5,7 +5,7 @@
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Ngspice, Reference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
 #[test]
@@ -21,16 +21,16 @@ struct AcComparison;
 
 impl AcComparison {
     /// The sweep of the RC low-pass on `backend` against the reference run already made.
-    fn compare_on(reference: &Reference, backend: Backend) {
+    fn compare_on(reference: &NgspiceReference, backend: Backend) {
         let mut bench = Bench::load_on("ac_rc", backend);
         let out = bench.node("out");
         let rows = match reference {
-            Reference::Golden(golden) => {
+            NgspiceReference::Golden(golden) => {
                 let rows = golden.complex("ac_rc_ac");
                 golden.expect_rows("ac_rc_ac", &rows, 41);
                 rows
             }
-            Reference::Skipped => Vec::new(),
+            NgspiceReference::Skipped => Vec::new(),
         };
         let options = match (rows.first(), rows.last()) {
             (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
@@ -38,7 +38,7 @@ impl AcComparison {
         };
         let mut ac = bench.circuit().ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(options).unwrap_or_else(|error| panic!("ac_rc: the sweep does not solve on {}: {error}", backend.name()));
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         let actual_grid: Vec<f64> = sweep.iter().map(|step| step.frequency).collect();
         golden.same_grid("ac_rc_ac", &actual_grid);
         for ((frequency, wanted), step) in rows.iter().zip(sweep.iter()) {
@@ -62,12 +62,12 @@ fn ac_rc_with_a_scaled_derivative() {
     let mut bench = Bench::load_file_on("ac_rc", path, Backend::Rust);
     let out = bench.node("out");
     let rows = match &reference {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let rows = golden.complex("ac_rc_ac");
             golden.expect_rows("ac_rc_ac", &rows, 41);
             rows
         }
-        Reference::Skipped => Vec::new(),
+        NgspiceReference::Skipped => Vec::new(),
     };
     let options = match (rows.first(), rows.last()) {
         (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
@@ -75,7 +75,7 @@ fn ac_rc_with_a_scaled_derivative() {
     };
     let mut ac = bench.circuit().ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(options).unwrap_or_else(|error| panic!("ac_rc_scaled: the sweep does not solve: {error}"));
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     for ((frequency, wanted), step) in rows.iter().zip(sweep.iter()) {
         let actual = step.get_node(&out).unwrap_or_else(|| panic!("ac_rc_scaled: no v(out) at {frequency}"));
         let at = Point::new("ac_rc_scaled", "|v(out)|", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend(Backend::Rust.name());
@@ -97,16 +97,16 @@ impl LineSweep {
     const ROWS: usize = 41;
 
     /// The sweep of the twin on `backend` against the reference run already made.
-    fn compare_on(reference: &Reference, backend: Backend) {
+    fn compare_on(reference: &NgspiceReference, backend: Backend) {
         let mut bench = Bench::load_on("delay_tline", backend);
         let out = bench.node("out");
         let rows = match reference {
-            Reference::Golden(golden) => {
+            NgspiceReference::Golden(golden) => {
                 let rows = golden.complex("delay_tline_ac");
                 golden.expect_rows("delay_tline_ac", &rows, Self::ROWS);
                 rows
             }
-            Reference::Skipped => Vec::new(),
+            NgspiceReference::Skipped => Vec::new(),
         };
         let options = match (rows.first(), rows.last()) {
             (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
@@ -114,7 +114,7 @@ impl LineSweep {
         };
         let mut ac = bench.circuit().ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(options).unwrap_or_else(|error| panic!("delay_tline: the sweep does not solve on {}: {error}", backend.name()));
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         for ((frequency, wanted), step) in rows.iter().zip(sweep.iter()) {
             let actual = step.get_node(&out).unwrap_or_else(|| panic!("delay_tline: no v(out) at {frequency} on {}", backend.name()));
             let at = Point::new("delay_tline", "|v(out)|", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend(backend.name());
@@ -128,7 +128,7 @@ impl LineSweep {
 }
 
 #[test]
-fn delay_tline_ac() {
+fn delay_transmission_line_ac() {
     let reference = Ngspice::from_environment().run("delay_tline");
     for backend in BackendSelection::selected().into_iter().filter(|backend| *backend == Backend::Rust) {
         LineSweep::compare_on(&reference, backend);

@@ -10,14 +10,14 @@ use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, DerivePlan, Modules, PlanNetlist};
 use piperine_solver::prelude::CircuitInstance;
 
-use crate::cache::Entry;
-use crate::error::Error;
+use crate::cache::CacheEntry;
+use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::shape_check::ShapeCheck;
 
 /// What one `Transpiler::compile` cost (RS-08).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Report {
+pub struct CompiledReport {
     /// Printing the IR as Rust.
     pub transpile: Duration,
     /// Running `rustc` (the ABI `rlib` when it was missing, and the design's `cdylib`); zero on
@@ -38,9 +38,9 @@ pub struct Report {
 #[derive(Debug)]
 pub struct Compiled {
     pub(crate) ir: Arc<Ir>,
-    pub(crate) entry: Entry,
+    pub(crate) entry: CacheEntry,
     pub(crate) loaded: Loaded,
-    pub(crate) report: Report,
+    pub(crate) report: CompiledReport,
     /// One module per body, by body index; `None` for a body with nothing to run.
     modules: Vec<Option<&'static CallModule>>,
 }
@@ -52,17 +52,17 @@ impl Compiled {
     pub(crate) fn bind(
         ir: Arc<Ir>,
         plans: &[Option<BodyPlan>],
-        entry: Entry,
+        entry: CacheEntry,
         loaded: Loaded,
-        report: Report,
-    ) -> Result<Compiled, Error> {
+        report: CompiledReport,
+    ) -> Result<Compiled, TranspileError> {
         let mut modules = Vec::new();
         for body in ir.bodies() {
             let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) else {
                 modules.push(None);
                 continue;
             };
-            let mismatch = |entry: String| Error::ShapeMismatch { body: body.name().to_string(), entry };
+            let mismatch = |entry: String| TranspileError::ShapeMismatch { body: body.name().to_string(), entry };
             let module = loaded
                 .module(body.name())
                 .ok_or_else(|| mismatch(format!("a module named `{}` (the library has {:?})", body.name(), loaded.names())))?;
@@ -73,7 +73,7 @@ impl Compiled {
         }
         let recomputed = !DerivePlan::of(&ir).bindings().is_empty();
         if recomputed && !loaded.derives() {
-            return Err(Error::Load {
+            return Err(TranspileError::Load {
                 file: loaded.file().to_path_buf(),
                 cause: format!("has no symbol `{}` and the design derives params from others", crate::print::derive::SYMBOL),
             });
@@ -96,7 +96,7 @@ impl Compiled {
     }
 
     /// What this build cost.
-    pub fn report(&self) -> &Report {
+    pub fn report(&self) -> &CompiledReport {
         &self.report
     }
 
@@ -107,7 +107,7 @@ impl Compiled {
     }
 
     /// The cache entry: its source, runtime source, library and manifest.
-    pub fn entry(&self) -> &Entry {
+    pub fn entry(&self) -> &CacheEntry {
         &self.entry
     }
 

@@ -23,10 +23,10 @@ static TOL: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for ToleranceComparator {
     fn prototype() -> &'static RawShape<'static> {
-        TOL_SHAPE.get_or_init(ProtocolCrossingsShapes::tol_shape).shape()
+        TOL_SHAPE.get_or_init(ProtocolCrossingsShapes::tolerance_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((ToleranceComparator, Arc::clone(TOL_SHAPE.get_or_init(ProtocolCrossingsShapes::tol_shape))))
+        Ok((ToleranceComparator, Arc::clone(TOL_SHAPE.get_or_init(ProtocolCrossingsShapes::tolerance_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         cx.set(0, cx.f64(0) - cx.f64(1));
@@ -79,7 +79,7 @@ pub struct ProtocolCrossingsShapes;
 
 impl ProtocolCrossingsShapes {
     /// The shape of `ToleranceComparator`, built once and shared by every instance.
-    pub fn tol_shape() -> ShapeRef {
+    pub fn tolerance_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let param = |name, init| PinSpec { flags: pin_flag::HAS_INIT, initial_value: init, ..PinSpec::discrete(name, role::PARAM, &F64) };
         let ttol = s.pin(param("ttol", &ONE_PS));

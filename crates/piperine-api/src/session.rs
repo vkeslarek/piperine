@@ -44,25 +44,25 @@ use transient::TransientRunner;
 use crate::backend::Backend;
 use crate::failure::Failure;
 use crate::noise::{NoiseProbe, NoiseReport};
-use crate::held::Held;
+use crate::held::ApiHeld;
 use crate::host::{HostAction, TimedChange, TimedSet};
 use crate::metadata::Metadata;
 use crate::leaf_input::LeafInput;
-use crate::param_text::{ParamText, Scalar as ParamScalar};
-use crate::pins::{Pins, Unbound};
+use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
+use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Evaluated, Params};
 use crate::plot::Plot;
 use crate::probe::Probe;
-use crate::record::{Delivery, RecordSink, Streams};
+use crate::record::{RecordDelivery, RecordSink, Streams};
 use crate::table::Table;
-use crate::project::Project;
-use crate::request::{Analysis, Options, RunSpec};
+use crate::project::ApiProject;
+use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::statistics::TransientStatistics;
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Built {
+pub enum SessionBuilt {
     /// `rustc` built it now; `source` is the generated Rust.
     Compiled { source: PathBuf },
     /// The cache held it; `source` is the generated Rust.
@@ -97,7 +97,7 @@ pub struct Session {
     /// The report of the `noise` run this session took.
     noise_report: Option<NoiseReport>,
     /// The params a `sens` run differentiates by, resolved against the design, in the order given.
-    wrt: Vec<ParamPath>,
+    with_respect_to: Vec<ParamPath>,
     /// The host's drives due after the start of the transient, in the order given.
     pub(crate) actions: Vec<HostAction>,
     /// The `set`s the host scheduled after the start, as given: their changes are derived in time
@@ -248,7 +248,7 @@ impl ParamTarget {
 impl Session {
     /// Writes `input` to `leaf` of the composite param `path` names, exactly at any width: the whole value after the write is
     /// checked against the param's `where` (`E0317`) before anything is changed, then written.
-    pub(crate) fn set_leaf(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
+    pub(crate) fn set_leaf(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
         let change = table.leaf_change(&path.instance, &path.param, leaf, input)?;
         Session::write_composite(table, derive, circuit, path, &change.label(), change.bytes, &input.shown())
     }
@@ -256,7 +256,7 @@ impl Session {
     /// Writes `text` to the param `path` names as its type reads it (PI-01 to PI-03, D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes (PI-01 AC 4).
-    pub(crate) fn set_text_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
+    pub(crate) fn set_text_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         Session::write_text(table, derive, circuit, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
     }
 
@@ -273,7 +273,7 @@ impl Session {
     }
 
     /// [`Session::set_text_param`] before its refusals are renamed.
-    fn write_text(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
+    fn write_text(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         let read = ParamText::read(ir, path, text)?;
         match read {
             ParamText::Exact { bytes } => Session::write_exact(table, derive, circuit, path, bytes, text),
@@ -298,7 +298,7 @@ impl Session {
     }
 
     /// Writes the exact `bytes` of a param of a number width to its pin and into the table (`text` is what the host gave).
-    fn write_exact(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, path: &ParamPath, bytes: Vec<u8>, text: &str) -> Result<(), Failure> {
+    fn write_exact(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, bytes: Vec<u8>, text: &str) -> Result<(), Failure> {
         let changes = table.changes_exact(&path.instance, &path.param, bytes, text, derive)?;
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
         let mut write = |change: &Changed| {
@@ -312,7 +312,7 @@ impl Session {
 
     /// Writes an integer no `f64` holds exactly to its pin as the pin's own bytes, and recomputes what a placement derives from it from
     /// those bytes (PI-01 AC 4, §8.1.23).
-    fn set_exact_integer(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
+    fn set_exact_integer(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
         let ParamScalar::Integer(value) = scalar else { return Ok(()) };
         let changes = table.changes_integer(&path.instance, &path.param, value, derive)?;
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
@@ -327,7 +327,7 @@ impl Session {
 
     /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
     /// by its type. A structural param is an elaboration input already used, so the text is only checked against its type.
-    pub(crate) fn set_target_text(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
+    pub(crate) fn set_target_text(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
             Some(leaf) => {
                 Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
@@ -340,7 +340,7 @@ impl Session {
     /// Checks the composite param `path` holding `bytes` against its `where` (`E0317`), writes it to `circuit` and takes it into
     /// `table`; `label` is what was written (the param, or one leaf of it) and `shown` the value as the host gave it, for the
     /// refusals.
-    fn write_composite(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
+    fn write_composite(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
         let value = ParamValue::Bytes(bytes.clone());
         let changes = table.changes_composite(&path.instance, &path.param, bytes, shown, derive)?;
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
@@ -367,14 +367,14 @@ impl Session {
 impl Session {
     /// `spec` of `project`, from source to a bound circuit on the backend `spec.backend` names
     /// (`rust` when it names none); `settings` locate `rustc` and the cache.
-    pub fn open(project: &Project, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
+    pub fn open(project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
         Session::open_announced(project, spec, settings, &mut |_| {})
     }
 
     /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
     /// the Rust backend builds a design the cache does not hold (CLI-07 AC 8): a host says so
     /// while the build runs, not after.
-    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
+    pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let backend = Backend::choose(None, None, spec.backend.as_deref())?;
         let (ir, top) = Session::elaborate(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
@@ -389,7 +389,7 @@ impl Session {
         let nodeset = Session::nodeset_of(&ir, spec)?;
         let (transfer, wrt) = Session::small_signal_of(&ir, spec, &probes)?;
         let noise = match &spec.analysis {
-            Analysis::Noise { output, input, .. } => Some(NoiseProbe::resolve(&ir, ir.top().path(), output, input.as_deref())?),
+            RequestAnalysis::Noise { output, input, .. } => Some(NoiseProbe::resolve(&ir, ir.top().path(), output, input.as_deref())?),
             _ => None,
         };
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
@@ -399,13 +399,13 @@ impl Session {
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, compiled.as_ref(), &mut circuit)?;
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, backend, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None })
     }
 
     /// CLI-09 AC 10: a point of a sweep has no time and a record line is stamped `@<time>`, so the
     /// records of a `dc` run would be lost; refused before any compile.
     fn refuse_swept_records(spec: &RunSpec, streams: &Streams) -> Result<(), Failure> {
-        if matches!(spec.analysis, Analysis::Dc { .. }) && !streams.paths().is_empty() {
+        if matches!(spec.analysis, RequestAnalysis::Dc { .. }) && !streams.paths().is_empty() {
             let message = format!(
                 "a `dc` run of a design with record streams is refused: a point of a DC sweep has no time to stamp its records with, so they would be lost (the streams are {}); run `op` at each value, or a `transient`",
                 streams.paths().join(", ")
@@ -418,7 +418,7 @@ impl Session {
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
     fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamPath>, Failure> {
         Ok(match &spec.analysis {
-            Analysis::Dc { sweep, .. } => {
+            RequestAnalysis::Dc { sweep, .. } => {
                 let path = ParamPath::resolve(ir, ir.top().path(), sweep)?;
                 // a sweep of a key param needs one elaboration per value (GAPS: owned by
                 // sweeps-montecarlo-optimization): refused before anything compiles
@@ -432,7 +432,7 @@ impl Session {
     /// The design bound to a circuit on `backend`, with the compiled library when the backend has one.
     fn bind(backend: Backend, ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Option<Compiled>), Failure> {
         Ok(match backend {
-            Backend::Interp => {
+            Backend::Interpreter => {
                 let interpreter = Interpreter::new(ir.clone()).map_err(|rejected| {
                     let entries: Vec<String> = rejected.entries.iter().map(|e| format!("  {}: {}", e.item, e.what)).collect();
                     Failure::Backend(format!("the interpreter cannot run this design (use --backend rust):\n{}", entries.join("\n")))
@@ -480,7 +480,7 @@ impl Session {
     /// instance order (X9). A param no device pin holds is not written when others derive from
     /// it, or when it is itself derived: nothing reads it on a device, and what derives from it
     /// is written. A refusal changes nothing (`E0802`).
-    pub(crate) fn set_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn Pins, path: &ParamPath, value: f64) -> Result<(), Failure> {
+    pub(crate) fn set_param(table: &mut Params, derive: Option<&dyn Derive>, circuit: &mut dyn PinPins, path: &ParamPath, value: f64) -> Result<(), Failure> {
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
         let mut write = |change: &Changed| {
             if Session::unwritten(circuit, change, forwarded) {
@@ -494,13 +494,13 @@ impl Session {
     /// Whether `change` is left unwritten: no device pin holds the param, and it is itself
     /// derived or others derive from it (`forwarded`). A pinless param nothing derives from is
     /// still written, so the circuit's refusal names it.
-    pub(crate) fn unwritten(circuit: &dyn Pins, change: &Changed, forwarded: bool) -> bool {
+    pub(crate) fn unwritten(circuit: &dyn PinPins, change: &Changed, forwarded: bool) -> bool {
         !circuit.holds(&change.instance, &change.param) && (change.derived || forwarded)
     }
 
     /// The context a run's options give: the solver's own default with each given option in its
     /// place; `temp` is Celsius in the run and Kelvin in the solver (HII-02 AC 2 and 3).
-    pub(crate) fn context_of(options: &Options) -> AnalysisContext {
+    pub(crate) fn context_of(options: &RequestOptions) -> AnalysisContext {
         let mut context = AnalysisContext::default();
         let tolerances = &mut context.tolerances;
         for (given, slot) in [
@@ -524,7 +524,7 @@ impl Session {
 
     /// The netlist that binds the design when the run gives a `resolution`, a `maxmicro` or the design reads session parameters; `None`
     /// leaves the backend's own `circuit()`, which is what a run with neither has always used.
-    fn netlist_of<'a>(ir: &'a Ir, options: &Options, session_parameters: &[(String, f64)]) -> Option<PlanNetlist<'a>> {
+    fn netlist_of<'a>(ir: &'a Ir, options: &RequestOptions, session_parameters: &[(String, f64)]) -> Option<PlanNetlist<'a>> {
         if options.resolution.is_none() && options.maxmicro.is_none() && options.time_point_rule.is_none() && session_parameters.is_empty() {
             return None;
         }
@@ -549,7 +549,7 @@ impl Session {
         let top = ir.top().path();
         let full = |entry: &str| [entry.to_string(), format!("{top}.{entry}")];
         match &spec.analysis {
-            Analysis::Tf { input, output } | Analysis::Pz { input, output } => {
+            RequestAnalysis::Tf { input, output } | RequestAnalysis::Pz { input, output } => {
                 let instance = full(input).into_iter().find_map(|path| ir.instance_at(&path));
                 let instance = instance.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
                 let branch = instance.body().branches().iter().position(|b| b.kind == BranchKind::Potential).ok_or_else(|| Failure::Host {
@@ -561,7 +561,7 @@ impl Session {
                 let input = BranchIdentifier::new(instance.path().to_string(), format!("b{branch}.flow"));
                 Ok((Some(Transfer { input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
-            Analysis::Sens { wrt } => {
+            RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
                 if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), _ => None }) {
                     let message = format!("`{path}` is a discrete net, a param or a flow term: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
@@ -625,7 +625,7 @@ impl Session {
     /// The stages before a backend: the design of `spec` read, every item type-checked, its top
     /// chosen, checked and elaborated. `open` and `Project::check` run the same code, so a check
     /// finds what a run would.
-    pub(crate) fn elaborate(project: &Project, spec: &RunSpec) -> Result<(Arc<Ir>, String), Failure> {
+    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String), Failure> {
         let design = project.design(spec)?;
         if !design.diagnostics().is_empty() {
             let found = design.diagnostics().to_vec();
@@ -687,11 +687,11 @@ impl Session {
     }
 
     /// How the design was built: compiled now, found in the cache, or interpreted.
-    pub fn built(&self) -> Built {
+    pub fn built(&self) -> SessionBuilt {
         match &self.compiled {
-            Some(c) if c.report().cache_hit => Built::Cached { source: c.source_path() },
-            Some(c) => Built::Compiled { source: c.source_path() },
-            None => Built::Interpreted,
+            Some(c) if c.report().cache_hit => SessionBuilt::Cached { source: c.source_path() },
+            Some(c) => SessionBuilt::Compiled { source: c.source_path() },
+            None => SessionBuilt::Interpreted,
         }
     }
 
@@ -711,7 +711,7 @@ impl Session {
         }
         let circuit = self.circuit.take().ok_or_else(|| Failure::Backend("this session has already run: open another".into()))?;
         let failure = Rc::new(RefCell::new(None));
-        let delivery = Box::new(Delivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)) });
+        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)) });
         let table = self.analysis(circuit, delivery);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {
             self.plotted.get_or_insert_with(|| table.clone());
@@ -741,7 +741,7 @@ impl Session {
 
     /// The request's analysis on `circuit`, every observation of the solver to `delivery`: the
     /// host's changes due in it are derived first, then the runner of the analysis's family runs.
-    fn analysis(&mut self, circuit: CircuitInstance, delivery: Box<Delivery>) -> Result<Table, Failure> {
+    fn analysis(&mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery>) -> Result<Table, Failure> {
         let design = self.ir.clone();
         let derive = self.compiled.as_ref().map(|c| c as &dyn Derive);
         let changes = Session::timed_changes(&self.params, derive, &circuit, &self.timed_sets)?;
@@ -751,29 +751,29 @@ impl Session {
         let analysis = self.spec.analysis.clone();
         let run = AnalysisRun { session: self, circuit, delivery, design, held, timed };
         match analysis {
-            Analysis::Op => OperatingPointRunner::new(run).solve(),
-            Analysis::Transient { stop, max_step, print_step, from } => TransientRunner::new(run).solve(stop, max_step, print_step, from),
-            Analysis::Dc { from, to, step, .. } => DcSweepRunner::new(run).solve(from, to, step),
-            Analysis::Ac { from, to, grid } => FrequencyRunner::new(run).ac(from, to, grid),
-            Analysis::Noise { from, to, grid, .. } => FrequencyRunner::new(run).noise(from, to, grid),
-            Analysis::Tf { .. } => SmallSignalRunner::new(run).transfer_function(),
-            Analysis::Pz { .. } => SmallSignalRunner::new(run).poles_and_zeros(),
-            Analysis::Pss { period, tstab, max_step, print_step } => PeriodicRunner::new(run).solve(period, tstab, max_step, print_step),
-            Analysis::Sens { .. } => SensitivityRunner::new(run).solve(),
+            RequestAnalysis::Op => OperatingPointRunner::new(run).solve(),
+            RequestAnalysis::Transient { stop, max_step, print_step, from } => TransientRunner::new(run).solve(stop, max_step, print_step, from),
+            RequestAnalysis::Dc { from, to, step, .. } => DcSweepRunner::new(run).solve(from, to, step),
+            RequestAnalysis::Ac { from, to, grid } => FrequencyRunner::new(run).ac(from, to, grid),
+            RequestAnalysis::Noise { from, to, grid, .. } => FrequencyRunner::new(run).noise(from, to, grid),
+            RequestAnalysis::Tf { .. } => SmallSignalRunner::new(run).transfer_function(),
+            RequestAnalysis::Pz { .. } => SmallSignalRunner::new(run).poles_and_zeros(),
+            RequestAnalysis::Pss { period, tstab, max_step, print_step } => PeriodicRunner::new(run).solve(period, tstab, max_step, print_step),
+            RequestAnalysis::Sensitivity { .. } => SensitivityRunner::new(run).solve(),
         }
     }
 
     /// The params `print` names that no net of the circuit holds, each with the value the table
     /// gives it and the changes of `timed`: a row reads them from here (HII-09 AC 1).
-    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Vec<Held> {
+    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Vec<ApiHeld> {
         let nets = circuit.bound().digital.plan().nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
         self.probes
             .iter()
             .filter_map(|probe| match probe {
-                Probe::Param { path, ty } if !nets.contains(&path.as_str()) => {
+                Probe::Param { path, value_type: ty } if !nets.contains(&path.as_str()) => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).map(|t| (t.at, t.change.value)).collect();
-                    Some(Held::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes))
+                    Some(ApiHeld::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes))
                 }
                 _ => None,
             })
@@ -781,7 +781,7 @@ impl Session {
     }
 
     /// The bytes of the held param at `path` at the start of a run, as a param's net holds them.
-    fn held_bytes(held: &[Held], path: &str) -> Option<Vec<u8>> {
+    fn held_bytes(held: &[ApiHeld], path: &str) -> Option<Vec<u8>> {
         held.iter().find(|h| h.path == path).map(|h| h.bytes_at(0.0))
     }
 
@@ -842,7 +842,7 @@ impl Session {
     /// when the request sets a param some placement derives from; `settings` is asked for then and
     /// not otherwise. Diagnostics are the `Failure` of a design that does not elaborate, as
     /// `Session::open` gives them.
-    pub fn describe(project: &Project, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
+    pub fn describe(project: &ApiProject, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
         let (ir, top) = Session::elaborate(project, spec)?;
         let mut table = Params::of(&ir);
         let backend = Backend::choose(None, None, spec.backend.as_deref())?;
@@ -934,8 +934,8 @@ mod tests {
             let file = dir.path().join("bench.msl");
             let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
             std::fs::write(&file, text).expect("write");
-            let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-            let overrides = crate::request::Overrides { analysis: Some("transient".into()), stop: Some(1e-6), backend: Some("interp".into()), top: Some("Top".into()), ..Default::default() };
+            let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let overrides = crate::request::RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), backend: Some("interp".into()), top: Some("Top".into()), ..Default::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
             let marked = serde_json::to_string(session.ir()).expect("serialize").replace("\"structural\":false", "\"structural\":true");

@@ -753,22 +753,22 @@ Proof: run clilib | test every_run_key_has_its_flag ... ok
 Proof: run grid | test a_run_table_and_flags_give_equal_tables ... ok
 
 **C30** - The buck's `startup` on a 10 ns grid is 60 001 rows at `k * 1e-8`. (LR-08, AC 1; T19)
-Proof: run bucklong | test the_whole_start_is_60001_rows_on_a_10_ns_grid ... ok
+Proof: run bucklong | test the_whole_start_is_60001_rows_on_a_10_nanoseconds_grid ... ok
 
 **C31** - Every `checks` record of the whole start passes, and there is at least one. (LR-08, AC 2; T19)
 Proof: run bucklong | test every_check_of_the_whole_start_passes ... ok
 
 **C32** - The largest `buck.vout` is at most 0.815 V. (LR-09, AC 1; T20)
-Proof: run bucklong | test the_overshoot_is_within_15_mv ... ok
+Proof: run bucklong | test the_overshoot_is_within_15_millivolts ... ok
 
 **C33** - The output settles inside 0.8 V ± 10 mV between 207.5 and 307.5 µs. (LR-10, AC 1; T20)
-Proof: run bucklong | test the_output_settles_into_10_mv_within_the_ramp_window ... ok
+Proof: run bucklong | test the_output_settles_into_10_millivolts_within_the_ramp_window ... ok
 
 **C34** - The last row holds reference 128, mode 2 and `pgood` true. (LR-10, AC 2; T20)
 Proof: run bucklong | test the_start_ends_in_regulation_with_power_good ... ok
 
 **C35** - The ripple over the last 40 µs is greater than 0 and at most 10 mV peak to peak. (LR-11, AC 1; T20)
-Proof: run bucklong | test the_ripple_is_within_10_mv_peak_to_peak ... ok
+Proof: run bucklong | test the_ripple_is_within_10_millivolts_peak_to_peak ... ok
 
 **C36** - The peak live heap of the whole start is at most 1 GiB. (LR-12, AC 1; T19)
 Proof: run bucklong | test the_whole_start_stays_under_one_gibibyte ... ok

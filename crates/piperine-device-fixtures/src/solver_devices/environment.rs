@@ -20,16 +20,16 @@ thread_local! {
 ///       start=6 (GLOBAL START); go=7 (PORT event)
 /// fn 0 "env": reads [GMIN, SOURCE_SCALE] writes [fg, fs]
 /// reaction 0 "env": on [start, go] reads [t, GMIN, SOURCE_SCALE] writes [S0 {rt}, S1 {rg}, S2 {rs}]
-pub struct EnvProbe;
+pub struct EnvironmentProbeDevice;
 static PROBE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static PROBE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for EnvProbe {
+impl Device for EnvironmentProbeDevice {
     fn prototype() -> &'static RawShape<'static> {
         PROBE_SHAPE.get_or_init(EnvironmentShapes::probe_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((EnvProbe, Arc::clone(PROBE_SHAPE.get_or_init(EnvironmentShapes::probe_shape))))
+        Ok((EnvironmentProbeDevice, Arc::clone(PROBE_SHAPE.get_or_init(EnvironmentShapes::probe_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (g, s) = (cx.f64(0), cx.f64(1));
@@ -97,10 +97,10 @@ impl Device for FlagProbe {
         Ok(DeviceFlow::Continue)
     }
 }
-impl EnvProbe {
+impl EnvironmentProbeDevice {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        PROBE.get_or_init(|| module::<EnvProbe>("EnvProbe"))
+        PROBE.get_or_init(|| module::<EnvironmentProbeDevice>("EnvProbe"))
     }
 }
 

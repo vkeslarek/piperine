@@ -10,7 +10,7 @@
 
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text};
 
 /// Prints the noise sources of one body from its plan.
@@ -34,7 +34,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
     /// `Mode::Noise`: the source's density, a block over the params and the frequency run over
     /// `f64`, written to the input's `PSD`, with the fault 454 for a density that is negative or
     /// not finite.
-    pub fn density(&self, k: usize) -> Result<String, Error> {
+    pub fn density(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some((f, source)) = printer.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Noise(s) => Some((f, s)),
@@ -45,7 +45,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let Some(noise) = printer.body.noise_sources().get(source as usize) else {
             return Err(printer.unsupported(&format!("noise source {source}, which the body does not have")));
         };
-        let value = printer.values.expr(noise.density)?;
+        let value = printer.values.expression(noise.density)?;
         let name = format!("noise{source}");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         // the block takes what the density reads; the frequency a fault names stays with the function
@@ -63,7 +63,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         t.line(&format!("// function {k} `noise:{source}`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
         t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
-        body.push(format!("let value_ = Self::{name}_density_block::<f64>({});", printer.block_args(&block_reads)));
+        body.push(format!("let value_ = Self::{name}_density_block::<f64>({});", printer.block_arguments(&block_reads)));
         // the frequency the density was read at, when it reads one
         let at = if f.reads.contains(&PlanSource::Frequency) { format!(" at {{}} Hz\", value_, {}", printer.read_name(PlanSource::Frequency)) } else { "\", value_".to_string() };
         let label = match &noise.group {

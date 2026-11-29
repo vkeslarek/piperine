@@ -112,7 +112,7 @@ impl Text {
     /// The MSL name `name` as a Rust identifier: unchanged; `r#name` for a keyword; `name_` for
     /// a name that ends in `_`, one of the four keywords Rust refuses as raw identifiers, or a
     /// name the generated code refers to.
-    pub fn ident(name: &str) -> String {
+    pub fn identifier(name: &str) -> String {
         let name = Self::spelled(name);
         let name = name.as_str();
         if name.ends_with('_') || UNRAWABLE.contains(&name) || RESERVED.contains(&name) {
@@ -191,11 +191,11 @@ mod tests {
         // `spelled` lowercases a front-end name (a snake-case item); a type name keeps its capitals, so a
         // body variant `StartedBench~v0=0.6` is `StartedBench_vv0_q0_d6`, not a lowercase type.
         assert_eq!(Text::spelled_cased("StartedBench~v0=0.6"), "StartedBench_vv0_q0_d6");
-        assert_eq!(Text::ident("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6");
+        assert_eq!(Text::identifier("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6");
     }
 
     #[test]
-    fn a_generic_instance_spells_with_the_marks_of_design_d8() {
+    fn a_generic_instance_spells_with_the_marks_of_design() {
         // `::<` and `<` are `_g`, `, ` is `_c`, `>` is `_e`; nested argument lists differ
         assert_eq!(Text::spelled_cased("swap::<f64>"), "swap_gf64_e");
         assert_eq!(Text::spelled_cased("widen::<3, u8>"), "widen_g3_cu8_e");
@@ -306,7 +306,7 @@ mod tests {
             ("union", "union"),
             ("Resistor", "Resistor"),
         ] {
-            assert_eq!(Text::ident(msl), rust, "{msl}");
+            assert_eq!(Text::identifier(msl), rust, "{msl}");
         }
     }
 
@@ -331,7 +331,7 @@ mod tests {
             ("library", "library_"),
             ("_new", "_new"),
         ] {
-            assert_eq!(Text::ident(msl), rust, "{msl}");
+            assert_eq!(Text::identifier(msl), rust, "{msl}");
         }
         // the printer's own names: one trailing `_` after a character that is not `_`
         for (word, rust) in [("cx", "cx_"), ("vd_limit", "vd_limit_"), ("x__limit", "x__limit_"), ("arg_4", "arg_4_")] {
@@ -340,7 +340,7 @@ mod tests {
         // one to one over names that differ only in their `_`s and the reserved words, and
         // apart from every generated name
         let msl = ["x", "x_", "x__", "self", "self_", "self__", "Ok", "Ok_", "cx", "cx_", "vd_limit", "vd_limit_"];
-        let printed: Vec<String> = msl.iter().map(|n| Text::ident(n)).collect();
+        let printed: Vec<String> = msl.iter().map(|n| Text::identifier(n)).collect();
         for (i, a) in printed.iter().enumerate() {
             for (j, b) in printed.iter().enumerate() {
                 assert!(i == j || a != b, "`{}` and `{}` both print as `{a}`", msl[i], msl[j]);

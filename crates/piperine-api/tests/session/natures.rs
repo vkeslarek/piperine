@@ -7,7 +7,7 @@
 
 use std::fs;
 
-use piperine_api::{Failure, Overrides, Probe, Project, Session};
+use piperine_api::{Failure, RequestOverrides, Probe, ApiProject, Session};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
 use piperine_transpile::Settings;
@@ -48,8 +48,8 @@ impl Designs {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         fs::write(&file, format!("{NATURES}{top}")).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = Overrides { analysis: Some("op".into()), backend: Some("interp".into()), top: Some("Top".into()), ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("interp".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().to_path_buf() })
     }

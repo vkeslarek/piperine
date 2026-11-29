@@ -8,8 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Field, Record, Streams};
-use piperine_parity::project::Project;
+use piperine_api::{ApiRecordField, Record, Streams};
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{NodeIdentifier, Solver};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
@@ -103,7 +103,7 @@ impl Run {
     /// The real field `name` of a record.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, Field::Real(value))) => *value,
+            Some((_, ApiRecordField::Real(value))) => *value,
             other => panic!("no real field `{name}`: {other:?}"),
         }
     }
@@ -111,7 +111,7 @@ impl Run {
     /// The bool field `name` of a record.
     fn flag(record: &Record, name: &str) -> bool {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, Field::Bool(value))) => *value,
+            Some((_, ApiRecordField::Bool(value))) => *value,
             other => panic!("no bool field `{name}`: {other:?}"),
         }
     }
@@ -135,7 +135,7 @@ impl Scenario {
     fn of(file: &str, top: &str) -> Scenario {
         let root: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/events").join(file);
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl");
-        let built = BuiltDesign::of(&Project::new(&root).dependency("buck", &buck), top);
+        let built = BuiltDesign::of(&ParityProject::new(&root).dependency("buck", &buck), top);
         let streams = Streams::of(built.ir.clone());
         Scenario { built, streams }
     }
@@ -382,7 +382,7 @@ fn a_settle_reaction_reads_an_event_as_true_only_when_settle_fires_it() {
 }
 
 #[test]
-fn a_guard_reading_events_fires_only_when_d_changed_with_en_high_and_still() {
+fn a_guard_reading_events_fires_only_when_data_changed_with_enable_high_and_still() {
     // §13 rule 9 (UE-02 AC 1): `on d.changed() && en && !en.changed()` fires in a microstep where
     // `d` changed, `en` is true and `en` did not change: 20 ns (`en` high, still) and 60 ns only.
     // Not at 40 ns (`en` low), 50 ns (`en` rises with `d`) nor 70 ns (`en` falls with `d`)
@@ -435,7 +435,7 @@ fn pfd3_rising_together_leaves_state_unchanged() {
 const HANDSHAKES: [i64; 4] = [40, 60, 110, 130];
 
 #[test]
-fn handshake_fires_when_req_rises_with_ack_high() {
+fn handshake_fires_when_request_rises_with_acknowledge_high() {
     // §13 rule 7 (UE-04 AC 2): `fn handshake(req, ack) -> Event { req.rise() && ack }` heads a reaction that runs in the
     // microsteps where `req` rises with `ack` high: 40, 60 (both rise in one microstep), 110 and 130 ns, and not at
     // 10 ns (`ack` low), 20 ns (`ack` rises, `req` does not) nor 80 ns (`ack` low)

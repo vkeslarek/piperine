@@ -72,7 +72,7 @@ impl Bodies {
 }
 
 #[test]
-fn the_delay_terms_clamp_td_to_max() {
+fn the_delay_terms_clamp_delay_to_max() {
     // §14.6.4: `td` above `max` reads as `max`. `terms` reads `a`, the output pin `u` and the
     // param `td`, and writes the flow `0.5·u`, the term `u`, the history term `-x = -a`, and the
     // `TIME` of that term, `min(td, max)`; with `max = 2e-9`:

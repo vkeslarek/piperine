@@ -17,16 +17,16 @@ const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// terms: T0 FLOW{p, n}
 /// fn 0 "g" (discrete): reads [r] writes [g] partials (0<-0) = -1/r^2
 /// fn 1 "i" (analog): reads [p, n, g] writes [T0] partials (0<-p) = g, (0<-n) = -g, (0<-g) = vp - vn
-pub struct Gd;
+pub struct DiscreteConductance;
 static GD_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static GD_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Gd {
+impl Device for DiscreteConductance {
     fn prototype() -> &'static RawShape<'static> {
-        GD_SHAPE.get_or_init(AbiSensitivityShapes::gd_shape).shape()
+        GD_SHAPE.get_or_init(AbiSensitivityShapes::discrete_conductance_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Gd, Arc::clone(GD_SHAPE.get_or_init(AbiSensitivityShapes::gd_shape))))
+        Ok((DiscreteConductance, Arc::clone(GD_SHAPE.get_or_init(AbiSensitivityShapes::discrete_conductance_shape))))
     }
     fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
@@ -41,10 +41,10 @@ impl Device for Gd {
         Ok(())
     }
 }
-impl Gd {
+impl DiscreteConductance {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        GD_MODULE.get_or_init(|| module::<Gd>("Gd"))
+        GD_MODULE.get_or_init(|| module::<DiscreteConductance>("Gd"))
     }
 }
 
@@ -63,7 +63,7 @@ impl AbiSensitivityShapes {
     }
 
     /// The shape of `Gd`, built once and shared by every instance.
-    pub fn gd_shape() -> ShapeRef {
+    pub fn discrete_conductance_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &R_DEFAULT, ..PinSpec::discrete("r", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));

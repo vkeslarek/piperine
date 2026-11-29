@@ -19,16 +19,16 @@ thread_local! {
 const FAULT_WINDOW: (f64, f64) = (3.0e-4, 4.0e-4);
 
 /// pins: p=0, n=1 (PORT); fn 0: reads [p, n, TIME] writes [T0] partials (0<-0) (0<-1); g = 1 mS
-pub struct FlakyG;
+pub struct ProtocolFlakyConductance;
 static FLAKY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static FLAKY_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for FlakyG {
+impl Device for ProtocolFlakyConductance {
     fn prototype() -> &'static RawShape<'static> {
         FLAKY_SHAPE.get_or_init(ProtocolRealShapes::flaky_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((FlakyG, Arc::clone(FLAKY_SHAPE.get_or_init(ProtocolRealShapes::flaky_shape))))
+        Ok((ProtocolFlakyConductance, Arc::clone(FLAKY_SHAPE.get_or_init(ProtocolRealShapes::flaky_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let t = cx.f64(2);
@@ -41,10 +41,10 @@ impl Device for FlakyG {
         Ok(())
     }
 }
-impl FlakyG {
+impl ProtocolFlakyConductance {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        FLAKY_MODULE.get_or_init(|| module::<FlakyG>("FlakyG"))
+        FLAKY_MODULE.get_or_init(|| module::<ProtocolFlakyConductance>("FlakyG"))
     }
 }
 

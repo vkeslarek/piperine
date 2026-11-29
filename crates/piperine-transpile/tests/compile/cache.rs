@@ -9,7 +9,7 @@ use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
 use piperine_ir::IrBuilder;
-use piperine_transpile::{AbiSource, Cache, Entry, Error, Key, Settings, Transpiler};
+use piperine_transpile::{AbiSource, Cache, CacheEntry, TranspileError, Key, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
 
@@ -20,14 +20,14 @@ struct CacheStaging;
 
 impl CacheStaging {
     /// Fills a staging directory the way a build does, with `tag` as the library's bytes.
-    fn fill(staging: &Path, tag: &str) -> Result<(), Error> {
-        let entry = Entry::at(staging);
+    fn fill(staging: &Path, tag: &str) -> Result<(), TranspileError> {
+        let entry = CacheEntry::at(staging);
         for (path, text) in [
             (entry.source(), "// design"),
             (entry.runtime(), "// rt"),
             (entry.library(), tag),
         ] {
-            std::fs::write(&path, text).map_err(|e| Error::Cache { dir: staging.to_path_buf(), cause: e.to_string() })?;
+            std::fs::write(&path, text).map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })?;
         }
         Ok(())
     }
@@ -59,12 +59,12 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
             })
         })
         .collect();
-    let entries: Vec<Entry> = handles.into_iter().map(|h| h.join().unwrap().expect("every build completes")).collect();
+    let entries: Vec<CacheEntry> = handles.into_iter().map(|h| h.join().unwrap().expect("every build completes")).collect();
     assert!(entries.windows(2).all(|w| w[0] == w[1]), "all builds return the one entry");
 
-    assert_eq!(CacheStaging::names(cache.rust_dir()), vec![key.as_str().to_string()], "one entry, no staging directory");
+    assert_eq!(CacheStaging::names(cache.rust_directory()), vec![key.as_str().to_string()], "one entry, no staging directory");
     let entry = cache.entry(&key).expect("the entry is complete");
-    assert_eq!(CacheStaging::names(entry.dir()).len(), 4, "design.rs, rt.rs, library, manifest");
+    assert_eq!(CacheStaging::names(entry.directory()).len(), 4, "design.rs, rt.rs, library, manifest");
     // the manifest belongs to the library that stayed (RS-04 AC 5)
     let library = std::fs::read(entry.library()).unwrap();
     let manifest = entry.manifest().unwrap();
@@ -72,7 +72,7 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
     assert_eq!(manifest.flags, "--edition 2024");
     assert_eq!(manifest.rustc, "rustc 1.98.0");
     assert!(String::from_utf8(library).unwrap().starts_with("library built by thread"));
-    assert_eq!(manifest.library_sha256, piperine_transpile::Manifest::hash(&std::fs::read(entry.library()).unwrap()));
+    assert_eq!(manifest.library_sha256, piperine_transpile::CacheManifest::hash(&std::fs::read(entry.library()).unwrap()));
 
     // verification F5: the same race through `Transpiler::compile`, eight builds of one design on
     // one empty cache, their starts spread over the build so lookups fall before, during and after
@@ -97,9 +97,9 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
         h.join().unwrap().unwrap_or_else(|e| panic!("compile {i} of 8 completes and loads: {e}"));
     }
     let rust = Cache::at(root.path()).unwrap();
-    let left: Vec<String> = CacheStaging::names(rust.rust_dir()).into_iter().filter(|n| !n.starts_with("abi-")).collect();
+    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-")).collect();
     assert_eq!(left.len(), 1, "one design entry, no staging directory: {left:?}");
-    assert!(CacheStaging::names(rust.rust_dir()).iter().all(|n| !n.starts_with('.')), "no staging directory left");
+    assert!(CacheStaging::names(rust.rust_directory()).iter().all(|n| !n.starts_with('.')), "no staging directory left");
 }
 
 // RS-04 AC 8: a directory that cannot be created or written fails with an error naming it.
@@ -110,7 +110,7 @@ fn an_unwritable_directory_is_named() {
     std::fs::write(&file, "not a directory").unwrap();
     let under_a_file = file.join("cache");
     match Cache::at(&under_a_file) {
-        Err(Error::Cache { dir, .. }) => assert_eq!(dir, under_a_file),
+        Err(TranspileError::Cache { directory: dir, .. }) => assert_eq!(dir, under_a_file),
         other => panic!("{other:?}"),
     }
 
@@ -127,7 +127,7 @@ fn an_unwritable_directory_is_named() {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
         if !writable {
             match result {
-                Err(Error::Cache { dir, .. }) => assert_eq!(dir, locked),
+                Err(TranspileError::Cache { directory: dir, .. }) => assert_eq!(dir, locked),
                 other => panic!("{other:?}"),
             }
         }
@@ -196,7 +196,7 @@ fn a_directory_is_created_private() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("piperine");
     let cache = Cache::at(&dir).unwrap();
-    for d in [dir.as_path(), cache.rust_dir()] {
+    for d in [dir.as_path(), cache.rust_directory()] {
         let mode = std::fs::metadata(d).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700, "{}", d.display());
     }

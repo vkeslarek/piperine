@@ -8,8 +8,8 @@ use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
-use crate::table::Cell;
-use crate::held::Held;
+use crate::table::TableCell;
+use crate::held::ApiHeld;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,7 +17,7 @@ pub enum Probe {
     /// The potential of the node at `path`.
     Node { path: String, id: NodeIdentifier },
     /// The value of the discrete net at `path`, of type `ty`.
-    Net { path: String, ty: ValueType },
+    Net { path: String, value_type: ValueType },
     /// The value of the discrete net at `path` when it holds an enum, a tuple, an array, a struct or an
     /// `Option`, read by `shape`; with `leaf`, the one leaf of it the entry named (`Top.st.n`,
     /// `Top.v[2]`), which a column shows alone; with `written`, the name the entry wrote for that leaf when it is not the
@@ -28,7 +28,7 @@ pub enum Probe {
     Flow { instance: String, branch: BranchIdentifier },
     /// The value of the param `path` (`<instance>.<param>`), of type `ty`, as the run uses it:
     /// the elaborated value, or the one a `set` gave. Every row shows the same value.
-    Param { path: String, ty: ValueType },
+    Param { path: String, value_type: ValueType },
     /// The one flow contribution `term` of the instance `instance`, which has no potential
     /// branch: its value at each solution.
     Term { instance: String, term: String },
@@ -43,7 +43,7 @@ pub enum Column {
     /// The index of a node or a flow in the analog solution.
     Unknown { index: usize },
     /// A discrete net, by its id in the digital plan, with its type.
-    Net { id: u32, ty: ValueType },
+    Net { id: u32, value_type: ValueType },
     /// A discrete net holding a composite or an enum, by its id in the digital plan and its path (the
     /// net's own, whatever leaf the column shows), and how to read it.
     Shaped { id: u32, path: String, shape: CellShape, leaf: Option<String> },
@@ -51,9 +51,9 @@ pub enum Column {
     /// another, since a change of one element names no element to a recorder (composite-values CV-28).
     Array { id: u32, shape: CellShape, leaf: Option<String> },
     /// A param, by the id of its net in the digital plan, with its type: the value only.
-    Param { id: u32, ty: ValueType },
+    Param { id: u32, value_type: ValueType },
     /// A param no net holds, read from the host's table over the run.
-    Held { held: Held },
+    Held { held: ApiHeld },
     /// The array of no element: the same empty array at every step.
     Empty,
 }
@@ -118,7 +118,7 @@ impl Probe {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
                 if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
-                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), ty: declared.value_type.clone() });
+                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), value_type: declared.value_type.clone() });
                 }
             }
         }
@@ -193,7 +193,7 @@ impl Probe {
         let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_));
         match CellShape::of(ir, ty) {
             Some(shape) if !scalar => Probe::Shaped { path, shape, leaf, written: None },
-            _ => Probe::Net { ty: ir.carried(ty), path },
+            _ => Probe::Net { value_type: ir.carried(ty), path },
         }
     }
 
@@ -221,19 +221,19 @@ impl Probe {
     }
 
     /// The cell of an array of no element: `[]` at every row.
-    pub(crate) fn empty_array() -> Cell {
-        Cell::Composite(Box::new(crate::composite::CompositeCell::Array(Vec::new())))
+    pub(crate) fn empty_array() -> TableCell {
+        TableCell::Composite(Box::new(crate::composite::CompositeCell::Array(Vec::new())))
     }
 
     /// The value a shaped probe shows from the bytes of its net: the whole value, or the one leaf.
-    pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub(crate) fn shown(shape: &CellShape, leaf: Option<&str>, bytes: &[u8]) -> Result<TableCell, Failure> {
         let value = shape.decode(bytes)?;
         match (leaf, value) {
             (None, value) => Ok(value),
             // a leaf of a variant the value does not hold, or the `value` of an absent `Option`, is the absent cell at this row
-            (Some(leaf), Cell::Composite(whole)) => match whole.leaf(leaf) {
+            (Some(leaf), TableCell::Composite(whole)) => match whole.leaf(leaf) {
                 Some(cell) => Ok(cell),
-                None if shape.can_hold_leaf(leaf) => Ok(Cell::Absent),
+                None if shape.can_hold_leaf(leaf) => Ok(TableCell::Absent),
                 None => Err(Failure::Backend(format!("the value has no leaf `{leaf}`"))),
             },
             (Some(leaf), other) => (leaf.is_empty()).then_some(other).ok_or_else(|| Failure::Backend(format!("the value has no leaf `{leaf}`"))),
@@ -285,16 +285,16 @@ impl Probe {
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
-            Probe::Net { path, ty } | Probe::Param { path, ty } => {
+            Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
                 let bound = circuit.bound();
                 let at = bound.digital.plan().nets.iter().position(|n| n.name == *path).ok_or_else(|| none("no net of the digital plan has that path"))? as u32;
-                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, ty: ty.clone() } } else { Column::Net { id: at, ty: ty.clone() } })
+                Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
     }
 
     /// [`Probe::column`], a param the circuit has no net for read from `held` (HII-09 AC 1).
-    pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
+    pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
         match self {
             Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
                 Some(found) => Ok(Column::Held { held: found.clone() }),

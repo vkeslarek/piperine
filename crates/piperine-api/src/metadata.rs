@@ -7,7 +7,7 @@ use piperine_ir::{CarrierRole, TypeConstant, Ir, NodeRole, ValueType};
 
 use crate::composite::CellShape;
 use crate::params::Params;
-use crate::table::Cell;
+use crate::table::TableCell;
 
 /// A param of an instance of the design.
 #[derive(Debug, Clone, PartialEq)]
@@ -16,10 +16,10 @@ pub struct ParamInfo {
     pub path: String,
     pub name: String,
     /// The type as the language writes it: `f64`, `bool`, `u8`.
-    pub ty: String,
+    pub value_type: String,
     /// The value the run uses: the elaborated one, the one a `set` of the request gave, or the one
     /// a placement derives from it.
-    pub value: Cell,
+    pub value: TableCell,
     /// The text of the `where` clause; `None` for a param with none.
     pub check: Option<String>,
     /// Whether a write of the param re-creates the instance (a structural param).
@@ -33,7 +33,7 @@ pub struct PortInfo {
     /// `in` or `out` for a discrete port, `inout` for an analog one.
     pub direction: &'static str,
     /// The type of a discrete port, the nature of an analog one.
-    pub ty: String,
+    pub value_type: String,
 }
 
 /// A record stream of an instance: its pin path and its value fields with their types.
@@ -53,7 +53,7 @@ pub struct Metadata {
 
 impl Metadata {
     /// The exact cell of a param of a number width: the bytes the table holds for it; `None` for any other type.
-    fn exact_cell(held: &Params, instance: &str, param: &piperine_ir::BodyParam) -> Option<Cell> {
+    fn exact_cell(held: &Params, instance: &str, param: &piperine_ir::BodyParam) -> Option<TableCell> {
         if !crate::number_cell::NumberCell::is_number_width(&param.value_type) {
             return None;
         }
@@ -83,15 +83,15 @@ impl Metadata {
                 let exact = Self::exact_cell(held, instance.path(), param);
                 let value = match (composite, exact, instance.param(i), current) {
                     (Some(value), _, _, _) | (None, Some(value), _, _) => value,
-                    (None, None, Some(TypeConstant::Bool(_)), Some(now)) => Cell::Bool(now != 0.0),
-                    (None, None, Some(TypeConstant::Integer(_)), Some(now)) => Cell::Int(held.exact_integer(instance.path(), &param.name).unwrap_or(now as i128)),
-                    (None, None, Some(_), Some(now)) => Cell::Real(now),
+                    (None, None, Some(TypeConstant::Bool(_)), Some(now)) => TableCell::Bool(now != 0.0),
+                    (None, None, Some(TypeConstant::Integer(_)), Some(now)) => TableCell::Integer(held.exact_integer(instance.path(), &param.name).unwrap_or(now as i128)),
+                    (None, None, Some(_), Some(now)) => TableCell::Real(now),
                     // a param with no default holds no value until a placement gives it one: the absent cell
-                    (None, None, _, _) => Cell::Absent,
+                    (None, None, _, _) => TableCell::Absent,
                 };
                 params.push(ParamInfo {
                     name: param.name.clone(),
-                    ty: ir.written(&param.value_type),
+                    value_type: ir.written(&param.value_type),
                     value,
                     check: body.param_check_text(i),
                     structural: param.structural,
@@ -103,13 +103,13 @@ impl Metadata {
         let body = top.body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, PortInfo)> = Vec::new();
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
-            declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", ty: ir.nature(node.nature).name().to_string() }));
+            declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string() }));
         }
         for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached)) {
             let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
             // a port of an array of carriers shows its length: `[bool; 4]`
             let ty = carrier.count.map_or_else(|| carrier.value_type.to_string(), |count| format!("[{}; {count}]", carrier.value_type));
-            declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, ty }));
+            declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty }));
         }
         declared.sort_by_key(|(origin, _)| (origin.file.clone(), origin.line, origin.column));
         let ports = declared.into_iter().map(|(_, port)| port).collect();
@@ -140,9 +140,9 @@ mod tests {
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);
         let metadata = Metadata::of(&ir, &Params::of(&ir));
-        let values: Vec<(&str, &Cell)> = metadata.params.iter().map(|p| (p.name.as_str(), &p.value)).collect();
+        let values: Vec<(&str, &TableCell)> = metadata.params.iter().map(|p| (p.name.as_str(), &p.value)).collect();
         assert_eq!(values.len(), 2, "{values:?}");
-        assert!(values.iter().any(|(name, value)| *name == "missing" && **value == Cell::Absent), "{values:?}");
-        assert!(values.iter().all(|(_, value)| **value != Cell::Text(String::new())), "no empty text stands for a value: {values:?}");
+        assert!(values.iter().any(|(name, value)| *name == "missing" && **value == TableCell::Absent), "{values:?}");
+        assert!(values.iter().all(|(_, value)| **value != TableCell::Text(String::new())), "no empty text stands for a value: {values:?}");
     }
 }

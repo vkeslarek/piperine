@@ -1273,7 +1273,7 @@ T49 → T50 → T51 → T52
 
 **C1** - A generic function with trait, `Repr`, project-trait, `Fn` and const parameters runs with explicit and inferred arguments as Rust gives. (GN-01, AC 1; T40)
 Proof: run srcgen | test generic_functions_run_with_explicit_and_inferred_arguments ... ok
-Proof: run srcgen | test a_function_bounded_by_an_h8_trait_or_repr_runs_per_instance ... ok
+Proof: run srcgen | test generics::a_function_bounded_by_a_derivable_trait_or_repr_runs_per_instance ... ok
 Proof: run srcgen | test a_hand_written_repr_runs_through_a_repr_bound ... ok
 Proof: run elabgen | test encode_and_decode_of_every_layout_lower_through_the_level_cast ... ok
 

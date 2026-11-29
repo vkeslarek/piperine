@@ -5,7 +5,7 @@
 //! param cannot change during a run.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::host_set::{CheckedR, Collapsible};
+use piperine_device_fixtures::solver_devices::host_set::{CheckedResistor, Collapsible};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_abi::raw::CallModule;
@@ -14,7 +14,7 @@ use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext,
 
 #[test]
 fn a_false_check_refuses_a_set() {
-    let (mut circuit, mid) = DividerSession::divider(CheckedR::module());
+    let (mut circuit, mid) = DividerSession::divider(CheckedResistor::module());
     assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.5).abs() < 1e-12);
 
     let err = circuit.set("x", "r", ParamValue::Real(-5.0)).expect_err("r > 0 is false").to_string();

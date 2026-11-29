@@ -127,7 +127,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use piperine_api::{Cell, Overrides, Project, Record, RecordSink};
+    use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink};
     use piperine_transpile::Settings;
 
     use super::*;
@@ -146,8 +146,8 @@ mod tests {
     impl Sessions {
         /// Opens the `short` run of the planted package.
         fn open(package: &PlantedPackage, cache: &tempfile::TempDir) -> Session {
-            let project = Project::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
-            let spec = project.request(Some("short"), &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+            let project = ApiProject::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
+            let spec = project.request(Some("short"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
             Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"))
         }
     }
@@ -185,7 +185,7 @@ mod tests {
         let table = session.run(Rc::new(RefCell::new(Discard))).unwrap_or_else(|f| panic!("{f}"));
         let level = table.columns.iter().position(|label| label.ends_with("level")).expect("a level column");
         let (first, last) = (&table.rows[0][level], &table.rows.last().expect("rows")[level]);
-        assert_eq!((first, last), (&Cell::Int(5), &Cell::Int(9)), "the drive at 0 is the initial value, the one at 1 us lands");
+        assert_eq!((first, last), (&TableCell::Integer(5), &TableCell::Integer(9)), "the drive at 0 is the initial value, the one at 1 us lands");
     }
 
     #[test]

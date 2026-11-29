@@ -23,11 +23,11 @@ impl<'s> SensitivityRunner<'s> {
         let AnalysisRun { session, mut circuit, design, .. } = self.run;
         let nets = circuit.nets();
         let outputs = session.probes.iter().map(|probe| Session::net_of(&nets, probe)).collect::<Result<Vec<CoreNet>, Failure>>()?;
-        let params = session.wrt.iter().map(|path| (path.instance.clone(), path.param.clone())).collect();
+        let params = session.with_respect_to.iter().map(|path| (path.instance.clone(), path.param.clone())).collect();
         let result = circuit
             .sensitivity(SensitivityAnalysisOptions::new(outputs.clone(), params), session.context.clone())
             .and_then(|sens| sens.solve())
             .map_err(|error| Failure::from_fault("sens", error, None, &design))?;
-        Table::sensitivities(&session.probes, &outputs, &session.wrt, &result)
+        Table::sensitivities(&session.probes, &outputs, &session.with_respect_to, &result)
     }
 }

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use piperine_api::{Built, Failure, Overrides, ParamValue, Project, RunSpec, Session};
+use piperine_api::{SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
@@ -49,8 +49,8 @@ impl LoneSource {
 struct SessionOpening;
 
 impl SessionOpening {
-    fn flags(analysis: &str, backend: &str, top: Option<&str>) -> Overrides {
-        Overrides { analysis: Some(analysis.into()), backend: Some(backend.into()), top: top.map(str::to_string), ..Overrides::default() }
+    fn flags(analysis: &str, backend: &str, top: Option<&str>) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.into()), backend: Some(backend.into()), top: top.map(str::to_string), ..RequestOverrides::default() }
     }
 
     /// The interpreter needs no settings; these are never read by it.
@@ -59,9 +59,9 @@ impl SessionOpening {
     }
 
     /// A session of the lone file `text` with `overrides`.
-    fn open(text: &str, overrides: &Overrides, settings: &Settings) -> Result<Session, Failure> {
+    fn open(text: &str, overrides: &RequestOverrides, settings: &Settings) -> Result<Session, Failure> {
         let (_dir, file) = LoneSource::lone(text);
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, settings)
     }
@@ -78,7 +78,7 @@ impl SessionOpening {
 /// A compiler wrapper in a directory of its own: logs each call's arguments, then runs the
 /// real `rustc`.
 struct Counting {
-    _dir: tempfile::TempDir,
+    _directory: tempfile::TempDir,
     log: PathBuf,
     settings: Settings,
 }
@@ -92,7 +92,7 @@ impl Counting {
         fs::write(&program, text).expect("write the wrapper");
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
         let settings = Settings { rustc: Some(program), cache: dir.path().join("cache") };
-        Counting { _dir: dir, log, settings }
+        Counting { _directory: dir, log, settings }
     }
 
     /// The builds of a design's library so far (`--crate-name design`); the ABI library and
@@ -108,7 +108,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
     // diagnostic `Types::check_model` (and so `piperine check`) gives
     let text = format!("{DEVICES}\n{}\nfn broken(x: f64) -> bool {{ x + 1.0 }}\n", LoneSource::portless("Only"));
     let (_dir, file) = LoneSource::lone(&text);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", "interp", None)).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     let expected = piperine_lang::types::Types::check_model(&design).expect_err("the model check fails");
@@ -166,8 +166,8 @@ fn a_missing_rustc_names_rustc_and_the_interpreter() {
 fn the_interpreter_refusal_names_the_body_and_the_rust_backend() {
     // CLI-04 AC 6: `examples/rc`'s `Monitor` holds a reaction, which the interpreter does not
     // run; its refusal names the body and the backend that runs it
-    let project = Project::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(Some("step"), &Overrides { backend: Some("interp".into()), ..Overrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(Some("step"), &RequestOverrides { backend: Some("interp".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
     match Session::open(&project, &spec, &SessionOpening::unused()) {
         Err(Failure::Backend(message)) => assert!(message.contains("Monitor") && message.contains("--backend rust"), "{message}"),
         Err(other) => panic!("a backend failure, found {other}"),
@@ -180,11 +180,11 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
     // CLI-04 AC 9, under a compiler wrapper that counts
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let compiler = Counting::new();
-    let project = Project::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
-    let spec: RunSpec = project.request(Some("step"), &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
+    let spec: RunSpec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &compiler.settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(compiler.design_builds(), 1, "one build of the design");
-    assert!(matches!(session.built(), Built::Compiled { .. }), "{:?}", session.built());
+    assert!(matches!(session.built(), SessionBuilt::Compiled { .. }), "{:?}", session.built());
     // a transient of the bound circuit: 5 us, the `step` run's stop
     let circuit = session.circuit().expect("a circuit before any run");
     let result = circuit.transient(TransientAnalysisOptions::new(5e-6, 5e-9), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
@@ -193,7 +193,7 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
     // a second session on the same cache builds nothing
     let again = Session::open(&project, &spec, &compiler.settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(compiler.design_builds(), 1, "the second session found the design in the cache");
-    assert!(matches!(again.built(), Built::Cached { .. }), "{:?}", again.built());
+    assert!(matches!(again.built(), SessionBuilt::Cached { .. }), "{:?}", again.built());
 }
 
 #[test]
@@ -258,10 +258,10 @@ fn a_module_typed_param_is_not_set_by_text() {
     let text = format!("{devices}\n{top}");
     // the interpreter runs `f64` and `bool` params only (PI-05), so "the design opens" is its description: elaborated, no backend
     let (_dir, file) = LoneSource::lone(&text);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", "interp", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })).unwrap_or_else(|f| panic!("the design opens: {f}"));
-    let overrides = Overrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", "interp", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", "interp", Some("Top")) };
     match SessionOpening::open(&text, &overrides, &SessionOpening::unused()) {
         Err(Failure::Diagnostics { found, .. }) => {
             assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}");
@@ -272,7 +272,7 @@ fn a_module_typed_param_is_not_set_by_text() {
     }
     // a param declared as an array of templates is bound in the source the same way (generics T121)
     let pair = "module Top() {\n    pair: [Cell; 2] = [Cell { r: 2k }, Cell { r: 3k }];\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = pair[1](a);\n}\n";
-    let overrides = Overrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", "interp", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", "interp", Some("Top")) };
     match SessionOpening::open(&format!("{devices}\n{pair}"), &overrides, &SessionOpening::unused()) {
         Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}"),
         Err(other) => panic!("E0802 from elaboration, found {other}"),
@@ -286,13 +286,13 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     // point's; before any run the session has no statistics
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = Overrides {
+    let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides {
         analysis: Some("transient".into()),
         backend: Some("interp".into()),
         stop: Some(10e-6),
         print: vec!["out".into()],
-        ..Overrides::default()
+        ..RequestOverrides::default()
     };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &SessionOpening::unused()).unwrap_or_else(|f| panic!("{f}"));
@@ -324,7 +324,7 @@ impl Typed {
         let cache = tempfile::tempdir().expect("a cache");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = Overrides { param_texts, ..SessionOpening::flags("op", "rust", Some("Top")) };
+        let overrides = RequestOverrides { param_texts, ..SessionOpening::flags("op", "rust", Some("Top")) };
         SessionOpening::open(TYPED_PARAMS, &overrides, &settings).map(|session| (session, cache))
     }
 
@@ -334,15 +334,15 @@ impl Typed {
     }
 
     /// The value the session shows for `Top.l.<param>`.
-    fn shown(session: &Session, param: &str) -> piperine_api::Cell {
+    fn shown(session: &Session, param: &str) -> piperine_api::TableCell {
         session.metadata().params.into_iter().find(|p| p.path == format!("Top.l.{param}")).unwrap_or_else(|| panic!("no param `{param}`")).value
     }
 
     /// The language's literal of the composite value `cell` shows (`Some(2500)`, `None`).
-    fn literal(cell: piperine_api::Cell) -> String {
+    fn literal(cell: piperine_api::TableCell) -> String {
         match cell {
-            piperine_api::Cell::Composite(value) => value.literal(&|leaf| match leaf {
-                piperine_api::Cell::Real(v) => v.to_string(),
+            piperine_api::TableCell::Composite(value) => value.literal(&|leaf| match leaf {
+                piperine_api::TableCell::Real(v) => v.to_string(),
                 other => format!("{other:?}"),
             }),
             other => panic!("a composite value, found {other:?}"),
@@ -356,7 +356,7 @@ fn an_integer_param_set_by_text_in_range() {
     let (mut session, _cache) = Typed::session();
     for (text, wanted) in [("6", 6), ("0x1F", 31), ("0b101", 5), ("2_0", 20), ("255", 255)] {
         session.set_text("Top.l.n", text).unwrap_or_else(|f| panic!("`{text}`: {f}"));
-        assert_eq!(Typed::shown(&session, "n"), piperine_api::Cell::Int(wanted), "`{text}`");
+        assert_eq!(Typed::shown(&session, "n"), piperine_api::TableCell::Integer(wanted), "`{text}`");
     }
 }
 
@@ -371,18 +371,18 @@ fn an_integer_out_of_range_is_e0802() {
             other => panic!("`{text}`: E0802, found {other:?}"),
         }
     }
-    assert_eq!(Typed::shown(&session, "n"), piperine_api::Cell::Int(4), "a refused set changes nothing");
+    assert_eq!(Typed::shown(&session, "n"), piperine_api::TableCell::Integer(4), "a refused set changes nothing");
 }
 
 #[test]
 fn an_enum_param_set_by_variant_name() {
     // PI-02 AC 3: `Slow` is the variant, bare or as `Mode::Slow`.
     let (mut session, _cache) = Typed::session();
-    assert_eq!(Typed::shown(&session, "md"), piperine_api::Cell::Text("Fast".into()), "the default");
+    assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()), "the default");
     session.set_text("Top.l.md", "Slow").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(Typed::shown(&session, "md"), piperine_api::Cell::Text("Slow".into()));
+    assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()));
     session.set_text("Top.l.md", "Mode::Fast").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(Typed::shown(&session, "md"), piperine_api::Cell::Text("Fast".into()));
+    assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()));
 }
 
 #[test]
@@ -417,7 +417,7 @@ fn a_payload_enum_param_is_set_by_its_leaves_not_by_text() {
     // PI-02, §8.1.15: an enum with fields is a composite param, shown as its variant and set by leaves like any composite (D13):
     // a text for the whole param is E0802 naming the param and pointing at its leaves.
     let (mut session, _cache) = Typed::session();
-    assert!(matches!(Typed::shown(&session, "rating"), piperine_api::Cell::Composite(_)), "{:?}", Typed::shown(&session, "rating"));
+    assert!(matches!(Typed::shown(&session, "rating"), piperine_api::TableCell::Composite(_)), "{:?}", Typed::shown(&session, "rating"));
     match session.set_text("Top.l.rating", "Resistance") {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.l.rating") && message.contains("leaves"), "{message}"),
         other => panic!("E0802, found {other:?}"),
@@ -437,8 +437,8 @@ fn a_param_flag_is_read_by_the_params_type_before_the_run() {
         }
     }
     let (session, _cache) = Typed::session_with(&[("Top.l.n", "0x6"), ("Top.l.md", "Slow"), ("Top.l.rs", "10")]).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(Typed::shown(&session, "n"), piperine_api::Cell::Int(6));
-    assert_eq!(Typed::shown(&session, "md"), piperine_api::Cell::Text("Slow".into()));
+    assert_eq!(Typed::shown(&session, "n"), piperine_api::TableCell::Integer(6));
+    assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()));
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "Some(10)", "a number for an `Option<f64>` param is `Some` of it");
 }
 
@@ -447,16 +447,16 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
     // PI-01 AC 4, D24: a literal of a `u64` is the value: 2^53 + 1 is not rounded to 2^53, and the highest `u64` is accepted.
     for (text, wanted) in [("9007199254740993", 9_007_199_254_740_993_i128), ("18446744073709551615", i128::from(u64::MAX))] {
         let (session, _cache) = Typed::session_with(&[("Top.l.big", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
-        assert_eq!(Typed::shown(&session, "big"), piperine_api::Cell::Int(wanted), "{text}");
+        assert_eq!(Typed::shown(&session, "big"), piperine_api::TableCell::Integer(wanted), "{text}");
     }
     // the description of the design (`Session::describe`, no backend) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = Overrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", "interp", Some("Top")) };
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", "interp", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })).unwrap_or_else(|f| panic!("{f}"));
     let shown = metadata.params.into_iter().find(|p| p.path == "Top.l.big").expect("the param").value;
-    assert_eq!(shown, piperine_api::Cell::Int(9_007_199_254_740_993));
+    assert_eq!(shown, piperine_api::TableCell::Integer(9_007_199_254_740_993));
 }
 
 /// A design whose branches are selected by structural params: a switch that forces its node to 0.25 V unless it is `Open`, and a
@@ -482,11 +482,11 @@ impl Structural {
         let cache = tempfile::tempdir().expect("a cache");
         let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = Overrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", "rust", Some(top)) };
+        let overrides = RequestOverrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", "rust", Some(top)) };
         let mut session = SessionOpening::open(STRUCTURAL, &overrides, &settings)?;
         let table = session.run(Rc::new(RefCell::new(Ignore)))?;
         match &table.rows[0][1] {
-            piperine_api::Cell::Real(value) => Ok(*value),
+            piperine_api::TableCell::Real(value) => Ok(*value),
             other => panic!("a real, found {other:?}"),
         }
     }
@@ -528,7 +528,7 @@ fn a_leaf_text_is_read_by_the_leafs_type() {
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
     let with = |entry: &str, text: &str| {
-        let overrides = Overrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
         SessionOpening::open(source, &overrides, &settings)
     };
     with("Top.cfg.en", "true").unwrap_or_else(|f| panic!("{f}"));
@@ -562,11 +562,11 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
     // param a placement passes down reads the same in the description as in the run: an integer, an enum, an `Option`, a leaf of a
     // composite, a scalar a placement scales, and an integer above 2^53
     let (_dir, file) = LoneSource::lone(PASSED);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let cache = tempfile::tempdir().expect("a cache");
     let settings = || Settings { rustc: None, cache: cache.path().to_path_buf() };
     let texts = [("Top.w.n", "6"), ("Top.w.md", "Slow"), ("Top.w.rs", "3000"), ("Top.w.cfg.g", "2.5"), ("Top.w.rt", "2500"), ("Top.w.big", "9007199254740993")];
-    let overrides = Overrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", "rust", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, described) = Session::describe(&project, &spec, &|| Ok(settings())).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -577,11 +577,11 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
         assert_eq!(value(&described, &path), value(&run, &path), "{path}: the description is what the run reads");
     }
     // and they are the values written, not the defaults
-    assert_eq!(value(&described, "Top.w.i.n"), piperine_api::Cell::Int(6));
-    assert_eq!(value(&described, "Top.w.i.md"), piperine_api::Cell::Text("Slow".into()));
+    assert_eq!(value(&described, "Top.w.i.n"), piperine_api::TableCell::Integer(6));
+    assert_eq!(value(&described, "Top.w.i.md"), piperine_api::TableCell::Text("Slow".into()));
     assert_eq!(Typed::literal(value(&described, "Top.w.i.rs")), "Some(3000)");
-    assert_eq!(value(&described, "Top.w.i.r"), piperine_api::Cell::Real(5000.0));
-    assert_eq!(value(&described, "Top.w.i.big"), piperine_api::Cell::Int(9_007_199_254_740_993));
+    assert_eq!(value(&described, "Top.w.i.r"), piperine_api::TableCell::Real(5000.0));
+    assert_eq!(value(&described, "Top.w.i.big"), piperine_api::TableCell::Integer(9_007_199_254_740_993));
     let cfg = |metadata: &piperine_api::Metadata| format!("{:?}", value(metadata, "Top.w.i.cfg"));
     assert!(cfg(&described).contains("2.5"), "a leaf of a composite reaches the child: {}", cfg(&described));
 }
@@ -590,9 +590,9 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
 fn a_described_option_and_leaf_reach_the_child() {
     // F38: `Top.w.rs=3000` shows `Some(3000)` in the child, not `None`; `Top.w.cfg.g=2.5` shows 2.5, not 1.0 (numeric `--param` form too)
     let (_dir, file) = LoneSource::lone(PASSED);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let cache = tempfile::tempdir().expect("a cache");
-    let overrides = Overrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: cache.path().to_path_buf() })).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone()).unwrap_or_else(|| panic!("no `{path}`"));
@@ -605,8 +605,8 @@ fn describing_a_set_the_interpreter_cannot_derive_names_the_interpreter_not_the_
     // F34: `Session::describe` with a host value for `Top.w.n`, which a placement passes to an integer param of the child, cannot be
     // evaluated by the interpreter's walk (it holds `f64` and `bool` params only, PI-05): the refusal says so and names `--backend rust`
     let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = Overrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string())], ..SessionOpening::flags("op", "interp", Some("Top")) };
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string())], ..SessionOpening::flags("op", "interp", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     match Session::describe(&project, &spec, &|| Ok(Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("--backend rust") && !message.contains("does not match"), "{message}"),
@@ -620,15 +620,15 @@ fn describing_a_rust_request_shows_the_values_a_run_derives_of_every_param_type(
     // F36, HII-10: `describe` of a Rust request with `Top.w.n = 6` and `Top.w.md = Slow` evaluates what the placement passes to the child
     // (an integer, an enum) through the compiled derive, so it shows the values a run uses, not a refusal
     let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-    let overrides = Overrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: settings.rustc.clone(), cache: settings.cache.clone() })).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
-    assert_eq!(value("Top.w.i.n"), Some(piperine_api::Cell::Int(6)));
-    assert_eq!(value("Top.w.i.md"), Some(piperine_api::Cell::Text("Slow".into())));
+    assert_eq!(value("Top.w.i.n"), Some(piperine_api::TableCell::Integer(6)));
+    assert_eq!(value("Top.w.i.md"), Some(piperine_api::TableCell::Text("Slow".into())));
 }
 
 #[test]
@@ -641,33 +641,33 @@ fn params_passed_through_a_wrappers_placement_run() {
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
     let mut session = SessionOpening::open(WRAPPED, &SessionOpening::flags("op", "rust", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     let shown = |session: &Session, param: &str| session.metadata().params.into_iter().find(|p| p.path == format!("Top.w.i.{param}")).unwrap_or_else(|| panic!("no `{param}`")).value;
-    assert_eq!(shown(&session, "n"), piperine_api::Cell::Int(4));
-    assert_eq!(shown(&session, "md"), piperine_api::Cell::Text("Fast".into()));
-    assert!(matches!(shown(&session, "rs"), piperine_api::Cell::Composite(_)), "the `Option` reached the child: {:?}", shown(&session, "rs"));
+    assert_eq!(shown(&session, "n"), piperine_api::TableCell::Integer(4));
+    assert_eq!(shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()));
+    assert!(matches!(shown(&session, "rs"), piperine_api::TableCell::Composite(_)), "the `Option` reached the child: {:?}", shown(&session, "rs"));
     session.set_text("Top.w.n", "6").unwrap_or_else(|f| panic!("{f}"));
     session.set_text("Top.w.md", "Slow").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(shown(&session, "n"), piperine_api::Cell::Int(6), "the child follows the wrapper's integer");
-    assert_eq!(shown(&session, "md"), piperine_api::Cell::Text("Slow".into()), "and its enum");
+    assert_eq!(shown(&session, "n"), piperine_api::TableCell::Integer(6), "the child follows the wrapper's integer");
+    assert_eq!(shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()), "and its enum");
     // §8.1.23, PI-03 AC 4: a `set` of the wrapper's `Option` recomputes the value bound from it, a wrapper with no pin included
     session.set_text("Top.w.rs", "3000").unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs")), "Some(3000)", "a plain value is `Some` of it in the child");
     session.set_text("Top.w.rs", "None").unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs")), "None");
     // a derived enum value (an `if` over a `bool` param) is recomputed as the variant it selects (F29)
-    assert_eq!(shown(&session, "md2"), piperine_api::Cell::Text("Fast".into()));
+    assert_eq!(shown(&session, "md2"), piperine_api::TableCell::Text("Fast".into()));
     session.set_text("Top.w.slow", "true").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(shown(&session, "md2"), piperine_api::Cell::Text("Slow".into()));
+    assert_eq!(shown(&session, "md2"), piperine_api::TableCell::Text("Slow".into()));
     // an `Option` bound to a plain value of the parent's (`{ rs2: rt }`) is `Some` of it, and follows a `set`; a `match` over an integer picks the variant
     assert_eq!(Typed::literal(shown(&session, "rs2")), "Some(3000)");
     session.set_text("Top.w.rt", "2500").unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs2")), "Some(2500)");
-    assert_eq!(shown(&session, "md3"), piperine_api::Cell::Text("Fast".into()));
+    assert_eq!(shown(&session, "md3"), piperine_api::TableCell::Text("Fast".into()));
     session.set_text("Top.w.k", "2").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(shown(&session, "md3"), piperine_api::Cell::Text("Slow".into()));
+    assert_eq!(shown(&session, "md3"), piperine_api::TableCell::Text("Slow".into()));
     // an integer above 2^53 crosses a derive function exactly (PI-01 AC 4): the child holds the wrapper's value, and the param a placement
     // gives takes no write of its own
     session.set_text("Top.w.big", "9007199254740993").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(shown(&session, "big"), piperine_api::Cell::Int(9_007_199_254_740_993), "the child reads the exact integer");
+    assert_eq!(shown(&session, "big"), piperine_api::TableCell::Integer(9_007_199_254_740_993), "the child reads the exact integer");
     for entry in ["Top.w.i.big"] {
         match session.set_text(entry, "5") {
             Err(Failure::Host { code: "E0802", .. }) => {}
@@ -684,9 +684,9 @@ fn params_passed_through_a_wrappers_placement_run() {
     session.set_text("Top.w.b", "5").unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs4")), "Some(6)", "`a + b` over two params");
     // a value computed by `match` over an enum param, before and after a set
-    assert_eq!(shown(&session, "r"), piperine_api::Cell::Real(3000.0), "`md` was set to Slow above");
+    assert_eq!(shown(&session, "r"), piperine_api::TableCell::Real(3000.0), "`md` was set to Slow above");
     session.set_text("Top.w.md", "Fast").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(shown(&session, "r"), piperine_api::Cell::Real(1000.0));
+    assert_eq!(shown(&session, "r"), piperine_api::TableCell::Real(1000.0));
     // a wrapper with no pin: `None` where the child already holds `None` changes nothing and succeeds (F30)
     session.set_text("Top.w.rs", "None").unwrap_or_else(|f| panic!("{f}"));
     session.set_text("Top.w.rs", "None").unwrap_or_else(|f| panic!("{f}"));
@@ -710,7 +710,7 @@ fn a_refused_text_is_named_as_the_user_wrote_it() {
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
     let source = "enum Mode { Short, Open }\nmodule Top() { md: Mode = Mode::Short; vs: Option<f64>; signal a: Electrical; }\n";
     for (entry, text) in [("Top.md", "Open"), ("Top.vs", "Some(0.5)")] {
-        let overrides = Overrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
+        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", "rust", Some("Top")) };
         match SessionOpening::open(source, &overrides, &settings) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(entry) && message.contains(&format!("`{text}`")) && !message.contains("value`"), "{message}"),
             Err(other) => panic!("{entry}={text}: E0802 naming the text, found {other}"),
@@ -730,7 +730,7 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let cache = tempfile::tempdir().expect("a cache");
     let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
-    let overrides = Overrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", "rust", Some("Top")) };
+    let overrides = RequestOverrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", "rust", Some("Top")) };
     let mut session = SessionOpening::open(GENERIC_ARGUMENT, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
     let bodies: Vec<String> = session.ir().bodies().map(|body| body.name().to_string()).collect();
     assert!(bodies.iter().any(|name| name == "Taps::<3>") && !bodies.iter().any(|name| name == "Taps::<2>"), "the instance takes the overridden value: {bodies:?}");
@@ -739,7 +739,7 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
         other => panic!("E0803, found {other:?}"),
     }
     // a sweep of it is refused before anything compiles, naming it as structural
-    let sweep = Overrides { sweep: Some("Top.count".to_string()), from: Some(1.0), to: Some(3.0), step: Some(1.0), ..SessionOpening::flags("dc", "rust", Some("Top")) };
+    let sweep = RequestOverrides { sweep: Some("Top.count".to_string()), from: Some(1.0), to: Some(3.0), step: Some(1.0), ..SessionOpening::flags("dc", "rust", Some("Top")) };
     match SessionOpening::open(GENERIC_ARGUMENT, &sweep, &settings) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.count` is a structural param"), "{message}"),
         Err(other) => panic!("E0803, found {other:?}"),

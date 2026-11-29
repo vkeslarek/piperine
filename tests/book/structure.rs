@@ -8,7 +8,7 @@ use crate::support;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use piperine::{Overrides, Project, Session};
+use piperine::{RequestOverrides, ApiProject, Session};
 use piperine_transpile::Settings;
 use support::faulty::Faulty;
 use support::manifests::Manifests;
@@ -21,8 +21,8 @@ struct Compilation;
 impl Compilation {
     /// Opens a session of `model` on the compiled backend with `cache` as its cache directory.
     fn open(model: &Model, cache: &Path) {
-        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
-        let overrides = Overrides { backend: Some("rust".to_string()), ..Faulty::operating_point_of("Top") };
+        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let overrides = RequestOverrides { backend: Some("rust".to_string()), ..Faulty::operating_point_of("Top") };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{failure}"));
     }

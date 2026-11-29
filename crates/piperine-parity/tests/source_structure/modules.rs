@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::probe::OutputProbe;
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::ObservationKind;
 
 use piperine_parity::buck_fixture::NetChanges;
@@ -20,9 +20,9 @@ struct ModulesModels;
 
 impl ModulesModels {
     /// The project of `tests/structure/modules.msl`.
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/modules.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 
@@ -150,7 +150,7 @@ fn feedback_through_the_integrator_decays_exponentially() {
 }
 
 #[test]
-fn integ_holds_ic_while_reset_then_integrates() {
+fn integrator_holds_initial_condition_while_reset_then_integrates() {
     // AS-04 AC 2: `Integ(1.0, 0.5, now() < 1m)` holds 0.5 until 1 ms (`reset` true) and integrates x =
     // 1.0 from the held value after: 0.5 + (t - 1 ms) (x in V/s).
     let waveform = OutputProbe::new(ModulesModels::project()).transient("ResetBench", 20e-3, 20e-6);
@@ -162,7 +162,7 @@ fn integ_holds_ic_while_reset_then_integrates() {
 }
 
 #[test]
-fn integ_is_one_over_j_omega_in_ac() {
+fn integrator_is_one_over_imaginary_unit_omega_in_ac() {
     // AS-04 AC 3: swept in AC with `x` = `v(inp)` and a unit stimulus, the result is x / (j w):
     // |v(o)| = 1 / (2 pi f).
     for (frequency, magnitude) in OutputProbe::new(ModulesModels::project()).ac_magnitudes("IntegAcBench", 10.0, 1e5, 5) {
@@ -172,7 +172,7 @@ fn integ_is_one_over_j_omega_in_ac() {
 }
 
 #[test]
-fn integ_holds_its_result_at_ic_at_the_operating_point() {
+fn integrator_holds_its_result_at_initial_condition_at_the_operating_point() {
     // AS-04 AC 4: with `ic` given an equilibrium solve holds the result at `ic`: v(o) = 0.5.
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("hold", "v(o)", Coordinate::OperatingPoint), 0.5, OutputProbe::new(ModulesModels::project()).operating_point("HoldBench"));
 }

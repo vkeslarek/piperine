@@ -9,7 +9,7 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::golden::Golden;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
+use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 /// A noise twin and what ngspice's run of its netlist exported: the output node, the input
@@ -41,22 +41,22 @@ impl NoiseTwin {
     }
 
     /// The run of the twin on `backend`: its sweep solved, held to `reference` when ngspice ran.
-    fn compare(&self, reference: &Reference, backend: Backend) {
+    fn compare(&self, reference: &NgspiceReference, backend: Backend) {
         let density = format!("{}_psd", self.export);
         let rows = match reference {
-            Reference::Golden(golden) => {
+            NgspiceReference::Golden(golden) => {
                 let rows = golden.real(&density);
                 golden.expect_rows(&density, &rows, self.rows);
                 rows
             }
-            Reference::Skipped => Vec::new(),
+            NgspiceReference::Skipped => Vec::new(),
         };
         let sweep = match (rows.first(), rows.last()) {
             (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
             _ => AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e6, steps: self.rows, logarithmic: true },
         };
         let result = self.solve(backend, sweep.clone());
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         golden.same_grid(&density, &result.frequencies);
         let band = Coordinate::Band(sweep.start_frequency, sweep.stop_frequency);
         for ((frequency, wanted), actual_squared) in rows.iter().zip(&result.out_noise_squared) {
@@ -147,8 +147,8 @@ fn noise_twins_run_and_print_the_skip_line_without_ngspice() {
     // `Skipped`, and each of the three twins (`noise_rc`, `noise_switch`, `noise_diode`) still solves its
     // sweep on the compiled backend and compares nothing
     for twin in [&NOISE_RC, &NOISE_SWITCH, &NOISE_DIODE] {
-        let reference = Ngspice::new(Lookup::Skip).run(twin.name);
-        assert!(matches!(reference, Reference::Skipped), "{}", twin.name);
+        let reference = Ngspice::new(NgspiceLookup::Skip).run(twin.name);
+        assert!(matches!(reference, NgspiceReference::Skipped), "{}", twin.name);
         assert_eq!(Ngspice::skip_line(twin.name), format!("SKIP {}: ngspice comparison disabled by PIPERINE_NGSPICE=skip", twin.name));
         for backend in NoiseTwin::backends() {
             twin.compare(&reference, backend);

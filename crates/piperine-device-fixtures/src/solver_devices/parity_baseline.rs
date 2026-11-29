@@ -46,17 +46,17 @@ impl Device for FixedDiode {
 /// at the t=0 operating point it is `sin(0) = 0`.
 /// pins: p=0, n=1 (PORT); f=2 (PRIVATE); terms T0 FLOW{p, n}, T1 FLOW{f, GROUND}
 /// fn 0: reads [p, n, f, TIME] writes [T0, T1] partials (0<-f) (1<-p) (1<-n)
-pub struct SineVsrc;
+pub struct SineVoltageSource;
 static SINE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 const AMP: f64 = 1.0;
 const FREQ: f64 = 1000.0;
 
-impl Device for SineVsrc {
+impl Device for SineVoltageSource {
     fn prototype() -> &'static RawShape<'static> {
         ParityBaselineShapes::shared(&SINE_SHAPE, ParityBaselineShapes::sine_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((SineVsrc, Arc::clone(ParityBaselineShapes::shared(&SINE_SHAPE, ParityBaselineShapes::sine_shape))))
+        Ok((SineVoltageSource, Arc::clone(ParityBaselineShapes::shared(&SINE_SHAPE, ParityBaselineShapes::sine_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let v = AMP * (2.0 * std::f64::consts::PI * FREQ * cx.f64(3)).sin();
@@ -109,16 +109,16 @@ impl Device for ThresholdComparator {
 /// `node` to ground, otherwise nothing (D2A).
 /// pins: g=0 (PARAM F64, default 1 mS); ctrl=1 (PORT BIT); node=2 (PORT continuous)
 /// terms: T0 FLOW{node, GROUND}; fn 0: reads [ctrl, node, g] writes [T0] partials (0<-1)
-pub struct GatedISink;
+pub struct GatedCurrentSink;
 static SINK_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static SINK: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for GatedISink {
+impl Device for GatedCurrentSink {
     fn prototype() -> &'static RawShape<'static> {
         ParityBaselineShapes::shared(&SINK_SHAPE, ParityBaselineShapes::sink_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((GatedISink, Arc::clone(ParityBaselineShapes::shared(&SINK_SHAPE, ParityBaselineShapes::sink_shape))))
+        Ok((GatedCurrentSink, Arc::clone(ParityBaselineShapes::shared(&SINK_SHAPE, ParityBaselineShapes::sink_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let g = if cx.bytes(0) == HIGH { cx.f64(2) } else { 0.0 };
@@ -138,10 +138,10 @@ static SRC: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for DigitalSource {
     fn prototype() -> &'static RawShape<'static> {
-        ParityBaselineShapes::shared(&SRC_SHAPE, ParityBaselineShapes::src_shape).shape()
+        ParityBaselineShapes::shared(&SRC_SHAPE, ParityBaselineShapes::source_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((DigitalSource, Arc::clone(ParityBaselineShapes::shared(&SRC_SHAPE, ParityBaselineShapes::src_shape))))
+        Ok((DigitalSource, Arc::clone(ParityBaselineShapes::shared(&SRC_SHAPE, ParityBaselineShapes::source_shape))))
     }
     fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
@@ -168,17 +168,17 @@ impl FixedDiode {
     }
 }
 
-impl GatedISink {
+impl GatedCurrentSink {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        SINK.get_or_init(|| module::<GatedISink>("GatedISink"))
+        SINK.get_or_init(|| module::<GatedCurrentSink>("GatedISink"))
     }
 }
 
-impl SineVsrc {
+impl SineVoltageSource {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        SINE.get_or_init(|| module::<SineVsrc>("SineVsrc"))
+        SINE.get_or_init(|| module::<SineVoltageSource>("SineVsrc"))
     }
 }
 
@@ -298,7 +298,7 @@ impl ParityBaselineShapes {
     }
 
     /// The shape of `DigitalSource`, built once and shared by every instance.
-    pub fn src_shape() -> ShapeRef {
+    pub fn source_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &HIGH, ..PinSpec::discrete("out", role::PORT, &BIT) });
         s.freeze()

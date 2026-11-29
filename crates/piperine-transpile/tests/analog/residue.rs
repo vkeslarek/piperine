@@ -10,7 +10,7 @@ use piperine_abi::raw::{RawShape, ambient};
 
 use crate::both;
 
-use both::{Both, Rng, Written};
+use both::{Both, RandomNumberGenerator, Written};
 
 /// The bytes of real pins.
 struct RealPins;
@@ -37,7 +37,7 @@ fn the_compiled_resistor_matches_the_hand_written_products_bit_for_bit() {
     let both = Both::five();
     let (_, handle) = both.instances("Resistor");
     let k = TermCount::terms(handle.shape());
-    let mut rng = Rng(0x0123_4567_89ab_cdef);
+    let mut rng = RandomNumberGenerator(0x0123_4567_89ab_cdef);
     for _ in 0..1000 {
         let (vp, vn) = (rng.range(-100.0, 100.0), rng.range(-100.0, 100.0));
         let r = 10f64.powf(rng.range(-3.0, 9.0));
@@ -47,7 +47,7 @@ fn the_compiled_resistor_matches_the_hand_written_products_bit_for_bit() {
         // the assembly's right side, -(v - Σ g_j·x_j) folded from 0.0, is exactly zero
         assert_eq!(value - (0.0 + g * vp + (-g) * vn), 0.0, "residue at ({vp}, {vn}, {r})");
         assert_eq!(value.to_bits(), (g * vp - g * vn).to_bits(), "({vp}, {vn}, {r})");
-        assert_eq!(out.jac, [g, -g]);
+        assert_eq!(out.jacobian, [g, -g]);
     }
 }
 
@@ -63,7 +63,7 @@ fn a_compiled_affine_constant_leaves_at_most_one_ulp() {
     let k = TermCount::terms(shape);
     let f = shape.functions.get(k as usize).expect("terms");
     assert!(f.reads.iter().any(|c| c.kind == piperine_abi::raw::cell::AMBIENT && c.index == ambient::SOURCE_SCALE), "the sweep's last read is SOURCE_SCALE");
-    let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+    let mut rng = RandomNumberGenerator(0x2545_f491_4f6c_dd1d);
     let mut inexact = 0;
     for i in 0..2000 {
         let wide = i % 2 == 1;
@@ -71,7 +71,7 @@ fn a_compiled_affine_constant_leaves_at_most_one_ulp() {
         let (dc, scale) = if wide { (rng.range(-1e-3, 1e3), rng.next()) } else { (rng.range(-10.0, 10.0), rng.next()) };
         let out = Written::eval(&handle, k, &RealPins::reals(&[vp, vn, 0.0, 0.0, dc, 1.0, scale]), None).expect("terms");
         // the assembly's fold over b0.eq's written partials (p, n, the stim at 0), from 0.0
-        let dot = out.jac[1..].iter().zip([vp, vn, 0.0]).fold(0.0, |s, (g, x)| s + g * x);
+        let dot = out.jacobian[1..].iter().zip([vp, vn, 0.0]).fold(0.0, |s, (g, x)| s + g * x);
         let c = -(dc * scale);
         let residue = out.real(1) - dot;
         let top = c.abs().max(dot.abs());
@@ -80,7 +80,7 @@ fn a_compiled_affine_constant_leaves_at_most_one_ulp() {
         inexact += usize::from(residue != c);
 
         let out = Written::eval(&handle, k, &RealPins::reals(&[vp, vn, 0.0, 0.0, 0.0, 1.0, scale]), None).expect("terms");
-        let dot = out.jac[1..].iter().zip([vp, vn, 0.0]).fold(0.0, |s, (g, x)| s + g * x);
+        let dot = out.jacobian[1..].iter().zip([vp, vn, 0.0]).fold(0.0, |s, (g, x)| s + g * x);
         assert_eq!(out.real(1) - dot, 0.0, "c = 0 leaves no residue at ({vp}, {vn})");
     }
     assert!(inexact > 0, "the sweep holds points where c ⊕ dot ⊖ dot is not c");

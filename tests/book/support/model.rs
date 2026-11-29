@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine::{Cell, Failure, Metadata, Overrides, Project, Record, Session, Table};
+use piperine::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, Record, Session, Table};
 use piperine_transpile::Settings;
 
 use super::book::Book;
@@ -150,10 +150,10 @@ impl Model {
 
     /// The model run as `overrides` ask, on the default backend, in a build directory shared by the
     /// target: the table and the records, or the failure.
-    pub fn run(&self, overrides: Overrides) -> Result<Ran, Failure> {
+    pub fn run(&self, overrides: RequestOverrides) -> Result<Ran, Failure> {
         let project = match &self.opening {
-            Opening::File(path) => Project::file(path)?,
-            Opening::Package(root) => Project::at(root)?,
+            Opening::File(path) => ApiProject::file(path)?,
+            Opening::Package(root) => ApiProject::at(root)?,
         };
         let spec = project.request(self.named.as_deref(), &overrides)?;
         let mut session = Session::open(&project, &spec, &Self::settings())?;
@@ -191,14 +191,14 @@ impl Model {
 impl Ran {
     /// The cell of `row` under the column named `column`. Panics naming the column when the table
     /// has none.
-    pub fn cell(&self, row: usize, column: &str) -> &Cell {
+    pub fn cell(&self, row: usize, column: &str) -> &TableCell {
         TableColumns::cell(&self.table, row, column)
     }
 
     /// The real number of `row` under `column`. Panics when the cell is not a real number.
     pub fn real(&self, row: usize, column: &str) -> f64 {
         match self.cell(row, column) {
-            Cell::Real(value) => *value,
+            TableCell::Real(value) => *value,
             other => panic!("row {row}, column `{column}`: a real number, found {other:?}"),
         }
     }
@@ -206,7 +206,7 @@ impl Ran {
     /// The value of the signal `name` of an operating point (a `signal | value` table). Panics naming
     /// the signal when the table has no such row.
     pub fn signal(&self, name: &str) -> f64 {
-        let row = self.table.rows.iter().position(|row| row[0] == Cell::Text(name.to_string())).unwrap_or_else(|| panic!("no signal `{name}` in {:?}", self.table.rows));
+        let row = self.table.rows.iter().position(|row| row[0] == TableCell::Text(name.to_string())).unwrap_or_else(|| panic!("no signal `{name}` in {:?}", self.table.rows));
         self.real(row, "value")
     }
 

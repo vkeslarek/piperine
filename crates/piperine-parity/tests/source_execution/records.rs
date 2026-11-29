@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_ir::Ir;
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
@@ -29,8 +29,8 @@ struct Source;
 
 impl Source {
     /// The project of the fixture file.
-    fn project() -> Project {
-        Project::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/digital/records.msl"))
+    fn project() -> ParityProject {
+        ParityProject::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/digital/records.msl"))
     }
 }
 

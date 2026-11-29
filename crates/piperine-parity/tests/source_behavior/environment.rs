@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use piperine_parity::buck_fixture;
@@ -19,9 +19,9 @@ use piperine_parity::mixed::BuiltDesign;
 struct EnvironmentModels;
 
 impl EnvironmentModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes/environment.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 
@@ -93,7 +93,7 @@ fn a_non_positive_bound_step_is_e0509() {
 }
 
 #[test]
-fn freq_follows_the_ac_sweep() {
+fn frequency_follows_the_ac_sweep() {
     // FIX-10 AC 1: a 1 mA AC source into `1m + freq() * 1n`: |v(a)| = 1m / (1m + f * 1n), whether
     // `freq()` is written in the block or in a function the block calls.
     for top in ["FreqAcBench", "FreqFnAcBench"] {
@@ -113,7 +113,7 @@ fn freq_follows_the_ac_sweep() {
 }
 
 #[test]
-fn freq_is_zero_outside_a_sweep() {
+fn frequency_is_zero_outside_a_sweep() {
     // FIX-10 AC 2: `v(a) = 1.0 + freq()` is 1.0 in an operating point and at every transient step.
     let mut running = EnvironmentModels::project().compile("FreqHoldBench").unwrap_or_else(|r| panic!("{r}"));
     let id = NodeIdentifier::Anonymous(running.ir.node_at("FreqHoldBench.a").expect("node a").id().index());
@@ -129,7 +129,7 @@ fn freq_is_zero_outside_a_sweep() {
 }
 
 #[test]
-fn freq_in_a_reaction_is_zero() {
+fn frequency_in_a_reaction_is_zero() {
     // FIX-10 AC 3: `r <- freq() + 7.0` at 1 ns commits 7.0: `freq()` is 0 in a reaction (§14.4.4).
     // The same holds when the reaction reads it through a function.
     for top in ["FreqReactionBench", "FreqFnReactionBench"] {

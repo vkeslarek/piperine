@@ -419,7 +419,7 @@ T38 → T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [x] Inline tests `request::tests::tf_and_pz_need_input_and_output`, `sens_needs_a_non_empty_wrt`, `the_eight_analysis_names`, `plot_is_refused_for_tf_pz_and_sens`
+- [x] Inline tests `request::tests::tf_and_pz_need_input_and_output`, `sensitivity_needs_a_non_empty_with_respect_to`, `the_eight_analysis_names`, `plot_is_refused_for_tf_pz_and_sensitivity`
 - [x] Gate check passes: Quick (`Run apilib`)
 - [x] Test count: 4 new tests
 
@@ -441,7 +441,7 @@ T38 → T39 → T40 → T41 → T42
 
 **Done when**:
 
-- [x] Inline tests `table::tests::a_transfer_table_has_three_rows_in_order`, `roots_list_poles_then_zeros`, `a_sensitivity_table_has_a_row_per_wrt`
+- [x] Inline tests `table::tests::a_transfer_table_has_three_rows_in_order`, `roots_list_poles_then_zeros`, `a_sensitivity_table_has_a_row_per_with_respect_to`
 - [x] Gate check passes: Quick (`Run apilib`)
 - [x] Test count: 3 new tests
 
@@ -1163,10 +1163,10 @@ Proof: run apioptions | test a_smaller_trtol_takes_more_steps ... ok
 Proof: run apioptions | test a_run_past_max_steps_fails_and_succeeds_when_raised ... ok
 
 **C15** - `temp_res` at 75 °C agrees with ngspice under `DC_VOLTAGE`. (HII-03, AC 1; T8)
-Proof: run newparity | test temp_res ... ok
+Proof: run deviation | test temp::temp_res ... ok
 
 **C16** - `temp_res` with no `temp` agrees with ngspice at 27 °C. (HII-03, AC 2; T8)
-Proof: run newparity | test temp_res_at_the_default_temperature ... ok
+Proof: run deviation | test temp::temp_resistor_at_the_default_temperature ... ok
 
 **C17** - A `tf` table has `gain`, `input_impedance`, `output_impedance` in order. (HII-04, AC 1; T12)
 Proof: run apilib | test table::tests::a_transfer_table_has_three_rows_in_order ... ok
@@ -1196,19 +1196,19 @@ Proof: run apianalyses | test pz_of_a_circuit_without_poles_fails ... ok
 Proof: run apilib | test request::tests::tf_and_pz_need_input_and_output ... ok
 
 **C26** - A `sens` table has a row per `wrt` entry and a `d(<path>)` column per signal. (HII-06, AC 1; T12)
-Proof: run apilib | test table::tests::a_sensitivity_table_has_a_row_per_wrt ... ok
+Proof: run apilib | test table::tests::a_sensitivity_table_has_a_row_per_with_respect_to ... ok
 
 **C27** - The derivatives of `sens_divider` agree with ngspice under `SENSITIVITY`. (HII-06, AC 2; T16)
-Proof: run newparity | test sens_divider ... ok
+Proof: run deviation | test sensitivity::sens_divider ... ok
 
 **C28** - A `sens` run without `wrt` or with it empty is `P0010`. (HII-06, AC 3; T11)
-Proof: run apilib | test request::tests::sens_needs_a_non_empty_wrt ... ok
+Proof: run apilib | test request::tests::sensitivity_needs_a_non_empty_with_respect_to ... ok
 
 **C29** - A `wrt` entry naming no param is `E0801`. (HII-06, AC 4; T13)
-Proof: run apianalyses | test sens_wrt_naming_nothing_is_e0801 ... ok
+Proof: run apianalyses | test analyses::sensitivity_with_respect_to_naming_nothing_is_e0801 ... ok
 
 **C30** - A discrete net printed in `sens` is `P0010`. (HII-06, AC 5; T13)
-Proof: run apianalyses | test sens_of_a_discrete_net_is_refused ... ok
+Proof: run apianalyses | test analyses::sensitivity_of_a_discrete_net_is_refused ... ok
 
 **C31** - A `pss` table covers `t0` to `t0 + T`, one row per step. (HII-07, AC 1; T18)
 Proof: run apianalyses | test pss_gives_one_period_of_rows ... ok
@@ -1238,7 +1238,7 @@ Proof: run clianalyses | test each_new_analysis_prints_header_records_and_table 
 Proof: run clianalyses | test each_new_analysis_writes_csv ... ok
 
 **C40** - `plot` on `tf`, `pz`, `sens` is `P0010`. (HII-08, AC 3; T11)
-Proof: run apilib | test request::tests::plot_is_refused_for_tf_pz_and_sens ... ok
+Proof: run apilib | test request::tests::plot_is_refused_for_tf_pz_and_sensitivity ... ok
 
 **C41** - The valid analyses are the eight names. (HII-08, AC 4; T11)
 Proof: run apilib | test request::tests::the_eight_analysis_names ... ok
@@ -1304,10 +1304,10 @@ Proof: run apihost | test subscribe_before_the_run_narrows_the_streams ... ok
 Proof: run apihost | test subscribe_after_the_run_is_e0805 ... ok
 
 **C62** - A fatal run keeps its records, prints its `msg` and exits 1. (HII-15, AC 1; T30)
-Proof: run clirun | test a_fatal_run_prints_its_msg_and_exits_1 ... ok
+Proof: run clianalyses | test run::a_fatal_run_prints_its_message_and_exits_1 ... ok
 
 **C63** - `piperine test` prints `FAIL <name> (fatal at <t>: <msg>)`. (HII-15, AC 2; T31)
-Proof: run clicommands | test test_prints_fail_fatal_with_the_msg ... ok
+Proof: run clianalyses | test commands::test_prints_fail_fatal_with_the_message ... ok
 
 **C64** - `finish` without `failed` is not a failure. (HII-15, AC 3; T29)
 Proof: run apilib | test verdict::tests::a_finish_record_does_not_fail_the_verdict ... ok
@@ -1349,7 +1349,7 @@ Proof: run apiderived | test a_refused_set_leaves_the_param_the_circuit_reads_as
 Proof: run apiderived | test a_set_neither_elaborates_nor_compiles ... ok
 
 **C77** - The S2 probe prints 0.75. (HII-18, AC 6; T37)
-Proof: run apiderived | test the_s2_probe_prints_three_quarters ... ok
+Proof: run apiderived | test derived::the_scenario_2_probe_prints_three_quarters ... ok
 
 **C78** - A body `let` reads the new param. (HII-19, AC 1; T38)
 Proof: run apiderived | test a_body_let_reads_the_new_param ... ok
@@ -1370,10 +1370,10 @@ Proof: run apilib | test params::tests::no_set_gives_the_folded_constants ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_long_run ... ok
 
 **C84** - The existing parity targets pass unedited and every twin has its test. (HII-21, AC 2; T10)
-Proof: run parity | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run deviation | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C85** - The new parity targets print the skip line when ngspice is disabled. (HII-21, AC 3; T8)
-Proof: run newparity | test temp_res ... ok
+Proof: run deviation | test temp::temp_res ... ok
 
 **C86** - Every Book listing is what the binary prints. (HII-22, AC 1; T40)
 Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
@@ -1478,7 +1478,7 @@ Proof: run apireach | test a_periodic_steady_state_moves_with_temp_and_nodeset .
 Proof: run apianalyses | test a_pss_orbit_that_does_not_close_at_the_step_says_so ... ok
 
 **C120** - The twin `temp_res` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-03, AC 1 and 2; F9) 
-Proof: run newparity | test temp_res_through_a_session ... ok
+Proof: run deviation | test temp::temp_resistor_through_a_session ... ok
 
 **C121** - The twin `tf_divider` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-04, AC 2; F9) 
 Proof: run newparity | test tf_divider_through_a_session ... ok
@@ -1487,7 +1487,7 @@ Proof: run newparity | test tf_divider_through_a_session ... ok
 Proof: run newparity | test pz_lowpass_through_a_session ... ok
 
 **C123** - The twin `sens_divider` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-06, AC 2; F9) 
-Proof: run newparity | test sens_divider_through_a_session ... ok
+Proof: run deviation | test sensitivity::sensitivity_divider_through_a_session ... ok
 
 **C124** - The twin `pss_rc` run through a `Session` with its run keys agrees with ngspice under the same contract. (HII-07, AC 4; F9) 
 Proof: run newparity | test pss_rc_through_a_session ... ok

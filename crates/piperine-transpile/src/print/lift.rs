@@ -3,7 +3,7 @@
 //! `S::constant(leaf)` (`Dual::<N>::constant(leaf)` at a dual). An `analog` block is generic over its real, and a composite param is the
 //! bytes of a pin, which decode at `f64` (CV-18, a read in every block).
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::TypeItems;
 use crate::print::expression::widths::NumberTypes;
 use piperine_ir::{TypeFieldsForm, Ir, IrTypeId, ModelTypeKind, ValueType};
@@ -46,19 +46,19 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
 
     /// The expression that is `source`, a value of `ty` at `f64`, at the real `real`. `depth`
     /// numbers the closure variables of nested arrays and options.
-    pub fn expr(&self, ty: &ValueType, source: &str, real: &str, depth: usize) -> String {
+    pub fn expression(&self, ty: &ValueType, source: &str, real: &str, depth: usize) -> String {
         if !self.items.holds_real(ty) {
             return source.to_string();
         }
         match ty {
             ValueType::F64 => format!("{}::constant({source})", real.replacen('<', "::<", 1)),
             ValueType::Tuple(parts) => {
-                let items: Vec<String> = parts.iter().enumerate().map(|(k, part)| self.expr(part, &format!("tuple{depth}_.{k}"), real, depth + 1)).collect();
+                let items: Vec<String> = parts.iter().enumerate().map(|(k, part)| self.expression(part, &format!("tuple{depth}_.{k}"), real, depth + 1)).collect();
                 let tail = if items.len() == 1 { format!("({},)", items[0]) } else { format!("({})", items.join(", ")) };
                 format!("{{ let tuple{depth}_ = {source}; {tail} }}")
             }
             ValueType::Array(element, _) | ValueType::Option(element) => {
-                let inner = self.expr(element, &format!("element{depth}_"), real, depth + 1);
+                let inner = self.expression(element, &format!("element{depth}_"), real, depth + 1);
                 format!("({source}).map(|element{depth}_| {inner})")
             }
             ValueType::Struct(_) | ValueType::Enum(_) => format!("({source}).lift::<{real}>()"),
@@ -67,7 +67,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
     }
 
     /// `impl Name<f64> { pub fn lift }` of the type `id`, which holds a real.
-    pub fn item(&self, id: IrTypeId) -> Result<String, Error> {
+    pub fn item(&self, id: IrTypeId) -> Result<String, TranspileError> {
         let name = self.items.name(id);
         let data = self.ir.type_data(id);
         let mut lines = vec![
@@ -78,15 +78,15 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
         ];
         match &data.kind {
             ModelTypeKind::Struct { form, fields } => {
-                let parts: Vec<String> = fields.iter().map(|(field, ty)| self.expr(ty, &format!("self.{}", Self::label(field)), "S", 0)).collect();
+                let parts: Vec<String> = fields.iter().map(|(field, ty)| self.expression(ty, &format!("self.{}", Self::label(field)), "S", 0)).collect();
                 lines.push(format!("        {}", Self::build(name, *form, fields, &parts)));
             }
             ModelTypeKind::Enum { variants, .. } => {
                 lines.push("        match self {".to_string());
                 for variant in variants {
                     let bound: Vec<String> = (0..variant.fields.len()).map(|k| format!("field{k}_")).collect();
-                    let path = format!("{name}::{}", crate::print::Text::ident(&variant.name));
-                    let parts: Vec<String> = variant.fields.iter().zip(&bound).map(|((_, ty), b)| self.expr(ty, b, "S", 0)).collect();
+                    let path = format!("{name}::{}", crate::print::Text::identifier(&variant.name));
+                    let parts: Vec<String> = variant.fields.iter().zip(&bound).map(|((_, ty), b)| self.expression(ty, b, "S", 0)).collect();
                     let pattern = Self::build_pattern(&path, variant.form, &variant.fields, &bound);
                     lines.push(format!("            {pattern} => {},", Self::build(&path, variant.form, &variant.fields, &parts)));
                 }
@@ -100,7 +100,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
 
     /// A field label as it prints: a number as it is, a name through `Text::ident`.
     fn label(name: &str) -> String {
-        if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { crate::print::Text::ident(name) }
+        if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { crate::print::Text::identifier(name) }
     }
 
     /// `Path { a: x, b: y }`, `Path(x, y)` or `Path` over `values`.

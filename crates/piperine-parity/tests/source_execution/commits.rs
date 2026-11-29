@@ -5,7 +5,7 @@
 //! the rule cited at its assertion, in ticks of one femtosecond, never read back from the model.
 #![cfg(unix)]
 
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use std::path::Path;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 use piperine_parity::mixed::BuiltDesign;
@@ -17,8 +17,8 @@ const NS: i64 = 1_000_000;
 struct CommitsModels;
 
 impl CommitsModels {
-    fn project() -> Project {
-        Project::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/digital/commits.msl"))
+    fn project() -> ParityProject {
+        ParityProject::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/digital/commits.msl"))
     }
 }
 

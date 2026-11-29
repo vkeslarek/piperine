@@ -74,7 +74,7 @@ impl Bias {
 }
 
 #[test]
-fn every_m1_function_passes_verify_partials() {
+fn every_core_function_passes_verify_partials() {
     let m = Models::all();
     let mut checked = 0;
     for body in ["Resistor", "Capacitor", "Vsource", "Isource", "Diode"] {

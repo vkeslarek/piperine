@@ -8,7 +8,7 @@ use piperine_parity::source::bytes::CarrierBytes;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_solver::protocol::ObservationKind;
 
@@ -25,9 +25,9 @@ const NS: i64 = 1_000_000;
 struct FixesModels;
 
 impl FixesModels {
-    fn project(file: &str) -> Project {
+    fn project(file: &str) -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 

@@ -37,7 +37,7 @@ use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::digital;
 
 use devices::Devices;
-use digital::{Buck, Dx};
+use digital::{Buck, DigitalExpressionBuilder};
 
 const F: &str = "step.msl";
 const R: f64 = 1e3;
@@ -61,13 +61,13 @@ impl CarrierlessBodies {
             ..Buck::spec("Monitor", F, 4)
         });
         let trip = b.stream(body, Stream { name: "trip".into(), fields: vec![StreamField { name: "v".into(), value_type: ValueType::F64 }] }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 32);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 32);
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
         let level = x.param(0, ValueType::F64);
         let rising = x.bin(BinaryOp::Sub, v, level, ValueType::F64);
         x.at(5, 57);
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
-        let emit = x.b.statement(Statement::Emit { stream: trip, fields: vec![EmitField::Value { field: 0, value: v }] });
+        let emit = x.builder.statement(Statement::Emit { stream: trip, fields: vec![EmitField::Value { field: 0, value: v }] });
         let cross = b.event(body, Event { source: EventSource::Cross { expression: rising, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 5, 26) }).expect("a body this builder handed out");
         Buck::reaction(b, body, vec![cross], vec![emit], vec![], F, 5);
         body

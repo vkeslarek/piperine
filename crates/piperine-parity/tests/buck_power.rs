@@ -8,7 +8,7 @@
 #![cfg(unix)]
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 use piperine_ir_fixtures::digital;
@@ -25,7 +25,7 @@ const NS: i64 = 1_000_000;
 struct BuckPowerBench;
 
 impl BuckPowerBench {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         BuckProject::with_buck("power.msl")
     }
 
@@ -36,7 +36,7 @@ impl BuckPowerBench {
         // square of the step (the harness's own policy at 10 ns is not tight enough here, see
         // `boundary.rs`)
         let (seen, result) = built.run_with(3.1e-6, 1e-9);
-        Ramp { seen, result, x }
+        Ramp { seen, result, driven_node: x }
     }
 
     /// The anonymous node `path` of a compiled bench.
@@ -117,7 +117,7 @@ fn the_gate_driver_delays_and_interlocks() {
 struct Ramp {
     seen: mixed::Seen,
     result: piperine_solver::prelude::TransientAnalysisResult,
-    x: NodeIdentifier,
+    driven_node: NodeIdentifier,
 }
 
 const T0_TICKS: i64 = 3_003_700_000;
@@ -127,7 +127,7 @@ const TSW: f64 = 5e-9;
 const R2: f64 = 9e3;
 
 #[test]
-fn the_power_switch_ramps_its_conductance_in_tsw() {
+fn the_power_switch_ramps_its_conductance_in_switching_time() {
     let r = BuckPowerBench::ramp();
     // the gate is committed high once, at t0 = half the period 6.0074 us
     assert_eq!(NetChanges::transient(&r.seen, "SwitchBench.gate"), vec![(T0_TICKS, HIGH.to_vec())]);
@@ -141,7 +141,7 @@ fn the_power_switch_ramps_its_conductance_in_tsw() {
             continue;
         }
         inside += 1;
-        let v = step.get_node(&r.x).expect("v(x)");
+        let v = step.get_node(&r.driven_node).expect("v(x)");
         let at = Point::new("power_switch", "v(x)", Coordinate::Time(t));
         ToleranceContract::TRAN_VOLTAGE.assert(&at, PowerSwitchReference::divider(PowerSwitchReference::conductance(t, t0, TSW, RON, ROFF), 1.0, R2), v);
     }
@@ -149,7 +149,7 @@ fn the_power_switch_ramps_its_conductance_in_tsw() {
     // the operating point holds the open switch: 1 V · (1/roff) / (1/roff + 1/r2)
     let first = r.result.iter().next().expect("the operating point");
     let at = Point::new("power_switch", "v(x)", Coordinate::OperatingPoint);
-    ToleranceContract::TRAN_VOLTAGE.assert(&at, PowerSwitchReference::divider(1.0 / ROFF, 1.0, R2), first.get_node(&r.x).expect("v(x)"));
+    ToleranceContract::TRAN_VOLTAGE.assert(&at, PowerSwitchReference::divider(1.0 / ROFF, 1.0, R2), first.get_node(&r.driven_node).expect("v(x)"));
     // the series of the gate is a net change at `t0`: nothing before it
     assert_eq!(NetChanges::series(&r.seen, "SwitchBench.gate").first().map(|(t, _)| *t), Some(0));
 }

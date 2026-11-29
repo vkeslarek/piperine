@@ -1,3 +1,0 @@
-crates/piperine-repository-guards/tests/boundaries/dependency_graph.rs::the_leaves_and_the_sub_solvers_keep_their_dev_dependencies_out_of_the_tree	1
-crates/piperine-repository-guards/tests/boundaries/workspace_shape.rs::solver_manifest_has_no_in_tree_dev_dependency	1
-crates/piperine-repository-guards/tests/boundaries/workspace_shape.rs::the_root_package_is_a_re_export_and_nothing_else	1

@@ -686,7 +686,7 @@ Proof: run pombundles | test a_carrier_method_on_a_whole_bundle_is_e0211 ... ok
 Proof: run typesbundles | test self_on_a_bundle_is_a_read_only_handle ... ok
 
 **C22** - `d.vd()` in `analog` gives `v(d.p, d.n)` (BN-05, AC 2)
-Proof: run sourcebundles | test vd_on_a_diff_bundle_gives_the_differential_voltage ... ok
+Proof: run sourcebundles | test bundles::diode_voltage_on_a_diff_bundle_gives_the_differential_voltage ... ok
 
 **C23** - `on rx.beat(clk)` runs exactly at the rising edges with `valid` and `ready` true (BN-05, AC 3)
 Proof: run sourcebundles | test beat_fires_on_rising_edges_with_valid_and_ready ... ok

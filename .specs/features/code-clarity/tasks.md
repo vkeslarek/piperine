@@ -3545,8 +3545,10 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [ ] No crate but `piperine-lang` has a row in the naming allowance
-- [ ] `every_row_names_an_existing_test` passes under `**Run book**`; `cargo test -p piperine --test book` passes
-- [ ] Gate check passes: Golden
+- [x] `every_row_names_an_existing_test` passes under `**Run book**`; `cargo test -p piperine --test book` passes
+- [x] Gate check passes: Golden
+
+**Departures (T136)**: the rows owned by T136 were executed with rust-analyzer's rename over the workspace, as in T132, with three groups left open for a decision (their rows stay in `renames.tsv` and their allowance rows stay): (1) the twelve rows of the embedded runtime that generated code spells (`src/rt/{real,int,pin,control,commits,table}.rs`: `Real`, `Dual` and its `v`/`d`, `Int`, `UInt`, `Field`, `Tag`, `Depth`, `Index`, `Entry`, `xs`, `ys`, ...): the goldens spell them, and design.md "What may move" lets the runtime's names move goldens only in T132 and T137, so T136 stops short of them (the executed rename was reverted, `rt/*.rs` and the call sites in `piperine-lang/tests/elab_values/values.rs` and the transpile tests are as at the base; the unit test of `rt/real.rs` names the interpreter's renamed `InterpreterDual`); T137, which moves the `rt` path and may move goldens by identifier, can take them. (2) The nine tests of `tests/scenarios.rs` and of `piperine-parity/tests/parity/` named after their twin (`diode_rev`, `diode_rs`, `diode_iv`, `isrc_r`, `delay_tline`, `sens_divider`, `temp_res`, `tnom_res`, `tran_dq`): `every_twin_has_a_scenario_test` and the Book's `every_circuit_of_the_comparison_table_has_a_twin_and_a_scenario_test` look for `fn <twin>() {`, and the twins are frozen, so the tests keep their names (the glossary keeps `diode_rs` and `diode_rev` in its third columns; the two other SPICE diode names of the `rs` row were renamed and left). (3) Nothing else. By hand: `SpPort`/`Panel` struct shorthands rust-analyzer left unresolved, `P._x` is `_unused_abscissa` (the underscore keeps the field unread without a lint), the five rows whose scope named a variant or type renamed earlier in the run (`Analysis::Sens`, ...) were run with the new scope. Map rows changed: the test types that two or three files each declared under one new name, which `collisions_with_declared` refuses once every file is executed, take a file subject (`WalkLaboratory`, `StimulusLaboratory`, `TermsLaboratory`, `GenericRectangle`, `TermsRandomNumberGenerator`). 150 tests were renamed (`repoints/T136.tsv`; proofs of closed features that cite a renamed unit test were rewritten in place, `parity_oracles.tsv` and `duplicate_tests.tsv` re-keyed). `CLAUDE.md` names `ApiProject` and `ApiVerdict`. No Book listing, example or twin names a renamed api item. Allowances only fell.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden
@@ -4033,7 +4035,7 @@ Proof: run structure | test the_architecture_document_names_every_step_and_owner
 
 **C12** - The twin goldens, the transpile goldens and the Book's rows are what they were, outside design.md "What may move"; no tolerance changed. (CC-09, AC 1; T155)
 Proof: run twins | test the_two_backends_print_the_same_bytes ... ok
-Proof: run golden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run golden | test the_five_core_bodies_print_as_the_golden_files ... ok
 Proof: run book | test every_block_of_the_book_has_one_row ... ok
 Proof: `cargo test -p piperine-parity --test parity`
 

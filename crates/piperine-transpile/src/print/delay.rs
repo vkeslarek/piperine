@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{AnalogPrinter, Text};
 
 /// The bindings of a body's delay sites: the lines, and the reads they use.
@@ -60,7 +60,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
 
     /// The `let`s of each site's input, time and bound, in site order, and what they read. None
     /// reads a local: the elaborator inlines every block-local `let` they read.
-    pub fn states(&self) -> Result<DelayStates, Error> {
+    pub fn states(&self) -> Result<DelayStates, TranspileError> {
         let body = self.printer.body;
         let mut states = DelayStates::default();
         for (k, site) in body.delays().iter().enumerate() {
@@ -74,7 +74,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
                 return Err(self.printer.unsupported(&format!("the arguments of delay site {k}, which read a local")));
             }
             for (name, expr) in [(Self::input_name(k), site.input), (Self::time_name(k), site.time), (Self::maximum_name(k), bound)] {
-                let value = self.printer.values.expr(expr)?;
+                let value = self.printer.values.expression(expr)?;
                 states.lines.push(format!("let {name} = {value};"));
             }
         }
@@ -90,7 +90,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
     /// `delay<k>_maximum_block` and `delay<k>_maximum`, for function `k` of the plan, which runs
     /// `Mode::DelayMaximum`: the site's bound, a block over the params run over `f64`, written to
     /// the bound pin, with the fault 453 for a bound that is not positive.
-    pub fn maximum(&self, k: usize) -> Result<String, Error> {
+    pub fn maximum(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some((f, site)) = printer.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::DelayMaximum(s) => Some((f, s)),
@@ -102,7 +102,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("delay site {site}, which the body does not have")));
         };
         let explicit = delay.maximum.is_some();
-        let value = printer.values.expr(delay.maximum.unwrap_or(delay.time))?;
+        let value = printer.values.expression(delay.maximum.unwrap_or(delay.time))?;
         let name = format!("delay{site}_maximum");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
@@ -116,7 +116,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         t.line(&format!("// function {k} `delay{site}.max`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
         t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
-        body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_args(&reads)));
+        body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         // an explicit bound must be positive (D5); without one the bound is `td`, which may be 0
         body.push(if explicit {
             format!("if !(value_ > 0.0) {{ return Err(Fault::new(453, \"E0453: delay site {site} has a max that is not positive\")); }}")

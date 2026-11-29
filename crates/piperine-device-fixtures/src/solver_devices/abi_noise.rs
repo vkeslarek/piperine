@@ -14,16 +14,16 @@ use piperine_abi::thunk::module;
 /// inputs: I0 NOISE "thermal", I1 NOISE "flicker"; terms: T0 FLOW{p, n}
 /// fn 0 "i": reads [p, n, r, I0, I1] writes [T0] partials against all five
 /// fn 1 "thermal": reads [r] writes [I0.PSD]; fn 2 "flicker": reads [] writes [I1.PSD]
-pub struct NoisyR;
+pub struct AbiNoisyResistor;
 static NOISY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static NOISY: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for NoisyR {
+impl Device for AbiNoisyResistor {
     fn prototype() -> &'static RawShape<'static> {
         NOISY_SHAPE.get_or_init(AbiNoiseShapes::noisy_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((NoisyR, Arc::clone(NOISY_SHAPE.get_or_init(AbiNoiseShapes::noisy_shape))))
+        Ok((AbiNoisyResistor, Arc::clone(NOISY_SHAPE.get_or_init(AbiNoiseShapes::noisy_shape))))
     }
     fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         match k {
@@ -39,10 +39,10 @@ impl Device for NoisyR {
         Ok(())
     }
 }
-impl NoisyR {
+impl AbiNoisyResistor {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        NOISY.get_or_init(|| module::<NoisyR>("NoisyR"))
+        NOISY.get_or_init(|| module::<AbiNoisyResistor>("NoisyR"))
     }
 }
 

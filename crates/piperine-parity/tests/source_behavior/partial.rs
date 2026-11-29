@@ -8,16 +8,16 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 /// The project of `tests/operators/partial.msl`, and what a bench's operating point reads.
 struct Partial;
 
 impl Partial {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/operators/partial.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 
     /// `v(o)` of the bench `top` at its operating point.

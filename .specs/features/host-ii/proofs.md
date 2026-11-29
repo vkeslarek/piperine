@@ -33,9 +33,9 @@
 | C23 | `run newparity / test pz_lowpass ... ok` | pass |
 | C24 | `run apianalyses / test pz_of_a_circuit_without_poles_fails ... ok` | pass |
 | C25 | `run apilib / test request::tests::tf_and_pz_need_input_and_output ... ok` | pass |
-| C26 | `run apilib / test table::tests::a_sensitivity_table_has_a_row_per_wrt ... ok` | pass |
+| C26 | `run apilib / test table::tests::a_sensitivity_table_has_a_row_per_with_respect_to ... ok` | pass |
 | C27 | `run newparity / test sens_divider ... ok` | pass |
-| C28 | `run apilib / test request::tests::sens_needs_a_non_empty_wrt ... ok` | pass |
+| C28 | `run apilib / test request::tests::sensitivity_needs_a_non_empty_with_respect_to ... ok` | pass |
 | C29 | `run apianalyses / test sens_wrt_naming_nothing_is_e0801 ... ok` | pass |
 | C30 | `run apianalyses / test sens_of_a_discrete_net_is_refused ... ok` | pass |
 | C31 | `run apianalyses / test pss_gives_one_period_of_rows ... ok` | pass |
@@ -47,7 +47,7 @@
 | C37 | `run apianalyses / test a_pss_plot_draws_its_rows ... ok` | pass |
 | C38 | `run clianalyses / test each_new_analysis_prints_header_records_and_table ... ok` | pass |
 | C39 | `run clianalyses / test each_new_analysis_writes_csv ... ok` | pass |
-| C40 | `run apilib / test request::tests::plot_is_refused_for_tf_pz_and_sens ... ok` | pass |
+| C40 | `run apilib / test request::tests::plot_is_refused_for_tf_pz_and_sensitivity ... ok` | pass |
 | C41 | `run apilib / test request::tests::the_eight_analysis_names ... ok` | pass |
 | C42 | `run apimeta / test a_param_prints_its_value_in_every_row ... ok` | pass |
 | C43 | `run apimeta / test the_flow_of_a_single_flow_contribution_prints ... ok` | pass |
@@ -561,7 +561,7 @@ test ngspice::tests::skip_passes_and_prints_one_line ... ok
 test waveform::tests::a_time_outside_the_result_is_none ... ok
 test golden::tests::a_wrong_row_count_names_both_counts ... ok
 test golden::tests::a_grid_mismatch_names_the_point ... ok
-test ngspice::tests::a_missing_binary_fails_naming_the_opt_out ... ok
+test ngspice::tests::a_missing_binary_fails_naming_the_exclusion ... ok
 test golden::tests::an_unparsable_row_names_file_and_row ... ok
 test ngspice::tests::the_binary_comes_from_the_variable_or_the_path ... ok
 test golden::tests::an_export_is_found_with_or_without_data_suffix ... ok

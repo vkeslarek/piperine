@@ -18,16 +18,16 @@ const KILOHM: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// terms: T0 FLOW{p, n}
 /// fn 0 "where": reads [r] writes [ok]; ok = r > 0
 /// fn 1 "i": reads [p, n, r] writes [T0] partials (0<-0) (0<-1); g = 1/r
-pub struct CheckedR;
+pub struct CheckedResistor;
 static CHECKED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static CHECKED: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for CheckedR {
+impl Device for CheckedResistor {
     fn prototype() -> &'static RawShape<'static> {
         CHECKED_SHAPE.get_or_init(HostSetShapes::checked_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((CheckedR, Arc::clone(CHECKED_SHAPE.get_or_init(HostSetShapes::checked_shape))))
+        Ok((CheckedResistor, Arc::clone(CHECKED_SHAPE.get_or_init(HostSetShapes::checked_shape))))
     }
     fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
@@ -95,10 +95,10 @@ impl Device for Collapsible {
         Ok(())
     }
 }
-impl CheckedR {
+impl CheckedResistor {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        CHECKED.get_or_init(|| module::<CheckedR>("CheckedR"))
+        CHECKED.get_or_init(|| module::<CheckedResistor>("CheckedR"))
     }
 }
 

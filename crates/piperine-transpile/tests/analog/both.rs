@@ -17,7 +17,7 @@ use piperine_ir_fixtures::devices::Devices;
 /// The five bodies on both backends. The cache directory lives as long as this does.
 pub struct Both {
     pub compiled: Compiled,
-    pub interp: Interpreter,
+    pub interpreter: Interpreter,
     _cache: tempfile::TempDir,
 }
 
@@ -25,13 +25,13 @@ pub struct Both {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Written {
     pub cells: Vec<Vec<u8>>,
-    pub jac: Vec<f64>,
+    pub jacobian: Vec<f64>,
 }
 
 impl Written {
     /// The partials as bits, so two `-0.0`/`0.0` or two NaNs are told apart.
-    pub fn jac_bits(&self) -> Vec<u64> {
-        self.jac.iter().map(|v| v.to_bits()).collect()
+    pub fn jacobian_bits(&self) -> Vec<u64> {
+        self.jacobian.iter().map(|v| v.to_bits()).collect()
     }
 
     /// Write `i` read as an `f64`.
@@ -62,8 +62,8 @@ impl Both {
             .unwrap_or_else(|e| panic!("{e}"))
             .compile(&settings)
             .unwrap_or_else(|e| panic!("{e}"));
-        let interp = Interpreter::new(ir).unwrap_or_else(|r| panic!("{:?}", r.entries));
-        Both { compiled, interp, _cache: cache }
+        let interpreter = Interpreter::new(ir).unwrap_or_else(|r| panic!("{:?}", r.entries));
+        Both { compiled, interpreter, _cache: cache }
     }
 
     /// The body names, in the design's order, that have a module.
@@ -79,14 +79,14 @@ impl Both {
         Modules::module(&self.compiled, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no compiled module"))
     }
 
-    pub fn interp_module(&self, name: &str) -> &'static CallModule {
-        Modules::module(&self.interp, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no interpreted module"))
+    pub fn interpreter_module(&self, name: &str) -> &'static CallModule {
+        Modules::module(&self.interpreter, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no interpreted module"))
     }
 
     /// An instance of each backend's module of `name`, at the defaults: `(interpreted, compiled)`.
     pub fn instances(&self, name: &str) -> (Handle, Handle) {
         let make = |m: &'static CallModule, what: &str| Handle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
-        (make(self.interp_module(name), "interpreted"), make(self.compiled_module(name), "compiled"))
+        (make(self.interpreter_module(name), "interpreted"), make(self.compiled_module(name), "compiled"))
     }
 }
 
@@ -103,14 +103,14 @@ impl Written {
         let all = vec![1u8; n];
         let mut jac = vec![0.0; n];
         h.eval(k, &reads, &mut writes, seed.unwrap_or(&all), &mut jac)?;
-        Ok(Written { cells, jac })
+        Ok(Written { cells, jacobian: jac })
     }
 }
 
 /// A fixed-seed generator (xorshift64*), so a sweep is the same on every run.
-pub struct Rng(pub u64);
+pub struct RandomNumberGenerator(pub u64);
 
-impl Rng {
+impl RandomNumberGenerator {
     pub fn next(&mut self) -> f64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;

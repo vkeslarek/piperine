@@ -9,7 +9,7 @@
 //! are compared with the values the solver committed at every sample.
 #![cfg(unix)]
 
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use piperine_ir_fixtures::digital;
@@ -27,7 +27,7 @@ const SAMPLES: i64 = 2400;
 struct BuckSupervisorModels;
 
 impl BuckSupervisorModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         BuckProject::with_buck("supervisor.msl")
     }
 
@@ -52,10 +52,10 @@ impl SupervisorReference {
             128
         };
         Inputs {
-            en: !(s < 5 || (2300..2305).contains(&s)),
+            enable: !(s < 5 || (2300..2305).contains(&s)),
             vin_ok: !(1500..1505).contains(&s),
             cut: (230..237).contains(&s) || (250..258).contains(&s),
-            meas,
+            measurement: meas,
             reference: 128,
             at_target: s >= 20 && !(1500..1520).contains(&s),
         }
@@ -100,10 +100,10 @@ impl SupervisorReading {
         for s in 0..SAMPLES {
             let at = TopDesign::rising_edge(s + 1) - 1;
             let got = Inputs {
-                en: ByteInteger::decode(NetChanges::value_at(&en, at), 1, false) != 0,
+                enable: ByteInteger::decode(NetChanges::value_at(&en, at), 1, false) != 0,
                 vin_ok: ByteInteger::decode(NetChanges::value_at(&vin_ok, at), 1, false) != 0,
                 cut: ByteInteger::decode(NetChanges::value_at(&cut, at), 1, false) != 0,
-                meas: ByteInteger::decode(NetChanges::value_at(&meas, at), 2, false),
+                measurement: ByteInteger::decode(NetChanges::value_at(&meas, at), 2, false),
                 reference: ByteInteger::decode(NetChanges::value_at(&reference, at), 2, false),
                 at_target: ByteInteger::decode(NetChanges::value_at(&at_target, at), 1, false) != 0,
             };
@@ -116,10 +116,10 @@ impl SupervisorReading {
 /// counter; the test asserts the two agree before it judges the supervisor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Inputs {
-    en: bool,
+    enable: bool,
     vin_ok: bool,
     cut: bool,
-    meas: i32,
+    measurement: i32,
     reference: i32,
     at_target: bool,
 }
@@ -166,12 +166,12 @@ impl Reference {
 
     fn step(&mut self, i: Inputs) -> Shown {
         // §8.1: UVLO and enable together are "the enabled state"
-        let enabled = i.en && i.vin_ok;
+        let enabled = i.enable && i.vin_ok;
         // §8.2: 8 consecutive cut periods are a hard overcurrent
         self.cut_run = if i.cut { (self.cut_run + 1).min(8) } else { 0 };
         // §8.4: 2 consecutive samples above ref + ref / 8 + 16
         let threshold = i.reference + i.reference / 8 + 16;
-        self.over_run = if i.meas > threshold { (self.over_run + 1).min(2) } else { 0 };
+        self.over_run = if i.measurement > threshold { (self.over_run + 1).min(2) } else { 0 };
         let fault_now = if self.cut_run >= 8 {
             Some(OVER_CURRENT)
         } else if self.over_run >= 2 {
@@ -218,7 +218,7 @@ impl Reference {
         // `Regulate`
         let regulating = was == REGULATE && enabled && fault_now.is_none();
         let half = i.reference / 16;
-        let inside = i.meas >= i.reference - half && i.meas <= i.reference + half;
+        let inside = i.measurement >= i.reference - half && i.measurement <= i.reference + half;
         self.inside_run = if regulating && inside { (self.inside_run + 1).min(64) } else { 0 };
         self.outside_run = if regulating && !inside { (self.outside_run + 1).min(4) } else { 0 };
         if !regulating {

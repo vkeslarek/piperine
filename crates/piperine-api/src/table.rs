@@ -12,15 +12,15 @@ use crate::number_cell::{FloatCell, NumberCell, WideCell};
 use crate::failure::Failure;
 use crate::noise::NoiseReport;
 use crate::probe::Probe;
-use crate::held::Held;
+use crate::held::ApiHeld;
 use crate::session::ParamPath;
 
 /// One value of a table.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Cell {
+pub enum TableCell {
     Real(f64),
     Bool(bool),
-    Int(i128),
+    Integer(i128),
     /// An `f16`, `f32` or `f128`, exact (`FloatCell`).
     Float(FloatCell),
     /// An integer wider than 64 bits, exact (`WideCell`).
@@ -41,12 +41,12 @@ pub enum Cell {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
     pub columns: Vec<String>,
-    pub rows: Vec<Vec<Cell>>,
+    pub rows: Vec<Vec<TableCell>>,
 }
 
-impl Cell {
+impl TableCell {
     /// The value of the net of a param: the bytes of the value itself. A length other than the type's is a `Failure`.
-    pub fn decode_param(ty: &ValueType, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub fn decode_param(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
         if NumberCell::is_number_width(ty) {
             return NumberCell::decode(ty, bytes);
         }
@@ -64,19 +64,19 @@ impl Cell {
         word[..width].copy_from_slice(bytes);
         let raw = u64::from_le_bytes(word);
         Ok(match ty {
-            ValueType::F64 => Cell::Real(f64::from_bits(raw)),
-            ValueType::Bool => Cell::Bool(raw != 0),
+            ValueType::F64 => TableCell::Real(f64::from_bits(raw)),
+            ValueType::Bool => TableCell::Bool(raw != 0),
             ValueType::Integer(_) => {
                 let shift = 64 - 8 * width as u32;
-                Cell::Int(i128::from(((raw << shift) as i64) >> shift))
+                TableCell::Integer(i128::from(((raw << shift) as i64) >> shift))
             }
-            _ => Cell::Int(i128::from(raw)),
+            _ => TableCell::Integer(i128::from(raw)),
         })
     }
 
     /// The value of `bytes`, laid out as a carrier of `ty`. Bytes of another length than the
     /// layout's are a `Failure`, never a truncated value.
-    pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
         if NumberCell::is_number_width(ty) {
             return NumberCell::decode(ty, bytes);
         }
@@ -98,16 +98,16 @@ impl Cell {
             i128::from(((le(n) << shift) as i64) >> shift)
         };
         Ok(match field.leaf {
-            leaf::BOOL => Cell::Bool(bytes[at] != 0),
-            leaf::F64 => Cell::Real(f64::from_bits(le(8))),
-            leaf::U8 => Cell::Int(i128::from(le(1))),
-            leaf::U16 => Cell::Int(i128::from(le(2))),
-            leaf::U32 => Cell::Int(i128::from(le(4))),
-            leaf::U64 => Cell::Int(i128::from(le(8))),
-            leaf::I8 => Cell::Int(signed(1)),
-            leaf::I16 => Cell::Int(signed(2)),
-            leaf::I32 => Cell::Int(signed(4)),
-            leaf::I64 => Cell::Int(signed(8)),
+            leaf::BOOL => TableCell::Bool(bytes[at] != 0),
+            leaf::F64 => TableCell::Real(f64::from_bits(le(8))),
+            leaf::U8 => TableCell::Integer(i128::from(le(1))),
+            leaf::U16 => TableCell::Integer(i128::from(le(2))),
+            leaf::U32 => TableCell::Integer(i128::from(le(4))),
+            leaf::U64 => TableCell::Integer(i128::from(le(8))),
+            leaf::I8 => TableCell::Integer(signed(1)),
+            leaf::I16 => TableCell::Integer(signed(2)),
+            leaf::I32 => TableCell::Integer(signed(4)),
+            leaf::I64 => TableCell::Integer(signed(8)),
             other => return Err(refused(format!("leaf {other} is no value a table shows"))),
         })
     }
@@ -117,9 +117,9 @@ impl Table {
     /// The table as a plot reads it: a cell of a number width (`f16`, `f32`, `f128`, an integer wider than 64 bits) is the
     /// nearest `f64` (Q2 (c): the plot is the one place a value goes through an `f64`).
     pub fn plotted(&self) -> Table {
-        let plot = |cell: &Cell| match cell {
-            Cell::Float(float) => Cell::Real(float.nearest_f64()),
-            Cell::Wide(wide) => Cell::Real(wide.nearest_f64()),
+        let plot = |cell: &TableCell| match cell {
+            TableCell::Float(float) => TableCell::Real(float.nearest_f64()),
+            TableCell::Wide(wide) => TableCell::Real(wide.nearest_f64()),
             other => other.clone(),
         };
         Table { columns: self.columns.clone(), rows: self.rows.iter().map(|row| row.iter().map(plot).collect()).collect() }
@@ -139,9 +139,9 @@ impl Table {
         for (c, name) in self.columns.iter().enumerate() {
             let mut leaves: Vec<String> = Vec::new();
             for row in &self.rows {
-                if let Some(Cell::Composite(value)) = row.get(c) {
+                if let Some(TableCell::Composite(value)) = row.get(c) {
                     for (leaf, cell) in value.leaves() {
-                        if (with_text || !matches!(cell, Cell::Text(_))) && !leaves.contains(&leaf) {
+                        if (with_text || !matches!(cell, TableCell::Text(_))) && !leaves.contains(&leaf) {
                             leaves.push(leaf);
                         }
                     }
@@ -166,8 +166,8 @@ impl Table {
                     .iter()
                     .map(|(c, leaf)| match (leaf, row.get(*c)) {
                         (None, Some(cell)) => Ok(cell.clone()),
-                        (Some(leaf), Some(Cell::Composite(value))) => Ok(value.leaf(leaf).unwrap_or(Cell::Absent)),
-                        (Some(_), Some(Cell::Absent)) => Ok(Cell::Absent),
+                        (Some(leaf), Some(TableCell::Composite(value))) => Ok(value.leaf(leaf).unwrap_or(TableCell::Absent)),
+                        (Some(_), Some(TableCell::Absent)) => Ok(TableCell::Absent),
                         (Some(_), Some(_)) => Err(Failure::Backend(format!("row {r}, column `{}` holds a plain value where the other rows hold composite ones", self.columns[*c]))),
                         (_, None) => Err(Failure::Backend(format!("row {r} has no cell for column `{}`", self.columns[*c]))),
                     })
@@ -183,24 +183,24 @@ impl Table {
         let rows = probes
             .iter()
             .zip(Table::point(probes, result, net, term)?)
-            .map(|(probe, value)| vec![Cell::Text(probe.label()), value])
+            .map(|(probe, value)| vec![TableCell::Text(probe.label()), value])
             .collect();
         Ok(Table { columns: vec!["signal".into(), "value".into()], rows })
     }
 
     /// The value of every probe at one operating point, in order; `term` gives the value of a
     /// flow term of an instance at the solution just taken.
-    pub fn point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>) -> Result<Vec<Cell>, Failure> {
+    pub fn point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>) -> Result<Vec<TableCell>, Failure> {
         probes
             .iter()
             .map(|probe| {
                 let value = match probe {
-                    Probe::Node { id, .. } => result.get_node(id).map(Cell::Real),
-                    Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(Cell::Real),
-                    Probe::Net { path, ty } => net(path).map(|bytes| Cell::decode(ty, &bytes)).transpose()?,
-                    Probe::Param { path, ty } => net(path).map(|bytes| Cell::decode_param(ty, &bytes)).transpose()?,
+                    Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
+                    Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
+                    Probe::Net { path, value_type: ty } => net(path).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
+                    Probe::Param { path, value_type: ty } => net(path).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
-                    Probe::Term { instance, term: name } => term(instance, name).map(Cell::Real),
+                    Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
@@ -215,7 +215,7 @@ impl Table {
     pub fn transfer(result: &TransferFunctionAnalysisResult) -> Table {
         let rows = [("gain", result.gain), ("input_impedance", result.input_resistance), ("output_impedance", result.output_resistance)]
             .into_iter()
-            .map(|(quantity, value)| vec![Cell::Text(quantity.into()), Cell::Real(value)])
+            .map(|(quantity, value)| vec![TableCell::Text(quantity.into()), TableCell::Real(value)])
             .collect();
         Table { columns: vec!["quantity".into(), "value".into()], rows }
     }
@@ -226,7 +226,7 @@ impl Table {
         let kinds = [("pole", &result.poles), ("zero", &result.zeros)];
         let rows = kinds
             .into_iter()
-            .flat_map(|(kind, roots)| roots.iter().map(move |root| vec![Cell::Text(kind.into()), Cell::Real(root.re), Cell::Real(root.im)]))
+            .flat_map(|(kind, roots)| roots.iter().map(move |root| vec![TableCell::Text(kind.into()), TableCell::Real(root.re), TableCell::Real(root.im)]))
             .collect();
         Table { columns: vec!["kind".into(), "real".into(), "imag".into()], rows }
     }
@@ -241,11 +241,11 @@ impl Table {
         let rows = wrt
             .iter()
             .map(|param| {
-                let mut row = vec![Cell::Text(param.label())];
+                let mut row = vec![TableCell::Text(param.label())];
                 for (probe, net) in probes.iter().zip(outputs) {
                     let derivative = result.get(net.label(), &param.instance, &param.param);
                     let missing = || Failure::Backend(format!("the sensitivity holds no derivative of `{}` by `{}`", probe.label(), param.label()));
-                    row.push(Cell::Real(derivative.ok_or_else(missing)?));
+                    row.push(TableCell::Real(derivative.ok_or_else(missing)?));
                 }
                 Ok(row)
             })
@@ -255,13 +255,13 @@ impl Table {
 
     /// A DC sweep: the column `swept` (the param's full path), then one column per probe; one
     /// row per point, `points` giving the swept value and the probes' values at it.
-    pub fn sweep(swept: &str, probes: &[Probe], points: Vec<(f64, Vec<Cell>)>) -> Table {
+    pub fn sweep(swept: &str, probes: &[Probe], points: Vec<(f64, Vec<TableCell>)>) -> Table {
         let mut columns = vec![swept.to_string()];
         columns.extend(probes.iter().map(Probe::label));
         let rows = points
             .into_iter()
             .map(|(value, cells)| {
-                let mut row = vec![Cell::Real(value)];
+                let mut row = vec![TableCell::Real(value)];
                 row.extend(cells);
                 row
             })
@@ -288,7 +288,7 @@ impl Table {
         let rows = result
             .iter()
             .map(|step| {
-                let mut row = vec![Cell::Real(step.frequency)];
+                let mut row = vec![TableCell::Real(step.frequency)];
                 for probe in probes {
                     let phasor = match probe {
                         Probe::Node { id, .. } => step.get_node(id),
@@ -296,8 +296,8 @@ impl Table {
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
-                    row.push(Cell::Real(phasor.norm()));
-                    row.push(Cell::Real(phasor.arg().to_degrees()));
+                    row.push(TableCell::Real(phasor.norm()));
+                    row.push(TableCell::Real(phasor.arg().to_degrees()));
                 }
                 Ok(row)
             })
@@ -317,9 +317,9 @@ impl Table {
             .iter()
             .enumerate()
             .map(|(k, frequency)| {
-                let mut row = vec![Cell::Real(*frequency), Cell::Real(report.output[k])];
+                let mut row = vec![TableCell::Real(*frequency), TableCell::Real(report.output[k])];
                 if let Some(input) = &report.input {
-                    row.push(Cell::Real(input[k]));
+                    row.push(TableCell::Real(input[k]));
                 }
                 row
             })
@@ -344,21 +344,21 @@ impl Table {
     }
 
     /// [`Table::transient`], a param no net holds read from `held` at each step's time.
-    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held]) -> Result<Table, Failure> {
+    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[ApiHeld]) -> Result<Table, Failure> {
         let mut columns = vec!["time".to_string()];
         columns.extend(probes.iter().map(Probe::label));
         let rows = result
             .iter()
             .map(|step| {
-                let mut row = vec![Cell::Real(step.time())];
+                let mut row = vec![TableCell::Real(step.time())];
                 for probe in probes {
                     let value = match probe {
-                        Probe::Node { id, .. } => step.get_node(id).map(Cell::Real),
-                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(Cell::Real),
-                        Probe::Net { path, ty } => step.digital_named(path).map(|bytes| Cell::decode(ty, bytes)).transpose()?,
+                        Probe::Node { id, .. } => step.get_node(id).map(TableCell::Real),
+                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
+                        Probe::Net { path, value_type: ty } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         Probe::Shaped { path, shape, leaf, .. } => step.digital_named(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose()?,
-                        Probe::Param { path, ty } => match step.digital_named(path) {
-                            Some(bytes) => Some(Cell::decode_param(ty, bytes)?),
+                        Probe::Param { path, value_type: ty } => match step.digital_named(path) {
+                            Some(bytes) => Some(TableCell::decode_param(ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
                         Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
@@ -381,8 +381,8 @@ impl Table {
     /// multiple before the first step the table holds (a run that dropped its start, `from`) is
     /// not a row; one past its last step by more than rounding is a `Failure`.
     pub fn on_grid(&self, step: f64, from: f64, stop: f64) -> Result<Table, Failure> {
-        let time = |row: &Vec<Cell>| match row.first() {
-            Some(Cell::Real(t)) => Ok(*t),
+        let time = |row: &Vec<TableCell>| match row.first() {
+            Some(TableCell::Real(t)) => Ok(*t),
             _ => Err(Failure::Backend("a table with no time in its first column has no print grid".into())),
         };
         let times = self.rows.iter().map(time).collect::<Result<Vec<f64>, Failure>>()?;
@@ -402,13 +402,13 @@ impl Table {
             }
             // the last step at or before `at`
             let lo = times.partition_point(|t| *t <= at).saturating_sub(1);
-            let mut row = vec![Cell::Real(at)];
+            let mut row = vec![TableCell::Real(at)];
             for column in 1..self.columns.len() {
                 let low = &self.rows[lo][column];
                 let value = match (low, self.rows.get(lo + 1)) {
                     _ if times[lo] == at || at > last => low.clone(),
-                    (Cell::Real(a), Some(next)) => match &next[column] {
-                        Cell::Real(b) => Cell::Real(a + (b - a) * (at - times[lo]) / (times[lo + 1] - times[lo])),
+                    (TableCell::Real(a), Some(next)) => match &next[column] {
+                        TableCell::Real(b) => TableCell::Real(a + (b - a) * (at - times[lo]) / (times[lo + 1] - times[lo])),
                         _ => return Err(Failure::Backend(format!("column `{}` is real at {} and not at the next step: it cannot be interpolated", self.columns[column], times[lo]))),
                     },
                     (other, _) => other.clone(),
@@ -435,17 +435,17 @@ mod tests {
         fn run(steps: &[(f64, f64, bool, i128)]) -> Table {
             Table {
                 columns: vec!["time".into(), "v".into(), "b".into(), "n".into()],
-                rows: steps.iter().map(|(t, v, b, n)| vec![Cell::Real(*t), Cell::Real(*v), Cell::Bool(*b), Cell::Int(*n)]).collect(),
+                rows: steps.iter().map(|(t, v, b, n)| vec![TableCell::Real(*t), TableCell::Real(*v), TableCell::Bool(*b), TableCell::Integer(*n)]).collect(),
             }
         }
 
         fn times(table: &Table) -> Vec<f64> {
-            table.rows.iter().map(|r| if let Cell::Real(t) = r[0] { t } else { panic!("a time") }).collect()
+            table.rows.iter().map(|r| if let TableCell::Real(t) = r[0] { t } else { panic!("a time") }).collect()
         }
 
         /// An `Option<u8>` cell: `None`, or `Some(n)`.
-        fn option(held: Option<i128>) -> Cell {
-            Cell::Composite(Box::new(CompositeCell::Option(held.map(|n| Box::new(CompositeCell::Scalar(Cell::Int(n)))))))
+        fn option(held: Option<i128>) -> TableCell {
+            TableCell::Composite(Box::new(CompositeCell::Option(held.map(|n| Box::new(CompositeCell::Scalar(TableCell::Integer(n)))))))
         }
     }
 
@@ -476,29 +476,29 @@ mod tests {
         // or before the time: at 0.9 the values of 0.7, at 1.0 those of 1.0
         let table = SampleTable::run(&[(0.0, 0.0, false, 0), (0.7, 1.0, true, 7), (1.0, 9.0, false, 10), (2.0, 3.0, true, 20)]);
         let grid = table.on_grid(0.3, 0.0, 1.8).expect("grid");
-        let at = |t: f64| grid.rows.iter().find(|r| r[0] == Cell::Real(t)).unwrap_or_else(|| panic!("no row at {t}: {grid:?}")).clone();
+        let at = |t: f64| grid.rows.iter().find(|r| r[0] == TableCell::Real(t)).unwrap_or_else(|| panic!("no row at {t}: {grid:?}")).clone();
         // the multiples of 0.3 are k * 0.3 as the grid computes them
         let t09 = 3.0 * 0.3;
-        let Cell::Real(v) = at(t09)[1] else { panic!("a real") };
+        let TableCell::Real(v) = at(t09)[1] else { panic!("a real") };
         assert!((v - (1.0 + 8.0 * (t09 - 0.7) / 0.3)).abs() <= 1e-12, "{v}");
-        assert_eq!(at(t09)[2], Cell::Bool(true));
-        assert_eq!(at(t09)[3], Cell::Int(7));
+        assert_eq!(at(t09)[2], TableCell::Bool(true));
+        assert_eq!(at(t09)[3], TableCell::Integer(7));
         // the exact step: a grid of 1.0 over the same table
         let grid = table.on_grid(1.0, 0.0, 2.0).expect("grid");
-        assert_eq!(grid.rows[1], vec![Cell::Real(1.0), Cell::Real(9.0), Cell::Bool(false), Cell::Int(10)]);
-        assert_eq!(grid.rows[2], vec![Cell::Real(2.0), Cell::Real(3.0), Cell::Bool(true), Cell::Int(20)]);
+        assert_eq!(grid.rows[1], vec![TableCell::Real(1.0), TableCell::Real(9.0), TableCell::Bool(false), TableCell::Integer(10)]);
+        assert_eq!(grid.rows[2], vec![TableCell::Real(2.0), TableCell::Real(3.0), TableCell::Bool(true), TableCell::Integer(20)]);
         // a real is interpolated between two steps and a bool is held: at 0.5 between 1.0 and 3.0
         // the real is 2.0 and the bool is still false
         let table = Table {
             columns: vec!["time".into(), "v".into(), "b".into()],
             rows: vec![
-                vec![Cell::Real(0.0), Cell::Real(1.0), Cell::Bool(false)],
-                vec![Cell::Real(1.0), Cell::Real(3.0), Cell::Bool(true)],
+                vec![TableCell::Real(0.0), TableCell::Real(1.0), TableCell::Bool(false)],
+                vec![TableCell::Real(1.0), TableCell::Real(3.0), TableCell::Bool(true)],
             ],
         };
         let grid = table.on_grid(0.5, 0.0, 1.0).expect("grid");
-        assert_eq!(grid.rows[1], vec![Cell::Real(0.5), Cell::Real(2.0), Cell::Bool(false)]);
-        assert_eq!(grid.rows[2], vec![Cell::Real(1.0), Cell::Real(3.0), Cell::Bool(true)]);
+        assert_eq!(grid.rows[1], vec![TableCell::Real(0.5), TableCell::Real(2.0), TableCell::Bool(false)]);
+        assert_eq!(grid.rows[2], vec![TableCell::Real(1.0), TableCell::Real(3.0), TableCell::Bool(true)]);
     }
 
     #[test]
@@ -506,7 +506,7 @@ mod tests {
         // edge case: `print_step` greater than `stop` gives the single row at time 0
         let table = SampleTable::run(&[(0.0, 4.0, true, 1), (1.0, 8.0, false, 2), (2.5, 9.0, false, 3)]);
         let grid = table.on_grid(10.0, 0.0, 2.5).expect("grid");
-        assert_eq!(grid.rows, [vec![Cell::Real(0.0), Cell::Real(4.0), Cell::Bool(true), Cell::Int(1)]]);
+        assert_eq!(grid.rows, [vec![TableCell::Real(0.0), TableCell::Real(4.0), TableCell::Bool(true), TableCell::Integer(1)]]);
         // a table the run cut short of `stop` is a failure, never a row held past its end
         assert!(table.on_grid(1.0, 0.0, 3.5).is_err());
     }
@@ -516,16 +516,16 @@ mod tests {
         // part VIII, the absent cell: the `value` leaf of a `None` is `Cell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
-        let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![Cell::Real(0.0), SampleTable::option(None)], vec![Cell::Real(1.0), SampleTable::option(Some(7))]] };
+        let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]] };
         let expanded = table.expanded(true).expect("every row is readable");
         assert_eq!(expanded.columns, ["time", "o.some", "o.value"]);
-        assert_eq!(expanded.rows[0], [Cell::Real(0.0), Cell::Bool(false), Cell::Absent], "no payload in a `None`");
-        assert_eq!(expanded.rows[1], [Cell::Real(1.0), Cell::Bool(true), Cell::Int(7)]);
+        assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Bool(false), TableCell::Absent], "no payload in a `None`");
+        assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Bool(true), TableCell::Integer(7)]);
 
-        let short = Table { columns: table.columns.clone(), rows: vec![vec![Cell::Real(0.0), SampleTable::option(None)], vec![Cell::Real(1.0)]] };
+        let short = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]] };
         let refused = short.expanded(true).expect_err("a row with no cell for a column");
         assert!(refused.to_string().contains("row 1 has no cell for column `o`"), "{refused}");
-        let plain = Table { columns: table.columns.clone(), rows: vec![vec![Cell::Real(0.0), SampleTable::option(Some(1))], vec![Cell::Real(1.0), Cell::Int(2)]] };
+        let plain = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(Some(1))], vec![TableCell::Real(1.0), TableCell::Integer(2)]] };
         let refused = plain.expanded(true).expect_err("a plain cell in a composite column");
         assert!(refused.to_string().contains("plain value"), "{refused}");
     }
@@ -534,7 +534,7 @@ mod tests {
     fn a_real_column_that_stops_being_real_cannot_be_interpolated() {
         // a print grid between two rows needs two reals in a real column; a next row that holds another kind of cell
         // is a `Failure`, never the held low value
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![vec![Cell::Real(0.0), Cell::Real(1.0)], vec![Cell::Real(1.0), Cell::Int(2)]] };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Integer(2)]] };
         let refused = table.on_grid(0.5, 0.0, 1.0).expect_err("0.5 lies between a real and an integer");
         assert!(refused.to_string().contains("column `v`") && refused.to_string().contains("cannot be interpolated"), "{refused}");
     }
@@ -549,9 +549,9 @@ mod tests {
         assert_eq!(
             table.rows,
             [
-                vec![Cell::Text("gain".into()), Cell::Real(0.75)],
-                vec![Cell::Text("input_impedance".into()), Cell::Real(4000.0)],
-                vec![Cell::Text("output_impedance".into()), Cell::Real(750.0)],
+                vec![TableCell::Text("gain".into()), TableCell::Real(0.75)],
+                vec![TableCell::Text("input_impedance".into()), TableCell::Real(4000.0)],
+                vec![TableCell::Text("output_impedance".into()), TableCell::Real(750.0)],
             ]
         );
     }
@@ -565,7 +565,7 @@ mod tests {
         };
         let table = Table::roots(&result);
         assert_eq!(table.columns, ["kind", "real", "imag"]);
-        let row = |kind: &str, re: f64, im: f64| vec![Cell::Text(kind.into()), Cell::Real(re), Cell::Real(im)];
+        let row = |kind: &str, re: f64, im: f64| vec![TableCell::Text(kind.into()), TableCell::Real(re), TableCell::Real(im)];
         assert_eq!(table.rows, [row("pole", -1.0e3, 2.0e3), row("pole", -1.0e3, -2.0e3), row("pole", -5.0, 0.0), row("zero", 7.0, 0.0)]);
         // no zeros is a legitimate answer: the poles alone
         let none = Table::roots(&PoleZeroResult { poles: vec![Complex::new(-1.0, 0.0)], zeros: Vec::new() });
@@ -573,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sensitivity_table_has_a_row_per_wrt() {
+    fn a_sensitivity_table_has_a_row_per_with_respect_to() {
         // HII-06 AC 1: `param`, then `d(<signal>)` per printed signal; one row per `wrt` entry in
         // the order given, each cell the derivative the result holds under that signal's net
         let probes = [
@@ -591,8 +591,8 @@ mod tests {
         assert_eq!(
             table.rows,
             [
-                vec![Cell::Text("Top.r2.r".into()), Cell::Real(6.25e-4), Cell::Real(1.0)],
-                vec![Cell::Text("Top.r1.r".into()), Cell::Real(-1.875e-3), Cell::Real(2.0)],
+                vec![TableCell::Text("Top.r2.r".into()), TableCell::Real(6.25e-4), TableCell::Real(1.0)],
+                vec![TableCell::Text("Top.r1.r".into()), TableCell::Real(-1.875e-3), TableCell::Real(2.0)],
             ]
         );
         // a derivative the solver did not give is a failure, never a zero

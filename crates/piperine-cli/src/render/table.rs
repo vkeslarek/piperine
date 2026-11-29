@@ -2,9 +2,9 @@
 
 use std::io::{self, Write};
 
-use piperine_api::{Cell, Table};
+use piperine_api::{TableCell, Table};
 
-use crate::render::number::Number;
+use crate::render::number::RenderNumber;
 
 /// A table laid out for a terminal.
 pub struct TextTable;
@@ -14,7 +14,7 @@ impl TextTable {
     /// widest cell, columns separated by two spaces, no trailing space on a line.
     pub fn write(table: &Table, out: &mut dyn Write) -> io::Result<()> {
         let mut lines: Vec<Vec<String>> = vec![table.columns.clone()];
-        lines.extend(table.rows.iter().map(|row| row.iter().map(Number::text).collect()));
+        lines.extend(table.rows.iter().map(|row| row.iter().map(RenderNumber::text).collect()));
         let widths: Vec<usize> = (0..table.columns.len()).map(|c| lines.iter().map(|l| l.get(c).map_or(0, |cell| cell.chars().count())).max().unwrap_or(0)).collect();
         for line in &lines {
             let padded: Vec<String> = line.iter().zip(&widths).map(|(cell, width)| format!("{cell:<width$}")).collect();
@@ -27,7 +27,7 @@ impl TextTable {
     /// written as a table cell is.
     pub fn write_summary(lines: &[(String, f64)], out: &mut dyn Write) -> io::Result<()> {
         for (name, value) in lines {
-            writeln!(out, "{name}  {}", Number::text(&Cell::Real(*value)))?;
+            writeln!(out, "{name}  {}", RenderNumber::text(&TableCell::Real(*value)))?;
         }
         Ok(())
     }
@@ -36,7 +36,7 @@ impl TextTable {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use piperine_api::{Cell, CompositeCell};
+    use piperine_api::{TableCell, CompositeCell};
 
     /// A table as the lines a terminal shows.
     struct LaidOutTable;
@@ -55,8 +55,8 @@ mod tests {
         let op = Table {
             columns: vec!["signal".into(), "value".into()],
             rows: vec![
-                vec![Cell::Text("Step.vin".into()), Cell::Real(1.0)],
-                vec![Cell::Text("Step.vout".into()), Cell::Real(1.0)],
+                vec![TableCell::Text("Step.vin".into()), TableCell::Real(1.0)],
+                vec![TableCell::Text("Step.vout".into()), TableCell::Real(1.0)],
             ],
         };
         assert_eq!(LaidOutTable::laid_out(&op), "signal     value\nStep.vin   1.000000e0\nStep.vout  1.000000e0\n");
@@ -65,8 +65,8 @@ mod tests {
         let tran = Table {
             columns: vec!["time".into(), "Step.vout".into(), "ok".into()],
             rows: vec![
-                vec![Cell::Real(0.0), Cell::Composite(Box::new(CompositeCell::Option(None))), Cell::Bool(true)],
-                vec![Cell::Real(1e-6), Cell::Real(0.5), Cell::Int(7)],
+                vec![TableCell::Real(0.0), TableCell::Composite(Box::new(CompositeCell::Option(None))), TableCell::Bool(true)],
+                vec![TableCell::Real(1e-6), TableCell::Real(0.5), TableCell::Integer(7)],
             ],
         };
         let text = LaidOutTable::laid_out(&tran);

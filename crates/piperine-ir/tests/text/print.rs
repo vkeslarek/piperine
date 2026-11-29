@@ -7,7 +7,7 @@
 
 use piperine_ir_fixtures::devices;
 
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use piperine_ir_fixtures::sources::RustSources;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, ExpressionId, InstanceId, Ir, IrBuilder,
@@ -311,10 +311,10 @@ fn unequal_irs_print_different_texts() {
 struct Shapes;
 
 impl Shapes {
-    fn ir(value: impl FnOnce(&mut Ex<'_>) -> ExpressionId) -> Ir {
+    fn ir(value: impl FnOnce(&mut ExpressionBuilder<'_>) -> ExpressionId) -> Ir {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let value = value(&mut Ex::new(&mut b, "shape.msl", 2, 3));
+        let value = value(&mut ExpressionBuilder::new(&mut b, "shape.msl", 2, 3));
         let statement = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,

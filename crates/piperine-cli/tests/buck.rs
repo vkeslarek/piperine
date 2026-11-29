@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
 
-use piperine_api::Project;
+use piperine_api::ApiProject;
 use piperine_parity::compile_cache::CompileCache;
 
 /// A run of the `examples/buck` project on the binary.
@@ -56,7 +56,7 @@ impl RunTable {
 fn the_buck_has_its_bench_and_two_runs() {
     // CLI-08 AC 1: `benches/startup.msl` and the runs `idle` and `startup`
     assert!(BuckRun::buck().join("benches/startup.msl").is_file(), "benches/startup.msl");
-    let project = Project::at(&BuckRun::buck()).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::at(&BuckRun::buck()).unwrap_or_else(|f| panic!("{f}"));
     let mut names: Vec<&str> = project.runs().iter().map(|r| r.name.as_str()).collect();
     names.sort();
     assert_eq!(names, ["idle", "startup"]);
@@ -80,7 +80,7 @@ fn startup_ends_with_the_reference_at_128() {
 }
 
 #[test]
-fn startup_ends_within_3_mv_of_0_8_volts() {
+fn startup_ends_within_3_millivolts_of_0_8_volts() {
     // Book claims held here: mixed~e5a35079, cli~3d1453da, cli~57d761cd
     // Book chapter 15, "an output within 3 mV of 0.8 V (0.8025)" in the last row of `startup`, and chapter 10,
     // "regulates at 0.8 V within 3 mV": the end of the start is tighter than the 10 mV of SPEC section 2 that

@@ -9,7 +9,7 @@ use piperine_ir::{
 /// The top instance and its nets, while bodies are placed under it.
 pub struct TopDesign {
     /// The builder every body and instance of the design is made through.
-    pub b: IrBuilder,
+    pub builder: IrBuilder,
     top: InstanceId,
     nets: BTreeMap<String, IrNetId>,
     nodes: BTreeMap<String, NodeRef>,
@@ -23,8 +23,8 @@ impl TopDesign {
 
     /// An empty design under its `Top` instance.
     pub fn new() -> TopDesign {
-        let mut b = IrBuilder::new();
-        let top_body = b.body(BodySpec {
+        let mut builder = IrBuilder::new();
+        let top_body = builder.body(BodySpec {
             name: "Top".into(),
             origin: Self::at(),
             params: vec![],
@@ -36,7 +36,7 @@ impl TopDesign {
             analog: None,
             children: vec![],
         });
-        let top = b.instance(InstanceSpec {
+        let top = builder.instance(InstanceSpec {
             path: "Top".into(),
             name: "Top".into(),
             body: top_body,
@@ -45,11 +45,11 @@ impl TopDesign {
             params: vec![],
             origin: Self::at(),
         });
-        TopDesign { b, top, nets: BTreeMap::new(), nodes: BTreeMap::new() }
+        TopDesign { builder, top, nets: BTreeMap::new(), nodes: BTreeMap::new() }
     }
 
     fn net(&mut self, name: &str, ty: ValueType) -> IrNetId {
-        let (top, b) = (self.top, &mut self.b);
+        let (top, b) = (self.top, &mut self.builder);
         *self.nets.entry(name.to_string()).or_insert_with(|| {
             b.net(BuildNetSpec { path: format!("Top.{name}"), value_type: ty, declared_by: top, initial_value: None, origin: Self::at() })
         })
@@ -60,7 +60,7 @@ impl TopDesign {
         if name == "gnd" {
             return NodeRef::Ground;
         }
-        let (top, b) = (self.top, &mut self.b);
+        let (top, b) = (self.top, &mut self.builder);
         self.nodes
             .entry(name.to_string())
             .or_insert_with(|| {
@@ -79,7 +79,7 @@ impl TopDesign {
     pub fn place_with(&mut self, name: &str, body: BodyId, nodes: &[&str], params: Vec<TypeConstant>, nets: &[(&str, ValueType)]) {
         let refs: Vec<NodeRef> = nodes.iter().map(|n| self.node(n)).collect();
         let top = self.top;
-        let instance = self.b.instance(InstanceSpec {
+        let instance = self.builder.instance(InstanceSpec {
             path: format!("Top.{name}"),
             name: name.into(),
             body,
@@ -90,7 +90,7 @@ impl TopDesign {
         });
         let ids: Vec<IrNetId> = nets.iter().map(|(n, ty)| self.net(n, ty.clone())).collect();
         if !ids.is_empty() {
-            self.b.bind_nets(instance, ids).unwrap();
+            self.builder.bind_nets(instance, ids).unwrap();
         }
     }
 
@@ -103,8 +103,8 @@ impl TopDesign {
     /// The `module Hold(out q: <ty> = <init>)` body: a carrier that only holds its initial value, the constant
     /// input of a body under test.
     pub fn hold(&mut self, name: &str, ty: ValueType, init: TypeConstant) -> BodyId {
-        let body = self.b.body(crate::digital::Buck::spec(name, "top.msl", 1));
-        self.b.carrier(body, crate::digital::Buck::carrier("q", ty, piperine_ir::CarrierRole::Out, Some(init), "top.msl", 1, 20)).expect("a body this builder handed out");
+        let body = self.builder.body(crate::digital::Buck::spec(name, "top.msl", 1));
+        self.builder.carrier(body, crate::digital::Buck::carrier("q", ty, piperine_ir::CarrierRole::Out, Some(init), "top.msl", 1, 20)).expect("a body this builder handed out");
         body
     }
 
@@ -117,7 +117,7 @@ impl TopDesign {
 
     /// The finished design, held to `Ir::check`.
     pub fn finish(self) -> Ir {
-        let ir = self.b.finish(self.top);
+        let ir = self.builder.finish(self.top);
         assert_eq!(ir.check(), vec![], "the fixture passes check()");
         ir
     }

@@ -763,7 +763,7 @@ Proof: run solver | test a_jump_step_at_the_floor_is_accepted_and_counted ... ok
 Proof: run solver | test jump_step::an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one ... ok
 
 **C23** - The buck's first 100 µs are within 0.104 mV of the `max_step = 1e-10` run (TP-05, AC 5; T11)
-Proof: run buckacc | test the_first_100_us_match_the_fine_reference_within_0_104_mv ... ok
+Proof: run buckacc | test buck_accuracy::the_first_100_us_match_the_fine_reference_within_0_104_millivolts ... ok
 
 **C24** - §15.2 rule 6 and Appendix C.2 state the estimate and the retake (TP-05, AC 6; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -772,7 +772,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bucklong | test the_whole_start_takes_at_most_300000_steps ... ok
 
 **C26** - Overshoot at most 0.815 V (TP-06, AC 2; T17)
-Proof: run bucklong | test the_overshoot_is_within_15_mv ... ok
+Proof: run bucklong | test the_overshoot_is_within_15_millivolts ... ok
 
 **C27** - Settling inside ±10 mV within the ramp window, ripple at most 10 mV, checks passing, the end in regulation (TP-06, AC 2; T17)
 Proof: run bucklong | test the_start_ends_in_regulation_with_power_good ... ok

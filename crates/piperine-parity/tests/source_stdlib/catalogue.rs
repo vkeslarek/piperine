@@ -10,7 +10,7 @@
 use piperine_parity::source::bytes::CarrierBytes;
 use std::path::{Path, PathBuf};
 
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use piperine_parity::buck_fixture::NetChanges;
@@ -29,19 +29,19 @@ struct CatalogueModels;
 
 impl CatalogueModels {
     /// A source written under `CARGO_TARGET_TMPDIR`, as a project.
-    fn project(name: &str, source: &str) -> Project {
+    fn project(name: &str, source: &str) -> ParityProject {
         let dir: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("catalogue");
         std::fs::create_dir_all(&dir).expect("a directory for the sources");
         let path = dir.join(format!("{name}.msl"));
         std::fs::write(&path, source).expect("the source is written");
-        Project::new(&path).cache(&dir.join("cache"))
+        ParityProject::new(&path).cache(&dir.join("cache"))
     }
 
     /// The module `Rows` of one reaction that commits every row at the first rising edge (`lets`
     /// first), the bench `Bench` that places it under the oscillator, and `items` before both.
     fn reaction_design(items: &str, lets: &str, rows: &[Row]) -> String {
         let ports: Vec<String> = rows.iter().enumerate().map(|(k, row)| format!("out r{k}: {}", row.carrier(true))).collect();
-        let commits: Vec<String> = rows.iter().enumerate().map(|(k, row)| format!("r{k} <- {};", row.expr)).collect();
+        let commits: Vec<String> = rows.iter().enumerate().map(|(k, row)| format!("r{k} <- {};", row.expression)).collect();
         let signals: Vec<String> = rows.iter().enumerate().map(|(k, row)| format!("signal r{k}: {};", row.carrier(false))).collect();
         let names: Vec<String> = (0..rows.len()).map(|k| format!("r{k}")).collect();
         format!(
@@ -55,14 +55,14 @@ impl CatalogueModels {
     }
 
     /// The value of each `rN` once the first rising edge has committed, in row order: its bytes.
-    fn first_commits(project: &Project, count: usize) -> Vec<Vec<u8>> {
+    fn first_commits(project: &ParityProject, count: usize) -> Vec<Vec<u8>> {
         let seen = BuiltDesign::of(project, "Bench").run(10e-9, 1e-9);
         (0..count).map(|k| NetChanges::first_edge_value(&seen, &format!("Bench.r{k}"))).collect()
     }
 
     /// What the run of `Bench` says when it faults: the message of the error, or a failure of the
     /// test when the run went through.
-    fn the_fault(project: &Project) -> String {
+    fn the_fault(project: &ParityProject) -> String {
         let built = BuiltDesign::of(project, "Bench");
         let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let mut options = TransientAnalysisOptions::new(10e-9, 1e-9);
@@ -137,29 +137,29 @@ impl CatalogueRows {
 
 /// A reaction's output: the type of its carrier and what the row writes to it.
 struct Row {
-    ty: &'static str,
+    value_type: &'static str,
     /// The initial value of the carrier: the type's zero (a carrier has a value from the start, §3.3.4).
-    init: &'static str,
-    expr: String,
+    initial_value: &'static str,
+    expression: String,
 }
 
 impl Row {
-    fn new(ty: &'static str, expr: impl Into<String>) -> Row {
-        let zero = match ty {
+    fn new(value_type: &'static str, expr: impl Into<String>) -> Row {
+        let zero = match value_type {
             "bool" => "false",
             "f64" => "0.0",
             _ => "0",
         };
-        Row { ty, init: zero, expr: expr.into() }
+        Row { value_type, initial_value: zero, expression: expr.into() }
     }
 
     /// `Bit<ty>`, or `Bit` for a `bool`; the initial value on the declaring module's `out` port
     /// only (a signal handed to an `out` port with an initial value is `E0223`, §5.2.6).
     fn carrier(&self, with_init: bool) -> String {
-        match (self.ty, with_init) {
-            ("bool", true) => format!("Bit = {}", self.init),
+        match (self.value_type, with_init) {
+            ("bool", true) => format!("Bit = {}", self.initial_value),
             ("bool", false) => "Bit".to_string(),
-            (ty, true) => format!("Bit<{ty}> = {}", self.init),
+            (ty, true) => format!("Bit<{ty}> = {}", self.initial_value),
             (ty, false) => format!("Bit<{ty}>"),
         }
     }
@@ -343,7 +343,7 @@ fn checked_rows_give_none_on_overflow() {
     let committed = CatalogueModels::first_commits(&CatalogueModels::project("int_checked", &CatalogueModels::reaction_design(INT_FNS, "", &rows)), rows.len());
     let wants_none = [true, false, true, false, true, false];
     for (k, none) in wants_none.iter().enumerate() {
-        assert_eq!(committed[k], CarrierBytes::byte(u8::from(*none)), "{}", rows[k].expr);
+        assert_eq!(committed[k], CarrierBytes::byte(u8::from(*none)), "{}", rows[k].expression);
     }
     assert_eq!(committed[6], CarrierBytes::byte(255));
     assert_eq!(committed[7], CarrierBytes::byte(0));
@@ -492,7 +492,7 @@ fn db10_and_db20_run() {
 }
 
 #[test]
-fn db10_and_db20_type_check_from_the_stdlib() {
+fn db10_and_db20_type_check_from_the_standard_library() {
     // CAT-04 AC 2: nothing in `db10` and `db20` is refused any more: a design that calls them in
     // a reaction and in an `analog` block type-checks and elaborates.
     let source = format!(

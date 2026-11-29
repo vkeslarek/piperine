@@ -38,12 +38,12 @@ use piperine_parity::compile_cache::CompileCache;
 struct BookHtml;
 
 impl BookHtml {
-    fn repo() -> PathBuf {
+    fn repository() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
     fn content() -> String {
-        std::fs::read_to_string(BookHtml::repo().join("docs/book/content.html")).expect("docs/book/content.html exists")
+        std::fs::read_to_string(BookHtml::repository().join("docs/book/content.html")).expect("docs/book/content.html exists")
     }
 
     /// The five entities the Book's source uses, decoded.
@@ -103,7 +103,7 @@ impl BookHtml {
             let (text, _) = body.split_once("</pre>").expect("a block closes");
             let before = html[..at].trim_end();
             let file = before.strip_suffix("-->").and_then(|b| b.rsplit_once("<!--")).and_then(|(_, comment)| comment.strip_prefix(" cli-file: ")).map(|path| path.trim().to_string());
-            out.push(Block { at, lang: lang.to_string(), attrs: BookHtml::attributes(tail), text: BookHtml::decode(text), file });
+            out.push(Block { at, lang: lang.to_string(), attributes: BookHtml::attributes(tail), text: BookHtml::decode(text), file });
             from = at + 1;
         }
         out
@@ -167,10 +167,10 @@ impl ListingRun {
     }
 
     /// The directory a listing's command runs in, with the temporary directory that holds it.
-    fn workdir(all: &[Block], block: &Block) -> (Option<tempfile::TempDir>, PathBuf) {
+    fn working_directory(all: &[Block], block: &Block) -> (Option<tempfile::TempDir>, PathBuf) {
         let files = BookHtml::files_before(all, block.at);
-        match block.attr("data-cli-project") {
-            Some("buck") => (None, BookHtml::repo().join("examples/buck")),
+        match block.attribute("data-cli-project") {
+            Some("buck") => (None, BookHtml::repository().join("examples/buck")),
             project => {
                 let tmp = tempfile::tempdir().expect("tmp");
                 let dir = match project {
@@ -178,7 +178,7 @@ impl ListingRun {
                     None => tmp.path().to_path_buf(),
                 };
                 if project == Some("rc") {
-                    ListingRun::copy_tree(&BookHtml::repo().join("examples/rc"), &dir);
+                    ListingRun::copy_tree(&BookHtml::repository().join("examples/rc"), &dir);
                 }
                 for (path, text) in &files {
                     match (project, path.split_once('/')) {
@@ -195,14 +195,14 @@ impl ListingRun {
     /// Runs a listing's command; the whole text the listing claims (standard output, standard error
     /// or the file written), or why the run is not what the listing claims.
     fn produce(all: &[Block], block: &Block) -> Result<String, String> {
-        let command = block.attr("data-cli-output").expect("a listing names its command");
+        let command = block.attribute("data-cli-output").expect("a listing names its command");
         let words: Vec<&str> = command.split_whitespace().collect();
         if words.first() != Some(&"piperine") {
             return Err("a listing's command starts with `piperine`".into());
         }
-        let (_tmp, dir) = ListingRun::workdir(all, block);
+        let (_tmp, dir) = ListingRun::working_directory(all, block);
         let empty = tempfile::tempdir().expect("tmp");
-        let cache = if block.attr("data-cli-cache") == Some("empty") { empty.path() } else { CompileCache::shared().path() };
+        let cache = if block.attribute("data-cli-cache") == Some("empty") { empty.path() } else { CompileCache::shared().path() };
         let out: Output = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
             .args(&words[1..])
             .current_dir(&dir)
@@ -211,8 +211,8 @@ impl ListingRun {
             .output()
             .unwrap_or_else(|e| panic!("cannot run {}: {e}", PathBuf::from(env!("CARGO_BIN_EXE_piperine")).display()));
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        let refused = block.attr("data-cli-stream") == Some("stderr");
-        let exit: i32 = match block.attr("data-cli-exit") {
+        let refused = block.attribute("data-cli-stream") == Some("stderr");
+        let exit: i32 = match block.attribute("data-cli-exit") {
             Some(code) => code.parse().map_err(|_| format!("`data-cli-exit=\"{code}\"` is no exit code"))?,
             None if refused => 1,
             None => 0,
@@ -220,7 +220,7 @@ impl ListingRun {
         if out.status.code() != Some(exit) {
             return Err(format!("exits {:?}, the listing claims {exit}; stderr:\n{stderr}", out.status.code()));
         }
-        let text = match (refused, block.attr("data-cli-written")) {
+        let text = match (refused, block.attribute("data-cli-written")) {
             (true, _) => stderr,
             (false, Some(file)) => std::fs::read_to_string(dir.join(file)).map_err(|e| format!("wrote no {file}: {e}"))?,
             (false, None) => String::from_utf8(out.stdout).map_err(|_| "standard output is not text".to_string())?,
@@ -232,7 +232,7 @@ impl ListingRun {
     /// inclusive, that the rendered page shows. It only selects: the block holds the command's whole
     /// output, so a line it leaves out is still held to the binary.
     fn selection(block: &Block) -> Result<(), String> {
-        let Some(range) = block.attr("data-cli-lines") else { return Ok(()) };
+        let Some(range) = block.attribute("data-cli-lines") else { return Ok(()) };
         let (a, b) = range.split_once('-').unwrap_or((range, range));
         let (a, b): (usize, usize) = match (a.parse(), b.parse()) {
             (Ok(a), Ok(b)) => (a, b),
@@ -251,7 +251,7 @@ impl ListingRun {
         let all = BookHtml::blocks(&html);
         let block = all
             .iter()
-            .find(|b| b.attr("data-cli-output").is_some_and(|c| c.starts_with(prefix)))
+            .find(|b| b.attribute("data-cli-output").is_some_and(|c| c.starts_with(prefix)))
             .unwrap_or_else(|| panic!("the Book has a listing of `{prefix}`"));
         ListingRun::produce(&all, block).unwrap_or_else(|why| panic!("`{prefix}`: {why}"))
     }
@@ -270,11 +270,11 @@ impl HeldListings {
             let html = BookHtml::content();
             let all = BookHtml::blocks(&html);
             all.iter()
-                .filter(|b| b.attr("data-cli-output").is_some() && b.attr("data-cli-project") != Some("buck"))
+                .filter(|b| b.attribute("data-cli-output").is_some() && b.attribute("data-cli-project") != Some("buck"))
                 .map(|block| Checked {
                     at: block.at,
-                    project: block.attr("data-cli-project").map(str::to_string),
-                    command: block.attr("data-cli-output").expect("a listing").to_string(),
+                    project: block.attribute("data-cli-project").map(str::to_string),
+                    command: block.attribute("data-cli-output").expect("a listing").to_string(),
                     book: block.text.clone(),
                     got: ListingRun::selection(block).and_then(|()| ListingRun::produce(&all, block)),
                 })
@@ -309,7 +309,7 @@ struct ExampleFile;
 impl ExampleFile {
     /// The text of a file of an example project, without its last line break.
     fn example(path: &str) -> String {
-        std::fs::read_to_string(BookHtml::repo().join("examples").join(path)).unwrap_or_else(|e| panic!("examples/{path}: {e}")).trim_end_matches('\n').to_string()
+        std::fs::read_to_string(BookHtml::repository().join("examples").join(path)).unwrap_or_else(|e| panic!("examples/{path}: {e}")).trim_end_matches('\n').to_string()
     }
 }
 
@@ -318,14 +318,14 @@ impl ExampleFile {
 struct Block {
     at: usize,
     lang: String,
-    attrs: BTreeMap<String, String>,
+    attributes: BTreeMap<String, String>,
     text: String,
     file: Option<String>,
 }
 
 impl Block {
-    fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.get(name).map(String::as_str)
+    fn attribute(&self, name: &str) -> Option<&str> {
+        self.attributes.get(name).map(String::as_str)
     }
 }
 
@@ -350,7 +350,7 @@ fn the_plot_in_the_chapter_is_the_file_the_binary_writes() {
     let end = html[at..].find("</svg>").expect("the SVG closes") + at + "</svg>".len();
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = tmp.path().join("rc");
-    ListingRun::copy_tree(&BookHtml::repo().join("examples/rc"), &dir);
+    ListingRun::copy_tree(&BookHtml::repository().join("examples/rc"), &dir);
     let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["run", "step", "--plot", "step.svg"]).current_dir(&dir).env("PIPERINE_CACHE_DIR", CompileCache::shared().path()).env_remove("PIPERINE_BACKEND").output().expect("run piperine");
     assert_eq!(out.status.code(), Some(0), "stderr:\n{}", String::from_utf8_lossy(&out.stderr));
     let svg = std::fs::read_to_string(dir.join("step.svg")).expect("the plot was written");
@@ -369,7 +369,7 @@ fn the_chapter_shows_fmt_and_says_comments_stay() {
     let text = BookHtml::plain(&html);
     assert!(text.split(". ").any(|s| s.contains("comment") && s.contains("kept")), "a sentence says comments are kept");
     // and the files the chapter shows are formatted: `fmt --check` passes on the RC project
-    let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["fmt", "--check"]).current_dir(BookHtml::repo().join("examples/rc")).output().expect("run piperine");
+    let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine"))).args(["fmt", "--check"]).current_dir(BookHtml::repository().join("examples/rc")).output().expect("run piperine");
     assert_eq!(out.status.code(), Some(0), "stdout:\n{}", String::from_utf8_lossy(&out.stdout));
 }
 
@@ -414,9 +414,9 @@ fn the_rc_output_blocks_are_what_the_binary_prints() {
 #[test]
 fn every_listing_selects_lines_inside_its_block() {
     let html = BookHtml::content();
-    let selecting: Vec<Block> = BookHtml::blocks(&html).into_iter().filter(|b| b.attr("data-cli-output").is_some() && b.attr("data-cli-lines").is_some()).collect();
-    assert!(selecting.iter().any(|b| b.attr("data-cli-project") == Some("buck")), "the buck listing selects lines of its block");
-    let failures: Vec<String> = selecting.iter().filter_map(|b| ListingRun::selection(b).err().map(|why| format!("`{}`: {why}", b.attr("data-cli-output").unwrap_or("")))).collect();
+    let selecting: Vec<Block> = BookHtml::blocks(&html).into_iter().filter(|b| b.attribute("data-cli-output").is_some() && b.attribute("data-cli-lines").is_some()).collect();
+    assert!(selecting.iter().any(|b| b.attribute("data-cli-project") == Some("buck")), "the buck listing selects lines of its block");
+    let failures: Vec<String> = selecting.iter().filter_map(|b| ListingRun::selection(b).err().map(|why| format!("`{}`: {why}", b.attribute("data-cli-output").unwrap_or("")))).collect();
     assert!(failures.is_empty(), "listings with a bad `data-cli-lines`:\n{}", failures.join("\n"));
 }
 
@@ -462,7 +462,7 @@ fn the_chapter_explains_emit_as_print() {
     let parts = BookHtml::blocks(&part);
     let site = parts.iter().find(|b| b.lang == "msl" && b.text.contains("emit(\"trip\"")).expect("an msl block with an `emit` statement");
     let stream = site.text.split("emit(\"").nth(1).and_then(|s| s.split_once('"')).map(|(s, _)| s).expect("a stream name");
-    let record = parts.iter().filter(|b| b.attr("data-cli-output").is_some()).flat_map(|b| b.text.lines()).find(|l| l.starts_with('@') && l.split_whitespace().nth(2) == Some(stream));
+    let record = parts.iter().filter(|b| b.attribute("data-cli-output").is_some()).flat_map(|b| b.text.lines()).find(|l| l.starts_with('@') && l.split_whitespace().nth(2) == Some(stream));
     assert!(record.is_some(), "the part shows a record line of the stream `{stream}`");
     assert!(BookHtml::code_spans(&part).iter().any(|s| s.starts_with("--stream ")), "the part shows `--stream`");
     assert!(BookHtml::code_spans(&part).iter().any(|s| s == "--all-checks"), "the part shows `--all-checks`");

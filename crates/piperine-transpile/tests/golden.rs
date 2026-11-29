@@ -20,7 +20,7 @@ use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::circuits;
 
 use circuits::HandCircuits;
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 
 /// The designs the golden tests print: the five M1 bodies and a body whose names are Rust keywords.
 struct GoldenDesigns;
@@ -28,7 +28,7 @@ struct GoldenDesigns;
 impl GoldenDesigns {
     /// The five M1 bodies, each alone as its design, at the values the parity twins give them, with
     /// the name of its golden file.
-    fn m1() -> Vec<(&'static str, Ir)> {
+    fn core() -> Vec<(&'static str, Ir)> {
         let alone = |build: fn(&mut IrBuilder) -> BodyId, name: &str, params: Vec<f64>| {
             let mut b = IrBuilder::new();
             let body = build(&mut b);
@@ -49,7 +49,7 @@ impl GoldenDesigns {
     fn keywords() -> Ir {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let mut e = Ex::new(&mut b, "loop.msl", 3, 20);
+        let mut e = ExpressionBuilder::new(&mut b, "loop.msl", 3, 20);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let r = e.param(0);
         let value = e.binary(piperine_ir::BinaryOp::Div, v, r);
@@ -137,8 +137,8 @@ impl PrintedLine {
 }
 
 #[test]
-fn the_five_m1_bodies_print_as_the_golden_files() {
-    for (name, ir) in GoldenDesigns::m1() {
+fn the_five_core_bodies_print_as_the_golden_files() {
+    for (name, ir) in GoldenDesigns::core() {
         let path = GoldenFile::golden(name);
         if std::env::var_os("PIPERINE_UPDATE_GOLDEN").is_some() {
             std::fs::write(&path, PrintedSource::source(ir.clone())).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -150,7 +150,7 @@ fn the_five_m1_bodies_print_as_the_golden_files() {
 
 #[test]
 fn transpiling_twice_gives_the_same_bytes() {
-    for (name, ir) in GoldenDesigns::m1() {
+    for (name, ir) in GoldenDesigns::core() {
         let once = Transpiler::new(Arc::new(ir.clone())).expect("checked");
         let first = once.source().expect("source");
         assert_eq!(once.source().expect("source"), first, "{name}: one transpiler, two calls");
@@ -161,7 +161,7 @@ fn transpiling_twice_gives_the_same_bytes() {
 
 #[test]
 fn every_item_sits_under_its_path_and_origin() {
-    for (name, ir) in GoldenDesigns::m1() {
+    for (name, ir) in GoldenDesigns::core() {
         let text = PrintedSource::source(ir);
         let lines: Vec<&str> = text.lines().collect();
         let mut seen = std::collections::BTreeMap::new();
@@ -184,7 +184,7 @@ fn every_item_sits_under_its_path_and_origin() {
 
 #[test]
 fn each_function_is_a_generic_fn_and_each_body_a_device_mod() {
-    let (_, diode) = GoldenDesigns::m1().into_iter().find(|(n, _)| *n == "diode").expect("the diode");
+    let (_, diode) = GoldenDesigns::core().into_iter().find(|(n, _)| *n == "diode").expect("the diode");
     let text = PrintedSource::source(diode.clone());
     // the two IR functions the diode reaches (std/analog.msl's vt and pnjlim), generic over Real
     let fns: Vec<&str> = text.lines().filter(|l| l.starts_with("fn ")).collect();

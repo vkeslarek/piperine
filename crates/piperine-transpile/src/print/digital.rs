@@ -12,8 +12,8 @@ use piperine_abi::raw::part;
 use piperine_ir::{Body, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
-use crate::Error;
-use crate::print::expression::Reads;
+use crate::TranspileError;
+use crate::print::expression::ExpressionReads;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
 /// Prints the discrete functions of one body from its plan.
@@ -32,12 +32,12 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The reads of `ExpressionPrinter`s of this body: nodes and carriers by their variables.
-    pub(crate) fn reads(&self) -> Reads {
-        Reads {
-            nodes: self.body.nodes().iter().map(|n| Text::ident(&n.name)).collect(),
+    pub(crate) fn reads(&self) -> ExpressionReads {
+        ExpressionReads {
+            nodes: self.body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
             limits: Vec::new(),
-            stims: Vec::new(),
-            carriers: self.body.carriers().iter().map(|c| Text::ident(&c.name)).collect(),
+            stimuli: Vec::new(),
+            carriers: self.body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: Vec::new(),
             derivatives: (0..self.body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
             delays: (0..self.body.delays().len() as u32).map(|k| self.names.read_name(PlanSource::Delay(k))).collect(),
@@ -54,7 +54,7 @@ impl<'a> DigitalPrinter<'a> {
     pub fn function_name(&self, f: &FunctionPlan) -> String {
         let carrier = |k: u32| {
             let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-            self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::ident(&x.name))
+            self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name))
         };
         match f.mode {
             PlanMode::Drive(k) => match self.body.drives().get(k as usize).and_then(|d| d.element) {
@@ -67,7 +67,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::Ttol(k) => format!("ttol{k}"),
             PlanMode::Etol(k) => format!("etol{k}"),
             PlanMode::Rearm { event, carrier } => {
-                let name = self.body.carriers().get(carrier as usize).map_or_else(|| format!("carrier{carrier}"), |x| Text::ident(&x.name));
+                let name = self.body.carriers().get(carrier as usize).map_or_else(|| format!("carrier{carrier}"), |x| Text::identifier(&x.name));
                 format!("at{event}_{name}_changed")
             }
             PlanMode::Cap(site) => format!("cap{site}"),
@@ -94,10 +94,10 @@ impl<'a> DigitalPrinter<'a> {
     /// The `let` that binds read `i` of a function (or reaction) from its lens `cx`: a carrier's
     /// pin decoded into its value, a `CHANGED` byte as a `bool`, a real as an `f64`.
     /// `None` for a read no discrete code has.
-    pub(crate) fn bind(&self, values: &ExpressionPrinter<'_>, cx: &str, i: usize, s: PlanSource) -> Result<Option<String>, Error> {
+    pub(crate) fn bind(&self, values: &ExpressionPrinter<'_>, cx: &str, i: usize, s: PlanSource) -> Result<Option<String>, TranspileError> {
         let name = self.names.read_name(s);
         let carrier_of_drive = |k: u32| self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-        let pin = |ty: &ValueType| -> Result<String, Error> {
+        let pin = |ty: &ValueType| -> Result<String, TranspileError> {
             Ok(format!("let {name} = {};", ExpressionPrinter::pin_value(&values.pin_type(ty)?, &format!("{cx}.bytes({i})"))))
         };
         Ok(Some(match s {
@@ -165,7 +165,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The `let` lines binding the reads of `f` its code uses (`values` printed them) or in
     /// `forced`, in the plan's read order.
-    pub(crate) fn binds(&self, values: &ExpressionPrinter<'_>, cx: &str, reads: &[PlanSource], forced: &[PlanSource]) -> Result<Vec<String>, Error> {
+    pub(crate) fn binds(&self, values: &ExpressionPrinter<'_>, cx: &str, reads: &[PlanSource], forced: &[PlanSource]) -> Result<Vec<String>, TranspileError> {
         let mut lines = Vec::new();
         for (i, s) in reads.iter().enumerate() {
             if !values.uses(&self.names.read_name(*s)) && !forced.contains(s) {
@@ -183,13 +183,13 @@ impl<'a> DigitalPrinter<'a> {
         self.body.carriers().get(c as usize).map_or_else(|| format!("carrier{c}"), |x| x.name.clone())
     }
 
-    fn unsupported(&self, form: &str) -> Error {
-        Error::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
+    fn unsupported(&self, form: &str) -> TranspileError {
+        TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 
     /// The function `k` of the plan, which runs `Mode::Drive`: the drive's value to the pin of
     /// its carrier (or, with an `after`, to the pin holding the undelayed value).
-    pub fn drive(&self, k: usize) -> Result<String, Error> {
+    pub fn drive(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as a drive")));
         };
@@ -203,7 +203,7 @@ impl<'a> DigitalPrinter<'a> {
             return Err(self.unsupported(&format!("a drive of carrier {}", drive.carrier)));
         };
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
-        let value = values.expr(drive.value)?;
+        let value = values.expression(drive.value)?;
         let mut t = Text::new();
         self.header(&mut t, k, f);
         t.line(&format!("fn {}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
@@ -230,7 +230,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The function `k` of the plan, which runs `Mode::Event` or `Mode::DelayedEvent`: the
     /// event pin's `CHANGED` byte, nonzero when the event's source fired and its guard holds.
-    pub fn event(&self, k: usize) -> Result<String, Error> {
+    pub fn event(&self, k: usize) -> Result<String, TranspileError> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };

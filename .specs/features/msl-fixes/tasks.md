@@ -1153,13 +1153,13 @@ Proof: run senv | test a_non_positive_bound_step_is_e0509 ... ok
 Proof: run eanalog | test bound_step_under_an_if_is_p0001 ... ok
 
 **C35** - `freq()` in AC gives `|v(a)|` = 1m / (1m + f · 1n) at each point. (FIX-10, AC 1; T36)
-Proof: run senv | test freq_follows_the_ac_sweep ... ok
+Proof: run senv | test environment::frequency_follows_the_ac_sweep ... ok
 
 **C36** - `freq()` is 0 in an operating point and a transient step. (FIX-10, AC 2; T36)
-Proof: run senv | test freq_is_zero_outside_a_sweep ... ok
+Proof: run senv | test environment::frequency_is_zero_outside_a_sweep ... ok
 
 **C37** - `freq()` is 0 in a reaction. (FIX-10, AC 3; T36)
-Proof: run senv | test freq_in_a_reaction_is_zero ... ok
+Proof: run senv | test environment::frequency_in_a_reaction_is_zero ... ok
 
 **C38** - `simparam` stays `P0001`. (FIX-10, AC 4; T33)
 Proof: run tanalog | test simparam_stays_p0001 ... ok
@@ -1273,7 +1273,7 @@ Proof: run tcomp | test a_method_outside_h3_h4_is_e0161 ... ok
 Proof: run scat | test db10_and_db20_run ... ok
 
 **C75** - `db10` and `db20` type-check from the stdlib. (CAT-04, AC 2; T21)
-Proof: run scat | test db10_and_db20_type_check_from_the_stdlib ... ok
+Proof: run scat | test catalogue::db10_and_db20_type_check_from_the_standard_library ... ok
 
 **C76** - The Book's cycle counter prints three pulses at about 15.9 µs past each millisecond and `count` 3. (CAT-05, AC 1; T37)
 Proof: run clibook | test the_cycle_counter_prints_three_pulses ... ok

@@ -14,8 +14,8 @@ use piperine_abi::device::Access;
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_parity::project::{Project, Running};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_parity::project::{ParityProject, Running};
 use piperine_solver::prelude::AnalysisContext;
 
 /// The nodes of `diode_series` the operating point is read at.
@@ -48,10 +48,10 @@ impl SeriesModel {
 }
 
 #[test]
-fn limexp_elaborates_from_the_stdlib_with_its_closure() {
+fn limexp_elaborates_from_the_standard_library_with_its_closure() {
     // §22.2.4: `limexp` is a standard library module whose body hands `limit` a closure (D9); the
     // series model with `limexp` type checks and elaborates with no stage refusing it.
-    let ir = Project::new(&SeriesModel { file: "series_limexp.msl" }.path()).elaborate("DiodeSeries").unwrap_or_else(|rejection| panic!("{rejection}"));
+    let ir = ParityProject::new(&SeriesModel { file: "series_limexp.msl" }.path()).elaborate("DiodeSeries").unwrap_or_else(|rejection| panic!("{rejection}"));
     assert!(ir.instance_at("DiodeSeries.d1").is_some(), "the diode with limexp is an instance of the elaborated design");
 }
 
@@ -75,7 +75,7 @@ fn the_limexp_diode_series_twin_agrees_with_ngspice() {
     // D11: the twin written with `limexp` against `tests/e2e/twins/diode_series.cir`, the same
     // netlist the pnjlim twin is held to in `parity_op`, under the same `DC_VOLTAGE`.
     let reference = Ngspice::from_environment().run("diode_series");
-    let Reference::Golden(golden) = &reference else { panic!("ngspice is required for this comparison, it is not skipped") };
+    let NgspiceReference::Golden(golden) = &reference else { panic!("ngspice is required for this comparison, it is not skipped") };
     for backend in SeriesModel::compiled_backends() {
         let solved = SeriesModel { file: "series_limexp.msl" }.operating_point(backend);
         for (node, actual) in NODES.iter().zip(solved) {
@@ -113,7 +113,7 @@ impl CompiledDiode {
 
     /// The diode of `series_limexp.msl`, compiled, instantiated at its defaults.
     fn compile() -> CompiledDiode {
-        let running = Project::new(&SeriesModel { file: "series_limexp.msl" }.path()).compile("DiodeSeries").unwrap_or_else(|rejection| panic!("{rejection}"));
+        let running = ParityProject::new(&SeriesModel { file: "series_limexp.msl" }.path()).compile("DiodeSeries").unwrap_or_else(|rejection| panic!("{rejection}"));
         let module = running.compiled().loaded().module("DiodeLimexp").expect("the compiled library holds DiodeLimexp");
         let handle = Handle::create(module, &[]).unwrap_or_else(|error| panic!("create: {error}"));
         CompiledDiode { handle, _running: running }

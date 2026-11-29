@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Analysis, Failure, Overrides, Project};
+use piperine_api::{RequestAnalysis, Failure, RequestOverrides, ApiProject};
 
 /// A resistor, as `examples/rc/src/lib.msl` writes it.
 const RESISTOR: &str = "/// Ideal resistor.\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
@@ -39,8 +39,8 @@ impl PackageOnDisk {
         rc
     }
 
-    fn open(dir: &Path) -> Project {
-        Project::at(dir).unwrap_or_else(|f| panic!("{f}"))
+    fn open(dir: &Path) -> ApiProject {
+        ApiProject::at(dir).unwrap_or_else(|f| panic!("{f}"))
     }
 }
 
@@ -48,8 +48,8 @@ impl PackageOnDisk {
 struct OperatingPointRequest;
 
 impl OperatingPointRequest {
-    fn op() -> Overrides {
-        Overrides { analysis: Some("op".into()), ..Overrides::default() }
+    fn op() -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }
     }
 }
 
@@ -60,15 +60,15 @@ fn discover_takes_the_nearest_manifest_upward() {
     let outer = tmp.path().join("outer");
     PackageOnDisk::package(&outer, "outer", RESISTOR, "");
     fs::create_dir_all(outer.join("benches/deep")).expect("mkdir");
-    let found = Project::discover(&outer.join("benches/deep")).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(found.dir(), outer.canonicalize().expect("canonical"));
+    let found = ApiProject::discover(&outer.join("benches/deep")).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(found.directory(), outer.canonicalize().expect("canonical"));
     assert_eq!(found.name(), "outer");
     // an inner package wins over the outer one
     let inner = outer.join("inner");
     PackageOnDisk::package(&inner, "inner", RESISTOR, "");
     fs::create_dir_all(inner.join("x")).expect("mkdir");
-    let found = Project::discover(&inner.join("x")).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!((found.name(), found.dir()), ("inner", inner.canonicalize().expect("canonical").as_path()));
+    let found = ApiProject::discover(&inner.join("x")).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!((found.name(), found.directory()), ("inner", inner.canonicalize().expect("canonical").as_path()));
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_dependencys_run_table_is_ignored() {
     let names: Vec<&str> = project.runs().iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["op"]);
     assert!(project.faults().is_empty(), "the dependency's table is not read");
-    let spec = project.request(None, &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(design.diagnostics(), &[], "the graph with the dependency loads");
 }
@@ -94,7 +94,7 @@ fn a_bench_is_the_root_crate_over_the_package_and_its_dependencies() {
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "[run.top]\nbench = \"benches/top.msl\"\nanalysis = \"op\"\n");
     let project = PackageOnDisk::open(&rc);
-    let spec = project.request(Some("top"), &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(Some("top"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(design.diagnostics(), &[], "both paths resolve from the bench");
     let root = design.root_crate();
@@ -112,7 +112,7 @@ fn a_run_without_a_bench_roots_at_the_package() {
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "[run.lib]\nanalysis = \"op\"\n");
     let project = PackageOnDisk::open(&rc);
-    let spec = project.request(Some("lib"), &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(Some("lib"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(design.root_crate().name(), "rc");
     assert_eq!(design.diagnostics(), &[]);
@@ -124,10 +124,10 @@ fn a_lone_file_with_no_manifest_is_a_crate_alone() {
     let tmp = tempfile::tempdir().expect("tmp");
     let file = tmp.path().join("divider.msl");
     PackageOnDisk::write(&file, &format!("{RESISTOR}\nmodule Divider() {{\n    signal a: Electrical;\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"));
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(project.name(), "divider");
     let spec = project.request(None, &OperatingPointRequest::op()).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!((spec.name.as_str(), &spec.analysis), ("divider", &Analysis::Op));
+    assert_eq!((spec.name.as_str(), &spec.analysis), ("divider", &RequestAnalysis::Op));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(design.diagnostics(), &[]);
     let crates: Vec<&str> = design.crates().into_iter().map(|c| c.name()).collect();
@@ -139,7 +139,7 @@ fn a_file_under_a_package_is_its_bench() {
     // CLI-02 AC 10
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
-    let project = Project::file(&rc.join("benches/top.msl")).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&rc.join("benches/top.msl")).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &OperatingPointRequest::op()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(spec.name, "top", "a lone file's run is named by its stem");
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
@@ -150,12 +150,12 @@ fn a_file_under_a_package_is_its_bench() {
 }
 
 #[test]
-fn a_file_under_src_is_refused_with_p0010() {
+fn a_file_under_source_is_refused_with_p0010() {
     // CLI-02 AC 11
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
     PackageOnDisk::write(&rc.join("src/a.msl"), "module A() {}\n");
-    let refused = Project::file(&rc.join("src/a.msl")).expect_err("a file of the crate is no bench");
+    let refused = ApiProject::file(&rc.join("src/a.msl")).expect_err("a file of the crate is no bench");
     match &refused {
         Failure::Host { code, message } => {
             assert_eq!(*code, "P0010");
@@ -170,7 +170,7 @@ fn a_missing_bench_file_is_p0010_at_the_value() {
     // CLI-03 AC 8: the span is the string
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "[run.none]\nbench = \"benches/none.msl\"\nanalysis = \"op\"\n");
-    let refused = PackageOnDisk::open(&rc).request(Some("none"), &Overrides::default()).expect_err("no such bench");
+    let refused = PackageOnDisk::open(&rc).request(Some("none"), &RequestOverrides::default()).expect_err("no such bench");
     match &refused {
         Failure::Request { diagnostic, text, file } => {
             assert_eq!(diagnostic.code, "P0010");
@@ -187,11 +187,11 @@ fn the_only_run_is_run_without_a_name() {
     // CLI-03 AC 9
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "[run.only]\nanalysis = \"op\"\n");
-    let spec = PackageOnDisk::open(&rc).request(None, &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!((spec.name.as_str(), &spec.analysis), ("only", &Analysis::Op));
+    let spec = PackageOnDisk::open(&rc).request(None, &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!((spec.name.as_str(), &spec.analysis), ("only", &RequestAnalysis::Op));
     // two runs and no name: the request names both (CLI-03 AC 10's rule, in the library)
     let two = PackageOnDisk::rc_with_parts(&tmp.path().join("two"), "[run.a]\nanalysis = \"op\"\n\n[run.b]\nanalysis = \"op\"\n");
-    match PackageOnDisk::open(&two).request(None, &Overrides::default()) {
+    match PackageOnDisk::open(&two).request(None, &RequestOverrides::default()) {
         Err(Failure::NoRun { asked: None, runs }) => assert_eq!(runs, ["a", "b"]),
         other => panic!("NoRun naming a and b, found {other:?}"),
     }
@@ -202,7 +202,7 @@ struct CheckFailure;
 
 impl CheckFailure {
     /// The codes of the `typeck` diagnostics of a failed check, or a panic naming what else failed.
-    fn typeck_codes(checked: Result<piperine_api::Checked, Vec<Failure>>) -> Vec<String> {
+    fn type_check_codes(checked: Result<piperine_api::Checked, Vec<Failure>>) -> Vec<String> {
         let failures = checked.expect_err("the check fails");
         assert_eq!(failures.len(), 1, "one failure: {failures:?}");
         match &failures[0] {
@@ -220,7 +220,7 @@ fn a_library_package_with_no_run_is_type_checked() {
     let clean = PackageOnDisk::open(&rc).check().unwrap_or_else(|f| panic!("{f:?}"));
     assert_eq!((clean.runs, clean.typed), (0, true), "the package is typed with no run");
     PackageOnDisk::write(&rc.join("src/lib.msl"), &format!("{RESISTOR}fn broken(x: f64) -> bool {{ x + 1.0 }}\n"));
-    assert_eq!(CheckFailure::typeck_codes(PackageOnDisk::open(&rc).check()), ["E0180"]);
+    assert_eq!(CheckFailure::type_check_codes(PackageOnDisk::open(&rc).check()), ["E0180"]);
 }
 
 #[test]
@@ -229,5 +229,5 @@ fn a_dependency_crate_is_type_checked() {
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
     PackageOnDisk::write(&tmp.path().join("parts/src/lib.msl"), &format!("{CAPACITOR}pub fn broken(x: f64) -> bool {{ x + 1.0 }}\n"));
-    assert_eq!(CheckFailure::typeck_codes(PackageOnDisk::open(&rc).check()), ["E0180"]);
+    assert_eq!(CheckFailure::type_check_codes(PackageOnDisk::open(&rc).check()), ["E0180"]);
 }

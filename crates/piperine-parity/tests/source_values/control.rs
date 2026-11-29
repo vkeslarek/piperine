@@ -481,8 +481,8 @@ struct RustRecursion;
 impl RustRecursion {
     // CV-07 AC 1 (§3 rule 12): a function that calls itself, and two that call each other, run from
     // a reaction and give the values Rust's recursion gives.
-    fn fib(n: u8) -> u16 {
-        if n < 2 { u16::from(n) } else { RustRecursion::fib(n - 1) + RustRecursion::fib(n - 2) }
+    fn fibonacci(n: u8) -> u16 {
+        if n < 2 { u16::from(n) } else { RustRecursion::fibonacci(n - 1) + RustRecursion::fibonacci(n - 2) }
     }
 
     fn is_even(n: u8) -> bool {
@@ -497,7 +497,7 @@ impl RustRecursion {
 #[test]
 fn recursion_from_a_reaction_runs() {
     let committed = RUN.first_commits("recursion.msl", &["a", "b", "c", "d"]);
-    let wanted = vec![CarrierBytes::word(RustRecursion::fib(10)), CarrierBytes::byte(u8::from(RustRecursion::is_even(10))), CarrierBytes::byte(u8::from(RustRecursion::is_odd(7))), CarrierBytes::byte(u8::from(RustRecursion::is_even(7)))];
+    let wanted = vec![CarrierBytes::word(RustRecursion::fibonacci(10)), CarrierBytes::byte(u8::from(RustRecursion::is_even(10))), CarrierBytes::byte(u8::from(RustRecursion::is_odd(7))), CarrierBytes::byte(u8::from(RustRecursion::is_even(7)))];
     assert_eq!(committed, wanted);
 }
 

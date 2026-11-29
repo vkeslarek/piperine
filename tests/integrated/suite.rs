@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use piperine::{Overrides, Project, Session};
+use piperine::{RequestOverrides, ApiProject, Session};
 use piperine_parity::scenario::{CompletedRun, ScenarioBatch, ScenarioRun, Stimulus};
 use piperine_transpile::Settings;
 
@@ -25,22 +25,22 @@ impl IntegratedPackage {
     pub const RUNS: [&'static str; 6] = ["half_bridge", "pi_loop", "pwm_filter", "sample_hold", "state_machine", "threshold"];
 
     /// The directory of the package.
-    pub fn dir() -> PathBuf {
+    pub fn directory() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/integrated")
     }
 
     /// The package opened.
-    pub fn project() -> Project {
-        Project::at(&IntegratedPackage::dir()).unwrap_or_else(|failure| panic!("{failure}"))
+    pub fn project() -> ApiProject {
+        ApiProject::at(&IntegratedPackage::directory()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// A session of the run `run`, built into `cache`.
     pub fn open(run: &str, cache: &Path) -> Session {
-        IntegratedPackage::open_with(run, &Overrides::default(), cache)
+        IntegratedPackage::open_with(run, &RequestOverrides::default(), cache)
     }
 
     /// A session of the run `run` with the command line's `overrides`, built into `cache`.
-    pub fn open_with(run: &str, overrides: &Overrides, cache: &Path) -> Session {
+    pub fn open_with(run: &str, overrides: &RequestOverrides, cache: &Path) -> Session {
         let project = IntegratedPackage::project();
         let spec = project.request(Some(run), overrides).unwrap_or_else(|failure| panic!("{run}: {failure}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|failure| panic!("{run}: {failure}"))
@@ -104,7 +104,7 @@ impl Suite {
     /// Runs every scenario at once, each in a build directory of its own.
     fn run() -> Suite {
         let plan = Suite::plan();
-        let runs = plan.iter().map(|(run, stimulus)| ScenarioRun::new(&IntegratedPackage::dir(), run, stimulus.clone())).collect();
+        let runs = plan.iter().map(|(run, stimulus)| ScenarioRun::new(&IntegratedPackage::directory(), run, stimulus.clone())).collect();
         let names: Vec<&'static str> = plan.iter().map(|(run, _)| *run).collect();
         Suite { results: names.into_iter().zip(ScenarioBatch::new(runs).execute()).collect() }
     }

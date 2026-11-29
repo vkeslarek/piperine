@@ -15,7 +15,7 @@ use piperine_interp::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
-use piperine_transpile::{Compiled, Error, Settings, Transpiler};
+use piperine_transpile::{Compiled, TranspileError, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::circuits;
@@ -174,7 +174,7 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
     let t = Transpiler::new(Arc::new(b.finish(top))).unwrap();
     let err = t.compile(&settings).expect_err("the library's shape differs from the plan's");
-    let Error::ShapeMismatch { body, entry } = &err else { panic!("{err:?}") };
+    let TranspileError::ShapeMismatch { body, entry } = &err else { panic!("{err:?}") };
     assert_eq!(body, "Resistor");
     assert!(entry.starts_with("pin 1:"), "the entry is named: {entry}");
     assert!(entry.contains("`p`") && entry.contains("`pp`"), "both sides are shown: {entry}");

@@ -10,10 +10,10 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Overrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
+use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_transpile::Settings;
 
 const STOP: f64 = 10e-6;
@@ -34,30 +34,30 @@ impl GridTable {
     fn grid(backend: Backend, print_step: f64) -> Table {
         let cache = tempfile::tempdir().expect("tmp");
         let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-        let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides {
+        let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             stop: Some(STOP),
             print_step: Some(print_step),
             max_step: Some(print_step / 10.0),
             print: vec!["out".into()],
             backend: Some(backend.name().into()),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("tran_rc on {}: {f}", backend.name()))
     }
 
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(x) => *x,
+            TableCell::Real(x) => *x,
             other => panic!("a real, found {other:?}"),
         }
     }
 
     /// The table row whose time is within `1e-9 * print_step` of `time`, if any.
-    fn row_at(table: &Table, time: f64, print_step: f64) -> Option<&Vec<Cell>> {
+    fn row_at(table: &Table, time: f64, print_step: f64) -> Option<&Vec<TableCell>> {
         table.rows.iter().find(|row| (GridTable::real(&row[0]) - time).abs() <= TIME_MATCH * print_step)
     }
 }
@@ -67,8 +67,8 @@ struct GridExport;
 
 impl GridExport {
     /// ngspice's export of `tran_rc`: the rows `(time, v(out))` and the version line.
-    fn export(reference: &Reference) -> Option<(Vec<(f64, f64)>, String)> {
-        let Reference::Golden(golden) = reference else { return None };
+    fn export(reference: &NgspiceReference) -> Option<(Vec<(f64, f64)>, String)> {
+        let NgspiceReference::Golden(golden) = reference else { return None };
         let rows = golden.real("tran_rc_tran");
         golden.expect_rows("tran_rc_tran", &rows, 100);
         Some((rows, golden.version().to_string()))
@@ -116,8 +116,8 @@ fn tran_rc_on_the_grid_agrees_with_ngspice() {
 fn a_skipped_reference_still_runs_the_twin() {
     // LR-15 AC 3: with the comparison disabled the harness prints its skip line (on standard
     // output, by `Ngspice::run`) and the twin still runs on its grid, 0 to 10 us at 0.1 us
-    let reference = Ngspice::new(Lookup::Skip).run("tran_rc");
-    assert!(matches!(reference, Reference::Skipped));
+    let reference = Ngspice::new(NgspiceLookup::Skip).run("tran_rc");
+    assert!(matches!(reference, NgspiceReference::Skipped));
     for backend in BackendSelection::selected() {
         let table = GridTable::grid(backend, 0.1e-6);
         assert_eq!(table.rows.len(), 101, "{}: 0 to 10 us at 0.1 us", backend.name());

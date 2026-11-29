@@ -19,22 +19,22 @@
 use piperine_ir::{Expression, ExpressionId};
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::site::Guard;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
 /// Where a `limit` site sits: its top-level statement and its three arguments.
-struct Site {
-    stmt: usize,
-    x: ExpressionId,
-    f: ExpressionId,
+struct LimitSite {
+    statement: usize,
+    input: ExpressionId,
+    function: ExpressionId,
     seed: Option<ExpressionId>,
 }
 
 impl<'a> AnalogPrinter<'a> {
     /// The lines of a `limit` that does not run: both writes take `last`, every partial is 0, and
     /// the function returns.
-    fn disabled_limit(&self, f: &piperine_plan::FunctionPlan, last: &str, names: &[String]) -> Result<Vec<String>, Error> {
+    fn disabled_limit(&self, f: &piperine_plan::FunctionPlan, last: &str, names: &[String]) -> Result<Vec<String>, TranspileError> {
         let mut lines = Vec::new();
         for (j, w) in f.writes.iter().enumerate() {
             match w {
@@ -51,13 +51,13 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The site of `limit` `k`: the first top-level statement that holds it.
-    fn limit_site(&self, k: u32) -> Option<Site> {
+    fn limit_site(&self, k: u32) -> Option<LimitSite> {
         let block = self.body.analog().unwrap_or(&[]);
         for (stmt, id) in block.iter().enumerate() {
             let mut exprs = self.ir.statement(*id).operands();
             while let Some(e) = exprs.pop() {
                 match self.ir.expression(e) {
-                    Expression::Limit { site, unlimited: x, limiter: f, seed } if *site == k => return Some(Site { stmt, x: *x, f: *f, seed: *seed }),
+                    Expression::Limit { site, unlimited: x, limiter: f, seed } if *site == k => return Some(LimitSite { statement: stmt, input: *x, function: *f, seed: *seed }),
                     other => ExpressionPrinter::children(self.ir, other, &mut exprs),
                 }
             }
@@ -67,7 +67,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// `<site>_limit_block` and `<site>_limit`, for function `k` of the plan, which runs
     /// `Mode::Limit`.
-    pub fn limit(&self, k: usize) -> Result<String, Error> {
+    pub fn limit(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, site_index)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Limit(s) => Some((f, s)),
             _ => None,
@@ -77,17 +77,17 @@ impl<'a> AnalogPrinter<'a> {
         let Some(site) = self.limit_site(site_index) else {
             return Err(self.unsupported(&format!("limit site {site_index}, found in no statement")));
         };
-        if !matches!(self.ir.expression(site.f), Expression::Closure { .. }) {
-            return Err(Error::Unsupported {
+        if !matches!(self.ir.expression(site.function), Expression::Closure { .. }) {
+            return Err(TranspileError::Unsupported {
                 form: "a `limit` function that is not a closure".into(),
-                path: format!("body {} e{}", self.body.name(), site.f.index()),
-                origin: self.ir.expression_origin(site.f).clone(),
+                path: format!("body {} e{}", self.body.name(), site.function.index()),
+                origin: self.ir.expression_origin(site.function).clone(),
             });
         }
         let name = self.body.limits().get(site_index as usize).map_or_else(|| format!("site{site_index}"), |s| s.name.clone());
         let mode = PlanMode::Limit(site_index);
-        let args: Vec<ExpressionId> = [site.x, site.f].into_iter().chain(site.seed).collect();
-        let slice = self.slice_of(mode, &args, site.stmt);
+        let args: Vec<ExpressionId> = [site.input, site.function].into_iter().chain(site.seed).collect();
+        let slice = self.slice_of(mode, &args, site.statement);
         // The block's reads, in the plan's order: its dependency set without LAST, AGE, STATIC.
         let reads: Vec<(usize, PlanSource)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
@@ -107,12 +107,12 @@ impl<'a> AnalogPrinter<'a> {
         t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
         t.line(&format!("fn {name}_limit_block<R: Real>({}) -> {returns} {{", params));
         let mut lines = Vec::new();
-        for id in &slice.stmts {
-            lines.push(self.values.stmt(*id)?);
+        for id in &slice.statements {
+            lines.push(self.values.statement(*id)?);
         }
-        let mut tuple = vec![self.values.expr(site.x)?, self.values.closure(site.f)?];
+        let mut tuple = vec![self.values.expression(site.input)?, self.values.closure(site.function)?];
         if let Some(seed) = site.seed {
-            tuple.push(self.values.expr(seed)?);
+            tuple.push(self.values.expression(seed)?);
         }
         lines.push(format!("({})", tuple.join(", ")));
         t.indented(|t| {
@@ -125,7 +125,7 @@ impl<'a> AnalogPrinter<'a> {
 
         // <site>_limit_enabled_block, when the site is read under a condition
         let enabled = self.body.limits().get(site_index as usize).and_then(|s| s.enabled);
-        let guard = enabled.map(|condition| Guard { function: f, mode, stmt: site.stmt, condition });
+        let guard = enabled.map(|condition| Guard { function: f, mode, statement: site.statement, condition });
         let enabled_reads = match &guard {
             Some(guard) => self.guard_block(&mut t, &format!("{name}_limit_enabled"), site_origin, guard)?,
             None => Vec::new(),
@@ -229,7 +229,7 @@ mod tests {
     };
     use piperine_plan::{BodyPlan, PlanMode};
 
-    use piperine_ir_fixtures::devices::{Devices, Ex};
+    use piperine_ir_fixtures::devices::{Devices, ExpressionBuilder};
     use crate::print::AnalogPrinter;
 
     /// The text of the function of a body whose mode is picked.
@@ -257,7 +257,7 @@ mod tests {
         fn hold() -> (Ir, BodyId) {
             let mut b = IrBuilder::new();
             let el = Devices::electrical(&mut b);
-            let mut e = Ex::new(&mut b, "hold.msl", 3, 30);
+            let mut e = ExpressionBuilder::new(&mut b, "hold.msl", 3, 30);
             let x = e.probe(Terminal::Node(0), Terminal::Node(1));
             let old = e.local(1);
             let f = e.closure(vec![0, 1], old);

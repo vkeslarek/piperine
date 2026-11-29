@@ -41,7 +41,7 @@ impl BodyBuilder {
 fn every_body_passes_check_under_a_top() {
     for body in BodyBuilder::all() {
         let mut wire = TopDesign::new();
-        (body.build)(&mut wire.b);
+        (body.build)(&mut wire.builder);
         let design = wire.finish();
         assert_eq!(design.check(), vec![], "{} passes Ir::check", body.name);
     }
@@ -54,7 +54,7 @@ fn the_divider_design_and_the_functions_pass_check() {
     let design = builder.finish(divider);
     assert_eq!(design.check(), vec![], "the divider design passes Ir::check");
     let mut wire = TopDesign::new();
-    let rev3 = Buck::rev3(&mut wire.b);
-    Buck::dithered_width(&mut wire.b, rev3);
+    let rev3 = Buck::rev3(&mut wire.builder);
+    Buck::dithered_width(&mut wire.builder, rev3);
     assert_eq!(wire.finish().check(), vec![], "the functions pass Ir::check");
 }

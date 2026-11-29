@@ -4,7 +4,7 @@
 //! instance and input names, and the per-source PSDs add up to the output.
 
 use piperine_device_fixtures::circuit::K_B;
-use piperine_device_fixtures::solver_devices::abi_noise::{NoisyR};
+use piperine_device_fixtures::solver_devices::abi_noise::{AbiNoisyResistor};
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
@@ -71,7 +71,7 @@ fn test_per_source_noise_reporting_and_conservation() {
     let top = b.node("top");
     for path in ["r1", "r2"] {
         b.device(
-            NoisyR::module(),
+            AbiNoisyResistor::module(),
             path,
             &[("r", ParamValue::Real(1000.0))],
             &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())],

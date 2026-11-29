@@ -13,7 +13,7 @@ use piperine_ir_fixtures::alone::Alone;
 use piperine_ir_fixtures::devices::Devices;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::golden::Golden;
-use piperine_parity::ngspice::{Ngspice, Reference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_transpile::{Settings, Transpiler};
 
 /// A fixture run by ngspice in batch, read as a golden.
@@ -22,8 +22,8 @@ struct GoldenRun;
 impl GoldenRun {
     fn run(fixture: &str) -> Golden {
         match Ngspice::from_environment().run(fixture) {
-            Reference::Golden(golden) => golden,
-            Reference::Skipped => panic!("{fixture}: the harness tests need ngspice; PIPERINE_NGSPICE=skip is set"),
+            NgspiceReference::Golden(golden) => golden,
+            NgspiceReference::Skipped => panic!("{fixture}: the harness tests need ngspice; PIPERINE_NGSPICE=skip is set"),
         }
     }
 }
@@ -90,7 +90,7 @@ fn the_exports_of_the_corpus_parse_to_their_row_counts() {
     let response = ac.complex("ac_rc_ac");
     ac.expect_rows("ac_rc_ac", &response, 41);
     let corner = response.iter().find(|(frequency, _)| (frequency - 1e5).abs() < 1.0).expect("the 100 kHz point");
-    assert!((corner.1.re - 0.5).abs() < 1e-6 && (corner.1.im + 0.5).abs() < 1e-6, "{:?}", corner.1);
+    assert!((corner.1.real - 0.5).abs() < 1e-6 && (corner.1.imaginary + 0.5).abs() < 1e-6, "{:?}", corner.1);
 
     let tran = GoldenRun::run("tran_rc");
     let rows = tran.real("tran_rc_tran");

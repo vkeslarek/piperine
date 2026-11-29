@@ -18,16 +18,16 @@ const FLAKY_AFTER: f64 = 8.0e-6;
 
 /// pins: c=0 (PARAM F64, 1e-6); p=1 (PORT, init 3.0); n=2 (PORT)
 /// terms: T0 DDT{p, n}; fn 0: reads [p, n, c] writes [T0]
-pub struct ChargedC;
+pub struct ChargedCapacitor;
 static CHARGED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static CHARGED_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for ChargedC {
+impl Device for ChargedCapacitor {
     fn prototype() -> &'static RawShape<'static> {
         CHARGED_SHAPE.get_or_init(AbiTranShapes::charged_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((ChargedC, Arc::clone(CHARGED_SHAPE.get_or_init(AbiTranShapes::charged_shape))))
+        Ok((ChargedCapacitor, Arc::clone(CHARGED_SHAPE.get_or_init(AbiTranShapes::charged_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let c = cx.f64(2);
@@ -45,16 +45,16 @@ impl Device for ChargedC {
 /// time passes `FLAKY_AFTER`, so a step's second stage fails after its first
 /// converged and pushed a row of every history.
 /// fn 0: reads [p, n, c, TIME] writes [T0]
-pub struct FlakyC;
+pub struct FlakyCapacitor;
 static FLAKY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static FLAKY_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for FlakyC {
+impl Device for FlakyCapacitor {
     fn prototype() -> &'static RawShape<'static> {
         FLAKY_SHAPE.get_or_init(AbiTranShapes::flaky_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((FlakyC, Arc::clone(FLAKY_SHAPE.get_or_init(AbiTranShapes::flaky_shape))))
+        Ok((FlakyCapacitor, Arc::clone(FLAKY_SHAPE.get_or_init(AbiTranShapes::flaky_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if cx.f64(3) > FLAKY_AFTER {
@@ -66,17 +66,17 @@ impl Device for FlakyC {
         Ok(())
     }
 }
-impl ChargedC {
+impl ChargedCapacitor {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        CHARGED_MODULE.get_or_init(|| module::<ChargedC>("ChargedC"))
+        CHARGED_MODULE.get_or_init(|| module::<ChargedCapacitor>("ChargedC"))
     }
 }
 
-impl FlakyC {
+impl FlakyCapacitor {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        FLAKY_MODULE.get_or_init(|| module::<FlakyC>("FlakyC"))
+        FLAKY_MODULE.get_or_init(|| module::<FlakyCapacitor>("FlakyC"))
     }
 }
 

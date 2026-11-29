@@ -22,7 +22,7 @@ use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::alone;
 
 use alone::Alone;
-use digital::{Buck, Dx};
+use digital::{Buck, DigitalExpressionBuilder};
 
 const F: &str = "gate.msl";
 
@@ -34,7 +34,7 @@ impl GateBody {
     fn gate(b: &mut IrBuilder) -> BodyId {
         let el = Buck::electrical(b);
         let node = |name: &str, col: u32| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) };
-        let mut x = Dx::new(b, F, 2, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 30);
         let volts = x.probe(Terminal::Node(0), Terminal::Node(1));
         let en = x.carrier(0, ValueType::Bool);
         let (a, other) = (x.param(0, ValueType::F64), x.param(1, ValueType::F64));

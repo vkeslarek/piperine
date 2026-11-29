@@ -6,7 +6,7 @@
 //! fallback.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::sensitivity_fallback::{Gan, Gfb};
+use piperine_device_fixtures::solver_devices::sensitivity_fallback::{AnalyticConductance, FallbackConductance};
 
 use piperine_solver::abi::{AnalogReference, ParamValue, BindPort, Stamp};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext};
@@ -102,8 +102,8 @@ impl FallbackCircuit {
         let n1 = b.node("n1");
         CircuitBuilding::add_voltage_source(&mut b, "v", 1.0, &n1, &n2);
         let ports = [BindPort::Node(n1.clone()), BindPort::Node(n2.clone())];
-        b.device(Gan::module(), "gan", &[("g", ParamValue::Real(1e-3))], &ports);
-        b.device(Gfb::module(), "gfb", &[("g", ParamValue::Real(1e-3))], &ports);
+        b.device(AnalyticConductance::module(), "gan", &[("g", ParamValue::Real(1e-3))], &ports);
+        b.device(FallbackConductance::module(), "gfb", &[("g", ParamValue::Real(1e-3))], &ports);
         (b.build().expect("build"), n1, n2)
     }
 

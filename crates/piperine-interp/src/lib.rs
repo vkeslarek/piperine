@@ -20,8 +20,8 @@ mod widths;
 mod walk;
 
 pub use device::{BodyFactory, Interpreted};
-pub use dual::Dual;
+pub use dual::InterpreterDual;
 pub use piperine_plan::BodyPlan;
-pub use walk::{Value, Walk};
+pub use walk::{WalkValue, InterpreterWalk};
 pub use interpreter::Interpreter;
 pub use rejected::Rejected;

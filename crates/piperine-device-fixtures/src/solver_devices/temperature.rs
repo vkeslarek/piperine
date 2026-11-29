@@ -13,16 +13,16 @@ const ORIGIN: &str = "temperature.rs";
 /// global.
 /// pins: t=0 (GLOBAL TEMPERATURE F64); p=1, n=2 (PORT)
 /// terms: T0 FLOW{p, n}; fn 0: reads [t] writes [T0], no partial (constant in the unknowns)
-pub struct Thermo;
+pub struct Thermal;
 static THERMO_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static THERMO: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Thermo {
+impl Device for Thermal {
     fn prototype() -> &'static RawShape<'static> {
-        THERMO_SHAPE.get_or_init(TemperatureShapes::thermo_shape).shape()
+        THERMO_SHAPE.get_or_init(TemperatureShapes::thermal_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Thermo, Arc::clone(THERMO_SHAPE.get_or_init(TemperatureShapes::thermo_shape))))
+        Ok((Thermal, Arc::clone(THERMO_SHAPE.get_or_init(TemperatureShapes::thermal_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let t = cx.f64(0);
@@ -30,10 +30,10 @@ impl Device for Thermo {
         Ok(())
     }
 }
-impl Thermo {
+impl Thermal {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        THERMO.get_or_init(|| module::<Thermo>("Thermo"))
+        THERMO.get_or_init(|| module::<Thermal>("Thermo"))
     }
 }
 
@@ -42,7 +42,7 @@ pub struct TemperatureShapes;
 
 impl TemperatureShapes {
     /// The shape of `Thermo`, built once and shared by every instance.
-    pub fn thermo_shape() -> ShapeRef {
+    pub fn thermal_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         s.pin(PinSpec { global: global::TEMPERATURE, ..PinSpec::discrete("t", role::GLOBAL, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));

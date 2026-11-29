@@ -9,7 +9,7 @@
 //! for bit. `SetpointReg` (SPEC §7.1) takes the data written and saturates a large code.
 #![cfg(unix)]
 
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -28,7 +28,7 @@ const NS: i64 = 1_000_000;
 struct BuckControlModels;
 
 impl BuckControlModels {
-    fn project() -> Project {
+    fn project() -> ParityProject {
         BuckProject::with_buck("control.msl")
     }
 }
@@ -64,7 +64,7 @@ impl ControlReference {
     /// reads the other's value from before the edge: the PID reads the reference the ramp committed
     /// at the previous sample (SPEC §9: a delay of exactly one sample).
     fn model() -> Vec<State> {
-        let mut s = State { reference: 0, duty: 0, integ: 0, deriv: 0, e_prev: 0 };
+        let mut s = State { reference: 0, duty: 0, integrator: 0, derivative: 0, error_prev: 0 };
         let mut states = Vec::new();
         for sample in 0..SAMPLES {
             let (run, target, meas) = ControlReference::script(sample);
@@ -83,21 +83,21 @@ impl ControlReference {
             };
             if !run {
                 // SPEC §6.4: not running resets the integrator, the derivative state and the output
-                s.integ = 0;
-                s.deriv = 0;
-                s.e_prev = 0;
+                s.integrator = 0;
+                s.derivative = 0;
+                s.error_prev = 0;
                 s.duty = 0;
             } else {
                 let e = (old_reference - meas).clamp(E_MIN, E_MAX);
                 let p = KP * e;
-                let d = (s.deriv >> D_SHIFT) + KD * (e - s.e_prev);
-                let u = (p + s.integ + d) >> Q_SHIFT;
+                let d = (s.derivative >> D_SHIFT) + KD * (e - s.error_prev);
+                let u = (p + s.integrator + d) >> Q_SHIFT;
                 let windup = (u > DUTY_MAX && e > 0) || (u < 0 && e < 0);
                 if !windup {
-                    s.integ = (s.integ + KI * e).clamp(0, DUTY_MAX << Q_SHIFT);
+                    s.integrator = (s.integrator + KI * e).clamp(0, DUTY_MAX << Q_SHIFT);
                 }
-                s.deriv = d;
-                s.e_prev = e;
+                s.derivative = d;
+                s.error_prev = e;
                 s.duty = u.clamp(0, DUTY_MAX);
             }
             states.push(s.clone());
@@ -123,9 +123,9 @@ impl ControlReading {
                 State {
                     reference: ByteInteger::decode(NetChanges::value_at(&reference, at), 2, false),
                     duty: ByteInteger::decode(NetChanges::value_at(&duty, at), 2, false),
-                    integ: ByteInteger::decode(NetChanges::value_at(&integ, at), 4, true),
-                    deriv: ByteInteger::decode(NetChanges::value_at(&deriv, at), 4, true),
-                    e_prev: ByteInteger::decode(NetChanges::value_at(&e_prev, at), 2, true),
+                    integrator: ByteInteger::decode(NetChanges::value_at(&integ, at), 4, true),
+                    derivative: ByteInteger::decode(NetChanges::value_at(&deriv, at), 4, true),
+                    error_prev: ByteInteger::decode(NetChanges::value_at(&e_prev, at), 2, true),
                 }
             })
             .collect()
@@ -137,9 +137,9 @@ impl ControlReading {
 struct State {
     reference: i32,
     duty: i32,
-    integ: i32,
-    deriv: i32,
-    e_prev: i32,
+    integrator: i32,
+    derivative: i32,
+    error_prev: i32,
 }
 
 /// SPEC §6.3 gains and limits (Q4 fixed point) and §6.4 clamps.
@@ -158,11 +158,11 @@ fn the_ramp_and_the_pid_follow_their_difference_equations() {
     // the script reaches what it is for, so a loop that did nothing could not match: both rails,
     // the integrator's hold while saturated, the resets, the ramp both ways
     assert!(expected.iter().any(|s| s.duty == DUTY_MAX), "saturates high");
-    assert!(expected.windows(2).any(|w| w[0].duty > 0 && w[1].duty == 0 && w[1].integ > 0), "saturates low with the integrator held");
-    assert!(expected.windows(2).any(|w| w[1].duty == DUTY_MAX && w[1].integ == w[0].integ && w[1].integ > 0), "holds the integrator at the top");
-    assert!(expected.iter().any(|s| s.integ == 0 && s.deriv == 0 && s.e_prev == 0 && s.reference == 0));
+    assert!(expected.windows(2).any(|w| w[0].duty > 0 && w[1].duty == 0 && w[1].integrator > 0), "saturates low with the integrator held");
+    assert!(expected.windows(2).any(|w| w[1].duty == DUTY_MAX && w[1].integrator == w[0].integrator && w[1].integrator > 0), "holds the integrator at the top");
+    assert!(expected.iter().any(|s| s.integrator == 0 && s.derivative == 0 && s.error_prev == 0 && s.reference == 0));
     assert!(expected.windows(2).any(|w| w[1].reference < w[0].reference && w[1].reference > 0), "the ramp goes down");
-    assert!(expected.iter().any(|s| s.e_prev == E_MIN) && expected.iter().any(|s| s.e_prev == E_MAX || s.e_prev > 100));
+    assert!(expected.iter().any(|s| s.error_prev == E_MIN) && expected.iter().any(|s| s.error_prev == E_MAX || s.error_prev > 100));
 
     let seen = BuiltDesign::of(&BuckControlModels::project(), "ControlBench").run(1.0e-6, 1e-8);
 

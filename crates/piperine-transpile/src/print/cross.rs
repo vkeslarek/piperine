@@ -11,13 +11,13 @@
 use piperine_ir::EventSource;
 use piperine_plan::PlanMode;
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
 
 impl<'a> DigitalPrinter<'a> {
     /// Function `k` of the plan, which runs `Mode::Cross`: the watch's value and its partials.
-    pub fn cross(&self, k: usize) -> Result<String, Error> {
-        let unsupported = |form: String| Error::Unsupported {
+    pub fn cross(&self, k: usize) -> Result<String, TranspileError> {
+        let unsupported = |form: String| TranspileError::Unsupported {
             form,
             path: format!("body {}", self.body.name()),
             origin: self.body.origin().clone(),
@@ -36,7 +36,7 @@ impl<'a> DigitalPrinter<'a> {
         };
         // the expression is code over reals: generic, like an `analog` block
         let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads());
-        let expr = values.expr(crossed)?;
+        let expr = values.expression(crossed)?;
         let reads: Vec<(usize, _)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| values.uses(&self.names.read_name(*s))).collect();
 

@@ -9,13 +9,13 @@
 
 use piperine_ir::{Expression, ExpressionId, FunctionId, StatementId, ValueType};
 
-use crate::Error;
-use crate::print::expression::{ExpressionPrinter, Piece, Prec};
+use crate::TranspileError;
+use crate::print::expression::{ExpressionPrinter, ExpressionPiece, Precedence};
 use crate::print::Text;
 
 impl<'a> ExpressionPrinter<'a> {
     /// A loop, `loop`, `while` or `for`: plain Rust counted by an `rt::Trips`.
-    pub(super) fn loop_expr(&self, e: ExpressionId) -> Result<Piece, Error> {
+    pub(super) fn loop_expression(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         match self.ir.expression(e) {
             Expression::Loop { body } => self.counted_loop(e, "loop", body),
             Expression::While { condition: cond, body } => self.counted_while(e, *cond, body),
@@ -25,22 +25,22 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `loop { .. }` counted by an `rt::Trips`.
-    fn counted_loop(&self, e: ExpressionId, word: &str, body: &[StatementId]) -> Result<Piece, Error> {
+    fn counted_loop(&self, e: ExpressionId, word: &str, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let lines = self.loop_body(body)?;
         Ok(self.counted(e, word, &format!("loop {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
     /// `while cond { .. }` counted by an `rt::Trips`.
-    fn counted_while(&self, e: ExpressionId, cond: ExpressionId, body: &[StatementId]) -> Result<Piece, Error> {
+    fn counted_while(&self, e: ExpressionId, cond: ExpressionId, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let lines = self.loop_body(body)?;
-        let condition = self.piece(cond)?.at(Prec::Or);
+        let condition = self.piece(cond)?.at(Precedence::Or);
         Ok(self.counted(e, "while", &format!("while {condition} {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
     /// `for local in low..high { .. }` counted by an `rt::Trips`. A range over the `rt` integers
     /// is not iterable, so Rust counts the raw values and the body binds the loop's local from
     /// each (`.rev()` walks the range from the top down).
-    fn counted_for(&self, e: ExpressionId, local: u32, low: ExpressionId, high: ExpressionId, inclusive: bool, reverse: bool, body: &[StatementId]) -> Result<Piece, Error> {
+    fn counted_for(&self, e: ExpressionId, local: u32, low: ExpressionId, high: ExpressionId, inclusive: bool, reverse: bool, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let (low_ty, high_ty) = (self.ir.expression_type(low), self.ir.expression_type(high));
         let Some(name) = self.local(local) else {
             return Err(self.unsupported(e, "a loop variable out of range"));
@@ -50,7 +50,7 @@ impl<'a> ExpressionPrinter<'a> {
             _ => return Err(self.unsupported(e, "a `for` range whose bounds are not one known integer type")),
         };
         let raw = crate::print::Text::generated("index");
-        let (low, high) = (self.piece(low)?.at(Prec::Atom), self.piece(high)?.at(Prec::Atom));
+        let (low, high) = (self.piece(low)?.at(Precedence::Atom), self.piece(high)?.at(Precedence::Atom));
         let dots = if inclusive { "..=" } else { ".." };
         let range = if reverse { format!("({low}.get(){dots}{high}.get()).rev()") } else { format!("{low}.get(){dots}{high}.get()") };
         let lines = self.loop_body(body)?;
@@ -61,15 +61,15 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `text`, a loop, as a block that makes its `rt::Trips` first: `form` and the loop's origin
     /// name the loop when it runs past the bound.
-    fn counted(&self, e: ExpressionId, form: &str, text: &str) -> Piece {
+    fn counted(&self, e: ExpressionId, form: &str, text: &str) -> ExpressionPiece {
         let origin = self.ir.expression_origin(e);
         let named = format!("{form} @ {}:{}:{}", origin.file, origin.line, origin.column);
         let inside = format!("let mut trips_ = rt::Trips::new({named:?});\n{text}");
-        Piece::new(Self::braced(&inside), Prec::Low)
+        ExpressionPiece::new(Self::braced(&inside), Precedence::Low)
     }
 
     /// The lines of `body`, counted as inside a loop while they print.
-    fn loop_body(&self, body: &[StatementId]) -> Result<String, Error> {
+    fn loop_body(&self, body: &[StatementId]) -> Result<String, TranspileError> {
         self.loops.set(self.loops.get() + 1);
         let lines = self.block_lines(body, None);
         self.loops.set(self.loops.get() - 1);
@@ -82,35 +82,35 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `break` or `break value` out of the innermost loop.
-    pub(super) fn leave_loop(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<Piece, Error> {
+    pub(super) fn leave_loop(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         if self.loops.get() == 0 {
             return Err(self.unsupported(e, "`break` outside a loop"));
         }
         let text = match value {
-            Some(v) => format!("break {}", self.piece(v)?.at(Prec::Low)),
+            Some(v) => format!("break {}", self.piece(v)?.at(Precedence::Low)),
             None => "break".to_string(),
         };
-        Ok(Piece::new(text, Prec::Low))
+        Ok(ExpressionPiece::new(text, Precedence::Low))
     }
 
     /// `continue` in the innermost loop.
-    pub(super) fn continue_loop(&self, e: ExpressionId) -> Result<Piece, Error> {
+    pub(super) fn continue_loop(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         if self.loops.get() == 0 {
             return Err(self.unsupported(e, "`continue` outside a loop"));
         }
-        Ok(Piece::new("continue".to_string(), Prec::Low))
+        Ok(ExpressionPiece::new("continue".to_string(), Precedence::Low))
     }
 
     /// `return` or `return value` from the function.
-    pub(super) fn return_from_function(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<Piece, Error> {
+    pub(super) fn return_from_function(&self, e: ExpressionId, value: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         if self.returns.is_none() {
             return Err(self.unsupported(e, "`return` outside a function"));
         }
         let text = match value {
-            Some(v) => format!("return {}", self.piece(v)?.at(Prec::Low)),
+            Some(v) => format!("return {}", self.piece(v)?.at(Precedence::Low)),
             None => "return".to_string(),
         };
-        Ok(Piece::new(text, Prec::Low))
+        Ok(ExpressionPiece::new(text, Precedence::Low))
     }
 
     // ---- function values and recursion (CV-05 to CV-07) ---------------------------------------
@@ -119,7 +119,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// representation for every function value (a param, a local, a result, a capture), so that a
     /// function can return one, a capturing closure included (§1.5.10, §1.5.14). A read clones it
     /// (`ExpressionPrinter::local_value`), as a function value is copied.
-    pub(super) fn function_type(&self, params: &[ValueType], ret: &ValueType, path: &str) -> Result<String, Error> {
+    pub(super) fn function_type(&self, params: &[ValueType], ret: &ValueType, path: &str) -> Result<String, TranspileError> {
         let mut printed = Vec::with_capacity(params.len());
         for p in params {
             printed.push(self.rust_type(p, path)?);
@@ -136,7 +136,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// The closure `e` as a function value: `std::rc::Rc::new(move |..| ..)`. A `move` closure
     /// takes each local it reads, so each function value it captures from outside is cloned
     /// first (`{ let f = f.clone(); std::rc::Rc::new(move |..| f(..)) }`) and stays usable after.
-    pub(super) fn closure_value(&self, e: ExpressionId) -> Result<Piece, Error> {
+    pub(super) fn closure_value(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let value = format!("std::rc::Rc::new({})", self.closure(e)?);
         let mut lines = Vec::new();
         for local in self.captured_function_values(e) {
@@ -146,10 +146,10 @@ impl<'a> ExpressionPrinter<'a> {
             lines.push(format!("let {name} = {name}.clone();"));
         }
         if lines.is_empty() {
-            return Ok(Piece::new(value, Prec::Atom));
+            return Ok(ExpressionPiece::new(value, Precedence::Atom));
         }
         lines.push(value);
-        Ok(Piece::new(format!("{{\n{}\n}}", Self::indent(&lines.join("\n"))), Prec::Low))
+        Ok(ExpressionPiece::new(format!("{{\n{}\n}}", Self::indent(&lines.join("\n"))), Precedence::Low))
     }
 
     /// The function-valued locals closure `e` reads that are bound outside it, in index order:
@@ -224,36 +224,36 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// A function used as a value: its path in an `Rc`, or a closure over the trailing arguments it
     /// takes (the environment, the depth) so that its type is the `Fn` of its params.
-    pub(super) fn function_value(&self, function: FunctionId) -> Result<Piece, Error> {
+    pub(super) fn function_value(&self, function: FunctionId) -> Result<ExpressionPiece, TranspileError> {
         let f = self.ir.function(function);
-        let envs = Self::env_reads(self.ir, function);
+        let envs = Self::environment_reads(self.ir, function);
         let depth = self.depth_argument(function);
         let generic = if Self::is_generic(self.ir, function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
-        let name = format!("{}{generic}", Text::ident(f.name()));
+        let name = format!("{}{generic}", Text::identifier(f.name()));
         if envs.is_empty() && depth.is_none() {
-            return Ok(Piece::new(format!("std::rc::Rc::new({name})"), Prec::Atom));
+            return Ok(ExpressionPiece::new(format!("std::rc::Rc::new({name})"), Precedence::Atom));
         }
         let params: Vec<String> = (0..f.params().len()).map(|i| Text::generated(&format!("arg{i}"))).collect();
         let mut arguments = params.clone();
-        arguments.extend(envs.into_iter().map(|env| self.read(Self::env_name(env))));
+        arguments.extend(envs.into_iter().map(|env| self.read(Self::environment_name(env))));
         arguments.extend(depth);
-        Ok(Piece::new(format!("std::rc::Rc::new(move |{}| {name}({}))", params.join(", "), arguments.join(", ")), Prec::Atom))
+        Ok(ExpressionPiece::new(format!("std::rc::Rc::new(move |{}| {name}({}))", params.join(", "), arguments.join(", ")), Precedence::Atom))
     }
 
     /// `callee(args)` where `callee` is a value of function type: a local is called by its name,
     /// through the `Rc` it holds, not cloned.
-    pub(super) fn call_value(&self, e: ExpressionId, callee: ExpressionId, args: &[ExpressionId]) -> Result<Piece, Error> {
+    pub(super) fn call_value(&self, e: ExpressionId, callee: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if !matches!(self.ir.expression_type(callee), ValueType::Fn(..)) {
             return Err(self.unsupported(e, "a call through a value that is not a function"));
         }
-        let printed = args.iter().map(|a| self.expr(*a)).collect::<Result<Vec<_>, Error>>()?;
+        let printed = args.iter().map(|a| self.expression(*a)).collect::<Result<Vec<_>, TranspileError>>()?;
         let called = match self.ir.expression(callee) {
             Expression::Local(i) => match self.local(*i) {
                 Some(name) => name.to_string(),
                 None => return Err(self.unsupported(callee, "a local out of range")),
             },
-            _ => self.piece(callee)?.at(Prec::Atom),
+            _ => self.piece(callee)?.at(Precedence::Atom),
         };
-        Ok(Piece::new(format!("{called}({})", printed.join(", ")), Prec::Atom))
+        Ok(ExpressionPiece::new(format!("{called}({})", printed.join(", ")), Precedence::Atom))
     }
 }

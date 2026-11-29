@@ -21,7 +21,7 @@
 | C12 | `run lib / test golden::tests::an_export_is_found_with_or_without_data_suffix ... ok` | pass |
 | C13 | `run lib / test contract::tests::a_rejection_names_the_ngspice_version ... ok` | pass |
 | C14 | `run lib / test ngspice::tests::the_binary_comes_from_the_variable_or_the_path ... ok` | pass |
-| C15 | `run lib / test ngspice::tests::a_missing_binary_fails_naming_the_opt_out ... ok` | pass |
+| C15 | `run lib / test ngspice::tests::a_missing_binary_fails_naming_the_exclusion ... ok` | pass |
 | C16 | `run lib / test ngspice::tests::skip_passes_and_prints_one_line ... ok` | pass |
 | C17 | `run bench / test a_skipped_reference_still_solves_the_msl_side ... ok` | pass |
 | C18 | `run lib / test contract::tests::the_five_contracts_carry_bounds_and_rationale ... ok` | pass |
@@ -108,7 +108,7 @@ test contract::tests::a_rejection_names_point_values_bound_and_rationale ... ok
 test golden::tests::an_unparsable_row_names_file_and_row ... ok
 test golden::tests::an_export_is_found_with_or_without_data_suffix ... ok
 test golden::tests::the_print_precision_is_read_from_the_token ... ok
-test ngspice::tests::a_missing_binary_fails_naming_the_opt_out ... ok
+test ngspice::tests::a_missing_binary_fails_naming_the_exclusion ... ok
 test ngspice::tests::skip_passes_and_prints_one_line ... ok
 test waveform::tests::a_time_outside_the_result_is_none ... ok
 test golden::tests::a_grid_mismatch_names_the_point ... ok

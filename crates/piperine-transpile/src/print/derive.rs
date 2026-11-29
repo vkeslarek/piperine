@@ -14,7 +14,7 @@
 use piperine_ir::Ir;
 use piperine_plan::{DeriveBinding, DerivePlan, PinLayout};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{Text, ExpressionPrinter};
 
 /// The symbol the export has: the suffix is the version of this contract, as `piperine_abi_1`'s is
@@ -27,7 +27,7 @@ pub struct DerivePrinter;
 
 impl DerivePrinter {
     /// The functions and the export of `plan` as source lines; `None` when the plan is empty.
-    pub fn text(ir: &Ir, plan: &DerivePlan) -> Result<Option<String>, Error> {
+    pub fn text(ir: &Ir, plan: &DerivePlan) -> Result<Option<String>, TranspileError> {
         if plan.bindings().is_empty() {
             return Ok(None);
         }
@@ -70,21 +70,21 @@ impl DerivePrinter {
     }
 
     /// `derive_<k>_` of `binding`, and the width in bytes of the parent's params it reads by position.
-    fn function(ir: &Ir, binding: &DeriveBinding) -> Result<(String, usize), Error> {
+    fn function(ir: &Ir, binding: &DeriveBinding) -> Result<(String, usize), TranspileError> {
         let parent = ir.instances().find(|i| i.path() == binding.parent).map(|i| i.body());
         let Some(parent) = parent else {
-            return Err(Error::Unsupported { form: "a derived param whose parent is no instance".into(), path: binding.child.clone(), origin: ir.top().body().origin().clone() });
+            return Err(TranspileError::Unsupported { form: "a derived param whose parent is no instance".into(), path: binding.child.clone(), origin: ir.top().body().origin().clone() });
         };
         let printer = ExpressionPrinter::of_placement(ir, parent);
-        let value = printer.expr(binding.expression)?;
+        let value = printer.expression(binding.expression)?;
         let params = Text::generated("params");
         let at = parent.origin();
-        let unsupported = |form: String| Error::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: at.clone() };
+        let unsupported = |form: String| TranspileError::Unsupported { form, path: format!("{}.{}", binding.child, binding.param), origin: at.clone() };
         let mut lets = Vec::new();
         let mut offset = 0usize;
         for p in parent.params() {
             let size = PinLayout::in_ir(ir, &p.value_type).map(|layout| layout.size() as usize).ok_or_else(|| unsupported(format!("a derived param that reads the param `{}` of type {}", p.name, ir.written(&p.value_type))))?;
-            let name = Text::ident(&p.name);
+            let name = Text::identifier(&p.name);
             if printer.uses(&name) {
                 let rust = printer.pin_type(&p.value_type)?;
                 lets.push(format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("&{params}[{offset}..{}]", offset + size))));

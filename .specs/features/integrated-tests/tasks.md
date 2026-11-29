@@ -645,7 +645,7 @@ Proof: run integrated | test threshold::the_capacitor_follows_its_closed_form ..
 Proof: run integrated | test sample_hold::each_sample_commits_the_code_of_its_held_voltage ... ok
 
 **C22** - The code appears 200 ns after its sample and `done` is high exactly 50 ns. (IT-05, AC 2; T12)
-Proof: run integrated | test sample_hold::the_code_appears_after_tconv_with_a_50_ns_done_strobe ... ok
+Proof: run integrated | test sample_hold::the_code_appears_after_conversion_time_with_a_50_nanoseconds_done_strobe ... ok
 
 **C23** - The hold node stays at its start-of-hold value through a source step. (IT-05, AC 3; T12)
 Proof: run integrated | test sample_hold::the_hold_node_stays_put_while_holding ... ok
@@ -678,10 +678,10 @@ Proof: run integrated | test state_machine::the_enums_print_as_their_variant_ind
 Proof: run integrated | test state_machine::the_capacitor_follows_its_closed_form_through_each_phase ... ok
 
 **C33** - The trip record is where the closed form reaches 0.91 V. (IT-07, AC 4; T14)
-Proof: run integrated | test state_machine::the_trip_record_is_where_the_capacitor_crosses_0_91_v ... ok
+Proof: run integrated | test state_machine::the_trip_record_is_where_the_capacitor_crosses_0_91_volts ... ok
 
 **C34** - Two edges with `ov` enter `Fault`/`OverVoltage`, charge off, dump on. (IT-07, AC 5; T14)
-Proof: run integrated | test state_machine::two_edges_with_ov_enter_fault_with_the_dump_switch_on ... ok
+Proof: run integrated | test state_machine::two_edges_with_over_voltage_enter_fault_with_the_dump_switch_on ... ok
 
 **C35** - `Fault` lasts exactly 30 clock periods, then `Charge`. (IT-07, AC 6; T14)
 Proof: run integrated | test state_machine::the_hiccup_lasts_30_clock_periods_then_retries ... ok
@@ -705,7 +705,7 @@ Proof: run integrated | test pi_loop::every_regulated_check_passes_after_50_us .
 Proof: run integrated | test pi_loop::one_loop_record_per_sample ... ok
 
 **C42** - The table has 10 001 rows at `k · 10 ns`. (IT-08, AC 5; T15)
-Proof: run integrated | test pi_loop::the_table_has_10001_rows_on_the_10_ns_grid ... ok
+Proof: run integrated | test pi_loop::the_table_has_10001_rows_on_the_10_nanoseconds_grid ... ok
 
 **C43** - The duty saturates at 100 first and the integrator holds while saturated. (IT-08, AC 6; T15)
 Proof: run integrated | test pi_loop::the_duty_saturates_and_the_integrator_holds ... ok
@@ -756,7 +756,7 @@ Proof: run sources | test two_commits_exchange_two_carriers ... ok
 Proof: run sources | test never_reports_each_rising_edge ... ok
 
 **C59** - `source_time` holds the timers. (IT-12, AC 1; T8)
-Proof: run sources | test every_from_the_stdlib_fires_once_per_period ... ok
+Proof: run sources | test time::every_from_the_standard_library_fires_once_per_period ... ok
 
 **C60** - No `buck_commits`, `buck_records` or `buck_time` target remains. (IT-12, AC 1; T8)
 Proof: `! test -e crates/piperine-parity/tests/buck_commits.rs && ! test -e crates/piperine-parity/tests/buck_records.rs && ! test -e crates/piperine-parity/tests/buck_time.rs`

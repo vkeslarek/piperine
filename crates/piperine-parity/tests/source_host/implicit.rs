@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -34,17 +34,17 @@ impl Bench {
 
     /// The session of the bench `top` under `overrides`, or the failure that refused it. The project it opened is kept
     /// alive by the session.
-    fn session(top: &str, overrides: Overrides) -> Result<Session, Failure> {
+    fn session(top: &str, overrides: RequestOverrides) -> Result<Session, Failure> {
         let name = if top == "PlacedTemperature" { "placed.msl" } else { "runs.msl" };
         let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/implicit").join(name);
-        let project = Project::file(&file)?;
-        let overrides = Overrides { top: Some(top.into()), print: vec!["o".into()], ..overrides };
+        let project = ApiProject::file(&file)?;
+        let overrides = RequestOverrides { top: Some(top.into()), print: vec!["o".into()], ..overrides };
         let spec = project.request(None, &overrides)?;
         Session::open(&project, &spec, &Self::settings())
     }
 
     /// The codes of the diagnostics that refused the bench `top`, whether at the open or at the run.
-    fn refusal(top: &str, overrides: Overrides) -> Vec<String> {
+    fn refusal(top: &str, overrides: RequestOverrides) -> Vec<String> {
         let failure = match Self::session(top, overrides) {
             Err(failure) => failure,
             Ok(mut session) => match session.run(Rc::new(RefCell::new(Ignore))) {
@@ -59,25 +59,25 @@ impl Bench {
     }
 
     /// Every real value of the net `Top.o`'s rows in the table of the run of the bench `top`.
-    fn rows(top: &str, overrides: Overrides) -> Vec<f64> {
+    fn rows(top: &str, overrides: RequestOverrides) -> Vec<f64> {
         let mut session = Self::session(top, overrides).unwrap_or_else(|f| panic!("{f:#}"));
         let table: Table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-        table.rows.iter().filter_map(|row| row.iter().rev().find_map(|c| if let Cell::Real(v) = c { Some(*v) } else { None })).collect()
+        table.rows.iter().filter_map(|row| row.iter().rev().find_map(|c| if let TableCell::Real(v) = c { Some(*v) } else { None })).collect()
     }
 
     /// The value of `o` at the end of the run of the bench `top`.
-    fn output(top: &str, overrides: Overrides) -> f64 {
+    fn output(top: &str, overrides: RequestOverrides) -> f64 {
         *Self::rows(top, overrides).last().unwrap_or_else(|| panic!("no row for {top}"))
     }
 
     /// An operating point.
-    fn op() -> Overrides {
-        Overrides { analysis: Some("op".into()), ..Overrides::default() }
+    fn op() -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }
     }
 
     /// An operating point of a run whose `multiplicity` session parameter is `value`.
-    fn with_multiplicity(value: f64) -> Overrides {
-        Overrides { simparam: vec![("multiplicity".into(), value)], ..Self::op() }
+    fn with_multiplicity(value: f64) -> RequestOverrides {
+        RequestOverrides { simparam: vec![("multiplicity".into(), value)], ..Self::op() }
     }
 
     /// Whether `actual` is `expected` to the solver's stopping bound.
@@ -127,7 +127,7 @@ fn nothing_set_reads_none() {
     // -1 + 10 * -1), and `Some` of the run's values when it sets them (75 C is 348.15 K, multiplicity 2)
     let unset = Bench::output("Absent", Bench::op());
     assert!(Bench::close(unset, -1.0 + 10.0 * -1.0), "neither set: both `None`: {unset}");
-    let both = Overrides { temp: Some(75.0), simparam: vec![("multiplicity".into(), 2.0)], ..Bench::op() };
+    let both = RequestOverrides { temp: Some(75.0), simparam: vec![("multiplicity".into(), 2.0)], ..Bench::op() };
     let set = Bench::output("Absent", both);
     assert!(Bench::close(set, 348.15 + 10.0 * 2.0), "both set: both `Some`: {set}");
 }
@@ -136,7 +136,7 @@ fn nothing_set_reads_none() {
 fn a_model_chooses_how_to_use_its_temperature() {
     // GN-25 AC 1, AC 2: three models given the same run read it all along, as an initial state, or ignore it; each
     // value is the one Rust computes from the run's kelvin (75 C is 348.15 K, no `temp` is the ambient 300.15 K)
-    let hot = Overrides { temp: Some(75.0), ..Bench::op() };
+    let hot = RequestOverrides { temp: Some(75.0), ..Bench::op() };
     for (top, expected_hot, expected_unset) in [("AllAlong", 0.34815, 0.30015), ("InitialState", 0.34815, 0.30015), ("Ignored", 1.0, 1.0)] {
         let given = Bench::output(top, hot.clone());
         assert!(Bench::close(given, expected_hot), "{top} with `temp` 75: {given}");
@@ -149,7 +149,7 @@ fn a_model_chooses_how_to_use_its_temperature() {
 fn the_run_settings_hold_for_the_whole_run() {
     // GN-26 AC 1, AC 2: the temperature and the multiplicity are set before the run starts and hold during it: a transient
     // reads one value at every point; and neither has a placement spelling (`E0320`, no param)
-    let transient = Overrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(0.1e-6), temp: Some(75.0), ..Overrides::default() };
+    let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(0.1e-6), temp: Some(75.0), ..RequestOverrides::default() };
     let rows = Bench::rows("AllAlong", transient);
     assert!(rows.len() > 2 && rows.iter().all(|value| Bench::close(*value, 0.34815)), "{rows:?}");
     assert_eq!(Bench::refusal("PlacedTemperature", Bench::op()), ["E0320"]);

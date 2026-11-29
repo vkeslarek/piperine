@@ -90,7 +90,7 @@
 | C81 | `run analyses / test a_dc_sweep_has_one_row_per_point ... ok` | pass |
 | C82 | `run analyses / test an_ac_sweep_has_mag_and_phase_in_degrees ... ok` | pass |
 | C83 | `run apilib / test request::tests::a_dc_sweep_needs_its_four_keys_and_a_step_toward_to ... ok` | pass |
-| C84 | `run apilib / test request::tests::per_decade_gives_round_n_log10_plus_one_points ... ok` | pass |
+| C84 | `run apilib / test request::tests::per_decade_gives_round_count_log10_plus_one_points ... ok` | pass |
 | C85 | `run apilib / test request::tests::an_ac_grid_is_exactly_one_of_two_and_its_range_is_ordered ... ok` | pass |
 | C86 | `run analyses / test points_sweeps_linearly ... ok` | pass |
 | C87 | `run analyses / test the_rc_corner_is_minus_3_db_and_minus_45_degrees ... ok` | pass |

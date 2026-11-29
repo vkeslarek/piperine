@@ -5,7 +5,7 @@ use piperine_digital_solver::landing::TimePointRule;
 /// The session options of a run, read for every analysis (HII-01): ngspice's `.options` names,
 /// lowercase. `None` leaves the solver's own default, so a run that gives none runs as it did.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Options {
+pub struct RequestOptions {
     /// The relative tolerance of a Newton iterate and of a step's error.
     pub reltol: Option<f64>,
     /// The absolute tolerance of a flow, amperes.

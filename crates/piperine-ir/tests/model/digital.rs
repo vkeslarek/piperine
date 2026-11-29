@@ -8,7 +8,7 @@ use piperine_ir_fixtures::digital;
 
 use piperine_ir_fixtures::devices;
 
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use devices::Devices;
 use super::printed::Printed;
 use piperine_ir::{
@@ -62,19 +62,19 @@ impl Design {
     /// `control.msl:17`: `fn target_codes(setpoint: u8) -> u10 { REF_BASE + ((setpoint as u10) << 2) }`,
     /// `REF_BASE` folded to its value 128 (`spec.msl:20`).
     fn target_codes(b: &mut IrBuilder) -> FunctionId {
-        let mut x = Dx::new(b, "control.msl", 17, 44);
-        let base = x.integer(128, ValueAliases::u(10));
-        let setpoint = x.local(0, ValueAliases::u(8));
-        let wide = x.cast(setpoint, ValueAliases::u(10), ValueAliases::u(10));
-        let two = x.integer(2, ValueAliases::i(32));
-        let shifted = x.bin(BinaryOp::Shl, wide, two, ValueAliases::u(10));
-        let body = x.bin(BinaryOp::Add, base, shifted, ValueAliases::u(10));
+        let mut x = DigitalExpressionBuilder::new(b, "control.msl", 17, 44);
+        let base = x.integer(128, ValueAliases::unsigned(10));
+        let setpoint = x.local(0, ValueAliases::unsigned(8));
+        let wide = x.cast(setpoint, ValueAliases::unsigned(10), ValueAliases::unsigned(10));
+        let two = x.integer(2, ValueAliases::signed(32));
+        let shifted = x.bin(BinaryOp::Shl, wide, two, ValueAliases::unsigned(10));
+        let body = x.bin(BinaryOp::Add, base, shifted, ValueAliases::unsigned(10));
         b.function(BuildFunctionSpec {
             name: "target_codes".into(),
             origin: Design::origin("control.msl", 17, 1),
-            params: vec![Design::local("setpoint", ValueAliases::u(8))],
-            return_type: ValueAliases::u(10),
-            locals: vec![Design::local("setpoint", ValueAliases::u(8))],
+            params: vec![Design::local("setpoint", ValueAliases::unsigned(8))],
+            return_type: ValueAliases::unsigned(10),
+            locals: vec![Design::local("setpoint", ValueAliases::unsigned(8))],
             body,
         })
     }
@@ -93,10 +93,10 @@ impl Design {
     /// }
     /// ```
     fn pid_duty(b: &mut IrBuilder) -> FunctionId {
-        let i32_ = ValueAliases::i(32);
-        let mut x = Dx::new(b, "control.msl", 62, 21);
+        let i32_ = ValueAliases::signed(32);
+        let mut x = DigitalExpressionBuilder::new(b, "control.msl", 62, 21);
         let kp = x.integer(64, i32_.clone());
-        let e = x.local(0, ValueAliases::i(16));
+        let e = x.local(0, ValueAliases::signed(16));
         let e = x.cast(e, i32_.clone(), i32_.clone());
         let p = x.bin(BinaryOp::Mul, kp, e, i32_.clone());
         let let_p = x.let_(4, p);
@@ -105,9 +105,9 @@ impl Design {
         let pole = x.integer(2, i32_.clone());
         let filtered = x.bin(BinaryOp::Shr, deriv, pole, i32_.clone());
         let kd = x.integer(1024, i32_.clone());
-        let e = x.local(0, ValueAliases::i(16));
-        let e_prev = x.local(1, ValueAliases::i(16));
-        let de = x.bin(BinaryOp::Sub, e, e_prev, ValueAliases::i(16));
+        let e = x.local(0, ValueAliases::signed(16));
+        let e_prev = x.local(1, ValueAliases::signed(16));
+        let de = x.bin(BinaryOp::Sub, e, e_prev, ValueAliases::signed(16));
         let de = x.cast(de, i32_.clone(), i32_.clone());
         let kick = x.bin(BinaryOp::Mul, kd, de, i32_.clone());
         let d = x.bin(BinaryOp::Add, filtered, kick, i32_.clone());
@@ -122,7 +122,7 @@ impl Design {
         let u = x.bin(BinaryOp::Shr, sum, q, i32_.clone());
         let let_u = x.let_(6, u);
         x.at(65, 25);
-        let duty_max = x.integer(2880, ValueAliases::u(12));
+        let duty_max = x.integer(2880, ValueAliases::unsigned(12));
         let u_max = x.cast(duty_max, i32_.clone(), i32_.clone());
         let let_u_max = x.let_(7, u_max);
         x.at(72, 21);
@@ -130,21 +130,21 @@ impl Design {
         let zero = x.integer(0, i32_.clone());
         let u_max = x.local(7, i32_.clone());
         let clamped = x.method(ValueMethod::Clamp, u, vec![zero, u_max], i32_.clone());
-        let duty = x.cast(clamped, ValueAliases::u(12), ValueAliases::u(12));
-        let body = x.block(vec![let_p, let_d, let_u, let_u_max], Some(duty), ValueAliases::u(12));
+        let duty = x.cast(clamped, ValueAliases::unsigned(12), ValueAliases::unsigned(12));
+        let body = x.block(vec![let_p, let_d, let_u, let_u_max], Some(duty), ValueAliases::unsigned(12));
         b.function(BuildFunctionSpec {
             name: "pid_duty".into(),
             origin: Design::origin("control.msl", 62, 13),
             params: vec![
-                Design::local("e", ValueAliases::i(16)),
-                Design::local("e_prev", ValueAliases::i(16)),
+                Design::local("e", ValueAliases::signed(16)),
+                Design::local("e_prev", ValueAliases::signed(16)),
                 Design::local("integ", i32_.clone()),
                 Design::local("deriv", i32_.clone()),
             ],
-            return_type: ValueAliases::u(12),
+            return_type: ValueAliases::unsigned(12),
             locals: vec![
-                Design::local("e", ValueAliases::i(16)),
-                Design::local("e_prev", ValueAliases::i(16)),
+                Design::local("e", ValueAliases::signed(16)),
+                Design::local("e_prev", ValueAliases::signed(16)),
                 Design::local("integ", i32_.clone()),
                 Design::local("deriv", i32_.clone()),
                 Design::local("p", i32_.clone()),
@@ -159,7 +159,7 @@ impl Design {
     /// `sense.msl:29`, the ADC's rounding with the probe as an argument:
     /// `fn adc_code(v: f64, vref: f64) -> u10 { (v / vref * 1024.0 + 0.5).floor().clamp(0.0, 1023.0) as u10 }`.
     fn adc_code(b: &mut IrBuilder) -> FunctionId {
-        let mut x = Dx::new(b, "sense.msl", 29, 17);
+        let mut x = DigitalExpressionBuilder::new(b, "sense.msl", 29, 17);
         let v = x.local(0, ValueType::F64);
         let vref = x.local(1, ValueType::F64);
         let ratio = x.bin(BinaryOp::Div, v, vref, ValueType::F64);
@@ -171,12 +171,12 @@ impl Design {
         let lo = x.real(0.0);
         let hi = x.real(1023.0);
         let clamped = x.method(ValueMethod::Clamp, floor, vec![lo, hi], ValueType::F64);
-        let body = x.cast(clamped, ValueAliases::u(10), ValueAliases::u(10));
+        let body = x.cast(clamped, ValueAliases::unsigned(10), ValueAliases::unsigned(10));
         b.function(BuildFunctionSpec {
             name: "adc_code".into(),
             origin: Design::origin("sense.msl", 29, 9),
             params: vec![Design::local("v", ValueType::F64), Design::local("vref", ValueType::F64)],
-            return_type: ValueAliases::u(10),
+            return_type: ValueAliases::unsigned(10),
             locals: vec![Design::local("v", ValueType::F64), Design::local("vref", ValueType::F64)],
             body,
         })
@@ -185,8 +185,8 @@ impl Design {
     /// The operators of RS-09 AC 1 the buck does not use, at the widths 1 and 64:
     /// `fn mix(a: i64, b: u64, c: u1) -> i64 { (-(a % 7) ^ !a).max(a / 3).min((b as i64) - (c as i64)) }`.
     fn mix(b: &mut IrBuilder) -> FunctionId {
-        let i64_ = ValueAliases::i(64);
-        let mut x = Dx::new(b, "mix.msl", 1, 40);
+        let i64_ = ValueAliases::signed(64);
+        let mut x = DigitalExpressionBuilder::new(b, "mix.msl", 1, 40);
         let a = x.local(0, i64_.clone());
         let seven = x.integer(7, i64_.clone());
         let rem = x.bin(BinaryOp::Rem, a, seven, i64_.clone());
@@ -198,13 +198,13 @@ impl Design {
         let three = x.integer(3, i64_.clone());
         let third = x.bin(BinaryOp::Div, a, three, i64_.clone());
         let max = x.method(ValueMethod::Max, xor, vec![third], i64_.clone());
-        let bv = x.local(1, ValueAliases::u(64));
+        let bv = x.local(1, ValueAliases::unsigned(64));
         let bv = x.cast(bv, i64_.clone(), i64_.clone());
-        let c = x.local(2, ValueAliases::u(1));
+        let c = x.local(2, ValueAliases::unsigned(1));
         let c = x.cast(c, i64_.clone(), i64_.clone());
         let diff = x.bin(BinaryOp::Sub, bv, c, i64_.clone());
         let body = x.method(ValueMethod::Min, max, vec![diff], i64_.clone());
-        let params = vec![Design::local("a", i64_.clone()), Design::local("b", ValueAliases::u(64)), Design::local("c", ValueAliases::u(1))];
+        let params = vec![Design::local("a", i64_.clone()), Design::local("b", ValueAliases::unsigned(64)), Design::local("c", ValueAliases::unsigned(1))];
         b.function(BuildFunctionSpec {
             name: "mix".into(),
             origin: Design::origin("mix.msl", 1, 1),
@@ -271,20 +271,20 @@ fn integers_and_their_operators_print() {
     // The typing rules: a literal outside its type, a width of 0, an operator over two
     // integer types, and a node typed other than its form gives are each one entry.
     let mut b = IrBuilder::new();
-    let mut x = Dx::new(&mut b, "bad.msl", 1, 1);
-    let eight = x.integer(8, ValueAliases::u(3));
-    let three = x.integer(3, ValueAliases::u(9));
+    let mut x = DigitalExpressionBuilder::new(&mut b, "bad.msl", 1, 1);
+    let eight = x.integer(8, ValueAliases::unsigned(3));
+    let three = x.integer(3, ValueAliases::unsigned(9));
     x.at(2, 1);
-    let mixed = x.bin(BinaryOp::Add, eight, three, ValueAliases::u(3));
+    let mixed = x.bin(BinaryOp::Add, eight, three, ValueAliases::unsigned(3));
     x.at(3, 1);
-    let one = x.integer(1, ValueAliases::u(3));
-    let wrong = x.bin(BinaryOp::BitAnd, mixed, one, ValueAliases::u(9));
+    let one = x.integer(1, ValueAliases::unsigned(3));
+    let wrong = x.bin(BinaryOp::BitAnd, mixed, one, ValueAliases::unsigned(9));
     let f = b.function(BuildFunctionSpec {
         name: "bad".into(),
         origin: Design::origin("bad.msl", 1, 1),
-        params: vec![Design::local("w", ValueAliases::u(0))],
-        return_type: ValueAliases::u(9),
-        locals: vec![Design::local("w", ValueAliases::u(0))],
+        params: vec![Design::local("w", ValueAliases::unsigned(0))],
+        return_type: ValueAliases::unsigned(9),
+        locals: vec![Design::local("w", ValueAliases::unsigned(0))],
         body: wrong,
     });
     let _ = f;
@@ -312,7 +312,7 @@ impl Functions {
 
     /// `power.msl:65`, the gate level of `PowerSwitch`: `fn gate_level(g: Bit) -> f64 { if g { 1.0 } else { 0.0 } }`.
     fn gate_level(b: &mut IrBuilder) -> FunctionId {
-        let mut x = Dx::new(b, "power.msl", 65, 27);
+        let mut x = DigitalExpressionBuilder::new(b, "power.msl", 65, 27);
         let cond = x.local(0, ValueType::Bool);
         let on = x.real(1.0);
         let off = x.real(0.0);
@@ -324,7 +324,7 @@ impl Functions {
     /// `fn interlock(hs_cmd: Bit, ls_cmd: Bit) -> Bit { hs_cmd & !ls_cmd }`.
     fn interlock(b: &mut IrBuilder) -> FunctionId {
         let level = ValueType::Bool;
-        let mut x = Dx::new(b, "power.msl", 76, 15);
+        let mut x = DigitalExpressionBuilder::new(b, "power.msl", 76, 15);
         let hs = x.local(0, level.clone());
         let ls = x.local(1, level.clone());
         let not_ls = x.unary(UnaryOp::Not, ls, level.clone());
@@ -547,11 +547,11 @@ fn carriers_and_drives_print() {
     let mut b = IrBuilder::new();
     let body = b.body(Buck::spec("Bad", "bad.msl", 1));
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "bad.msl", 1, 20)).expect("a body this builder handed out");
-    b.carrier(body, Buck::carrier("w", ValueAliases::u(4), CarrierRole::Out, None, "bad.msl", 1, 30)).expect("a body this builder handed out");
-    let value = Dx::new(&mut b, "bad.msl", 2, 9).integer(3, ValueAliases::u(8));
+    b.carrier(body, Buck::carrier("w", ValueAliases::unsigned(4), CarrierRole::Out, None, "bad.msl", 1, 30)).expect("a body this builder handed out");
+    let value = DigitalExpressionBuilder::new(&mut b, "bad.msl", 2, 9).integer(3, ValueAliases::unsigned(8));
     b.drive(body, Drive { carrier: 0, value, after: None, origin: Design::origin("bad.msl", 2, 5), element: None, path: vec![] }).expect("a body this builder handed out");
     let top = b.next_instance_id();
-    let net = b.net(BuildNetSpec { path: "Bad.q".into(), value_type: ValueAliases::u(8), declared_by: top, initial_value: None, origin: Design::origin("bad.msl", 1, 20) });
+    let net = b.net(BuildNetSpec { path: "Bad.q".into(), value_type: ValueAliases::unsigned(8), declared_by: top, initial_value: None, origin: Design::origin("bad.msl", 1, 20) });
     let top = Stage::instance(&mut b, "Bad", body, None, vec![], vec![], vec![net], 1);
     let ir = b.finish(top);
     let broken = ir.check();
@@ -571,11 +571,11 @@ fn a_settle_event_is_built_checked_and_printed() {
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "settle.msl", 1, 20)).expect("a body this builder handed out");
     b.carrier(body, Buck::carrier("ready", ValueType::Bool, CarrierRole::In, None, "settle.msl", 1, 30)).expect("a body this builder handed out");
     let bare = b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Settle, guard: None, origin: Design::origin("settle.msl", 2, 8) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, "settle.msl", 3, 9);
+    let mut x = DigitalExpressionBuilder::new(&mut b, "settle.msl", 3, 9);
     let ready = x.carrier(1, ValueType::Bool);
     let guard = ready;
     let guarded = b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Settle, guard: Some(guard), origin: Design::origin("settle.msl", 4, 8) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, "settle.msl", 5, 9);
+    let mut x = DigitalExpressionBuilder::new(&mut b, "settle.msl", 5, 9);
     let yes = x.boolean(true);
     let commit = x.commit(0, yes, None);
     Buck::reaction(&mut b, body, vec![bare, guarded], vec![commit], vec![], "settle.msl", 5);
@@ -627,8 +627,8 @@ fn events_and_reactions_print() {
         &mut b,
         &[
             ("osc", osc, 0, vec![bit()], vec![200e6]),
-            ("ramp", ramp, 0, vec![bit(), bit(), ValueAliases::u(10), ValueAliases::u(10), bit()], vec![]),
-            ("adc", adc, 1, vec![bit(), ValueAliases::u(10), bit()], vec![1.6, 500e-9, 5e-9]),
+            ("ramp", ramp, 0, vec![bit(), bit(), ValueAliases::unsigned(10), ValueAliases::unsigned(10), bit()], vec![]),
+            ("adc", adc, 1, vec![bit(), ValueAliases::unsigned(10), bit()], vec![1.6, 500e-9, 5e-9]),
             ("a2d", a2d, 1, vec![bit()], vec![0.6, 50e-3]),
         ],
     );
@@ -717,10 +717,10 @@ fn events_and_reactions_print() {
     let mut b = IrBuilder::new();
     let body = b.body(Buck::spec("Bad", "bad.msl", 1));
     b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, "bad.msl", 1, 20)).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, "bad.msl", 2, 9);
-    let guard = x.integer(1, ValueAliases::u(8));
+    let mut x = DigitalExpressionBuilder::new(&mut b, "bad.msl", 2, 9);
+    let guard = x.integer(1, ValueAliases::unsigned(8));
     x.at(3, 9);
-    let value = x.integer(3, ValueAliases::u(8));
+    let value = x.integer(3, ValueAliases::unsigned(8));
     let commit = x.commit(0, value, None);
     let event = b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Changed(0), guard: Some(guard), origin: Design::origin("bad.msl", 2, 5) }).expect("a body this builder handed out");
     Buck::reaction(&mut b, body, vec![event], vec![commit], vec![], "bad.msl", 3);
@@ -754,7 +754,7 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     let mut b = IrBuilder::new();
     let el = Buck::electrical(&mut b);
     let port = |name: &str, column: u32| piperine_ir::BodyNode { name: name.into(), nature: el, role: piperine_ir::NodeRole::Port, initial_value: None, origin: Design::origin(F, 1, column) };
-    let mut x = Dx::new(&mut b, F, 10, 14);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 10, 14);
     let yes = x.boolean(true);
     let stray = x.commit(3, yes, None);
     x.at(11, 22);
@@ -778,19 +778,19 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
         ("stop", ValueType::Bool, CarrierRole::In, None, 1, 82),
         ("q", ValueType::Bool, CarrierRole::Out, None, 1, 57),
         ("aux", ValueType::Bool, CarrierRole::Out, None, 1, 69),
-        ("count", ValueAliases::u(4), CarrierRole::Signal, Some(TypeConstant::Integer(0)), 2, 12),
+        ("count", ValueAliases::unsigned(4), CarrierRole::Signal, Some(TypeConstant::Integer(0)), 2, 12),
     ] {
         b.carrier(body, Buck::carrier(name, value_type, role, initial_value, F, line, column)).expect("a body this builder handed out");
     }
-    let yes = Dx::new(&mut b, F, 3, 10).boolean(true);
+    let yes = DigitalExpressionBuilder::new(&mut b, F, 3, 10).boolean(true);
     b.drive(body, Drive { carrier: 0, value: yes, after: None, origin: Design::origin(F, 3, 5), element: None, path: vec![] }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 4, 9);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 4, 9);
     let q = x.carrier(0, ValueType::Bool);
     b.drive(body, Drive { carrier: 2, value: q, after: None, origin: Design::origin(F, 4, 5), element: None, path: vec![] }).expect("a body this builder handed out");
     let changed = b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 8) }).expect("a body this builder handed out");
-    let count = Dx::new(&mut b, F, 6, 14).carrier(4, ValueAliases::u(4));
+    let count = DigitalExpressionBuilder::new(&mut b, F, 6, 14).carrier(4, ValueAliases::unsigned(4));
     b.event(body, piperine_ir::Event { source: piperine_ir::EventSource::Cross { expression: count, ttol: None, etol: None }, guard: None, origin: Design::origin(F, 6, 8) }).expect("a body this builder handed out");
-    let mut x = Dx::new(&mut b, F, 8, 15);
+    let mut x = DigitalExpressionBuilder::new(&mut b, F, 8, 15);
     let no = x.boolean(false);
     let to_input = x.commit(1, no, None);
     x.at(9, 14);
@@ -798,7 +798,7 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     let to_driven = x.commit(2, yes, None);
     Buck::reaction(&mut b, body, vec![changed, 7], vec![to_input, to_driven], vec![], F, 7);
     let top = b.next_instance_id();
-    let nets: Vec<IrNetId> = [("en", ValueType::Bool), ("stop", ValueType::Bool), ("q", ValueType::Bool), ("aux", ValueType::Bool), ("count", ValueAliases::u(4))]
+    let nets: Vec<IrNetId> = [("en", ValueType::Bool), ("stop", ValueType::Bool), ("q", ValueType::Bool), ("aux", ValueType::Bool), ("count", ValueAliases::unsigned(4))]
         .into_iter()
         .map(|(n, value_type)| b.net(BuildNetSpec { path: format!("Bad.{n}"), value_type, declared_by: top, initial_value: None, origin: Design::origin(F, 1, 1) }))
         .collect();
@@ -833,12 +833,12 @@ fn a_carrier_initial_value_outside_its_type_is_an_entry() {
     let body = b.body(Buck::spec("Inits", F, 1));
     for (name, value_type, initial_value, column) in [
         ("a", ValueType::Bool, TypeConstant::Integer(1), 18),
-        ("b", ValueAliases::u(4), TypeConstant::Integer(16), 32),
-        ("c", ValueAliases::i(4), TypeConstant::Integer(-9), 51),
+        ("b", ValueAliases::unsigned(4), TypeConstant::Integer(16), 32),
+        ("c", ValueAliases::signed(4), TypeConstant::Integer(-9), 51),
         ("d", ValueType::F64, TypeConstant::Bool(true), 70),
-        ("e", ValueAliases::u(4), TypeConstant::Integer(15), 92),
-        ("f", ValueAliases::i(4), TypeConstant::Integer(-8), 111),
-        ("g", ValueAliases::u(4), TypeConstant::Integer(-1), 130),
+        ("e", ValueAliases::unsigned(4), TypeConstant::Integer(15), 92),
+        ("f", ValueAliases::signed(4), TypeConstant::Integer(-8), 111),
+        ("g", ValueAliases::unsigned(4), TypeConstant::Integer(-1), 130),
     ] {
         b.carrier(body, Buck::carrier(name, value_type, CarrierRole::Out, Some(initial_value), F, 1, column)).expect("a body this builder handed out");
     }
@@ -943,8 +943,8 @@ impl Levels {
 
     /// `fn alike(a: Bit<u8>, b: Bit<u8>) -> bool { same(a, b) }`.
     fn alike(b: &mut IrBuilder) {
-        let word = ValueAliases::u(8);
-        let mut x = Dx::new(b, Levels::F, 4, 9);
+        let word = ValueAliases::unsigned(8);
+        let mut x = DigitalExpressionBuilder::new(b, Levels::F, 4, 9);
         let (l, r) = (x.local(0, word.clone()), x.local(1, word.clone()));
         let body = x.same(l, r);
         let params = vec![Design::local("a", word.clone()), Design::local("b", word)];
@@ -954,14 +954,14 @@ impl Levels {
     /// `fn recode(a: u4) -> Option<i4> { cast::<u4, i4>(a) }` and, to a type that decodes only some tags,
     /// `fn tagged(a: u2) -> Option<u2> { cast::<u2, State>(a) }` (tags 0, 1, 2): a cast is an `Option` (§22.1.3).
     fn casts(b: &mut IrBuilder) {
-        let mut x = Dx::new(b, Levels::F, 5, 9);
-        let a = x.local(0, ValueAliases::u(4));
-        let body = x.level_cast(a, ValueAliases::i(4), None, ValueType::Option(Box::new(ValueAliases::i(4))));
-        Functions::function(b, "recode", Levels::F, 5, vec![Design::local("a", ValueAliases::u(4))], ValueType::Option(Box::new(ValueAliases::i(4))), vec![], body);
-        let mut x = Dx::new(b, Levels::F, 6, 9);
-        let a = x.local(0, ValueAliases::u(2));
-        let body = x.level_cast(a, ValueAliases::u(2), Some(vec![0, 1, 2]), ValueType::Option(Box::new(ValueAliases::u(2))));
-        Functions::function(b, "tagged", Levels::F, 6, vec![Design::local("a", ValueAliases::u(2))], ValueType::Option(Box::new(ValueAliases::u(2))), vec![], body);
+        let mut x = DigitalExpressionBuilder::new(b, Levels::F, 5, 9);
+        let a = x.local(0, ValueAliases::unsigned(4));
+        let body = x.level_cast(a, ValueAliases::signed(4), None, ValueType::Option(Box::new(ValueAliases::signed(4))));
+        Functions::function(b, "recode", Levels::F, 5, vec![Design::local("a", ValueAliases::unsigned(4))], ValueType::Option(Box::new(ValueAliases::signed(4))), vec![], body);
+        let mut x = DigitalExpressionBuilder::new(b, Levels::F, 6, 9);
+        let a = x.local(0, ValueAliases::unsigned(2));
+        let body = x.level_cast(a, ValueAliases::unsigned(2), Some(vec![0, 1, 2]), ValueType::Option(Box::new(ValueAliases::unsigned(2))));
+        Functions::function(b, "tagged", Levels::F, 6, vec![Design::local("a", ValueAliases::unsigned(2))], ValueType::Option(Box::new(ValueAliases::unsigned(2))), vec![], body);
     }
 }
 
@@ -985,14 +985,14 @@ fn same_and_cast_type_print_and_check() {
 
     // Each form whose operands fit no rule is one entry at its origin.
     let mut b = IrBuilder::new();
-    let mut x = Dx::new(&mut b, Levels::F, 1, 9);
-    let (l, r) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::u(1)));
+    let mut x = DigitalExpressionBuilder::new(&mut b, Levels::F, 1, 9);
+    let (l, r) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(1)));
     let alike = x.same(l, r);
-    Functions::function(&mut b, "bad_same", Levels::F, 1, vec![Design::local("a", ValueType::Bool), Design::local("b", ValueAliases::u(1))], ValueType::Bool, vec![], alike);
-    let mut x = Dx::new(&mut b, Levels::F, 2, 9);
-    let a = x.local(0, ValueAliases::u(4));
-    let wide = x.level_cast(a, ValueAliases::u(5), None, ValueType::Option(Box::new(ValueAliases::u(5))));
-    Functions::function(&mut b, "bad_cast", Levels::F, 2, vec![Design::local("a", ValueAliases::u(4))], ValueType::Option(Box::new(ValueAliases::u(5))), vec![], wide);
+    Functions::function(&mut b, "bad_same", Levels::F, 1, vec![Design::local("a", ValueType::Bool), Design::local("b", ValueAliases::unsigned(1))], ValueType::Bool, vec![], alike);
+    let mut x = DigitalExpressionBuilder::new(&mut b, Levels::F, 2, 9);
+    let a = x.local(0, ValueAliases::unsigned(4));
+    let wide = x.level_cast(a, ValueAliases::unsigned(5), None, ValueType::Option(Box::new(ValueAliases::unsigned(5))));
+    Functions::function(&mut b, "bad_cast", Levels::F, 2, vec![Design::local("a", ValueAliases::unsigned(4))], ValueType::Option(Box::new(ValueAliases::unsigned(5))), vec![], wide);
     let broken = Design::finish(b).check();
     let at = |line: u32, what: &str| broken.iter().filter(|e| e.origin.line == line && e.what.contains(what)).count();
     assert_eq!(at(1, "the operands of `same` do not fit its types"), 1, "{broken:#?}");

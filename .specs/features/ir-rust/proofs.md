@@ -412,7 +412,7 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 test golden::tests::the_print_precision_is_read_from_the_token ... ok
 test golden::tests::a_wrong_row_count_names_both_counts ... ok
 test golden::tests::a_grid_mismatch_names_the_point ... ok
-test ngspice::tests::a_missing_binary_fails_naming_the_opt_out ... ok
+test ngspice::tests::a_missing_binary_fails_naming_the_exclusion ... ok
 test ngspice::tests::skip_passes_and_prints_one_line ... ok
 test waveform::tests::a_time_outside_the_result_is_none ... ok
 test ngspice::tests::the_binary_comes_from_the_variable_or_the_path ... ok

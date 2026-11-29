@@ -11,16 +11,16 @@ const ORIGIN: &str = "sensitivity_fallback.rs";
 const G_DEFAULT: [u8; 8] = 1.0e-3_f64.to_le_bytes();
 
 /// A conductance that declares its partial against the param `g`: the sensitivity takes the analytic path.
-pub struct Gan;
+pub struct AnalyticConductance;
 static GAN_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static GAN_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Gan {
+impl Device for AnalyticConductance {
     fn prototype() -> &'static RawShape<'static> {
         GAN_SHAPE.get_or_init(|| SensitivityFallbackShapes::conductor_shape(true)).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Gan, Arc::clone(GAN_SHAPE.get_or_init(|| SensitivityFallbackShapes::conductor_shape(true)))))
+        Ok((AnalyticConductance, Arc::clone(GAN_SHAPE.get_or_init(|| SensitivityFallbackShapes::conductor_shape(true)))))
     }
     fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         SensitivityFallbackShapes::conductor_eval(cx, k);
@@ -29,33 +29,33 @@ impl Device for Gan {
 }
 
 /// A conductance that declares no partial against the param `g`: the sensitivity falls back to a finite difference.
-pub struct Gfb;
+pub struct FallbackConductance;
 static GFB_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 static GFB_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for Gfb {
+impl Device for FallbackConductance {
     fn prototype() -> &'static RawShape<'static> {
         GFB_SHAPE.get_or_init(|| SensitivityFallbackShapes::conductor_shape(false)).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((Gfb, Arc::clone(GFB_SHAPE.get_or_init(|| SensitivityFallbackShapes::conductor_shape(false)))))
+        Ok((FallbackConductance, Arc::clone(GFB_SHAPE.get_or_init(|| SensitivityFallbackShapes::conductor_shape(false)))))
     }
     fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         SensitivityFallbackShapes::conductor_eval(cx, k);
         Ok(())
     }
 }
-impl Gan {
+impl AnalyticConductance {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        GAN_MODULE.get_or_init(|| module::<Gan>("Gan"))
+        GAN_MODULE.get_or_init(|| module::<AnalyticConductance>("Gan"))
     }
 }
 
-impl Gfb {
+impl FallbackConductance {
     /// The module of the device, built once.
     pub fn module() -> &'static CallModule {
-        GFB_MODULE.get_or_init(|| module::<Gfb>("Gfb"))
+        GFB_MODULE.get_or_init(|| module::<FallbackConductance>("Gfb"))
     }
 }
 

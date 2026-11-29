@@ -1342,10 +1342,10 @@ Proof: run sourcetables | test discrete_control_gives_the_closest_sample ... ok
 Proof: run sourcetables | test cubic_reproduces_a_cubic_polynomial ... ok
 
 **C49** - Extrapolation `C` holds the end value, `L` the end slope's line, per end. (PI-10, AC 4; T41)
-Proof: run sourcetables | test extrapolation_c_and_l_at_each_end ... ok
+Proof: run sourcetables | test tables::extrapolation_capacitance_and_inductance_at_each_end ... ok
 
 **C50** - `E` outside the table under known control fails the analysis with `E0705` naming the instance and the call. (PI-10, AC 5; T41)
-Proof: run sourcetables | test extrapolation_e_outside_is_e0705 ... ok
+Proof: run sourcetables | test tables::extrapolation_error_outside_is_e0705 ... ok
 
 **C51** - A control string not of §22.2.15's form is `E0703`. (PI-10, AC 6; T39)
 Proof: run elabfiles | test a_bad_control_string_is_e0703 ... ok
@@ -1360,7 +1360,7 @@ Proof: run sourcetables | test the_table_diode_passes_the_partials_verifier ... 
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C55** - `piperine fmt --check` exits 0 over each stdlib file. (PI-11, AC 1; T26)
-Proof: run clicommands | test fmt_check_passes_on_every_stdlib_file ... ok
+Proof: run clicommands | test commands::fmt_check_passes_on_every_standard_library_file ... ok
 
 **C56** - `piperine fmt --check` exits 0 in `examples/buck`. (PI-11, AC 2; T26)
 Proof: run clicommands | test fmt_check_passes_in_examples_buck ... ok

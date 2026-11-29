@@ -1637,7 +1637,7 @@ Proof: run sourceevents | test pfd3_rising_together_leaves_state_unchanged ... o
 Proof: run sourceevents | test a_settle_reaction_reads_an_event_as_true_only_when_settle_fires_it ... ok
 
 **C5** - `on d.changed() && en && !en.changed()` fires only when `d` changed, `en` is true and did not change. (UE-02, AC 1; T15)
-Proof: run sourceevents | test a_guard_reading_events_fires_only_when_d_changed_with_en_high_and_still ... ok
+Proof: run sourceevents | test events::a_guard_reading_events_fires_only_when_data_changed_with_enable_high_and_still ... ok
 
 **C6** - A guard reading an event reads what the reaction would read in that microstep. (UE-02, AC 2; T15)
 Proof: run sourceevents | test a_guard_reads_what_the_reaction_would_read ... ok
@@ -1702,7 +1702,7 @@ Proof: run typesevents | test a_function_returning_event_is_accepted_in_every_ev
 Proof: run sourceevents | test an_event_function_in_every_event_position ... ok
 
 **C24** - `handshake` heads a reaction that runs exactly when `req` rises with `ack` high. (UE-04, AC 2; T29)
-Proof: run sourceevents | test handshake_fires_when_req_rises_with_ack_high ... ok
+Proof: run sourceevents | test events::handshake_fires_when_request_rises_with_acknowledge_high ... ok
 
 **C25** - An `Event` function read as a `bool` in a body says whether it fired. (UE-04, AC 3; T29)
 Proof: run sourceevents | test an_event_function_read_as_a_bool_says_whether_it_fired ... ok
@@ -1712,7 +1712,7 @@ Proof: run typesevents | test a_function_returning_event_outside_an_event_positi
 
 **C27** - `limexp` checks and elaborates from the stdlib with its closure. (UE-05, AC 1; T17, T18)
 Proof: run typesanalog | test limexp_checks_with_its_closure_bindings ... ok
-Proof: run sourcelimexp | test limexp_elaborates_from_the_stdlib_with_its_closure ... ok
+Proof: run sourcelimexp | test limited_exponential::limexp_elaborates_from_the_standard_library_with_its_closure ... ok
 
 **C28** - A `limexp` diode and an `exp` diode under `pnjlim` agree at the operating point under `DC_VOLTAGE`. (UE-05, AC 2; T18)
 Proof: run sourcelimexp | test limexp_and_pnjlim_diodes_agree_at_the_operating_point ... ok

@@ -15,7 +15,7 @@ struct IntegratedPackage;
 
 impl IntegratedPackage {
     /// The directory of the package.
-    fn dir() -> PathBuf {
+    fn directory() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/integrated")
     }
 
@@ -26,7 +26,7 @@ impl IntegratedPackage {
 
     /// `piperine <args>` in the package, with the shared cache.
     fn run(args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_piperine")).args(args).current_dir(IntegratedPackage::dir()).env("PIPERINE_CACHE_DIR", IntegratedPackage::cache()).env_remove("PIPERINE_BACKEND").output().expect("run piperine")
+        Command::new(env!("CARGO_BIN_EXE_piperine")).args(args).current_dir(IntegratedPackage::directory()).env("PIPERINE_CACHE_DIR", IntegratedPackage::cache()).env_remove("PIPERINE_BACKEND").output().expect("run piperine")
     }
 
     /// The standard output of `piperine run pi_loop`, run once; the run must have completed.

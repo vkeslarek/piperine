@@ -11,7 +11,7 @@ use crate::probe;
 use std::sync::{Mutex, OnceLock};
 
 use alone::Alone;
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use piperine_abi::caller::{CallerCommit, Handle};
 use piperine_abi::raw::{CallModule, cell, status};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Statement, StatementId, ValueType};
@@ -51,12 +51,12 @@ impl Functions {
 
     /// The IR of the functions of the tests below, with the MSL each transcribes.
     fn library() -> Ir {
-        let (u16, boolean) = (ValueAliases::u(16), ValueType::Bool);
+        let (u16, boolean) = (ValueAliases::unsigned(16), ValueType::Bool);
         let mut b = IrBuilder::new();
 
         // control.msl:1  fn sum_to(n: u16) -> u16 { let mut s = 0; let mut i = 0; while i < n { s += i; i += 1; } s }
         let locals = vec![Functions::local("n", u16.clone(), false), Functions::local("s", u16.clone(), true), Functions::local("i", u16.clone(), true)];
-        let mut x = Dx::new(&mut b, FILE, 2, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 2, 5);
         let (zero, zero_again) = (x.integer(0, u16.clone()), x.integer(0, u16.clone()));
         let (let_s, let_i) = (x.let_(1, zero), x.let_(2, zero_again));
         let (i, n) = (x.local(2, u16.clone()), x.local(0, u16.clone()));
@@ -67,7 +67,7 @@ impl Functions {
         let step = Functions::assign(&mut b, 2, Some(BinaryOp::Add), one);
         let looped = Functions::control(&mut b, Expression::While { condition: below, body: vec![add, step] }, ValueType::Unit, 3);
         let looped = b.statement(Statement::Expression(looped));
-        let mut x = Dx::new(&mut b, FILE, 4, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 4, 5);
         let result = x.local(1, u16.clone());
         let body = x.block(vec![let_s, let_i, looped], Some(result), u16.clone());
         Functions::define(&mut b, "sum_to", 1, locals, 1, u16.clone(), body);
@@ -78,7 +78,7 @@ impl Functions {
         //     s
         // }
         let locals = vec![Functions::local("n", u16.clone(), false), Functions::local("s", u16.clone(), true), Functions::local("k", u16.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 11, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 11, 5);
         let zero = x.integer(0, u16.clone());
         let let_s = x.let_(1, zero);
         let (k, three) = (x.local(2, u16.clone()), x.integer(3, u16.clone()));
@@ -91,7 +91,7 @@ impl Functions {
         let skip = b.statement(Statement::Expression(skip));
         let stop = Functions::control(&mut b, Expression::Break(None), ValueType::Unit, 13);
         let stop = b.statement(Statement::Expression(stop));
-        let mut x = Dx::new(&mut b, FILE, 12, 9);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 12, 9);
         let if_three = x.when(is_three, vec![skip], None);
         let if_three = x.statement(if_three);
         let if_two = x.when(below_two, vec![stop], None);
@@ -99,12 +99,12 @@ impl Functions {
         let double = Functions::assign(&mut b, 1, Some(BinaryOp::Mul), doubled);
         let add = Functions::assign(&mut b, 1, Some(BinaryOp::Add), k_value);
         let (low, high) = {
-            let mut x = Dx::new(&mut b, FILE, 11, 20);
+            let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 11, 20);
             (x.integer(0, u16.clone()), x.local(0, u16.clone()))
         };
         let looped = Functions::control(&mut b, Expression::ForRange { local: 2, low, high, inclusive: true, reverse: true, body: vec![if_three, if_two, double, add] }, ValueType::Unit, 11);
         let looped = b.statement(Statement::Expression(looped));
-        let mut x = Dx::new(&mut b, FILE, 16, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 16, 5);
         let result = x.local(1, u16.clone());
         let body = x.block(vec![let_s, looped], Some(result), u16.clone());
         Functions::define(&mut b, "countdown", 10, locals, 1, u16.clone(), body);
@@ -114,7 +114,7 @@ impl Functions {
         //     loop { if i * i > limit { break i; } i += 1; }
         // }
         let locals = vec![Functions::local("limit", u16.clone(), false), Functions::local("i", u16.clone(), true)];
-        let mut x = Dx::new(&mut b, FILE, 21, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 21, 5);
         let one = x.integer(1, u16.clone());
         let let_i = x.let_(1, one);
         let (i, i_again) = (x.local(1, u16.clone()), x.local(1, u16.clone()));
@@ -124,31 +124,31 @@ impl Functions {
         let (found, one) = (x.local(1, u16.clone()), x.integer(1, u16.clone()));
         let leave = Functions::control(&mut b, Expression::Break(Some(found)), ValueType::Unit, 22);
         let leave = b.statement(Statement::Expression(leave));
-        let mut x = Dx::new(&mut b, FILE, 22, 9);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 22, 9);
         let if_over = x.when(over, vec![leave], None);
         let if_over = x.statement(if_over);
         let step = Functions::assign(&mut b, 1, Some(BinaryOp::Add), one);
         let looped = Functions::control(&mut b, Expression::Loop { body: vec![if_over, step] }, u16.clone(), 22);
-        let mut x = Dx::new(&mut b, FILE, 24, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 24, 5);
         let body = x.block(vec![let_i], Some(looped), u16.clone());
         Functions::define(&mut b, "first_square_over", 20, locals, 1, u16.clone(), body);
 
         // control.msl:30  fn find_root(n: u16) -> u16 { for k in 0..n { if k * k == 49 { return k; } } 255 }
         let locals = vec![Functions::local("n", u16.clone(), false), Functions::local("k", u16.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 31, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 31, 5);
         let (k, k_again, forty_nine) = (x.local(1, u16.clone()), x.local(1, u16.clone()), x.integer(49, u16.clone()));
         let square = x.bin(BinaryOp::Mul, k, k_again, u16.clone());
         let is_root = x.bin(BinaryOp::Eq, square, forty_nine, boolean.clone());
         let root = x.local(1, u16.clone());
         let give = Functions::control(&mut b, Expression::Return(Some(root)), ValueType::Unit, 31);
         let give = b.statement(Statement::Expression(give));
-        let mut x = Dx::new(&mut b, FILE, 31, 9);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 31, 9);
         let if_root = x.when(is_root, vec![give], None);
         let if_root = x.statement(if_root);
         let (zero, n) = (x.integer(0, u16.clone()), x.local(0, u16.clone()));
         let looped = Functions::control(&mut b, Expression::ForRange { local: 1, low: zero, high: n, inclusive: false, reverse: false, body: vec![if_root] }, ValueType::Unit, 31);
         let looped = b.statement(Statement::Expression(looped));
-        let mut x = Dx::new(&mut b, FILE, 32, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 32, 5);
         let fallback = x.integer(255, u16.clone());
         let body = x.block(vec![looped], Some(fallback), u16.clone());
         Functions::define(&mut b, "find_root", 30, locals, 1, u16.clone(), body);
@@ -156,19 +156,19 @@ impl Functions {
         // control.msl:40  fn doubled(x: f64, n: u8) -> f64 { let mut y = x; for _k in 0..n { y *= 2.0; } y }
         let locals = vec![
             Functions::local("x", ValueType::F64, false),
-            Functions::local("n", ValueAliases::u(8), false),
+            Functions::local("n", ValueAliases::unsigned(8), false),
             Functions::local("y", ValueType::F64, true),
-            Functions::local("k", ValueAliases::u(8), false),
+            Functions::local("k", ValueAliases::unsigned(8), false),
         ];
-        let mut x = Dx::new(&mut b, FILE, 41, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 41, 5);
         let start = x.local(0, ValueType::F64);
         let let_y = x.let_(2, start);
         let two = x.real(2.0);
-        let (zero, n) = (x.integer(0, ValueAliases::u(8)), x.local(1, ValueAliases::u(8)));
+        let (zero, n) = (x.integer(0, ValueAliases::unsigned(8)), x.local(1, ValueAliases::unsigned(8)));
         let scale = Functions::assign(&mut b, 2, Some(BinaryOp::Mul), two);
         let looped = Functions::control(&mut b, Expression::ForRange { local: 3, low: zero, high: n, inclusive: false, reverse: false, body: vec![scale] }, ValueType::Unit, 42);
         let looped = b.statement(Statement::Expression(looped));
-        let mut x = Dx::new(&mut b, FILE, 43, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 43, 5);
         let result = x.local(2, ValueType::F64);
         let body = x.block(vec![let_y, looped], Some(result), ValueType::F64);
         Functions::define(&mut b, "doubled", 40, locals, 2, ValueType::F64, body);
@@ -178,13 +178,13 @@ impl Functions {
 
     /// The IR of `fact`, `twice` and `demo`, with the MSL each transcribes.
     fn function_library() -> Ir {
-        let (u16, boolean) = (ValueAliases::u(16), ValueType::Bool);
+        let (u16, boolean) = (ValueAliases::unsigned(16), ValueType::Bool);
         let function = ValueType::Fn(vec![u16.clone()], Box::new(u16.clone()));
         let mut b = IrBuilder::new();
 
         // control.msl:100  fn fact(n: u16) -> u16 { if n < 2 { 1 } else { n * fact(n - 1) } }
         let locals = vec![Functions::local("n", u16.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 101, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 101, 5);
         let (n, two) = (x.local(0, u16.clone()), x.integer(2, u16.clone()));
         let small = x.bin(BinaryOp::LessThan, n, two, boolean.clone());
         let one = x.integer(1, u16.clone());
@@ -197,7 +197,7 @@ impl Functions {
 
         // control.msl:110  fn twice(f: fn(u16) -> u16, x: u16) -> u16 { f(f(x)) }
         let locals = vec![Functions::local("f", function.clone(), false), Functions::local("x", u16.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 111, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 111, 5);
         let (f, f_again, value) = (x.local(0, function.clone()), x.local(0, function.clone()), x.local(1, u16.clone()));
         let inner = Functions::control(&mut b, Expression::CallValue { callee: f_again, arguments: vec![value] }, u16.clone(), 111);
         let body = Functions::control(&mut b, Expression::CallValue { callee: f, arguments: vec![inner] }, u16.clone(), 111);
@@ -205,16 +205,16 @@ impl Functions {
 
         // control.msl:120  fn demo(x: u16) -> u16 { let add = |y| y + x; twice(add, 1) + twice(fact, 3) }
         let locals = vec![Functions::local("x", u16.clone(), false), Functions::local("add", function.clone(), false), Functions::local("y", u16.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 121, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 121, 5);
         let (y, captured) = (x.local(2, u16.clone()), x.local(0, u16.clone()));
         let sum = x.bin(BinaryOp::Add, y, captured, u16.clone());
         let closure = Functions::control(&mut b, Expression::Closure { params: vec![2], body: sum }, function.clone(), 121);
         let let_add = b.statement(Statement::Let { local: 1, initial_value: closure });
-        let mut x = Dx::new(&mut b, FILE, 121, 30);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 121, 30);
         let (add, one) = (x.local(1, function.clone()), x.integer(1, u16.clone()));
         let first = x.call(FunctionId(1), vec![add, one], u16.clone());
         let reference = Functions::control(&mut b, Expression::FunctionRef(FunctionId(0)), function.clone(), 122);
-        let mut x = Dx::new(&mut b, FILE, 122, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 122, 5);
         let three = x.integer(3, u16.clone());
         let second = x.call(FunctionId(1), vec![reference, three], u16.clone());
         let total = x.bin(BinaryOp::Add, first, second, u16.clone());
@@ -223,7 +223,7 @@ impl Functions {
 
         // control.msl:130  fn forever(n: u16) -> u16 { forever(n + 1) }
         let locals = vec![Functions::local("n", u16.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 131, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 131, 5);
         let (n, one) = (x.local(0, u16.clone()), x.integer(1, u16.clone()));
         let next = x.bin(BinaryOp::Add, n, one, u16.clone());
         let body = x.call(FunctionId(3), vec![next], u16.clone());
@@ -239,7 +239,7 @@ impl Functions {
 
         // control.msl:140  fn twice(y: f64) -> f64 { y * 2.0 }
         let locals = vec![Functions::local("y", ValueType::F64, false)];
-        let mut x = Dx::new(&mut b, FILE, 141, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 141, 5);
         let (y, two) = (x.local(0, ValueType::F64), x.real(2.0));
         let body = x.bin(BinaryOp::Mul, y, two, ValueType::F64);
         let twice = Functions::define(&mut b, "twice", 140, locals, 1, ValueType::F64, body);
@@ -250,7 +250,7 @@ impl Functions {
 
         // control.msl:160  fn scaler(k: f64) -> fn(f64) -> f64 { |y| y * k }
         let locals = vec![Functions::local("k", ValueType::F64, false), Functions::local("y", ValueType::F64, false)];
-        let mut x = Dx::new(&mut b, FILE, 161, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 161, 5);
         let (y, k) = (x.local(1, ValueType::F64), x.local(0, ValueType::F64));
         let product = x.bin(BinaryOp::Mul, y, k, ValueType::F64);
         let body = Functions::control(&mut b, Expression::Closure { params: vec![1], body: product }, function.clone(), 161);
@@ -258,7 +258,7 @@ impl Functions {
 
         // control.msl:170  fn compose(f: fn(f64) -> f64, g: fn(f64) -> f64) -> fn(f64) -> f64 { |y| f(g(y)) }
         let locals = vec![Functions::local("f", function.clone(), false), Functions::local("g", function.clone(), false), Functions::local("y", ValueType::F64, false)];
-        let mut x = Dx::new(&mut b, FILE, 171, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 171, 5);
         let (f, g, y) = (x.local(0, function.clone()), x.local(1, function.clone()), x.local(2, ValueType::F64));
         let inner = Functions::control(&mut b, Expression::CallValue { callee: g, arguments: vec![y] }, ValueType::F64, 171);
         let outer = Functions::control(&mut b, Expression::CallValue { callee: f, arguments: vec![inner] }, ValueType::F64, 171);
@@ -267,7 +267,7 @@ impl Functions {
 
         // control.msl:180  fn demo(x: f64) -> f64 { let s = scaler(3.0); compose(s, doubler())(x) + s(x) }
         let locals = vec![Functions::local("x", ValueType::F64, false), Functions::local("s", function.clone(), false)];
-        let mut x = Dx::new(&mut b, FILE, 181, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 181, 5);
         let three = x.real(3.0);
         let made = x.call(scaler, vec![three], function.clone());
         let let_s = x.let_(1, made);
@@ -276,7 +276,7 @@ impl Functions {
         let (input, s_again, input_again) = (x.local(0, ValueType::F64), x.local(1, function.clone()), x.local(0, ValueType::F64));
         let first = Functions::control(&mut b, Expression::CallValue { callee: composed, arguments: vec![input] }, ValueType::F64, 182);
         let second = Functions::control(&mut b, Expression::CallValue { callee: s_again, arguments: vec![input_again] }, ValueType::F64, 182);
-        let mut x = Dx::new(&mut b, FILE, 182, 5);
+        let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 182, 5);
         let total = x.bin(BinaryOp::Add, first, second, ValueType::F64);
         let body = x.block(vec![let_s], Some(total), ValueType::F64);
         Functions::define(&mut b, "demo", 180, locals, 1, ValueType::F64, body);
@@ -390,17 +390,17 @@ fn known_control_prints_plain_rust_and_runs() {
 fn a_known_loop_past_the_bound_panics_naming_it() {
     // Q5 (b): a loop that never ends is a panic naming the loop, not a hang: `loop {}` made of
     // `let mut i = 0; loop { i += 1; }` at control.msl:50
-    let u16 = ValueAliases::u(16);
+    let u16 = ValueAliases::unsigned(16);
     let mut b = IrBuilder::new();
     let locals = vec![Functions::local("i", u16.clone(), true)];
-    let mut x = Dx::new(&mut b, FILE, 51, 5);
+    let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 51, 5);
     let zero = x.integer(0, u16.clone());
     let let_i = x.let_(0, zero);
     let one = x.integer(1, u16.clone());
     let step = Functions::assign(&mut b, 0, Some(BinaryOp::Add), one);
     let looped = Functions::control(&mut b, Expression::Loop { body: vec![step] }, ValueType::Unit, 52);
     let looped = b.statement(Statement::Expression(looped));
-    let mut x = Dx::new(&mut b, FILE, 53, 5);
+    let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 53, 5);
     let body = x.block(vec![let_i, looped], None, ValueType::Unit);
     Functions::define(&mut b, "spin", 50, locals, 0, ValueType::Unit, body);
     let ir = Alone::finish(b);
@@ -428,31 +428,31 @@ impl Design {
     /// }
     /// ```
     fn looper(b: &mut IrBuilder) -> BodyId {
-        let byte = ValueAliases::u(8);
+        let byte = ValueAliases::unsigned(8);
         let body = b.body(Buck::spec("Looper", FILE, 90));
-        for (name, ty, role, col) in [("clk", ValueType::Bool, CarrierRole::In, 20), ("stop", ValueType::Bool, CarrierRole::In, 30), ("q", ValueAliases::u(8), CarrierRole::Out, 40)] {
+        for (name, ty, role, col) in [("clk", ValueType::Bool, CarrierRole::In, 20), ("stop", ValueType::Bool, CarrierRole::In, 30), ("q", ValueAliases::unsigned(8), CarrierRole::Out, 40)] {
             b.carrier(body, Buck::carrier(name, ty, role, None, FILE, 90, col)).expect("a body this builder handed out");
         }
         let rise = Buck::rise(b, body, 0, FILE, 91, 8);
-        let mut x = Dx::new(b, FILE, 92, 9);
-        let zero = x.integer(0, ValueAliases::u(8));
+        let mut x = DigitalExpressionBuilder::new(b, FILE, 92, 9);
+        let zero = x.integer(0, ValueAliases::unsigned(8));
         let let_i = x.let_(0, zero);
         let i = x.local(0, byte.clone());
         let commit = x.commit(2, i, None);
         let stop = x.carrier(1, ValueType::Bool);
         let leave = Functions::control(b, Expression::Break(None), ValueType::Unit, 94);
         let leave = b.statement(Statement::Expression(leave));
-        let mut x = Dx::new(b, FILE, 94, 9);
+        let mut x = DigitalExpressionBuilder::new(b, FILE, 94, 9);
         let if_stop = x.when(stop, vec![leave], None);
         let if_stop = x.statement(if_stop);
-        let one = x.integer(1, ValueAliases::u(8));
+        let one = x.integer(1, ValueAliases::unsigned(8));
         let step = Functions::assign(b, 0, Some(BinaryOp::Add), one);
-        let mut x = Dx::new(b, FILE, 95, 9);
-        let (i, two) = (x.local(0, byte.clone()), x.integer(2, ValueAliases::u(8)));
+        let mut x = DigitalExpressionBuilder::new(b, FILE, 95, 9);
+        let (i, two) = (x.local(0, byte.clone()), x.integer(2, ValueAliases::unsigned(8)));
         let is_two = x.bin(BinaryOp::Eq, i, two, ValueType::Bool);
         let leave = Functions::control(b, Expression::Break(None), ValueType::Unit, 95);
         let leave = b.statement(Statement::Expression(leave));
-        let mut x = Dx::new(b, FILE, 95, 9);
+        let mut x = DigitalExpressionBuilder::new(b, FILE, 95, 9);
         let if_two = x.when(is_two, vec![leave], None);
         let if_two = x.statement(if_two);
         let looped = Functions::control(b, Expression::Loop { body: vec![commit, if_stop, step, if_two] }, ValueType::Unit, 93);

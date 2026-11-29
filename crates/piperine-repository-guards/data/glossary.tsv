@@ -212,5 +212,5 @@ trbdf	the TR-BDF2 integration scheme
 reprs	plural of repr
 println	the Rust print macro
 api	the host API crate
-rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance	diode_rs,diode_rs_runs_and_prints_the_skip_line_without_ngspice,diode_rs_with_rs_zero_merges_and_matches_rdiode
+rs	the Rust source file suffix (`mod.rs`), and in a SPICE diode name its series resistance	diode_rs
 sim	the reserved `sim` stream of MSL text

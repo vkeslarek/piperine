@@ -13,13 +13,13 @@ use piperine_ir::{
 };
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
-use piperine_transpile::{Error, Transpiler};
+use piperine_transpile::{TranspileError, Transpiler};
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
 
-use digital::{Buck, Dx};
+use digital::{Buck, DigitalExpressionBuilder};
 use mixed::BuiltDesign;
 use piperine_ir_fixtures::mixed::TopDesign;
 
@@ -37,7 +37,7 @@ struct TopClock;
 impl TopClock {
     /// The 200 MHz oscillator on the net `Top.clk`: it toggles every 2.5 ns from 2.5 ns.
     fn clock(w: &mut TopDesign) {
-        let osc = Buck::oscillator(&mut w.b);
+        let osc = Buck::oscillator(&mut w.builder);
         w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
     }
 }
@@ -58,17 +58,17 @@ struct AmendedBodies;
 
 impl AmendedBodies {
     /// An environment read at the origin of `x`.
-    fn env(x: &mut Dx<'_>, env: ValueEnvironment) -> ExpressionId {
+    fn environment(x: &mut DigitalExpressionBuilder<'_>, env: ValueEnvironment) -> ExpressionId {
         let o = x.origin();
         let ty = if env == ValueEnvironment::Static { BIT } else { REAL };
-        x.b.expression(Expression::Environment(env), ty, o)
+        x.builder.expression(Expression::Environment(env), ty, o)
     }
 
     /// `module <name>(p) { analog { v(p) +> <value>; } }`: a potential source to ground whose value
     /// `value` builds.
-    fn source(b: &mut IrBuilder, name: &str, value: impl FnOnce(&mut Dx<'_>) -> ExpressionId) -> BodyId {
+    fn source(b: &mut IrBuilder, name: &str, value: impl FnOnce(&mut DigitalExpressionBuilder<'_>) -> ExpressionId) -> BodyId {
         let el = Buck::electrical(b);
-        let mut x = Dx::new(b, F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 20);
         let v = value(&mut x);
         let contribution = b.statement(Statement::Contribute {
             branch: 0,
@@ -84,12 +84,12 @@ impl AmendedBodies {
     }
 
     /// `module <name>(in clk: Bit, out <out>: <ty>)` with `on clk.changed() { <out> <- <value>; }`.
-    fn on_clock(b: &mut IrBuilder, name: &str, out: &str, ty: ValueType, value: impl FnOnce(&mut Dx<'_>) -> ExpressionId) -> BodyId {
+    fn on_clock(b: &mut IrBuilder, name: &str, out: &str, ty: ValueType, value: impl FnOnce(&mut DigitalExpressionBuilder<'_>) -> ExpressionId) -> BodyId {
         let body = b.body(Buck::spec(name, F, 1));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier(out, ty, CarrierRole::Out, None, F, 1, 35)).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 3, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 30);
         let v = value(&mut x);
         let commit = x.commit(1, v, None);
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], F, 3);
@@ -114,16 +114,16 @@ impl AmendedBodies {
         if let Some(extra) = extra {
             b.carrier(body, Buck::carrier(extra, BIT, CarrierRole::Signal, None, F, 4, 5)).expect("a body this builder handed out");
         }
-        let mut x = Dx::new(b, F, 5, 14);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 14);
         let clk = x.carrier(0, BIT);
         b.drive(body, Drive { carrier: 1, value: clk, after: None, origin: Buck::origin(F, 5, 5), element: None, path: vec![] }).expect("a body this builder handed out");
         let gate = b.event(body, Event { source: EventSource::Changed(1), guard: None, origin: Buck::origin(F, 6, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 6, 40);
+        let mut x = DigitalExpressionBuilder::new(b, F, 6, 40);
         let level = x.carrier(1, BIT);
         let commit = x.commit(2, level, None);
         Buck::reaction(b, body, vec![gate], vec![commit], vec![], F, 6);
         let up = b.event(body, Event { source: EventSource::Changed(2), guard: None, origin: Buck::origin(F, 7, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 7, 50);
+        let mut x = DigitalExpressionBuilder::new(b, F, 7, 50);
         let level = x.carrier(2, BIT);
         let bind = x.let_(0, level);
         let local = x.local(0, BIT);
@@ -147,20 +147,20 @@ impl AmendedBodies {
         b.carrier(body, Buck::carrier("t0", REAL, CarrierRole::Signal, Some(TypeConstant::Real(IrReal::new(10e-9))), F, 2, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("dt", REAL, CarrierRole::Signal, Some(TypeConstant::Real(IrReal::new(5e-9))), F, 2, 30)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("count", u8.clone(), CarrierRole::Out, Some(TypeConstant::Integer(0)), F, 1, 14)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 3, 11);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 11);
         let (t0, dt) = (x.carrier(0, REAL), x.carrier(1, REAL));
         let at = x.bin(piperine_ir::BinaryOp::Add, t0, dt, REAL);
         let at = b.event(body, Event { source: EventSource::At(at), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 3, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 30);
         let count = x.carrier(2, u8.clone());
         let one = x.integer(1, u8.clone());
         let next = x.bin(piperine_ir::BinaryOp::Add, count, one, u8);
         let commit = x.commit(2, next, None);
         Buck::reaction(b, body, vec![at], vec![commit], vec![], F, 3);
         if rearm {
-            let twelve = Dx::new(b, F, 4, 11).real(12e-9);
+            let twelve = DigitalExpressionBuilder::new(b, F, 4, 11).real(12e-9);
             let at = b.event(body, Event { source: EventSource::At(twelve), guard: None, origin: Buck::origin(F, 4, 8) }).expect("a body this builder handed out");
-            let mut x = Dx::new(b, F, 4, 25);
+            let mut x = DigitalExpressionBuilder::new(b, F, 4, 25);
             let twenty = x.real(20e-9);
             let commit = x.commit(1, twenty, None);
             Buck::reaction(b, body, vec![at], vec![commit], vec![], F, 4);
@@ -181,15 +181,15 @@ impl AmendedBodies {
         b.carrier(body, Buck::carrier("t", REAL, CarrierRole::Signal, Some(TypeConstant::Real(IrReal::new(-1.0))), F, 2, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("hit", BIT, CarrierRole::Out, None, F, 1, 35)).expect("a body this builder handed out");
         let value = match time {
-            Time::Fixed(v) => Dx::new(b, F, 3, 25).real(v),
-            Time::Now => AmendedBodies::env(&mut Dx::new(b, F, 3, 25), ValueEnvironment::Time),
+            Time::Fixed(v) => DigitalExpressionBuilder::new(b, F, 3, 25).real(v),
+            Time::Now => AmendedBodies::environment(&mut DigitalExpressionBuilder::new(b, F, 3, 25), ValueEnvironment::Time),
         };
         let rise = Buck::rise(b, body, 0, F, 3, 8);
-        let commit = Dx::new(b, F, 3, 20).commit(1, value, None);
+        let commit = DigitalExpressionBuilder::new(b, F, 3, 20).commit(1, value, None);
         Buck::reaction(b, body, vec![rise], vec![commit], vec![], F, 3);
-        let t = Dx::new(b, F, 4, 11).carrier(1, REAL);
+        let t = DigitalExpressionBuilder::new(b, F, 4, 11).carrier(1, REAL);
         let at = b.event(body, Event { source: EventSource::At(t), guard: None, origin: Buck::origin(F, 4, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 4, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 4, 20);
         let yes = x.boolean(true);
         let commit = x.commit(2, yes, None);
         Buck::reaction(b, body, vec![at], vec![commit], vec![], F, 4);
@@ -208,7 +208,7 @@ impl AmendedBodies {
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 14)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("n", u8.clone(), CarrierRole::Out, Some(TypeConstant::Integer(0)), F, 1, 26)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 2, 8);
-        let mut x = Dx::new(b, F, 2, 22);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 22);
         let n = x.carrier(1, u8.clone());
         let one = x.integer(1, u8.clone());
         let next = x.bin(piperine_ir::BinaryOp::Add, n, one, u8.clone());
@@ -216,10 +216,10 @@ impl AmendedBodies {
         if emits {
             let fields = vec![StreamField { name: "code".into(), value_type: u8.clone() }, StreamField { name: "level".into(), value_type: REAL }];
             let trace = b.stream(body, Stream { name: "trace".into(), fields }).expect("a body this builder handed out");
-            let mut x = Dx::new(b, F, 2, 40);
+            let mut x = DigitalExpressionBuilder::new(b, F, 2, 40);
             let code = x.integer(7, u8);
             let note = EmitField::Text { name: "note".into(), text: "edge".into() };
-            stmts.push(x.b.statement(Statement::Emit { stream: trace, fields: vec![EmitField::Value { field: 0, value: code }, note] }));
+            stmts.push(x.builder.statement(Statement::Emit { stream: trace, fields: vec![EmitField::Value { field: 0, value: code }, note] }));
         }
         Buck::reaction(b, body, vec![rise], stmts, vec![], F, 2);
         body
@@ -227,12 +227,12 @@ impl AmendedBodies {
 
     /// `module <name>(p, n) { <param>: f64 = <default>; analog { v(p, n) +> <value>; } }`, the value
     /// built over the param, the probe `v(p, n)` and the flow `i(p, n)` by `value`.
-    fn potential(b: &mut IrBuilder, name: &str, param: &str, default: f64, value: impl FnOnce(&mut Dx<'_>, ExpressionId, ExpressionId) -> Addend) -> BodyId {
+    fn potential(b: &mut IrBuilder, name: &str, param: &str, default: f64, value: impl FnOnce(&mut DigitalExpressionBuilder<'_>, ExpressionId, ExpressionId) -> Addend) -> BodyId {
         let el = Buck::electrical(b);
-        let mut x = Dx::new(b, F, 3, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 20);
         let k = x.param(0, REAL);
         let o = x.origin();
-        let flow = x.b.expression(Expression::Flow { branch: 0 }, REAL, o);
+        let flow = x.builder.expression(Expression::Flow { branch: 0 }, REAL, o);
         let addend = value(&mut x, k, flow);
         let contribution = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![addend] });
         let port = |n: &str, col| BodyNode { name: n.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) };
@@ -260,28 +260,28 @@ impl AmendedBodies {
         b.carrier(body, Buck::carrier("p", u8.clone(), CarrierRole::Out, Some(TypeConstant::Integer(9)), F, 1, 28)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("g", BIT, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 48)).expect("a body this builder handed out");
         for (line, at, value) in [(2, 1e-9, 3), (3, 2e-9, 5)] {
-            let time = Dx::new(b, F, line, 11).real(at);
+            let time = DigitalExpressionBuilder::new(b, F, line, 11).real(at);
             let event = b.event(body, Event { source: EventSource::At(time), guard: None, origin: Buck::origin(F, line, 8) }).expect("a body this builder handed out");
-            let mut x = Dx::new(b, F, line, 20);
+            let mut x = DigitalExpressionBuilder::new(b, F, line, 20);
             let v = x.integer(value, u8.clone());
             let commit = x.commit(0, v, None);
             Buck::reaction(b, body, vec![event], vec![commit], vec![], F, line);
         }
         let previous = |b: &mut IrBuilder, line, col| {
-            let x = Dx::new(b, F, line, col);
+            let x = DigitalExpressionBuilder::new(b, F, line, col);
             let o = x.origin();
-            x.b.expression(Expression::Previous(0), u8.clone(), o)
+            x.builder.expression(Expression::Previous(0), u8.clone(), o)
         };
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 4, 8) }).expect("a body this builder handed out");
         let prev = previous(b, 4, 30);
-        let commit = Dx::new(b, F, 4, 25).commit(1, prev, None);
+        let commit = DigitalExpressionBuilder::new(b, F, 4, 25).commit(1, prev, None);
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], F, 4);
         let prev = previous(b, 5, 26);
-        let mut x = Dx::new(b, F, 5, 26);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 26);
         let two = x.integer(2, u8.clone());
         let above = x.bin(piperine_ir::BinaryOp::GreaterThan, prev, two, ValueType::Bool);
         let guarded = b.event(body, Event { source: EventSource::Changed(0), guard: Some(above), origin: Buck::origin(F, 5, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 50);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 50);
         let yes = x.boolean(true);
         let commit = x.commit(2, yes, None);
         Buck::reaction(b, body, vec![guarded], vec![commit], vec![], F, 5);
@@ -296,7 +296,7 @@ impl ClockedRuns {
     /// The transient changes of `count` from a 40 ns run of the timer.
     fn counted(rearm: bool) -> Vec<(i64, Vec<u8>)> {
         let mut w = TopDesign::new();
-        let body = AmendedBodies::timer(&mut w.b, rearm);
+        let body = AmendedBodies::timer(&mut w.builder, rearm);
         w.place("timer", body, vec![], &[("timer.t0", REAL), ("timer.dt", REAL), ("count", ValueType::UnsignedInteger(8))]);
         BuiltDesign::new(w.finish()).run(40e-9, 1e-9).transient("count")
     }
@@ -305,7 +305,7 @@ impl ClockedRuns {
     fn probed(emits: bool) -> BuiltDesign {
         let mut w = TopDesign::new();
         TopClock::clock(&mut w);
-        let body = AmendedBodies::probe(&mut w.b, emits);
+        let body = AmendedBodies::probe(&mut w.builder, emits);
         w.place("probe", body, vec![], &[("clk", BIT), ("n", ValueType::UnsignedInteger(8))]);
         BuiltDesign::new(w.finish())
     }
@@ -331,9 +331,9 @@ impl ClockedRuns {
 fn now_is_the_time_of_the_instant_and_of_the_solve() {
     let mut w = TopDesign::new();
     TopClock::clock(&mut w);
-    let stamp = AmendedBodies::on_clock(&mut w.b, "Stamp", "t", REAL, |x| AmendedBodies::env(x, ValueEnvironment::Time));
+    let stamp = AmendedBodies::on_clock(&mut w.builder, "Stamp", "t", REAL, |x| AmendedBodies::environment(x, ValueEnvironment::Time));
     w.place("stamp", stamp, vec![], &[("clk", BIT), ("t", REAL)]);
-    let ramp = AmendedBodies::source(&mut w.b, "Ramp", |x| AmendedBodies::env(x, ValueEnvironment::Time));
+    let ramp = AmendedBodies::source(&mut w.builder, "Ramp", |x| AmendedBodies::environment(x, ValueEnvironment::Time));
     w.place_analog("ramp", ramp, &["x"], &[]);
     let built = BuiltDesign::new(w.finish());
     let (seen, result) = built.run_with(20e-9, 1e-9);
@@ -360,10 +360,10 @@ fn now_is_the_time_of_the_instant_and_of_the_solve() {
 fn static_is_true_only_in_the_equilibrium() {
     let mut w = TopDesign::new();
     TopClock::clock(&mut w);
-    let mode = AmendedBodies::on_clock(&mut w.b, "Mode", "s", BIT, |x| AmendedBodies::env(x, ValueEnvironment::Static));
+    let mode = AmendedBodies::on_clock(&mut w.builder, "Mode", "s", BIT, |x| AmendedBodies::environment(x, ValueEnvironment::Static));
     w.place("mode", mode, vec![], &[("clk", BIT), ("s", BIT)]);
-    let level = AmendedBodies::source(&mut w.b, "Level", |x| {
-        let stat = AmendedBodies::env(x, ValueEnvironment::Static);
+    let level = AmendedBodies::source(&mut w.builder, "Level", |x| {
+        let stat = AmendedBodies::environment(x, ValueEnvironment::Static);
         let (one, zero) = (x.real(1.0), x.real(0.0));
         x.if_(stat, one, zero, REAL)
     });
@@ -397,7 +397,7 @@ fn static_is_true_only_in_the_equilibrium() {
 fn hoisted_names_print_as_rust_identifiers() {
     let mut w = TopDesign::new();
     TopClock::clock(&mut w);
-    let body = AmendedBodies::hoisted(&mut w.b, "Hoisted", None);
+    let body = AmendedBodies::hoisted(&mut w.builder, "Hoisted", None);
     // every carrier is bound to a net, a signal to the one its instance declares
     w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above$0.init$0.up", BIT), ("q", BIT)]);
     // `BuiltDesign::new` asserts the compiler's standard error is empty: no warning on `gate_dx`,
@@ -414,12 +414,12 @@ fn hoisted_names_print_as_rust_identifiers() {
 
     // a name that spells like a hoisted one is refused, not shadowed
     let mut w = TopDesign::new();
-    let body = AmendedBodies::hoisted(&mut w.b, "Clash", Some("gate_dx"));
+    let body = AmendedBodies::hoisted(&mut w.builder, "Clash", Some("gate_dx"));
     w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above$0.init$0.up", BIT), ("q", BIT), ("h.gate_dx", BIT)]);
     let transpiler = Transpiler::new(std::sync::Arc::new(w.finish())).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         transpiler.source().err(),
-        Some(Error::Unsupported {
+        Some(TranspileError::Unsupported {
             form: "two names that print as `gate_dx`".into(),
             path: "body Clash gate_dx".into(),
             origin: Buck::origin(F, 4, 5),
@@ -456,14 +456,14 @@ enum Time {
 fn a_past_time_does_not_fire() {
     // a 100 MHz clock: its first rise is at 5 ns, the next at 15 ns, after the run
     let mut w = TopDesign::new();
-    let osc = Buck::oscillator(&mut w.b);
+    let osc = Buck::oscillator(&mut w.builder);
     w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(100e6))], &[("clk", BIT)]);
     for (name, module, time) in [
         ("past", "Past", Time::Fixed(0.0)),
         ("now", "Now", Time::Now),
         ("later", "Later", Time::Fixed(8e-9)),
     ] {
-        let body = AmendedBodies::late(&mut w.b, module, time);
+        let body = AmendedBodies::late(&mut w.builder, module, time);
         let hit = format!("{name}_hit");
         w.place(name, body, vec![], &[("clk", BIT), (&format!("{name}.t"), REAL), (&hit, BIT)]);
     }
@@ -518,18 +518,18 @@ fn the_inductor_functions_pass_verify_partials() {
 
     let mut w = TopDesign::new();
     // the power stage's inductor: `v(p, n) +> ddt(l * i(p, n))`
-    let inductor = AmendedBodies::potential(&mut w.b, "Inductor", "l", 10e-6, |x, l, flow| {
+    let inductor = AmendedBodies::potential(&mut w.builder, "Inductor", "l", 10e-6, |x, l, flow| {
         let charge = x.bin(piperine_ir::BinaryOp::Mul, l, flow, REAL);
         Addend { operator: Operator::Ddt, negated: false, value: charge }
     });
     // a voltage-controlled voltage source: `v(p, n) +> g * v(p, gnd)`, no flow read
-    let vcvs = AmendedBodies::potential(&mut w.b, "Vcvs", "g", 2.0, |x, g, _| {
+    let vcvs = AmendedBodies::potential(&mut w.builder, "Vcvs", "g", 2.0, |x, g, _| {
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
         let value = x.bin(piperine_ir::BinaryOp::Mul, g, v, REAL);
         Addend { operator: Operator::Direct, negated: false, value }
     });
     // the flow read in a direct addend: `v(p, n) +> r * i(p, n)`
-    let resistor = AmendedBodies::potential(&mut w.b, "FlowResistor", "r", 50.0, |x, r, flow| {
+    let resistor = AmendedBodies::potential(&mut w.builder, "FlowResistor", "r", 50.0, |x, r, flow| {
         let value = x.bin(piperine_ir::BinaryOp::Mul, r, flow, REAL);
         Addend { operator: Operator::Direct, negated: false, value }
     });
@@ -577,7 +577,7 @@ fn the_inductor_functions_pass_verify_partials() {
 #[test]
 fn a_previous_value_is_read_in_a_guard_and_in_a_reaction() {
     let mut w = TopDesign::new();
-    let body = AmendedBodies::sequence(&mut w.b);
+    let body = AmendedBodies::sequence(&mut w.builder);
     let u8 = ValueType::UnsignedInteger(8);
     w.place("seq", body, vec![], &[("x", u8.clone()), ("p", u8), ("g", BIT)]);
     let seen = BuiltDesign::new(w.finish()).run(4e-9, 1e-9);

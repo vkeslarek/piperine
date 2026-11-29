@@ -983,7 +983,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 **C120** - The Book listings that contradicted the spec are corrected, and each old form is refused as the spec says: a carrier port left out is `E0312` (§8.1.8), a `[Bit; N]` with no initial value is `E0187` (§3.3.4) and the rule holds per element of an array (one element defined, one handed to an `out` port: `E0187` names the rest; every element named: clean; an initial value beside some element definitions is the others' value, `E0338` once all are defined), a refused whole-array definition is the driver and raises no `E0187`, `Slice` is bounded by `Default` as gallery E.6 is. (GN-31, AC 2; Book amendments BA1 to BA3; T116)
 Proof: run bookcorestd | test a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was ... ok
 Proof: run bookcheatsheet | test an_array_of_bits_with_no_initial_value_is_e0187 ... ok
-Proof: run booknatures | test the_slice_listing_bounds_t_by_default_as_gallery_e6_does ... ok
+Proof: run bookcheatsheet | test natures::the_slice_listing_bounds_time_by_default_as_gallery_example_6_does ... ok
 Proof: run typescarrarr | test an_array_of_carriers_without_a_default_is_judged_per_element ... ok
 Proof: run typescarrarr | test an_initial_value_is_the_value_of_the_elements_no_undelayed_definition_names ... ok
 Proof: run typescarrarr | test a_refused_whole_array_definition_is_the_driver_and_raises_no_e0187 ... ok

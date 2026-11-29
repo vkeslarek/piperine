@@ -1251,7 +1251,7 @@ T42 → T43 → T44 → T45 → T46
 One check per acceptance criterion and per edge case of `spec.md`; a criterion with two observable halves has two. A test function has exactly the name its check cites.
 
 **C1** - Supported `Ir` with an empty `check()`: one source text, `rustc` exit 0, standard error empty, for each of the five M1 bodies. (RS-01, AC 1; T16)
-Proof: run compile | test the_m1_design_compiles_with_no_error_and_no_warning ... ok
+Proof: run abisrc | test compile::the_core_design_compiles_with_no_error_and_no_warning ... ok
 
 **C2** - Each IR function is one `fn` generic over `Real`; each body that runs is one `mod` with a `Device` impl. (RS-01, AC 2; T10)
 Proof: run golden | test each_function_is_a_generic_fn_and_each_body_a_device_mod ... ok
@@ -1279,7 +1279,7 @@ Proof: run lib | test print::text::tests::lines_are_indented_by_four_one_stateme
 Proof: run compile | test the_source_is_kept_beside_the_library_and_reported ... ok
 
 **C10** - The five M1 bodies print as the golden files. (RS-02, AC 5; T10)
-Proof: run golden | test the_five_m1_bodies_print_as_the_golden_files ... ok
+Proof: run golden | test the_five_core_bodies_print_as_the_golden_files ... ok
 
 **C11** - The compiler is `PIPERINE_RUSTC`, else `rustc` on `PATH`. (RS-03, AC 1; T11)
 Proof: run lib | test settings::tests::the_compiler_is_the_variable_then_the_path ... ok
@@ -1349,7 +1349,7 @@ Proof: run load | test a_library_smaller_than_the_host_reads_is_refused ... ok
 Proof: run load | test unsafe_lives_in_load_only ... ok
 
 **C33** - Every function of the five M1 bodies: output cells with equal bits and partials equal as `f64` on the two backends, the six `AGE`/`STATIC` cases included. (RS-06, AC 1; T18)
-Proof: run differential | test every_m1_function_gives_the_interpreters_bytes ... ok
+Proof: run differential | test differential::every_core_function_gives_the_interpreters_bytes ... ok
 
 **C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3)
 Proof: run lib | test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
@@ -1367,7 +1367,7 @@ Proof: run lib | test print::analog::tests::an_affine_term_is_printed_as_constan
 Proof: run residue | test a_compiled_affine_constant_leaves_at_most_one_ulp ... ok
 
 **C39** - Divider, diode series, AC RC and transient RC agree on the two backends under the contract of each domain, and are equal bit for bit (verification F9). (RS-06, AC 5; T23)
-Proof: run backends | test both_backends_agree_on_the_m1_circuits ... ok
+Proof: run backend | test backends::both_backends_agree_on_the_core_circuits ... ok
 
 **C40** - A panic in compiled code is a `FAULT` with the message; the next call on the instance succeeds. (RS-06, AC 6; T39)
 Proof: run reaction | test a_panic_in_compiled_code_is_a_fault_and_the_instance_survives ... ok
@@ -1382,13 +1382,13 @@ Proof: run parity | test divider ... ok
 Proof: run parity | test diode_series ... ok
 
 **C44** - `isrc_r` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run parity | test isrc_r ... ok
+Proof: run backend | test op::isrc_r ... ok
 
 **C45** - `diode_iv` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run parity | test diode_iv ... ok
+Proof: run backend | test dc::diode_iv ... ok
 
 **C46** - `diode_rev` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
-Proof: run parity | test diode_rev ... ok
+Proof: run backend | test dc::diode_rev ... ok
 
 **C47** - `ac_rc` agrees with ngspice on both backends under its contract. (RS-07, AC 1 and 2; T22)
 Proof: run parity | test ac_rc ... ok
@@ -1527,7 +1527,7 @@ Proof: run dpwm | test the_dpwm_dithers_keeps_dead_time_and_never_overlaps ... o
 Proof: run pid | test the_ramp_and_the_pid_follow_their_difference_equations ... ok
 
 **C92** - The ADC commits `floor(V / vref × 1024 + 0.5)` clamped to 0..=1023 after `tconv`, `done` true for `tstrobe`, at five voltages. (RS-13, AC 8; T45)
-Proof: run boundary | test the_adc_commits_the_rounded_code_after_tconv ... ok
+Proof: run boundary | test boundary::the_adc_commits_the_rounded_code_after_conversion_time ... ok
 
 **C93** - The comparator's output changes where the analytic input equals `vth ± hyst / 2` under `TRAN_VOLTAGE`. (RS-13, AC 9; T45)
 Proof: run boundary | test the_comparator_trips_at_its_thresholds ... ok

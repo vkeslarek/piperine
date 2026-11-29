@@ -10,7 +10,7 @@ use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Su
 use std::process::Command;
 
 use alone::Alone;
-use digital::Dx;
+use digital::DigitalExpressionBuilder;
 use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
 use piperine_transpile::print::ExpressionPrinter;
 use piperine_transpile::rt::int::{Int, UInt};
@@ -311,9 +311,9 @@ impl Library {
     }
 
     /// `fn name(a: p0, b: p1, ...) -> ret { <build> }`, the body built from the param reads.
-    fn function(&mut self, name: &str, params: &[ValueType], ret: ValueType, build: impl FnOnce(&mut Dx, &[ExpressionId]) -> ExpressionId) {
+    fn function(&mut self, name: &str, params: &[ValueType], ret: ValueType, build: impl FnOnce(&mut DigitalExpressionBuilder, &[ExpressionId]) -> ExpressionId) {
         let locals: Vec<Local> = params.iter().enumerate().map(|(i, ty)| Local { name: format!("p{i}"), value_type: ty.clone(), mutable: false }).collect();
-        let mut x = Dx::new(&mut self.builder, Self::FILE, 1, 1);
+        let mut x = DigitalExpressionBuilder::new(&mut self.builder, Self::FILE, 1, 1);
         let reads: Vec<ExpressionId> = params.iter().enumerate().map(|(i, ty)| x.local(i as u32, ty.clone())).collect();
         let body = build(&mut x, &reads);
         self.builder.function(BuildFunctionSpec { name: name.into(), origin: Self::origin(), params: locals.clone(), return_type: ret, locals, body });
@@ -424,7 +424,7 @@ impl Library {
         let (ty_a, id) = (ty.clone(), self.builder.wide(WideData { limbs: la.clone() }));
         self.function(&format!("{prefix}_literal"), &[], ty_a.clone(), |x, _| {
             let origin = x.origin();
-            x.b.expression(Expression::Wide(id), ty_a, origin)
+            x.builder.expression(Expression::Wide(id), ty_a, origin)
         });
         self.expect(&format!("{prefix}_literal()"), &ty, a.decimal());
         let ty_a = ty.clone();
@@ -464,9 +464,9 @@ impl Library {
     }
 
     /// A float literal of type `ty` holding `bits`.
-    fn float_bits(x: &mut Dx, bits: u128, ty: ValueType) -> ExpressionId {
+    fn float_bits(x: &mut DigitalExpressionBuilder, bits: u128, ty: ValueType) -> ExpressionId {
         let origin = x.origin();
-        x.b.expression(Expression::FloatBits(bits), ty, origin)
+        x.builder.expression(Expression::FloatBits(bits), ty, origin)
     }
 
     /// The operations of every float type: operators, comparisons, `-`, methods, math functions, the literal and every `as`.

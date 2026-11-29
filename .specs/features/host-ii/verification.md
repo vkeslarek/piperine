@@ -36,9 +36,9 @@ How it was probed: own MSL examples through the `piperine` binary built at HEAD 
 | C23 | `parity_pz.rs` `pz_lowpass` | yes - one pole and one finite zero compared root for root under PZ_ROOT 1e-9 (F10); the Session layer is C122 |
 | C24 | `analyses.rs` `pz_of_a_circuit_without_poles_fails` | yes |
 | C25 | `request::tests::tf_and_pz_need_input_and_output` | yes for AC 3; AC 4 and 5 for pz rest on the shared resolution code, no pz test |
-| C26 | `table::tests::a_sensitivity_table_has_a_row_per_wrt` | yes |
+| C26 | `table::tests::a_sensitivity_table_has_a_row_per_with_respect_to` | yes |
 | C27 | `parity_sens.rs` `sens_divider` | yes - the Session layer with `wrt` is C123 (F9) |
-| C28 | `request::tests::sens_needs_a_non_empty_wrt` | yes |
+| C28 | `request::tests::sensitivity_needs_a_non_empty_with_respect_to` | yes |
 | C29 | `analyses.rs` `sens_wrt_naming_nothing_is_e0801` | yes |
 | C30 | `analyses.rs` `sens_of_a_discrete_net_is_refused` | yes |
 | C31 | `analyses.rs` `pss_gives_one_period_of_rows` | yes - t0, t0 + T, monotone, closing orbit; "one row per accepted step" is `len > 4` |
@@ -50,7 +50,7 @@ How it was probed: own MSL examples through the `piperine` binary built at HEAD 
 | C37 | `analyses.rs` `a_pss_plot_draws_its_rows` | yes |
 | C38 | `cli/tests/analyses.rs` `each_new_analysis_prints_header_records_and_table` | yes |
 | C39 | `cli/tests/analyses.rs` `each_new_analysis_writes_csv` | yes |
-| C40 | `request::tests::plot_is_refused_for_tf_pz_and_sens` | yes |
+| C40 | `request::tests::plot_is_refused_for_tf_pz_and_sensitivity` | yes |
 | C41 | `request::tests::the_eight_analysis_names` | yes |
 | C42 | `metadata.rs` `a_param_prints_its_value_in_every_row` | yes - a param no pin holds is C110 (F4) |
 | C43 | `metadata.rs` `the_flow_of_a_single_flow_contribution_prints` | yes |

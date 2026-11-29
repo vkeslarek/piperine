@@ -20,34 +20,34 @@ const RUN: SourceRun = SourceRun::in_directory("tests/generics");
 /// `struct Point { x: f64, y: f64 }` of the model `methods.msl`, with the methods its `impl` gives.
 #[derive(Clone, Copy)]
 struct Point {
-    x: f64,
-    y: f64,
+    abscissa: f64,
+    ordinate: f64,
 }
 
 impl Point {
     /// `const SIDES: u8 = 4;`
     const SIDES: u8 = 4;
 
-    fn new(x: f64, y: f64) -> Point {
-        Point { x, y }
+    fn new(abscissa: f64, ordinate: f64) -> Point {
+        Point { abscissa, ordinate }
     }
 
     fn norm2(self) -> f64 {
-        self.x * self.x + self.y * self.y
+        self.abscissa * self.abscissa + self.ordinate * self.ordinate
     }
 
     fn scaled(self, k: f64) -> Point {
-        Point { x: self.x * k, y: self.y * k }
+        Point { abscissa: self.abscissa * k, ordinate: self.ordinate * k }
     }
 
     fn dot(self, other: Point) -> f64 {
-        self.x * other.x + self.y * other.y
+        self.abscissa * other.abscissa + self.ordinate * other.ordinate
     }
 }
 
 /// `struct Sq` of the models.
 #[derive(Clone, Copy)]
-struct Sq {
+struct SquareModel {
     a: f64,
 }
 
@@ -64,7 +64,7 @@ fn methods_associated_functions_and_constants_run_with_rusts_meaning() {
             CarrierBytes::real(p.scaled(3.0).norm2()),
             CarrierBytes::real(p.dot(Point::new(3.0, 4.0))),
             CarrierBytes::byte(Point::SIDES * 2),
-            CarrierBytes::real(Area::area(Sq { a: 3.0 })),
+            CarrierBytes::real(Area::area(SquareModel { a: 3.0 })),
         ],
     );
 }
@@ -82,20 +82,20 @@ trait Area {
 }
 
 #[derive(Clone, Copy)]
-struct Rect {
-    w: f64,
-    h: f64,
+struct GenericRectangle {
+    width: f64,
+    height: f64,
 }
 
-impl Area for Sq {
+impl Area for SquareModel {
     fn area(self) -> f64 {
         self.a * self.a
     }
 }
 
-impl Area for Rect {
+impl Area for GenericRectangle {
     fn area(self) -> f64 {
-        self.w * self.h
+        self.width * self.height
     }
 
     fn doubled(self) -> f64 {
@@ -114,7 +114,7 @@ impl RustOracle {
 fn trait_methods_dispatch_statically_to_their_impl_default_or_blanket() {
     // GN-04 AC 1 to 3 (§3.7): a trait's own method, its default body, an impl that overrides the default, a call through
     // a `S: Shape` bound for two types, and a blanket `impl<T: Shape> Describe for T` read through a `D: Describe` bound
-    let (square, rectangle) = (Sq { a: 3.0 }, Rect { w: 2.0, h: 5.0 });
+    let (square, rectangle) = (SquareModel { a: 3.0 }, GenericRectangle { width: 2.0, height: 5.0 });
     RUN.assert_commits(
         "dispatch.msl",
         &["m0", "m1", "m2", "m3", "m4", "m5"],
@@ -159,12 +159,12 @@ fn a_capturing_closure_a_plain_closure_and_a_function_name_pass_for_an_fn_bound(
 #[derive(Clone, Copy)]
 struct Pair<T> {
     a: T,
-    b: T,
+    second: T,
 }
 
 impl<T> Pair<T> {
     fn swapped(self) -> Pair<T> {
-        Pair { a: self.b, b: self.a }
+        Pair { a: self.second, second: self.a }
     }
 }
 
@@ -186,13 +186,13 @@ impl RustOracle {
 
 /// `struct Window<T: PartialOrd>` of the model, with the method of its `impl<T>`.
 struct Window<T: PartialOrd> {
-    lo: T,
-    hi: T,
+    low: T,
+    high: T,
 }
 
 impl<T: PartialOrd> Window<T> {
     fn holds(self, x: T) -> bool {
-        self.lo <= x && x <= self.hi
+        self.low <= x && x <= self.high
     }
 }
 
@@ -200,18 +200,18 @@ impl<T: PartialOrd> Window<T> {
 fn generic_structs_and_enums_instantiate_per_argument_list() {
     // GN-06 AC 1 (§3.8.9): `Pair<f64>`, `Pair<u8>` and `Pair<Pair<f64>>` are three types; a method of `impl<T> Pair<T>`,
     // a function over `Pair<f64>`, a `match` over `Slot<f64>`, a nested instance and `Window<T: PartialOrd>`
-    let nested = Pair { a: Pair { a: 1.0, b: 2.0 }, b: Pair { a: 3.0, b: 4.0 } };
-    let in_window = |v: f64| u8::from(Window { lo: 3.0, hi: 3.6 }.holds(v));
+    let nested = Pair { a: Pair { a: 1.0, second: 2.0 }, second: Pair { a: 3.0, second: 4.0 } };
+    let in_window = |v: f64| u8::from(Window { low: 3.0, high: 3.6 }.holds(v));
     RUN.assert_commits(
         "types.msl",
         &["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"],
         &[
-            CarrierBytes::real(Pair { a: 1.0, b: 2.0 }.swapped().a),
-            CarrierBytes::byte(Pair { a: 3u8, b: 4u8 }.swapped().b),
+            CarrierBytes::real(Pair { a: 1.0, second: 2.0 }.swapped().a),
+            CarrierBytes::byte(Pair { a: 3u8, second: 4u8 }.swapped().second),
             CarrierBytes::real(1.5 + 2.5),
             CarrierBytes::real(RustOracle::load(Slot::Full(2.5))),
             CarrierBytes::real(RustOracle::load(Slot::<f64>::Empty)),
-            CarrierBytes::real(nested.b.a),
+            CarrierBytes::real(nested.second.a),
             CarrierBytes::byte(in_window(3.3)),
             CarrierBytes::byte(in_window(4.0)),
         ],
@@ -222,40 +222,40 @@ fn generic_structs_and_enums_instantiate_per_argument_list() {
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
     A,
-    B,
-    C,
-    D,
+    Second,
+    Third,
+    Fourth,
 }
 
 impl Phase {
     /// The levels `encode` of the model gives: the variant's own level is high.
     fn encode(self) -> [bool; 4] {
-        [self == Phase::A, self == Phase::B, self == Phase::C, self == Phase::D]
+        [self == Phase::A, self == Phase::Second, self == Phase::Third, self == Phase::Fourth]
     }
 
     /// `decode` of the model: the lowest high level names the variant; none high is no variant.
     fn decode(levels: [bool; 4]) -> Option<Phase> {
-        [Phase::A, Phase::B, Phase::C, Phase::D].into_iter().zip(levels).find(|(_, high)| *high).map(|(phase, _)| phase)
+        [Phase::A, Phase::Second, Phase::Third, Phase::Fourth].into_iter().zip(levels).find(|(_, high)| *high).map(|(phase, _)| phase)
     }
 }
 
 /// `struct Count { n: u8 }` of the model `repr.msl`: a two-level Gray code.
 #[derive(Clone, Copy)]
 struct Count {
-    n: u8,
+    count: u8,
 }
 
 impl Count {
     /// The levels `encode` of the model gives: the Gray code of `n`, level `k` being bit `k`.
     fn encode(self) -> [bool; 2] {
-        let gray = self.n ^ (self.n >> 1);
+        let gray = self.count ^ (self.count >> 1);
         [gray & 1 == 1, gray & 2 == 2]
     }
 
     /// `decode` of the model: the Gray code read back, `Some` for every pattern of the two levels.
     fn decode(levels: [bool; 2]) -> Option<Count> {
         let gray = u8::from(levels[0]) + 2 * u8::from(levels[1]);
-        Some(Count { n: gray ^ (gray >> 1) })
+        Some(Count { count: gray ^ (gray >> 1) })
     }
 }
 
@@ -277,12 +277,12 @@ fn a_hand_written_repr_carries_its_own_layout() {
         "repr.msl",
         &["p0", "p1", "p2", "g0", "g1", "g2"],
         &[
-            LevelByte::of(&Phase::B.encode()),
-            LevelByte::of(&Phase::C.encode()),
-            LevelByte::of(&Phase::D.encode()),
-            LevelByte::of(&Count { n: 1 }.encode()),
-            LevelByte::of(&Count { n: 2 }.encode()),
-            LevelByte::of(&Count { n: 3 }.encode()),
+            LevelByte::of(&Phase::Second.encode()),
+            LevelByte::of(&Phase::Third.encode()),
+            LevelByte::of(&Phase::Fourth.encode()),
+            LevelByte::of(&Count { count: 1 }.encode()),
+            LevelByte::of(&Count { count: 2 }.encode()),
+            LevelByte::of(&Count { count: 3 }.encode()),
         ],
     );
 }
@@ -291,10 +291,10 @@ fn a_hand_written_repr_carries_its_own_layout() {
 fn a_hand_written_repr_runs_through_a_repr_bound() {
     // GN-01 AC 1 with GN-05: `x.encode()[2]` and `T::decode(x.encode())` under `T: Repr` call the type's own `encode` and
     // `decode`: level 2 of the one-hot `C` is high and of `A` is low, `D` and `Count { n: 3 }` come back as they went in
-    let (third, other) = (Phase::C.encode()[2], Phase::A.encode()[2]);
-    let back = Phase::decode(Phase::D.encode()).map_or(0, |phase| u8::from(phase == Phase::D));
+    let (third, other) = (Phase::Third.encode()[2], Phase::A.encode()[2]);
+    let back = Phase::decode(Phase::Fourth.encode()).map_or(0, |phase| u8::from(phase == Phase::Fourth));
     // the model's Gray `decode` inverts its `encode`, so the code of 3 reads back as 3
-    let count = Count { n: 3 }.n;
+    let count = Count { count: 3 }.count;
     RUN.assert_commits("repr.msl", &["e0", "e1", "e2", "e3"], &[CarrierBytes::byte(u8::from(third)), CarrierBytes::byte(u8::from(other)), CarrierBytes::byte(back), CarrierBytes::byte(count)]);
 }
 
@@ -302,7 +302,7 @@ fn a_hand_written_repr_runs_through_a_repr_bound() {
 fn a_decode_returning_none_is_returned_to_the_caller() {
     // GN-05 AC 2 (§2 rule 9 as MD-78 amends it): `decode` of no high level is `None`, of the third level `Some(C)`
     let none = Phase::decode([false; 4]).map_or(0, |_| 1);
-    let some = Phase::decode([false, false, true, false]).map_or(0, |phase| u8::from(phase == Phase::C));
+    let some = Phase::decode([false, false, true, false]).map_or(0, |phase| u8::from(phase == Phase::Third));
     RUN.assert_commits("repr.msl", &["d0", "d1"], &[CarrierBytes::byte(none), CarrierBytes::byte(some)]);
 }
 
@@ -310,15 +310,15 @@ fn a_decode_returning_none_is_returned_to_the_caller() {
 fn a_generic_repr_instance_is_laid_out_per_section_2() {
     // GN-06 AC 2 (§2 rule 3): `Pair<u8>` derives `Repr` through its argument, so a `Bit<Pair<u8>>` carries the leaves of
     // its fields in order, one byte each
-    let pair = Pair { a: 3u8, b: 4u8 };
-    RUN.assert_commits("types.msl", &["m8"], &[[CarrierBytes::byte(pair.a), CarrierBytes::byte(pair.b)].concat()]);
+    let pair = Pair { a: 3u8, second: 4u8 };
+    RUN.assert_commits("types.msl", &["m8"], &[[CarrierBytes::byte(pair.a), CarrierBytes::byte(pair.second)].concat()]);
 }
 
 /// `struct Pt { x: f64, y: f64 }` of the model `functions.msl`.
 #[derive(Clone, Copy)]
-struct Pt {
-    x: f64,
-    y: f64,
+struct FunctionPoint {
+    abscissa: f64,
+    ordinate: f64,
 }
 
 /// `fn pick<T>(flag: bool, a: T, b: T) -> T` of the model.
@@ -359,7 +359,7 @@ impl RustOracle {
 fn generic_functions_run_with_explicit_and_inferred_arguments() {
     // GN-01 AC 1, GN-02: `pick` at `f64`, `u8` and a struct, each with the argument inferred and written
     // (`pick::<f64>`), and `table_total` over a table of three: the Independent Test of phase A
-    let (a, b) = (Pt { x: 1.0, y: 2.0 }, Pt { x: 3.0, y: 4.0 });
+    let (a, b) = (FunctionPoint { abscissa: 1.0, ordinate: 2.0 }, FunctionPoint { abscissa: 3.0, ordinate: 4.0 });
     RUN.assert_commits(
         "functions.msl",
         &["r0", "r1", "r2", "r3", "r4", "r5", "r9"],
@@ -368,15 +368,15 @@ fn generic_functions_run_with_explicit_and_inferred_arguments() {
             CarrierBytes::real(RustOracle::pick::<f64>(false, 1.5, 2.5)),
             CarrierBytes::byte(RustOracle::pick(false, 3u8, 4u8)),
             CarrierBytes::byte(RustOracle::pick::<u8>(true, 3u8, 4u8)),
-            CarrierBytes::real(RustOracle::pick(false, a, b).y),
-            CarrierBytes::real(RustOracle::pick::<Pt>(true, a, b).x),
+            CarrierBytes::real(RustOracle::pick(false, a, b).ordinate),
+            CarrierBytes::real(RustOracle::pick::<FunctionPoint>(true, a, b).abscissa),
             CarrierBytes::real(RustOracle::table_total([1.0, 2.0, 4.0])),
         ],
     );
 }
 
 #[test]
-fn a_function_bounded_by_an_h8_trait_or_repr_runs_per_instance() {
+fn a_function_bounded_by_a_derivable_trait_or_repr_runs_per_instance() {
     // GN-01 AC 1: `larger<T: PartialOrd>` at `u8` and `f64` (the `<` of each type), `width<T: Repr>()` reads `T::WIDTH` at
     // `u8`, `bool` and `f64` (`lowest_level` reads `x.encode()[0]`, the least significant level first, and `round_trip` is `T::decode(x.encode())`)
     RUN.assert_commits(
@@ -443,14 +443,14 @@ fn a_bound_that_writes_the_trait_arguments_runs_the_impl_of_that_list() {
 /// `struct Trio { a: u8, b: bool, c: u8 }` of the model `levels.msl`.
 struct Trio {
     a: u8,
-    b: bool,
-    c: u8,
+    second: bool,
+    third: u8,
 }
 
 impl Trio {
     /// The levels of §2 rule 3, field after field, least significant level first, packed into a word.
     fn word(&self) -> u64 {
-        u64::from(self.a) | (u64::from(self.b) << 8) | (u64::from(self.c) << 9)
+        u64::from(self.a) | (u64::from(self.second) << 8) | (u64::from(self.third) << 9)
     }
 }
 
@@ -463,7 +463,7 @@ fn encode_and_decode_run_at_every_layout() {
         (-1.5f64).to_bits(),
         f64::INFINITY.to_bits(),
         u64::from((-3i8) as u8),
-        Trio { a: 5, b: true, c: 200 }.word(),
+        Trio { a: 5, second: true, third: 200 }.word(),
         // `Mode::Z` is the tag 2 of three variants (two levels)
         2,
         u64::from(7u8) | (1 << 8),
@@ -564,20 +564,20 @@ fn a_cast_to_a_tuple_holding_an_enum_runs() {
 /// `struct Pair<T> { a: T, b: T }` of the model `pair_repr.msl`, whose layout is written by hand: the levels of `b`, then those of `a`.
 struct SwappedPair<T> {
     a: T,
-    b: T,
+    second: T,
 }
 
 impl SwappedPair<u8> {
     /// `encode` of the model at `u8`: 16 levels, `b` in the low byte and `a` in the high one, packed into a word.
     fn word(&self) -> u16 {
-        u16::from(self.b) | (u16::from(self.a) << 8)
+        u16::from(self.second) | (u16::from(self.a) << 8)
     }
 }
 
 impl SwappedPair<bool> {
     /// `encode` of the model at `bool`: 2 levels, `b` first and then `a`, packed into a byte.
     fn word(&self) -> u8 {
-        u8::from(self.b) | (u8::from(self.a) << 1)
+        u8::from(self.second) | (u8::from(self.a) << 1)
     }
 }
 
@@ -585,24 +585,24 @@ impl SwappedPair<bool> {
 fn a_generic_hand_written_repr_is_carried_with_its_layout() {
     // GN-32 AC 1 (§2 rule 2): each instance of `Pair<T>` commits the levels of its own `encode` (`2 * T::WIDTH` of them, the levels
     // of `b` and then those of `a`) and reads its start value back through its own `decode`
-    let committed_bytes = SwappedPair { a: 3u8, b: 5u8 }.word();
-    let committed_flags = SwappedPair { a: false, b: true }.word();
+    let committed_bytes = SwappedPair { a: 3u8, second: 5u8 }.word();
+    let committed_flags = SwappedPair { a: false, second: true }.word();
     RUN.assert_commits("pair_repr.msl", &["bytes", "flags"], &[CarrierBytes::word(committed_bytes), CarrierBytes::byte(committed_flags)]);
     // the carriers start at the levels of `Pair { a: 7, b: 9 }` and `Pair { a: true, b: false }`, and `decode` gives the fields back
-    let start = SwappedPair { a: 7u8, b: 9u8 };
-    let held = SwappedPair { a: true, b: false };
-    RUN.assert_commits("pair_repr.msl", &["ra", "rb", "rc", "rd"], &[CarrierBytes::byte(start.a), CarrierBytes::byte(start.b), CarrierBytes::byte(u8::from(held.a)), CarrierBytes::byte(u8::from(held.b))]);
+    let start = SwappedPair { a: 7u8, second: 9u8 };
+    let held = SwappedPair { a: true, second: false };
+    RUN.assert_commits("pair_repr.msl", &["ra", "rb", "rc", "rd"], &[CarrierBytes::byte(start.a), CarrierBytes::byte(start.second), CarrierBytes::byte(u8::from(held.a)), CarrierBytes::byte(u8::from(held.second))]);
     // `back` is `T::decode(x.encode())` at `Pair<u8>`: the two functions are inverses
-    let back = SwappedPair { a: 3u8, b: 5u8 };
-    RUN.assert_commits("pair_repr.msl", &["re", "rf"], &[CarrierBytes::byte(back.a), CarrierBytes::byte(back.b)]);
+    let back = SwappedPair { a: 3u8, second: 5u8 };
+    RUN.assert_commits("pair_repr.msl", &["re", "rf"], &[CarrierBytes::byte(back.a), CarrierBytes::byte(back.second)]);
 }
 
 #[test]
 fn a_carrier_of_a_hand_written_type_starts_at_its_default_levels() {
     // GN-32 AC 2 (§3.3.4): `Bit<Count>` and `Bit<Phase>` write no initial value, so each starts at the levels `encode` gives for
     // `Default::default()` of its type: the Gray code of 2, whose `decode` reads 2 back, and the one-hot level of `C`
-    let count = Count { n: 2 };
-    let start = Count::decode(count.encode()).map_or(0, |count| count.n);
-    let one_hot = Phase::decode(Phase::C.encode()).map_or(0, |phase| u8::from(phase == Phase::C));
+    let count = Count { count: 2 };
+    let start = Count::decode(count.encode()).map_or(0, |count| count.count);
+    let one_hot = Phase::decode(Phase::Third.encode()).map_or(0, |phase| u8::from(phase == Phase::Third));
     RUN.assert_commits("default_levels.msl", &["n", "is_c"], &[CarrierBytes::byte(start), CarrierBytes::byte(one_hot)]);
 }

@@ -1,7 +1,7 @@
 crates/piperine-api/src/probe.rs::Probe::resolve	-
 crates/piperine-interp/src/composite.rs::CompositeForms::walk	-
 crates/piperine-interp/src/device.rs::Interpreted::inputs	-
-crates/piperine-interp/src/walk/diagnostics.rs::Walk::form_name	kept: one arm per variant, every arm a one-line name
+crates/piperine-interp/src/walk/diagnostics.rs::InterpreterWalk::form_name	kept: one arm per variant, every arm a one-line name
 crates/piperine-ir/src/dependencies/walk/expressions.rs::DependencyWalk::leaf_value	kept: one arm per variant
 crates/piperine-ir/src/differentiate.rs::Differentiation::method	-
 crates/piperine-ir/src/print/arenas.rs::IrPrinter::form	kept: one arm per variant
@@ -68,7 +68,7 @@ crates/piperine-transpile/src/print/library.rs::LibraryPrinter::design	-
 crates/piperine-transpile/src/print/limit.rs::AnalogPrinter::limit	-
 crates/piperine-transpile/src/print/shape.rs::ShapePrinter::prototype	-
 crates/piperine-transpile/src/print/site.rs::AnalogPrinter::cap	-
-crates/piperine-transpile/src/print/site.rs::AnalogPrinter::stim	-
+crates/piperine-transpile/src/print/site.rs::AnalogPrinter::stimulus	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::enum_carried	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::item	-
 crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept: one arm per variant

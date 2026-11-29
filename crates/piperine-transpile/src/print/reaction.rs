@@ -25,7 +25,7 @@
 use piperine_ir::{ValueEnvironment, EventSource};
 use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, StatementPlan};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
 
 /// What printing the body of one reaction gives: the printer that numbered its reads and commits,
@@ -47,7 +47,7 @@ impl<'a> DigitalPrinter<'a> {
             ReactionMode::Reaction(k) => format!("reaction{k}"),
             ReactionMode::Delayed(k) => {
                 let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-                let name = self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::ident(&x.name));
+                let name = self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name));
                 format!("{name}_drive_after")
             }
             ReactionMode::Arm(k) => format!("at{k}_arm"),
@@ -55,7 +55,7 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// Reaction `k` of the plan as one Rust `fn` over `React`.
-    pub fn reaction(&self, k: usize) -> Result<String, Error> {
+    pub fn reaction(&self, k: usize) -> Result<String, TranspileError> {
         let Some(plan) = self.plan.reactions().get(k) else {
             return Err(self.reaction_unsupported(&format!("reaction {k}")));
         };
@@ -65,7 +65,7 @@ impl<'a> DigitalPrinter<'a> {
         let forced = Self::forced_sources(plan);
         let mut binds = self.binds(&values, "cx_", &plan.reads, &forced)?;
         // `freq()` read through a function: no `FREQ` cell in a reaction, the value is 0 (§14.4.4)
-        let freq = ExpressionPrinter::env_name(ValueEnvironment::Frequency);
+        let freq = ExpressionPrinter::environment_name(ValueEnvironment::Frequency);
         if values.uses(freq) {
             binds.push(format!("let {freq} = 0.0;"));
         }
@@ -98,7 +98,7 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The printer, the statement lines and the origin of the body of reaction `plan`, by its
     /// mode: a reaction's statements, a delayed drive's one commit or an arming's one `arm`.
-    fn reaction_lines(&self, plan: &ReactionPlan) -> Result<ReactionLines<'a>, Error> {
+    fn reaction_lines(&self, plan: &ReactionPlan) -> Result<ReactionLines<'a>, TranspileError> {
         match plan.mode {
             ReactionMode::Reaction(r) => self.body_lines(r),
             ReactionMode::Delayed(d) => self.delayed_lines(d),
@@ -107,27 +107,27 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The lines of reaction `r` of the body: its statements, printed in order.
-    fn body_lines(&self, r: u32) -> Result<ReactionLines<'a>, Error> {
+    fn body_lines(&self, r: u32) -> Result<ReactionLines<'a>, TranspileError> {
         let Some(reaction) = self.body.reactions().get(r as usize) else {
             return Err(self.reaction_unsupported(&format!("reaction {r}")));
         };
         let values = ExpressionPrinter::of_reaction(self.ir, self.body, r as usize).with_reads(self.reads());
         let mut lines = Vec::with_capacity(reaction.statements.len());
         for s in &reaction.statements {
-            lines.push(values.stmt(*s)?);
+            lines.push(values.statement(*s)?);
         }
         Ok(ReactionLines { values, lines, origin: reaction.origin.clone() })
     }
 
     /// The one commit of the reaction of drive `d`: the undelayed value its `.now` pin holds, after
     /// the drive's delay.
-    fn delayed_lines(&self, d: u32) -> Result<ReactionLines<'a>, Error> {
+    fn delayed_lines(&self, d: u32) -> Result<ReactionLines<'a>, TranspileError> {
         let Some(drive) = self.body.drives().get(d as usize) else {
             return Err(self.reaction_unsupported(&format!("drive {d}")));
         };
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
         let delay = match drive.after {
-            Some(after) => values.expr(after)?,
+            Some(after) => values.expression(after)?,
             None => return Err(self.reaction_unsupported(&format!("drive {d} without an `after`"))),
         };
         // the undelayed value is read from the `.now` pin and committed as it is
@@ -136,7 +136,7 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The one `arm` of the reaction of the `at(t)` event `e`.
-    fn arm_lines(&self, e: u32) -> Result<ReactionLines<'a>, Error> {
+    fn arm_lines(&self, e: u32) -> Result<ReactionLines<'a>, TranspileError> {
         let Some(event) = self.body.events().get(e as usize) else {
             return Err(self.reaction_unsupported(&format!("event {e}")));
         };
@@ -144,7 +144,7 @@ impl<'a> DigitalPrinter<'a> {
             return Err(self.reaction_unsupported(&format!("event {e} as a timer")));
         };
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
-        let at = values.expr(time)?;
+        let at = values.expression(time)?;
         // the time is compared with the instant's own `TIME` (abi.md §4.2)
         let now = self.names.read_name(PlanSource::Time);
         Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now});")], origin: event.origin.clone() })
@@ -165,7 +165,7 @@ impl<'a> DigitalPrinter<'a> {
     /// The statement number each commit prints with is its place in the plan, so the plan and the
     /// printer must agree on the carrier and the `LATER` bound of every statement: a difference is
     /// a transpiler defect.
-    fn check_statements(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> Result<(), Error> {
+    fn check_statements(&self, k: usize, plan: &ReactionPlan, committed: &[StatementPlan]) -> Result<(), TranspileError> {
         if committed == plan.statements {
             return Ok(());
         }
@@ -207,7 +207,7 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The refusal of `form` as a transpiler `Unsupported`, at this body.
-    fn reaction_unsupported(&self, form: &str) -> Error {
-        Error::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
+    fn reaction_unsupported(&self, form: &str) -> TranspileError {
+        TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
 }

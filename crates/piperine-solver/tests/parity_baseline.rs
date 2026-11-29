@@ -11,7 +11,7 @@
 //! literals and tolerances are byte-identical to their pre-port originals.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::parity_baseline::{DigitalSource, FixedDiode, GatedISink, SineVsrc, ThresholdComparator};
+use piperine_device_fixtures::solver_devices::parity_baseline::{DigitalSource, FixedDiode, GatedCurrentSink, SineVoltageSource, ThresholdComparator};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 
@@ -68,7 +68,7 @@ fn parity_rc_transient() {
     let gnd = b.ground();
     let top = b.node("top");
     let mid = b.node("mid");
-    b.device(SineVsrc::module(), "v1", &[], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
+    b.device(SineVoltageSource::module(), "v1", &[], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1000.0, &top, &mid);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1e-7, &mid, &gnd);
     let opts = TransientAnalysisOptions::new(1e-3, 1e-5);
@@ -156,7 +156,7 @@ fn parity_mixed_signal_dc_settle() {
     CircuitBuilding::add_resistor(&mut b, "r2", 1000.0, &mid, &gnd);
     let ctrl = || BindPort::Net("ctrl".to_string());
     b.device(ThresholdComparator::module(), "cmp", &[], &[BindPort::Node(mid.clone()), ctrl()]);
-    b.device(GatedISink::module(), "gsink", &[], &[ctrl(), BindPort::Node(mid.clone())]);
+    b.device(GatedCurrentSink::module(), "gsink", &[], &[ctrl(), BindPort::Node(mid.clone())]);
     let mut solver = Solver::new(b.build().unwrap()).build();
     let res = solver.dc().unwrap().solve().unwrap();
     let vmid = res.get_node(&CircuitBuilding::node_id(&mid)).unwrap();

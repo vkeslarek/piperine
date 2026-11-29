@@ -5,7 +5,7 @@
 //! instant, in the operating point and in the transient; a discrete function reads the same.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::environment::{EnvProbe, FLAGS, FlagProbe, GminLoad, READ};
+use piperine_device_fixtures::solver_devices::environment::{EnvironmentProbeDevice, FLAGS, FlagProbe, GminLoad, READ};
 use piperine_device_fixtures::mixed;
 
 use piperine_abi::raw::CallModule;
@@ -120,7 +120,7 @@ impl EnvironmentProbe {
 
     /// The probe helper `probe`.
     fn probe() -> &'static CallModule {
-        EnvProbe::module()
+        EnvironmentProbeDevice::module()
     }
 
     /// A divider (so the circuit has analog unknowns) and the probe, its `go` kicked at 100 ns; the

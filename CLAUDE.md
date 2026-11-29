@@ -22,7 +22,7 @@ piperine-abi        the device ABI (#[repr(C)] contract, Device trait) — the o
 piperine-solver     owner: analyses + owner protocol ─┬─ piperine-analog-solver  (MNA, Newton, TR-BDF2)
                                                      └─ piperine-digital-solver (byte nets, events)
   ▼
-piperine-api        Project, Session, params, probes, records ◄── piperine-cli (`piperine`)
+piperine-api        ApiProject, Session, params, probes, records ◄── piperine-cli (`piperine`)
 ```
 
 Dependency arrows are part of the design — breaking one is a regression:
@@ -53,7 +53,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `Net` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
 | `piperine-digital-solver` | Byte-net event engine: commit queue, levelized order, instants, time advance. |
-| `piperine-api` | The host library: `Project`, `Session`, `Params`, `Probe`, `Record`, `Verdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
+| `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
 | `piperine-cli` | The `piperine` binary, a thin shell over `piperine-api`. |
 | `piperine-project` | `Piperine.toml`, dependencies, lockfile. |
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins under one `ToleranceContract`, runs MSL from source, the buck targets. |

@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
 use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{AnalogPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
@@ -29,7 +29,7 @@ pub struct LibraryPrinter;
 impl LibraryPrinter {
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
     /// nothing to run.
-    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, Error> {
+    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -44,9 +44,9 @@ impl LibraryPrinter {
         let functions = Self::reached(ir, &running, &derived);
         let mut printed_names = BTreeSet::new();
         for f in &functions {
-            let name = Text::ident(ir.function(*f).name());
+            let name = Text::identifier(ir.function(*f).name());
             if !printed_names.insert(name.clone()) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two functions that print as `{name}`"),
                     path: format!("fn {}", ir.function(*f).name()),
                     origin: ir.function(*f).origin().clone(),
@@ -66,12 +66,12 @@ impl LibraryPrinter {
         let mut taken = BTreeSet::new();
         for (body, plan) in &running {
             let snake = Self::snake(body.name());
-            let mut module = Text::ident(&snake);
+            let mut module = Text::identifier(&snake);
             if !taken.insert(module.clone()) {
                 module = Text::generated(&format!("{snake}_{}", body.id().index()));
                 taken.insert(module.clone());
             }
-            let strukt = Text::ident(&Self::camel(&Text::spelled_cased(body.name())));
+            let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
             modules.push((body.name(), module, strukt, text));
         }
@@ -147,7 +147,7 @@ impl LibraryPrinter {
         strukt: &str,
         shapes: &mut ShapePrinter,
         uses: &mut BTreeSet<&'static str>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, TranspileError> {
         let name = body.name();
         let at = body.origin();
         Self::distinct_names(body)?;
@@ -161,7 +161,7 @@ impl LibraryPrinter {
             let (text, call) = match f.mode {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
                 PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
-                PlanMode::Stimulus(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
+                PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
                 PlanMode::Check(p) => {
                     uses.insert("piperine_abi::layout::HIGH");
                     uses.insert("piperine_abi::layout::LOW");
@@ -304,11 +304,11 @@ impl LibraryPrinter {
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name
     /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed.
-    fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), Error> {
+    fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), TranspileError> {
         let mut seen = BTreeSet::new();
         for (k, name) in names.iter().enumerate() {
             if !seen.insert(name) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two functions that print as `{name}`"),
                     path: format!("body {} function {k}", body.name()),
                     origin: body.origin().clone(),
@@ -321,7 +321,7 @@ impl LibraryPrinter {
     /// No two params, nodes or carriers of a body print as one Rust name: a hoisted name
     /// (`gate.x` prints as `gate_dx`) and an MSL name may spell alike, and that is refused as two
     /// function names that print alike are, not shadowed.
-    fn distinct_names(body: &piperine_ir::Body<'_>) -> Result<(), Error> {
+    fn distinct_names(body: &piperine_ir::Body<'_>) -> Result<(), TranspileError> {
         let names = body
             .params()
             .iter()
@@ -330,9 +330,9 @@ impl LibraryPrinter {
             .chain(body.carriers().iter().map(|c| (&c.name, &c.origin)));
         let mut seen = BTreeSet::new();
         for (name, origin) in names {
-            let printed = Text::ident(name);
+            let printed = Text::identifier(name);
             if !seen.insert(printed.clone()) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two names that print as `{printed}`"),
                     path: format!("body {} {name}", body.name()),
                     origin: origin.clone(),
@@ -352,7 +352,7 @@ impl LibraryPrinter {
     pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExpressionId> {
         let mut exprs: Vec<ExpressionId> = Vec::new();
         for body in bodies {
-            exprs.extend(Self::statement_exprs(ir, body.analog().unwrap_or(&[])));
+            exprs.extend(Self::statement_expressions(ir, body.analog().unwrap_or(&[])));
             exprs.extend(body.params().iter().filter_map(|p| p.check));
             for d in body.drives() {
                 exprs.extend([d.value].into_iter().chain(d.after));
@@ -365,7 +365,7 @@ impl LibraryPrinter {
                 }
             }
             for r in body.reactions() {
-                exprs.extend(Self::statement_exprs(ir, &r.statements));
+                exprs.extend(Self::statement_expressions(ir, &r.statements));
             }
         }
         exprs
@@ -415,7 +415,7 @@ impl LibraryPrinter {
     }
 
     /// The expressions the statements `stmts` hold directly.
-    fn statement_exprs(ir: &Ir, stmts: &[StatementId]) -> Vec<ExpressionId> {
+    fn statement_expressions(ir: &Ir, stmts: &[StatementId]) -> Vec<ExpressionId> {
         stmts.iter().flat_map(|s| ir.statement(*s).operands()).collect()
     }
 

@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, CompositeCell, Failure, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, ApiProject, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -45,22 +45,22 @@ impl Run {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("arrays.msl");
         std::fs::write(&file, DESIGN).expect("write the model");
-        let project = Project::file(&file)?;
-        let overrides = Overrides {
+        let project = ApiProject::file(&file)?;
+        let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             top: Some(top.into()),
             stop: Some(2e-8),
             print_step: Some(5e-9),
             max_step: Some(1e-9),
             print: print.iter().map(|p| p.to_string()).collect(),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides)?;
         Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() })
     }
 
     /// The last row of `table`.
-    fn last(table: &Table) -> &Vec<Cell> {
+    fn last(table: &Table) -> &Vec<TableCell> {
         table.rows.last().expect("a row")
     }
 }
@@ -73,14 +73,14 @@ fn array_probes_read_an_element_and_the_whole_array() {
     let table = Run::table(&["Bench.memory.mem[2]", "Bench.memory.mem[5]", "Bench.memory.mem", "Bench.ladder.bl[2]"]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[1..], ["Bench.memory.mem[2]", "Bench.memory.mem[5]", "Bench.memory.mem", "Bench.ladder.bl[2]"].map(String::from), "one column per entry");
     let row = Run::last(&table);
-    assert_eq!(row[1], Cell::Int(102), "element 2 holds what edge 2 wrote");
-    assert_eq!(row[2], Cell::Int(9), "an element no model commits reads the initial value");
-    let Cell::Composite(whole) = &row[3] else { panic!("the whole array is one composite cell: {:?}", row[3]) };
-    let leaves: Vec<Cell> = (0..6).map(|k| whole.leaf(&format!("[{k}]")).unwrap_or_else(|| panic!("element {k}"))).collect();
-    assert_eq!(leaves, [100, 101, 102, 103, 9, 9].map(Cell::Int), "every element, in order");
+    assert_eq!(row[1], TableCell::Integer(102), "element 2 holds what edge 2 wrote");
+    assert_eq!(row[2], TableCell::Integer(9), "an element no model commits reads the initial value");
+    let TableCell::Composite(whole) = &row[3] else { panic!("the whole array is one composite cell: {:?}", row[3]) };
+    let leaves: Vec<TableCell> = (0..6).map(|k| whole.leaf(&format!("[{k}]")).unwrap_or_else(|| panic!("element {k}"))).collect();
+    assert_eq!(leaves, [100, 101, 102, 103, 9, 9].map(TableCell::Integer), "every element, in order");
     // the ladder is a chain of 1 kOhm resistors from 3 V: node 2 sits at 1 V (a divider of the end shunt)
     match row[4] {
-        Cell::Real(volts) => assert!((volts - 1.0).abs() < 1e-9, "`bl[2]` is 3 V * 1 kOhm / 3 kOhm = 1 V: {volts} V"),
+        TableCell::Real(volts) => assert!((volts - 1.0).abs() < 1e-9, "`bl[2]` is 3 V * 1 kOhm / 3 kOhm = 1 V: {volts} V"),
         ref other => panic!("a node is a real: {other:?}"),
     }
 }
@@ -103,7 +103,7 @@ fn a_node_array_prints_one_column_per_node() {
     let table = Run::table(&["Bench.ladder.bl"]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[1..], ["Bench.ladder.bl[0]", "Bench.ladder.bl[1]", "Bench.ladder.bl[2]"].map(String::from));
     let row = Run::last(&table);
-    assert!(matches!(row[1], Cell::Real(volts) if (volts - 3.0).abs() < 1e-9), "bl[0] is held at 3 V: {:?}", row[1]);
+    assert!(matches!(row[1], TableCell::Real(volts) if (volts - 3.0).abs() < 1e-9), "bl[0] is held at 3 V: {:?}", row[1]);
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn a_set_of_a_param_an_array_length_reads_is_e0803() {
 fn the_metadata_lists_the_length_of_an_array_port() {
     // CV-28: a discrete port that is an array of carriers is listed with its length in the type, not as one element
     let session = Run::session_of("Bank", &[]).unwrap_or_else(|f| panic!("{f}"));
-    let ports: Vec<(String, &str, String)> = session.metadata().ports.into_iter().map(|p| (p.name, p.direction, p.ty)).collect();
+    let ports: Vec<(String, &str, String)> = session.metadata().ports.into_iter().map(|p| (p.name, p.direction, p.value_type)).collect();
     assert_eq!(ports, [("lanes".to_string(), "in", "[bool; 4]".to_string()), ("cells".to_string(), "out", "[u8; 2]".to_string())]);
 }
 
@@ -135,7 +135,7 @@ fn a_declared_empty_array_prints_as_the_empty_array() {
     assert!(table.rows.len() > 1, "the run has rows");
     for row in &table.rows {
         for cell in &row[1..] {
-            let Cell::Composite(array) = cell else { panic!("an empty array is a composite cell: {cell:?}") };
+            let TableCell::Composite(array) = cell else { panic!("an empty array is a composite cell: {cell:?}") };
             assert_eq!(**array, CompositeCell::Array(Vec::new()), "no element");
         }
     }
@@ -152,7 +152,7 @@ fn an_empty_array_of_a_hoisted_module_prints_under_the_placement() {
     let table = Run::table(&["Bench.p.e"]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[1..], ["Bench.p.e"].map(String::from), "one column for the entry");
     for row in &table.rows {
-        let Cell::Composite(array) = &row[1] else { panic!("an empty array is a composite cell: {:?}", row[1]) };
+        let TableCell::Composite(array) = &row[1] else { panic!("an empty array is a composite cell: {:?}", row[1]) };
         assert_eq!(**array, CompositeCell::Array(Vec::new()), "no element");
     }
 }
@@ -169,8 +169,8 @@ impl Mirrored {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("mirror.msl");
         std::fs::write(&file, MIRRORED).expect("write the model");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { analysis: Some("op".into()), top: Some("Top".into()), ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: directory.path().join("cache") }).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -186,9 +186,9 @@ fn an_analog_read_of_an_element_lists_no_internal_net() {
     assert_eq!(probes, ["Top.x", "Top.a"]);
     assert!(session.metadata().ports.is_empty(), "the top has no port");
     let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-    let signals: Vec<&Cell> = table.rows.iter().map(|row| &row[0]).collect();
-    assert_eq!(signals, [&Cell::Text("Top.x".into()), &Cell::Text("Top.a".into())], "the op table lists the source's names only");
-    assert!(matches!(table.rows[1][1], Cell::Real(v) if (v - 2.0).abs() < 1e-9), "{:?}", table.rows[1]);
+    let signals: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
+    assert_eq!(signals, [&TableCell::Text("Top.x".into()), &TableCell::Text("Top.a".into())], "the op table lists the source's names only");
+    assert!(matches!(table.rows[1][1], TableCell::Real(v) if (v - 2.0).abs() < 1e-9), "{:?}", table.rows[1]);
 }
 
 #[test]
@@ -198,9 +198,9 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("mirror.msl");
     std::fs::write(&file, MIRRORED).expect("write the model");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     for entry in ["x$analog[0]", "Top.x$analog[0]"] {
-        let overrides = Overrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![entry.to_string()], ..Overrides::default() };
+        let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         match Session::open(&project, &spec, &Settings { rustc: None, cache: directory.path().join("cache") }) {
             Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, format!("`{entry}` names nothing in the design: no node, net, param or `i(<instance>)` of that path")),

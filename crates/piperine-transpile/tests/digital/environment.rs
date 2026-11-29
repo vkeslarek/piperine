@@ -59,9 +59,9 @@ impl AmbientBody {
 #[test]
 fn a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scale() {
     let mut w = TopDesign::new();
-    let osc = Buck::oscillator(&mut w.b);
+    let osc = Buck::oscillator(&mut w.builder);
     w.place("osc", osc, vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(200e6))], &[("clk", ValueType::Bool)]);
-    let body = AmbientBody::ambient(&mut w.b);
+    let body = AmbientBody::ambient(&mut w.builder);
     let nets: Vec<(&str, ValueType)> = ["clk", "t", "g", "s", "dt", "dg", "ds"]
         .into_iter()
         .map(|n| (n, if n == "clk" { ValueType::Bool } else { ValueType::F64 }))
