@@ -1,5 +1,7 @@
 # Host Analyses Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 10 in the order of `ROADMAP.md`.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 **Size:** M, about 24 tasks. Part of the host-iii group (`.specs/features/host-iii/spec.md` holds the group's "Gaps closed" table).

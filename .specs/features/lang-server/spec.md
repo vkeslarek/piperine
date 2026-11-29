@@ -1,5 +1,7 @@
 # Language Server Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 12 in the order of `ROADMAP.md`.
+
 **Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
 
 **Priority: low.** User, 2026-11-16: "O lang-server é o menos importante, vai ficar para bem depois." This spec is written so that `GAPS.md` B3 has an owner; it is scheduled after every other open feature unless the user moves it.
