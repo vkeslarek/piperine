@@ -1530,7 +1530,7 @@ _x	_unused_abscissa	field	piperine-parity	crates/piperine-parity/tests/source_va
 x	abscissa	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	P	T136
 y	ordinate	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	P	T136
 b	second	field	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	Pair	T136
-every_row_of_h5_to_h7_gives_rusts_result	every_row_of_aggregate_method_to_aggregate_method_gives_rusts_result	function	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs		T136
+every_row_of_h5_to_h7_gives_rusts_result	every_row_of_the_methods_appendix_sections_5_to_7_gives_rusts_result	function	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs		T136
 zi_acc	zi_accumulator	method	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs	IteratorRows	T136
 Msg	Message	type	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs		T136
 P	PointValue	type	piperine-parity	crates/piperine-parity/tests/source_values/aggregates.rs		T136
