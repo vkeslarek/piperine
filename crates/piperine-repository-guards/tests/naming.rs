@@ -2,7 +2,7 @@
 //! terms of the domain glossary, and no bare type name is declared twice in product code. No
 //! allowance holds a finding of either: a name that fails is renamed.
 
-use piperine_repository_guards::{Dictionary, Glossary, ItemScan, NamingRules, RenameMap, SourceTree};
+use piperine_repository_guards::{Dictionary, Glossary, ItemScan, NamingRules, RenameMap, RenamedNames, SourceTree};
 
 #[test]
 fn every_declared_name_is_words_or_glossary() {
@@ -28,4 +28,13 @@ fn the_rename_map_is_complete_and_collision_free() {
     assert!(map.collisions().is_empty(), "renames.tsv gives one new name to one place twice:\n{}", map.collisions().join("\n"));
     let declared = map.collisions_with_declared(&ItemScan::of(&SourceTree::of_workspace()));
     assert!(declared.is_empty(), "renames.tsv gives a type or trait the name another file declares today:\n{}", declared.join("\n"));
+}
+
+#[test]
+fn no_renamed_name_survives_in_a_comment() {
+    let tree = SourceTree::of_workspace();
+    let root = SourceTree::workspace_root();
+    let msl_texts: Vec<String> = ["crates", "examples"].iter().flat_map(|directory| SourceTree::files_under(&root.join(directory))).filter(|path| path.extension().is_some_and(|extension| extension == "msl")).filter_map(|path| std::fs::read_to_string(path).ok()).collect();
+    let found = RenamedNames::of(&RenameMap::read(), &tree, &msl_texts).mentions(&tree);
+    assert!(found.is_empty(), "a comment or message spells a name the rename map retired (spell the new one):\n{}", found.join("\n"));
 }

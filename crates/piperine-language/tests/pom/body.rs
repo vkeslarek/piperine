@@ -477,7 +477,7 @@ fn functions_constants_metas_and_generics_round_trip() {
 
 #[test]
 fn function_pointer_type_round_trips() {
-    // POL-09 AC 4: a function-pointer type lowers to `TypeKind::FnPtr`
+    // POL-09 AC 4: a function-pointer type lowers to `BodyTypeKind::FnPtr`
     // (params and return as type nodes) and converts back to the parsed tree.
     let src = "fn apply(f: fn(f64) -> f64, g: fn(), h: fn([u8; 2]) -> u8) {}\nstruct S { r: fn(f64) -> f64 }";
     BodyRoundTrip::assert_round_trips(src);

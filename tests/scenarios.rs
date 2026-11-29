@@ -1,6 +1,6 @@
 //! Scope: the ngspice twins through the user's entry point (feature `root-e2e`, RE-05). Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`Project`, `Session`) on every backend that runs it, and the table
+//! parser, through `piperine::` (`ApiProject`, `Session`) on every backend that runs it, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.

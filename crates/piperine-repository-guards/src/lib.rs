@@ -14,6 +14,7 @@
 //!   and the rules they judge;
 //! - `naming_rules`, `rename_map`, `documentation_rules`: the glossary, the dictionary, the map of names to rename
 //!   and the doc-comment rules;
+//! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
 //! - `repoint`: the rewrite that keeps those proofs true while tests move, merge and are removed.
@@ -28,6 +29,7 @@ mod module_declaration;
 mod naming_rules;
 mod ownership_rules;
 mod proof_ledger;
+mod renamed_names;
 mod rename_map;
 mod repoint;
 mod scan_visitor;
@@ -53,6 +55,7 @@ pub use structure_rules::StructureRules;
 pub use documentation_rules::DocumentationRules;
 pub use naming_rules::{Dictionary, Glossary, NameWords, NamingRules};
 pub use rename_map::{RenameMap, RenameRow};
+pub use renamed_names::{RenamedNames, SegmentKind, SourceSegment, SourceSegments};
 pub use suite_census::{CrateCensus, SuiteCensus};
 pub use worklist::Worklist;
 pub use worklist_rules::WorklistRules;

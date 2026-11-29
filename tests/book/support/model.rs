@@ -1,5 +1,5 @@
 //! `Model`: a model of the Book written into a directory of its own and run through `piperine::`
-//! (`Project`, `Session`), the way the host library runs it. A model is the Book's text, never a
+//! (`ApiProject`, `Session`), the way the host library runs it. A model is the Book's text, never a
 //! copy a test wrote by hand: blocks come by id through `Inventory::checked_block`, so a block
 //! that moved or changed fails by name instead of running another text.
 

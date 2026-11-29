@@ -358,7 +358,7 @@ pub struct PlanPins {
     pub temperature: Option<u32>,
     /// The `GLOBAL` `BIT` pin saying whether the run set its temperature, after the temperature pin.
     pub temperature_given: Option<u32>,
-    /// The `GLOBAL` pin of each analysis kind the body reads, in `AnalysisKind` order, after the
+    /// The `GLOBAL` pin of each analysis kind the body reads, in `ValueAnalysisKind` order, after the
     /// temperature pin.
     pub analysis: Vec<(ValueAnalysisKind, u32)>,
     /// The private check pin of each param with a `where`, after every other M1 pin.
@@ -890,7 +890,7 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `AnalysisKind` order.
+    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
         let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()

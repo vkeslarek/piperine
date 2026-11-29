@@ -174,7 +174,7 @@ impl Cache {
         entry.complete().then_some(entry)
     }
 
-    /// Builds the entry of `key`: `make` fills a staging directory (laid out by [`Entry::at`])
+    /// Builds the entry of `key`: `make` fills a staging directory (laid out by [`CacheEntry::at`])
     /// with `design.rs`, `runtime.rs` and the library; the manifest is written here from the
     /// library's hash, `rustc` (the output of `-vV`) and `flags`; the staging directory is
     /// renamed into place. When another build of the key finishes first, this one's copy is
