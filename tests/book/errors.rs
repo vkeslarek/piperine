@@ -135,7 +135,7 @@ fn the_three_fixes_make_the_worked_example_elaborate() {
 fn a_reaction_on_a_changed_carrier_emits_the_inputs() {
     // errors~4a35ef2c: "A reaction on `q.changed()` that emits the inputs of `q`": `sum` changes at the
     // start (its first value) and at the clock edge, and each record names `a` and `b`, the inputs of the sum
-    let source = "module Adder(in clk: Bit, in a: Bit<u8>, in b: Bit<u8>, out sum: Bit<u8> = 0) {}\ndigital for Adder {\n    on clk.rise() { sum <- a + b; }\n    on sum.changed() { emit!(\"lost\", a = a, b = b); }\n}\nmodule Top() {\n    signal clk: Bit = false;\n    signal sum: Bit<u8>;\n    signal b: Bit<u8> = 4;\n    let add = Adder(clk, 3, b, sum);\n}\ndigital for Top { on at(1u) { clk <- true; } }\n";
+    let source = "module Adder(in clk: Bit, in a: Bit<u8>, in b: Bit<u8>, out sum: Bit<u8> = 0) {}\ndigital for Adder {\n    on clk.rise() { sum <- a + b; }\n    on sum.changed() { emit(\"lost\", a: a, b: b); }\n}\nmodule Top() {\n    signal clk: Bit = false;\n    signal sum: Bit<u8>;\n    signal b: Bit<u8> = 4;\n    let add = Adder(clk, 3, b, sum);\n}\ndigital for Top { on at(1u) { clk <- true; } }\n";
     let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() };
     let ran = Model::written("adder.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let lost = ran.stream("lost");
@@ -156,7 +156,7 @@ fn e0900_is_a_syntax_error_that_names_the_token() {
 
 #[test]
 fn e0901_is_a_macro_other_than_emit() {
-    // errors~80317c1d: "E0901: A macro other than `emit!` or `include_str!`"
+    // errors~80317c1d: "E0901: A macro other than `include_str!`, `emit!` included"
     let faulty = Faulty::elaborating("errors~80317c1d", "fn f() { println!(\"x\"); }\nmodule Top() {}\n", "Top");
     assert_eq!(faulty.pointed_at("E0901"), "println!(\"x\")");
 }
@@ -373,20 +373,28 @@ fn e0432_is_a_commit_of_the_wrong_type() {
 
 #[test]
 fn e0601_is_an_emit_outside_a_reaction_analog_or_fn() {
-    // errors~64ee8d1d: "E0601: `emit!` outside a reaction, `analog` or a `fn`"
-    let faulty = Faulty::elaborating("errors~64ee8d1d", "module Top() { let x = emit!(\"s\", f = 1.0); }\n", "Top");
-    assert_eq!(faulty.pointed_at("E0601"), "emit!(\"s\", f = 1.0)");
-    // written at the top of a file, among the items, it is the same code
-    let top = Faulty::elaborating("errors~64ee8d1d", "emit!(\"s\", f = 1.0);\nmodule Top() { }\n", "Top");
-    assert_eq!(top.pointed_at("E0601"), "emit!(\"s\", f = 1.0);");
+    // errors~64ee8d1d: "E0601: `emit` outside a reaction, `analog` or a `fn`"
+    let faulty = Faulty::elaborating("errors~64ee8d1d", "module Top() { let x = emit(\"s\", f: 1.0); }\n", "Top");
+    assert_eq!(faulty.pointed_at("E0601"), "emit(\"s\", f: 1.0)");
+    // written at the top of a file, among the items, it is no item: a syntax error
+    let top = Faulty::elaborating("errors~64ee8d1d", "emit(\"s\", f: 1.0);\nmodule Top() { }\n", "Top");
+    assert_eq!(top.first("E0900").message, "unexpected `(`, expected `!`");
 }
 
 #[test]
-fn e0602_is_an_emit_without_a_literal_stream_name() {
-    // errors~64ee8a1d: "E0602: `emit!` without a literal stream name, or with a field that is not `name = value`"
-    let faulty = Faulty::elaborating("errors~64ee8a1d", "module Top() { }\ndigital for Top { on at(1u) { emit!(1, a = 2); } }\n", "Top");
-    assert_eq!(faulty.pointed_at("E0602"), "1");
-    assert_eq!(faulty.first("E0602").message, "the first argument is not a string literal in `emit!`");
+fn e0180_is_an_emit_without_a_string_stream() {
+    // errors~39ba351d: "E0180: `emit` whose stream is not a string"
+    let faulty = Faulty::elaborating("errors~39ba351d", "module Top() { }\ndigital for Top { on at(1u) { emit(1, a: 2); } }\n", "Top");
+    assert_eq!(faulty.pointed_at("E0180"), "1");
+    assert_eq!(faulty.first("E0180").message, "mismatched types: expected `str`, found `i32`");
+}
+
+#[test]
+fn e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
+    // errors~64ee8a1d: "E0602: `emit` whose stream is a string only known when the model runs"
+    let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
+    let faulty = Faulty::elaborating("errors~64ee8a1d", source, "Top");
+    assert_eq!(faulty.first("E0602").message, "the stream of an `emit` is not a text known at elaboration (§19)");
 }
 
 #[test]

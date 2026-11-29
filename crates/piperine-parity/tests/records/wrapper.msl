@@ -1,0 +1,29 @@
+//! A user function over `emit` (part I §3.2.11 to §3.2.15, part VI §19): `note` writes a record of the stream it is
+//! given, with a field of its own and the fields its caller writes.
+
+/// A free-running oscillator, its first change at half a period.
+pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+/// Writes one record of `stream`: the field `level`, then the caller's.
+fn note<F: RecordFields>(stream: str, level: u8, ..fields: F) {
+    emit(stream, level: level, ..fields);
+}
+
+/// Notes each rising edge with its count and a text.
+module Noter(in clk: Bit) {
+    signal n: Bit<u8> = 0;
+}
+digital for Noter {
+    on clk.rise() {
+        n <- n + 1;
+        let kind = "rise";
+        note("notes", 2, n, kind);
+    }
+}
+
+module Bench() {
+    signal clk: Bit;
+    let osc = Osc(clk) { f: 1G };
+    let noter = Noter(clk);
+}

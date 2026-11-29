@@ -131,7 +131,7 @@ impl TraitTyping<'_, '_> {
                     })
             }
             Ty::Fn(..) => which == DerivedTrait::Debug,
-            Ty::Node(_) | Ty::AnyNode | Ty::Module(_) | Ty::Carrier { .. } | Ty::Event | Ty::Never | Ty::Range { .. } | Ty::Iterator { .. } => false,
+            Ty::Node(_) | Ty::AnyNode | Ty::Module(_) | Ty::Carrier { .. } | Ty::Event | Ty::Never | Ty::Range { .. } | Ty::Iterator { .. } | Ty::Record(_) => false,
             // what a parameter implements is what its bounds give (§3 rule 9)
             Ty::Param(param) => self.generics().param_implements(*param, which),
         }

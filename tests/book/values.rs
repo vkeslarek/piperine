@@ -1,6 +1,6 @@
 //! Scope: chapter 5 of the Book, "Values in hardware" (feature `root-e2e`, RE-02 and RE-03): the blinky
 //! model states what the chapter says of it (its three records, its instance path, its parameter, its
-//! delayed commit), `emit!` with a text field runs, a function has the class its body gives, the window
+//! delayed commit), `emit` with a text field runs, a function has the class its body gives, the window
 //! monitor and the adder that reads an undriven input run, the sample-and-hold reads a digital carrier
 //! directly, and the mistakes of the chapter's table get the codes the chapter names, each run
 //! through `piperine::`. Each test opens with the inventory ids it holds, from `tests/book/inventory.tsv`.
@@ -70,7 +70,7 @@ impl Blinky {
 }
 
 /// The oscillator and the probe the toggling claims run: `Osc` of blinky with a probe on its clock.
-const OSCILLATOR: &str = "module Osc(out clk: Bit = false) { f: f64 = 1M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\nmodule Probe(in clk: Bit) { }\ndigital for Probe { on clk.changed() { emit!(\"toggle\", t = now(), level = clk); } }\n";
+const OSCILLATOR: &str = "module Osc(out clk: Bit = false) { f: f64 = 1M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\nmodule Probe(in clk: Bit) { }\ndigital for Probe { on clk.changed() { emit(\"toggle\", t: now(), level: clk); } }\n";
 
 /// The counter of the Book's blinky with its reaction's body replaced by `body`, on a top that
 /// places it: the faulty models of the chapter's table.
@@ -117,7 +117,7 @@ fn a_param_has_a_default_a_check_and_a_binding_but_no_assignment() {
     // and a check"; values~9703ccd2 "There is no assignment to it anywhere: the placement Osc(clk) {
     // f: 1M } binds it by name"
     let overrides = || Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(1e-6), ..Overrides::default() };
-    let probe = "digital for Probe { on clk.rise() { emit!(\"rise\", t = now()); } }\nmodule Top() { signal clk: Bit; let osc = Osc(clk) { f: 4M }; let probe = Probe(clk); }\n";
+    let probe = "digital for Probe { on clk.rise() { emit(\"rise\", t: now()); } }\nmodule Top() { signal clk: Bit; let osc = Osc(clk) { f: 4M }; let probe = Probe(clk); }\n";
     let rises = |placement: &str| {
         let source = format!("{OSCILLATOR}{}", probe.replace("{ f: 4M }", placement));
         Model::written("param.msl", &source).run(overrides()).unwrap_or_else(|failure| panic!("{failure}")).records.iter().filter(|record| record.stream == "rise").map(|record| record.time).collect::<Vec<f64>>()
@@ -151,7 +151,7 @@ fn after_schedules_the_new_value_a_delay_later_and_each_toggle_fires_the_reactio
 #[test]
 fn a_message_with_values_is_a_record_with_a_text_field() {
     // values#7 (run): "A message with values in it is simply a record with a text field":
-    // `emit!("log", msg = "overrange", vin = v(inp));` writes `msg` as text and `vin` as the node's voltage
+    // `emit("log", msg: "overrange", vin: v(inp));` writes `msg` as text and `vin` as the node's voltage
     let chapter = Chapter::read();
     let before = "module Source(p: Electrical, n: Electrical) { dc: f64 = 3.0; }\nanalog for Source { v(p, n) +> dc; }\nmodule Top() {\n    signal inp: Electrical;\n    let s = Source(inp, gnd);\n}\ndigital for Top { on at(1u) {\n";
     let model = chapter.wrapped("log.msl", before, "values#7", "} }\n");
@@ -171,52 +171,52 @@ fn e0901_there_is_no_println() {
 }
 
 #[test]
-fn e0602_an_emit_has_no_format_string() {
-    // values~64ee8a1d: "E0602 emit!(\"edge {}\", count);": there is no format string, and a field needs a name
-    let faulty = Faulty::elaborating("values~64ee8a1d", &CounterWith::source("emit!(\"edge {}\", count);"), "Top");
-    assert_eq!(faulty.pointed_at("E0602"), "count");
-    assert_eq!(faulty.first("E0602").message, "a field is not `name = value` in `emit!`");
+fn e0145_a_field_of_emit_needs_a_name() {
+    // values~39acb81d: "E0145 emit(\"edge {}\", count + 1);": there is no format string, and a field needs a name
+    let faulty = Faulty::elaborating("values~39acb81d", &CounterWith::source("emit(\"edge {}\", count + 1);"), "Top");
+    assert_eq!(faulty.pointed_at("E0145"), "count + 1");
+    assert_eq!(faulty.first("E0145").message, "a field of a named variadic is written `name: value` or as an identifier (§3.2.12)");
 }
 
 #[test]
 fn e0604_a_field_name_is_used_twice() {
-    // values~64ee881d: "E0604 emit!(\"edge\", t = now(), t = count);": a field name is used twice
-    let faulty = Faulty::elaborating("values~64ee881d", &CounterWith::source("emit!(\"edge\", t = now(), t = count);"), "Top");
-    assert_eq!(faulty.first("E0604").message, "the field `t` is written twice in one `emit!` (§19 rule 11)");
+    // values~64ee881d: "E0604 emit(\"edge\", t: now(), t: count);": a field name is used twice
+    let faulty = Faulty::elaborating("values~64ee881d", &CounterWith::source("emit(\"edge\", t: now(), t: count);"), "Top");
+    assert_eq!(faulty.first("E0604").message, "the field `t` is written twice in one call (§3.2.12)");
 }
 
 #[test]
 fn e0601_an_emit_in_a_module_body_is_misplaced_output() {
-    // values~64ee8d1d: "E0601 emit!(\"hello\"); in a module body: Output runs when behavior runs. Put it
-    // in a reaction": the statement is `E0601`, the same code a module-body `let` that holds an `emit!` gets
-    let faulty = Faulty::elaborating("values~64ee8d1d", "module Top() { emit!(\"hello\"); }\n", "Top");
-    assert_eq!(faulty.given.iter().map(|reported| reported.code.as_str()).collect::<Vec<_>>(), ["E0601"]);
-    assert_eq!(faulty.first("E0601").message, "`emit!` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)");
-    assert!(faulty.first("E0601").help.as_deref().is_some_and(|help| help.contains("put it in a reaction")), "the Book's fix is a help line");
-    let held = Faulty::elaborating("values~64ee8d1d", "module Top() { let x = emit!(\"hello\"); }\n", "Top");
-    assert_eq!(held.first("E0601").message, "`emit!` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)");
+    // values~64ee8d1d: "E0601 let x = emit(\"hello\"); in a module body: Output runs when behavior runs. Put it
+    // in a reaction": the module-body `let` that holds an `emit` is `E0601`, and a bare `emit(\"hello\");` among the
+    // items of a body is an expression statement where only items go, `E0404` (a module body holds no call)
+    let held = Faulty::elaborating("values~64ee8d1d", "module Top() { let x = emit(\"hello\"); }\n", "Top");
+    assert_eq!(held.given.iter().map(|reported| reported.code.as_str()).collect::<Vec<_>>(), ["E0601"]);
+    assert_eq!(held.first("E0601").message, "`emit` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)");
+    let bare = Faulty::elaborating("values~64ee8d1d", "module Top() { emit(\"hello\"); }\n", "Top");
+    assert_eq!(bare.given.iter().map(|reported| reported.code.as_str()).collect::<Vec<_>>(), ["E0404"]);
 }
 
 #[test]
 fn a_function_has_the_class_its_body_gives() {
     // values#8 (run, L53 closed by unknown-semantics-events): `diode_current` is pure and `handshake` returns an
-    // `Event`; values~c389077a "The compiler infers a class from the body: a pure function, like diode_current,
+    // `Event`; values~a84ec54b "The compiler infers a class from the body: a pure function, like diode_current,
     // works anywhere; one that probes a voltage or reads now() works where the solver is running; one that returns
-    // Event, like handshake, works where events go; and one that calls emit! works where emit! does." All four
+    // Event, like handshake, works where events go; and one that calls emit works where emit does." All four
     // classes run in one model: the block as the Book prints it, the pure function in a body, `now()` in a function,
-    // `emit!` in a function, and `handshake` heading a reaction, which runs only where `req` rises with `ack` high
+    // `emit` in a function, and `handshake` heading a reaction, which runs only where `req` rises with `ack` high
     let chapter = Chapter::read();
-    let top = Reaction::source("emit!(\"d\", i = diode_current(0.6, 1e-14, 0.026), t = clock(), x = 1);")
-        .replace("module Top() { }", "fn clock() -> f64 { now() }\nfn say() { emit!(\"say\", x = 1.0); }\nmodule Top() { signal req: Bit = false; signal ack: Bit = false; }")
-        .replace("emit!(\"d\"", "say(); emit!(\"d\"")
-        .replace("digital for Top {", "digital for Top { on at(0.2u) { req <- true; } on at(0.4u) { req <- false; } on at(0.5u) { ack <- true; } on at(1u) { req <- true; } on handshake(req, ack) { emit!(\"h\", t = now()); }");
+    let top = Reaction::source("emit(\"d\", i: diode_current(0.6, 1e-14, 0.026), t: clock(), x: 1);")
+        .replace("module Top() { }", "fn clock() -> f64 { now() }\nfn say() { emit(\"say\", x: 1.0); }\nmodule Top() { signal req: Bit = false; signal ack: Bit = false; }")
+        .replace("emit(\"d\"", "say(); emit(\"d\"")
+        .replace("digital for Top {", "digital for Top { on at(0.2u) { req <- true; } on at(0.4u) { req <- false; } on at(0.5u) { ack <- true; } on at(1u) { req <- true; } on handshake(req, ack) { emit(\"h\", t: now()); }");
     let model = Model::written("functions.msl", &format!("{}\n{top}", chapter.text("values#8")));
     let ran = model.run(Transient::of("Top", 2e-6)).unwrap_or_else(|failure| panic!("the Book's functions run: {failure}"));
     let d = &ran.stream("d")[0];
     let formula = 1e-14 * ((0.6f64 / 0.026).exp() - 1.0);
     assert!(matches!(Fields::of(d, "i"), Field::Real(i) if (i - formula).abs() < 1e-9 * formula), "diode_current: {:?}", Fields::of(d, "i"));
     assert!(matches!(Fields::of(d, "t"), Field::Real(t) if (t - 1e-6).abs() < 1e-12), "a function that reads now() runs where the solver does: {:?}", Fields::of(d, "t"));
-    assert_eq!(ran.stream("say").len(), 1, "a function that calls emit! writes where emit! does");
+    assert_eq!(ran.stream("say").len(), 1, "a function that calls emit writes where emit does");
     let handshakes = ran.stream("h");
     assert_eq!(handshakes.len(), 1, "a function that returns an Event works where events go: `req` rose with `ack` low at 0.2 us and with `ack` high at 1 us only: {:?}", ran.records);
     Printed::holds("1.000000e-6", handshakes[0].time, "the handshake");
@@ -228,7 +228,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     // "This file watches a node and reports, on every clock edge, whether its voltage is under, inside or
     // over a window"; values~8ad56d03 "The source is a ramp of 1 V/µs, so the node walks through all three
     // zones"; values~6ecca079 "The clock rises at 0.5, 1.5 and 2.5 µs, where the ramp is near 0.5, 1.5 and
-    // 2.5 V"; values~3c87d509 "if z != zone { emit!(…) } prints only when the zone changes. zone on the
+    // 2.5 V"; values~40164879 "if z != zone { emit(…) } prints only when the zone changes. zone on the
     // right still reads the old value"; values~4f830aa0 "The command prints an enum field as the name of
     // its variant, so from=Ok to=Under is a move from Ok to Under" (the command's line is held with the
     // listing). The adder (values#14) runs and the peek that followed it (values#18) is refused, below.
@@ -279,7 +279,7 @@ fn the_values_chapter_teaches_the_explicit_model() {
     let book = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html")).expect("the Book");
     let start = book.find("<section id=\"values\"").expect("chapter values");
     let chapter = &book[start..start + book[start..].find("</section>").expect("a chapter closes")];
-    for heading in ["<h3>What a type may hold</h3>", "<h3>A signal starts with a value</h3>", "<h3>Catching an absent input with <code>emit!</code></h3>", "<h3>Deciding on a <code>Logic</code></h3>", "<h3>Analog code reads values</h3>"] {
+    for heading in ["<h3>What a type may hold</h3>", "<h3>A signal starts with a value</h3>", "<h3>Catching an absent input with <code>emit</code></h3>", "<h3>Deciding on a <code>Logic</code></h3>", "<h3>Analog code reads values</h3>"] {
         assert!(chapter.contains(heading), "the chapter lacks {heading}");
     }
     for fact in ["no default: the value must be written", "<code>signal en: Bit;</code> is error E0187", "<code>a == b</code> on two <code>Logic</code> values is itself a <code>Logic</code>", "take a <code>bool</code> and nothing else", "<code>same(a, b)</code> is true when every level holds the same one of the four states", "<code>x.to_volts(vdd)</code>"] {
@@ -310,7 +310,7 @@ fn e0187_a_signal_with_no_first_value_and_no_default_is_refused() {
     // cell of the table (values~39ba3a1d): a `bool` has no default, so the first value must be written
     let faulty = Faulty::elaborating("values~23c03fc8", "module Top() { signal en: Bit; }\n", "Top");
     assert!(faulty.first("E0187").message.starts_with("`en` has no initial value and its type `bool` does not implement `Default`"), "{}", faulty.first("E0187").message);
-    let written = Transient::ran(&Model::written("first_value.msl", "module Top() { signal en: Bit = false; }\ndigital for Top { on at(1u) { emit!(\"e\", t = now()); } }\n"), "Top", 2e-6);
+    let written = Transient::ran(&Model::written("first_value.msl", "module Top() { signal en: Bit = false; }\ndigital for Top { on at(1u) { emit(\"e\", t: now()); } }\n"), "Top", 2e-6);
     assert_eq!(written.stream("e").len(), 1, "with its first value written the signal runs");
 }
 
@@ -318,9 +318,9 @@ fn e0187_a_signal_with_no_first_value_and_no_default_is_refused() {
 fn an_undriven_top_level_in_port_with_no_default_is_refused() {
     // values~37a548f2: a top-level `in` port that nothing drives starts at its type's default (here `None`); for a type
     // with no default, such as `Bit<u8>`, the run refuses to start (E0187) and names the port
-    let none = Transient::ran(&Model::written("undriven_none.msl", "module Top(in b: Bit<Option<u8>>) { }\ndigital for Top { on at(1u) { emit!(\"p\", t = now()); } }\n"), "Top", 2e-6);
+    let none = Transient::ran(&Model::written("undriven_none.msl", "module Top(in b: Bit<Option<u8>>) { }\ndigital for Top { on at(1u) { emit(\"p\", t: now()); } }\n"), "Top", 2e-6);
     assert_eq!(none.stream("p").len(), 1, "an undriven in port of type Option starts at None and runs");
-    let refused = Faulty::running("values~37a548f2", "module Top(in b: Bit<u8>) { }\ndigital for Top { on at(1u) { emit!(\"p\", t = now()); } }\n", Faulty::operating_point_of("Top"));
+    let refused = Faulty::running("values~37a548f2", "module Top(in b: Bit<u8>) { }\ndigital for Top { on at(1u) { emit(\"p\", t: now()); } }\n", Faulty::operating_point_of("Top"));
     assert!(refused.first("E0187").message.contains("the `in` port `b` of the top `Top` has no initial value, no `Default`"), "{}", refused.first("E0187").message);
 }
 

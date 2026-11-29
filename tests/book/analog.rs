@@ -176,8 +176,8 @@ fn the_thermal_voltage_is_about_25_9_millivolts_at_the_default_temperature() {
 
 #[test]
 fn the_diode_with_a_trace_runs() {
-    // analog#7 (runs since analog-operators T37): the Diode with `emit!("newton", ..)` in its `analog` block is a
-    // trace, written at every evaluation (analog~139c67b5 "This emit! runs when the code around it runs, and
+    // analog#7 (runs since analog-operators T37): the Diode with `emit("newton", ..)` in its `analog` block is a
+    // trace, written at every evaluation (analog~bc430e16 "This emit runs when the code around it runs, and
     // analog runs at every evaluation"); the operating point runs and reads the same 0.4 to 0.7 V as without it
     let chapter = Chapter::read();
     let before = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { is: f64 = 1e-14 where is > 0.0; n: f64 = 1.0 where n > 0.0; }\n";

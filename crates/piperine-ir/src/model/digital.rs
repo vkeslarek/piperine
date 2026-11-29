@@ -141,7 +141,7 @@ pub struct Reaction {
     pub origin: Origin,
 }
 
-/// A record stream of a body (`emit!("sim", …)`): its name and the value fields its sites write.
+/// A record stream of a body (`emit("sim", …)`): its name and the value fields its sites write.
 /// A site that leaves a field out carries the field's `Default` (§19 rule 11).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stream {
@@ -158,7 +158,7 @@ pub struct StreamField {
     pub ty: ValueType,
 }
 
-/// One `name = value` of an `emit!` site.
+/// One `name = value` of an `emit` site.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum EmitField {
     /// A value, written to field `field` of the stream (its index in `Stream::fields`).

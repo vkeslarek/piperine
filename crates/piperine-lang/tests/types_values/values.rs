@@ -478,36 +478,36 @@ fn a_param_hiding_a_function_is_e0180_with_a_note_at_the_function() {
 
 #[test]
 fn include_str_outside_a_const_is_e0610() {
-    // §20 rule 1 (PI-08 AC 2): `include_str!` is allowed in the initializer of a `const` item
+    // §20 rule 1 (PI-08 AC 2): `include_str` is allowed in the initializer of a `const` item
     // only; in an `analog` expression, or in a module's `let`, it is `E0610`, and the `P0001`
-    // "`include_str!`" is gone.
-    let call = "include_str!(\"data.txt\")";
+    // "`include_str`" is gone.
+    let call = "include_str(\"data.txt\")";
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
     let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
     for (position, src) in [("an `analog` let", analog), ("a module `let`", module_let), ("a param default", param_default), ("a `fn` body", fn_body)] {
-        let design = CheckedSource::design_of(&src);
-        let d = Types::check(&design, "Top").expect_err("expected diagnostics");
+        // `include_str` is a `std` function: the source is checked over the standard library
+        let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0610"], "{position}: {src}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), call, "{position}");
-        assert!(!d[0].diagnostic.message.contains("`include_str!` is not supported"), "{position}: {}", d[0].diagnostic.message);
+        assert!(!d[0].diagnostic.message.contains("`include_str` is not supported"), "{position}: {}", d[0].diagnostic.message);
     }
 }
 
 #[test]
 fn include_str_in_a_const_is_a_str() {
-    // §20 (PI-08 AC 1): in the initializer of a `const` item `include_str!` is a `str`: the item
+    // §20 (PI-08 AC 1): in the initializer of a `const` item `include_str` is a `str`: the item
     // is read where a `str` is taken (the `msg` of a `sim` record) and nowhere else, and a
     // `const` of another type is the ordinary `E0180`.
-    let src = "const T: str = include_str!(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit!(\"sim\", msg = T); } }";
+    let src = "const T: str = include_str(\"data.txt\");\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"notes\", msg: T); } }";
     let design = Design::builder().source("top.msl", src).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let checked = Types::check(&design, "Top");
-    assert!(checked.is_ok(), "an `include_str!` const is a `str`: {src}\n{:?}", checked.err().map(|d| d.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>()));
-    let (src, d) = CheckedSource::body_diagnostics("const T: f64 = include_str!(\"data.txt\");", "let a = T;");
+    assert!(checked.is_ok(), "an `include_str` const is a `str`: {src}\n{:?}", checked.err().map(|d| d.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>()));
+    let (src, d) = CheckedSource::standard_body_diagnostics("const T: f64 = include_str(\"data.txt\");", "let a = T;");
     assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "include_str!(\"data.txt\")");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "include_str(\"data.txt\")");
 }
 
 #[test]
@@ -527,17 +527,17 @@ fn a_borrow_outside_a_call_argument_is_not_e0102() {
 
 #[test]
 fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
-    // PI-12 AC 3 (§3 table, §6): a named function that reaches `emit!`, called in a module body or a const context, is
-    // `E0122` naming the function and its class; `emit!` written there is `E0601`, and the same call is allowed in `analog`
+    // PI-12 AC 3 (§3 table, §6): a named function that reaches `emit`, called in a module body or a const context, is
+    // `E0122` naming the function and its class; `emit` written there is `E0601`, and the same call is allowed in `analog`
     // reactions (`types_events`).
-    let items = "fn note(x: f64) -> f64 { emit!(\"trace\", v = x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
+    let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
     for (src, at) in [
         (format!("{items}module Top() {{ let y = note(1.0); }}"), "note(1.0)"),
         (format!("{items}module Top() {{ let y = through(1.0); }}"), "through(1.0)"),
         (format!("{items}const C: f64 = note(1.0);\nmodule Top() {{ k: f64 = C; }}"), "note(1.0)"),
     ] {
-        let design = CheckedSource::design_of(&src);
-        let found = Types::check(&design, "Top").expect_err("the call is refused");
+        // `emit` is a `std` function: the source is checked over the standard library
+        let found = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&found), ["E0122"], "{src}");
         assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
         let message = &found[0].diagnostic.message;

@@ -366,7 +366,7 @@ fn a_closed_stdout_ends_with_exit_1_and_no_panic() {
 }
 
 /// The Book's blinky: a clock and a counter, no analog node.
-const BLINKY: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 1M where f > 0.0;\n}\ndigital for Osc {\n    on clk.changed() { clk <- !clk after 0.5 / f; }\n}\n\nmodule Counter(in clk: Bit, out count: Bit<u8> = 0) {}\ndigital for Counter {\n    on clk.rise() {\n        count <- count + 1;\n        emit!(\"edge\", t = now(), count = count);\n    }\n}\n\nmodule Blinky() {\n    signal clk: Bit;\n    pub signal count: Bit<u8>;\n    let osc = Osc(clk) { f: 1M };\n    let ctr = Counter(clk, count);\n}\n";
+const BLINKY: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 1M where f > 0.0;\n}\ndigital for Osc {\n    on clk.changed() { clk <- !clk after 0.5 / f; }\n}\n\nmodule Counter(in clk: Bit, out count: Bit<u8> = 0) {}\ndigital for Counter {\n    on clk.rise() {\n        count <- count + 1;\n        emit(\"edge\", t: now(), count: count);\n    }\n}\n\nmodule Blinky() {\n    signal clk: Bit;\n    pub signal count: Bit<u8>;\n    let osc = Osc(clk) { f: 1M };\n    let ctr = Counter(clk, count);\n}\n";
 
 #[test]
 fn a_digital_only_transient_runs_to_its_stop_for_table_csv_and_plot() {
@@ -417,7 +417,7 @@ fn a_fatal_run_prints_its_msg_and_exits_1() {
     // HII-15 AC 1 (`std/io.msl`: `fatal` writes `sim` with `failed = true` and its `msg`): the
     // records already printed stay, the fatal line is the last of standard error, exit 1; the
     // same bench with `finish` instead is no failure and prints its table
-    let design = |end: &str| format!("pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\npub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\nmodule M() {{}}\ndigital for M {{ on at(1u) {{ emit!(\"note\", n = 1); {end} }} }}\n\nmodule Top() {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n    let m = M();\n}}\n");
+    let design = |end: &str| format!("pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\npub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\nmodule M() {{}}\ndigital for M {{ on at(1u) {{ emit(\"note\", n: 1); {end} }} }}\n\nmodule Top() {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n    let m = M();\n}}\n");
     let dir = tempfile::tempdir().expect("tmp");
     std::fs::write(dir.path().join("brown.msl"), design("fatal(\"brownout\");")).expect("brown.msl");
     let args = ["run", "brown.msl", "--analysis", "transient", "--stop", "2e-6", "--top", "Top"];
@@ -434,9 +434,9 @@ fn a_fatal_run_prints_its_msg_and_exits_1() {
 
 #[test]
 fn a_guarded_record_prints_when_its_guard_holds_and_no_record_carries_a_maybe() {
-    // US-05 AC 1, 2 (explicit-unknowns T29): `d` starts false and is never driven, so `if d { emit!(..) }` does
-    // not run and writes no record; the `emit!` outside the guard is a plain record: no line prints `maybe`
-    let design = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule M(in d: Bit) {}\ndigital for M { on at(1u) { if d { emit!(\"unsure\", n = 1); } emit!(\"sure\", n = 1); } }\n\nmodule Top() {\n    signal a: Electrical; signal d: Bit = false;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n    let m = M(d);\n}\n";
+    // US-05 AC 1, 2 (explicit-unknowns T29): `d` starts false and is never driven, so `if d { emit(..) }` does
+    // not run and writes no record; the `emit` outside the guard is a plain record: no line prints `maybe`
+    let design = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule M(in d: Bit) {}\ndigital for M { on at(1u) { if d { emit(\"unsure\", n: 1); } emit(\"sure\", n: 1); } }\n\nmodule Top() {\n    signal a: Electrical; signal d: Bit = false;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n    let m = M(d);\n}\n";
     let dir = tempfile::tempdir().expect("tmp");
     std::fs::write(dir.path().join("maybe.msl"), design).expect("maybe.msl");
     let args = ["run", "maybe.msl", "--analysis", "transient", "--stop", "2e-6", "--top", "Top"];
@@ -467,7 +467,7 @@ fn run_of_a_top_with_a_node_port_is_e0810() {
 const COMPOSITES: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Idle, Regulate }\n#[derive(Repr, PartialEq)]\nstruct Pair { a: u8, b: bool }\n#[derive(Repr, PartialEq)]\nenum Tx { Idle, Data { n: u3 } }\n\
 pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
 module Logger(in clk: Bit, out mode: Bit<Mode> = Mode::Idle, out pair: Bit<Pair> = Pair { a: 0, b: false }, out tx: Bit<Tx> = Tx::Idle, out v: Bit<[u8; 2]> = [0, 0]) {}\n\
-digital for Logger {\n    on clk.rise() {\n        mode <- Mode::Regulate;\n        pair <- Pair { a: 7, b: true };\n        tx <- Tx::Data { n: 5 };\n        v <- [3, 4];\n        emit!(\"sample\", pair = Pair { a: 7, b: true }, tx = Tx::Data { n: 5 }, arr = [1u8, 2]);\n    }\n}\n\
+digital for Logger {\n    on clk.rise() {\n        mode <- Mode::Regulate;\n        pair <- Pair { a: 7, b: true };\n        tx <- Tx::Data { n: 5 };\n        v <- [3, 4];\n        emit(\"sample\", pair: Pair { a: 7, b: true }, tx: Tx::Data { n: 5 }, arr: [1u8, 2]);\n    }\n}\n\
 module Top() {\n    signal clk: Bit;\n    signal mode: Bit<Mode>;\n    signal pair: Bit<Pair>;\n    signal tx: Bit<Tx>;\n    signal v: Bit<[u8; 2]>;\n    let osc = Osc(clk) { f: 200M };\n    let logger = Logger(clk, mode, pair, tx, v);\n}\n";
 
 /// The files `piperine run` wrote for `COMPOSITES` and what it printed.
@@ -529,7 +529,7 @@ fn composites_print_in_each_output_format() {
 /// A design with an array of carriers `v` whose element 1 takes 4 at the first rising edge, and an array of nodes `bl`.
 const ARRAYS: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
 module Memory(in clk: Bit) { signal v: [Bit<u8>; 3] = [7; 3]; signal n: Bit<u8> = 0; }\n\
-digital for Memory { on clk.rise() { emit!(\"sample\", v = v, one = v[1]); n <- n + 1; if n == 0 { v[1] <- 4; } } }\n\
+digital for Memory { on clk.rise() { emit(\"sample\", v: v, one: v[1]); n <- n + 1; if n == 0 { v[1] <- 4; } } }\n\
 module Ladder(feed: Electrical) { signal bl: [Electrical; 2]; }\n\
 analog for Ladder { v(bl[0], gnd) +> 2.0; i(bl[0], bl[1]) +> v(bl[0], bl[1]) / 1000.0; i(bl[1], gnd) +> v(bl[1], gnd) / 1000.0; }\n\
 module Top() { signal clk: Bit; let osc = Osc(clk) { f: 200M }; let memory = Memory(clk); let ladder = Ladder(gnd); }\n";
@@ -570,7 +570,7 @@ fn an_array_of_carriers_prints_by_element_and_whole_in_every_format() {
     assert_eq!(rows.next(), Some("time,Top.memory.v[0],Top.memory.v[1],Top.memory.v[2],Top.ladder.bl[0],Top.ladder.bl[1]"), "one CSV column per element and per node: {csv}");
     let final_row = rows.last().expect("a CSV row");
     assert!(final_row.contains(",7,4,7,"), "the elements of the last row: {final_row}");
-    // the record lines of `emit!("sample", v = v, one = v[1])`: the whole array in literal syntax and the element as a number, at the
+    // the record lines of `emit("sample", v: v, one: v[1])`: the whole array in literal syntax and the element as a number, at the
     // first edge (before its commit) and at the second (after it); JSON Lines holds the array as an array
     let (stdout, _) = ArrayRun::of(&["Top.memory.v"], false);
     let records: Vec<&str> = stdout.lines().filter(|l| l.contains(" sample ")).collect();
@@ -592,14 +592,14 @@ fn an_array_of_carriers_prints_by_element_and_whole_in_every_format() {
 /// first rising edge of a clock.
 const OPTIONS: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
 module Logger(in clk: Bit, out o: Bit<Option<u8>>) {}\n\
-digital for Logger {\n    on clk.rise() {\n        emit!(\"seen\", o = o);\n        o <- Some(7);\n        emit!(\"set\", o = Some(7));\n    }\n}\n\
+digital for Logger {\n    on clk.rise() {\n        emit(\"seen\", o: o);\n        o <- Some(7);\n        emit(\"set\", o: Some(7));\n    }\n}\n\
 module Top() {\n    signal clk: Bit;\n    signal o: Bit<Option<u8>>;\n    let osc = Osc(clk) { f: 200M };\n    let logger = Logger(clk, o);\n}\n";
 
 #[test]
 fn an_option_cell_prints_none_or_the_value() {
     // EU-15 AC 5 (explicit-unknowns T39): an absent `Option` is written `None`, a present one `Some(x)`,
     // and no format has an unknown cell: the text table and CSV (one column per leaf, `some` and `value`);
-    // the record line and JSON Lines (`None` as `None` and `null`, `Some` as its payload) are held by an `emit!`
+    // the record line and JSON Lines (`None` as `None` and `null`, `Some` as its payload) are held by an `emit`
     // field of type `Option` (§19 rule 11): the record before the commit is `None`, after it `Some(7)`
     let dir = ProjectDirectory::written(&[("bench.msl", OPTIONS)]);
     let args = ["run", "bench.msl", "--analysis", "transient", "--stop", "1e-8", "--max-step", "1e-9", "--print", "o"];
@@ -666,7 +666,7 @@ fn param_of_an_integer_from_the_command_line_reads_from_the_start() {
 /// and a record that writes two four-state values.
 const LOGICS: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
 module Logger(in clk: Bit, out l: Bit<Logic<4>>) {}\n\
-digital for Logger {\n    on clk.rise() {\n        l <- logic(\"10xz\");\n        emit!(\"sample\", w = logic(\"10xz\"), n = Logic::from(0b0110u4));\n    }\n}\n\
+digital for Logger {\n    on clk.rise() {\n        l <- logic(\"10xz\");\n        emit(\"sample\", w: logic(\"10xz\"), n: Logic::from(0b0110u4));\n    }\n}\n\
 module Top() {\n    signal clk: Bit;\n    signal l: Bit<Logic<4>>;\n    let osc = Osc(clk) { f: 200M };\n    let logger = Logger(clk, l);\n}\n";
 
 #[test]
@@ -693,7 +693,7 @@ fn a_logic_cell_prints_its_pattern() {
 /// the four and of the two params `k` (`f128`) and `m` (`UInt<200>`).
 const WIDTHS: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
 module Logger(in clk: Bit, out s: Bit<f32> = 0.0, out h: Bit<f16> = 0.0, out q: Bit<f128> = 0.0, out w: Bit<UInt<200>> = 0) { k: f128 = 0.5; m: UInt<200> = 7; }\n\
-digital for Logger {\n    on clk.rise() {\n        s <- 0.1;\n        h <- 0.1;\n        q <- 0.1;\n        let big: UInt<200> = (1 << 199u8) + 1;\n        w <- big;\n        emit!(\"sample\", s = 0.1f32, k = k, m = m, w = big);\n    }\n}\n\
+digital for Logger {\n    on clk.rise() {\n        s <- 0.1;\n        h <- 0.1;\n        q <- 0.1;\n        let big: UInt<200> = (1 << 199u8) + 1;\n        w <- big;\n        emit(\"sample\", s: 0.1f32, k: k, m: m, w: big);\n    }\n}\n\
 module Top() {\n    signal clk: Bit;\n    signal s: Bit<f32>;\n    signal h: Bit<f16>;\n    signal q: Bit<f128>;\n    signal w: Bit<UInt<200>>;\n    let osc = Osc(clk) { f: 200M };\n    let logger = Logger(clk, s, h, q, w);\n}\n";
 
 /// `2^199 + 1`, the value the carrier `w` holds.

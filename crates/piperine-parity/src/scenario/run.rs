@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use piperine_api::{Overrides, Project, Record, RecordSink, Session, Table};
+use piperine_ir::ReservedStream;
 use piperine_transpile::Settings;
 
 use super::stimulus::Stimulus;
@@ -24,7 +25,7 @@ pub struct CheckTally {
 
 impl RecordSink for CheckTally {
     fn record(&mut self, record: &Record) {
-        if record.stream == "checks" {
+        if ReservedStream::Checks.is(&record.stream) {
             self.seen += 1;
             if !record.is_passing_check() {
                 self.failed += 1;

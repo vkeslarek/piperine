@@ -1,4 +1,4 @@
-//! `parse_table` and `parse_hex` in a const context (§22.6.4, PI-09): the text of an `include_str!`, or of a
+//! `parse_table` and `parse_hex` in a const context (§22.6.4, PI-09): the text of an `include_str`, or of a
 //! `const` that holds one, is read as the array the `const`'s own type asks for (rule 2) and becomes a
 //! composite of the evaluator, exactly as an array written out would.
 
@@ -51,7 +51,7 @@ impl ConstEval<'_, '_> {
         self.text_of(expr, bindings)
     }
 
-    /// The text `expr` stands for and how a diagnostic names it: an `include_str!` (the resolved file), a `const`
+    /// The text `expr` stands for and how a diagnostic names it: an `include_str` (the resolved file), a `const`
     /// that holds one, or a string literal.
     fn text_of(&mut self, expr: ExprId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
         match self.design.expr_node(expr).kind.clone() {
@@ -60,8 +60,8 @@ impl ConstEval<'_, '_> {
                 Some(text) => Ok(("a string literal".to_string(), Arc::from(text))),
                 None => Err(ConstFault::refused(expr, ConstantForm::StringWithUndefinedEscape)),
             },
-            ExprKind::IncludeStr(literal) => {
-                let Some(path) = literal.str_value() else {
+            _ if self.design.included_path(expr).is_some() => {
+                let Some(path) = self.design.included_path(expr).and_then(|literal| literal.str_value()) else {
                     return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
                 };
                 let owner = self.design.decl_data(self.design.expr_node(expr).owner).file;

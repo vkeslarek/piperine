@@ -14,7 +14,7 @@ module ZiBench() {
 digital for ZiBench {
     on at(2.5u) { go <- false; }
     on at(5.5u) { go <- true; }
-    on every(1.25u, 1u) { emit!("zi", nd = nd, np = np, zd = zd, zp = zp); }
+    on every(1.25u, 1u) { emit("zi", nd: nd, np: np, zd: zd, zp: zp); }
 }
 
 module ZiRefused() {

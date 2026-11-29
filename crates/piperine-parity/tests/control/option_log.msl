@@ -1,4 +1,4 @@
-//! A function that returns an `Option` and reaches `emit!` (`log`) or takes a `str` (CV finding 13,
+//! A function that returns an `Option` and reaches `emit` (`log`) or takes a `str` (CV finding 13,
 //! §19 rule 10, §1.2.9), called from a reaction as the subject of `unwrap_or`, a `match`, an `if let`
 //! and `is_some`: the body runs once per call. The expected values and the record count are
 //! computed by Rust in `source_control.rs`.

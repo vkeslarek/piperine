@@ -48,7 +48,7 @@ impl Ctx {
         };
         match placed {
             Some(name) => Diagnostic::new("E0350", format!("`{name}` is placed in a reaction body: it places no instance (§8.3.4)"), span, "placement in a reaction body")
-                .with_help("a reaction is a top-level item of a `digital` block; a reaction body holds commits and `emit!`"),
+                .with_help("a reaction is a top-level item of a `digital` block; a reaction body holds commits and `emit`"),
             None => ParseCheck::misplaced(self, "`on`", span, "a reaction belongs in a `digital` block", "a reaction is a top-level item of a `digital` block"),
         }
     }
@@ -107,13 +107,14 @@ impl ParseCheck {
         }
     }
 
-    /// E0142: no positional argument follows a named one (Part I §3.2.4).
+    /// E0142: no positional argument follows a named one (Part I §3.2.4); a forwarded `..name` is no positional argument
+    /// (§3.2.15: it comes alone or after other fields).
     fn argument_order(args: &[Arg], out: &mut Vec<Diagnostic>) {
         let mut named = None;
         for a in args {
             match (&a.name, &named) {
                 (Some(n), None) => named = Some(n.name.clone()),
-                (None, Some(n)) => out.push(
+                (None, Some(n)) if !a.forward => out.push(
                     Diagnostic::new(
                         "E0142",
                         "a positional argument after a named one",
@@ -351,7 +352,7 @@ impl ParseCheck {
     fn expression_inner(e: &Expr, ctx: Ctx, out: &mut Vec<Diagnostic>) {
         let mut sub = |x: &Expr| ParseCheck::expression(x, ctx, out);
         match &e.kind {
-            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error | ExprKind::IncludeStr(_) => {}
+            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error => {}
             ExprKind::Unary { expr: x, .. }
             | ExprKind::Cast { expr: x, .. }
             | ExprKind::Field { expr: x, .. }
@@ -374,7 +375,7 @@ impl ParseCheck {
                 lo.iter().chain(hi.iter()).for_each(|x| sub(x));
             }
             ExprKind::Tuple(v) | ExprKind::Array(v) => v.iter().for_each(sub),
-            ExprKind::Struct { fields, .. } | ExprKind::Emit { fields, .. } => {
+            ExprKind::Struct { fields, .. } => {
                 fields.iter().for_each(|f| sub(&f.value));
             }
             ExprKind::Break(v) | ExprKind::Return(v) => v.iter().for_each(|x| sub(x)),

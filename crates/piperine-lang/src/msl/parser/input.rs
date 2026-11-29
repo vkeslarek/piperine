@@ -114,6 +114,15 @@ impl TokenInput {
         tokens.map(Span::new(len, len), |(t, s): &(Token, Span)| (t, s))
     }
 
+    /// What a macro invocation starts with, looked at and not consumed: any name, `!`, and a delimiter (A.1 rule 4).
+    pub(crate) fn macro_head<'a, I: In<'a>>() -> impl Parser<'a, I, (), Extra<'a>> + Clone {
+        select! { Token::Ident(_) => () }
+            .then(Self::punctuation(Punct::Not))
+            .then(any().filter(Self::is_opener))
+            .rewind()
+            .ignored()
+    }
+
     /// Whether the token opens a parenthesis, a bracket or a brace.
     pub(crate) fn is_opener(t: &Token) -> bool {
         matches!(t, Token::Punct(Punct::LParen | Punct::LBracket | Punct::LBrace))

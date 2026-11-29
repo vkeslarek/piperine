@@ -12,7 +12,7 @@ digital for Setter {
 module Probe(in clk: Bit, in o: Bit<Option<Logic<4>>>, in p: Bit<Option<Logic<4>>>) {}
 digital for Probe {
     on clk.rise() {
-        emit!("seen", o = match o { None => 1, Some(_) => 2 }, p = match p { None => 1, Some(_) => 2 }, binary = p.unwrap_or(logic("zzzz")).binary, value = p.unwrap_or(logic("zzzz")).value);
+        emit("seen", o: match o { None => 1, Some(_) => 2 }, p: match p { None => 1, Some(_) => 2 }, binary: p.unwrap_or(logic("zzzz")).binary, value: p.unwrap_or(logic("zzzz")).value);
     }
 }
 

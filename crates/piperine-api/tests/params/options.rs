@@ -199,7 +199,7 @@ fn a_nodeset_naming_nothing_is_e0801() {
 fn resolution_rounds_an_at_to_its_tick() {
     // HII-02 AC 5: with `resolution = 1u` a timer written at 1.4 us fires on the tick, 1 us; with
     // the default tick it fires at 1.4 us
-    let m = "module M() {}\ndigital for M { on at(1.4u) { emit!(\"s\", k = 1); } }\n";
+    let m = "module M() {}\ndigital for M { on at(1.4u) { emit(\"s\", k: 1); } }\n";
     let design = OptionsSource::mixed(m, "    let m = M();\n");
     let time_of = |overrides: Overrides| {
         let (_, records) = OptionsSession::run(&design, Overrides { top: Some("Top".into()), max_step: Some(1e-7), ..OptionsSession::rust(overrides) }).unwrap_or_else(|f| panic!("{f}"));
@@ -331,7 +331,7 @@ fn a_run_key_tnom_is_refused() {
 
 /// A half-second clock beside a one-hertz sine that a comparator watches: the digital side has a
 /// periodic event of its own and the analog side a located crossing, both on the tick grid.
-const SLOW_DESIGN: &str = "pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Tick(out clk: Bit = false) { }\ndigital for Tick { on clk.changed() { clk <- !clk after 0.5; emit!(\"clock\", t = now()); } }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586 * now()).sin(); }\nmodule Top() {\n    signal a: Electrical;\n    signal clk: Bit;\n    let s = Sine(a);\n    let c1 = Capacitor(a, gnd) { c: 1u };\n    let m = Tick(clk);\n}\ndigital for Top { on above(v(a) - 0.5) { emit!(\"rise\", t = now()); } }\n";
+const SLOW_DESIGN: &str = "pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Tick(out clk: Bit = false) { }\ndigital for Tick { on clk.changed() { clk <- !clk after 0.5; emit(\"clock\", t: now()); } }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586 * now()).sin(); }\nmodule Top() {\n    signal a: Electrical;\n    signal clk: Bit;\n    let s = Sine(a);\n    let c1 = Capacitor(a, gnd) { c: 1u };\n    let m = Tick(clk);\n}\ndigital for Top { on above(v(a) - 0.5) { emit(\"rise\", t: now()); } }\n";
 
 /// A `seconds`-long transient of `SLOW_DESIGN` at the default resolution, and what it must show.
 struct LongRun {

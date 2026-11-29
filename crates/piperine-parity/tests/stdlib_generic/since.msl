@@ -8,12 +8,12 @@ module SinceBench() {
     let age = since(d);
 }
 digital for SinceBench {
-    on d.changed() { emit!("at_change", value = age); }
-    on at(2n) { emit!("age", value = age); }
+    on d.changed() { emit("at_change", value: age); }
+    on at(2n) { emit("age", value: age); }
     on at(3n) { d <- true; }
-    on at(5n) { emit!("age", value = age); }
+    on at(5n) { emit("age", value: age); }
     on at(8n) { d <- false; }
-    on at(9n) { emit!("age", value = age); }
+    on at(9n) { emit("age", value: age); }
 }
 
 // `d` commits its first value at (0, 0) and then changes at the instants of the table in the test, against a minimum of 1.5 ns.

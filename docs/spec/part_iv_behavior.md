@@ -140,7 +140,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 11** A flow contribution needs a nature with a `flow`. A node of a nature without one
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
-  `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit!` (§19). A loop that
+  `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
   contains a contribution or a placement **MUST** have a constant trip count (§8.3.4).
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
@@ -192,7 +192,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 - **§11 rule 18** A change of kind happens only between solves. A discrete carrier or param that
   flips a selector is a jump (§15.2); the solve after it uses the new kind.
 - **§11 rule 19** A non-finite contribution fails the solve (§17.1).
-- **§11 rule 20** `emit!` in `analog` runs at every evaluation, rejected iterations and steps included
+- **§11 rule 20** `emit` in `analog` runs at every evaluation, rejected iterations and steps included
   (§19 rule 3). It does not run in a small-signal sweep.
 
 **Errors**
@@ -384,7 +384,7 @@ later microstep.
 | `q <- x after d;` | applies `d` later; `d <= 0` is the next microstep |
 | `bits[3] <- true;` `mem[a] <- d;` `st.n <- 3;` | commits one element or field: those levels only |
 | `let x = …;` | a local |
-| `emit!(…)`, or a function that calls it | output (§19) |
+| `emit(…)`, or a function that calls it | output (§19) |
 
 **Static semantics**
 
@@ -395,7 +395,7 @@ later microstep.
   names.
 - **§12.1.10** The head of `on` **MUST** have type `Event` (§13). A `bool` alone is not an event.
 - **§12.1.11** A reaction body holds value statements (`let`, assignments to locals,
-  `if`, `match`, loops, calls), commits and `emit!`. It holds no placement (§8.3.4), no
+  `if`, `match`, loops, calls), commits and `emit`. It holds no placement (§8.3.4), no
   contribution and no definition. It reads named results of the body.
 - **§12.1.12** A reaction body **MAY** probe and read the environment (§14.1, §14.4). A named
   expression it reads is evaluated at its instant (§8.2.25).
@@ -755,8 +755,8 @@ library (§22), written in the language over this section.
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
 | `bound_step(dt)` | `fn` | the next step is at most `dt` | `analog` | 14.10 |
-| `emit!` | statement | output (§19) | reactions, `analog` | 14.11 |
-| `include_str!` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
+| `emit(…)` | `std` function | output (§19) | reactions, `analog` | 14.11 |
+| `include_str(…)` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
 | `s.prev()`, `s.others()` | methods | history, drives | wherever the carrier is read | 14.12 |
 
 Each `fn` and each module of the table is declared in `std::core`
@@ -803,7 +803,7 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0450` | a core primitive written where the table does not allow it. Reached through a function, it is that call's `E0122`; `emit!` is `E0601` | elaboration |
+| `E0450` | a core primitive written where the table does not allow it. Reached through a function, it is that call's `E0122`; `emit` is `E0601` | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
 | `E0452` | `delay` without `max` whose `td` is not constant during an analysis (§14.6.2) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
@@ -1058,10 +1058,10 @@ Per analysis, all four follow §13 rule 19.
 > **Resolution.** §14.10.2 takes the cap from the accepted solution, not from intermediate
 > iterates.
 
-### 14.11 `emit!` and `include_str!`
+### 14.11 `emit` and `include_str`
 
-`emit!("name", field = value, …)` writes a record (§19). `include_str!(path)` is the text of a
-file, read at elaboration (§20). Both are defined in Part VI. For Part IV: `emit!` is a statement of
+`emit("name", field: value, …)` writes a record (§19). `include_str(path)` is the text of a
+file, read at elaboration (§20). Both are defined in Part VI. For Part IV: `emit` is a call that is a statement of
 reactions and of `analog`; in `analog` it is a trace (§19 rule 4) and is not run in a small-signal sweep
 (§11 rule 20).
 

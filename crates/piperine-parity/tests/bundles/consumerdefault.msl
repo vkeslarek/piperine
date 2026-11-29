@@ -14,7 +14,7 @@ digital for Taker { on rx.tick.rise() { rx.ready <- !rx.ready; } }
 
 /// Records `ready` at each rising edge of `tick`, before the commit of that edge lands.
 module Sampler(in s: Hand) { }
-digital for Sampler { on s.tick.rise() { emit!("beat", ready = s.ready); } }
+digital for Sampler { on s.tick.rise() { emit("beat", ready: s.ready); } }
 
 module HandBench() {
     signal h: Hand;

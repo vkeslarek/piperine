@@ -284,7 +284,7 @@ a result that does.
   exception is feedback through an instance, under §8.3.5.
 - **§8.2.17** The type of a `let` is the type of its expression. Where it may be read follows from
   what it reads: a continuous expression is read only where §3 allows a probe; an `Event` only in
-  event positions (§13); an expression that calls `emit!` only where `emit!` is allowed (§19).
+  event positions (§13); an expression that calls `emit` only where `emit` is allowed (§19).
 - **§8.2.18** Inside a block or a function, an immutable `let` is the same rule read in one place.
 
 > **Resolution.** §8.2.11 requires unique names even across the arms of one generation `if`. A
@@ -769,7 +769,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.12** An extern module is a module in every other respect: it is placed, templated
   (§8.4), bound by `Fn(P)`, and, when the run sets a temperature or a multiplicity, given those values as the descriptor's `temperature` and `m`; the descriptor keeps its own defaults otherwise.
 
-> **Resolution.** §8.5.9 resolves a relative path against the source file, as `include_str!` does
+> **Resolution.** §8.5.9 resolves a relative path against the source file, as `include_str` does
 > (§20). §8.5.10 lets the body list a subset of the descriptor's params.
 
 **Dynamic semantics: extern modules**

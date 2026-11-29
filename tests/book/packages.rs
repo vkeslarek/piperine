@@ -1,7 +1,7 @@
 //! Scope: chapter 12 of the Book, "Files, modules and packages" (feature `root-e2e`, RE-02 and RE-03):
 //! the `lowpass` project assembled from the chapter's four files, the crate root of the bigger `adc`
 //! project, the `use` that is ambiguous between a local namespace and a dependency and its two ways out,
-//! the `include_str!` table (refused today, asserted refused), the rules that split a crate over files
+//! the `include_str` table (refused today, asserted refused), the rules that split a crate over files
 //! and a manifest, and each mistake of the chapter's table, run through `piperine::`. Each test opens
 //! with the inventory ids it holds, from `tests/book/inventory.tsv`.
 
@@ -135,7 +135,7 @@ fn a_crate_reaches_another_only_through_its_manifest() {
 #[test]
 fn the_include_str_table_runs() {
     // packages#12 (run, L57 closed by params-and-io PI-09 and PI-10): `const IV: [(f64, f64); 64] =
-    // parse_table(include_str!("diode_iv.tbl"));` and `ROM` of `parse_hex(include_str!("boot.hex"))`, with the measured
+    // parse_table(include_str("diode_iv.tbl"));` and `ROM` of `parse_hex(include_str("boot.hex"))`, with the measured
     // diode's `table_model(v(a, k), IV, "3E")`, read from the files beside the source at elaboration: the package builds
     // and its operating point solves, the diode at 50 mV inside the table
     let chapter = Chapter::read();
@@ -151,13 +151,13 @@ fn the_include_str_table_runs() {
 
 #[test]
 fn e0610_is_raised_for_include_str_in_a_module() {
-    // packages~64f2121d: "E0610 let t = include_str!(\"iv.tbl\"); in a module": `include_str!` is for `const`
+    // packages~64f2121d: "E0610 let t = include_str(\"iv.tbl\"); in a module": `include_str` is for `const`
     // items (section 20 rule 1, PI-08 AC 2), so a use in a module body is `E0610`
-    let source = "module Top() { signal a: Electrical; let t = include_str!(\"iv.tbl\"); }\n";
+    let source = "module Top() { signal a: Electrical; let t = include_str(\"iv.tbl\"); }\n";
     let model = Model::package(&Manifest::of("iv", "", "Top")).with_source("src/lib.msl", source).with_source("src/iv.tbl", "0 0\n");
     let given = Refusal::of(model.run(Overrides::default()), "packages~64f2121d");
     assert!(given.iter().any(|(code, _)| code == "E0610"), "{given:?}");
-    assert!(given.iter().all(|(_, message)| !message.contains("`include_str!` is not supported")), "{given:?}");
+    assert!(given.iter().all(|(_, message)| !message.contains("`include_str` is not supported")), "{given:?}");
 }
 
 #[test]

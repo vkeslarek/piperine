@@ -136,7 +136,7 @@ impl<'d> FnParam<'d> {
     /// The declared type; none for `self` and for a malformed parameter.
     pub fn ty(self) -> Option<Type<'d>> {
         match self.data() {
-            FnParamData::Named { ty } => Some(self.decl.design().ty(*ty)),
+            FnParamData::Named { ty } | FnParamData::Variadic { ty } => Some(self.decl.design().ty(*ty)),
             FnParamData::SelfValue | FnParamData::Error => None,
         }
     }

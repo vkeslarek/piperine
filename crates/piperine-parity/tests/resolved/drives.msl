@@ -40,7 +40,7 @@ module Digit(w: Digits) {
 /// Writes the value of the net it reads at each of its changes.
 module Watch(w: Total) { }
 digital for Watch {
-    on w.changed() { emit!("changes", total = w); }
+    on w.changed() { emit("changes", total: w); }
 }
 
 /// Three drivers named out of path order: the value is their sum (4 + 1 + 2 = 7).
@@ -116,7 +116,7 @@ digital for Late { on clk.rise() { w <- Cell { v: 2.0 }; } }
 
 /// Reads a `Level` net at each change.
 module Look(w: Level) { }
-digital for Look { on w.changed() { emit!("levels", level = w); } }
+digital for Look { on w.changed() { emit("levels", level: w); } }
 
 /// A drive with no initial value: its cell starts at the default, 7, and the first rise commits 2.
 module DefaultBench() {

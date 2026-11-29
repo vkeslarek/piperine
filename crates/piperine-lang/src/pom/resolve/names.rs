@@ -108,7 +108,7 @@ impl Names<'_, '_> {
                 }
                 self.frames.pop();
             }
-            DeclKind::FnParam(FnParamData::Named { ty }) => self.ty(*ty),
+            DeclKind::FnParam(FnParamData::Named { ty } | FnParamData::Variadic { ty }) => self.ty(*ty),
             DeclKind::Field(f) => self.ty(f.ty),
             DeclKind::Trait(t) => {
                 for p in &t.supertraits {
@@ -696,7 +696,7 @@ impl Names<'_, '_> {
     fn expr_inner(&mut self, id: ExprId) {
         let design = self.ctx.design;
         match &design.expr_node(id).kind {
-            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::IncludeStr(_) | ExprKind::Error => {}
+            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::Error => {}
             ExprKind::Path(p) => {
                 self.path(*p, Prefer::Values);
             }
@@ -806,11 +806,6 @@ impl Names<'_, '_> {
                 }
                 self.expr(*body);
                 self.frames.pop();
-            }
-            ExprKind::Emit { fields, .. } => {
-                for f in fields {
-                    self.expr(f.value);
-                }
             }
         }
     }

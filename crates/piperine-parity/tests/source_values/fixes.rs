@@ -250,7 +250,7 @@ fn a_cross_ttol_that_is_not_positive_is_e0510() {
 
 #[test]
 fn above_with_an_emit_writes_one_record_at_its_crossing() {
-    // FIX-13 AC 1: `on above(v(a) - 0.5) { emit!("hit", x = 1); }` on a 1 V/µs ramp to 1 µs writes
+    // FIX-13 AC 1: `on above(v(a) - 0.5) { emit("hit", x: 1); }` on a 1 V/µs ramp to 1 µs writes
     // exactly one record, within the default `ttol` (1 ps) of 0.5 µs.
     let times = FixesReadings::record_times("fired.msl", "RampBench", 1e-6, 0.05e-6);
     assert_eq!(times.len(), 1, "one record: {times:?}");
@@ -274,7 +274,7 @@ fn two_disjuncts_of_one_microstep_run_the_body_once() {
 
 #[test]
 fn finish_ends_the_transient_at_its_instant() {
-    // FIX-01 AC 1: `on at(1n) { finish(); } on at(3n) { k <- 9; emit!("late", x = 1); }` run to
+    // FIX-01 AC 1: `on at(1n) { finish(); } on at(3n) { k <- 9; emit("late", x: 1); }` run to
     // 4 ns: the last step is at 1 ns, there is no `late` record and `k` is still 0.
     let (seen, last) = FixesReadings::last_step("FinishBench");
     assert!((last - 1e-9).abs() <= 1e-15, "last step at {last}, wanted 1 ns");
@@ -291,9 +291,11 @@ fn fatal_ends_the_transient_at_its_instant() {
 }
 
 #[test]
-fn a_finish_field_false_or_unknown_runs_to_stop() {
-    // FIX-01 AC 3: a `sim` record with `finish` false (at 1 ns) or unknown (at 2 ns) leaves the
-    // run to its `stop` (4 ns), and the reaction at 3 ns still writes `k`.
+fn a_run_that_never_calls_finish_runs_to_stop() {
+    // A model that never calls `finish` leaves the run to its `stop` (4 ns), and the reaction at 3 ns
+    // still writes `k`. (FIX-01 AC 3's `finish` false case is no longer writable in MSL, `finish` always
+    // raising the field since code-clarity T119; the host's reading of a false `finish` is proved by
+    // `a_false_finish_field_does_not_end_the_run` in `piperine-api`.)
     let (seen, last) = FixesReadings::last_step("IdleBench");
     assert!((last - 4e-9).abs() <= 1e-15, "last step at {last}, wanted 4 ns");
     assert!(NetChanges::transient(&seen, "IdleBench.k").iter().any(|(_, b)| b[..8] == 9f64.to_le_bytes()), "k reaches 9");

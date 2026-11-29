@@ -16,7 +16,7 @@ struct MonitorBench;
 impl MonitorBench {
     /// A lone bench whose monitor passes one check (`ok`) and fails one (`bad`) at 1 us.
     fn two_checks() -> (tempfile::TempDir, PathBuf) {
-        let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule M() {}\ndigital for M { on at(1u) { require(\"ok\", true); require(\"bad\", false); emit!(\"note\", n = 1); } }\n\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n    let m = M();\n}\n";
+        let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule M() {}\ndigital for M { on at(1u) { require(\"ok\", true); require(\"bad\", false); emit(\"note\", n: 1); } }\n\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n    let m = M();\n}\n";
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("checks.msl");
         std::fs::write(&file, text).expect("write");
@@ -106,7 +106,7 @@ fn a_relative_output_path_is_under_the_project() {
 
 #[test]
 fn the_stream_flag_keeps_only_that_stream() {
-    // CLI-12 AC 1: `step` emits `trip` (the monitor's `emit!`) and `checks` (its `require`);
+    // CLI-12 AC 1: `step` emits `trip` (the monitor's `emit`) and `checks` (its `require`);
     // `--stream trip` prints the `trip` record and no other; the full path of the stream keeps
     // the same line
     let all = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&ProjectDirectory::rc(), &["run", "step", "--all-checks"]));

@@ -37,7 +37,7 @@ module Spy(in o: Bus) {
 module Look(in clk: Bit, in b: Bus) { }
 digital for Look {
     on clk.rise() {
-        emit!("sda", level = if b.sda.v.is_high() { 1.0 } else { 0.0 }, strength = if b.sda.s == Strength::Strong { 3.0 } else if b.sda.s == Strength::Pull { 2.0 } else { 1.0 });
+        emit("sda", level: if b.sda.v.is_high() { 1.0 } else { 0.0 }, strength: if b.sda.s == Strength::Strong { 3.0 } else if b.sda.s == Strength::Pull { 2.0 } else { 1.0 });
     }
 }
 

@@ -22,7 +22,7 @@ module LagBench() {
 
 /// Writes the resistance it reads at each rising edge of the clock.
 module Sample(in clk: Bit, in r: Bit<f64>) {}
-digital for Sample { on clk.rise() { emit!("read", r = r); } }
+digital for Sample { on clk.rise() { emit("read", r: r); } }
 
 /// The lagged resistor and a clock whose rising edges (0.37 us, 1.11 us, ...) fall between the
 /// time points of a 1 us step.
@@ -48,7 +48,7 @@ module SlowBench() {
 module Late(ctl: Electrical, out r: Bit<f64> = 1k) {}
 digital for Late {
     on settle() {
-        if now() > 2.5u { r <- 5k; emit!("committed", t = now()); }
+        if now() > 2.5u { r <- 5k; emit("committed", t: now()); }
     }
 }
 

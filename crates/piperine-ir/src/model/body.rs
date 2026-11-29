@@ -44,7 +44,7 @@ pub struct BodyData {
     /// The `on` blocks of the body's `digital` blocks, in source order.
     #[serde(default)]
     pub(crate) reactions: Vec<Reaction>,
-    /// The record streams the body's `emit!` sites write, by index.
+    /// The record streams the body's `emit` sites write, by index.
     #[serde(default)]
     pub(crate) streams: Vec<Stream>,
     /// The derivative sites: each `ddt` that is not a whole addend of an unconditional
@@ -61,7 +61,7 @@ pub struct BodyData {
     /// (`Expr::SessionParameter`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) session_parameters: Vec<SessionParameter>,
-    /// The trace sites: each `emit!` in the `analog` block (§19 rule 4), by index
+    /// The trace sites: each `emit` in the `analog` block (§19 rule 4), by index
     /// (`Stmt::Trace`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) traces: Vec<TraceSite>,

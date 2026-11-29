@@ -53,6 +53,11 @@ impl Lowerer<'_> {
                 let ty = self.within(id, |lw| lw.ty(ty));
                 self.design.decl_mut(id).kind = DeclKind::FnParam(FnParamData::Named { ty });
             }
+            ast::FnParam::Variadic { name, ty, span } => {
+                let id = self.new_declaration(DeclKind::Error, Some(name), span.0, false);
+                let ty = self.within(id, |lw| lw.ty(ty));
+                self.design.decl_mut(id).kind = DeclKind::FnParam(FnParamData::Variadic { ty });
+            }
             ast::FnParam::Error(loc) => {
                 self.new_declaration(DeclKind::FnParam(FnParamData::Error), None, loc.0, false);
             }

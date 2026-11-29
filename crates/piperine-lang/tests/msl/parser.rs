@@ -444,24 +444,22 @@ impl GrammarWalk {
         let ExprKind::MethodCall { method, args, .. } = &ParsedSource::expr("x.scale(2, by: 3)").kind else { panic!() };
         assert_eq!((method.name.as_str(), args.len(), args[1].name.is_some()), ("scale", 2, true));
 
-        // ---- emit, include_str (B.3.2 built-in `!` forms) ----
-        let src = "emit!(\"sim\", finish = true, code = 3)";
+        // ---- emit and include_str (calls) ----
+        let src = "emit(\"sim\", finish: true, code: 3)";
         let e = ParsedSource::expr(src);
-        let ExprKind::Emit { stream, fields } = &e.kind else { panic!("{:?}", e.kind) };
-        assert_eq!(stream.kind, LitKind::Str { text: "sim".into(), raw_hashes: None });
-        assert_eq!(fields.iter().map(|f| f.name.name.as_str()).collect::<Vec<_>>(), ["finish", "code"]);
+        let ExprKind::Call { args, .. } = &e.kind else { panic!("{:?}", e.kind) };
+        assert_eq!(args.iter().map(|a| a.name.as_ref().map(|n| n.name.as_str())).collect::<Vec<_>>(), [None, Some("finish"), Some("code")]);
         assert_eq!(SyntaxReading::text(src, &e.span), src);
-        assert!(matches!(ParsedSource::expr("emit!(\"sim\")").kind, ExprKind::Emit { .. }));
-        assert!(matches!(ParsedSource::expr("emit!(\"sim\", a = 1,)").kind, ExprKind::Emit { .. }));
+        assert!(matches!(ParsedSource::expr("emit(\"sim\", a: 1,)").kind, ExprKind::Call { .. }));
         // An `emit` statement inside a behavior block.
-        let ItemKind::Behavior(b) = &ParsedSource::only_item("analog for M { emit!(\"x\", a = 1); }").kind else { panic!() };
+        let ItemKind::Behavior(b) = &ParsedSource::only_item("analog for M { emit(\"x\", a: 1); }").kind else { panic!() };
         let BehaviorBody::Analog(stmts) = &b.body else { panic!() };
-        assert!(matches!(&stmts[0].kind, StmtKind::Expr { expr: Expr { kind: ExprKind::Emit { .. }, .. }, semi: true }));
-        let src = "const A: str = include_str!(\"a.txt\");";
+        assert!(matches!(&stmts[0].kind, StmtKind::Expr { expr: Expr { kind: ExprKind::Call { .. }, .. }, semi: true }));
+        let src = "const A: str = include_str(\"a.txt\");";
         let ItemKind::Const(c) = &ParsedSource::only_item(src).kind else { panic!() };
         let value = c.value.as_ref().unwrap();
-        assert!(matches!(&value.kind, ExprKind::IncludeStr(l) if l.kind == LitKind::Str { text: "a.txt".into(), raw_hashes: None }));
-        assert_eq!(SyntaxReading::text(src, &value.span), "include_str!(\"a.txt\")");
+        assert!(matches!(&value.kind, ExprKind::Call { args, .. } if matches!(&args[..], [arg] if matches!(&arg.value.kind, ExprKind::Lit(l) if l.kind == LitKind::Str { text: "a.txt".into(), raw_hashes: None }))));
+        assert_eq!(SyntaxReading::text(src, &value.span), "include_str(\"a.txt\")");
     }
 
     /// B.3's remaining productions: each node's span covers exactly its text.
@@ -787,11 +785,10 @@ fn inherited_rust_forms_parse_expressions() {
     assert!(SyntaxReading::is_path(cond, "flag"));
     assert_eq!(then.stmts.len(), 1);
 
-    // ---- built-in `!` forms ----
-    let ExprKind::Emit { stream, fields } = &ParsedSource::expr("emit!(\"sim\", finish = true, msg = msg)").kind else { panic!() };
-    assert!(matches!(&stream.kind, LitKind::Str { text: s, .. } if s == "sim"));
-    assert_eq!(fields.len(), 2);
-    assert!(matches!(&ParsedSource::expr("include_str!(\"diode_iv.tbl\")").kind, ExprKind::IncludeStr(_)));
+    // ---- the library functions that were `!` forms ----
+    let ExprKind::Call { args, .. } = &ParsedSource::expr("emit(\"sim\", finish: true, msg: msg)").kind else { panic!() };
+    assert_eq!(args.len(), 3);
+    assert!(matches!(&ParsedSource::expr("include_str(\"diode_iv.tbl\")").kind, ExprKind::Call { .. }));
 
     // ---- statements ----
     let b = ParsedSource::block("{ let (a, b) = (1, 2); let s: i2 = state; s += 1; bound_step(t / 50.0); s }");
@@ -957,7 +954,7 @@ fn inherited_rust_forms_parse_items() {
     assert_eq!(t.items.len(), 3);
     assert!(matches!(&t.items[0].kind, ImplItemKind::Const(ConstItem { value: None, .. })));
     // ---- const, use, mod ----
-    let ItemKind::Const(c) = ParsedSource::only_item("const IV: [(f64, f64); 64] = parse_table(include_str!(\"diode_iv.tbl\"));").kind else { panic!() };
+    let ItemKind::Const(c) = ParsedSource::only_item("const IV: [(f64, f64); 64] = parse_table(include_str(\"diode_iv.tbl\"));").kind else { panic!() };
     assert_eq!(c.name.name, "IV");
     let ItemKind::Use(u) = ParsedSource::only_item("use a::b::{c, d as e, f::*};").kind else { panic!() };
     assert_eq!(u.path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
@@ -978,7 +975,7 @@ fn inherited_rust_forms_parse_items() {
     assert!(ParsedSource::file("  // just a comment\n").items.is_empty());
     // The spec's closure-in-fn example, whole.
     ParsedSource::file("pub fn tri<T: Repr, const N: usize>(d: [Option<T>; N]) -> Option<T> {\n    d.iter().fold(None, |a, x| match (a, x) { (None, y) | (y, None) => y, _ => Some(0) })\n}");
-    ParsedSource::file("pub fn finish() { emit!(\"sim\", finish = true); }");
+    ParsedSource::file("pub fn finish() { emit(\"sim\", finish: true); }");
 }
 
 #[test]
@@ -1184,9 +1181,6 @@ fn param_block_and_template_shorthand_keep_their_form() {
     assert!(fields[0].shorthand && !fields[1].shorthand);
     let ExprKind::Struct { fields, .. } = &ParsedSource::expr("R { r: r }").kind else { panic!() };
     assert!(!fields[0].shorthand);
-    // `emit!` arguments are never shorthand.
-    let ExprKind::Emit { fields, .. } = &ParsedSource::expr("emit!(\"s\", a = 1)").kind else { panic!() };
-    assert!(fields.iter().all(|f| !f.shorthand));
 }
 
 #[test]

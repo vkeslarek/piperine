@@ -68,7 +68,8 @@ fn str_is_a_value_type_in_every_position() {
     CheckedSource::assert_clean(&CheckedSource::source("", "let s = \"abc\"; let t = s == \"abc\"; let u = s != \"x\";"));
     CheckedSource::assert_clean(&CheckedSource::source("fn pick(name: Option<str>) -> bool { true }", "let t = pick(Some(\"a\")); let u = pick(None);"));
     CheckedSource::assert_clean(&CheckedSource::source("struct Tagged { name: str, level: f64 }", "let t = Tagged { name: \"a\", level: 1.0 }; let s = t.name == \"a\";"));
-    CheckedSource::assert_clean("module Top() { }\ndigital for Top { on at(1u) { emit!(\"log\", name = \"a\", level = 1.0); } }");
+    // `emit` is a `std` function: this one is checked over the standard library
+    CheckedSource::assert_standard_top_clean("module Top() { }\ndigital for Top { on at(1u) { emit(\"log\", name: \"a\", level: 1.0); } }", "Top");
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)] struct Tagged { name: str }", "let t = Tagged { name: \"a\" };"), "E0110", "the field `name` has type `str`");
 }
 

@@ -186,7 +186,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The pair `(f.is(args), f.val(args))` of a call of a function that returns an `Option`: the
     /// arguments are lowered once for each half.
     ///
-    /// A function that reaches `emit!` or takes a `str` is inlined where it stands (§19 rule 10), and
+    /// A function that reaches `emit` or takes a `str` is inlined where it stands (§19 rule 10), and
     /// its body must run once: see `lower_inlined_option_call`.
     pub(super) fn lower_option_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId) -> Option<Pair> {
         // a generic function runs for the arguments the checker recorded at the call, one instance of each half (§3.8.10)
@@ -213,7 +213,7 @@ impl ValueLowering<'_, '_, '_> {
     /// statements, then the tail's pair, assign two temporaries; `is` is the block that runs them and
     /// reads the flag, `val` reads the payload, which every reader of the pair does after `is`. The
     /// temporaries are declared before the statement being lowered (`Scope::pending`), where every read
-    /// sees them bound, so the `emit!` of the body runs exactly once per call. A body that leaves early
+    /// sees them bound, so the `emit` of the body runs exactly once per call. A body that leaves early
     /// runs inside a `loop` that ends with a `break`: its `return` and `?` assign the temporaries and
     /// break out (`leave_inlined`). `None` after a diagnostic.
     fn lower_inlined_option_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId) -> Option<Pair> {
@@ -221,7 +221,11 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expr_node(expr).span;
         let ExprKind::Call { args, .. } = self.state.design.expr_node(expr).kind.clone() else { return None };
         let args: Vec<ExprId> = args.iter().map(|a| a.value).collect();
-        let (mut stmts, body) = self.digital().bind_inlined_arguments(scope, function, &args)?;
+        let (mut stmts, body) = if self.state.types.record_arguments(expr).is_some() {
+            self.digital().bind_variadic_arguments(scope, expr, function)?
+        } else {
+            self.digital().bind_inlined_arguments(scope, function, &args)?
+        };
         let tail = match body.stmts.last().map(|s| self.state.design.stmt_node(*s).kind.clone()) {
             Some(StmtKind::Expr { expr, semi: false }) => expr,
             _ => {

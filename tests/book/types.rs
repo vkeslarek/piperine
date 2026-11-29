@@ -43,13 +43,13 @@ fn an_option_is_read_with_its_methods_a_match_and_an_if_let() {
         Printed::holds(printed, Fields::real(&record, name), name);
     }
     // the chapter's exercise: with a slope of 0.0 `rising` is `None`
-    let flat = ValueFile::written("", "let slope = 0.0; let rising: Option<f64> = if slope > 0.0 { Some(1.5 / slope) } else { None }; let late = if let Some(t) = rising { t > 1u } else { false }; emit!(\"r\", found = rising.is_some(), when = rising.unwrap_or(0.0), late = late, none = rising.is_none());");
+    let flat = ValueFile::written("", "let slope = 0.0; let rising: Option<f64> = if slope > 0.0 { Some(1.5 / slope) } else { None }; let late = if let Some(t) = rising { t > 1u } else { false }; emit(\"r\", found: rising.is_some(), when: rising.unwrap_or(0.0), late: late, none: rising.is_none());");
     ValueFile::flag(&flat, "found", false);
     ValueFile::flag(&flat, "late", false);
     ValueFile::flag(&flat, "none", true);
     Printed::holds("0.000000e0", Fields::real(&flat, "when"), "when");
     // "o.unwrap() is the value inside and a fault on None"
-    let inside = ValueFile::written("", "let o: Option<f64> = Some(2.5); emit!(\"r\", v = o.unwrap());");
+    let inside = ValueFile::written("", "let o: Option<f64> = Some(2.5); emit(\"r\", v: o.unwrap());");
     Printed::holds("2.500000e0", Fields::real(&inside, "v"), "unwrap");
 }
 
@@ -66,7 +66,7 @@ fn an_enum_is_matched_compared_and_printed_by_the_name_of_its_variant() {
     ValueFile::flag(&record, "above", true);
     ValueFile::int(&record, "weight", 2);
     let level = "#[derive(PartialEq, PartialOrd, Repr)]\nenum Level { Low, Between, High }\nuse Level::*;";
-    let bare = ValueFile::written(level, "let l = Between; emit!(\"r\", same = l == Level::Between, ordered = Low < Between && Between < High);");
+    let bare = ValueFile::written(level, "let l = Between; emit(\"r\", same: l == Level::Between, ordered: Low < Between && Between < High);");
     ValueFile::flag(&bare, "same", true);
     ValueFile::flag(&bare, "ordered", true);
 }
@@ -81,9 +81,9 @@ fn a_match_that_misses_a_variant_stops_the_build() {
     // E0184 since composite-values T14: the exhaustiveness check names a pattern the arms miss (§1.8.6)
     assert_eq!(faulty.first("E0184").message, "a `match` over `Level` is not exhaustive: `Level::Over` is not covered (§1.8.6)");
     // the first row of the table: an `Option<f64>` is not an `f64`
-    let added = ValueFile::refused("types~39ba351d", "", "let limit: Option<f64> = Some(3.3); let x = limit + 1.0; emit!(\"r\", x = x);");
+    let added = ValueFile::refused("types~39ba351d", "", "let limit: Option<f64> = Some(3.3); let x = limit + 1.0; emit(\"r\", x: x);");
     assert_eq!(added.first("E0180").message, "mismatched types: expected `f64`, found `Option<f64>`");
-    let fixed = ValueFile::written("", "let limit: Option<f64> = Some(3.3); let x = limit.unwrap_or(0.0) + 1.0; emit!(\"r\", x = x);");
+    let fixed = ValueFile::written("", "let limit: Option<f64> = Some(3.3); let x = limit.unwrap_or(0.0) + 1.0; emit(\"r\", x: x);");
     Printed::holds("4.300000e0", Fields::real(&fixed, "x"), "the fix of the table");
 }
 
@@ -95,14 +95,14 @@ fn an_impl_gives_a_type_its_constants_and_functions() {
     ValueFile::flag(&record, "ttl", true);
     Printed::holds("1.400000e0", Fields::real(&record, "switch"), "switch");
     Printed::holds("1.650000e0", Fields::real(&record, "default_switch"), "default_switch");
-    let path = ValueFile::written("", "emit!(\"r\", pi = std::constants::PI, same = std::constants::PI == PI);");
+    let path = ValueFile::written("", "emit(\"r\", pi: std::constants::PI, same: std::constants::PI == PI);");
     Printed::holds("3.141593e0", Fields::real(&path, "pi"), "a path into a namespace");
     ValueFile::flag(&path, "same", true);
     // "the word pub in front of it makes it visible from outside": an item of a nested namespace is reached
     // when it is `pub`, and is private otherwise
-    let nested = ValueFile::written("mod inner { pub fn open() -> f64 { 2.0 } pub const K: f64 = 3.0; }\nuse inner::open;", "emit!(\"r\", y = open() + inner::K);");
+    let nested = ValueFile::written("mod inner { pub fn open() -> f64 { 2.0 } pub const K: f64 = 3.0; }\nuse inner::open;", "emit(\"r\", y: open() + inner::K);");
     Printed::holds("5.000000e0", Fields::real(&nested, "y"), "a pub item of a nested namespace");
-    let hidden = ValueFile::refused("types~1c8de7ec", "mod inner { fn hidden() -> f64 { 2.0 } }", "emit!(\"r\", y = inner::hidden());");
+    let hidden = ValueFile::refused("types~1c8de7ec", "mod inner { fn hidden() -> f64 { 2.0 } }", "emit(\"r\", y: inner::hidden());");
     assert_eq!(hidden.first("E0161").message, "`hidden` is private");
 }
 
@@ -114,10 +114,10 @@ fn the_listings_still_on_the_way_are_refused_where_a_top_reaches_them() {
     // fields and no `Repr`, since composite-values finding 3: see `tuples_and_structs_run_where_a_top_reaches_them`,
     // `a_table_const_runs_where_a_top_reaches_it` and `an_enum_without_repr_runs_as_a_value`.)
     // When one of them runs this test fails and its row moves to `run`
-    let mean = Chapter::read().wrapped("reached.msl", "", "types#7", &Reached::top("emit!(\"r\", s = mean(TAPS));")).run(Reached::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
+    let mean = Chapter::read().wrapped("reached.msl", "", "types#7", &Reached::top("emit(\"r\", s: mean(TAPS));")).run(Reached::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
     Printed::holds("3.333333e-1", Fields::real(mean.stream("r")[0], "s"), "mean(TAPS)");
     let family = "#[derive(PartialEq, Repr)]\nenum Family { Cmos, Ttl }\n";
-    let high = Chapter::read().wrapped("reached.msl", family, "types#16", &Reached::top("emit!(\"r\", s = reads_high(Family::Cmos, 2.0, 3.3));")).run(Reached::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
+    let high = Chapter::read().wrapped("reached.msl", family, "types#16", &Reached::top("emit(\"r\", s: reads_high(Family::Cmos, 2.0, 3.3));")).run(Reached::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
     ValueFile::flag(high.stream("r")[0], "s", 2.0 > 0.5 * 3.3);
 }
 
@@ -125,9 +125,9 @@ fn the_listings_still_on_the_way_are_refused_where_a_top_reaches_them() {
 fn tuples_and_structs_run_where_a_top_reaches_them() {
     // types#6 (run): `ordered` yields a tuple and `span` takes it apart; types#12 (run): the structs
     // `Reading` and `Volts`, built by a struct expression and read by a field
-    let span = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#6", &Reached::top("emit!(\"r\", s = span(2.0, 0.8));")).run(Reached::overrides()), "r");
+    let span = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#6", &Reached::top("emit(\"r\", s: span(2.0, 0.8));")).run(Reached::overrides()), "r");
     Printed::holds("1.200000e0", Fields::real(&span, "s"), "span");
-    let statements = "let r = Reading { volts: 3.0, valid: true }; emit!(\"r\", s = scaled(r, 0.5).volts, ok = scaled(r, 0.5).valid);";
+    let statements = "let r = Reading { volts: 3.0, valid: true }; emit(\"r\", s: scaled(r, 0.5).volts, ok: scaled(r, 0.5).valid);";
     let scaled = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#12", &Reached::top(statements)).run(Reached::overrides()), "r");
     Printed::holds("1.500000e0", Fields::real(&scaled, "s"), "scaled");
     ValueFile::flag(&scaled, "ok", true);
@@ -137,7 +137,7 @@ fn tuples_and_structs_run_where_a_top_reaches_them() {
 fn an_enum_without_repr_runs_as_a_value() {
     // types#11 (run, composite-values CV-11 AC 1, part I section 1.3 and 2: every enum is a value type): `area` of the
     // chapter takes an enum with fields and no `Repr` apart by `match`; a signal needs `Repr`, a value does not
-    let areas = "let c = area(Shape::Circle(1.0)); let r = area(Shape::Rect { w: 2.0, h: 3.0 }); let d = area(Shape::Dot); emit!(\"r\", circle = c, rect = r, dot = d);";
+    let areas = "let c = area(Shape::Circle(1.0)); let r = area(Shape::Rect { w: 2.0, h: 3.0 }); let d = area(Shape::Dot); emit(\"r\", circle: c, rect: r, dot: d);";
     let record = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#11", &Reached::top(areas)).run(Reached::overrides()), "r");
     Printed::holds("3.141593e0", Fields::real(&record, "circle"), "circle");
     Printed::holds("6.000000e0", Fields::real(&record, "rect"), "rect");
@@ -148,7 +148,7 @@ fn an_enum_without_repr_runs_as_a_value() {
 fn a_table_const_runs_where_a_top_reaches_it() {
     // types#7 (run, composite-values T55): `smoothed` reads the table `TAPS` of the chapter, a `const` array written
     // out where it is read, and sums `TAPS[k] * x[k]`: 0.25 * 1 + 0.5 * 2 + 0.25 * 3
-    let smoothed = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#7", &Reached::top("emit!(\"r\", s = smoothed([1.0, 2.0, 3.0]));")).run(Reached::overrides()), "r");
+    let smoothed = ValueFile::only(Chapter::read().wrapped("reached.msl", "", "types#7", &Reached::top("emit(\"r\", s: smoothed([1.0, 2.0, 3.0]));")).run(Reached::overrides()), "r");
     Printed::holds("2.000000e0", Fields::real(&smoothed, "s"), "smoothed");
 }
 
@@ -161,7 +161,7 @@ fn a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it() {
     // T48 to T51, `tuples_and_structs_run_where_a_top_reaches_them`)
     // the one form left on the box ran through a method outside the catalogue: it runs now, with the answer Rust gives
     let level = "#[derive(PartialEq, Repr)] enum Z { A, B }\nimpl Z { fn next(self) -> Z { match self { Z::A => Z::B, Z::B => Z::A } } }";
-    let ran = ValueFile::written(level, "emit!(\"r\", y = Z::B.next() == Z::A);");
+    let ran = ValueFile::written(level, "emit(\"r\", y: Z::B.next() == Z::A);");
     ValueFile::flag(&ran, "y", true);
 }
 
@@ -169,7 +169,7 @@ fn a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it() {
 fn e0161_an_enum_has_no_other_variant() {
     // types~39a5d01d (E0161), the last row of the chapter's table: "Level::Mid: The enum has no such variant,
     // so the path does not resolve"
-    let faulty = ValueFile::refused("types~39a5d01d", "#[derive(PartialEq, Repr)] enum Level { Low, Between, High }", "let l = Level::Mid; emit!(\"r\", y = 1);");
+    let faulty = ValueFile::refused("types~39a5d01d", "#[derive(PartialEq, Repr)] enum Level { Low, Between, High }", "let l = Level::Mid; emit(\"r\", y: 1);");
     assert_eq!(faulty.first("E0161").message, "cannot find `Mid` in this scope");
 }
 
@@ -188,11 +188,12 @@ fn the_forms_still_on_the_way_are_refused_where_the_solver_reaches_them() {
 }
 
 #[test]
-fn only_two_built_in_bang_forms_exist() {
-    // types~95095180: "macro_rules!, println!, format!: Only two built-in ! forms: emit! for
-    // output and include_str! for data (E0901)": `println!` and `format!` are `E0901`, `macro_rules!` too
-    for source in ["fn f() { println!(\"x\"); }\nmodule Top() {}\n", "fn f() { let s = format!(\"x\"); }\nmodule Top() {}\n", "macro_rules! m { () => {} }\nmodule Top() {}\n"] {
-        let faulty = Faulty::elaborating("types~95095180", source, "Top");
+fn no_built_in_bang_form_exists() {
+    // types~e23ea6a6: "macro_rules!, println!, format!: There is no ! form. Output is the function emit and a file's text
+    // is the function include_str (E0901)": `println!` and `format!` are `E0901`, `macro_rules!` too, and so are `emit!(`
+    // and `include_str!(`
+    for source in ["fn f() { println!(\"x\"); }\nmodule Top() {}\n", "fn f() { let s = format!(\"x\"); }\nmodule Top() {}\n", "macro_rules! m { () => {} }\nmodule Top() {}\n", "fn f() { emit!(\"x\"); }\nmodule Top() {}\n", "const T: str = include_str!(\"x\");\nmodule Top() {}\n"] {
+        let faulty = Faulty::elaborating("types~e23ea6a6", source, "Top");
         assert_eq!(faulty.first("E0901").message, "macros are not part of the language", "{source}");
     }
 }
@@ -229,7 +230,7 @@ fn optional_arguments_may_be_left_out_or_named() {
     for call in ["scale(v)", "scale(v, 3.0)", "scale(v, limit: 1.0)"] {
         assert!(chapter.text("types#5").contains(call), "types#5 shows {call}");
     }
-    let body = "let v = 5.0; emit!(\"s\", left_out = scale(v), positional = scale(v, 3.0), named = scale(v, limit: 1.0));";
+    let body = "let v = 5.0; emit(\"s\", left_out: scale(v), positional: scale(v, 3.0), named: scale(v, limit: 1.0));";
     let model = chapter.wrapped("scale.msl", "", "types#4", &format!("module Top() {{ }}\ndigital for Top {{ on at(1u) {{ {body} }} }}\n"));
     let s = ValueFile::only(model.run(ValueFile::transient()), "s");
     let s = &s;
@@ -244,7 +245,7 @@ fn optional_arguments_may_be_left_out_or_named() {
 fn e0140_a_named_argument_must_name_an_optional_parameter() {
     // types~39acbd1d: "E0140 scale(v, gain: 3.0)": it is called k
     let source = "fn scale(x: f64, k: Option<f64>) -> f64 { x * k.unwrap_or(2.0) }\nmodule Top() { }\n";
-    let faulty = Faulty::elaborating("types~39acbd1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit!(\"s\", a = scale(v, gain: 3.0)); }} }}\n"), "Top");
+    let faulty = Faulty::elaborating("types~39acbd1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit(\"s\", a: scale(v, gain: 3.0)); }} }}\n"), "Top");
     assert_eq!(faulty.first("E0140").message, "no optional parameter `gain` in `scale`");
 }
 
@@ -252,7 +253,7 @@ fn e0140_a_named_argument_must_name_an_optional_parameter() {
 fn e0142_a_positional_argument_cannot_follow_a_named_one() {
     // types~39acbf1d: "E0142 scale(v, limit: 1.0, 3.0)"
     let source = "fn scale(x: f64, k: Option<f64>, limit: Option<f64>) -> f64 { x * k.unwrap_or(2.0) }\nmodule Top() { }\n";
-    let faulty = Faulty::elaborating("types~39acbf1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit!(\"s\", a = scale(v, limit: 1.0, 3.0)); }} }}\n"), "Top");
+    let faulty = Faulty::elaborating("types~39acbf1d", &format!("{source}digital for Top {{ on at(1u) {{ let v = 5.0; emit(\"s\", a: scale(v, limit: 1.0, 3.0)); }} }}\n"), "Top");
     assert_eq!(faulty.first("E0142").message, "a positional argument after a named one");
 }
 
@@ -263,6 +264,6 @@ fn e0161_copying_is_not_a_trait() {
     let faulty = Faulty::elaborating("types~39a5d01d", "#[derive(Clone, Copy, PartialEq, Repr)] enum Z { A, B }\nmodule Top() { }\n", "Top");
     assert_eq!(faulty.first("E0161").message, "cannot find `Clone` in this scope");
     assert_eq!(faulty.first("E0161").help.as_deref(), Some("every value is copied; delete the name"));
-    let plain = ValueFile::written("#[derive(PartialEq, Repr)] enum Z { A, B }", "let z = Z::B; emit!(\"r\", same = z == Z::B);");
+    let plain = ValueFile::written("#[derive(PartialEq, Repr)] enum Z { A, B }", "let z = Z::B; emit(\"r\", same: z == Z::B);");
     ValueFile::flag(&plain, "same", true);
 }

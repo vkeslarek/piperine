@@ -12,12 +12,12 @@ digital for EdgeCounter {
     on cmp.rise() {
         let n = rises + 1;
         rises <- n;
-        emit!("edges", rising = true, n = n);
+        emit("edges", rising: true, n: n);
     }
     on cmp.fall() {
         let n = falls + 1;
         falls <- n;
-        emit!("edges", rising = false, n = n);
+        emit("edges", rising: false, n: n);
     }
 }
 

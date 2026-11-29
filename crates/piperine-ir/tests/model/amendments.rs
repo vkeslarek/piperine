@@ -276,10 +276,10 @@ fn an_at_event_prints_and_checks() {
 ///     on done.rise() {                                                               // 3
 ///         seen <- true;                                                              // 4
 ///         if v > 0.0 {
-///             emit!("checks", kind = "min", name = "vout",
-///                   pass = v > 1.0, margin = v - 1.0);                               // 6
+///             emit("checks", kind: "min", name: "vout",
+///                   pass: v > 1.0, margin: v - 1.0);                               // 6
 ///         }
-///         emit!("sim", finish = true, msg = "done");                                 // 8
+///         emit("sim", finish: true, msg: "done");                                 // 8
 ///     }
 /// }
 /// ```

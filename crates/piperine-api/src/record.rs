@@ -1,10 +1,10 @@
-//! `Record`: an `emit!` record as the host receives it; `Streams`, which decodes the solver's
+//! `Record`: an `emit` record as the host receives it; `Streams`, which decodes the solver's
 //! record observations into records; and `RecordSink`, where a session hands each one over as
 //! the solver delivers it (CLI-06; contract D1, D2, D7).
 //!
 //! A record names its site: `ObservationKind::Record { site: Some((reaction, statement)), bytes }`
 //! on the pin path `<instance path>.<stream>`. `Ir::record_at` gives the instance and the site;
-//! the site's `emit!` statement gives the fields in source order; each value field is read from
+//! the site's `emit` statement gives the fields in source order; each value field is read from
 //! the bytes through the stream's `RecordLayout` (a carrier of the field's type at its offset,
 //! the value only), each text field is the site's literal, which never crosses the
 //! ABI. A record is never paired with a commit by order. A record with no site has every
@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_ir::{EmitField, Ir, Stmt, Stream};
+use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Stmt, Stream};
 use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
 
@@ -24,7 +24,7 @@ use crate::failure::Failure;
 use crate::recorder::Recorder;
 use crate::table::Cell;
 
-/// One `emit!` record: when, which instance's site, which stream, and its fields in source
+/// One `emit` record: when, which instance's site, which stream, and its fields in source
 /// order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
@@ -32,7 +32,7 @@ pub struct Record {
     pub instance: String,
     pub stream: String,
     pub fields: Vec<(String, Field)>,
-    /// The Newton iteration that wrote the record: `Some` for a trace (`emit!` in `analog`, §19 rule
+    /// The Newton iteration that wrote the record: `Some` for a trace (`emit` in `analog`, §19 rule
     /// 3), `None` for the record of a reaction.
     pub iteration: Option<u32>,
     /// The analysis that wrote the record, when the solver says which.
@@ -79,7 +79,7 @@ pub struct Streams {
     /// The pin paths `decode` gives records for; `None` keeps every stream.
     kept: Option<HashSet<String>>,
     /// `<instance path>.trace:<k>` to the instance path, the site and the site's stream, for every
-    /// trace site (`emit!` in `analog`).
+    /// trace site (`emit` in `analog`).
     traces: HashMap<String, (String, u32, String)>,
 }
 
@@ -134,7 +134,7 @@ impl Streams {
     }
 
     /// The record `o` holds; `None` when `o` is no record. A record of a pin no stream has, of a
-    /// site that is no `emit!` of that stream, or of bytes that are not its layout's size is a
+    /// site that is no `emit` of that stream, or of bytes that are not its layout's size is a
     /// `Failure`, never a guessed or truncated record.
     pub fn decode(&self, o: &Observation) -> Option<Result<Record, Failure>> {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
@@ -190,11 +190,11 @@ impl Streams {
     pub fn finish_of(&self, o: &Observation) -> Option<f64> {
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         let (_, stream, _) = self.pins.get(&o.path)?;
-        if stream.name != "sim" {
+        if !ReservedStream::Simulation.is(&stream.name) {
             return None;
         }
         let record = self.record(o, *site, bytes).ok()?;
-        record.holds("finish").then_some(record.time)
+        record.holds(ReservedField::Finish.name()).then_some(record.time)
     }
 
     fn record(&self, o: &Observation, site: Option<(u32, u32)>, bytes: &[u8]) -> Result<Record, Failure> {
@@ -216,10 +216,10 @@ impl Streams {
         let fields = match site {
             Some((reaction, statement)) => {
                 let (inst, _) = self.ir.record_at(&o.path, reaction, statement).ok_or_else(|| {
-                    refused(format!("statement {statement} of reaction {reaction} is no `emit!` of `{}`", stream.name))
+                    refused(format!("statement {statement} of reaction {reaction} is no `emit` of `{}`", stream.name))
                 })?;
                 let id = inst.body().reaction_statements(reaction)[statement as usize];
-                let Stmt::Emit { fields, .. } = self.ir.stmt(id) else { return Err(refused("the site is no `emit!`".into())) };
+                let Stmt::Emit { fields, .. } = self.ir.stmt(id) else { return Err(refused("the site is no `emit`".into())) };
                 fields
                     .iter()
                     .map(|f| match f {
@@ -238,7 +238,7 @@ impl Record {
     /// Whether this is a passing check: a record of the reserved `checks` stream whose `pass`
     /// is true. A failing check and a `target` (which has no `pass`) are not.
     pub fn is_passing_check(&self) -> bool {
-        self.stream == "checks" && self.fields.iter().any(|(name, field)| name == "pass" && *field == Field::Bool(true))
+        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == Field::Bool(true))
     }
 }
 

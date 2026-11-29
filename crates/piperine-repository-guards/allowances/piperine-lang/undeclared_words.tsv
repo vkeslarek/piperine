@@ -614,7 +614,7 @@ crates/piperine-lang/tests/spec_structure/book.rs::build_py_writes_an_ignored_in
 crates/piperine-lang/tests/spec_structure/book.rs::packages_and_cheatsheet_name_std	1
 crates/piperine-lang/tests/spec_structure/book.rs::repo	1
 crates/piperine-lang/tests/spec_structure/structure.rs::appendix_h_is_in_the_file_map_and_nav	1
-crates/piperine-lang/tests/spec_structure/structure.rs::b1_counts_60_constructs	1
+crates/piperine-lang/tests/spec_structure/structure.rs::b1_counts_58_constructs	1
 crates/piperine-lang/tests/spec_structure/structure.rs::b36_rows_carry_a_code_and_a_replacement	1
 crates/piperine-lang/tests/std/excerpts.rs::every_part_vii_fence_is_in_its_file	1
 crates/piperine-lang/tests/std/excerpts.rs::part_vii	1

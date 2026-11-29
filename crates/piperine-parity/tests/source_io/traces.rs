@@ -1,4 +1,4 @@
-//! `emit!` in `analog` run from MSL source on the Rust backend through the host library
+//! `emit` in `analog` run from MSL source on the Rust backend through the host library
 //! (analog-operators AO-09, Part VI §19 rules 3 and 7): each bench is written in
 //! `tests/operators/traces.msl`, opened as a session that names the stream `newton`, and its
 //! trace records are read as the host receives them.
@@ -98,8 +98,8 @@ fn a_trace_writes_one_record_per_evaluation_with_path_analysis_instant_and_itera
 
 #[test]
 fn a_trace_written_through_a_fn_is_the_trace_of_its_call() {
-    // AO-09 AC 1 (§19 rule 10, GAPS L72): `note(v(a))` with `fn note(level) { emit!("newton", v = level); }` writes the
-    // records `emit!("newton", v = v(a))` writes: the same instants and values as the diode bench's.
+    // AO-09 AC 1 (§19 rule 10, GAPS L72): `note(v(a))` with `fn note(level) { emit("newton", v: level); }` writes the
+    // records `emit("newton", v: v(a))` writes: the same instants and values as the diode bench's.
     let (_, direct) = Traced::run("DiodeBench", Traced::op());
     let (_, through) = Traced::run("FnTracedBench", Traced::op());
     let values = |records: &[Record]| records.iter().map(|r| (r.iteration, Traced::real(r, "v"))).collect::<Vec<_>>();

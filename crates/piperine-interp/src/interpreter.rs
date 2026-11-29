@@ -143,7 +143,7 @@ impl Interpreter {
             (at, "at(t)"),
             // §13 rule 17: the settle phase is the digital engine's; the interpreter has none
             (settle, "settle"),
-            (emit, "emit!"),
+            (emit, "emit"),
             (flow, "the flow of a potential branch"),
             (previous, "the previous value of a carrier"),
             (freq, "freq()"),

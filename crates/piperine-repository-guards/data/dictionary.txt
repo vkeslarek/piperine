@@ -1137,6 +1137,7 @@ forms
 formula
 forty
 forward
+forwards
 found
 four
 fourth

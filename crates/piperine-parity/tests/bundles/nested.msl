@@ -26,7 +26,7 @@ module B(o: flip Outer) {
 /// Reads every field and drives none; records them at the first rising edge.
 module Watch(in clk: Bit, in o: Outer) { }
 digital for Watch {
-    on clk.rise() { emit!("fields", fwd_x = o.fwd.x, fwd_y = o.fwd.y, back_x = o.back.x, back_y = o.back.y); }
+    on clk.rise() { emit("fields", fwd_x: o.fwd.x, fwd_y: o.fwd.y, back_x: o.back.x, back_y: o.back.y); }
 }
 
 /// A producer and a consumer of one nested bundle, and an observer.

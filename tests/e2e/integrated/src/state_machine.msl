@@ -100,11 +100,11 @@ digital for Sequencer {
         };
         ov_last <- over;
         if next != was {
-            emit!("phase", to = next);
+            emit("phase", to: next);
         }
     }
     on ov.rise() {
-        emit!("trips", at = now());
+        emit("trips", at: now());
     }
 }
 

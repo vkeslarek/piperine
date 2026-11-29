@@ -144,7 +144,7 @@ impl Lowerer<'_> {
     // ---- expressions ----------------------------------------------------------------------
 
     fn arg(&mut self, a: &ast::Arg) -> Arg {
-        Arg { name: a.name.as_ref().map(Self::name), value: self.expr(&a.value), res: Resolution::Unresolved, span: a.span.0 }
+        Arg { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expr(&a.value), res: Resolution::Unresolved, span: a.span.0 }
     }
 
     pub(crate) fn field_init(&mut self, f: &ast::FieldInit) -> FieldInit {
@@ -245,10 +245,6 @@ impl Lowerer<'_> {
                 body: self.expr(body),
             },
             ast::ExprKind::Try(inner) => ExprKind::Try(self.expr(inner)),
-            ast::ExprKind::Emit { stream, fields } => {
-                ExprKind::Emit { stream: stream.clone(), fields: fields.iter().map(|f| self.field_init(f)).collect() }
-            }
-            ast::ExprKind::IncludeStr(l) => ExprKind::IncludeStr(l.clone()),
             ast::ExprKind::Error => ExprKind::Error,
         };
         self.design.push_expr(ExprNode { kind, span: e.span.0, owner: self.owner })

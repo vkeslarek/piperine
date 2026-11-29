@@ -46,8 +46,6 @@ impl KindNames {
             ExprKind::Return(_) => "Return",
             ExprKind::Closure { .. } => "Closure",
             ExprKind::Try(_) => "Try",
-            ExprKind::Emit { .. } => "Emit",
-            ExprKind::IncludeStr(_) => "IncludeStr",
             ExprKind::Error => "Error",
         }
     }
@@ -114,7 +112,7 @@ impl BodyRoundTrip {
 
 #[test]
 fn every_expression_form_has_its_kind() {
-    let forms: [(&str, &str); 30] = [
+    let forms: [(&str, &str); 28] = [
         ("Lit", "1"),
         ("Path", "a"),
         ("Unary", "-a"),
@@ -143,8 +141,6 @@ fn every_expression_form_has_its_kind() {
         ("Return", "return 1"),
         ("Closure", "|x| x + 1"),
         ("Try", "a?"),
-        ("Emit", "emit!(\"s\", a = 1)"),
-        ("IncludeStr", "include_str!(\"f.txt\")"),
     ];
     let mut seen = BTreeSet::new();
     for (expected, snippet) in forms {
@@ -155,7 +151,7 @@ fn every_expression_form_has_its_kind() {
         assert!(!kinds.contains("Error"), "`{snippet}` must not yield an Error node");
         seen.insert(expected);
     }
-    assert_eq!(seen.len(), 30);
+    assert_eq!(seen.len(), 28);
     // The outermost node of a whole-value form is the form itself.
     let design = PomSource::build("const X: u32 = a + b;");
     let value = design.find("X").and_then(|d| d.as_const()).and_then(|c| c.value()).unwrap();
@@ -409,7 +405,7 @@ fn value_bodies_round_trip() {
         "if a { 1 } else { 2 }", "if a { 1 } else if b { 2 } else { 3 }", "if a { 1 }", "if let Some(x) = y { 1 }",
         "match a { _ => 1 }", "match a { 0 | 1 => 2, n if n > 3 => n, #[x] _ => 0, }", "while a { }", "loop { }",
         "for i in 0..4 { }", "loop { break; }", "loop { break 1; }", "loop { continue; }", "return 1", "return",
-        "|x| x + 1", "|x: u32, y| -> u32 { x }", "a?", "emit!(\"s\", a = 1)", "include_str!(\"f.txt\")",
+        "|x| x + 1", "|x: u32, y| -> u32 { x }", "a?", "emit(\"s\", a: 1)", "include_str(\"f.txt\")",
         "m(1) { w: 2 }", "a::b::<T>::c", "self::a", "super::a", "crate::a",
     ];
     for form in forms {

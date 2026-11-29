@@ -29,6 +29,18 @@ pub enum LanguageItem {
     MatchesBits,
     /// `std::logic::Logic`, the four-state struct of §22.1.
     Logic,
+    /// `std::records::RecordValue`, the trait of a type a record field can carry (§3.2.13).
+    RecordValue,
+    /// `std::records::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13).
+    RecordFields,
+    /// `std::records::emit`, the function that writes a record (§19).
+    Emit,
+    /// `std::io::finish`, the function that writes the reserved stream `sim` (§19 rule 4).
+    Finish,
+    /// `std::io::check`, the function that writes the reserved stream `checks` (§19 rule 4).
+    Check,
+    /// `std::io::include_str`, the text of a file read at elaboration (§20).
+    IncludeStr,
     /// `std::traits::Repr`, the layout of a value on levels (§2).
     Repr,
     /// `std::traits::Repr::WIDTH`, the level count of a type (§2).
@@ -153,13 +165,19 @@ pub enum LanguageItem {
 
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std`, one row per item.
-    pub const PATHS: [(LanguageItem, &'static str); 66] = [
+    pub const PATHS: [(LanguageItem, &'static str); 72] = [
         (LanguageItem::ParseTable, "io::parse_table"),
         (LanguageItem::ParseHex, "io::parse_hex"),
         (LanguageItem::TableModel, "analog::table_model"),
         (LanguageItem::LogicFunction, "values::logic"),
         (LanguageItem::MatchesBits, "values::matches_bits"),
         (LanguageItem::Logic, "logic::Logic"),
+        (LanguageItem::RecordValue, "records::RecordValue"),
+        (LanguageItem::RecordFields, "records::RecordFields"),
+        (LanguageItem::Emit, "records::emit"),
+        (LanguageItem::Finish, "io::finish"),
+        (LanguageItem::Check, "io::check"),
+        (LanguageItem::IncludeStr, "io::include_str"),
         (LanguageItem::Repr, "traits::Repr"),
         (LanguageItem::ReprWidth, "traits::Repr::WIDTH"),
         (LanguageItem::ReprEncode, "traits::Repr::encode"),
@@ -234,6 +252,26 @@ impl LanguageItem {
         assert!(LanguageItem::Noise as usize + 1 == LanguageItem::PATHS.len(), "every variant up to the last (`Noise`) has a row in `LanguageItem::PATHS`");
     };
 
+    /// The reserved stream this item is the writer of: `finish` writes `sim`, `check` writes `checks`.
+    pub fn reserved_stream(self) -> Option<piperine_ir::ReservedStream> {
+        match self {
+            LanguageItem::Finish => Some(piperine_ir::ReservedStream::Simulation),
+            LanguageItem::Check => Some(piperine_ir::ReservedStream::Checks),
+            _ => None,
+        }
+    }
+
+    /// Whether this item is an `extern` function whose signature the checker types as it is declared: the writers of the
+    /// reserved streams and `include_str`, which the engine runs (§19, §20).
+    pub fn is_typed_as_declared(self) -> bool {
+        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr
+    }
+
+    /// Whether a call of this item writes a record: `emit`, or the writer of a reserved stream.
+    pub fn writes_record(self) -> bool {
+        self == LanguageItem::Emit || self.reserved_stream().is_some()
+    }
+
     /// Every language item, in declaration order.
     pub fn all() -> impl Iterator<Item = LanguageItem> {
         LanguageItem::PATHS.iter().map(|(item, _)| *item)
@@ -277,42 +315,11 @@ impl LanguageItem {
         matches!(self, LanguageItem::Potential | LanguageItem::Flow)
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a function for each function (of a namespace or of a
-    /// trait), a struct for `Logic`, an enum and its variants for `Analysis`, a namespace for `core::solve` and
-    /// `core::analog`, a constant for `Repr::WIDTH`, a trait for each trait.
+    /// Whether a declaration of kind `kind` can be this item: a module for each core module, a struct for `Logic`, an
+    /// enum and its variants for `Analysis`, a namespace for `core::solve`, `core::analog` and `core::structure`, a
+    /// constant for `Repr::WIDTH`, a trait for each trait, and a function (of a namespace or of a trait) for every other.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
-            LanguageItem::ParseTable
-            | LanguageItem::ParseHex
-            | LanguageItem::TableModel
-            | LanguageItem::LogicFunction
-            | LanguageItem::MatchesBits
-            | LanguageItem::ReprEncode
-            | LanguageItem::ReprDecode
-            | LanguageItem::DefaultFunction
-            | LanguageItem::FromFunction
-            | LanguageItem::EqualFunction
-            | LanguageItem::NotEqualFunction
-            | LanguageItem::BitAndFunction
-            | LanguageItem::BitOrFunction
-            | LanguageItem::BitXorFunction
-            | LanguageItem::NotFunction
-            | LanguageItem::ShlFunction
-            | LanguageItem::ShrFunction
-            | LanguageItem::Temperature
-            | LanguageItem::Simparam
-            | LanguageItem::AnalysisFunction
-            | LanguageItem::Potential
-            | LanguageItem::Flow
-            | LanguageItem::Now
-            | LanguageItem::Frequency
-            | LanguageItem::Gmin
-            | LanguageItem::SourceScale
-            | LanguageItem::IsStatic
-            | LanguageItem::Ddx
-            | LanguageItem::AcStim
-            | LanguageItem::BoundStep
-            | LanguageItem::Settle => matches!(kind, DeclKind::Fn(_)),
             LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise => matches!(kind, DeclKind::Module(_)),
             LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),
             LanguageItem::ReprWidth => matches!(kind, DeclKind::Const(_)),
@@ -334,10 +341,14 @@ impl LanguageItem {
             | LanguageItem::Resolve
             | LanguageItem::TableRow
             | LanguageItem::Integer
+            | LanguageItem::RecordValue
+            | LanguageItem::RecordFields
             | LanguageItem::Probe => matches!(kind, DeclKind::Trait(_)),
             LanguageItem::Analysis => matches!(kind, DeclKind::Enum(_)),
             LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise => matches!(kind, DeclKind::Variant(_)),
             LanguageItem::CoreSolve | LanguageItem::CoreAnalog | LanguageItem::CoreStructure => matches!(kind, DeclKind::Namespace(_)),
+            // every other item is a function, of a namespace or of a trait
+            _ => matches!(kind, DeclKind::Fn(_)),
         }
     }
 }

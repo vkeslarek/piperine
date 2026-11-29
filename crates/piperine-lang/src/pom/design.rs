@@ -6,8 +6,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{ExprNode, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
-use super::decl::{DeclData, DeclKind, NamespaceData, NamespaceOrigin};
+use super::body::{Arg, ExprKind, ExprNode, Lit, LitKind, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
+use super::decl::{DeclData, DeclKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
 use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
@@ -152,6 +152,23 @@ impl PartialEq for NameTables {
 }
 
 impl Design {
+    /// The path literal of `expr` when it is a call of `std`'s `include_str` (§20): `include_str("path")`.
+    pub fn included_path(&self, expr: ExprId) -> Option<&Lit> {
+        let ExprKind::Call { callee, args, .. } = &self.expr_node(expr).kind else { return None };
+        let ExprKind::Path(path) = &self.expr_node(*callee).kind else { return None };
+        let Some(Resolution::Decl(function)) = self.path_node(*path).segments.last().map(|segment| segment.res) else { return None };
+        if self.language_items().item(function) != Some(LanguageItem::IncludeStr) {
+            return None;
+        }
+        match args.as_slice() {
+            [Arg { name: None, forward: false, value, .. }] => match &self.expr_node(*value).kind {
+                ExprKind::Lit(literal) if matches!(literal.kind, LitKind::Str { .. }) => Some(literal),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// The declarations of `std` the compiler gives a meaning to, each found once by its `std` path.
     pub fn language_items(&self) -> &LanguageItems {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))
@@ -463,6 +480,11 @@ impl Design {
     /// The declaration with this id. Ids come from this design.
     pub fn decl_data(&self, id: DeclId) -> &DeclData {
         &self.decls[id.index()]
+    }
+
+    /// The named variadic parameter `function` declares (§3.2.11), `None` for a function that declares none.
+    pub fn named_variadic(&self, function: DeclId) -> Option<DeclId> {
+        self.decl_data(function).children.iter().copied().find(|child| matches!(self.decl_data(*child).kind, DeclKind::FnParam(FnParamData::Variadic { .. })))
     }
 
     pub fn decl_count(&self) -> usize {

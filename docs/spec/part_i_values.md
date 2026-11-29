@@ -227,7 +227,7 @@ type           ::= path
 - **§1.2.10** A function-pointer type `fn(T1, T2) -> U` is the type of a value that names a
   function. The name of a `fn` item used as a value has this type, and so does a closure that
   captures nothing. The parameter types are written without names. A call through such a
-  value is positional ([§3.2.11](#32-parameters-and-calls)).
+  value is positional ([§3.2.16](#32-parameters-and-calls)).
 - **§1.2.11** A closure expression has a type of its own, which no source text can name. A
   closure is passed to a parameter whose type is a generic bound by `Fn(T1, T2) -> U`
   ([§3.8](#38-generics-and-bounds)), or, when it captures nothing, to a function-pointer
@@ -452,7 +452,7 @@ The table gives the operators from the tightest binding to the loosest.
 
 | Level | Operators | Associativity |
 | --- | --- | --- |
-| 1 | a literal, a path, `( )`, `[ ]`, a block, `if`, `match`, a loop, a struct expression, `emit!`, `include_str!` | — |
+| 1 | a literal, a path, `( )`, `[ ]`, a block, `if`, `match`, a loop, a struct expression | — |
 | 2 | postfix: `.name`, `.0`, `.name(args)`, `(args)`, `[index]`, `?` | left to right |
 | 3 | prefix: `-`, `!` | — |
 | 4 | `as` | left to right |
@@ -904,7 +904,7 @@ instance. What its body touches decides where it may be called.
 
 ```
 fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
-fn_param       ::= 'self' | IDENT ':' type
+fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
 ```
 
 **Static semantics**
@@ -917,7 +917,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | pure | uses values, reads discrete carriers and the environment that is constant during an analysis ([§14](part_iv_behavior.md#14-core-primitives)) | anywhere |
 | solve-reading | probes (`v(a)`, `i(a, b)`) or reads the environment of the solve (`now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`) | `analog`, event expressions, reaction bodies, body `let`s, value inputs of instances |
 | event | returns `Event` ([§13](part_iv_behavior.md#13-events)) | event positions; as `bool` inside a reaction |
-| emitting | calls `emit!` ([§19](part_vi_io.md#19-streams-and-checks)) | reactions, `analog` |
+| emitting | calls `emit` ([§19](part_vi_io.md#19-streams-and-checks)) | reactions, `analog` |
 
 - **§3 rule 0.** *(Amendment, generics fix round, 2026-11-23, approved by the user 2026-11-23.)* The
   `Callable in` column is a list of the positions of a behavior. A definition (`f = clock();`) is not
@@ -935,7 +935,7 @@ of the functions it calls. A function may belong to several classes; the restric
   ([§8.3](part_iii_structure.md#83-instances-inside-expressions)), never a function. A
   function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
   `module f(x: f64) -> f64 { ddt(x) }`.
-- **§3 rule 5.** A function may call `emit!`: output never feeds back into the simulation.
+- **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no
   `on`; a closure inside a function follows the same rule. `bound_step` is a function of the
   analog class ([§14.10](part_iv_behavior.md#1410-bound_step)), judged where it is called. Such a form in a
@@ -1003,7 +1003,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | --- | --- | --- |
 | [§8.3](part_iii_structure.md#83-instances-inside-expressions) | a function places an instance: it calls a module with a result, core or not (`E0350`) | elaboration |
 | `E0121` | a function body, a closure inside it included, contains a form excluded by rule 6. `E0121` is the code reported, never `E0404` | parse |
-| `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit!` written directly in such a position is `E0450` or `E0601` | elaboration |
+| `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit` written directly in such a position is `E0450` or `E0601` | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
 | `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` on a function or a module outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
@@ -1123,13 +1123,15 @@ impl Thermal {
 
 ### 3.2 Parameters and calls
 
-One rule covers functions, methods, core primitives and instances. There is no overloading, no
-variadic call and no default value in a signature.
+One rule covers functions, methods, core primitives and instances. There is no overloading and no
+default value in a signature. A function may declare one **named variadic** parameter
+(§3.2.11 to §3.2.15).
 
 **Syntax**
 
 ```
-call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           // §3.2
+call           ::= path '(' ( argument ',' )* ')'                                // §3.2
+argument       ::= expr | IDENT ':' expr | '..' IDENT                            // no positional after a named one (§3.2.4)
 ```
 
 **Static semantics**
@@ -1153,14 +1155,36 @@ call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           
   the call has bound. Named arguments may come in any order.
 - **§3.2.10** When the argument already has the parameter's type `Option<T>`, it is passed
   as it is. Rule 3 never wraps twice: `None` for an `Option<T>` parameter is `None`.
-- **§3.2.11** A call through a closure or a generic `Fn` bound is positional only.
+- **§3.2.11** A parameter written `..name: F` is a **named variadic**. It **MUST** be the last
+  parameter, a function has at most one, and `F` **MUST** be a type parameter of the function
+  bounded by `RecordFields`.
+- **§3.2.12** In a call of such a function, a named argument `name: value` that names no
+  optional parameter (§3.2.9) is a **field**, and so is a bare identifier `name` written after
+  the arguments that bind the other parameters: it means `name: name`, as in a struct expression
+  ([§1.3](#13-structs-and-enums)). Any other argument in that position is an error. A name that is an
+  optional parameter binds the parameter. Field names are distinct within one call.
+- **§3.2.13** The fields of one call form an **anonymous record type**: its field names in the
+  order written, each with the type of its value. `F` is that type at that call. It is fixed at
+  compilation; there is no map and no dynamic value. Each field's type **MUST** implement
+  `RecordValue`.
+- **§3.2.14** A function with a named variadic is instantiated once per record type, as any
+  generic function is ([§3.8](#38-generics)).
+- **§3.2.15** In the body, the named variadic is a value of type `F`. A body that knows only
+  `F: RecordFields` may pass it whole as the named variadic of another call, written `..name`,
+  alone or after other fields; a field of the same name written twice is an error.
+- **§3.2.16** A call through a closure or a generic `Fn` bound is positional only.
 
-> **Resolution.** Rules 7–11 fix what the design leaves implicit: which parameters count as
+> **Resolution.** §3.2.14 in detail: a record type is no runtime value, so the instance a call
+> makes is inlined where the call stands, its fields bound once, in the order written, as an
+> inlined function's arguments are (§19 rule 10). A field written twice once a forwarded named
+> variadic's fields are in is `E0604` at elaboration.
+
+> **Resolution.** Rules 7–10 and 16 fix what the design leaves implicit: which parameters count as
 > optional (`idtmod`'s `ic` does not), duplicate and misplaced names, and nested `Option`.
 
 **Dynamic semantics**
 
-- **§3.2.12** Arguments are evaluated in the order written, named ones included. A left-out
+- **§3.2.17** Arguments are evaluated in the order written, named ones included. A left-out
   parameter evaluates nothing.
 
 **Errors**
@@ -1170,7 +1194,12 @@ call           ::= path '(' ( expr ',' )* ( IDENT ':' expr ',' )* ')'           
 | `E0140` | a named argument that names no optional parameter, or one already bound | elaboration |
 | `E0141` | too few positional arguments for the required parameters, or too many arguments | elaboration |
 | `E0142` | a positional argument after a named one | parse |
-| `E0143` | a default value or a variadic parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
+| `E0143` | a default value or a `...` parameter in a function signature, or a second `fn` of the same name in one namespace (an overload) | parse |
+| `E0144` | a named variadic that is not the last parameter, or whose type is not a type parameter of its function bounded by `RecordFields` (§3.2.11) | elaboration |
+| `E0145` | an argument in the field position that is neither `name: value` nor an identifier; `..name` of a name that is no named variadic, after which another argument follows, or passed to a function that declares none; a named variadic read other than by `..name` (§3.2.12, §3.2.15) | elaboration |
+
+A field name written twice in one call is `E0604`, and a field whose type does not implement
+`RecordValue` is `E0606` ([§19](part_vi_io.md#19-streams-and-checks)).
 
 **Examples**
 
@@ -1739,7 +1768,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
   [Appendix H](appendix_h_library.md), and calls of `const fn` functions.
 - **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment
   ([§8.1.21](part_iii_structure.md#81-ports-and-params)), place an instance, call a function
-  that is not `const fn`, or contain `emit!`. `include_str!` is a const expression and is
+  that is not `const fn`, or call `emit`. `include_str` is a const expression and is
   allowed only as the initializer of a `const`
   ([§20](part_vi_io.md#20-input-data)).
 - **§3.9.4** A `const fn` is a function that may be called in a const expression. Its body

@@ -130,7 +130,7 @@ module Watcher(a: Electrical) {
     let n = noise(1.0, "watched");
 }
 analog for Watcher { i(a, gnd) +> n; }
-digital for Watcher { on at(1m) { emit!("n", x = n); } }
+digital for Watcher { on at(1m) { emit("n", x: n); } }
 
 module WatcherBench() {
     signal a: Electrical;

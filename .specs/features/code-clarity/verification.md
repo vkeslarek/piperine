@@ -3270,3 +3270,168 @@ Fix: a unit test or `const` check that the items of `PATHS` are distinct and tha
 | P15-3 to P15-8 | Low | closed |
 | P15-9 `PATHS` completeness not checked | Low | open (non-blocking) |
 | P15-10 design.md:504 recipe stale | Low | open (non-blocking) |
+
+## Phase 17 (B8 (a) Named variadic, `emit`, the reserved streams, `include_str`, T115 to T123)
+
+**Verdict**: FAIL (four Medium findings, five Low, three notes). Every gate is green, and records, goldens and twins are unchanged.
+**Head**: 33cf5b3c0 on `feature/code-clarity-p17`. Base 58d23e8c5 (`feature/code-clarity`).
+**Verifier**: independent sub-agent (Opus; author != verifier). I reran the gates myself, one cargo command at a time, with `CARGO_TARGET_DIR=/var/tmp/piperine-target-d`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, after touching `crates/piperine-repository-guards/src/*.rs`. I also probed the built `piperine` binary with small `.msl` files.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 49 result lines, 1 470 passed, 0 failed (`member_tables_scale_subquadratically` passed in this run) |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-ir -p piperine-plan -p piperine-interp -p piperine-digital-solver` | 464 passed, 0 failed |
+| `cargo test -p piperine-transpile` | 168 passed, 0 failed (the `mutated.rs` panics in the log are expected mutation cases) |
+| `cargo test -p piperine-api` | 309 passed, 0 failed |
+| `cargo test -p piperine-cli` | 144 passed, 0 failed |
+| `cargo test -p piperine --test book --test integrated` | 399 passed, 0 failed |
+| `cargo test -p piperine-parity` (whole) | 15 result lines, 658 passed, 0 failed (the `rt.rs:335` panics are the expected-panic cases) |
+
+### Checks
+
+| Check | Evidence | Holds |
+| --- | --- | --- |
+| Done-when boxes T115 to T120, T122 | the named tests exist and pass in the gates above; `grep -rn 'emit!\|include_str!' --include=*.msl .` finds nothing; the remaining Rust hits are parse-error tests and comments | yes |
+| T121 and T123 box `the_revision_note_names_every_special_case_removed passes` | the test does not exist on this branch (lane F, T114) | ticked but not met (P17-7) |
+| Approved text intact | tasks.md diff removes only `- [ ]` lines (ticked); Departures and `>` notes added | yes |
+| Departures annotated | tasks.md has T115 to T123; design.md has T116 to T119 only | partly (P17-6) |
+| Records, outputs and goldens identical | no golden, `.stdout`, twin or expected-record file in the diff; twins, Book, golden and parity are green; `fatal` → `finish(failed: true, msg)` gives the same field order `finish, failed, msg` (`finish_and_check_are_the_writers_of_the_reserved_streams`) | yes |
+| T120 rewrite | I sampled about 25 rewritten sites across `.msl` and Rust strings: only `emit!(`→`emit(` and the top-level `=`→`:` changed. No `==`, `<=` or `=` inside a value was touched (`if … == …` field values are intact) | yes |
+| No test lost or weakened | removed tests: `macros_other_than_emit_and_include_str_report_e0901` → `every_macro_reports_e0901`, `only_two_built_in_bang_forms_exist` → `no_built_in_bang_form_exists`, `e0605_a_reserved_stream_field_has_a_fixed_type` → `e0603_…`, the two `an_emit_statement_…_e0601` → `an_emit_bang_reports_e0901_naming_the_function`, `e0602_*` → `e0180_*`/`e0145_*` | the renames are sound, but E0602 lost every test (P17-1), FIX-01 AC 3's proof is vacuous (P17-2), and one clause was dropped with no replacement (P17-8) |
+| Ratchets only shrank | `free_functions` −2, `std_items_found_by_spelling` −2 rows, `undocumented_items` −1, `long_functions` −1, `proof_ledger` −3. Additions: target plan 16→17 (ordered), glossary `variadic`, dictionary `forwards` (both stated in Departures) | yes |
+| Spec, Book and Appendix consistent | §3.2.11–17, §19, §20, §22.6/22.9, A.1, B.1 (58), B.3; Book `RecordValue` rows | mostly; README and stale strings (P17-4, P17-8) |
+| Code rules | read of `types/value/variadic.rs`, `elab/digital/records.rs`, `generics/bounds.rs`, `ty.rs`, `piperine-ir/src/reserved.rs`, parser diffs | no free functions, macros, `#[allow]` or abbreviations added. Spelling special case in the parser (P17-3); form notes (P17-9) |
+| Commit subjects and trailer | `git log 58d23e8c5..HEAD`: the nine task subjects plus `chore(specs): drop the uncited-test rows T119's notes now cite`; trailer present on all ten | yes |
+
+### Judgements on the coordinator's decisions
+
+- **T116: `()` is refused as a field (`E0606`) rather than given a width-0 `Repr`.** Accepted. A width-0 `Repr` would add a §2 row and an IR layout for a field that carries nothing. The probe `emit("b", u: ())` gives `E0606` with a clear message.
+- **T118: `RecordValue` covers `Repr` types, `str`, and structs, tuples, arrays and `Option`s of them.** Accepted on merit. CC-09 forbids refusing records that models write today, and design.md says to stop if a carried type falls outside both groups. `docs/spec` says so in §22.9.1 rule 1 and `std/records.msl`, and the Book does in its two `RecordValue` rows. The feature spec does not: `spec.md` Assumption 14 is approved text and still reads "implemented for the `Repr` types and `str`". It should be amended at T155 if the user confirms. Also, design.md's T116 paragraph ("`RecordValue` is exactly the `Repr` types and `str`") now contradicts its T118 paragraph and should say it was superseded.
+- **T117: per-record instantiation is realized by inlining.** Accepted. A record type is no IR value. §3.2 gains a Resolution, and nothing observable separates "one instance per record type" from "one inlined instance per call". A left-out optional parameter read in the body fails loud (`P0001`, probe), and is not silently zero.
+- **T119: `finish = false` can no longer be written.** Accepted as a language consequence, since `finish` always raises the field. However, the parity test that proved the `false` case was left in place under its old name and comment (P17-2). Moving the lang `files` fixtures to stream `notes` does **not** weaken them: those tests prove file reading (E0612/E0613, the read-once rule), and the stream only needs to accept a `str` field.
+- **T120: the removed clause of `a_repeated_or_reserved_field_is_e0604`.** The semantics are justified: an `Event` in an argument position is read as `bool` (§13), and the probe `emit("a", e: clk.rise())` is accepted. But the clause was deleted, not turned into a positive assertion, and the test name still says "reserved" (P17-8).
+- **T122/T123: the generic E0901 help.** Accepted. The help names both functions for any macro, which meets A.1 rule 4 ("whose help names the function"). It is slightly noisy for `foo!(…)`.
+- **Appendix B 60 → 58, `b1_counts_60_constructs` asserting 58.** Not accepted as named (P17-5).
+- **`ReservedStream` in `piperine-ir`.** Accepted. It is the one spelling of `"sim"`/`"checks"`, and `the_texts_of_the_reserved_streams_are_in_one_file` scans every `crates/*/src` up to `#[cfg(test)]`. The field names a host interprets (`"finish"`, `"failed"`, `"pass"`) are still spelled in `api`/`transpile`. A5 named only the streams (note N2).
+- **The `member_tables_scale_subquadratically` flake.** It passed here. It is an unchanged, pre-existing wall-clock ratio test (`crates/piperine-lang/tests/pom/design.rs:349`) that can fail under concurrent builds. It is not caused by P17 (note N1).
+- **§0.11 revision-note format.** Acceptable as a placeholder (Id, special case, removed by, now; S1–S3). A merge conflict with lane F's §0.11 table is expected in `docs/spec/index.md`. Lane F's T114 owns the final format; I did not touch it.
+
+### P17-1 (Medium): `E0602` has no test, and it is reachable
+
+The phase deleted every `E0602` test: `tests/book/errors.rs` `e0602_is_an_emit_without_a_literal_stream_name`, `e0602_an_emit_has_no_format_string`, and the three parse fixtures of `msl/errors.rs`. The Book rows moved to `E0180`/`E0145`. The code is now only raised at `crates/piperine-lang/src/elab/digital/records.rs:169`, and no test in the workspace names it. It is reachable: `fn pick(b: bool) -> str { if b { "x" } else { "y" } }` … `emit(pick(b), a: 1.0);` in a reaction gives `E0602` (probe). Fix: add a test with that source (for example in `crates/piperine-parity/tests/source_io/records.rs`, or in `types_analog/events.rs` if it fires at check level), and a Book row for `E0602` if the Book lists §19's codes.
+
+### P17-2 (Medium): FIX-01 AC 3's proof is now vacuous under its old name
+
+`crates/piperine-parity/tests/fixes/finish.msl` `Idle` lost its two `emit!("sim", finish = false)` sites. `a_finish_field_false_or_unknown_runs_to_stop` (`crates/piperine-parity/tests/source_values/fixes.rs:293`) still says "a `sim` record with `finish` false (at 1 ns) or unknown (at 2 ns) leaves the run to its `stop`". No such record exists any more. `.specs/features/msl-fixes/proofs.md:12` (C3) and `crates/piperine-repository-guards/data/parity_oracles.tsv:86` still cite it as that proof. Fix: rename it (for example `a_run_without_finish_runs_to_stop`) through a repoint ledger, rewrite its comment, and annotate msl-fixes C3. Either remove the host's `finish` false branch as dead, or prove it at the API level with a synthesized `sim` record.
+
+### P17-3 (Medium): the parser still recognizes `emit` by its spelling, so a macro in an item position is not `E0901`
+
+T122 added `stray_emit` (`crates/piperine-lang/src/msl/parser/item.rs:501`, `select! { Token::Ident(s) if s == "emit" … }`) and kept the same test in `crates/piperine-lang/src/msl/parser/msl.rs:311`. As a result, `emit!("a", x = 1);` at a file's top or in a module body is `E0901`, but `foo!("a", x = 1);` in the same positions is `E0900` ("unexpected identifier `foo`, expected item" / "unexpected `!`") (probes). A.1 rule 4 and the `E0901` row say any `path '!'` delimiter is a macro. This phase exists to remove special cases, and this one is a fresh special case keyed on a spelling. The spelling guard does not see it (no allowance row for these two files). Fix: recover on `IDENT '!' ('(' | '[' | '{')` generically in both positions, with `ParseDiagnostics::macro_error`. Extend `every_macro_reports_e0901` to a module body and a file's items with a non-`emit` name.
+
+### P17-4 (Medium): README still shows the removed form
+
+`README.md:171`, `:180` (`emit!("trip", v = v(a));`) and `:252` present `emit!` as the language's output. That code is now an `E0901` parse error. The README is the project's showcase, and no task of the phase listed it. Fix: rewrite the three lines to `emit("trip", v: v(a))` / "`emit`", and add a line to T121's Departures. `GAPS.md` L75 ("A `fn` that calls `emit!`") should follow too.
+
+### P17-5 (Low): `b1_counts_60_constructs` asserts 58
+
+`crates/piperine-lang/tests/spec_structure/structure.rs:155`: the name and the comment say 60, and the body asserts 58. A reader of a failure or of a citation is misled. Fix: rename to `b1_counts_58_constructs` with a repoint row (T11's ledger and the `undeclared_words` row cite the old name), update the comment (58 since code-clarity T123: `emit!` and `include_str!` left), and assert that B.1.2 lists neither `` `emit!` `` nor `` `include_str!` ``.
+
+### P17-6 (Low): design.md has no departures for T120 to T123, and T123 changed spec-level facts it does not predict
+
+These phases changed the spec in ways design.md does not state:
+- `E0611` moved from parse to elaboration;
+- `emit("…");` in a module body is now `E0900` (it was `E0601`);
+- a non-`str` stream is `E0180` (design.md's `E0602` wording implies `E0602`);
+- A.1 renumbered;
+- B.3.2's constraint 7 was deleted, so the list now jumps from 6 to 8 (`appendix_b_grammar.md:246`/`:265`).
+
+Fix: add "Departures of T120–T123 (as built)" under the `emit`/`include_str` heading of design.md, and mark the T116 paragraph's "exactly the `Repr` types and `str`" as superseded by T118.
+
+### P17-7 (Low): two boxes ticked for a test that does not exist
+
+T121's second box and part of T123's second box ("the revision note names S3", via `the_revision_note_names_every_special_case_removed`) are ticked. The test is lane F's (T114) and is absent here. The note under the box says so, but the box asserts "passes". Fix: untick both, and leave them for the merge with lane F, where §0.11's table must be reconciled.
+
+### P17-8 (Low): stale names, comments and a dropped clause
+
+- `crates/piperine-lang/tests/types_analog/events.rs:394` `a_repeated_or_reserved_field_is_e0604` now covers neither reserved fields nor the event clause. Rename it (`a_repeated_field_is_e0604`), and add a positive assertion that `emit("s", e: clk.rise())` is accepted as a `bool` field.
+- `events.rs:679` `an_emit_to_a_reserved_stream_is_e0603` says "in either form", but there is now one form.
+- `uncited_tests.tsv` row `every_macro_reports_e0901` still says "'emit!' and 'include_str!' are grammar forms" and "A.1 rule 6" (now rule 5).
+- `crates/piperine-lang/tests/elab_structure/files.rs:43` still says "(the `msg` of a `sim` record)", but the stream is now `notes`.
+- `std_declarations.rs:142` ("a field expression of `emit!`") and `piperine-interp/tests/interpreter/frozen.rs:689` still name the old form.
+- The Book's E0901 row (`docs/book/content.html:6772`) says "`emit!` and `include_str` included". The second name lacks its `!`.
+
+### P17-9 (Low): form
+
+- `elab/digital/records.rs:57-61`: two stacked comments, the first describing the third arm. Put each comment above its own arm.
+- `reserved_callee` (`:154`) repeats the head of `reserved_writer` (`:119`), and `reserved_writer(expr)` is evaluated twice in one match guard (`:62`).
+- `named_variadic` is written twice, identically: `types/value/variadic.rs:36` and `elab/digital/records.rs:84`. Make it one `Design` or POM query.
+- `crate::msl::Span` is written inline at `records.rs:189`, where an import would do.
+- `std/io.msl`: the new `include_str` declaration has no `///`, and the `//!` line does not list `check` and `include_str`.
+- `emit_writes_the_records_it_wrote_before` no longer compares two spellings (necessarily, after T122). It never checks the value of the `half` field.
+
+### Notes
+
+- **N1**: `member_tables_scale_subquadratically` is a wall-clock ratio and flakes under concurrent builds. It is pre-existing and not P17's. A later task may want an operation count instead of a time.
+- **N2**: the reserved field names (`finish`, `failed`, `pass`, `margin`) are still compared as text in `piperine-api` (`record.rs`, `verdict.rs`) and `piperine-transpile/src/print/record.rs:222`. A5 covered only the stream names. Consider `ReservedStream` field constants for spec-closure.
+- **N3**: the expected conflict with lane F on `docs/spec/index.md` §0.11 (two tables of special cases) is to be merged at T114/T155, not here.
+
+### Phase 17 findings
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P17-1 `E0602` reachable but untested after its tests were deleted | Medium | open |
+| P17-2 FIX-01 AC 3 proof vacuous, name/comment/proofs.md stale | Medium | open |
+| P17-3 parser special-cases the spelling `emit`; `foo!(…)` in item positions is not `E0901` | Medium | open |
+| P17-4 README shows `emit!` | Medium | open |
+| P17-5 `b1_counts_60_constructs` asserts 58 | Low | open |
+| P17-6 design.md lacks T120–T123 departures; B.3.2 list gap | Low | open |
+| P17-7 T121/T123 boxes ticked for a lane-F test | Low | open |
+| P17-8 stale names, comments, dropped event clause | Low | open |
+| P17-9 form | Low | open |
+
+## Phase 17 — re-verification (fix round 1, 347d9f94b)
+
+**Verdict**: PASS. All four Medium findings and all five Low findings of Phase 17 are closed, every gate is green, and no record, golden or twin changed (the fix commit touches no `.msl`, golden or expected-output file). Two Low notes stay open and block nothing.
+**Head**: 347d9f94b on `feature/code-clarity-p17`.
+**Verifier**: independent sub-agent (Opus; author != verifier). I reran the gates on `/var/tmp/piperine-target-d` after touching the guards' sources, and reran my round-1 probes on the rebuilt binary.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 1 470 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-ir -p piperine-transpile -p piperine-api -p piperine-cli` | 785 passed, 0 failed |
+| `cargo test -p piperine-parity` | 658 passed, 0 failed |
+| `cargo test -p piperine --test book --test integrated` | 400 passed, 0 failed (one more than round 1: the new `E0602` test) |
+
+### Findings
+
+| Finding | Closed by | Status |
+| --- | --- | --- |
+| P17-1 `E0602` untested | `tests/book/errors.rs` `e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration` (my probe's source: `emit(pick(b), …)`), with a Book cheat-sheet row and an inventory claim row | closed |
+| P17-2 FIX-01 AC 3 proof vacuous | renamed to `a_run_that_never_calls_finish_runs_to_stop` (`repoints/T119.tsv`); the comment is rewritten; msl-fixes `tasks.md` C3, `proofs.md` and `parity_oracles.tsv` follow; new `piperine-api` test `a_false_finish_field_does_not_end_the_run` | closed (note R17-1) |
+| P17-3 parser special case on the spelling `emit` | `TokenInput::macro_head()` (`IDENT '!'` then a delimiter, nothing consumed) in both item positions. In `item.rs` it is tried last, so `macro_rules!` keeps its own item; `macro_rules! x {` does not match the head anyway. `every_macro_reports_e0901` now covers `foo!`/`emit!` at a file's top and in a module body. My probes `g.msl` and `i.msl` (`foo!(…)`) now give `E0901` (they gave `E0900` in round 1) | closed |
+| P17-4 README/GAPS show `emit!` | README lines 171, 180 and 252 and GAPS L75 rewritten | closed |
+| P17-5 `b1_counts_60_constructs` | `b1_counts_58_constructs` (`repoints/T123.tsv`, `undeclared_words` row); it asserts that neither `` `emit!` `` nor `` `include_str!` `` is a B.1.2 row | closed |
+| P17-6 design.md departures | "Departures of T120–T123 (as built)" added; the T116 paragraph is marked superseded; B.3.2's constraints are renumbered 7–13 with their citing sentence. No other text cites those numbers (grep) | closed |
+| P17-7 boxes ticked for a lane-F test | both boxes unticked, each with a re-tick note for the lane merge | closed |
+| P17-8 stale names and texts | `a_repeated_field_is_e0604_and_an_event_field_is_a_bool` (`repoints/T120.tsv`; msl-digital C49 follows) now asserts that an `Event` field is accepted; the "either form" comment, the `uncited_tests` row, `files.rs:43`, `std_declarations.rs`, `frozen.rs` and the Book E0901 row are fixed | closed |
+| P17-9 form | the comments sit on their arms; `reserved_writer` returns the item and the function and is evaluated once; `reserved_callee` is deleted; `Design::named_variadic` is the one copy (types, elab and the classifier's `has_named_variadic` all use it); `Span` is imported; `include_str` has a `///` (also in `.pre` and §22.6.4's fence); the `io.msl` `//!` line lists `check` and `include_str` | closed |
+| N2 reserved field names | `piperine_ir::ReservedField` (`finish`, `failed`, `pass`, `margin`) beside `ReservedStream`, used by `api` (`record.rs`, `verdict.rs`), `transpile` (`print/record.rs`) and the elaborator (`finish`'s raised field) | closed |
+
+### Judgement: keeping the host's `finish` false branch
+
+Accepted. MSL can no longer write `finish: false`, but the field is still a value field of the `sim` stream on the transpiled runtime (`commits_.finish(value)`), and the host's `Streams::finish_of` still reads it by value. Deleting the branch would change the ABI's record semantics, which is no part of this phase. The proof moved to the host, where the decision is made.
+
+### Notes (Low, not blocking)
+
+- **R17-1**: `a_false_finish_field_does_not_end_the_run` (`crates/piperine-api/tests/records/records.rs:374`) proves only `Record::holds("finish")` on hand-built records, not a run that goes on past a false `finish`. It spells `"sim"`/`"finish"` instead of `ReservedStream`/`ReservedField`, which is allowed in test code. A stronger proof would feed a `sim` observation with `finish = false` through `Streams::finish_of`.
+- **R17-2**: the verdict code still compares `"kind"`, `"name"` and `"target"` as texts (`verdict.rs:95-96`). These are fields of `check` that only the host's target tally reads, outside A5's scope and `ReservedField`'s four. Left for spec-closure if wanted.

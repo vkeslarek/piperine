@@ -15,10 +15,10 @@ digital for Clock {
 /// One reaction per way of writing the arguments.
 module Edges(in clk: Bit) {}
 digital for Edges {
-    on edge(clk, b: Some(true)) { emit!("named", t = now()); }
-    on edge(clk, Some(false), Some(true)) { emit!("positional", t = now()); }
-    on edge(clk, a: Some(true), b: Some(true)) { emit!("both", t = now()); }
-    on edge(clk) { emit!("neither", t = now()); }
+    on edge(clk, b: Some(true)) { emit("named", t: now()); }
+    on edge(clk, Some(false), Some(true)) { emit("positional", t: now()); }
+    on edge(clk, a: Some(true), b: Some(true)) { emit("both", t: now()); }
+    on edge(clk) { emit("neither", t: now()); }
 }
 
 /// The clock and the reactions over it.

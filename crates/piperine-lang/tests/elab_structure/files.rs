@@ -1,5 +1,5 @@
 //! Scope: files read at elaboration (`piperine_lang::elab::IncludedFiles`, PI-08 AC 1, 3 to 5,
-//! spec part VI §20): `include_str!` in a `const` gives the file's text, the path resolved beside
+//! spec part VI §20): `include_str` in a `const` gives the file's text, the path resolved beside
 //! the source file, each resolved path read once; an unreadable file is `E0612` naming the
 //! resolved path, a file that is not UTF-8 is `E0613` with the byte offset of the first invalid
 //! sequence; a file that changes later changes nothing until the design is elaborated again.
@@ -35,22 +35,22 @@ impl FilePackage {
     }
 }
 
-/// The source text of a design that reads a file with `include_str!`.
+/// The source text of a design that reads a file with `include_str`.
 struct IncludedSource;
 
 impl IncludedSource {
-    /// A top whose child reads the `const` `name`, `include_str!(file)`, in a reaction: the only
-    /// place the subset takes a `str` (the `msg` of a `sim` record), so the `const` is reached.
+    /// A top whose child reads the `const` `name`, `include_str(file)`, in a reaction: the only
+    /// place the subset takes a `str` (the `msg` of a `notes` record), so the `const` is reached.
     fn reading(name: &str, file: &str) -> String {
         format!(
-            "const {name}: str = include_str!(\"{file}\");\nmodule Cell(in clk: Bit) {{ }}\ndigital for Cell {{ on clk.rise() {{ emit!(\"sim\", msg = {name}); }} }}\nmodule Top() {{ signal clk: Bit = false; let c = Cell(clk); }}\n"
+            "const {name}: str = include_str(\"{file}\");\nmodule Cell(in clk: Bit) {{ }}\ndigital for Cell {{ on clk.rise() {{ emit(\"notes\", msg: {name}); }} }}\nmodule Top() {{ signal clk: Bit = false; let c = Cell(clk); }}\n"
         )
     }
 }
 
 #[test]
 fn include_str_reads_the_file_beside_the_source() {
-    // PI-08 AC 1, §20 rule 2: `const T: str = include_str!("data.txt");` is the text of the file
+    // PI-08 AC 1, §20 rule 2: `const T: str = include_str("data.txt");` is the text of the file
     // that sits beside the source file holding it, whatever the working directory is.
     let design = FilePackage::design(&FilePackage::path("reads.msl"));
     let types = Types::check(&design, "Top").expect("the source is in the subset");
@@ -151,9 +151,9 @@ fn one_file_named_twice_is_read_once() {
 }
 
 impl IncludedSource {
-    /// A source whose `const` `name` of type `ty` is `parser(include_str!(file))`, read in `analog` so the checker reaches it.
+    /// A source whose `const` `name` of type `ty` is `parser(include_str(file))`, read in `analog` so the checker reaches it.
     pub fn source(name: &str, ty: &str, parser: &str, file: &str) -> String {
-        format!("const {name}: {ty} = {parser}(include_str!(\"{file}\"));\nmodule Top() {{ }}\nanalog for Top {{ let x = {name}[0]; }}\n")
+        format!("const {name}: {ty} = {parser}(include_str(\"{file}\"));\nmodule Top() {{ }}\nanalog for Top {{ let x = {name}[0]; }}\n")
     }
 }
 

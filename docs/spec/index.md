@@ -24,7 +24,7 @@ language is defined here ([§0.4](#04-a-complete-specification)).
 4. What is out of scope, and every open question, is listed in
    [Appendix G](appendix_g_scope.md). An open item has an id `G.n`.
 
-Two things are deliberately not concepts. Output is one statement, `emit!`
+Two things are deliberately not concepts. Output is one function, `emit`
 ([§19](part_vi_io.md#19-streams-and-checks)): no model reads it back. The host is outside the
 language: it sets params, drives the top ports and reads everything.
 
@@ -172,7 +172,7 @@ does not define is not part of the language.
 | mutability | `let` and `let mut` | one `let`; every local may be assigned again, no parameter may | [§1.5.12](part_i_values.md#15-expressions) |
 | slices | `[T]`, behind a reference | none: an array `[T; N]`, with `N` a const parameter where the length varies | [§1.2.5](part_i_values.md#12-composite-types) |
 | heap, `unsafe`, threads, `async`, `dyn` | part of the language | not in the language | [§1](part_i_values.md#1-value-types) rule 2 |
-| macros | definitions and invocations | none; `emit!` and `include_str!` are grammar forms | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) rule 4 |
+| macros | definitions and invocations | none; output and file text are the functions `emit` and `include_str` | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) rule 4 |
 | attributes | an open set | a closed set of five | [A.1](appendix_a_lexical.md#a1-source-text-and-tokens) |
 | calls | positional | positional, plus optional trailing `Option` parameters and named arguments | [§3.2](part_i_values.md#32-parameters-and-calls) |
 | implicit conversions | several coercions | one: `T` to `Option<T>` in an argument | [§3.2.3](part_i_values.md#32-parameters-and-calls) |
@@ -444,6 +444,7 @@ row marked *same* writes down what Rust does; a row marked *differs* does not, a
 | 37 | Iterators | adaptors are lazy; `rev` on arrays, integer ranges and `map`/`enumerate`/`zip`/`rev` of them; `sum` wraps for integers | [H.7](appendix_h_library.md) | same |
 | 38 | Codes for the conditions that had none | `E0180` type mismatch, `E0181` inference, `E0182` `as`, `E0183` assignment, `E0184` patterns, `E0185` control flow, `E0186` structs and enums, `E0187` traits and generic arguments, `E0188` const expressions; all of phase elaboration | Part I | new codes; the reference implementation reports some of these under provisional codes |
 | 39 | Which names may be assigned | every local, with no marker; no parameter, `self` included, and no name a closure captures | [§1.5.12](part_i_values.md#15-expressions), [§3.1.10](part_i_values.md#31-impl) | differs: Rust asks for `mut`, and allows it on a parameter |
+| 40 | Variadic calls | one **named variadic** parameter per function, `..name: F`, whose fields are the named arguments no optional parameter takes (`code-clarity` CC-11; removes "no variadic call" from §3.2, and with it the case `emit!` was) | [§3.2.11](part_i_values.md#32-parameters-and-calls) to §3.2.15 | differs: Rust has no variadic function and no named argument |
 
 ### 0.11 Revision notes
 
@@ -453,6 +454,9 @@ The identifiers are those of the code-clarity inventory (S1 to S21).
 
 | Special case | What it was | What it is now | Sections |
 | --- | --- | --- | --- |
+| S1 | `emit!`, a statement with any number of `name = value` fields, one of two `!` forms | `emit` is the `std` function `emit<F: RecordFields>(stream: str, ..fields: F)`, the fields of its call a named variadic (§3.2.11); `emit!(` is a parse error | [§3.2.11](part_i_values.md#32-parameters-and-calls) to §3.2.15, [§19](part_vi_io.md#19-streams-and-checks), [§22.9.2](part_vii_stdlib.md#2292-emit) |
+| S2 | the reserved streams `sim` and `checks`, whose fields the compiler typed and whose texts the backends matched | `finish` and `check` are the writers of the two streams, `std` functions whose parameters are the fields; an `emit` to either stream is `E0603` (§19 rule 14) | [§19](part_vi_io.md#19-streams-and-checks), [§22.6.2](part_vii_stdlib.md#2262-finish-fatal), [§22.6.3](part_vii_stdlib.md#2263-check-require-cover-target) |
+| S3 | `include_str!`, the second `!` form | `include_str` is the `const extern "intrinsic"` function `include_str(path: str) -> str` of `std/io.msl`; there is no `!` form, and A.1 rules 4 and 5 are one rule | [§20](part_vi_io.md#20-input-data), [§22.6.4](part_vii_stdlib.md#2264-parse_table-parse_hex) |
 | S7 | the kinds of analysis were bare names (`Dc`, `Transient`, `Ac`, `Noise`) and `Static`, five rows of the compiler's table of built-in names, read by spelling | a kind is a variant of the enum `Analysis` of `std/core.msl`, written `Analysis::Dc` like any enum's variant (a model that wants the bare names writes `use std::core::Analysis::*;`); `Static` is no analysis, the equilibrium solve is `is_static()`; a bare `Dc` is the ordinary unresolved name | [§11.1.1](part_iv_behavior.md#111-one-block-every-analysis), [§14](part_iv_behavior.md#14-core-primitives), [§22.8](part_vii_stdlib.md#228-core-primitives) |
 | S8 | `Repr`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Default`, `Debug`, `Hash`, `From`, the six operator traits and `Resolve` were names the compiler provided with no declaration, their signatures written in the compiler | each is declared in `std/traits.msl` and re-exported by the prelude: an ordinary trait a model names, implements and may shadow; an `impl` of one is held to the rules of every trait `impl` (§3.7), and a generic parameter of a trait may be left out where it has a default (`impl BitAnd for Logic<N>`, §3.8.7) | [§2](part_i_values.md#2-repr), [§3.7](part_i_values.md#37-traits), [§4](part_ii_carriers.md) rule 8, [H.8](appendix_h_library.md#h8-traits), [H.10](appendix_h_library.md#h10-operator-traits), [§22.7](part_vii_stdlib.md#227-traits) |
 | S11 | the core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `temperature`, `simparam`, `analysis`, `now`, `freq`, `gmin`, `source_scale`) and the type `Analysis` were rows of the compiler's table of built-in names, typed by a second table and lowered by matching their spelling | each is an `extern "intrinsic" fn` declared in `std/core.msl` (`Analysis` an ordinary enum, `is_static()` the equilibrium test), re-exported by the prelude; a call binds its arguments to the declared parameters, and where it may stand is the class of the namespace that declares it (`std::core`, `std::core::solve`, `std::core::analog`) | [§14](part_iv_behavior.md#14-core-primitives), [§22.8](part_vii_stdlib.md#228-core-primitives) |

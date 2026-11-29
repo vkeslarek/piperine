@@ -493,7 +493,7 @@ impl Device for MultiRecorder {
 
 // ─── Settle recorder ────────────────────────────────────────────────────────
 
-/// `on settle() { emit!(..) }`: one record when the settle phase runs.
+/// `on settle() { emit(..) }`: one record when the settle phase runs.
 ///
 /// pins: log=0 (PORT BYTE, RECORD); settle=1 (GLOBAL SETTLE event)
 /// reaction 0: on [settle] writes [S0 {log}]; commits `[7]`, no delay

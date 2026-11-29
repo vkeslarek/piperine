@@ -1,7 +1,8 @@
 //! The Piperine IR: an elaborated design as an object model.
 //!
 //! Arenas owned by one [`Ir`], addressed by typed `u32` ids. A leaf crate: nothing in-tree
-//! is imported. The M1 node set covers the analog subset of `tests/e2e/twins/*.msl`.
+//! is imported. The M1 node set covers the analog subset of `tests/e2e/twins/*.msl`. The two record streams a host
+//! reads by meaning are named once, by `reserved`'s [`ReservedStream`].
 
 mod build;
 mod check;
@@ -13,6 +14,7 @@ mod ids;
 mod model;
 mod print;
 mod real;
+mod reserved;
 mod statements;
 mod typing;
 mod written;
@@ -31,3 +33,4 @@ pub use model::{
     ValueType, Extrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, EmptyArray, NodeArray,
 };
 pub use real::Real;
+pub use reserved::{ReservedField, ReservedStream};

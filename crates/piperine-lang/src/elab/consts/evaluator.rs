@@ -46,7 +46,7 @@ pub struct ConstEval<'d, 't> {
     leaving: Option<Constant>,
     /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
     open_constants: Vec<DeclId>,
-    /// The files `include_str!` has read, each once (§20 rule 3).
+    /// The files `include_str` has read, each once (§20 rule 3).
     files: IncludedFiles,
     /// The composite values the evaluation holds (`composite.rs`).
     composites: Vec<Composite>,
@@ -193,12 +193,12 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.evaluations
     }
 
-    /// How many files `include_str!` has opened, one per distinct resolved path (§20 rule 3).
+    /// How many files `include_str` has opened, one per distinct resolved path (§20 rule 3).
     pub fn files_read(&self) -> usize {
         self.files.reads()
     }
 
-    /// The text of the `const` item `decl` whose initializer is `include_str!("path")`: the file
+    /// The text of the `const` item `decl` whose initializer is `include_str("path")`: the file
     /// beside the source that holds the `const`, read the first time (§20 rules 1 to 4). An
     /// initializer of another form is [`ConstFault::Refused`]: the subset has no other text.
     pub fn text(&mut self, decl: DeclId) -> Result<Arc<str>, ConstFault> {
@@ -207,7 +207,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             return Err(ConstFault::NoValue { decl });
         };
         let expr = *expr;
-        let ExprKind::IncludeStr(literal) = &self.design.expr_node(expr).kind else {
+        let Some(literal) = self.design.included_path(expr) else {
             return Err(ConstFault::refused(expr, ConstantForm::TextValueOtherThanIncludeStr));
         };
         let Some(path) = literal.str_value() else {

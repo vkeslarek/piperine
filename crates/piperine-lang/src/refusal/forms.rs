@@ -107,8 +107,6 @@ pub enum ValueForm {
     DeferredLetWhosePatternIsNotName,
     /// a drive of a child's carrier that is not of a resolved nature
     DriveOfChildCarrierThatIsNot,
-    /// `emit!` statement
-    EmitStatement,
     /// empty statement
     EmptyStatement,
     /// an enum of one variant, whose tag has no level,
@@ -165,8 +163,6 @@ pub enum ValueForm {
     IfExpression,
     /// `if let` condition
     IfLetCondition,
-    /// `include_str!`
-    IncludeStr,
     /// index expression
     IndexExpression,
     /// an index of a value that is not an array
@@ -490,7 +486,6 @@ impl ValueForm {
         ValueForm::DeferredLetOfTypeWithNoZero,
         ValueForm::DeferredLetWhosePatternIsNotName,
         ValueForm::DriveOfChildCarrierThatIsNot,
-        ValueForm::EmitStatement,
         ValueForm::EmptyStatement,
         ValueForm::EnumOfOneVariantWhoseTagHas,
         ValueForm::ExpectWithMessageThatIsNotString,
@@ -519,7 +514,6 @@ impl ValueForm {
         ValueForm::GenericParameterReadAsValue,
         ValueForm::IfExpression,
         ValueForm::IfLetCondition,
-        ValueForm::IncludeStr,
         ValueForm::IndexExpression,
         ValueForm::IndexOfValueThatIsNotArray,
         ValueForm::InferredType,
@@ -708,7 +702,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetOfTypeWithNoZero), text: "a deferred `let` of a type with no zero in the IR", owner: RefusalOwner::Gap("L84") },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetWhosePatternIsNotName), text: "a deferred `let` whose pattern is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::DriveOfChildCarrierThatIsNot), text: "a drive of a child's carrier that is not of a resolved nature", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::EmitStatement), text: "`emit!` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EmptyStatement), text: "empty statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpectWithMessageThatIsNotString), text: "`expect` with a message that is not a string literal", owner: RefusalOwner::Unswept },
@@ -737,7 +730,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericParameterReadAsValue), text: "a generic parameter read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IfExpression), text: "`if` expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IfLetCondition), text: "`if let` condition", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IncludeStr), text: "`include_str!`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IndexExpression), text: "index expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IndexOfValueThatIsNotArray), text: "an index of a value that is not an array", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::InferredType), text: "inferred type `_`", owner: RefusalOwner::Unswept },
