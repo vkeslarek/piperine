@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use piperine_api::{Cell, Failure, Overrides, Project, Session, Table};
-use piperine_solver::prelude::{Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -48,7 +48,7 @@ impl GridRun {
             options = options.with_record_from(from);
         }
         let circuit = session.circuit().expect("a circuit before any run");
-        let result = circuit.transient(options, Context::default()).and_then(|mut t| t.solve()).unwrap_or_else(|e| panic!("{backend}: {e}"));
+        let result = circuit.transient(options, AnalysisContext::default()).and_then(|mut t| t.solve()).unwrap_or_else(|e| panic!("{backend}: {e}"));
         Table::transient(&probes, &result).unwrap_or_else(|f| panic!("{f}"))
     }
 }

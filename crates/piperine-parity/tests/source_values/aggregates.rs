@@ -10,7 +10,7 @@ use piperine_parity::source::bytes;
 use piperine_parity::source::run;
 
 use mixed::Seen;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 use bytes::CarrierBytes;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
@@ -884,8 +884,8 @@ struct RecordBytes {
 }
 
 impl piperine_solver::protocol::Sink for RecordBytes {
-    fn observe(&mut self, o: &piperine_solver::protocol::Observation) {
-        if let (AnalysisKind::Transient, ObservationKind::Record { bytes, .. }) = (&o.analysis, &o.kind) {
+    fn observe(&mut self, o: &piperine_solver::protocol::SideObservation) {
+        if let (SideAnalysisKind::Transient, ObservationKind::Record { bytes, .. }) = (&o.analysis, &o.kind) {
             self.out.borrow_mut().push(bytes.clone());
         }
     }
@@ -901,7 +901,7 @@ fn a_record_carries_a_composite_field_and_its_type() {
     let out = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     let mut options = piperine_solver::prelude::TransientAnalysisOptions::new(10e-9, 1e-9);
-    options.dt_max = 1e-9;
+    options.max_time_step = 1e-9;
     let sink = RecordBytes { out: out.clone() };
     let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).with_sink(Box::new(sink)).build();
     solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));

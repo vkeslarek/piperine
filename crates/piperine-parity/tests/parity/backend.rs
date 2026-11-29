@@ -7,7 +7,7 @@
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 #[test]
 fn the_variable_selects_one_backend() {
@@ -52,7 +52,7 @@ fn the_rust_bench_runs_loaded_modules() {
     assert_eq!(compiled.loaded().names(), vec!["Vsource", "Resistor"], "the divider's two device bodies");
     assert!(compiled.report().rustc_invocations > 0, "the bench built it: {:?}", compiled.report());
     let mid = bench.node("mid");
-    let v = bench.circuit().dc(Context::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+    let v = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
     assert!((v - 7.5).abs() < 1e-9, "v(mid) = {v}");
 
     // the interpreter bench loads no library

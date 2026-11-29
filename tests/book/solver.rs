@@ -13,7 +13,7 @@ use crate::support;
 
 use piperine::request::Options;
 use piperine::{Cell, Overrides, RunSpec};
-use piperine_solver::prelude::{Context, PssAnalysisOptions, Tolerances, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, PssAnalysisOptions, Tolerances, TransientAnalysisOptions};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::manifests::Manifests;
@@ -243,10 +243,10 @@ fn every_default_the_chapter_states_is_the_solver_s_own() {
     // solver~08030407 "20" (maxrounds); solver~a10a0edf "2000000" (max_steps); solver~571dbf5f "1e-15 s (1 fs)" (the
     // shortest step); solver~39210a09 "1e-12 s (1 ps)" (ttol); "Without it a transient starts with a step of
     // stop/1000 and takes none longer than stop/100" is held on a run below and by `book_simulation`
-    assert_eq!(Context::DEFAULT_MAX_ROUNDS, 20);
-    assert_eq!(Context::default().max_rounds, 20);
+    assert_eq!(AnalysisContext::DEFAULT_MAX_ROUNDS, 20);
+    assert_eq!(AnalysisContext::default().max_rounds, 20);
     let transient = TransientAnalysisOptions::new(1.0, 1e-3);
-    assert_eq!((transient.max_steps, transient.dt_min, transient.ttol, transient.dt_max), (2_000_000, 1e-15, 1e-12, 1.0 / 100.0));
+    assert_eq!((transient.max_steps, transient.min_time_step, transient.ttol, transient.max_time_step), (2_000_000, 1e-15, 1e-12, 1.0 / 100.0));
     assert_eq!(PssAnalysisOptions::new(4e-6).tstab, 0.0, "`tstab` is 0 unless given");
     // solver~646ead0b "1e-15 (1 fs)" (resolution) and solver~0d8269f0 "1000" (maxmicro) are the digital engine's:
     // `the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps` holds them on a run

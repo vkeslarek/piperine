@@ -20,9 +20,9 @@ use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, cell, leaf, part, pin_flag, role};
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_digital_solver::net::DigitalNetId;
-use crate::core::bind::{Bound, Site};
+use crate::core::bind::{BindBound, BindSite};
 
-use crate::analyses::context::Context;
+use crate::analyses::context::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::core::circuit::CircuitInstance;
 use crate::core::result::Result;
@@ -66,7 +66,7 @@ const DP_REL: f64 = 1e-6;
 /// the converged node voltages are passed to [`ParamStampCollector::collect`].
 pub struct ParamStampCollector<'a> {
     circuit: &'a mut CircuitInstance,
-    context: Context,
+    context: AnalysisContext,
     /// Labels of elements that used the stamp-perturbation fallback.
     pub fallback_users: HashSet<String>,
     /// Skip the declared partials of a circuit of devices and always difference
@@ -78,7 +78,7 @@ pub struct ParamStampCollector<'a> {
 #[derive(Hash, Eq, PartialEq)]
 enum StampPosition {
     /// The right side of a row.
-    Rhs(usize),
+    RightHandSide(usize),
     /// The matrix entry at (row, column).
     Matrix(usize, usize),
 }
@@ -136,7 +136,7 @@ impl<'a> ParamStampCollector<'a> {
             match s {
                 Stamp::RightHandSide(r, v) => {
                     if let Some(i) = r.index() {
-                        *into.entry(StampPosition::Rhs(i)).or_default() += *v;
+                        *into.entry(StampPosition::RightHandSide(i)).or_default() += *v;
                     }
                 }
                 Stamp::Matrix(r, c, v) => {
@@ -159,7 +159,7 @@ impl<'a> ParamStampCollector<'a> {
             }
             match key {
                 // Residual = A·V − b → −Δb contributes −delta.
-                StampPosition::Rhs(i) => *contrib.entry(*i).or_default() -= delta,
+                StampPosition::RightHandSide(i) => *contrib.entry(*i).or_default() -= delta,
                 // ΔA contributes ΔA·V_op.
                 StampPosition::Matrix(ri, ci) => {
                     let vj = op.get(*ci).copied().unwrap_or(0.0);
@@ -180,7 +180,7 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The net of the parameter `req` names, refusing what a sensitivity is not defined for: an unknown instance or
     /// parameter, a `STRUCTURAL` one, one that is not Real-typed.
-    fn requested_net(bound: &Bound, req: &ParamRequest) -> Result<DigitalNetId> {
+    fn requested_net(bound: &BindBound, req: &ParamRequest) -> Result<DigitalNetId> {
         let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
         let Some(inst) = bound.names.instances.iter().position(|p| *p == req.label) else {
             return Err(sens(format!("no instance `{}`", req.label)));
@@ -211,7 +211,7 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The analytic derivative: the declared partials chained from the param's net to every pin it reaches, handed to
     /// each instance's `param_stamps`. Empty when no declared path reaches a term.
-    fn analytic_stamps(bound: &mut Bound, net: DigitalNetId, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+    fn analytic_stamps(bound: &mut BindBound, net: DigitalNetId, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let derivs = Self::net_derivatives(bound, net)?;
         let mut stamps = Vec::new();
         for j in 0..bound.names.instances.len() {
@@ -219,7 +219,7 @@ impl<'a> ParamStampCollector<'a> {
                 .iter()
                 .enumerate()
                 .filter_map(|(pi, site)| match site {
-                    Site::Net(n) => derivs.get(n).map(|d| (pi as u32, *d)),
+                    BindSite::Net(n) => derivs.get(n).map(|d| (pi as u32, *d)),
                     _ => None,
                 })
                 .collect();
@@ -234,7 +234,7 @@ impl<'a> ParamStampCollector<'a> {
     /// param's own net, and across each discrete function the sum over its declared
     /// partials (read net derivative times the partial), evaluated at the engine's
     /// present net values.
-    fn net_derivatives(bound: &Bound, net: DigitalNetId) -> Result<HashMap<DigitalNetId, f64>> {
+    fn net_derivatives(bound: &BindBound, net: DigitalNetId) -> Result<HashMap<DigitalNetId, f64>> {
         let plan = bound.digital.plan();
         let mut edges: Vec<(DigitalNetId, DigitalNetId, f64)> = Vec::new();
         for node in plan.analysis().functions() {
@@ -245,7 +245,7 @@ impl<'a> ParamStampCollector<'a> {
                 continue;
             }
             let net_of = |c: &ShapeCell| match (c.kind == cell::PIN).then(|| bound.names.pins[node.instance as usize].get(c.index as usize)) {
-                Some(Some(Site::Net(n))) => Some(*n),
+                Some(Some(BindSite::Net(n))) => Some(*n),
                 _ => None,
             };
             let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
@@ -295,7 +295,7 @@ impl<'a> ParamStampCollector<'a> {
         Ok(derivs)
     }
 
-    pub fn new(circuit: &'a mut CircuitInstance, context: Context) -> Self {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> Self {
         Self { circuit, context, fallback_users: HashSet::new(), force_fallback: false }
     }
 

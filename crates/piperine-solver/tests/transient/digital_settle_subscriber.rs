@@ -19,17 +19,17 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideObservation, ObservationKind, Sink};
 
 const FLIP_AT: f64 = 1.0e-7;
 
 /// A sink that keeps what it sees.
-struct Collect(std::rc::Rc<RefCell<Vec<Observation>>>);
+struct Collect(std::rc::Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -82,8 +82,8 @@ struct SettleSubscriber;
 impl SettleSubscriber {
 
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The start helper `start`.

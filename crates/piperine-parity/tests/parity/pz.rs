@@ -10,7 +10,7 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::golden::{Complex, Golden};
 use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AnalogVariable, Context, PoleZeroOptions};
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, PoleZeroOptions};
 
 /// The roots ngspice printed, by the kind its `display` lists them under.
 struct Roots;
@@ -40,7 +40,7 @@ impl PzComparison {
     fn compare(reference: &Reference, backend: Backend) {
         let mut bench = Bench::load_on("pz_lowpass", backend);
         let options = PoleZeroOptions { input_source: bench.source("v1"), output: AnalogVariable::Node(bench.node("out")), output_ref: None };
-        let solver = bench.circuit().pz(options, Context::default()).unwrap_or_else(|error| panic!("pz_lowpass: the pencil does not extract on {}: {error}", backend.name()));
+        let solver = bench.circuit().pz(options, AnalysisContext::default()).unwrap_or_else(|error| panic!("pz_lowpass: the pencil does not extract on {}: {error}", backend.name()));
         let found = [("pole", solver.poles()), ("zero", solver.zeros())];
         let found: Vec<(&str, Vec<Complex>)> = found
             .into_iter()

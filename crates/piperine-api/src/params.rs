@@ -10,7 +10,7 @@
 use piperine_interp::{Dual, Value as Walked, Walk};
 use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_plan::{Binding, CompositeLayout, DerivePlan, PinLayout};
-use piperine_solver::abi::Value;
+use piperine_solver::abi::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
 
@@ -162,21 +162,21 @@ impl Changed {
     }
 
     /// The value as a scheduled `set` takes it.
-    pub fn scheduled(&self) -> Value {
+    pub fn scheduled(&self) -> IntrospectValue {
         if let Some(bytes) = &self.bytes {
-            return Value::Bytes(bytes.clone());
+            return IntrospectValue::Bytes(bytes.clone());
         }
         match (&self.ty, self.derived) {
-            (ValueType::Bool, true) => Value::Boolean(self.value != 0.0),
-            (ty, _) if Changed::holds_integer(ty) => Value::Integer(self.value as i64),
-            _ => Value::Real(self.value),
+            (ValueType::Bool, true) => IntrospectValue::Boolean(self.value != 0.0),
+            (ty, _) if Changed::holds_integer(ty) => IntrospectValue::Integer(self.value as i64),
+            _ => IntrospectValue::Real(self.value),
         }
     }
 
     fn encoded(&self, v: f64) -> ParamValue {
         match (&self.ty, self.derived) {
             (ValueType::Bool, true) => ParamValue::Bool(v != 0.0),
-            (ty, _) if Changed::holds_integer(ty) => ParamValue::Int(v as i64),
+            (ty, _) if Changed::holds_integer(ty) => ParamValue::Integer(v as i64),
             _ => ParamValue::Real(v),
         }
     }

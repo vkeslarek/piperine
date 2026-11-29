@@ -6,7 +6,7 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
 #[test]
 fn ac_rc() {
@@ -36,7 +36,7 @@ impl AcComparison {
             (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
             _ => AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 10e6, steps: 41, logarithmic: true },
         };
-        let mut ac = bench.circuit().ac(Context::default()).expect("ac");
+        let mut ac = bench.circuit().ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(options).unwrap_or_else(|error| panic!("ac_rc: the sweep does not solve on {}: {error}", backend.name()));
         let Reference::Golden(golden) = reference else { return };
         let actual_grid: Vec<f64> = sweep.iter().map(|step| step.frequency).collect();
@@ -73,7 +73,7 @@ fn ac_rc_with_a_scaled_derivative() {
         (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
         _ => AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 10e6, steps: 41, logarithmic: true },
     };
-    let mut ac = bench.circuit().ac(Context::default()).expect("ac");
+    let mut ac = bench.circuit().ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(options).unwrap_or_else(|error| panic!("ac_rc_scaled: the sweep does not solve: {error}"));
     let Reference::Golden(golden) = &reference else { return };
     for ((frequency, wanted), step) in rows.iter().zip(sweep.iter()) {
@@ -112,7 +112,7 @@ impl LineSweep {
             (Some((start, _)), Some((stop, _))) => AcSweepAnalysisOptions { start_frequency: *start, stop_frequency: *stop, steps: rows.len(), logarithmic: true },
             _ => AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 10e6, steps: Self::ROWS, logarithmic: true },
         };
-        let mut ac = bench.circuit().ac(Context::default()).expect("ac");
+        let mut ac = bench.circuit().ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(options).unwrap_or_else(|error| panic!("delay_tline: the sweep does not solve on {}: {error}", backend.name()));
         let Reference::Golden(golden) = reference else { return };
         for ((frequency, wanted), step) in rows.iter().zip(sweep.iter()) {

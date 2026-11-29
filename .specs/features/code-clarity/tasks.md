@@ -3496,8 +3496,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the naming allowance or in `no_bare_type_name_is_declared_twice`
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-api`
+- [x] The crate has no row in the naming allowance or in `no_bare_type_name_is_declared_twice`
+- [x] Gate check passes: Quick, and `cargo test -p piperine-api`
+
+**Departures (T134)**: the 133 rows owned by T134 were executed with rust-analyzer's rename over the workspace, as in T132 (six struct shorthands of `SpPort` in `sp.rs` tests needed `reference_impedance: z0` by hand). Seventeen tests were renamed (`repoints/T134.tsv`): their rows of `uncited_tests.tsv` were re-keyed with their verdicts, or, where the closed features cited the old name, given a new verdict row. Allowances only fell: the crate's `undeclared_words` and `repeated_type_names` rows are gone, other allowance rows and worklists keyed by a renamed item were re-keyed net-zero.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick

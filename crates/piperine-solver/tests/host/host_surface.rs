@@ -12,15 +12,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, Bound, ParamValue, Port};
+use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 /// A sink that keeps what it sees.
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -35,28 +35,28 @@ fn the_sink_receives_everything_in_instant_order() {
     let a = b.node("a");
     let r = b.node("r");
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[SurfaceCircuit::net("code"), Port::Node(a.clone())]);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(a.clone()), Port::Node(r.clone()), SurfaceCircuit::net("cmp")]);
+    b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[SurfaceCircuit::net("code"), BindPort::Node(a.clone())]);
+    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r.clone()), SurfaceCircuit::net("cmp")]);
     b.device(digital::DataFlipFlop::module(), "ff", &[], &[SurfaceCircuit::net("cmp"), SurfaceCircuit::net("code"), SurfaceCircuit::net("q")]);
     b.device(digital::Inverter::module(), "inv", &[], &[SurfaceCircuit::net("q"), SurfaceCircuit::net("code")]);
-    b.device(mixed::ConductanceTracer::module(), "tr", &[], &[Port::Node(r)]);
+    b.device(mixed::ConductanceTracer::module(), "tr", &[], &[BindPort::Node(r)]);
     b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(2.0e-6))], &[SurfaceCircuit::net("go")]);
     b.device(digital::MultiRecorder::module(), "rec", &[], &[SurfaceCircuit::net("go"), SurfaceCircuit::net("log")]);
     let (mut solver, seen) = SurfaceReading::with_sink(b.build().expect("build"), 5.0e-6, 1.0e-7);
     SurfaceCircuit::tran(&mut solver);
     let seen = seen.borrow();
 
-    let has = |f: &dyn Fn(&Observation) -> bool| seen.iter().any(f);
+    let has = |f: &dyn Fn(&SideObservation) -> bool| seen.iter().any(f);
     assert!(seen.iter().all(|o| !o.path.is_empty()), "every observation names its path");
     assert!(has(&|o| matches!(o.kind, ObservationKind::Change { .. }) && o.path == "q"), "q changed");
     assert!(has(&|o| matches!(o.kind, ObservationKind::Commit { .. }) && o.path == "cmp"), "the comparator committed");
     assert!(
-        has(&|o| o.kind == ObservationKind::Crossing && o.analysis == AnalysisKind::OperatingPoint && o.time == 0.0),
+        has(&|o| o.kind == ObservationKind::Crossing && o.analysis == SideAnalysisKind::OperatingPoint && o.time == 0.0),
         "a crossing between the rounds of the operating point"
     );
-    let recs: Vec<&Observation> = seen.iter().filter(|o| matches!(o.kind, ObservationKind::Record { .. })).collect();
+    let recs: Vec<&SideObservation> = seen.iter().filter(|o| matches!(o.kind, ObservationKind::Record { .. })).collect();
     assert_eq!(recs.len(), 8, "the recorder's eight records");
-    assert!(recs.iter().all(|o| o.analysis == AnalysisKind::Transient && (o.time - 2.0e-6).abs() < 1.0e-15));
+    assert!(recs.iter().all(|o| o.analysis == SideAnalysisKind::Transient && (o.time - 2.0e-6).abs() < 1.0e-15));
     let traces: Vec<u32> = seen
         .iter()
         .filter_map(|o| match &o.kind {
@@ -168,8 +168,8 @@ struct SurfaceCircuit;
 
 impl SurfaceCircuit {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// A 1 V, 1 kHz sine through 1 kΩ into 1 µF beside a 1 mS conductance that
@@ -180,12 +180,12 @@ impl SurfaceCircuit {
         let top = b.node("top");
         let out = b.node("out");
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &[
-            Port::Node(top.clone()),
-            Port::Node(gnd.clone()),
+            BindPort::Node(top.clone()),
+            BindPort::Node(gnd.clone()),
         ]);
         CircuitBuilding::add_resistor(b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(b, "c1", 1.0e-6, &out, &gnd);
-        b.device(mixed::FlakyConductance::module(), "g1", &[], &[Port::Node(out.clone()), Port::Node(gnd)]);
+        b.device(mixed::FlakyConductance::module(), "g1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd)]);
         out
     }
 
@@ -200,12 +200,12 @@ struct SurfaceReading;
 
 impl SurfaceReading {
     /// The bytes of helper `bytes_of`.
-    fn bytes_of(bound: &Bound, name: &str) -> Vec<u8> {
+    fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
         bound.digital.read(bound.names.nets[&format!("net:{name}")]).to_vec()
     }
 
     /// A solver over `circuit` whose sink collects into the returned list.
-    fn with_sink(circuit: CircuitInstance, stop: f64, dt: f64) -> (Solver, Rc<RefCell<Vec<Observation>>>) {
+    fn with_sink(circuit: CircuitInstance, stop: f64, dt: f64) -> (Solver, Rc<RefCell<Vec<SideObservation>>>) {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let solver = Solver::new(circuit)
             .with_tran_opts(TransientAnalysisOptions::new(stop, dt))
@@ -215,7 +215,7 @@ impl SurfaceReading {
     }
 
     /// The records helper `records`.
-    fn records(seen: &[Observation]) -> Vec<Vec<u8>> {
+    fn records(seen: &[SideObservation]) -> Vec<Vec<u8>> {
         seen.iter()
             .filter_map(|o| match &o.kind {
                 ObservationKind::Record { bytes, .. } => Some(bytes.clone()),

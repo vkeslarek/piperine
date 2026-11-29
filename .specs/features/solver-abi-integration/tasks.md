@@ -19,6 +19,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run crossings**: `cargo test -p piperine-solver --test protocol protocol_crossings::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 **Run partials**: `cargo test -p piperine-device-fixtures --test partials`
+**Run abi_devices**: `cargo test -p piperine-solver --test abi_devices`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator decides per batch whether Opus implements instead (a different Opus then verifies): the feature is large (25 tasks); Phases 1 to 3 are numerically and protocol delicate, Phase 4 is numerically delicate by volume (the port), Phase 5 is mechanical. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`, after `solver-abi-digital` and `solver-abi-analog` are both merged into it. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push (the tag of T10 is local).
 
@@ -698,7 +699,7 @@ Proof: run solver | test pins_bind_by_role ... ok
 Proof: run solver | test ports_on_one_net_share_one_unknown ... ok
 
 **C3** - A continuous `init` is Newton's start and is held through a transient's operating point (SAI-01, Protocol AC 3)
-Proof: run solver | test a_continuous_init_starts_newton_and_is_held_through_the_operating_point ... ok
+Proof: run abi_devices | test abi_tran::a_continuous_initial_value_starts_newton_and_is_held_through_the_operating_point ... ok
 
 **C4** - A pin's `abstol` tightens its node's tests (SAI-01, Protocol AC 4)
 Proof: run solver | test a_pin_abstol_tightens_its_node ... ok

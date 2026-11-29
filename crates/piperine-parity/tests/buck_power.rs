@@ -9,7 +9,7 @@
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{Context, NodeIdentifier};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -201,7 +201,7 @@ fn the_current_sense_scales_the_shunt_voltage() {
     let built = BuiltDesign::of(&BuckPowerBench::project(), "SenseBench");
     let ids: Vec<NodeIdentifier> = ["a", "b", "pos", "neg"].iter().map(|n| BuckPowerBench::node(&built, &format!("SenseBench.{n}"))).collect();
     let mut circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
-    let op = circuit.dc(Context::default()).expect("dc").solve().unwrap_or_else(|e| panic!("the operating point: {e}"));
+    let op = circuit.dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|e| panic!("the operating point: {e}"));
     let read = |k: usize| op.get_node(&ids[k]).expect("a node voltage");
     let (gain, rshunt, rload) = (20.0, 5e-3, 1.0);
     // the shunt and the load divide 1 V: v(a, b) = 1 V * rshunt / (rshunt + rload)

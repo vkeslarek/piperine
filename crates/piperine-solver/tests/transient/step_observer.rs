@@ -14,11 +14,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_solver::protocol::{
-    AnalysisKind, Attempt, Observation, ObservationKind, Protocol, ProtocolOptions, Sink, StepObserver, StepView,
+    SideAnalysisKind, Attempt, SideObservation, ObservationKind, Protocol, ProtocolOptions, Sink, StepObserver, StepView,
 };
-use piperine_solver::abi::{AnalogReference, ParamValue, Port};
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{
-    CircuitBuilder, CircuitInstance, Context, Keep, ProbeSelection, Solver, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
+    CircuitBuilder, CircuitInstance, AnalysisContext, Keep, ProbeSelection, Solver, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };
 
 /// Half a second per tick: every time below is exact in binary.
@@ -28,7 +28,7 @@ const SPT: f64 = 0.5;
 struct Watch {
     times: Rc<RefCell<Vec<f64>>>,
     sink_len_at_call: Rc<RefCell<Vec<usize>>>,
-    sink: Rc<RefCell<Vec<Observation>>>,
+    sink: Rc<RefCell<Vec<SideObservation>>>,
 }
 
 impl StepObserver for Watch {
@@ -38,10 +38,10 @@ impl StepObserver for Watch {
     }
 }
 
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -49,7 +49,7 @@ impl Sink for Collect {
 struct Rig {
     times: Rc<RefCell<Vec<f64>>>,
     sink_len_at_call: Rc<RefCell<Vec<usize>>>,
-    sink: Rc<RefCell<Vec<Observation>>>,
+    sink: Rc<RefCell<Vec<SideObservation>>>,
 }
 
 #[test]
@@ -134,7 +134,7 @@ impl StepObserver for Reader {
 fn a_transient_observes_its_start_and_every_accepted_step() {
     // LR-01 AC 4: one call for the start and one per accepted step; the first is at the start time
     let (circuit, _c) = ObservedRun::build();
-    let probe = ObservedRun::build().0.transient(ObservedRun::options(), Context::default()).expect("tran").solve().expect("solve");
+    let probe = ObservedRun::build().0.transient(ObservedRun::options(), AnalysisContext::default()).expect("tran").solve().expect("solve");
     let (result, seen) = ObservedRun::run_observed(circuit, ObservedRun::options(), None, ObservedRun::net_count(&probe));
     assert!(result.stats.steps_accepted > 20, "{} steps", result.stats.steps_accepted);
     assert_eq!(seen.times.len(), result.stats.steps_accepted as usize + 1);
@@ -148,7 +148,7 @@ fn each_observed_step_holds_the_values_of_the_kept_step() {
     // LR-01 AC 5: every unknown and every net's bytes at each call equal the step of the
     // `Keep::Every` result at the same position
     let (circuit, c) = ObservedRun::build();
-    let probe = ObservedRun::build().0.transient(ObservedRun::options(), Context::default()).expect("tran").solve().expect("solve");
+    let probe = ObservedRun::build().0.transient(ObservedRun::options(), AnalysisContext::default()).expect("tran").solve().expect("solve");
     let count = ObservedRun::net_count(&probe);
     let (result, seen) = ObservedRun::run_observed(circuit, ObservedRun::options(), None, count);
     assert_eq!(seen.times.len(), result.len());
@@ -175,7 +175,7 @@ fn a_resumed_transient_observes_its_start() {
     // LR-01 AC 6: a run re-entered at a captured step observes that state first, then each step
     let (mut circuit, c) = ObservedRun::build();
     let leg1 = circuit
-        .transient(TransientAnalysisOptions::new(STOP / 2.0, 1.0e-5), Context::default())
+        .transient(TransientAnalysisOptions::new(STOP / 2.0, 1.0e-5), AnalysisContext::default())
         .expect("tran")
         .solve()
         .expect("solve");
@@ -193,10 +193,10 @@ fn a_resumed_transient_observes_its_start() {
 }
 
 #[derive(Clone, Default)]
-struct Log(Rc<RefCell<Vec<Observation>>>);
+struct Log(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Log {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -285,7 +285,7 @@ fn the_default_keeps_every_accepted_step() {
     // LR-02 AC 3: with no `keep` set a run holds the start and every accepted step
     assert_eq!(TransientAnalysisOptions::new(STOP, 1.0e-5).keep, Keep::Every);
     let (mut circuit, _) = ObservedRun::build();
-    let mut tran = circuit.transient(TransientAnalysisOptions::new(STOP, 1.0e-5), Context::default()).expect("tran");
+    let mut tran = circuit.transient(TransientAnalysisOptions::new(STOP, 1.0e-5), AnalysisContext::default()).expect("tran");
     let result = tran.solve().expect("solve");
     assert_eq!(result.len(), result.stats.steps_accepted as usize + 1);
 }
@@ -295,14 +295,14 @@ fn keep_last_refuses_device_state_recording() {
     // LR-02 AC 4: `Keep::Last` with `record_device_state`, or with a probe selection, fails at setup
     let (mut circuit, _) = ObservedRun::build();
     let with_state = TransientAnalysisOptions { record_device_state: true, ..ObservedRun::options().with_keep(Keep::Last) };
-    let err = circuit.transient(with_state, Context::default()).err().expect("refused");
+    let err = circuit.transient(with_state, AnalysisContext::default()).err().expect("refused");
     assert!(err.to_string().contains("Keep::Last") && err.to_string().contains("record_device_state"), "{err}");
     let selection = ProbeSelection::new().request("clk", "out");
     let with_selection = ObservedRun::options().with_keep(Keep::Last).with_probe_selection(selection);
-    let err = circuit.transient(with_selection, Context::default()).err().expect("refused");
+    let err = circuit.transient(with_selection, AnalysisContext::default()).err().expect("refused");
     assert!(err.to_string().contains("Keep::Last") && err.to_string().contains("probe_selection"), "{err}");
     // and the same options keeping every step are accepted
-    assert!(circuit.transient(TransientAnalysisOptions { record_device_state: true, ..ObservedRun::options() }, Context::default()).is_ok());
+    assert!(circuit.transient(TransientAnalysisOptions { record_device_state: true, ..ObservedRun::options() }, AnalysisContext::default()).is_ok());
 }
 
 /// A run under a step observer, what it kept and what it returned.
@@ -310,8 +310,8 @@ struct ObservedRun;
 
 impl ObservedRun {
     /// The change helper `change`.
-    fn change(path: &str, time: f64) -> Observation {
-        Observation { path: path.into(), analysis: AnalysisKind::OperatingPoint, time, kind: ObservationKind::Change { bytes: vec![1] } }
+    fn change(path: &str, time: f64) -> SideObservation {
+        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, kind: ObservationKind::Change { bytes: vec![1] } }
     }
 
     /// The rig helper `rig`.
@@ -324,8 +324,8 @@ impl ObservedRun {
     }
 
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The build helper `build`.
@@ -336,7 +336,7 @@ impl ObservedRun {
         let c = b.node("c");
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[ObservedRun::net("code")]);
         b.device(digital::Counter::module(), "cnt", &[], &[ObservedRun::net("code"), ObservedRun::net("n")]);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ObservedRun::net("code"), Port::Node(o.clone())]);
+        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ObservedRun::net("code"), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
         (b.build().expect("build"), c)
@@ -390,7 +390,7 @@ impl ObservedRun {
         if let Some(step) = from {
             opts = opts.with_start(step.time());
         }
-        let mut tran = circuit.transient(opts, Context::default()).expect("tran");
+        let mut tran = circuit.transient(opts, AnalysisContext::default()).expect("tran");
         if let Some(step) = from {
             tran.with_initial_state(step);
         }

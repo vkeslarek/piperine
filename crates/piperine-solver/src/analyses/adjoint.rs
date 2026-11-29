@@ -19,13 +19,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::analyses::context::Context;
+use crate::analyses::context::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::sensitivity::{ParamRequest, ParamStampCollector};
 use piperine_analog_solver::tolerances::Policy;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::core::circuit::CircuitInstance;
-use crate::core::net::Net;
+use crate::core::net::CoreNet;
 use crate::core::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
@@ -42,12 +42,12 @@ use ndarray::Array1;
 /// the request.
 #[derive(Debug, Clone)]
 pub struct AdjointOptions {
-    pub output: Net,
+    pub output: CoreNet,
     /// Optional reference for a differential read `output − output_ref`
     /// (ground-referenced when `None`). The transpose solve places `+1`
     /// at `output`'s row and `−1` at `output_ref`'s row in `∂f/∂x` —
     /// still one solve, regardless.
-    pub output_ref: Option<Net>,
+    pub output_ref: Option<CoreNet>,
     pub params: Vec<(String, String)>,
     /// For a circuit of devices: difference `∂F/∂p` by re-evaluation instead of
     /// the declared partials (the oracle of the declared route).
@@ -55,7 +55,7 @@ pub struct AdjointOptions {
 }
 
 impl AdjointOptions {
-    pub fn new(output: Net, params: Vec<(String, String)>) -> Self {
+    pub fn new(output: CoreNet, params: Vec<(String, String)>) -> Self {
         Self { output, output_ref: None, params, finite_difference_only: false }
     }
 }
@@ -67,7 +67,7 @@ pub struct AdjointResult {
     /// `∂(output)/∂(label.param)` keyed by `(output label, "label.param")`,
     /// the same key shape [`SensResult`](crate::analyses::sens::SensResult)
     /// uses so a host can drop-in replace.
-    pub d: HashMap<(String, String), f64>,
+    pub derivatives: HashMap<(String, String), f64>,
     /// How many transpose solves the driver ran (DVG-10). Exactly **one**
     /// regardless of parameter count — the whole point of the adjoint.
     pub transpose_solves: usize,
@@ -83,7 +83,7 @@ pub struct AdjointResult {
 impl AdjointResult {
     /// `∂(output)/∂(label.param)`, if computed.
     pub fn get(&self, output: &str, label: &str, param: &str) -> Option<f64> {
-        self.d
+        self.derivatives
             .get(&(output.to_string(), format!("{label}.{param}")))
             .copied()
     }
@@ -93,7 +93,7 @@ impl AdjointResult {
 pub struct AdjointSolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: AdjointOptions,
-    context: Context,
+    context: AnalysisContext,
     /// Convergence tunables applied to the inner DC solve (MD-04).
     pub policy: Policy,
 }
@@ -106,7 +106,7 @@ impl<'a> AdjointSolver<'a> {
     fn restamp_jacobian(
         circuit: &mut CircuitInstance,
         op: &[f64],
-        ctx: &Context,
+        ctx: &AnalysisContext,
     ) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let bound = &mut circuit.abi;
         let amb = piperine_analog_solver::device::AssemblyAmbient {
@@ -144,7 +144,7 @@ impl<'a> AdjointSolver<'a> {
     /// analog unknown at this size.
     fn output_index(
         circuit: &CircuitInstance,
-        output: &Net,
+        output: &CoreNet,
         dc: &DcAnalysisResult,
         op: &[f64],
         size: usize,
@@ -200,7 +200,7 @@ impl<'a> AdjointSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: AdjointOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> Result<Self> {
         Ok(Self { circuit, options, context, policy: Policy::default() })
     }
@@ -240,7 +240,7 @@ impl<'a> AdjointSolver<'a> {
         let (d, fallback_users) = self.parameter_derivatives(&lambda, &op)?;
 
         Ok(AdjointResult {
-            d,
+            derivatives: d,
             transpose_solves,
             fallback_users,
             newton_iterations,

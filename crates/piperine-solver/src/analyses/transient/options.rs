@@ -31,10 +31,10 @@ pub struct TransientAnalysisOptions {
     /// Initial timestep for the adaptive stepper (SPICE has been adaptive
     /// since v2; the integrator varies `dt` from here via the PI controller).
     /// A user-supplied `.step` becomes this initial value.
-    pub dt: f64,
+    pub time_step: f64,
 
     /// Minimum allowed timestep (default: 1e-15 seconds)
-    pub dt_min: f64,
+    pub min_time_step: f64,
 
     /// Hard budget on time-loop iterations (accepted + rejected attempts).
     /// Default 2_000_000 — far above any healthy run, low enough that a
@@ -48,7 +48,7 @@ pub struct TransientAnalysisOptions {
     pub max_steps: usize,
 
     /// Maximum allowed timestep (default: stop_time / 100)
-    pub dt_max: f64,
+    pub max_time_step: f64,
 
     /// Earliest time at which a step is *recorded* (host `run_tran` `start`
     /// `TranConfig.start`). The solver still integrates from t=0 — the state
@@ -102,18 +102,18 @@ pub struct TransientAnalysisOptions {
 impl TransientAnalysisOptions {
     /// The `dt` bounds the stepper strategy clamps into.
     pub fn step_limits(&self) -> piperine_analog_solver::convergence::StepLimits {
-        piperine_analog_solver::convergence::StepLimits { min_time_step: self.dt_min, max_time_step: self.dt_max }
+        piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step: self.max_time_step }
     }
 
     /// Create transient options. The integrator is always adaptive (PI
     /// controller); `dt` is the initial step size, grown/shrunk from there.
-    pub fn new(stop_time: f64, dt: f64) -> Self {
+    pub fn new(stop_time: f64, time_step: f64) -> Self {
         Self {
             stop_time,
-            dt,
-            dt_min: 1e-15,
+            time_step,
+            min_time_step: 1e-15,
             max_steps: 2_000_000,
-            dt_max: (stop_time / 100.0),
+            max_time_step: (stop_time / 100.0),
             record_from: 0.0,
             start_time: 0.0,
             record_device_state: false,
@@ -150,8 +150,8 @@ impl TransientAnalysisOptions {
 
     /// Set minimum timestep
     /// Kept for a host that bounds the smallest transient step (`tests/failure_rules.rs`).
-    pub fn with_dt_min(mut self, dt_min: f64) -> Self {
-        self.dt_min = dt_min;
+    pub fn with_min_time_step(mut self, dt_min: f64) -> Self {
+        self.min_time_step = dt_min;
         self
     }
 
@@ -162,8 +162,8 @@ impl TransientAnalysisOptions {
     }
 
     /// Set maximum timestep
-    pub fn with_dt_max(mut self, dt_max: f64) -> Self {
-        self.dt_max = dt_max;
+    pub fn with_max_time_step(mut self, dt_max: f64) -> Self {
+        self.max_time_step = dt_max;
         self
     }
 

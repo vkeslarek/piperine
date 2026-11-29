@@ -5,7 +5,7 @@
 
 use piperine_device_fixtures::circuit;
 
-use piperine_solver::abi::{CircuitBuilder, Context, ParamValue, Port};
+use piperine_solver::abi::{CircuitBuilder, AnalysisContext, ParamValue, BindPort};
 
 #[test]
 fn abi_compiles_a_device() {
@@ -17,10 +17,10 @@ fn abi_compiles_a_device() {
         circuit::Resistor::module(),
         "r1",
         &[("r", ParamValue::Real(1000.0))],
-        &[Port::Node(n1.clone()), Port::Node(gnd)],
+        &[BindPort::Node(n1.clone()), BindPort::Node(gnd)],
     );
     let mut circuit = b.build().expect("build");
-    let res = circuit.dc(Context::default()).unwrap().solve().unwrap();
+    let res = circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap();
     assert_eq!(res.get(n1.variable().clone()), Some(0.0));
 }
 

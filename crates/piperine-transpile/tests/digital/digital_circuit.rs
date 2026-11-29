@@ -16,7 +16,7 @@ use piperine_ir::{
     UnaryOp, ValueType,
 };
 use piperine_plan::{Modules, Netlist};
-use piperine_solver::prelude::{Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::{Settings, Transpiler};
 
 use piperine_ir_fixtures::digital;
@@ -186,7 +186,7 @@ impl CircuitRun {
         // 200 MHz: the oscillator toggles every 2.5 ns, so rising edges at 2.5 ns, 7.5 ns, …; 30 ns
         // holds six of them
         circuit
-            .transient(TransientAnalysisOptions::new(30e-9, 1e-9), Context::default())
+            .transient(TransientAnalysisOptions::new(30e-9, 1e-9), AnalysisContext::default())
             .unwrap_or_else(|e| panic!("{e}"))
             .solve()
             .unwrap_or_else(|e| panic!("{e}"));

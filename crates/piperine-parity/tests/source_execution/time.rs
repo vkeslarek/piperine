@@ -6,7 +6,7 @@
 
 use piperine_parity::source::bytes::CarrierBytes;
 use piperine_parity::project::Project;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use piperine_ir_fixtures::mixed::TopDesign;
 
@@ -59,7 +59,7 @@ fn a_reaction_reads_now_and_static_from_source() {
     let at_rest: Vec<Vec<u8>> = seen
         .all()
         .into_iter()
-        .filter(|o| o.path == "StampBench.s" && o.analysis == AnalysisKind::OperatingPoint)
+        .filter(|o| o.path == "StampBench.s" && o.analysis == SideAnalysisKind::OperatingPoint)
         .filter_map(|o| match o.kind {
             ObservationKind::Change { bytes } => Some(bytes),
             _ => None,

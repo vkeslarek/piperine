@@ -13,11 +13,11 @@
 use std::collections::HashMap;
 
 use crate::core::circuit::CircuitInstance;
-use crate::core::net::Net;
+use crate::core::net::CoreNet;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::tolerances::Policy;
-use crate::Context;
+use crate::AnalysisContext;
 
 // ── request/state ────────────────────────────────────────────────────────
 
@@ -26,49 +26,49 @@ use crate::Context;
 /// `(instance path, parameter name)` pairs addressed exactly like
 /// [`CircuitInstance::set`](crate::core::circuit::CircuitInstance::set).
 #[derive(Debug, Clone)]
-pub struct SensAnalysisOptions {
-    pub outputs: Vec<Net>,
+pub struct SensitivityAnalysisOptions {
+    pub outputs: Vec<CoreNet>,
     pub params: Vec<(String, String)>,
     /// Relative finite-difference step (absolute fallback when the
     /// parameter value is 0). Default `1e-6`.
-    pub dp_rel: f64,
+    pub parameter_step_relative: f64,
 }
 
-impl SensAnalysisOptions {
-    pub fn new(outputs: Vec<Net>, params: Vec<(String, String)>) -> Self {
-        Self { outputs, params, dp_rel: 1e-6 }
+impl SensitivityAnalysisOptions {
+    pub fn new(outputs: Vec<CoreNet>, params: Vec<(String, String)>) -> Self {
+        Self { outputs, params, parameter_step_relative: 1e-6 }
     }
 }
 
 /// `∂(output)/∂(param)` at the DC operating point, keyed by
 /// `(output label, "element.param")`.
 #[derive(Debug, Clone)]
-pub struct SensResult {
-    pub d: HashMap<(String, String), f64>,
+pub struct SensitivityResult {
+    pub derivatives: HashMap<(String, String), f64>,
 }
 
-impl SensResult {
+impl SensitivityResult {
     /// The sensitivity of `output` w.r.t. `label.param`, if computed.
     pub fn get(&self, output: &str, label: &str, param: &str) -> Option<f64> {
-        self.d.get(&(output.to_string(), format!("{label}.{param}"))).copied()
+        self.derivatives.get(&(output.to_string(), format!("{label}.{param}"))).copied()
     }
 }
 
 // ── driver ───────────────────────────────────────────────────────────────
 
-pub struct SensSolver<'a> {
+pub struct SensitivitySolver<'a> {
     circuit: &'a mut CircuitInstance,
-    options: SensAnalysisOptions,
-    context: Context,
+    options: SensitivityAnalysisOptions,
+    context: AnalysisContext,
     /// Convergence tunables applied to every inner operating point (MD-04).
     pub policy: Policy,
 }
 
-impl<'a> SensSolver<'a> {
+impl<'a> SensitivitySolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
-        options: SensAnalysisOptions,
-        context: Context,
+        options: SensitivityAnalysisOptions,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<Self> {
         Ok(Self { circuit, options, context, policy: Policy::default() })
     }
@@ -127,7 +127,7 @@ impl<'a> SensSolver<'a> {
         dc.solve()
     }
 
-    pub fn solve(mut self) -> crate::core::result::Result<SensResult> {
+    pub fn solve(mut self) -> crate::core::result::Result<SensitivityResult> {
         // Validate everything up front — no partial writes on a bad request.
         let mut currents = Vec::with_capacity(self.options.params.len());
         for (label, param) in &self.options.params {
@@ -142,11 +142,11 @@ impl<'a> SensSolver<'a> {
             }
         }
 
-        let mut result = SensResult { d: std::collections::HashMap::new() };
+        let mut result = SensitivityResult { derivatives: std::collections::HashMap::new() };
         let params = self.options.params.clone();
         let outputs = self.options.outputs.clone();
         for ((label, param), p0) in params.iter().zip(currents) {
-            let dp = if p0 == 0.0 { self.options.dp_rel } else { self.options.dp_rel * p0.abs() };
+            let dp = if p0 == 0.0 { self.options.parameter_step_relative } else { self.options.parameter_step_relative * p0.abs() };
 
             self.write_param(label, param, p0 + dp)?;
             let plus = self.solve_op()?;
@@ -163,7 +163,7 @@ impl<'a> SensSolver<'a> {
                 })?;
                 let b = minus.get_net(out).unwrap_or(a);
                 result
-                    .d
+                    .derivatives
                     .insert((out.label().to_string(), format!("{label}.{param}")), (a - b) / (2.0 * dp));
             }
         }

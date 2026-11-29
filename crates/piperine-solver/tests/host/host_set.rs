@@ -9,20 +9,20 @@ use piperine_device_fixtures::solver_devices::host_set::{CheckedR, Collapsible};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{AnalogReference, ParamValue, Port, Value};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions};
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort, IntrospectValue};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions};
 
 #[test]
 fn a_false_check_refuses_a_set() {
     let (mut circuit, mid) = DividerSession::divider(CheckedR::module());
-    assert!((DividerSession::v_mid(&mut circuit, &mid) - 0.5).abs() < 1e-12);
+    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.5).abs() < 1e-12);
 
     let err = circuit.set("x", "r", ParamValue::Real(-5.0)).expect_err("r > 0 is false").to_string();
     assert!(err.contains("x.ok"), "the check is named: {err}");
-    assert!((DividerSession::v_mid(&mut circuit, &mid) - 0.5).abs() < 1e-12, "the next solve uses the old value");
+    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.5).abs() < 1e-12, "the next solve uses the old value");
 
     circuit.set("x", "r", ParamValue::Real(3.0e3)).expect("r > 0 holds");
-    assert!((DividerSession::v_mid(&mut circuit, &mid) - 0.75).abs() < 1e-12, "an accepted write is read");
+    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.75).abs() < 1e-12, "an accepted write is read");
 }
 
 #[test]
@@ -30,25 +30,25 @@ fn reshape_is_refused_in_a_transient_and_rebinds_between_analyses() {
     let (mut circuit, mid) = DividerSession::divider(Collapsible::module());
     circuit.set("r1", "r", ParamValue::Real(3.0e3)).expect("a plain write");
     let unknowns = circuit.netlist().all_references().len();
-    assert!((DividerSession::v_mid(&mut circuit, &mid) - 0.25).abs() < 1e-12);
+    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.25).abs() < 1e-12);
 
     // Inside a transient the write is refused, and nothing changed.
     {
         let mut solver =
-            circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), Context::default()).expect("tran");
-        solver.schedule_set(5.0e-4, "x", "r", Value::Real(50.0));
+            circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), AnalysisContext::default()).expect("tran");
+        solver.schedule_set(5.0e-4, "x", "r", IntrospectValue::Real(50.0));
         let err = solver.solve().expect_err("RESHAPE inside a transient").to_string();
         assert!(err.contains("another shape"), "{err}");
     }
     assert_eq!(circuit.netlist().all_references().len(), unknowns);
-    assert!((DividerSession::v_mid(&mut circuit, &mid) - 0.25).abs() < 1e-12);
+    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.25).abs() < 1e-12);
 
     // Between analyses the instance is created and bound again: its private
     // node is gone, and every param net keeps its value (r1 stays 3 kΩ).
     circuit.set("x", "r", ParamValue::Real(50.0)).expect("re-created and re-bound");
     assert_eq!(circuit.netlist().all_references().len(), unknowns - 1, "the internal node collapsed");
     let expected = 50.0 / (3.0e3 + 50.0);
-    assert!((DividerSession::v_mid(&mut circuit, &mid) - expected).abs() < 1e-12, "v(mid) = {}", DividerSession::v_mid(&mut circuit, &mid));
+    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - expected).abs() < 1e-12, "v(mid) = {}", DividerSession::middle_voltage(&mut circuit, &mid));
 }
 
 #[test]
@@ -63,9 +63,9 @@ fn a_scheduled_host_write_lands_and_restarts_small() {
     CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
     let mut circuit = b.build().expect("build");
     let options = TransientAnalysisOptions::new(1.0e-3, 1.0e-5);
-    let dt_min = options.dt_min;
-    let mut solver = circuit.transient(options, Context::default()).expect("tran");
-    solver.schedule_set(at, "v1", "dc", Value::Real(2.0));
+    let dt_min = options.min_time_step;
+    let mut solver = circuit.transient(options, AnalysisContext::default()).expect("tran");
+    solver.schedule_set(at, "v1", "dc", IntrospectValue::Real(2.0));
     let result = solver.solve().expect("solve");
 
     let k = result.iter().rposition(|s| (s.time() - at).abs() < 1.0e-15).expect("the write's time is an accepted time");
@@ -84,13 +84,13 @@ fn a_structural_set_during_a_run_is_refused() {
     let gnd = b.ground();
     let top = b.node("top");
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
-    b.device(circuit::OptionalResistor::module(), "x", &[], &[Port::Node(top), Port::Node(gnd)]);
+    b.device(circuit::OptionalResistor::module(), "x", &[], &[BindPort::Node(top), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
     let w_net = circuit.bound().names.params[&("x".to_string(), "w".to_string())];
     {
         let mut solver =
-            circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), Context::default()).expect("tran");
-        solver.schedule_set(5.0e-4, "x", "w", Value::Real(2.0e-3));
+            circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), AnalysisContext::default()).expect("tran");
+        solver.schedule_set(5.0e-4, "x", "w", IntrospectValue::Real(2.0e-3));
         let err = solver.solve().expect_err("a STRUCTURAL pin cannot change during a run").to_string();
         assert!(err.contains("STRUCTURAL"), "{err}");
     }
@@ -112,12 +112,12 @@ impl DividerSession {
         let mid = b.node("mid");
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &mid);
-        b.device(module, "x", &[], &[Port::Node(mid.clone()), Port::Node(gnd)]);
+        b.device(module, "x", &[], &[BindPort::Node(mid.clone()), BindPort::Node(gnd)]);
         (b.build().expect("build"), mid)
     }
 
     /// The v mid helper `v_mid`.
-    fn v_mid(circuit: &mut CircuitInstance, mid: &AnalogReference) -> f64 {
-        circuit.dc(Context::default()).expect("dc").solve().expect("dc").get_node(&CircuitBuilding::node_id(mid)).expect("v(mid)")
+    fn middle_voltage(circuit: &mut CircuitInstance, mid: &AnalogReference) -> f64 {
+        circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("dc").get_node(&CircuitBuilding::node_id(mid)).expect("v(mid)")
     }
 }

@@ -9,7 +9,7 @@ use piperine_analog_solver::math::newton_raphson::NonLinearSystem;
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
 
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::core::circuit::CircuitInstance;
 
 // UIC hold clamps (ngspice `CKTsetIC` analog): an `@initial` branch seed
@@ -24,7 +24,7 @@ use crate::core::circuit::CircuitInstance;
 pub struct UicClamp {
     pub plus: AnalogReference,
     pub minus: Option<AnalogReference>,
-    pub ic: f64,
+    pub initial_condition: f64,
 }
 
 impl UicClamp {
@@ -36,12 +36,12 @@ impl UicClamp {
     /// offset current that pins the branch voltage to `ic`.
     pub fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         stamps.push(Stamp::Matrix(self.plus.clone(), self.plus.clone(), Self::G));
-        stamps.push(Stamp::RightHandSide(self.plus.clone(), Self::G * self.ic));
+        stamps.push(Stamp::RightHandSide(self.plus.clone(), Self::G * self.initial_condition));
         if let Some(minus) = &self.minus {
             stamps.push(Stamp::Matrix(minus.clone(), minus.clone(), Self::G));
             stamps.push(Stamp::Matrix(self.plus.clone(), minus.clone(), -Self::G));
             stamps.push(Stamp::Matrix(minus.clone(), self.plus.clone(), -Self::G));
-            stamps.push(Stamp::RightHandSide(minus.clone(), -Self::G * self.ic));
+            stamps.push(Stamp::RightHandSide(minus.clone(), -Self::G * self.initial_condition));
         }
     }
 }
@@ -50,17 +50,17 @@ impl UicClamp {
 /// and TR-BDF2 phase, and the UIC hold clamps.
 pub struct TransientSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: Context,
+    pub context: AnalysisContext,
     /// Absolute time at the point this phase solves (t_{n+γ} for the TR stage,
     /// t_{n+1} for the BDF2 stage).
     pub time: f64,
     /// Which TR-BDF2 sub-step the next assemble stamps.
     pub phase: TrBdf2Phase,
     /// Full step size `h = t_{n+1} − t_n`.
-    pub h: f64,
+    pub time_step: f64,
     /// Last accepted step size, so the TR stage can re-derive the previous
     /// capacitor current. Updated after each accepted BDF2 phase.
-    pub prev_h: f64,
+    pub prev_time_step: f64,
     /// Where the next step stands relative to a jump (§15.2.6): set by `device_attempt`.
     pub jump: JumpPosition,
     /// Whether the last accepted step read a jump: the step after it is `JumpPosition::After`.
@@ -156,7 +156,7 @@ impl TransientSystem<'_> {
                 &owned
             }
         };
-        let stage = DdtStage { phase: self.phase, time_step: self.h, prev_time_step: self.prev_h, jump: self.jump };
+        let stage = DdtStage { phase: self.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump };
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_tran_into(x, amb, stage, out)?;

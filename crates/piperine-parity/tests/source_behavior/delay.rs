@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, NodeIdentifier};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::mixed::BuiltDesign;
 
@@ -30,7 +30,7 @@ impl Delayed {
     fn sweep(top: &str, frequencies: &[f64]) -> Vec<(f64, (f64, f64))> {
         let mut running = Self::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let o = Self::node(&running.ir, top, "o");
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let mut rows = Vec::new();
         for frequency in frequencies {
             let options = AcSweepAnalysisOptions { start_frequency: *frequency, stop_frequency: *frequency, steps: 1, logarithmic: true };
@@ -82,7 +82,7 @@ fn an_operating_point_and_a_zero_delay_give_the_input() {
     // 1 ms bench; and `td = 0` gives `x` in every solve: `1 + 1000 t` along the transient.
     let mut running = Delayed::project().compile("ConstantDelayBench").unwrap_or_else(|r| panic!("{r}"));
     let o = Delayed::node(&running.ir, "ConstantDelayBench", "o");
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("delay op", "v(o)", Coordinate::OperatingPoint), 1.0, solved.get_node(&o).expect("v(o)"));
     for (t, v) in Delayed::output("ZeroDelayBench", 1e-3, 20e-6) {
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("delay 0", "v(o)", Coordinate::Time(t)), 1.0 + 1000.0 * t, v);
@@ -108,7 +108,7 @@ fn a_negative_td_or_a_non_positive_max_fails_with_e0453() {
     // naming the instance.
     for top in ["NegativeDelayBench", "NonPositiveMaxBench"] {
         let mut running = Delayed::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
-        let error = match running.circuit.dc(Context::default()) {
+        let error = match running.circuit.dc(AnalysisContext::default()) {
             Err(error) => error.to_string(),
             Ok(mut dc) => dc.solve().expect_err(top).to_string(),
         };

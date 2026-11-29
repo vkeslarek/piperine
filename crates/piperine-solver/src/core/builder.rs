@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
-use crate::core::bind::{ArrayDecl, Bind, BindInput, DeviceSpec, ParamValue, Port};
+use crate::core::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort};
 use crate::core::circuit::CircuitInstance;
 use crate::core::ground::GroundName;
 use crate::core::result::Result;
@@ -39,7 +39,7 @@ pub struct CircuitBuilder {
     nodes: HashMap<String, AnalogReference>,
     /// The device instances, bound in [`build`](Self::build).
     devices: Vec<DeviceSpec>,
-    arrays: Vec<ArrayDecl>,
+    arrays: Vec<ArrayDeclaration>,
     shared_params: Vec<(String, ParamValue)>,
     session_params: Vec<(String, ParamValue)>,
     resolution: f64,
@@ -115,7 +115,7 @@ impl CircuitBuilder {
         module: &'static piperine_abi::raw::CallModule,
         path: &str,
         values: &[(&str, ParamValue)],
-        ports: &[Port],
+        ports: &[BindPort],
     ) -> &mut Self {
         self.devices.push(DeviceSpec {
             module,
@@ -130,7 +130,7 @@ impl CircuitBuilder {
     /// elements with [`Port::Window`], an array pin of `count` elements to the whole net with [`Port::Net`]. `init` is
     /// one element's bytes (every element starts there), every element's bytes, or empty for all zero.
     pub fn array_net(&mut self, name: &str, count: u64, init: &[u8]) -> &mut Self {
-        self.arrays.push(ArrayDecl { name: name.to_string(), count, init: init.to_vec() });
+        self.arrays.push(ArrayDeclaration { name: name.to_string(), count, initial_value: init.to_vec() });
         self
     }
 

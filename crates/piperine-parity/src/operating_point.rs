@@ -2,7 +2,7 @@
 //! that prove what a skipped reference does: the MSL side is always built and solved, the
 //! comparison happens only against a real ngspice run.
 
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 use crate::backend::Backend;
 use crate::bench::Bench;
@@ -34,7 +34,7 @@ impl OperatingPoint {
     pub fn compare_on(&self, reference: &Reference, backend: Backend) -> Outcome {
         let mut bench = Bench::load_on(self.fixture, backend);
         let ids: Vec<_> = self.nodes.iter().map(|node| bench.node(node)).collect();
-        let result = bench.circuit().dc(Context::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve on {}: {error}", self.fixture, backend.name()));
+        let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve on {}: {error}", self.fixture, backend.name()));
         let mut outcome = Outcome { solved: 0, compared: 0 };
         for (node, id) in self.nodes.iter().zip(&ids) {
             let actual = result.get_node(id).unwrap_or_else(|| panic!("{}: the solve holds no v({node}) on {}", self.fixture, backend.name()));

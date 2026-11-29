@@ -11,7 +11,7 @@ use piperine_parity::backend::Backend;
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, TransientAnalysisOptions};
 
 /// A twin on both backends.
 struct Pair {
@@ -34,8 +34,8 @@ impl Pair {
     fn operating_point(&mut self, nodes: &[&str]) {
         for node in nodes {
             let (a, b) = (self.interp.node(node), self.rust.node(node));
-            let wanted = self.interp.circuit().dc(Context::default()).expect("dc").solve().expect("interp solves").get_node(&a).expect("v(node)");
-            let actual = self.rust.circuit().dc(Context::default()).expect("dc").solve().expect("rust solves").get_node(&b).expect("v(node)");
+            let wanted = self.interp.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("interp solves").get_node(&a).expect("v(node)");
+            let actual = self.rust.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("rust solves").get_node(&b).expect("v(node)");
             let quantity = format!("v({node})");
             ToleranceContract::DC_VOLTAGE.assert(&self.point(&quantity, Coordinate::OperatingPoint), wanted, actual);
             assert_eq!(actual.to_bits(), wanted.to_bits(), "{}: {quantity} is {actual:e} compiled and {wanted:e} interpreted, not the same bits", self.fixture);
@@ -55,8 +55,8 @@ fn both_backends_agree_on_the_m1_circuits() {
     let mut ac = Pair::load("ac_rc");
     let options = AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 10e6, steps: 41, logarithmic: true };
     let (out_i, out_r) = (ac.interp.node("out"), ac.rust.node("out"));
-    let swept_i = ac.interp.circuit().ac(Context::default()).expect("ac").solve_sweep(options.clone()).expect("interp sweeps");
-    let swept_r = ac.rust.circuit().ac(Context::default()).expect("ac").solve_sweep(options).expect("rust sweeps");
+    let swept_i = ac.interp.circuit().ac(AnalysisContext::default()).expect("ac").solve_sweep(options.clone()).expect("interp sweeps");
+    let swept_r = ac.rust.circuit().ac(AnalysisContext::default()).expect("ac").solve_sweep(options).expect("rust sweeps");
     assert_eq!(swept_i.len(), swept_r.len(), "the same grid");
     for (a, b) in swept_i.iter().zip(swept_r.iter()) {
         assert_eq!(a.frequency, b.frequency, "the same frequency");
@@ -79,9 +79,9 @@ fn both_backends_agree_on_the_m1_circuits() {
     let (out_i, out_r) = (tran.interp.node("out"), tran.rust.node("out"));
     let (stop, step) = (10e-6, 0.1e-6);
     let mut options = TransientAnalysisOptions::new(stop, step);
-    options.dt_max = step;
-    let run_i = tran.interp.circuit().transient(options.clone(), Context::default()).expect("transient").solve().expect("interp solves");
-    let run_r = tran.rust.circuit().transient(options, Context::default()).expect("transient").solve().expect("rust solves");
+    options.max_time_step = step;
+    let run_i = tran.interp.circuit().transient(options.clone(), AnalysisContext::default()).expect("transient").solve().expect("interp solves");
+    let run_r = tran.rust.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("rust solves");
     let (steps_i, steps_r): (Vec<_>, Vec<_>) = (run_i.iter().collect(), run_r.iter().collect());
     let compiled = Waveform::new(steps_r.iter().map(|s| s.time()).collect(), steps_r.iter().map(|s| s.get_node(&out_r).expect("v(out)")).collect());
     assert_ne!(steps_i.len(), 0, "the interpreter's transient has steps");

@@ -251,7 +251,7 @@ impl RunTemperature {
     }
 
     /// The last value of nets `given` and `kelvin` after a run in the session `context`.
-    fn run(context: piperine_solver::prelude::Context) -> [f64; 2] {
+    fn run(context: piperine_solver::prelude::AnalysisContext) -> [f64; 2] {
         let mut w = piperine_ir_fixtures::mixed::TopDesign::new();
         let body = Self::body(&mut w.b);
         w.place("reads", body, vec![], &[("given", ValueType::F64), ("kelvin", ValueType::F64)]);
@@ -268,9 +268,9 @@ impl RunTemperature {
 fn a_device_reads_whether_the_run_set_its_temperature() {
     // GN-24 AC 1, GN-25 AC 1: the device's `TEMPERATURE_GIVEN` pin is 0 and `TEMPERATURE` holds the session's
     // 300.15 K when the run sets none, and 1 and the run's kelvin when it sets one
-    let unset = RunTemperature::run(piperine_solver::prelude::Context::default());
+    let unset = RunTemperature::run(piperine_solver::prelude::AnalysisContext::default());
     assert_eq!(unset, [0.0, 300.15], "no `temp`: not given, the solver's default");
-    let mut context = piperine_solver::prelude::Context::default();
+    let mut context = piperine_solver::prelude::AnalysisContext::default();
     context.tolerances.set_temperature(RunTemperature::KELVIN);
     assert_eq!(RunTemperature::run(context), [1.0, RunTemperature::KELVIN], "`temp` set: given, the run's kelvin");
 }

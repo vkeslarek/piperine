@@ -47,7 +47,7 @@ impl ActionSession {
     /// A run whose clock rises once, at 1 us, so each of the counter's two streams holds one record.
     fn clocked(session: &mut Session) {
         session.drive("clk", ParamValue::Bool(false), 0.0).expect("clk low");
-        session.drive("level", ParamValue::Int(1), 0.0).expect("level");
+        session.drive("level", ParamValue::Integer(1), 0.0).expect("level");
         session.drive("clk", ParamValue::Bool(true), 1e-6).expect("clk high");
     }
 }
@@ -87,7 +87,7 @@ fn a_drive_at_zero_is_the_initial_value() {
     // value its declaration gives
     let mut driven = ActionSession::session("op", Overrides { print: vec!["clk".into(), "level".into()], ..Overrides::default() });
     driven.drive("clk", ParamValue::Bool(true), 0.0).expect("drive clk");
-    driven.drive("Top.level", ParamValue::Int(5), 0.0).expect("drive level, written in full");
+    driven.drive("Top.level", ParamValue::Integer(5), 0.0).expect("drive level, written in full");
     let (table, _) = ActionSession::run(&mut driven).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows[0][1], Cell::Bool(true));
     assert_eq!(table.rows[1][1], Cell::Int(5));
@@ -103,7 +103,7 @@ fn a_drive_later_fires_a_reaction_at_its_time() {
     // driven at 0
     let mut s = ActionSession::transient(2e-6, &[]);
     s.drive("clk", ParamValue::Bool(false), 0.0).expect("clk low");
-    s.drive("level", ParamValue::Int(7), 0.0).expect("level");
+    s.drive("level", ParamValue::Integer(7), 0.0).expect("level");
     s.drive("clk", ParamValue::Bool(true), 1e-6).expect("clk high at 1 us");
     let (_, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     let edges = ActionOutput::edges(&records);
@@ -134,7 +134,7 @@ fn a_drive_of_the_wrong_type_is_e0802() {
     // HII-12 AC 4: `clk` is a bit and `level` a u8: a real, an integer for the bit and 300 for
     // the u8 are not their types; the refusal names the port
     let mut s = ActionSession::transient(1e-6, &[]);
-    for (port, value) in [("clk", ParamValue::Real(1.0)), ("clk", ParamValue::Int(1)), ("level", ParamValue::Int(300)), ("level", ParamValue::Bool(true)), ("level", ParamValue::Bytes(vec![1]))] {
+    for (port, value) in [("clk", ParamValue::Real(1.0)), ("clk", ParamValue::Integer(1)), ("level", ParamValue::Integer(300)), ("level", ParamValue::Bool(true)), ("level", ParamValue::Bytes(vec![1]))] {
         match s.drive(port, value, 0.0).expect_err(port) {
             Failure::Host { code: "E0802", message } => assert!(message.contains(port), "{message}"),
             other => panic!("E0802, found {other}"),
@@ -147,7 +147,7 @@ fn an_undriven_top_input_keeps_its_initial_value() {
     // HII-12 AC 5 (§23.1 rule 9): a transient whose host drives `level` and never `clk` has no
     // edge on `clk`, and `clk` keeps its initial value in every row
     let mut s = ActionSession::transient(1e-6, &["clk", "level"]);
-    s.drive("level", ParamValue::Int(3), 0.0).expect("level");
+    s.drive("level", ParamValue::Integer(3), 0.0).expect("level");
     let (table, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     assert!(ActionOutput::edges(&records).is_empty(), "{records:?}");
     assert!(table.rows.iter().all(|row| row[1] == Cell::Bool(false) && row[2] == Cell::Int(3)), "{table:?}");

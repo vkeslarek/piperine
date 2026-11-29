@@ -13,8 +13,8 @@ use std::rc::Rc;
 use piperine_api::{Cell, Failure, Field, NodeSource, Overrides, Project as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, Context, NodeIdentifier};
-use piperine_solver::protocol::AnalysisKind;
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier};
+use piperine_solver::protocol::SideAnalysisKind;
 use piperine_transpile::Settings;
 
 use piperine_parity::mixed;
@@ -56,13 +56,13 @@ impl Model {
     fn operating_point(&self, top: &str, name: &str) -> f64 {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = Model::node(&running.ir, top, name);
-        running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
+        running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
     }
 
     /// Every branch current of the bench `top` at its operating point: the variable and its value.
     fn branch_currents(&self, top: &str) -> Vec<(String, f64)> {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.values().iter().filter(|(variable, _)| matches!(variable.as_ref(), AnalogVariable::Branch(_))).map(|(variable, value)| (format!("{variable:?}"), *value)).collect()
     }
 
@@ -70,7 +70,7 @@ impl Model {
     fn ac_magnitudes(&self, top: &str, name: &str, start: f64, stop: f64, steps: usize) -> Vec<(f64, f64)> {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = Model::node(&running.ir, top, name);
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
         sweep.iter().map(|step| (step.frequency, step.get_node(&node).expect("a node voltage").norm())).collect()
     }
@@ -150,7 +150,7 @@ fn a_counter_over_a_project_byte_nature_commits_and_records() {
     let seen_counts: Vec<i128> = seen
         .all()
         .iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient)
+        .filter(|o| o.analysis == SideAnalysisKind::Transient)
         .filter_map(|o| streams.decode(o))
         .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
         .filter(|r| r.stream == "seen")

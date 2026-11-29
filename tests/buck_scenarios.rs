@@ -110,7 +110,7 @@ fn every_run_accepts_the_five_ports_and_three_params() {
     let cache = tempfile::tempdir().expect("a build cache");
     for run in Package::RUNS {
         let mut session = Package::open(run, cache.path());
-        let ports = [("en", ParamValue::Bool(false)), ("sp_wr", ParamValue::Bool(false)), ("sp_data", ParamValue::Int(100)), ("load_step", ParamValue::Bool(false)), ("inject", ParamValue::Bool(false))];
+        let ports = [("en", ParamValue::Bool(false)), ("sp_wr", ParamValue::Bool(false)), ("sp_data", ParamValue::Integer(100)), ("load_step", ParamValue::Bool(false)), ("inject", ParamValue::Bool(false))];
         for (port, value) in ports {
             session.drive(port, value, 0.0).unwrap_or_else(|failure| panic!("{run}: the drive of `{port}`: {failure}"));
         }
@@ -208,7 +208,7 @@ impl BuckHost {
         let stimulus = Stimulus::new()
             .drive("en", ParamValue::Bool(false), 0.0)
             .drive("sp_wr", ParamValue::Bool(false), 0.0)
-            .drive("sp_data", ParamValue::Int(100), 0.0)
+            .drive("sp_data", ParamValue::Integer(100), 0.0)
             .drive("load_step", ParamValue::Bool(false), 0.0)
             .drive("inject", ParamValue::Bool(false), 0.0);
         BuckHost { stimulus }
@@ -235,7 +235,7 @@ impl BuckHost {
     fn write_setpoint(&mut self, code: i64, edge: f64) -> &mut BuckHost {
         self.push(|stimulus| {
             stimulus
-                .drive("sp_data", ParamValue::Int(code), edge - BuckHost::DATA_LEAD)
+                .drive("sp_data", ParamValue::Integer(code), edge - BuckHost::DATA_LEAD)
                 .drive("sp_wr", ParamValue::Bool(true), edge)
                 .drive("sp_wr", ParamValue::Bool(false), edge + BuckHost::WRITE_PULSE)
         })

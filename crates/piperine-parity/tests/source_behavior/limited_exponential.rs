@@ -16,7 +16,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, Reference};
 use piperine_parity::project::{Project, Running};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// The nodes of `diode_series` the operating point is read at.
 const NODES: [&str; 2] = ["a", "b"];
@@ -42,7 +42,7 @@ impl SeriesModel {
     fn operating_point(&self, backend: Backend) -> Vec<f64> {
         let mut bench = Bench::load_file_on(self.file, self.path(), backend);
         let ids: Vec<_> = NODES.iter().map(|node| bench.node(node)).collect();
-        let solved = bench.circuit().dc(Context::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve on {}: {error}", self.file, backend.name()));
+        let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{}: the operating point does not solve on {}: {error}", self.file, backend.name()));
         ids.iter().zip(NODES).map(|(id, node)| solved.get_node(id).unwrap_or_else(|| panic!("{}: no v({node})", self.file))).collect()
     }
 }

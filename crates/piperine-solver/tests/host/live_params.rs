@@ -7,9 +7,9 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::live_params::{Mute};
 
-use piperine_solver::abi::{AnalogReference, ParamValue, Port, Value};
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort, IntrospectValue};
 use piperine_solver::prelude::{
-    CircuitBuilder, CircuitInstance, Context, DcAnalysisResult, TransientAnalysisOptions,
+    CircuitBuilder, CircuitInstance, AnalysisContext, DcAnalysisResult, TransientAnalysisOptions,
 };
 
 // ── LIVE-04: unknown path fails loud with the path ──────────────────────────
@@ -38,7 +38,7 @@ fn unknown_param_fails_loud_and_lists_available_params() {
 fn unknown_param_on_paramless_element_says_so() {
     let mut b = CircuitBuilder::new("mute");
     let gnd = b.ground();
-    b.device(Mute::module(), "mute", &[], &[Port::Node(gnd)]);
+    b.device(Mute::module(), "mute", &[], &[BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
     let err = circuit.set("mute", "x", ParamValue::Real(1.0)).expect_err("element with no params must reject");
     assert!(err.to_string().contains("declares no writable parameters"), "empty-list case is explicit: {err}");
@@ -49,24 +49,24 @@ fn unknown_param_on_paramless_element_says_so() {
 #[test]
 fn idle_set_applies_to_the_next_analysis_run() {
     let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
-    let first = circuit.dc(Context::default()).unwrap().solve().unwrap();
-    assert!((LiveDivider::v_mid(&first, &mid) - 5.0).abs() < 1e-9, "10·1k/2k = 5 V");
+    let first = circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap();
+    assert!((LiveDivider::middle_voltage(&first, &mid) - 5.0).abs() < 1e-9, "10·1k/2k = 5 V");
 
     // No analysis running — the set simply lands on the element and the
     // next run picks it up.
     circuit.set("r2", "r", ParamValue::Real(3000.0)).expect("live set on idle circuit");
 
-    let second = circuit.dc(Context::default()).unwrap().solve().unwrap();
+    let second = circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap();
     assert!(
-        (LiveDivider::v_mid(&second, &mid) - 7.5).abs() < 1e-9,
+        (LiveDivider::middle_voltage(&second, &mid) - 7.5).abs() < 1e-9,
         "10·3k/4k = 7.5 V after the set, got {}",
-        LiveDivider::v_mid(&second, &mid)
+        LiveDivider::middle_voltage(&second, &mid)
     );
 
     // A source-value set and the next run reflects it.
     circuit.set("v1", "dc", ParamValue::Real(20.0)).expect("source set");
-    let third = circuit.dc(Context::default()).unwrap().solve().unwrap();
-    assert!((LiveDivider::v_mid(&third, &mid) - 15.0).abs() < 1e-9, "20·3k/4k = 15 V, got {}", LiveDivider::v_mid(&third, &mid));
+    let third = circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap();
+    assert!((LiveDivider::middle_voltage(&third, &mid) - 15.0).abs() < 1e-9, "20·3k/4k = 15 V, got {}", LiveDivider::middle_voltage(&third, &mid));
 }
 
 // ── LIVE-06/09: scheduled sets land on breakpoints mid-transient ─────────────
@@ -75,12 +75,12 @@ fn idle_set_applies_to_the_next_analysis_run() {
 fn scheduled_op_strength_set_resolves_consistently_at_the_breakpoint() {
     let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(10e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, Context::default()).unwrap();
+    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
 
     // Source value 10 → 20 V at t = 5 µs. The landing is solved on the left
     // value (the user's order for a boundary change), then the write is
     // delivered: every point after it reflects the new source.
-    tran.schedule_set(5e-6, "v1", "dc", Value::Real(20.0));
+    tran.schedule_set(5e-6, "v1", "dc", IntrospectValue::Real(20.0));
     let result = tran.solve().unwrap();
 
     let landing = result
@@ -107,12 +107,12 @@ fn scheduled_op_strength_set_resolves_consistently_at_the_breakpoint() {
 fn same_param_sets_at_one_time_apply_last_write_wins_with_one_breakpoint() {
     let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(10e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, Context::default()).unwrap();
+    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
 
     // Two writes to the same param at the same time: application order is
     // scheduling order, so the later call wins — one landing at 5 µs.
-    tran.schedule_set(5e-6, "r2", "r", Value::Real(9000.0));
-    tran.schedule_set(5e-6, "r2", "r", Value::Real(3000.0));
+    tran.schedule_set(5e-6, "r2", "r", IntrospectValue::Real(9000.0));
+    tran.schedule_set(5e-6, "r2", "r", IntrospectValue::Real(3000.0));
     let result = tran.solve().unwrap();
 
     let landings: Vec<f64> =
@@ -135,8 +135,8 @@ fn same_param_sets_at_one_time_apply_last_write_wins_with_one_breakpoint() {
 fn scheduled_set_at_or_before_zero_applies_to_the_whole_run() {
     let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(2e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, Context::default()).unwrap();
-    tran.schedule_set(0.0, "r2", "r", Value::Real(3000.0));
+    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
+    tran.schedule_set(0.0, "r2", "r", IntrospectValue::Real(3000.0));
     let result = tran.solve().unwrap();
     for step in result.iter() {
         let v = step.get_node(&CircuitBuilding::node_id(&mid)).unwrap();
@@ -148,8 +148,8 @@ fn scheduled_set_at_or_before_zero_applies_to_the_whole_run() {
 fn scheduled_set_with_bad_addressing_fails_the_run_loud() {
     let (mut circuit, _) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(2e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, Context::default()).unwrap();
-    tran.schedule_set(1e-6, "r2", "bogus", Value::Real(1.0));
+    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
+    tran.schedule_set(1e-6, "r2", "bogus", IntrospectValue::Real(1.0));
     let err = tran.solve().expect_err("bad scheduled set must fail the run");
     assert!(err.to_string().contains("bogus"), "{err}");
 }
@@ -160,7 +160,7 @@ fn scheduled_set_with_bad_addressing_fails_the_run_loud() {
 fn device_introspect_reaches_the_labeled_devices_introspect_surface() {
     let (mut circuit, _) = LiveDivider::divider(1000.0, 1000.0);
     // The parameter nets hold their values once an analysis has started.
-    circuit.dc(Context::default()).unwrap().solve().unwrap();
+    circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap();
     assert_eq!(LiveDivider::param(&circuit, "r1", "r"), 1000.0);
     assert_eq!(LiveDivider::param(&circuit, "v1", "dc"), 10.0);
     let bound = circuit.bound();
@@ -192,7 +192,7 @@ impl LiveDivider {
     }
 
     /// The v mid helper `v_mid`.
-    fn v_mid(result: &DcAnalysisResult, mid: &AnalogReference) -> f64 {
+    fn middle_voltage(result: &DcAnalysisResult, mid: &AnalogReference) -> f64 {
         result.get_node(&CircuitBuilding::node_id(mid)).expect("v(mid)")
     }
 

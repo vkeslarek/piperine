@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use piperine_parity::project::{Project, Running};
-use piperine_solver::prelude::{Context, NodeIdentifier, ParamValue};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, ParamValue};
 
 /// The samples of `SAMPLES` in the model, as Rust holds them.
 const SAMPLES: [(f64, f64); 5] = [(0.0, 0.0), (1.0, 2.0), (2.0, 3.0), (4.0, 7.0), (5.0, 5.0)];
@@ -88,7 +88,7 @@ impl Mapped {
     fn at(&mut self, x: f64) -> f64 {
         self.running.circuit.set(&format!("{}.src", self.top), "volts", ParamValue::Real(x)).unwrap_or_else(|error| panic!("set volts: {error}"));
         let out = NodeIdentifier::Anonymous(self.running.ir.node_at(&format!("{}.o", self.top)).expect("the node o").id().index());
-        self.running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves").get_node(&out).expect("v(o)")
+        self.running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&out).expect("v(o)")
     }
 }
 

@@ -11,7 +11,7 @@ use piperine_parity::source::bytes::CarrierBytes;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{Context, NodeIdentifier, Solver, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use piperine_parity::buck_fixture::NetChanges;
 use piperine_parity::mixed::BuiltDesign;
@@ -66,8 +66,8 @@ impl CatalogueModels {
         let built = BuiltDesign::of(project, "Bench");
         let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let mut options = TransientAnalysisOptions::new(10e-9, 1e-9);
-        options.dt_max = 1e-9;
-        let mut solver = Solver::new(circuit).with_context(Context::default()).with_tran_opts(options).build();
+        options.max_time_step = 1e-9;
+        let mut solver = Solver::new(circuit).with_context(AnalysisContext::default()).with_tran_opts(options).build();
         match solver.tran().and_then(|mut t| t.solve()) {
             Ok(_) => panic!("the run was expected to fault"),
             Err(e) => e.to_string(),
@@ -221,7 +221,7 @@ fn f64_rows_equal_rusts_bit_for_bit_in_analog_and_in_a_reaction() {
         names.join(", ")
     );
     let mut running = CatalogueModels::project("f64_analog", &source).compile("Bench").unwrap_or_else(|r| panic!("{r}"));
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     let wanted: Vec<f64> = rows.iter().map(|(_, v)| *v).chain(bools.iter().map(|(_, b)| f64::from(u8::from(*b)))).collect();
     let labels: Vec<&str> = rows.iter().map(|(e, _)| *e).chain(bools.iter().map(|(e, _)| *e)).collect();
     for k in 0..count {
@@ -249,14 +249,14 @@ fn a_crossed_or_nan_clamp_in_analog_faults_naming_it() {
     for (name, lo, hi) in [("clamp_crossed", "hi + 1.0", "hi"), ("clamp_nan_lo", "not_a_number", "hi"), ("clamp_nan_hi", "lo", "not_a_number")] {
         let mut running = bench(name, lo, hi);
         // the fault surfaces where the operating point is first evaluated
-        let err = match running.circuit.dc(Context::default()) {
+        let err = match running.circuit.dc(AnalysisContext::default()) {
             Err(e) => e.to_string(),
             Ok(mut dc) => dc.solve().err().unwrap_or_else(|| panic!("{name}: the operating point solved")).to_string(),
         };
         assert!(err.contains("clamp"), "{name}: the fault names `clamp`: {err}");
     }
     let mut running = bench("clamp_ordered", "lo", "hi");
-    running.circuit.dc(Context::default()).expect("dc").solve().expect("an ordered clamp solves");
+    running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("an ordered clamp solves");
 }
 
 /// The integer functions the integer tests call, one expression each: arguments are runtime

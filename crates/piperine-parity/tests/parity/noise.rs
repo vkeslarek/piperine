@@ -10,7 +10,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::golden::Golden;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 /// A noise twin and what ngspice's run of its netlist exported: the output node, the input
 /// instance, and the `wrdata` exports it names.
@@ -59,7 +59,7 @@ impl NoiseTwin {
         let Reference::Golden(golden) = reference else { return };
         golden.same_grid(&density, &result.frequencies);
         let band = Coordinate::Band(sweep.start_frequency, sweep.stop_frequency);
-        for ((frequency, wanted), actual_squared) in rows.iter().zip(&result.out_noise_sq) {
+        for ((frequency, wanted), actual_squared) in rows.iter().zip(&result.out_noise_squared) {
             let at = Point::new(self.name, "onoise", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend(backend.name());
             ToleranceContract::NOISE.assert(&at, *wanted, actual_squared.sqrt());
         }
@@ -79,7 +79,7 @@ impl NoiseTwin {
         let export = format!("{}_ipsd", self.export);
         let rows = golden.real(&export);
         golden.expect_rows(&export, &rows, self.rows);
-        let squared = result.input_noise_sq.as_ref().unwrap_or_else(|| panic!("{}: the run has an input and reports no input-referred density", self.name));
+        let squared = result.input_noise_squared.as_ref().unwrap_or_else(|| panic!("{}: the run has an input and reports no input-referred density", self.name));
         for ((frequency, wanted), actual_squared) in rows.iter().zip(squared) {
             let at = Point::new(self.name, "inoise", Coordinate::Frequency(*frequency)).with_ngspice(golden.version()).with_backend(backend.name());
             ToleranceContract::NOISE.assert(&at, *wanted, actual_squared.sqrt());
@@ -103,7 +103,7 @@ impl NoiseTwin {
             input_source_name: self.input.map(|input| bench.path(input)),
             output_flow: None,
         };
-        let mut noise = bench.circuit().noise(options, Context::default()).unwrap_or_else(|error| panic!("{}: the noise analysis does not start on {}: {error}", self.name, backend.name()));
+        let mut noise = bench.circuit().noise(options, AnalysisContext::default()).unwrap_or_else(|error| panic!("{}: the noise analysis does not start on {}: {error}", self.name, backend.name()));
         noise.solve().unwrap_or_else(|error| panic!("{}: the noise sweep does not solve on {}: {error}", self.name, backend.name()))
     }
 }
@@ -116,7 +116,7 @@ impl NoiseTwin {
         let sweep = AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps: self.rows, logarithmic: true };
         let result = self.solve(backend, sweep);
         assert_eq!(result.frequencies.len(), self.rows, "{}: one point per step", self.name);
-        for (frequency, actual_squared) in result.frequencies.iter().zip(&result.out_noise_sq) {
+        for (frequency, actual_squared) in result.frequencies.iter().zip(&result.out_noise_squared) {
             let at = Point::new(self.name, "onoise", Coordinate::Frequency(*frequency)).with_backend(backend.name());
             ToleranceContract::NOISE.assert(&at, density, actual_squared.sqrt());
         }
@@ -218,8 +218,8 @@ fn noise_diode_at_one_kilohertz_is_the_hand_derived_density() {
         let result = NOISE_DIODE.solve(backend, sweep.clone());
         let at_one_kilohertz = 20;
         assert!(ToleranceContract::NOISE.holds(1e3, result.frequencies[at_one_kilohertz]), "1 kHz is the twenty-first point of dec 10 from 10 Hz");
-        let onoise = result.out_noise_sq[at_one_kilohertz].sqrt();
-        let inoise = result.input_noise_sq.as_ref().expect("an input run")[at_one_kilohertz].sqrt();
+        let onoise = result.out_noise_squared[at_one_kilohertz].sqrt();
+        let inoise = result.input_noise_squared.as_ref().expect("an input run")[at_one_kilohertz].sqrt();
         let point = Point::new("noise_diode", "onoise", Coordinate::Frequency(1e3)).with_backend(backend.name());
         ToleranceContract::NOISE.assert(&point, ((shot + flicker).sqrt()) * resistance, onoise);
         let point = Point::new("noise_diode", "inoise", Coordinate::Frequency(1e3)).with_backend(backend.name());

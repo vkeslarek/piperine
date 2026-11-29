@@ -99,7 +99,7 @@ impl DeviceCalls {
     }
 
     /// `ROpt`'s third read is its `w`, an `F64` that is 1 mS when the point gives none.
-    fn ropt_point(vp: f64, vn: f64, w: Option<f64>) -> Vec<Vec<u8>> {
+    fn optimal_resistance_point(vp: f64, vn: f64, w: Option<f64>) -> Vec<Vec<u8>> {
         vec![vp.to_le_bytes().to_vec(), vn.to_le_bytes().to_vec(), w.unwrap_or(1.0e-3).to_le_bytes().to_vec()]
     }
 
@@ -111,7 +111,7 @@ impl DeviceCalls {
                 "ROpt",
                 circuit::OptionalResistor::module(),
                 0,
-                vec![DeviceCalls::ropt_point(0.7, 0.2, None), DeviceCalls::ropt_point(0.7, 0.2, Some(4.0e-3)), DeviceCalls::ropt_point(-2.0, 1.0, Some(1.0e-6))],
+                vec![DeviceCalls::optimal_resistance_point(0.7, 0.2, None), DeviceCalls::optimal_resistance_point(0.7, 0.2, Some(4.0e-3)), DeviceCalls::optimal_resistance_point(-2.0, 1.0, Some(1.0e-6))],
             ),
             ("C", circuit::Capacitor::module(), 0, vec![DeviceCalls::reals(&[0.4, 0.1, 1.0e-6]), DeviceCalls::reals(&[-2.0, 1.0, 1.0e-9])]),
             (

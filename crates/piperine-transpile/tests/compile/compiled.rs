@@ -14,7 +14,7 @@ use piperine_abi::raw::{ShapeCell, List, CallModule, RawShape, status};
 use piperine_interp::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules};
-use piperine_solver::prelude::{Context, NodeIdentifier};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_transpile::{Compiled, Error, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
@@ -244,11 +244,11 @@ fn the_compiled_divider_solves() {
     assert_eq!(ir.instance_at("Divider.v1").expect("v1").binding(0), Some(NodeRef::Node(vin.id())));
 
     let mut circuit = compiled.circuit().unwrap_or_else(|e| panic!("circuit: {e}"));
-    let v = circuit.dc(Context::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+    let v = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
     let expected = 10.0 * 3000.0 / (1000.0 + 3000.0);
     assert!((v - expected).abs() <= 1e-12 * expected, "v(mid) = {v}, divider ratio {expected}");
 
     let mut reference = Interpreter::new(Arc::new(ir)).unwrap().circuit().unwrap();
-    let r = reference.dc(Context::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
+    let r = reference.dc(AnalysisContext::default()).expect("dc").solve().expect("solve").get_node(&mid).expect("v(mid)");
     assert!((v - r).abs() <= 1e-12 * r.abs(), "compiled {v} vs interpreted {r}");
 }

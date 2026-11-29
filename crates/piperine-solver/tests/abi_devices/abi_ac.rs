@@ -7,18 +7,18 @@ use piperine_device_fixtures::solver_devices::abi_ac::{REACTIONS, Spy};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use std::sync::atomic::Ordering;
 
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{AcSweepAnalysisOptions, CircuitBuilder, Context};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, CircuitBuilder, AnalysisContext};
 
 #[test]
 fn an_rlc_peak_matches_the_baseline_on_devices() {
     let mut b = CircuitBuilder::new("rlc");
     let gnd = b.ground();
     let node = b.node("node");
-    b.device(circuit::AcCurrentSource::module(), "iac", &[("i", ParamValue::Real(1.0))], &[Port::Node(node.clone())]);
+    b.device(circuit::AcCurrentSource::module(), "iac", &[("i", ParamValue::Real(1.0))], &[BindPort::Node(node.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 10_000.0, &node, &gnd);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1e-9, &node, &gnd);
-    b.device(circuit::Inductor::module(), "l1", &[("l", ParamValue::Real(1e-3))], &[Port::Node(node.clone()), Port::Node(gnd)]);
+    b.device(circuit::Inductor::module(), "l1", &[("l", ParamValue::Real(1e-3))], &[BindPort::Node(node.clone()), BindPort::Node(gnd)]);
     let spy = Spy::module();
     b.device(spy, "spy", &[], &[]);
     let mut circuit = b.build().expect("build");
@@ -26,7 +26,7 @@ fn an_rlc_peak_matches_the_baseline_on_devices() {
     let opts = AcSweepAnalysisOptions { start_frequency: 1e4, stop_frequency: 1e6, steps: 200, logarithmic: true };
     // The bias point is an operating point: `START` fires there. The sweep is
     // measured from after it.
-    let mut ac = circuit.ac(Context::default()).expect("ac");
+    let mut ac = circuit.ac(AnalysisContext::default()).expect("ac");
     let reactions_before = REACTIONS.load(Ordering::SeqCst);
     let nets_before: Vec<Vec<u8>> = {
         let bound = ac.system.circuit.bound();

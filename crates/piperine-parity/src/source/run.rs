@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_api::{Record, Streams};
 use crate::project::Project;
-use piperine_solver::prelude::{Context, NodeIdentifier, Solver, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use crate::buck_fixture::NetChanges;
 use crate::mixed::BuiltDesign;
@@ -51,7 +51,7 @@ impl SourceRun {
     /// The operating point of `top` of `file`: the voltage of each node in `names`.
     pub fn operating_point(&self, file: &str, top: &str, names: &[&str]) -> Vec<f64> {
         let mut running = self.project(file).compile(top).unwrap_or_else(|r| panic!("{r}"));
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         names
             .iter()
             .map(|name| {
@@ -74,8 +74,8 @@ impl SourceRun {
         let built = BuiltDesign::of(&self.project(file), top);
         let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let mut options = TransientAnalysisOptions::new(10e-9, 1e-9);
-        options.dt_max = 1e-9;
-        let mut solver = Solver::new(circuit).with_context(Context::default()).with_tran_opts(options).build();
+        options.max_time_step = 1e-9;
+        let mut solver = Solver::new(circuit).with_context(AnalysisContext::default()).with_tran_opts(options).build();
         match solver.tran().and_then(|mut t| t.solve()) {
             Ok(_) => panic!("the run was expected to fault"),
             Err(e) => e.to_string(),

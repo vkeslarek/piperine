@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, NodeIdentifier, Solver, TransientAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use piperine_parity::buck_fixture;
 
@@ -46,7 +46,7 @@ impl EnvironmentReadings {
         let built = BuiltDesign::of(&EnvironmentModels::project(), top);
         let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let mut options = TransientAnalysisOptions::new(1e-4, 1e-4);
-        options.dt_max = 1e-4;
+        options.max_time_step = 1e-4;
         let mut solver = Solver::new(circuit).with_tran_opts(options).build();
         match solver.tran().and_then(|mut t| t.solve()) {
             Ok(_) => String::new(),
@@ -99,7 +99,7 @@ fn freq_follows_the_ac_sweep() {
     for top in ["FreqAcBench", "FreqFnAcBench"] {
         let mut running = EnvironmentModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let sweep = ac
             .solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e8, steps: 11, logarithmic: true })
             .unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
@@ -117,7 +117,7 @@ fn freq_is_zero_outside_a_sweep() {
     // FIX-10 AC 2: `v(a) = 1.0 + freq()` is 1.0 in an operating point and at every transient step.
     let mut running = EnvironmentModels::project().compile("FreqHoldBench").unwrap_or_else(|r| panic!("{r}"));
     let id = NodeIdentifier::Anonymous(running.ir.node_at("FreqHoldBench.a").expect("node a").id().index());
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("freq op", "v(a)", Coordinate::OperatingPoint), 1.0, solved.get_node(&id).expect("v(a)"));
     let built = BuiltDesign::of(&EnvironmentModels::project(), "FreqHoldBench");
     let id = NodeIdentifier::Anonymous(built.ir.node_at("FreqHoldBench.a").expect("node a").id().index());
@@ -157,7 +157,7 @@ impl EnvironmentKinds {
 fn analysis_dc_holds_in_an_op() {
     // FIX-11 AC 1: in an operating point `analysis(Analysis::Dc)` is true (1 V) and the three others false.
     let mut running = EnvironmentModels::project().compile("KindsBench").unwrap_or_else(|r| panic!("{r}"));
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     let volts = EnvironmentKinds::kinds_of(&running.ir, |id| solved.get_node(id).expect("a kind node"));
     for (volt, wanted) in volts.iter().zip([1.0, 0.0, 0.0, 0.0]) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("analysis op", "v(kind)", Coordinate::OperatingPoint), wanted, *volt);
@@ -188,7 +188,7 @@ fn analysis_ac_holds_in_an_ac_run() {
     // v0 = (sqrt(5) - 1) / 2, the gain is sqrt(5) * 1m, and |v(a)| = 1m / (sqrt(5) * 1m).
     let mut running = EnvironmentModels::project().compile("AcKindBench").unwrap_or_else(|r| panic!("{r}"));
     let a = NodeIdentifier::Anonymous(running.ir.node_at("AcKindBench.a").expect("node a").id().index());
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac
         .solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e6, steps: 4, logarithmic: true })
         .unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));

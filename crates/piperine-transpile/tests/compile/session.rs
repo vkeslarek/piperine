@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use piperine_ir::Ir;
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, CircuitInstance, Context, NodeIdentifier, ParamValue, Tolerances, TransientAnalysisOptions,
+    AcSweepAnalysisOptions, CircuitInstance, AnalysisContext, NodeIdentifier, ParamValue, Tolerances, TransientAnalysisOptions,
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
@@ -69,19 +69,19 @@ struct CircuitReading;
 
 impl CircuitReading {
     fn dc(circuit: &mut CircuitInstance, id: &NodeIdentifier) -> f64 {
-        let result = circuit.dc(Context::default()).expect("dc").solve().expect("solve");
+        let result = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
         result.get_node(id).expect("the node is solved")
     }
 
     fn ac_magnitude(circuit: &mut CircuitInstance, id: &NodeIdentifier, hz: f64) -> f64 {
         let opts = AcSweepAnalysisOptions { start_frequency: hz, stop_frequency: hz, steps: 1, logarithmic: false };
-        let mut ac = circuit.ac(Context::default()).expect("ac");
+        let mut ac = circuit.ac(AnalysisContext::default()).expect("ac");
         ac.solve_sweep(opts).expect("sweep").get(0).expect("one point").get_node(id).expect("the node").norm()
     }
 
     fn follow(circuit: &mut CircuitInstance, id: &NodeIdentifier, stop: f64) -> Vec<(f64, f64)> {
         let opts = TransientAnalysisOptions::new(stop, stop / 400.0);
-        let result = circuit.transient(opts, Context::default()).expect("transient").solve().expect("solve");
+        let result = circuit.transient(opts, AnalysisContext::default()).expect("transient").solve().expect("solve");
         result.iter().map(|s| (s.time(), s.get_node(id).expect("the node"))).collect()
     }
 }
@@ -101,7 +101,7 @@ fn no_analysis_runs_the_compiler() {
 
     let mut circuit = diode.circuit().unwrap_or_else(|e| panic!("circuit: {e}"));
     let a = SessionNode::node(&diode_ir, "DiodeCircuit.a");
-    let vd = circuit.dc(Context { tolerances: Tolerances { reltol: 1e-12, vntol: 1e-14, abstol: 1e-16, ..Tolerances::default() }, ..Context::default() })
+    let vd = circuit.dc(AnalysisContext { tolerances: Tolerances { reltol: 1e-12, vntol: 1e-14, abstol: 1e-16, ..Tolerances::default() }, ..AnalysisContext::default() })
         .expect("dc").solve().expect("solve").get_node(&a).expect("v(a)");
     assert!(vd > 0.3 && vd < 0.8, "a forward-biased junction: v(a) = {vd}");
 

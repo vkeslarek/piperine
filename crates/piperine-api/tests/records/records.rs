@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_api::{Cell, Field, Failure, Overrides, Project, Record, Session, Streams, Verdict};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -153,9 +153,9 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let mut bytes = vec![0u8; 16];
     bytes[..8].copy_from_slice(&1.5f64.to_le_bytes());
     bytes[8] = 1;
-    let observation = |bytes: Vec<u8>| Observation {
+    let observation = |bytes: Vec<u8>| SideObservation {
         path: "Top.m.s".into(),
-        analysis: AnalysisKind::Transient,
+        analysis: SideAnalysisKind::Transient,
         time: 1e-6,
         kind: ObservationKind::Record { site: Some((0, 0)), bytes },
     };
@@ -183,7 +183,7 @@ fn a_record_holds_its_declared_fields_only() {
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let streams = Streams::of(Arc::new(session.ir().clone()));
     let decode = |bytes: Vec<u8>| {
-        let observation = Observation { path: "Top.m.s".into(), analysis: AnalysisKind::Transient, time: 1e-6, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
+        let observation = SideObservation { path: "Top.m.s".into(), analysis: SideAnalysisKind::Transient, time: 1e-6, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
         streams.decode(&observation).expect("a record observation")
     };
     let record = decode(vec![1]).unwrap_or_else(|f| panic!("{f}"));

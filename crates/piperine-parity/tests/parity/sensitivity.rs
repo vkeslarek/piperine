@@ -7,7 +7,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AnalogVariable, Context, SensAnalysisOptions};
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, SensitivityAnalysisOptions};
 
 /// The params ngspice differentiates by, as `(its name, the instance, the param)`.
 const WRT: [(&str, &str, &str); 3] = [("r1", "r1", "r"), ("r2", "r2", "r"), ("v1", "v1", "dc")];
@@ -24,7 +24,7 @@ impl SensitivityComparison {
         let label = output.label().to_string();
         let result = bench
             .circuit()
-            .sens(SensAnalysisOptions::new(vec![output], params), Context::default())
+            .sensitivity(SensitivityAnalysisOptions::new(vec![output], params), AnalysisContext::default())
             .and_then(|solver| solver.solve())
             .unwrap_or_else(|error| panic!("sens_divider: the sensitivity does not solve on {}: {error}", backend.name()));
         let Reference::Golden(golden) = reference else { return };

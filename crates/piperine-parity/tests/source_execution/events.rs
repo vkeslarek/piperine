@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use piperine_api::{Field, Record, Streams};
 use piperine_parity::project::Project;
 use piperine_solver::prelude::{NodeIdentifier, Solver};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use piperine_parity::mixed;
 
@@ -23,10 +23,10 @@ const NS: i64 = 1_000_000;
 
 /// Keeps every observation of a run, in the order the solver delivered them. The field is the shared
 /// buffer the sink appends to and the run reads back.
-struct Tape(std::rc::Rc<std::cell::RefCell<Vec<Observation>>>);
+struct Tape(std::rc::Rc<std::cell::RefCell<Vec<SideObservation>>>);
 
 impl Sink for Tape {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -35,7 +35,7 @@ impl Sink for Tape {
 /// decoders of its records.
 struct Run {
     /// Every observation, in the order the solver delivered them.
-    observations: Vec<Observation>,
+    observations: Vec<SideObservation>,
     /// The accepted steps of the transient, in ticks (empty for operating points).
     steps: Vec<i64>,
     /// The decoders of the model's record streams.
@@ -44,7 +44,7 @@ struct Run {
 
 impl Run {
     /// The records of `stream` made in `analysis`: instant in ticks and the record.
-    fn records(&self, analysis: AnalysisKind, stream: &str) -> Vec<(i64, Record)> {
+    fn records(&self, analysis: SideAnalysisKind, stream: &str) -> Vec<(i64, Record)> {
         self.observations
             .iter()
             .filter(|o| o.analysis == analysis)
@@ -54,7 +54,7 @@ impl Run {
     }
 
     /// The instants of the records of `stream` made in `analysis`.
-    fn instants(&self, analysis: AnalysisKind, stream: &str) -> Vec<i64> {
+    fn instants(&self, analysis: SideAnalysisKind, stream: &str) -> Vec<i64> {
         self.records(analysis, stream).into_iter().map(|(t, _)| t).collect()
     }
 
@@ -84,7 +84,7 @@ impl Run {
     }
 
     /// The instant of an observation in ticks.
-    fn tick(o: &Observation) -> i64 {
+    fn tick(o: &SideObservation) -> i64 {
         (o.time * 1e15).round() as i64
     }
 
@@ -118,7 +118,7 @@ impl Run {
 
     /// The instants and the two bool fields `first` and `second` of the records of `stream`.
     fn flags(&self, stream: &str, first: &str, second: &str) -> Vec<(i64, bool, bool)> {
-        self.records(AnalysisKind::Transient, stream).into_iter().map(|(t, r)| (t, Run::flag(&r, first), Run::flag(&r, second))).collect()
+        self.records(SideAnalysisKind::Transient, stream).into_iter().map(|(t, r)| (t, Run::flag(&r, first), Run::flag(&r, second))).collect()
     }
 }
 
@@ -170,7 +170,7 @@ fn settle_runs_once_per_accepted_time_point() {
     let run = Scenario::of("settle.msl", "TapBench").transient(5e-6, 1e-6);
     let steps = run.time_points();
     assert_eq!(steps.len(), 5, "five accepted steps: {steps:?}");
-    assert_eq!(run.instants(AnalysisKind::Transient, "settled"), steps, "one record per accepted time point");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "settled"), steps, "one record per accepted time point");
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn settle_does_not_run_at_an_event_time_that_is_not_a_time_point() {
     let steps = run.time_points();
     let edges: Vec<i64> = run.changes("ClockBench.clk").into_iter().map(|(t, _)| t).filter(|t| *t > 0).collect();
     assert!(edges.iter().any(|t| !steps.contains(t)), "the clock changes between the steps: {edges:?} against {steps:?}");
-    assert_eq!(run.instants(AnalysisKind::Transient, "settled"), steps, "settle ran at the time points only");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "settled"), steps, "settle ran at the time points only");
 }
 
 #[test]
@@ -192,12 +192,12 @@ fn settle_runs_at_the_operating_point_each_dc_point_and_the_last_instant() {
     // (`finish()` at 10 ns) completes as a time point, so its settle phase runs and nothing after it
     let scenario = Scenario::of("settle.msl", "TapBench");
     let op = scenario.operating_points(1);
-    assert_eq!(op.instants(AnalysisKind::OperatingPoint, "settled"), vec![0], "the operating point settles once");
+    assert_eq!(op.instants(SideAnalysisKind::OperatingPoint, "settled"), vec![0], "the operating point settles once");
     let sweep = scenario.operating_points(3);
-    assert_eq!(sweep.instants(AnalysisKind::OperatingPoint, "settled"), vec![0, 0, 0], "each of three points settles once");
+    assert_eq!(sweep.instants(SideAnalysisKind::OperatingPoint, "settled"), vec![0, 0, 0], "each of three points settles once");
     let finished = Scenario::of("settle.msl", "FinishBench").transient(100e-9, 10e-9);
-    assert_eq!(finished.instants(AnalysisKind::OperatingPoint, "settled"), vec![0]);
-    assert_eq!(finished.instants(AnalysisKind::Transient, "settled"), vec![10 * NS], "the last instant settles and the run ends there");
+    assert_eq!(finished.instants(SideAnalysisKind::OperatingPoint, "settled"), vec![0]);
+    assert_eq!(finished.instants(SideAnalysisKind::Transient, "settled"), vec![10 * NS], "the last instant settles and the run ends there");
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn settle_combined_with_an_event_fires_by_rule_1() {
     let rises: Vec<i64> = run.changes("EitherBench.clk").into_iter().filter(|(_, bytes)| bytes[0] == 1).map(|(t, _)| t).collect();
     let mut wanted: Vec<i64> = run.time_points().into_iter().chain(rises).collect();
     wanted.sort_unstable();
-    assert_eq!(run.instants(AnalysisKind::Transient, "either"), wanted, "the time points and the rising edges, each once");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "either"), wanted, "the time points and the rising edges, each once");
 }
 
 #[test]
@@ -246,7 +246,7 @@ fn settle_runs_once_per_time_point_across_a_jump() {
     let run = Scenario::of("settle.msl", "JumpBench").transient(6e-6, 1e-6);
     let steps = run.time_points();
     assert!(steps.contains(&(5 * US / 2)), "the rising edge at 2.5 us is a time point: {steps:?}");
-    let settled = run.instants(AnalysisKind::Transient, "settled");
+    let settled = run.instants(SideAnalysisKind::Transient, "settled");
     assert!(Run::same_instants(&settled, &steps), "once per time point, the jump's included: {settled:?} against {steps:?}");
 }
 
@@ -258,7 +258,7 @@ fn a_probing_settle_reaction_reads_the_time_point_solution() {
     let (seen, result) = scenario.built.run_with(5e-6, 1e-6);
     let out = NodeIdentifier::Anonymous(scenario.built.ir.node_at("ProbeBench.b").expect("node b").id().index());
     let run = Run { observations: seen.all(), steps: Vec::new(), streams: scenario.streams.clone() };
-    let seen: Vec<(i64, f64)> = run.records(AnalysisKind::Transient, "seen").into_iter().map(|(t, r)| (t, Run::real(&r, "v"))).collect();
+    let seen: Vec<(i64, f64)> = run.records(SideAnalysisKind::Transient, "seen").into_iter().map(|(t, r)| (t, Run::real(&r, "v"))).collect();
     assert_eq!(seen.len(), 5);
     for (t, v) in seen {
         let step = result.iter().find(|s| (s.time() * 1e15).round() as i64 == t).expect("a step at the record's instant");
@@ -271,8 +271,8 @@ fn settle_in_a_design_with_nothing_analog_runs_at_the_operating_point_and_the_st
     // §15 step 4, §16: with no unknown the instants between run on their own and are no time
     // point; `settle` runs at the operating point and at the stop time, the last instant
     let run = Scenario::of("settle.msl", "DigitalBench").transient(100e-9, 10e-9);
-    assert_eq!(run.instants(AnalysisKind::OperatingPoint, "settled"), vec![0]);
-    assert_eq!(run.instants(AnalysisKind::Transient, "settled"), vec![100 * NS]);
+    assert_eq!(run.instants(SideAnalysisKind::OperatingPoint, "settled"), vec![0]);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "settled"), vec![100 * NS]);
 }
 
 #[test]
@@ -299,7 +299,7 @@ fn an_event_after_the_landing_reads_the_settle_commit() {
     // is its proof
     let run = Scenario::of("commits.msl", "BetweenBench").transient(3e-6, 1e-6);
     let first = run.time_points()[0];
-    let reads: Vec<(i64, f64)> = run.records(AnalysisKind::Transient, "read").into_iter().map(|(t, r)| (t, Run::real(&r, "r"))).collect();
+    let reads: Vec<(i64, f64)> = run.records(SideAnalysisKind::Transient, "read").into_iter().map(|(t, r)| (t, Run::real(&r, "r"))).collect();
     assert!(reads.len() >= 3, "edges at 0.37, 1.11 and 1.85 us at least: {reads:?}");
     for (t, r) in reads {
         assert!(t > first, "the edge at {t} follows the first time point {first}");
@@ -322,7 +322,7 @@ fn a_settle_commit_at_the_stop_time_is_dropped_from_source() {
     // to 4 us the commit of 3 us lands at 4 us, which shows the commit is made at all
     let scenario = Scenario::of("commits.msl", "LateBench");
     let short = scenario.transient(3e-6, 1e-6);
-    assert_eq!(short.instants(AnalysisKind::Transient, "committed"), vec![3 * US], "the reaction commits at the stop time");
+    assert_eq!(short.instants(SideAnalysisKind::Transient, "committed"), vec![3 * US], "the reaction commits at the stop time");
     assert_eq!(short.changes("LateBench.r"), vec![(0, Run::known_real(1000.0))], "and the commit is dropped");
     let long = scenario.transient(4e-6, 1e-6);
     assert_eq!(long.changes("LateBench.r"), vec![(0, Run::known_real(1000.0)), (4 * US, Run::known_real(5000.0))], "run on, it lands at the next time point");
@@ -353,7 +353,7 @@ fn an_event_not_in_the_head_reads_whether_it_fired() {
     // §13 rule 2 (edge case): the reaction is on `a.rise()` alone and reads `b.rise()`: false at
     // 10 ns where only `a` rises, true at 40 ns where `b` rises with it
     let run = Scenario::of("reads.msl", "ElsewhereBench").transient(60e-9, 10e-9);
-    let seen: Vec<(i64, bool)> = run.records(AnalysisKind::Transient, "elsewhere").into_iter().map(|(t, r)| (t, Run::flag(&r, "b"))).collect();
+    let seen: Vec<(i64, bool)> = run.records(SideAnalysisKind::Transient, "elsewhere").into_iter().map(|(t, r)| (t, Run::flag(&r, "b"))).collect();
     assert_eq!(seen, [(10 * NS, false), (40 * NS, true)], "{seen:?}");
 }
 
@@ -387,7 +387,7 @@ fn a_guard_reading_events_fires_only_when_d_changed_with_en_high_and_still() {
     // `d` changed, `en` is true and `en` did not change: 20 ns (`en` high, still) and 60 ns only.
     // Not at 40 ns (`en` low), 50 ns (`en` rises with `d`) nor 70 ns (`en` falls with `d`)
     let run = Scenario::of("reads.msl", "HoldBench").transient(90e-9, 10e-9);
-    assert_eq!(run.instants(AnalysisKind::Transient, "held"), [20 * NS, 60 * NS]);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "held"), [20 * NS, 60 * NS]);
 }
 
 #[test]
@@ -397,7 +397,7 @@ fn a_guard_reads_what_the_reaction_would_read() {
     // 30 ns `y` follows `x` one microstep later: `y.rise()` reads false where `x` changed and
     // `x.changed()` is false where `y` rises, so it never fires
     let run = Scenario::of("reads.msl", "JointBench").transient(50e-9, 10e-9);
-    assert_eq!(run.instants(AnalysisKind::Transient, "joint"), [10 * NS]);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "joint"), [10 * NS]);
 }
 
 impl Run {
@@ -441,7 +441,7 @@ fn handshake_fires_when_req_rises_with_ack_high() {
     // 10 ns (`ack` low), 20 ns (`ack` rises, `req` does not) nor 80 ns (`ack` low)
     let run = Scenario::of("handshake.msl", "HandshakeBench").transient(150e-9, 10e-9);
     let wanted: Vec<i64> = HANDSHAKES.iter().map(|ns| ns * NS).collect();
-    assert_eq!(run.instants(AnalysisKind::Transient, "head"), wanted);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "head"), wanted);
 }
 
 #[test]
@@ -451,12 +451,12 @@ fn an_event_function_in_every_event_position() {
     // `either` is the handshakes plus `ack` falling at 50 and 70 ns
     let run = Scenario::of("handshake.msl", "HandshakeBench").transient(150e-9, 10e-9);
     let wanted: Vec<i64> = HANDSHAKES.iter().map(|ns| ns * NS).collect();
-    assert_eq!(run.instants(AnalysisKind::Transient, "named"), wanted, "a module-body let of the call");
-    assert_eq!(run.instants(AnalysisKind::Transient, "modular"), wanted, "the result of a module");
-    assert_eq!(run.instants(AnalysisKind::Transient, "guarded"), [110 * NS], "a guard after `en.rise()`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "named"), wanted, "a module-body let of the call");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "modular"), wanted, "the result of a module");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "guarded"), [110 * NS], "a guard after `en.rise()`");
     let mut either: Vec<i64> = wanted.iter().copied().chain([50 * NS, 70 * NS]).collect();
     either.sort_unstable();
-    assert_eq!(run.instants(AnalysisKind::Transient, "either"), either, "an operand of `||`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "either"), either, "an operand of `||`");
 }
 
 #[test]
@@ -464,7 +464,7 @@ fn an_event_function_read_as_a_bool_says_whether_it_fired() {
     // §13 rule 2 (UE-04 AC 3): read in a body run on either edge, the call is true exactly where it fired: at the edges of
     // 10, 20, 80 and 100 ns it did not, at 40, 60, 110 and 130 ns it did
     let run = Scenario::of("handshake.msl", "HandshakeBench").transient(150e-9, 10e-9);
-    let read: Vec<(i64, bool)> = run.records(AnalysisKind::Transient, "read").into_iter().map(|(t, r)| (t, Run::flag(&r, "shaken"))).collect();
+    let read: Vec<(i64, bool)> = run.records(SideAnalysisKind::Transient, "read").into_iter().map(|(t, r)| (t, Run::flag(&r, "shaken"))).collect();
     let wanted: Vec<(i64, bool)> = [10, 20, 40, 60, 80, 100, 110, 130].iter().map(|ns| (ns * NS, HANDSHAKES.contains(ns))).collect();
     assert_eq!(read, wanted);
 }
@@ -474,7 +474,7 @@ fn an_event_function_calling_another_fires_under_the_outer_guard() {
     // §13 rule 7 (UE-04 AC 1): `gated` is `handshake(req, ack) && en`: of the handshakes only those with `en` high, 110 and
     // 130 ns, fire it
     let run = Scenario::of("handshake.msl", "HandshakeBench").transient(150e-9, 10e-9);
-    assert_eq!(run.instants(AnalysisKind::Transient, "gated"), [110 * NS, 130 * NS]);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "gated"), [110 * NS, 130 * NS]);
 }
 
 #[test]
@@ -483,10 +483,10 @@ fn an_event_function_binds_named_and_left_out_arguments() {
     // `clk`, 10 and 30 ns; `edge(clk, Some(false), ..)` binds `a` to false and never fires; `edge(clk, a: Some(true), b:
     // Some(true))` fires like the first; `edge(clk)` has `b` false and never fires
     let run = Scenario::of("arguments.msl", "ArgumentsBench").transient(50e-9, 10e-9);
-    assert_eq!(run.instants(AnalysisKind::Transient, "named"), [10 * NS, 30 * NS], "`b` named, `a` left out");
-    assert_eq!(run.instants(AnalysisKind::Transient, "both"), [10 * NS, 30 * NS], "both named");
-    assert!(run.instants(AnalysisKind::Transient, "positional").is_empty(), "`a` positional false");
-    assert!(run.instants(AnalysisKind::Transient, "neither").is_empty(), "`b` left out is false");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "named"), [10 * NS, 30 * NS], "`b` named, `a` left out");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "both"), [10 * NS, 30 * NS], "both named");
+    assert!(run.instants(SideAnalysisKind::Transient, "positional").is_empty(), "`a` positional false");
+    assert!(run.instants(SideAnalysisKind::Transient, "neither").is_empty(), "`b` left out is false");
 }
 
 #[test]
@@ -495,7 +495,7 @@ fn an_event_function_chooses_between_events_by_a_value_read_at_the_instant() {
     // low until 25 ns, so the rise at 10 ns is not the event (the fall is) and the fall at 20 ns fires; the rise at 30 ns
     // fires, `s` being high. A `match` over the flag and an `if` over a counter the body builds with a `for` choose alike.
     let run = Scenario::of("choice.msl", "ChoiceBench").transient(50e-9, 10e-9);
-    assert_eq!(run.instants(AnalysisKind::Transient, "pick"), [20 * NS, 30 * NS], "an `if` over a flag");
-    assert_eq!(run.instants(AnalysisKind::Transient, "chosen"), [20 * NS, 30 * NS], "a `match` over a flag");
-    assert_eq!(run.instants(AnalysisKind::Transient, "counted"), [20 * NS, 30 * NS], "an `if` over a `let` reassigned by a `for`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "pick"), [20 * NS, 30 * NS], "an `if` over a flag");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "chosen"), [20 * NS, 30 * NS], "a `match` over a flag");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "counted"), [20 * NS, 30 * NS], "an `if` over a `let` reassigned by a `for`");
 }

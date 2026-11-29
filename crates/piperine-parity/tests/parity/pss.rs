@@ -10,7 +10,7 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::ngspice::{Ngspice, Reference};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{Context, PssAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, PssAnalysisOptions};
 
 /// The twin's drive and the run's configuration.
 struct PssRun;
@@ -28,8 +28,8 @@ impl PssRun {
 
     fn options() -> PssAnalysisOptions {
         let mut options = PssAnalysisOptions::new(Self::PERIOD).with_tstab(Self::TSTAB);
-        options.dt = Some(Self::STEP);
-        options.dt_max = Some(Self::STEP);
+        options.time_step = Some(Self::STEP);
+        options.max_time_step = Some(Self::STEP);
         options
     }
 }
@@ -43,7 +43,7 @@ impl PssComparison {
         let out = bench.node("vout");
         let orbit = bench
             .circuit()
-            .pss(PssRun::options(), Context::default())
+            .pss(PssRun::options(), AnalysisContext::default())
             .and_then(|solver| solver.solve())
             .unwrap_or_else(|error| panic!("pss_rc: no orbit on {}: {error}", backend.name()));
         let steps: Vec<_> = orbit.trace.iter().collect();

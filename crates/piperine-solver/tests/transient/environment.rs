@@ -9,8 +9,8 @@ use piperine_device_fixtures::solver_devices::environment::{EnvProbe, FLAGS, Fla
 use piperine_device_fixtures::mixed;
 
 use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver, TransientAnalysisOptions};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
 
 /// The host's temperature and the session's `gmin` of every test here.
 const KELVIN: f64 = 350.0;
@@ -53,11 +53,11 @@ fn analog_and_reactions_read_one_gmin_at_the_transient_start() {
     let gnd = b.ground();
     let out = b.node("out");
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &out, &gnd);
-    b.device(EnvironmentProbe::gmin_load(), "g", &[], &[Port::Node(out.clone())]);
-    b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[Port::Net("go".into())]);
-    let ports: Vec<Port> = ["fg", "fs", "rt", "rg", "rs", "go"].map(|n| Port::Net(n.into())).into();
+    b.device(EnvironmentProbe::gmin_load(), "g", &[], &[BindPort::Node(out.clone())]);
+    b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[BindPort::Net("go".into())]);
+    let ports: Vec<BindPort> = ["fg", "fs", "rt", "rg", "rs", "go"].map(|n| BindPort::Net(n.into())).into();
     b.device(EnvironmentProbe::probe(), "env", &[], &ports);
-    let mut context = Context::default();
+    let mut context = AnalysisContext::default();
     context.tolerances.gmin = GMIN;
     let mut solver = Solver::new(b.build().expect("build"))
         .with_context(context)
@@ -80,7 +80,7 @@ fn an_ac_operating_point_carries_the_ac_flag() {
     // FIX-11 AC 3 (§11.1.1): the operating point of an AC analysis is `analysis(Analysis::Ac)`, not
     // `analysis(Analysis::Dc)`; `START` fires once there
     let (mut circuit, _) = EnvironmentProbe::flag_circuit();
-    circuit.ac(Context::default()).expect("ac");
+    circuit.ac(AnalysisContext::default()).expect("ac");
     assert_eq!(FLAGS.with(|f| f.borrow().clone()), vec![[false, false, true, false]]);
 }
 
@@ -95,7 +95,7 @@ fn a_noise_operating_point_carries_the_noise_flag() {
         input_source_name: None,
         output_flow: None,
     };
-    circuit.noise(options, Context::default()).expect("noise");
+    circuit.noise(options, AnalysisContext::default()).expect("noise");
     assert_eq!(FLAGS.with(|f| f.borrow().clone()), vec![[false, false, false, true]]);
 }
 
@@ -133,10 +133,10 @@ impl EnvironmentProbe {
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &mid);
         CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &mid, &gnd);
-        b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[Port::Net("go".into())]);
-        let ports: Vec<Port> = ["fg", "fs", "rt", "rg", "rs", "go"].map(|n| Port::Net(n.into())).into();
+        b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(1.0e-7))], &[BindPort::Net("go".into())]);
+        let ports: Vec<BindPort> = ["fg", "fs", "rt", "rg", "rs", "go"].map(|n| BindPort::Net(n.into())).into();
         b.device(EnvironmentProbe::probe(), "env", &[], &ports);
-        let mut context = Context::default();
+        let mut context = AnalysisContext::default();
         context.tolerances.temperature = KELVIN;
         context.tolerances.gmin = GMIN;
         Solver::new(b.build().expect("build"))

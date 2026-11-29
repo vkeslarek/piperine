@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn a_failed_run_is_kept_as_its_message_and_the_others_still_run() {
         let package = PlantedPackage::write();
-        let driven = Stimulus::new().drive("level", ParamValue::Int(3), 0.0);
+        let driven = Stimulus::new().drive("level", ParamValue::Integer(3), 0.0);
         let results = ScenarioBatch::new(vec![
             ScenarioRun::new(package.path(), "short", driven.clone()),
             ScenarioRun::new(package.path(), "absent", Stimulus::new()),

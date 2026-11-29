@@ -4,7 +4,7 @@
 use piperine_abi::raw::CallModule;
 use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
 use piperine_solver::abi::{AnalogError, SolverDomain};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, Port, Result, TimePointRule};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
 use crate::array::ArrayPin;
@@ -105,12 +105,12 @@ impl<'a> Netlist<'a> {
         for instance in ir.instances() {
             let body = instance.body();
             let Some(module) = modules.module(body.id()) else { continue };
-            let mut ports: Vec<Port> = instance
+            let mut ports: Vec<BindPort> = instance
                 .bindings()
                 .iter()
                 .map(|r| match r {
-                    NodeRef::Node(id) => Port::Node(nodes[id.index()].clone()),
-                    NodeRef::Ground => Port::Node(ground.clone()),
+                    NodeRef::Node(id) => BindPort::Node(nodes[id.index()].clone()),
+                    NodeRef::Ground => BindPort::Node(ground.clone()),
                 })
                 .collect();
             for c in 0..body.carriers().len() {
@@ -118,16 +118,16 @@ impl<'a> Netlist<'a> {
                     continue;
                 }
                 ports.push(match (instance.net(c), Self::window_of(instance, c)) {
-                    (Some(net), Some(window)) => Port::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
-                    (Some(net), None) => Port::Net(net.path().to_string()),
-                    (None, _) => Port::Open,
+                    (Some(net), Some(window)) => BindPort::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
+                    (Some(net), None) => BindPort::Net(net.path().to_string()),
+                    (None, _) => BindPort::Open,
                 });
             }
             // a drive of one element writes a scalar pin bound to that element of the array net (`Pins::element_drives`)
             for drive in body.drives().iter().filter(|d| d.element.is_some() && d.after.is_none()) {
                 let window = match (instance.net(drive.carrier as usize), drive.element) {
-                    (Some(net), Some(first)) => Port::Window { net: net.path().to_string(), first, length: 1 },
-                    _ => Port::Open,
+                    (Some(net), Some(first)) => BindPort::Window { net: net.path().to_string(), first, length: 1 },
+                    _ => BindPort::Open,
                 };
                 ports.push(window);
             }
@@ -143,7 +143,7 @@ impl<'a> Netlist<'a> {
                     TypeConstant::Real(r) => ParamValue::Real(r.get()),
                     TypeConstant::Bool(b) => ParamValue::Bool(*b),
                     // The solver's integer leaf; an `N`-bit value fits its 64 bits.
-                    TypeConstant::Integer(v) => ParamValue::Int(*v as i64),
+                    TypeConstant::Integer(v) => ParamValue::Integer(*v as i64),
                     // A composite, a float of a width other than `f64` and an integer wider than 64
                     // bits are exactly the pin's bytes (`PinLayout::bytes_in`).
                     TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => ParamValue::Bytes(PinLayout::bytes_in(ir, &param.value_type, *given).ok_or_else(|| {
@@ -174,19 +174,19 @@ impl<'a> Netlist<'a> {
     /// is bound to the drive net of this instance's drive, and the others pin, when the body calls `others()`, to the
     /// others net of that drive, or to the value net when the instance holds no drive (§5.2.11). A net that records no
     /// resolution leaves both pins open.
-    fn resolved_ports(ir: &Ir, instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Vec<Port> {
+    fn resolved_ports(ir: &Ir, instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Vec<BindPort> {
         let reads_others = instance.body().reads_others(c as u32);
         let resolution = instance.net(c).and_then(|net| net.resolution().map(|resolution| (net, resolution)));
         let Some((value, resolution)) = resolution else {
-            return if reads_others { vec![Port::Open, Port::Open] } else { vec![Port::Open] };
+            return if reads_others { vec![BindPort::Open, BindPort::Open] } else { vec![BindPort::Open] };
         };
         let held = resolution.holders.iter().position(|holder| *holder == Some(Holder { instance: instance.id(), carrier: c as u32 }));
-        let drive = held.map_or(Port::Open, |k| Port::Net(ir.net(resolution.drives[k]).path().to_string()));
+        let drive = held.map_or(BindPort::Open, |k| BindPort::Net(ir.net(resolution.drives[k]).path().to_string()));
         let mut ports = vec![drive];
         if reads_others {
             ports.push(match held {
-                Some(k) => resolution.others.iter().find(|(drive, _)| *drive as usize == k).map_or(Port::Open, |(_, net)| Port::Net(ir.net(*net).path().to_string())),
-                None => Port::Net(value.path().to_string()),
+                Some(k) => resolution.others.iter().find(|(drive, _)| *drive as usize == k).map_or(BindPort::Open, |(_, net)| BindPort::Net(ir.net(*net).path().to_string())),
+                None => BindPort::Net(value.path().to_string()),
             });
         }
         ports

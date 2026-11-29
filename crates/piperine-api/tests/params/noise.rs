@@ -231,7 +231,7 @@ mod report {
     impl Contributions {
         /// One contribution of `element`, named `source` (empty: unnamed), with the power density `psd`.
         fn contribution(element: &str, source: &str, psd: &[f64]) -> NoiseContribution {
-            NoiseContribution { element: element.into(), source: source.into(), kind: NoiseKind::Thermal, integrated_sq: 0.0, psd: psd.to_vec() }
+            NoiseContribution { element: element.into(), source: source.into(), kind: NoiseKind::Thermal, integrated_squared: 0.0, psd: psd.to_vec() }
         }
     }
 
@@ -242,10 +242,10 @@ mod report {
         // instance path; groups keep their first-seen order; the totals are carried unchanged.
         let result = NoiseAnalysisResult {
             frequencies: vec![1.0, 10.0],
-            out_noise_sq: vec![25.0, 36.0],
+            out_noise_squared: vec![25.0, 36.0],
             integrated_noise: 0.0,
             output_total: 7.5,
-            input_noise_sq: Some(vec![4.0, 9.0]),
+            input_noise_squared: Some(vec![4.0, 9.0]),
             input_total: Some(2.5),
             contributions: vec![
                 Contributions::contribution("top.r1", "thermal", &[9.0, 16.0]),

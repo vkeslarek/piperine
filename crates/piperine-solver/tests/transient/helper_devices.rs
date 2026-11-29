@@ -7,7 +7,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{
-    AnalogReference, CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions,
+    AnalogReference, CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions,
 };
 
 #[test]
@@ -41,7 +41,7 @@ fn rc_step_reads_one_minus_exp() {
     let mut circuit = b.build().expect("build");
 
     let mut solver = circuit
-        .transient(TransientAnalysisOptions::new(tau, tau / 100.0), Context::default())
+        .transient(TransientAnalysisOptions::new(tau, tau / 100.0), AnalysisContext::default())
         .expect("tran");
     solver.apply_initial_conditions(vec![InitialValue { reference: out.clone(), value: 0.0 }]);
     let result = solver.solve().expect("solve");
@@ -80,7 +80,7 @@ struct DeviceNode;
 impl DeviceNode {
     /// The dc node helper `dc_node`.
     fn dc_node(circuit: &mut CircuitInstance, node: &AnalogReference) -> f64 {
-        let result = circuit.dc(Context::default()).expect("dc").solve().expect("solve");
+        let result = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
         result.get_node(&CircuitBuilding::node_id(node)).expect("node solved")
     }
 }

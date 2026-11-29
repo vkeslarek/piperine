@@ -6,7 +6,7 @@ use crate::analyses::tf::TransferFunctionAnalysisOptions;
 use crate::analyses::transient::TransientAnalysisOptions;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::AnalogNetlist;
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSolver;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::noise::NoiseSolver;
@@ -36,7 +36,7 @@ pub struct CircuitInstance {
     pub title: String,
     pub netlist: AnalogNetlist,
     /// The bound device instances (the device contract), bound by `build`.
-    pub(crate) abi: crate::core::bind::Bound,
+    pub(crate) abi: crate::core::bind::BindBound,
     /// What the device instances were bound from.
     pub(crate) recipe: crate::core::bind::Recipe,
     /// The name each node was given to `CircuitBuilder::node` (ground excluded).
@@ -53,7 +53,7 @@ impl CircuitInstance {
     pub fn netlist(&self) -> &AnalogNetlist { &self.netlist }
 
     /// The bound device instances, which `build` binds.
-    pub fn bound(&self) -> &crate::core::bind::Bound { &self.abi }
+    pub fn bound(&self) -> &crate::core::bind::BindBound { &self.abi }
     /// A run error with its unknowns named by the pins and branches of this
     /// circuit; any other error passes through.
     pub(crate) fn name_error(&self, error: piperine_analog_solver::error::AnalogError) -> piperine_analog_solver::error::AnalogError {
@@ -62,7 +62,7 @@ impl CircuitInstance {
 
     /// The bound device instances, mutably.
     /// Kept for a host that mutates the bound device instances between analyses.
-    pub fn bound_mut(&mut self) -> &mut crate::core::bind::Bound { &mut self.abi }
+    pub fn bound_mut(&mut self) -> &mut crate::core::bind::BindBound { &mut self.abi }
 
     /// The values the device instance at `path` is created with, by param
     /// name: what `CircuitBuilder::device` was given (or a later structural
@@ -76,8 +76,8 @@ impl CircuitInstance {
     /// currents — as one unified `Net` list. A node given a name to
     /// `CircuitBuilder::node` is labelled `v(<name>)`. A design's discrete nets
     /// are the bound plan's (`bound().names.nets`).
-    pub fn nets(&self) -> Vec<crate::core::net::Net> {
-        let mut nets = crate::core::net::Net::analog_nets(&self.netlist);
+    pub fn nets(&self) -> Vec<crate::core::net::CoreNet> {
+        let mut nets = crate::core::net::CoreNet::analog_nets(&self.netlist);
         for net in &mut nets {
             let named = self.node_names.iter().find(|(_, r)| net.analog_variable() == Some(r.variable()));
             if let Some((name, _)) = named {
@@ -99,18 +99,18 @@ impl CircuitInstance {
     // one line each — the analysis itself lives in its driver under
     // `crate::analyses`.
 
-    pub fn dc(&mut self, context: Context) -> crate::core::result::Result<DcSolver<'_>> {
+    pub fn dc(&mut self, context: AnalysisContext) -> crate::core::result::Result<DcSolver<'_>> {
         DcSolver::new(self, context)
     }
 
-    pub fn ac(&mut self, context: Context) -> crate::core::result::Result<AcSolver<'_>> {
+    pub fn ac(&mut self, context: AnalysisContext) -> crate::core::result::Result<AcSolver<'_>> {
         AcSolver::new(self, context)
     }
 
     pub fn transient(
         &mut self,
         transient_options: TransientAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<TransientSolver<'_>> {
         TransientSolver::new(self, transient_options, context)
     }
@@ -118,7 +118,7 @@ impl CircuitInstance {
     pub fn noise(
         &mut self,
         options: NoiseAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<NoiseSolver<'_>> {
         NoiseSolver::new(self, options, context)
     }
@@ -126,7 +126,7 @@ impl CircuitInstance {
     pub fn transfer_function(
         &mut self,
         options: TransferFunctionAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<TransferFunctionSolver<'_>> {
         TransferFunctionSolver::new(self, options, context)
     }
@@ -134,12 +134,12 @@ impl CircuitInstance {
     /// DC sensitivity analysis (`.sens`): `∂(output)/∂(param)` at the
     /// operating point over the restamp path — see
     /// `SensSolver`.
-    pub fn sens(
+    pub fn sensitivity(
         &mut self,
-        options: crate::analyses::sens::SensAnalysisOptions,
-        context: Context,
-    ) -> crate::core::result::Result<crate::analyses::sens::SensSolver<'_>> {
-        crate::analyses::sens::SensSolver::new(self, options, context)
+        options: crate::analyses::sens::SensitivityAnalysisOptions,
+        context: AnalysisContext,
+    ) -> crate::core::result::Result<crate::analyses::sens::SensitivitySolver<'_>> {
+        crate::analyses::sens::SensitivitySolver::new(self, options, context)
     }
 
     /// DC adjoint sensitivity (dv-gradients DVG-08): `∂(output)/∂(param)`
@@ -148,7 +148,7 @@ impl CircuitInstance {
     pub fn adjoint(
         &mut self,
         options: crate::analyses::adjoint::AdjointOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::adjoint::AdjointSolver<'_>> {
         crate::analyses::adjoint::AdjointSolver::new(self, options, context)
     }
@@ -158,7 +158,7 @@ impl CircuitInstance {
     pub fn pss(
         &mut self,
         options: crate::analyses::pss::PssAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::pss::PssSolver<'_>> {
         crate::analyses::pss::PssSolver::new(self, options, context)
     }
@@ -169,7 +169,7 @@ impl CircuitInstance {
     pub fn pz(
         &mut self,
         options: crate::analyses::pz::PoleZeroOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::pz::PoleZeroSolver<'_>> {
         crate::analyses::pz::PoleZeroSolver::new(self, options, context)
     }
@@ -179,7 +179,7 @@ impl CircuitInstance {
     pub fn sp(
         &mut self,
         options: crate::analyses::sp::SpOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::sp::SpSolver<'_>> {
         crate::analyses::sp::SpSolver::new(self, options, context)
     }
@@ -188,7 +188,7 @@ impl CircuitInstance {
     //
     // Host writes to the bound device instances, and the per-run temperature.
 
-    pub(crate) fn setup_all(&mut self, ctx: &Context) -> crate::core::result::Result<()> {
+    pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::core::result::Result<()> {
         if self.is_set_up { return Ok(()); }
         self.abi.set_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
         self.is_set_up = true;
@@ -368,7 +368,7 @@ impl CircuitInstance {
     pub(crate) fn from_netlist(
         title: impl Into<String>,
         netlist: AnalogNetlist,
-        abi: crate::core::bind::Bound,
+        abi: crate::core::bind::BindBound,
         recipe: crate::core::bind::Recipe,
     ) -> Self {
         Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false }

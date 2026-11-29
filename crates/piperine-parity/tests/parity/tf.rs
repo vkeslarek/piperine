@@ -7,7 +7,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AnalogVariable, Context, TransferFunctionAnalysisOptions};
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, TransferFunctionAnalysisOptions};
 
 /// A transfer-function twin compared with the reference on one backend.
 struct TfComparison;
@@ -18,7 +18,7 @@ impl TfComparison {
         let options = TransferFunctionAnalysisOptions { output: AnalogVariable::Node(bench.node("vout")), output_ref: None, input_source: bench.source("v1") };
         let result = bench
             .circuit()
-            .transfer_function(options, Context::default())
+            .transfer_function(options, AnalysisContext::default())
             .and_then(|mut solver| solver.solve())
             .unwrap_or_else(|error| panic!("tf_divider: the transfer does not solve on {}: {error}", backend.name()));
         let Reference::Golden(golden) = reference else { return };

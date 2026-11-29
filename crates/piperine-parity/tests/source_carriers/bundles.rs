@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_api::{Field, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::{Context, NodeIdentifier};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_parity::project::Project;
 
 use piperine_parity::mixed;
@@ -37,7 +37,7 @@ impl Model {
     fn operating_point(&self, top: &str, name: &str) -> f64 {
         let mut running = self.project.compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.{name}")).unwrap_or_else(|| panic!("no node `{top}.{name}`")).id().index());
-        running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
+        running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves").get_node(&node).expect("a node voltage")
     }
 
     /// The integer fields of every record of the stream `name` a run wrote, in order.

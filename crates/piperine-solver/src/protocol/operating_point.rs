@@ -5,7 +5,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::sides::{AnalogSide, AnalysisKind, DiscreteSide, Horizon, InstantMode, Restart, Tick};
+use super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, Restart, Tick};
 use super::transient::{Ended, Protocol};
 
 
@@ -24,7 +24,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// `Ended::Finish` and a later `transient` does nothing.
     pub fn operating_point(&mut self) -> Result<Ended> {
         let at = self.now_tick;
-        let analysis = AnalysisKind::OperatingPoint;
+        let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
         self.discrete.start(at)?;
         self.land_previous_point_settle_commits(at);
@@ -35,7 +35,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         let mut samples = Vec::new();
         let quiet = InstantMode { is_static: true, settle: false };
         // Time does not advance in an operating point.
-        let bound = Horizon { stop: at, crossing: at };
+        let bound = SideHorizon { stop: at, crossing: at };
         loop {
             if unknowns {
                 rounds += 1;

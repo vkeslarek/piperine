@@ -7,9 +7,9 @@ pub use piperine_abi::{device, layout, raw, shape, thunk};
 pub use crate::core::builder::CircuitBuilder;
 pub use crate::core::circuit::CircuitInstance;
 // Bind: what a netlist of device instances is made of.
-pub use crate::core::bind::{Bound, Hold, NameMap, NetName, ParamValue, Port, Site};
+pub use crate::core::bind::{BindBound, Hold, NameMap, NetName, ParamValue, BindPort, BindSite};
 // What a host names about a device
-pub use crate::core::introspect::{ProbeSelection, Value, ValueKind};
+pub use crate::core::introspect::{ProbeSelection, IntrospectValue, ValueKind};
 // Naming
 pub use piperine_analog_solver::math::linear::{AsIndex, Stamp};
 pub use piperine_analog_solver::math::iv::InitialValue;
@@ -24,7 +24,7 @@ pub use crate::analyses::transient::TransientAnalysisOptions;
 // Integration (kernels read phase/coeffs)
 pub use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 // Run config + results
-pub use crate::analyses::{AnalysisKind, Context};
+pub use crate::analyses::{ContextAnalysisKind, AnalysisContext};
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::core::result::{NoiseContribution, Result, SolverStats};
 pub use piperine_analog_solver::error::{AnalogError, SolverDomain};

@@ -22,13 +22,13 @@ static INIT: Once = Once::new();
 /// pass). The names match the constraint event-term names (`dc`/`tran`/`ac`)
 /// exactly — the `as_str` is the comparison key the device reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnalysisKind {
+pub enum ContextAnalysisKind {
     Dc,
     Tran,
     Ac,
 }
 
-impl AnalysisKind {
+impl ContextAnalysisKind {
     /// The analysis's event-term name — the comparison key the device
     /// matches against a margin's `analyses` set.
     pub fn as_str(&self) -> &'static str {
@@ -48,7 +48,7 @@ impl AnalysisKind {
 ///
 /// `Debug`/`Default` are hand-written — see the impls below.
 #[derive(Clone)]
-pub struct Context {
+pub struct AnalysisContext {
     pub tolerances: Tolerances,
     /// The bound on the rounds of an operating point (`E0506`); 20 unless the host says otherwise.
     pub max_rounds: u32,
@@ -58,7 +58,7 @@ pub struct Context {
     pub nodeset: Vec<InitialValue<AnalogReference, f64>>,
 }
 
-impl std::fmt::Debug for Context {
+impl std::fmt::Debug for AnalysisContext {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Context")
             .field("tolerances", &self.tolerances)
@@ -68,7 +68,7 @@ impl std::fmt::Debug for Context {
     }
 }
 
-impl Default for Context {
+impl Default for AnalysisContext {
     fn default() -> Self {
         Self {
             tolerances: Tolerances::default(),
@@ -78,11 +78,11 @@ impl Default for Context {
     }
 }
 
-impl Context {
+impl AnalysisContext {
     /// The default bound on the rounds of an operating point.
     pub const DEFAULT_MAX_ROUNDS: u32 = 20;
 
-    pub fn init_global() {
+    pub fn initialize_global() {
         INIT.call_once(|| {
             // Keep piperine's own diagnostics at INFO, but silence the Cranelift
             // JIT backend (it logs every compiled function's CL IR at INFO via

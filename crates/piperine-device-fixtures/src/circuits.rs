@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 
-use piperine_solver::abi::{AnalogReference, AnalogVariable, NodeIdentifier, ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Net};
+use piperine_solver::abi::{AnalogReference, AnalogVariable, NodeIdentifier, ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, CoreNet};
 
 use crate::circuit::{Capacitor, Diode, OptionalResistor, Resistor, VoltageSource};
 
@@ -74,7 +74,7 @@ impl CircuitBuilding {
     }
 
     /// The solver `Net` of a mapped node.
-    pub fn net_for(circuit: &CircuitInstance, map: &NodeMap, name: &str) -> Net {
+    pub fn net_for(circuit: &CircuitInstance, map: &NodeMap, name: &str) -> CoreNet {
         let var = map.get(name).variable().clone();
         circuit
             .nets()
@@ -123,8 +123,8 @@ impl CircuitBuilding {
     }
 
     /// The two node ports `p` and `n` a two-terminal device is bound to.
-    fn nodes(p: &AnalogReference, n: &AnalogReference) -> [Port; 2] {
-        [Port::Node(p.clone()), Port::Node(n.clone())]
+    fn nodes(p: &AnalogReference, n: &AnalogReference) -> [BindPort; 2] {
+        [BindPort::Node(p.clone()), BindPort::Node(n.clone())]
     }
 
     /// Places a resistor of `r` ohms between `p` and `n` on the builder.

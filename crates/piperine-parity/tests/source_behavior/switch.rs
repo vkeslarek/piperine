@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, Reference};
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, BranchIdentifier, Context, NodeIdentifier};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, BranchIdentifier, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::mixed::BuiltDesign;
 
@@ -32,14 +32,14 @@ impl SwitchReadings {
     fn operating_point(top: &str) -> f64 {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&a).expect("v(a)")
     }
 
     /// What the operating point of `top` fails with.
     fn operating_point_failure(top: &str) -> String {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
-        match running.circuit.dc(Context::default()).and_then(|mut dc| dc.solve()) {
+        match running.circuit.dc(AnalysisContext::default()).and_then(|mut dc| dc.solve()) {
             Ok(_) => String::new(),
             Err(e) => e.to_string(),
         }
@@ -67,7 +67,7 @@ impl SwitchReadings {
     fn operating_point_result(top: &str) -> Result<f64, String> {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        match running.circuit.dc(Context::default()).and_then(|mut dc| dc.solve()) {
+        match running.circuit.dc(AnalysisContext::default()).and_then(|mut dc| dc.solve()) {
             Ok(solved) => Ok(solved.get_node(&a).expect("v(a)")),
             Err(e) => Err(e.to_string()),
         }
@@ -91,7 +91,7 @@ impl SwitchReadings {
     fn ac_magnitude(top: &str) -> f64 {
         let mut running = SwitchModels::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.a")).expect("node a").id().index());
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e5, stop_frequency: 1e5, steps: 1, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
         sweep.iter().next().expect("a point").get_node(&a).expect("v(a)").norm()
     }
@@ -171,7 +171,7 @@ fn an_ac_sweep_takes_the_switch_kind_with_static_false() {
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("sweep", "v(a)", Coordinate::OperatingPoint), 1.0, SwitchReadings::operating_point("SweepBench"));
     let mut running = SwitchModels::project().compile("SweepBench").unwrap_or_else(|r| panic!("{r}"));
     let a = NodeIdentifier::Anonymous(running.ir.node_at("SweepBench.a").expect("node a").id().index());
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac
         .solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e6, steps: 4, logarithmic: true })
         .unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));

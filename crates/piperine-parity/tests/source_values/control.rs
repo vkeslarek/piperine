@@ -5,7 +5,7 @@
 //! cites, never read back from the model.
 #![cfg(unix)]
 
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, NodeIdentifier};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::source::bytes;
 use piperine_parity::source::operators;
@@ -127,7 +127,7 @@ fn an_analog_loop_without_contribution_is_differentiated_through() {
         assert!((at[0] - value).abs() <= SOLVE * value, "{top}: v^4 at {v} V is {value}, the operating point has {}", at[0]);
         let mut running = RUN.project("loops.msl").compile(top).unwrap_or_else(|r| panic!("{r}"));
         let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("a node").id().index());
-        let mut ac = running.circuit.ac(Context::default()).expect("ac");
+        let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
         let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e5, steps: 3, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
         for step in sweep.iter() {
             let gain = step.get_node(&node).expect("v(o)").norm();
@@ -464,7 +464,7 @@ fn a_closure_in_analog_is_differentiated_through() {
         assert!((got - value).abs() <= SOLVE * value, "node {k}: v^3 is {value}, the operating point has {got}");
     }
     let mut running = RUN.project("closures.msl").compile("ClosureBench").unwrap_or_else(|r| panic!("{r}"));
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e5, steps: 3, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
     for name in ["o", "p"] {
         let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("ClosureBench.{name}")).expect("a node").id().index());

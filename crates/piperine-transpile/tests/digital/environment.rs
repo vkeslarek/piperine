@@ -8,7 +8,7 @@
 #![cfg(unix)]
 
 use piperine_ir::{BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, IrBuilder, ValueType};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
@@ -68,7 +68,7 @@ fn a_compiled_reaction_and_drive_read_the_hosts_temperature_gmin_and_source_scal
         .collect();
     w.place("amb", body, vec![], &nets);
     let built = BuiltDesign::new(w.finish());
-    let mut context = Context::default();
+    let mut context = AnalysisContext::default();
     context.tolerances.temperature = KELVIN;
     context.tolerances.gmin = GMIN;
     // 6 ns: the clock changes at 2.5 ns

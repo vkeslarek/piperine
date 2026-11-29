@@ -760,7 +760,7 @@ Proof: run solver | test a_jump_step_over_the_tolerance_is_retaken_smaller ... o
 Proof: run solver | test a_jump_step_at_the_floor_is_accepted_and_counted ... ok
 
 **C22** - An ideal 1 V step into 1 kΩ and 1 nF reads `1 − e⁻¹` V within `reltol` after one time constant (TP-05, AC 4; T10)
-Proof: run solver | test an_ideal_step_is_read_by_an_rc_to_one_minus_e_to_the_minus_one ... ok
+Proof: run solver | test jump_step::an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one ... ok
 
 **C23** - The buck's first 100 µs are within 0.104 mV of the `max_step = 1e-10` run (TP-05, AC 5; T11)
 Proof: run buckacc | test the_first_100_us_match_the_fine_reference_within_0_104_mv ... ok

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use piperine_ir::Ir;
 use piperine_parity::project::Project;
 use piperine_solver::prelude::{Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use piperine_parity::mixed;
 use piperine_ir_fixtures::mixed::TopDesign;
@@ -54,8 +54,8 @@ struct Decoder {
 }
 
 impl Sink for Decoder {
-    fn observe(&mut self, o: &Observation) {
-        if o.analysis != AnalysisKind::Transient {
+    fn observe(&mut self, o: &SideObservation) {
+        if o.analysis != SideAnalysisKind::Transient {
             return;
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return };
@@ -80,7 +80,7 @@ impl DecodedRecords {
         let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let out = Rc::new(RefCell::new(Vec::new()));
         let mut options = TransientAnalysisOptions::new(stop, 1e-9);
-        options.dt_max = 1e-9;
+        options.max_time_step = 1e-9;
         let sink = Decoder { ir: built.ir.clone(), out: out.clone() };
         let mut solver = Solver::new(circuit).with_tran_opts(options).with_sink(Box::new(sink)).build();
         solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));

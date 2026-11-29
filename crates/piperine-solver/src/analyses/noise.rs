@@ -10,7 +10,7 @@
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::DcSolver;
 use crate::core::circuit::CircuitInstance;
@@ -134,7 +134,7 @@ mod noise_tests {
 /// more efficient than solving for each noise source individually.
 pub struct NoiseSolver<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: Context,
+    pub context: AnalysisContext,
     pub dc_point: DcAnalysisResult,
     pub symbolic_matrix: FaerSymbolicMatrix,
     pub options: NoiseAnalysisOptions,
@@ -160,7 +160,7 @@ impl<'a> NoiseSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<Self> {
         Self::observed_by(circuit, options, context, Default::default())
     }
@@ -170,10 +170,10 @@ impl<'a> NoiseSolver<'a> {
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks,
     ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::NOISE)?;
@@ -254,10 +254,10 @@ impl<'a> NoiseSolver<'a> {
             frequencies,
             integrated_noise,
             output_total: output_power.sqrt(),
-            input_noise_sq: (!input_gain_squared.is_empty())
+            input_noise_squared: (!input_gain_squared.is_empty())
                 .then(|| out_noise_sq.iter().zip(&input_gain_squared).map(|(n, gain)| n / gain).collect()),
             input_total: (!input_gain_squared.is_empty()).then(|| input_power.sqrt()),
-            out_noise_sq,
+            out_noise_squared: out_noise_sq,
             contributions,
         })
     }
@@ -288,7 +288,7 @@ impl<'a> NoiseSolver<'a> {
                 element,
                 source,
                 kind,
-                integrated_sq,
+                integrated_squared: integrated_sq,
                 psd,
             });
         }
@@ -361,7 +361,7 @@ impl<'a> NoiseSolver<'a> {
     }
 
     /// The operating point as the assembly's solution vector, and the ambient at `frequency`.
-    fn small_signal_point(circuit: &CircuitInstance, dc_point: &DcAnalysisResult, frequency: f64, context: &Context) -> (Vec<f64>, AssemblyAmbient) {
+    fn small_signal_point(circuit: &CircuitInstance, dc_point: &DcAnalysisResult, frequency: f64, context: &AnalysisContext) -> (Vec<f64>, AssemblyAmbient) {
         let operating_point = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
         let ambient = AssemblyAmbient { time: 0.0, frequency, is_static: false, gmin: context.tolerances.gmin, source_scale: 1.0 };
         (operating_point, ambient)
@@ -374,7 +374,7 @@ impl<'a> NoiseSolver<'a> {
         dc_point: &DcAnalysisResult,
         path: &str,
         options: &NoiseAnalysisOptions,
-        context: &Context,
+        context: &AnalysisContext,
     ) -> crate::core::result::Result<()> {
         let (operating_point, ambient) = Self::small_signal_point(circuit, dc_point, options.sweep_options.start_frequency, context);
         let bound = &mut circuit.abi;
@@ -467,7 +467,7 @@ impl<'a> NoiseSolver<'a> {
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         f_hz: f64,
-        context: &Context,
+        context: &AnalysisContext,
     ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
         let amb = AssemblyAmbient {
@@ -488,7 +488,7 @@ impl<'a> NoiseSolver<'a> {
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
         options: &NoiseAnalysisOptions,
-        context: &Context,
+        context: &AnalysisContext,
     ) -> crate::core::result::Result<OutputTarget> {
         let refuse = |detail: String| {
             piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, detail)

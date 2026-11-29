@@ -18,7 +18,7 @@ use piperine_parity::deviation::Deviation;
 use piperine_parity::ngspice::{Ngspice, Reference};
 use piperine_parity::operating_point::OperatingPoint;
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, TransientAnalysisOptions};
 
 /// What a run of one twin on one backend produced: its deviations and its transient's counters.
 struct Measured {
@@ -42,7 +42,7 @@ impl TwinReadings {
     fn operating_point(twin: &OperatingPoint, golden: &piperine_parity::golden::Golden, backend: Backend) -> Measured {
         let mut bench = Bench::load_on(twin.fixture, backend);
         let ids: Vec<_> = twin.nodes.iter().map(|node| bench.node(node)).collect();
-        let result = bench.circuit().dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         let deviations = twin
             .nodes
             .iter()
@@ -62,7 +62,7 @@ impl TwinReadings {
         let mut rows = Vec::new();
         for (value, wanted) in golden.real(export) {
             bench.set("v1", "dc", value);
-            let result = bench.circuit().dc(Context::default()).expect("dc").solve().expect("the sweep point solves");
+            let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the sweep point solves");
             rows.push((Coordinate::Sweep(value), wanted, result.get_branch(source.clone()).expect("the flow of v1")));
         }
         Measured { deviations: vec![Deviation::of(fixture, "i(v1)", &ToleranceContract::DC_CURRENT, &rows)], steps: None, free_running: None }
@@ -73,7 +73,7 @@ impl TwinReadings {
         let out = bench.node("out");
         let rows = golden.complex("ac_rc_ac");
         let options = AcSweepAnalysisOptions { start_frequency: rows[0].0, stop_frequency: rows[rows.len() - 1].0, steps: rows.len(), logarithmic: true };
-        let swept = bench.circuit().ac(Context::default()).expect("ac").solve_sweep(options).expect("the sweep solves");
+        let swept = bench.circuit().ac(AnalysisContext::default()).expect("ac").solve_sweep(options).expect("the sweep solves");
         let (mut magnitude, mut phase) = (Vec::new(), Vec::new());
         for ((frequency, wanted), step) in rows.iter().zip(swept.iter()) {
             let actual = step.get_node(&out).expect("v(out)");
@@ -105,18 +105,18 @@ impl TwinReadings {
         let rows = golden.real(export);
         let print_step = rows[1].0 - rows[0].0;
         let mut options = TransientAnalysisOptions::new(stop, print_step / 10.0);
-        options.dt_max = print_step / 10.0;
+        options.max_time_step = print_step / 10.0;
         if dt_min > f64::MIN_POSITIVE {
-            options.dt_min = dt_min;
+            options.min_time_step = dt_min;
         }
-        let result = bench.circuit().transient(options, Context::default()).expect("transient").solve().expect("the transient solves");
+        let result = bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("the transient solves");
         let steps: Vec<_> = result.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).expect("a node voltage")).collect());
         let compared: Vec<_> = rows.iter().map(|(time, wanted)| (Coordinate::Time(*time), *wanted, waveform.at(*time).expect("inside the result"))).collect();
         let stats = &result.stats;
         Measured {
             deviations: vec![Deviation::of(fixture, &format!("v({node})"), &ToleranceContract::TRAN_VOLTAGE, &compared)],
-            steps: Some((stats.steps_accepted, stats.steps_rejected, stats.dt_min_floor_hits)),
+            steps: Some((stats.steps_accepted, stats.steps_rejected, stats.min_time_step_floor_hits)),
             free_running: Some(FreeRunning { ngspice_points: rows.len(), steps: TwinReadings::free_running_steps(fixture, backend, stop, print_step, dt_min) }),
         }
     }
@@ -126,11 +126,11 @@ impl TwinReadings {
     fn free_running_steps(fixture: &str, backend: Backend, stop: f64, print_step: f64, dt_min: f64) -> usize {
         let mut bench = Bench::load_on(fixture, backend);
         let mut options = TransientAnalysisOptions::new(stop, print_step / 10.0);
-        options.dt_max = print_step;
+        options.max_time_step = print_step;
         if dt_min > f64::MIN_POSITIVE {
-            options.dt_min = dt_min;
+            options.min_time_step = dt_min;
         }
-        let result = bench.circuit().transient(options, Context::default()).expect("transient").solve().expect("the free transient solves");
+        let result = bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("the free transient solves");
         result.stats.steps_accepted
     }
 
@@ -147,7 +147,7 @@ impl TwinReadings {
         let measure = |kelvin: Option<f64>, printed: &str, quantity: &str| {
             let mut bench = Bench::load_on("temp_res", backend);
             let mid = bench.node("mid");
-            let mut context = Context::default();
+            let mut context = AnalysisContext::default();
             if let Some(kelvin) = kelvin {
                 context.tolerances.set_temperature(kelvin);
             }
@@ -168,9 +168,9 @@ impl TwinReadings {
         let mut bench = Bench::load_on("pss_rc", backend);
         let out = bench.node("vout");
         let mut options = piperine_solver::prelude::PssAnalysisOptions::new(PERIOD).with_tstab(TSTAB);
-        options.dt = Some(1e-9);
-        options.dt_max = Some(1e-9);
-        let orbit = bench.circuit().pss(options, Context::default()).and_then(|solver| solver.solve()).expect("the orbit converges");
+        options.time_step = Some(1e-9);
+        options.max_time_step = Some(1e-9);
+        let orbit = bench.circuit().pss(options, AnalysisContext::default()).and_then(|solver| solver.solve()).expect("the orbit converges");
         let steps: Vec<_> = orbit.trace.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).expect("v(vout)")).collect());
         let rows = golden.real("pss_rc_tran");
@@ -181,7 +181,7 @@ impl TwinReadings {
         let stats = &orbit.trace.stats;
         Measured {
             deviations: vec![Deviation::of("pss_rc", "v(vout)", &ToleranceContract::TRAN_VOLTAGE, &compared)],
-            steps: Some((stats.steps_accepted, stats.steps_rejected, stats.dt_min_floor_hits)),
+            steps: Some((stats.steps_accepted, stats.steps_rejected, stats.min_time_step_floor_hits)),
             free_running: Some(FreeRunning { ngspice_points: last.len(), steps: TwinReadings::free_running_steps("pss_rc", backend, PERIOD, print_step, f64::MIN_POSITIVE) }),
         }
     }

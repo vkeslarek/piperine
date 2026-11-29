@@ -10,7 +10,7 @@ use piperine_solver::prelude::*;
 #[test]
 fn prelude_voltage_divider() {
     let (mut circuit, mid) = HostCircuit::host_circuit();
-    let ctx = Context::default();
+    let ctx = AnalysisContext::default();
     let mut dc = circuit.dc(ctx).unwrap();
     let res = dc.solve().unwrap();
 
@@ -24,7 +24,7 @@ fn prelude_voltage_divider() {
 #[test]
 fn prelude_transient_holds_the_divider() {
     let (mut circuit, mid) = HostCircuit::host_circuit();
-    let mut tran = circuit.transient(TransientAnalysisOptions::new(1.0e-6, 1.0e-7), Context::default()).unwrap();
+    let mut tran = circuit.transient(TransientAnalysisOptions::new(1.0e-6, 1.0e-7), AnalysisContext::default()).unwrap();
     let res = tran.solve().unwrap();
     let last = res.last().expect("steps");
     assert!((last.get_net(&HostCircuit::net_of(&mid)).unwrap() - 5.0).abs() < 1e-6);
@@ -40,7 +40,7 @@ impl HostCircuit {
         let gnd = b.ground();
         let top = b.node("top");
         let mid = b.node("mid");
-        let port = |n: &AnalogReference| Port::Node(n.clone());
+        let port = |n: &AnalogReference| BindPort::Node(n.clone());
         b.device(circuit::VoltageSource::module(), "v1", &[("dc", ParamValue::Real(10.0))], &[port(&top), port(&gnd)]);
         b.device(circuit::Resistor::module(), "r1", &[("r", ParamValue::Real(1000.0))], &[port(&top), port(&mid)]);
         b.device(circuit::Resistor::module(), "r2", &[("r", ParamValue::Real(1000.0))], &[port(&mid), port(&gnd)]);
@@ -49,7 +49,7 @@ impl HostCircuit {
     }
 
     /// The net of helper `net_of`.
-    fn net_of(reference: &AnalogReference) -> Net {
+    fn net_of(reference: &AnalogReference) -> CoreNet {
         reference.into()
     }
 }

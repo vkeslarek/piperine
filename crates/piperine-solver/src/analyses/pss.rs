@@ -19,7 +19,7 @@ use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::core::result::TransientAnalysisResult;
 use crate::core::result::TransientStep;
 use piperine_analog_solver::tolerances::Policy;
-use crate::Context;
+use crate::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogVariable;
 
 // ── request/state ────────────────────────────────────────────────────────
@@ -39,11 +39,11 @@ pub struct PssAnalysisOptions {
     /// Convergence bound on `max_i |x_i(T) − x_i(0)|`. Default `1e-6`,
     /// bounded below by the adaptive integrator per-period reproducibility
     /// (~1e-7) — tighter values just spin at the noise floor.
-    pub shoot_tol: f64,
+    pub shoot_tolerance: f64,
     /// Initial integrator dt for each shot; `None` → `period / 100`.
-    pub dt: Option<f64>,
+    pub time_step: Option<f64>,
     /// The largest step of a shot; `None` leaves the transient's own default.
-    pub dt_max: Option<f64>,
+    pub max_time_step: Option<f64>,
     /// The step budget of every transient of the run (pre-roll and shots); `None` leaves the
     /// transient's own default.
     pub max_steps: Option<usize>,
@@ -51,7 +51,7 @@ pub struct PssAnalysisOptions {
 
 impl PssAnalysisOptions {
     pub fn new(period: f64) -> Self {
-        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tol: 1.0e-6, dt: None, dt_max: None, max_steps: None }
+        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None }
     }
 
     pub fn with_tstab(mut self, tstab: f64) -> Self {
@@ -62,8 +62,8 @@ impl PssAnalysisOptions {
     /// The transient options of one integration of this run, from `start` to `stop`.
     fn transient(&self, start: f64, stop: f64, dt: f64) -> TransientAnalysisOptions {
         let mut options = TransientAnalysisOptions::new(stop, dt).with_start(start);
-        if let Some(dt_max) = self.dt_max {
-            options = options.with_dt_max(dt_max);
+        if let Some(dt_max) = self.max_time_step {
+            options = options.with_max_time_step(dt_max);
         }
         if let Some(budget) = self.max_steps {
             options = options.with_max_steps(budget);
@@ -105,7 +105,7 @@ impl std::fmt::Debug for PssResult {
 pub struct PssSolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: PssAnalysisOptions,
-    context: Context,
+    context: AnalysisContext,
     /// Convergence tunables applied to every inner transient (MD-04).
     pub policy: Policy,
 }
@@ -183,7 +183,7 @@ impl<'a> PssSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: PssAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<Self> {
         if options.period <= 0.0 {
             return Err(AnalogError::simple(
@@ -216,11 +216,11 @@ impl<'a> PssSolver<'a> {
         vars
     }
 
-    fn step_to_vec(step: &TransientStep, vars: &[(usize, Arc<AnalogVariable>)]) -> Vec<f64> {
+    fn step_to_vector(step: &TransientStep, vars: &[(usize, Arc<AnalogVariable>)]) -> Vec<f64> {
         vars.iter().map(|(_, v)| step.get(v.clone()).unwrap_or(0.0)).collect()
     }
 
-    fn vec_to_step(
+    fn vector_to_step(
         x: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
         time: f64,
@@ -244,7 +244,7 @@ impl<'a> PssSolver<'a> {
         t0: f64,
         span: f64,
     ) -> crate::core::result::Result<crate::core::result::TransientAnalysisResult> {
-        let dt = self.options.dt.unwrap_or(self.options.period / 100.0);
+        let dt = self.options.time_step.unwrap_or(self.options.period / 100.0);
         let opts = self.options.transient(t0, t0 + span, dt);
         let mut solver = TransientSolver::new(self.circuit, opts, self.context.clone())?;
         solver.policy = self.policy.clone();
@@ -261,7 +261,7 @@ impl<'a> PssSolver<'a> {
         // Starting state: DC operating point, optionally rolled to `tstab`.
         let mut x0_step: TransientStep = self.starting_step()?;
 
-        let mut x0 = Self::step_to_vec(&x0_step, &vars);
+        let mut x0 = Self::step_to_vector(&x0_step, &vars);
         let mut jacobian: Option<Vec<Vec<f64>>> = None; // (M − I), row-major
         let mut last_dx: Vec<f64> = vec![0.0; n];
         let mut last_g: Vec<f64> = Vec::new();
@@ -269,11 +269,11 @@ impl<'a> PssSolver<'a> {
 
         for iter in 0..self.options.max_shoot_iter.max(1) {
             let arrival = self.shoot(&x0_step, t0, period)?;
-            let x_t = Self::step_to_vec(arrival.final_step()?, &vars);
+            let x_t = Self::step_to_vector(arrival.final_step()?, &vars);
             let g: Vec<f64> = x_t.iter().zip(&x0).map(|(a, b)| a - b).collect();
             residual = g.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
 
-            if residual < self.options.shoot_tol {
+            if residual < self.options.shoot_tolerance {
                 let arrival_step = arrival.final_step()?.clone();
                 let (trace, estimated_settle_time) = self.verify_orbit(&x0_step, &arrival_step, &x_t, &vars, jacobian.as_ref())?;
                 return Ok(PssResult {
@@ -290,7 +290,7 @@ impl<'a> PssSolver<'a> {
 
             let dx = Self::solve_update(&j, &g, iter, residual)?;
             Self::damp_update(&mut x0, &dx);
-            x0_step = Self::vec_to_step(&x0, &vars, t0, &x0_step);
+            x0_step = Self::vector_to_step(&x0, &vars, t0, &x0_step);
             jacobian = Some(j);
             last_dx = dx;
             last_g = g;
@@ -301,7 +301,7 @@ impl<'a> PssSolver<'a> {
             format!(
                 "shooting did not converge in {} iterations (final residual {residual:.3e}, \
                  tol {:.1e}) — the circuit may not be periodic at T={period:.3e}",
-                self.options.max_shoot_iter, self.options.shoot_tol
+                self.options.max_shoot_iter, self.options.shoot_tolerance
             ),
         ))
     }
@@ -357,7 +357,7 @@ impl<'a> PssSolver<'a> {
     fn starting_step(&mut self) -> crate::core::result::Result<TransientStep> {
         let period = self.options.period;
         let t0 = self.options.tstab;
-        let dt = self.options.dt.unwrap_or(period / 100.0);
+        let dt = self.options.time_step.unwrap_or(period / 100.0);
         if t0 > 0.0 {
             let opts = self.options.transient(0.0, t0, dt);
             let mut solver =
@@ -392,7 +392,7 @@ impl<'a> PssSolver<'a> {
     ) -> crate::core::result::Result<()> {
         let (period, t0) = (self.options.period, self.options.tstab);
         let second = self.shoot(arrival_step, t0 + period, period)?;
-        let x_2t = Self::step_to_vec(second.final_step()?, vars);
+        let x_2t = Self::step_to_vector(second.final_step()?, vars);
         for (i, (a, b)) in x_t.iter().zip(&x_2t).enumerate() {
             let tol = 1.0e-9 + 1.0e-3 * a.abs().max(b.abs());
             if (a - b).abs() > tol {
@@ -427,9 +427,9 @@ impl<'a> PssSolver<'a> {
             let eps = 1.0e-7 * x0[col].abs().max(1.0e-3);
             let mut xp = x0.to_vec();
             xp[col] += eps;
-            let xp_step = Self::vec_to_step(&xp, vars, t0, x0_step);
+            let xp_step = Self::vector_to_step(&xp, vars, t0, x0_step);
             let arr = self.shoot(&xp_step, t0, period)?;
-            let xtp = Self::step_to_vec(arr.final_step()?, vars);
+            let xtp = Self::step_to_vector(arr.final_step()?, vars);
             for row in 0..n {
                 // d g_row / d x0_col = M − I (monodromy minus identity).
                 m[row][col] = (xtp[row] - x_t[row]) / eps

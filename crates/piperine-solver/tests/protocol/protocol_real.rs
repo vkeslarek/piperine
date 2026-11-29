@@ -14,8 +14,8 @@ use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
 use piperine_digital_solver::tick::DigitalTick;
-use piperine_solver::abi::{AnalogReference, Bound, ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions, TransientAnalysisResult};
+use piperine_solver::abi::{AnalogReference, BindBound, ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions, TransientAnalysisResult};
 
 #[test]
 fn a_clock_nothing_analog_reads_adds_no_step() {
@@ -54,7 +54,7 @@ fn a_boundary_change_is_delivered_after_the_landing_and_restarts_the_next() {
     let o = b.node("o");
     let c = b.node("c");
     b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(edge))], &[RealCircuit::net("code")]);
-    b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[RealCircuit::net("code"), Port::Node(o.clone())]);
+    b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[RealCircuit::net("code"), BindPort::Node(o.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &c, &gnd);
     let mut circuit = b.build().expect("build");
@@ -70,7 +70,7 @@ fn a_boundary_change_is_delivered_after_the_landing_and_restarts_the_next() {
     // The jump lies inside the step after the landing: that step is tested by
     // the first-order jump estimate, which it passes, so nothing is rejected and no step falls to the floor.
     assert_eq!(result.stats.steps_rejected, 0, "{:?}", result.stats);
-    assert_eq!(result.stats.dt_min_floor_hits, 0);
+    assert_eq!(result.stats.min_time_step_floor_hits, 0);
     assert_eq!(RealCircuit::bytes_of(circuit.bound(), "code"), HIGH.to_vec());
 }
 
@@ -156,19 +156,19 @@ struct RealCircuit;
 
 impl RealCircuit {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The bytes of helper `bytes_of`.
-    fn bytes_of(bound: &Bound, name: &str) -> Vec<u8> {
+    fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
         bound.digital.read(bound.names.nets[&format!("net:{name}")]).to_vec()
     }
 
     /// The run helper `run`.
     fn run(circuit: &mut CircuitInstance, stop: f64, dt: f64) -> TransientAnalysisResult {
         circuit
-            .transient(TransientAnalysisOptions::new(stop, dt), Context::default())
+            .transient(TransientAnalysisOptions::new(stop, dt), AnalysisContext::default())
             .expect("tran")
             .solve()
             .expect("solve")
@@ -194,12 +194,12 @@ impl RealCircuit {
         let top = b.node("top");
         let out = b.node("out");
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &[
-            Port::Node(top.clone()),
-            Port::Node(gnd.clone()),
+            BindPort::Node(top.clone()),
+            BindPort::Node(gnd.clone()),
         ]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
-        b.device(FlakyG::module(), "g1", &[], &[Port::Node(out.clone()), Port::Node(gnd)]);
+        b.device(FlakyG::module(), "g1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd)]);
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(1.0e-5))], &[RealCircuit::net("clk")]);
         b.device(digital::Counter::module(), "cnt", &[], &[RealCircuit::net("clk"), RealCircuit::net("n")]);
         (b.build().expect("build"), out)

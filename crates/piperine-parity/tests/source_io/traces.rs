@@ -87,7 +87,7 @@ fn a_trace_writes_one_record_per_evaluation_with_path_analysis_instant_and_itera
     let (table, records) = Traced::run("DiodeBench", Traced::op());
     assert!(records.len() >= 3, "several evaluations: {records:?}");
     assert!(records.iter().all(|r| r.instance == "DiodeBench.d" && r.stream == "newton"), "{records:?}");
-    assert!(records.iter().all(|r| r.analysis == Some(piperine_solver::protocol::AnalysisKind::OperatingPoint) && r.time == 0.0), "{records:?}");
+    assert!(records.iter().all(|r| r.analysis == Some(piperine_solver::protocol::SideAnalysisKind::OperatingPoint) && r.time == 0.0), "{records:?}");
     let iterations: Vec<u32> = records.iter().filter_map(|r| r.iteration).collect();
     assert_eq!(iterations, (0..records.len() as u32).collect::<Vec<_>>(), "one record per evaluation, numbered from 0");
     let last = Traced::real(records.last().expect("a record"), "v");

@@ -21,8 +21,8 @@ impl<'s> PeriodicRunner<'s> {
     pub(super) fn solve(self, period: f64, tstab: f64, max_step: Option<f64>, print_step: Option<f64>) -> Result<Table, Failure> {
         let AnalysisRun { session, mut circuit, design, held, .. } = self.run;
         let mut options = PssAnalysisOptions::new(period).with_tstab(tstab);
-        options.dt = max_step;
-        options.dt_max = max_step;
+        options.time_step = max_step;
+        options.max_time_step = max_step;
         options.max_steps = session.spec.options.max_steps.map(|budget| budget as usize);
         let orbit = circuit
             .pss(options, session.context.clone())

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use piperine_heap_fixtures::HeapCounter;
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_api::{Cell, Overrides, Project, Record, RecordSink, Session, Table, TransientStatistics};
-use piperine_solver::protocol::{LandingCause, StepEnd};
+use piperine_solver::protocol::{SideLandingCause, StepEnd};
 use piperine_transpile::Settings;
 
 #[global_allocator]
@@ -102,11 +102,11 @@ impl Report {
     fn statistics(statistics: &TransientStatistics, rule: Option<TimePointRule>) -> String {
         let (steps, analog) = (statistics.steps(), statistics.analog());
         let causes = [
-            ("analog-read changed", LandingCause::AnalogReadChanged),
-            ("continuous read", LandingCause::ContinuousRead),
-            ("declared reach only", LandingCause::DeclaredReach),
-            ("irreversible", LandingCause::Irreversible),
-            ("host waiter", LandingCause::HostWaiter),
+            ("analog-read changed", SideLandingCause::AnalogReadChanged),
+            ("continuous read", SideLandingCause::ContinuousRead),
+            ("declared reach only", SideLandingCause::DeclaredReach),
+            ("irreversible", SideLandingCause::Irreversible),
+            ("host waiter", SideLandingCause::HostWaiter),
         ];
         let mut lines = vec![format!("buck statistics: landing rule {}", Report::rule_name(rule)), format!("buck statistics: accepted steps {}", steps.accepted())];
         for (name, cause) in causes {

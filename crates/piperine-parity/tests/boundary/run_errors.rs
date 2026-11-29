@@ -12,7 +12,7 @@ use piperine_api::{Failure, Overrides, Project, Record, RecordSink, Session};
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::host::HostRun;
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// The message of the refusal a source gives at its operating point.
 struct OperatingPointRefusal;
@@ -24,7 +24,7 @@ impl OperatingPointRefusal {
         let mut bench = Bench::load_file_on(name, path, backend);
         let error = bench
             .circuit()
-            .dc(Context::default())
+            .dc(AnalysisContext::default())
             .and_then(|mut dc| dc.solve())
             .map(|_| ())
             .expect_err("the operating point of this design must fail");

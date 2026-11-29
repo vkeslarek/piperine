@@ -9,7 +9,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// The nominal temperature of the twin and of ngspice's `tnom`, kelvin.
 const NOMINAL: f64 = 300.15;
@@ -23,7 +23,7 @@ impl TempComparison {
     fn compare(reference: &Reference, printed: &str, kelvin: Option<f64>, backend: Backend) {
         let mut bench = Bench::load_on("temp_res", backend);
         let mid = bench.node("mid");
-        let mut context = Context::default();
+        let mut context = AnalysisContext::default();
         if let Some(kelvin) = kelvin {
             context.tolerances.set_temperature(kelvin);
         }
@@ -62,7 +62,7 @@ fn temp_res() {
 #[test]
 fn temp_res_at_the_default_temperature() {
     // 27 C: ngspice's `option temp=27` (the `cold` it prints), the solver's default context
-    assert_eq!(Context::default().tolerances.temperature, NOMINAL, "the default temperature is ngspice's 27 C");
+    assert_eq!(AnalysisContext::default().tolerances.temperature, NOMINAL, "the default temperature is ngspice's 27 C");
     let reference = Ngspice::from_environment().run("temp_res");
     for backend in BackendSelection::selected() {
         TempComparison::compare(&reference, "cold", None, backend);

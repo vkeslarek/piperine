@@ -7,7 +7,7 @@
 //! [`Context`](crate::analyses::Context) carries what every analysis shares.
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::core::circuit::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -79,7 +79,7 @@ impl AcSweepAnalysisOptions {
 /// typically converges in a single step.
 pub struct AcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: Context,
+    pub context: AnalysisContext,
     pub dc_point: DcAnalysisResult,
     pub frequency: f64,
 }
@@ -161,7 +161,7 @@ impl<'a> AcSolver<'a> {
     ///
     /// # Returns
     /// Initialized AC solver ready for frequency sweep
-    pub fn new(circuit: &'a mut CircuitInstance, context: Context) -> crate::core::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::core::result::Result<Self> {
         Self::observed_by(circuit, context, Default::default())
     }
 
@@ -170,10 +170,10 @@ impl<'a> AcSolver<'a> {
     /// The sweep itself evaluates nothing the host observes.
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,
-        context: Context,
+        context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks,
     ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::AC)?;

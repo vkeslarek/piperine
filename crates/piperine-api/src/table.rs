@@ -5,7 +5,7 @@
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, Net, PoleZeroResult, SensResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CoreNet, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::CompositeCell;
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
@@ -235,7 +235,7 @@ impl Table {
     /// per `wrt` entry in order. `outputs[i]` is the net the solver differentiated for
     /// `probes[i]`, the key its result holds the derivative under. A derivative the result lacks is
     /// a `Failure`, never a zero.
-    pub fn sensitivities(probes: &[Probe], outputs: &[Net], wrt: &[ParamPath], result: &SensResult) -> Result<Table, Failure> {
+    pub fn sensitivities(probes: &[Probe], outputs: &[CoreNet], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
         let mut columns = vec!["param".to_string()];
         columns.extend(probes.iter().map(|probe| format!("d({})", probe.label())));
         let rows = wrt
@@ -580,13 +580,13 @@ mod tests {
             Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
             Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
         ];
-        let outputs = [Net::node(1, "v(n2)"), Net::node(2, "v(n3)")];
+        let outputs = [CoreNet::node(1, "v(n2)"), CoreNet::node(2, "v(n3)")];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];
         let mut d = std::collections::HashMap::new();
         for (net, param, value) in [("v(n2)", "Top.r2.r", 6.25e-4), ("v(n2)", "Top.r1.r", -1.875e-3), ("v(n3)", "Top.r2.r", 1.0), ("v(n3)", "Top.r1.r", 2.0)] {
             d.insert((net.to_string(), param.to_string()), value);
         }
-        let table = Table::sensitivities(&probes, &outputs, &wrt, &SensResult { d }).expect("table");
+        let table = Table::sensitivities(&probes, &outputs, &wrt, &SensitivityResult { derivatives: d }).expect("table");
         assert_eq!(table.columns, ["param", "d(Top.out)", "d(Top.mid)"]);
         assert_eq!(
             table.rows,
@@ -596,7 +596,7 @@ mod tests {
             ]
         );
         // a derivative the solver did not give is a failure, never a zero
-        let empty = SensResult { d: std::collections::HashMap::new() };
+        let empty = SensitivityResult { derivatives: std::collections::HashMap::new() };
         assert!(Table::sensitivities(&probes, &outputs, &wrt, &empty).is_err());
     }
 }

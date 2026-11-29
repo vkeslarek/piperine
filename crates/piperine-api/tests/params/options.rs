@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use piperine_api::{Cell, Failure, Overrides, Project, Record, Session, Table};
-use piperine_solver::prelude::{Context, TimePointRule};
+use piperine_solver::prelude::{AnalysisContext, TimePointRule};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -122,7 +122,7 @@ const CUBIC: &str = "pub module Cubic(p: Electrical, n: Electrical) {}\nanalog f
 fn no_option_gives_the_default_context() {
     // HII-02 AC 1: a run with no option key builds the solver's own default context
     let session = OptionsSession::open(&OptionsSource::with_parts(THERMOMETER), OptionsSession::op(&["a"])).unwrap_or_else(|f| panic!("{f}"));
-    let (got, want) = (session.context(), Context::default());
+    let (got, want) = (session.context(), AnalysisContext::default());
     assert_eq!(got.tolerances.reltol, want.tolerances.reltol);
     assert_eq!(got.tolerances.abstol, want.tolerances.abstol);
     assert_eq!(got.tolerances.vntol, want.tolerances.vntol);
@@ -141,7 +141,7 @@ fn tolerance_keys_reach_the_context() {
     assert_eq!((got.reltol, got.abstol, got.vntol, got.trtol), (1e-5, 1e-14, 2e-7, 3.0));
     let only = Overrides { reltol: Some(1e-5), ..OptionsSession::op(&["a"]) };
     let session = OptionsSession::open(&OptionsSource::with_parts(THERMOMETER), only).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(session.context().tolerances.abstol, Context::default().tolerances.abstol, "an option not given keeps its default");
+    assert_eq!(session.context().tolerances.abstol, AnalysisContext::default().tolerances.abstol, "an option not given keeps its default");
 }
 
 #[test]
@@ -149,13 +149,13 @@ fn temp_is_celsius_read_by_temperature() {
     // HII-02 AC 3: `temp = 75` makes `temperature()` read 75 + 273.15 kelvin; a design whose source
     // is `temperature()` volts shows it
     let hot = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), Overrides { temp: Some(75.0), ..OptionsSession::op(&["a"]) }).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
-    let default = Context::default().tolerances.temperature;
+    let default = AnalysisContext::default().tolerances.temperature;
     let cold = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), OptionsSession::op(&["a"])).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
     // The operating point stops Newton when the update is within `reltol * |x| + vntol` (the
     // solver's convergence criterion, `Tolerances::has_converged`), so a reading is exact only
     // to that bound: with `--reltol 1e-9 --vntol 1e-12` the same run reads 300.15 exactly. Each
     // reading is held to that bound at its own value, and the two to the sum of their bounds.
-    let t = Context::default().tolerances;
+    let t = AnalysisContext::default().tolerances;
     let bound = |x: f64| t.reltol * x.abs() + t.vntol;
     assert!((hot - 348.15).abs() <= bound(348.15), "temp = 75 reads 348.15 K: {hot}");
     assert!((cold - default).abs() <= bound(default), "no `temp` leaves the default {default} K: {cold}");

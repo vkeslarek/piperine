@@ -12,7 +12,7 @@ use piperine_ir::{
     ExpressionId, IrBuilder, Local, NodeRole, Operator, QuantityRole, IrReal, Statement, Stream, StreamField, Terminal, ValueType,
 };
 use piperine_solver::prelude::NodeIdentifier;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 use piperine_transpile::{Error, Transpiler};
 
 use crate::pin_bytes::PinBytes;
@@ -377,7 +377,7 @@ fn static_is_true_only_in_the_equilibrium() {
     let at_rest: Vec<Vec<u8>> = seen
         .all()
         .into_iter()
-        .filter(|o| o.path == "Top.s" && o.analysis == AnalysisKind::OperatingPoint)
+        .filter(|o| o.path == "Top.s" && o.analysis == SideAnalysisKind::OperatingPoint)
         .filter_map(|o| match o.kind {
             ObservationKind::Change { bytes } => Some(bytes),
             _ => None,
@@ -487,7 +487,7 @@ fn an_emit_commits_one_record_and_adds_no_microstep() {
     let records: Vec<(i64, Vec<u8>)> = seen
         .all()
         .into_iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient)
+        .filter(|o| o.analysis == SideAnalysisKind::Transient)
         .filter_map(|o| match o.kind {
             ObservationKind::Record { bytes, .. } if o.path == "Top.probe.trace" => Some(((o.time * 1e15).round() as i64, bytes)),
             _ => None,

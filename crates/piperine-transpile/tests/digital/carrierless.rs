@@ -30,7 +30,7 @@ use piperine_ir::{
 };
 use piperine_plan::RecordLayout;
 use piperine_solver::prelude::{Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 use piperine_transpile::{Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
@@ -150,10 +150,10 @@ impl CarrierlessBodies {
 }
 
 #[derive(Clone, Default)]
-struct Seen(Rc<RefCell<Vec<Observation>>>);
+struct Seen(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Seen {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -167,7 +167,7 @@ fn a_reaction_with_no_carrier_runs_and_its_record_arrives() {
     let circuit = compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     let seen = Seen::default();
     let mut options = TransientAnalysisOptions::new(5e-6, 1e-8);
-    options.dt_max = 1e-8;
+    options.max_time_step = 1e-8;
     let mut solver = Solver::new(circuit).with_tran_opts(options).with_sink(Box::new(seen.clone())).build();
     solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
 
@@ -176,7 +176,7 @@ fn a_reaction_with_no_carrier_runs_and_its_record_arrives() {
         .0
         .borrow()
         .iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient && o.path == "Step.mon.trip")
+        .filter(|o| o.analysis == SideAnalysisKind::Transient && o.path == "Step.mon.trip")
         .filter_map(|o| match &o.kind {
             ObservationKind::Record { bytes, .. } => Some((o.time, bytes.clone())),
             _ => None,

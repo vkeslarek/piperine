@@ -13,14 +13,14 @@ use std::rc::Rc;
 
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::raw::CallModule;
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -37,16 +37,16 @@ fn a_crossing_between_operating_point_rounds_fires_in_the_later_round() {
     let gnd = b.ground();
     let a = b.node("a");
     let r = b.node("r");
-    b.device(RiserCircuit::riser(), "src", &[], &[Port::Node(a.clone())]);
+    b.device(RiserCircuit::riser(), "src", &[], &[BindPort::Node(a.clone())]);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(a), Port::Node(r), RiserCircuit::net("out")]);
+    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a), BindPort::Node(r), RiserCircuit::net("out")]);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let mut solver = Solver::new(b.build().expect("build")).with_sink(Box::new(Collect(Rc::clone(&seen)))).build();
     solver.dc().expect("dc").solve().expect("the operating point");
-    let fired: Vec<Observation> =
+    let fired: Vec<SideObservation> =
         seen.borrow().iter().filter(|o| o.kind == ObservationKind::Crossing && o.path == "cmp.up").cloned().collect();
     assert_eq!(fired.len(), 1, "{fired:?}");
-    assert_eq!(fired[0].analysis, AnalysisKind::OperatingPoint);
+    assert_eq!(fired[0].analysis, SideAnalysisKind::OperatingPoint);
     assert_eq!(mixed::ReactionCounts::of("comparator"), 1);
     let bound = solver.circuit().bound();
     assert_eq!(bound.digital.read(bound.names.nets["net:out"]), HIGH);
@@ -63,9 +63,9 @@ fn a_crossing_between_two_operating_points_fires_at_the_later() {
     let r = b.node("r");
     CircuitBuilding::add_voltage_source(&mut b, "va", 0.3, &a, &gnd);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(a), Port::Node(r), RiserCircuit::net("out")]);
+    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a), BindPort::Node(r), RiserCircuit::net("out")]);
     let mut circuit = b.build().expect("build");
-    circuit.dc(Context::default()).expect("dc").solve().expect("point 1");
+    circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("point 1");
     let out = |c: &piperine_solver::prelude::CircuitInstance| {
         let bound = c.bound();
         bound.digital.read(bound.names.nets["net:out"]).to_vec()
@@ -73,7 +73,7 @@ fn a_crossing_between_two_operating_points_fires_at_the_later() {
     assert_eq!(mixed::ReactionCounts::of("comparator"), 0, "0.3 V: nothing fires");
     assert_eq!(out(&circuit), LOW);
     circuit.set("va", "dc", ParamValue::Real(0.7)).expect("set");
-    circuit.dc(Context::default()).expect("dc").solve().expect("point 2");
+    circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("point 2");
     assert_eq!(mixed::ReactionCounts::of("comparator"), 1, "0.3 V then 0.7 V: it fires at the later point");
     assert_eq!(out(&circuit), HIGH);
 }
@@ -87,7 +87,7 @@ fn an_invalid_ttol_or_etol_fails_the_analysis_with_e0510() {
                 let gnd = b.ground();
                 let r = b.node("r");
                 CircuitBuilding::add_voltage_source(b, "vr", 0.5, &r, &gnd);
-                b.device(ToleranceComparison::tol_comparator(), "cmp", &[(which, ParamValue::Real(bad))], &[Port::Node(top), Port::Node(r)]);
+                b.device(ToleranceComparison::tolerance_comparator(), "cmp", &[(which, ParamValue::Real(bad))], &[BindPort::Node(top), BindPort::Node(r)]);
             });
             assert!(
                 err.contains("E0510") && err.contains("`cmp`") && err.contains("`rise`") && err.contains(which),
@@ -99,7 +99,7 @@ fn an_invalid_ttol_or_etol_fails_the_analysis_with_e0510() {
         let gnd = b.ground();
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(b, "vr", 0.5, &r, &gnd);
-        b.device(ToleranceComparison::tol_comparator(), "cmp", &[], &[Port::Node(top), Port::Node(r)]);
+        b.device(ToleranceComparison::tolerance_comparator(), "cmp", &[], &[BindPort::Node(top), BindPort::Node(r)]);
     });
     assert_eq!(ok, "", "1 ps and 1 ps are valid");
 }
@@ -113,16 +113,16 @@ fn an_invalid_step_cap_fails_the_analysis_with_e0509() {
     // (`source_environment::a_non_positive_bound_step_is_e0509`).
     for bad in [0.0, -1.0e-9, f64::NAN, f64::NEG_INFINITY] {
         let err = RiserCircuit::failing(|b, top| {
-            b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(bad))], &[Port::Node(top)]);
+            b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(bad))], &[BindPort::Node(top)]);
         });
         assert!(err.contains("E0509") && err.contains("`cc`") && err.contains("watch `cap`"), "cap {bad}: {err:?}");
     }
     let ok = RiserCircuit::failing(|b, top| {
-        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(1.0e-6))], &[Port::Node(top)]);
+        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(1.0e-6))], &[BindPort::Node(top)]);
     });
     assert_eq!(ok, "", "1 µs is valid");
     let infinite = RiserCircuit::failing(|b, top| {
-        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(f64::INFINITY))], &[Port::Node(top)]);
+        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(f64::INFINITY))], &[BindPort::Node(top)]);
     });
     assert_eq!(infinite, "", "the watch encodes `not executed` as +∞: it caps nothing");
 }
@@ -132,8 +132,8 @@ struct RiserCircuit;
 
 impl RiserCircuit {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// The riser helper `riser`.
@@ -147,8 +147,8 @@ impl RiserCircuit {
         let gnd = b.ground();
         let top = b.node("top");
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &[
-            Port::Node(top.clone()),
-            Port::Node(gnd),
+            BindPort::Node(top.clone()),
+            BindPort::Node(gnd),
         ]);
         add(&mut b, top);
         let mut solver =
@@ -165,7 +165,7 @@ struct ToleranceComparison;
 
 impl ToleranceComparison {
     /// The tol comparator helper `tol_comparator`.
-    fn tol_comparator() -> &'static CallModule {
+    fn tolerance_comparator() -> &'static CallModule {
         ToleranceWatch::module()
     }
 

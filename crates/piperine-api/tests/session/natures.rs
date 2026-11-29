@@ -9,7 +9,7 @@ use std::fs;
 
 use piperine_api::{Failure, Overrides, Probe, Project, Session};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_solver::prelude::{BranchIdentifier, Context, Tolerances};
+use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
 use piperine_transpile::Settings;
 
 /// `HvElectrical` is compatible with `Electrical` (same quantity names) and tolerates 1 mV of
@@ -81,7 +81,7 @@ impl Designs {
     /// `v(entry)` at the operating point of `session`.
     fn operating_point(session: &mut Session, entry: &str) -> f64 {
         let id = Designs::node(session, entry);
-        let solved = session.circuit().expect("a circuit").dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = session.circuit().expect("a circuit").dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&id).expect("a solved node")
     }
 }

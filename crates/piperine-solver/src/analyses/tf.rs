@@ -7,7 +7,7 @@
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
 //! [`Context`](crate::analyses::Context) carries what every analysis shares.
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::core::circuit::CircuitInstance;
 use piperine_analog_solver::math::faer::FaerSymbolicMatrix;
@@ -67,7 +67,7 @@ pub struct TransferFunctionAnalysisOptions {
 /// 3. Solving the linearized system with unit excitations
 pub struct TransferFunctionSolver<'a> {
     circuit: &'a mut CircuitInstance,
-    context: Context,
+    context: AnalysisContext,
     dc_point: DcAnalysisResult,
     options: TransferFunctionAnalysisOptions,
     symbolic_matrix: FaerSymbolicMatrix,
@@ -103,9 +103,9 @@ impl<'a> TransferFunctionSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: TransferFunctionAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         // Solve DC operating point
@@ -210,7 +210,7 @@ impl<'a> TransferFunctionSolver<'a> {
     fn assemble_dc_stamps(
         circuit: &mut CircuitInstance,
         dc_point: &DcAnalysisResult,
-        context: &Context,
+        context: &AnalysisContext,
     ) -> crate::core::result::Result<Vec<piperine_analog_solver::math::linear::Stamp<AnalogReference, f64>>> {
         // Create state buffer with DC operating point values
         let netlist = circuit.netlist();

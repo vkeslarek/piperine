@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{Field, Overrides, Project, Record, Session};
-use piperine_solver::protocol::AnalysisKind;
+use piperine_solver::protocol::SideAnalysisKind;
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -44,7 +44,7 @@ fn traces_are_recorded_only_for_a_named_stream() {
     assert!(!named.is_empty());
     for record in &named {
         assert_eq!((record.instance.as_str(), record.stream.as_str()), ("Top", "conv"));
-        assert_eq!(record.analysis, Some(AnalysisKind::OperatingPoint));
+        assert_eq!(record.analysis, Some(SideAnalysisKind::OperatingPoint));
         assert!(record.iteration.is_some(), "a trace carries its Newton iteration");
         // the value field, then the site's text field
         assert!(matches!(record.fields.as_slice(), [(v, Field::Real(_)), (who, Field::Text(text))] if v == "v" && who == "who" && text == "top"), "{:?}", record.fields);

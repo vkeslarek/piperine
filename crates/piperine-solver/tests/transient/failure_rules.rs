@@ -14,7 +14,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::failure_rules::{JumpOscillator, LateOscillator, LateSource, NanSource, OpenAboveDc, Oscillator};
 use piperine_device_fixtures::digital;
 
-use piperine_solver::abi::{AnalogError, Port, SolverDomain};
+use piperine_solver::abi::{AnalogError, BindPort, SolverDomain};
 use piperine_analog_solver::error::RunCode;
 use piperine_solver::prelude::*;
 
@@ -33,7 +33,7 @@ fn section_12_unresolvable_noise_output_node_is_an_analysis_error() {
         output_flow: None,
     };
     let err = circuit
-        .noise(options, Context::default())
+        .noise(options, AnalysisContext::default())
         .and_then(|mut n| n.solve())
         .map(|_| ())
         .expect_err("§12: an unresolvable output node must fail");
@@ -51,7 +51,7 @@ fn section_12_unresolvable_noise_reference_node_is_an_analysis_error() {
         output_flow: None,
     };
     let err = circuit
-        .noise(options, Context::default())
+        .noise(options, AnalysisContext::default())
         .and_then(|mut n| n.solve())
         .map(|_| ())
         .expect_err("§12: an unresolvable reference node must fail");
@@ -75,11 +75,11 @@ fn section_15_a_non_finite_stamp_is_a_convergence_failure() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_resistor(&mut b, "r", 1000.0, &a, &gnd);
-    b.device(NanSource::module(), "nan", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(NanSource::module(), "nan", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = circuit
-        .dc(Context::default())
+        .dc(AnalysisContext::default())
         .and_then(|mut dc| dc.solve())
         .map(|_| ())
         .expect_err("§15/§7.3.2.1: a NaN contribution must fail, never converge");
@@ -99,7 +99,7 @@ fn a_non_finite_contribution_is_e0507_and_names_the_instance() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_resistor(&mut b, "r", 1000.0, &a, &gnd);
-    b.device(NanSource::module(), "nan", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(NanSource::module(), "nan", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = FailureCircuit::dc_error(&mut circuit);
@@ -114,7 +114,7 @@ fn section_18_a_non_positive_period_is_an_analysis_error() {
     for period in [0.0, -1e-6] {
         let mut circuit = FailureCircuit::resistor_circuit();
         let err = circuit
-            .pss(FailureCircuit::pss_options(period, 0.0), Context::default())
+            .pss(FailureCircuit::pss_options(period, 0.0), AnalysisContext::default())
             .and_then(|p| p.solve())
             .map(|_| ())
             .expect_err("§18: a non-positive period must fail");
@@ -126,7 +126,7 @@ fn section_18_a_non_positive_period_is_an_analysis_error() {
 fn section_18_a_negative_pre_roll_is_an_analysis_error() {
     let mut circuit = FailureCircuit::resistor_circuit();
     let err = circuit
-        .pss(FailureCircuit::pss_options(1e-3, -1.0), Context::default())
+        .pss(FailureCircuit::pss_options(1e-3, -1.0), AnalysisContext::default())
         .and_then(|p| p.solve())
         .map(|_| ())
         .expect_err("§18: a negative pre-roll must fail");
@@ -141,11 +141,11 @@ fn section_9_exhausting_every_dc_strategy_is_a_convergence_failure() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_resistor(&mut b, "r", 1e6, &a, &gnd);
-    b.device(Oscillator::module(), "osc", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(Oscillator::module(), "osc", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = circuit
-        .dc(Context::default())
+        .dc(AnalysisContext::default())
         .and_then(|mut dc| dc.solve())
         .map(|_| ())
         .expect_err("§9: plain Newton, gmin stepping and source stepping all fail here");
@@ -163,7 +163,7 @@ fn an_equilibrium_that_never_converges_is_e0505_with_its_unknowns() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_resistor(&mut b, "r", 1e6, &a, &gnd);
-    b.device(Oscillator::module(), "osc", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(Oscillator::module(), "osc", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = FailureCircuit::dc_error(&mut circuit);
@@ -236,7 +236,7 @@ fn a_step_that_fails_newton_at_the_floor_is_e0508_with_its_time() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_resistor(&mut b, "r", 1e6, &a, &gnd);
-    b.device(LateOscillator::module(), "late", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(LateOscillator::module(), "late", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = FailureCircuit::tran_error(&mut circuit);
@@ -256,7 +256,7 @@ fn a_singular_transient_step_is_e0503_naming_both_sources() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &a, &gnd);
-    b.device(LateSource::module(), "late", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(LateSource::module(), "late", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = FailureCircuit::tran_error(&mut circuit);
@@ -274,11 +274,11 @@ fn a_singular_ac_point_is_e0503_naming_the_node() {
     let mut b = CircuitBuilder::new("open at ac");
     let gnd = b.ground();
     let a = b.node("a");
-    b.device(OpenAboveDc::module(), "g1", &[], &[Port::Node(a), Port::Node(gnd)]);
+    b.device(OpenAboveDc::module(), "g1", &[], &[BindPort::Node(a), BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
 
     let err = circuit
-        .ac(Context::default())
+        .ac(AnalysisContext::default())
         .and_then(|mut ac| ac.solve_sweep(FailureCircuit::sweep()))
         .map(|_| ())
         .expect_err("a node with no small-signal path must be singular");
@@ -295,12 +295,12 @@ fn a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier() {
     let gnd = b.ground();
     let a = b.node("a");
     CircuitBuilding::add_resistor(&mut b, "r", 1e6, &a, &gnd);
-    b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(5.0e-7))], &[Port::Net("go".to_string())]);
+    b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(5.0e-7))], &[BindPort::Net("go".to_string())]);
     b.device(
         JumpOscillator::module(),
         "jump",
         &[],
-        &[Port::Node(a), Port::Node(gnd), Port::Net("go".to_string())],
+        &[BindPort::Node(a), BindPort::Node(gnd), BindPort::Net("go".to_string())],
     );
     let mut circuit = b.build().expect("build");
 
@@ -371,7 +371,7 @@ impl FailureCircuit {
 
     /// The pss options helper `pss_options`.
     fn pss_options(period: f64, tstab: f64) -> PssAnalysisOptions {
-        PssAnalysisOptions { period, tstab, max_shoot_iter: 4, shoot_tol: 1e-6, dt: None, dt_max: None, max_steps: None }
+        PssAnalysisOptions { period, tstab, max_shoot_iter: 4, shoot_tolerance: 1e-6, time_step: None, max_time_step: None, max_steps: None }
     }
 
     // ─── §17.1 E0503 — a singular solve names the unknowns of the singular part ───
@@ -379,7 +379,7 @@ impl FailureCircuit {
     /// The error of the operating point of `circuit`.
     fn dc_error(circuit: &mut CircuitInstance) -> AnalogError {
         circuit
-            .dc(Context::default())
+            .dc(AnalysisContext::default())
             .and_then(|mut dc| dc.solve())
             .map(|_| ())
             .expect_err("a singular circuit must fail")
@@ -387,9 +387,9 @@ impl FailureCircuit {
 
     /// The error of a transient to 1 µs that starts at 100 ns and may shrink to 10 ns.
     fn tran_error(circuit: &mut CircuitInstance) -> AnalogError {
-        let options = TransientAnalysisOptions::new(1.0e-6, 1.0e-7).with_dt_min(1.0e-8);
+        let options = TransientAnalysisOptions::new(1.0e-6, 1.0e-7).with_min_time_step(1.0e-8);
         circuit
-            .transient(options, Context::default())
+            .transient(options, AnalysisContext::default())
             .and_then(|mut tran| tran.solve())
             .map(|_| ())
             .expect_err("a step no Newton iteration settles must fail")

@@ -6,7 +6,7 @@
 //! time (`TransientSolver::schedule_set` and `schedule_write`).
 
 use piperine_ir::{CarrierRole, ValueType};
-use piperine_solver::abi::Value;
+use piperine_solver::abi::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 
 use piperine_solver::prelude::CircuitInstance;
@@ -50,7 +50,7 @@ pub(crate) enum HostAction {
     /// The discrete net `net` of the plan takes `value`.
     Drive { net: String, value: ParamValue, at: f64 },
     /// The param takes `value`.
-    Set { path: ParamPath, value: Value, at: f64 },
+    Set { path: ParamPath, value: IntrospectValue, at: f64 },
 }
 
 impl Session {
@@ -65,7 +65,7 @@ impl Session {
         let (net, ty, _) = self.top_input(port)?;
         let fits = match (&ty, &value) {
             (ValueType::F64, ParamValue::Real(_)) | (ValueType::Bool, ParamValue::Bool(_)) => true,
-            (ty, ParamValue::Int(n)) => ty.integer_range().is_some_and(|(low, high)| (low..=high).contains(&i128::from(*n))),
+            (ty, ParamValue::Integer(n)) => ty.integer_range().is_some_and(|(low, high)| (low..=high).contains(&i128::from(*n))),
             _ => false,
         };
         if !fits {

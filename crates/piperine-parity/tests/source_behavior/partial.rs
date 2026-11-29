@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::Project;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, Context, NodeIdentifier};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 /// The project of `tests/operators/partial.msl`, and what a bench's operating point reads.
 struct Partial;
@@ -24,7 +24,7 @@ impl Partial {
     fn output(top: &str) -> f64 {
         let mut running = Self::project().compile(top).unwrap_or_else(|r| panic!("{r}"));
         let o = NodeIdentifier::Anonymous(running.ir.node_at(&format!("{top}.o")).expect("node o").id().index());
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&o).expect("v(o)")
     }
 
@@ -110,7 +110,7 @@ fn an_ac_sweep_takes_ddx_at_the_operating_point() {
     let g = is / nvt * (0.6f64 / nvt).exp();
     let mut running = Partial::project().compile("ConductanceAcBench").unwrap_or_else(|r| panic!("{r}"));
     let o = NodeIdentifier::Anonymous(running.ir.node_at("ConductanceAcBench.o").expect("node o").id().index());
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e5, steps: 3, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
     assert_eq!(sweep.iter().count(), 3);
     for step in sweep.iter() {
@@ -126,7 +126,7 @@ fn an_ac_stim_read_by_a_ddx_is_a_constant_of_the_derivative() {
     assert!(Partial::within(3.0, Partial::output("StimulusDdxBench"), 1e-12));
     let mut running = Partial::project().compile("StimulusDdxBench").unwrap_or_else(|r| panic!("{r}"));
     let o = NodeIdentifier::Anonymous(running.ir.node_at("StimulusDdxBench.o").expect("node o").id().index());
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e5, steps: 3, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
     for step in sweep.iter() {
         ToleranceContract::AC_MAGNITUDE.assert(&Point::new("ddx ac_stim", "|v(o)|", Coordinate::Frequency(step.frequency)), 2.0, step.get_node(&o).expect("v(o)").norm());
@@ -140,7 +140,7 @@ fn ddx_of_an_ac_stim_alone_is_zero_and_the_site_still_runs() {
     assert!(Partial::output("StimulusAloneDdxBench").abs() <= 1e-12);
     let mut running = Partial::project().compile("StimulusAloneDdxBench").unwrap_or_else(|r| panic!("{r}"));
     let o = NodeIdentifier::Anonymous(running.ir.node_at("StimulusAloneDdxBench.o").expect("node o").id().index());
-    let mut ac = running.circuit.ac(Context::default()).expect("ac");
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
     let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e3, steps: 1, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
     for step in sweep.iter() {
         ToleranceContract::AC_MAGNITUDE.assert(&Point::new("ddx of ac_stim", "|v(o)|", Coordinate::Frequency(step.frequency)), 0.0, step.get_node(&o).expect("v(o)").norm());
@@ -195,7 +195,7 @@ fn ddx_through_a_fn_with_a_constant_loop_unrolls_it() {
 fn ddx_through_a_fn_reads_an_option_and_a_str_parameter() {
     // `x * gain.unwrap_or(2)` is 5 with `Some(5)` and 2 with the gain left out (the second output); a `str` is bound to its text.
     let mut running = Partial::project().compile("FnOptionBench").unwrap_or_else(|r| panic!("{r}"));
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     let read = |name: &str| solved.get_node(&NodeIdentifier::Anonymous(running.ir.node_at(&format!("FnOptionBench.{name}")).expect("a node").id().index())).expect("a value");
     assert!(Partial::within(5.0, read("o"), 1e-12));
     assert!(Partial::within(2.0, read("p"), 1e-12));
@@ -223,7 +223,7 @@ fn ddx_through_a_method_of_a_struct_reads_the_field_of_its_receiver() {
     // `Gain { k: 7 }.apply(x)` is `x * self.k`: the field of a struct written out is the part it names, so the derivative
     // is 7; the same struct held in a `let` of a `fn` gives its own 9.
     let mut running = Partial::project().compile("FnStructMethodBench").unwrap_or_else(|r| panic!("{r}"));
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     let read = |name: &str| solved.get_node(&NodeIdentifier::Anonymous(running.ir.node_at(&format!("FnStructMethodBench.{name}")).expect("a node").id().index())).expect("a value");
     assert!(Partial::within(7.0, read("o"), 1e-12));
     assert!(Partial::within(9.0, read("p"), 1e-12));

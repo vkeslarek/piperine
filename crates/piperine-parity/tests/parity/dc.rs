@@ -7,7 +7,7 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// One DC sweep comparison: the fixture, ngspice's export and the rows it prints.
 struct Sweep {
@@ -40,7 +40,7 @@ impl Sweep {
         };
         for (sweep, wanted) in rows {
             bench.set("v1", "dc", sweep);
-            let result = bench.circuit().dc(Context::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{fixture}: solve at {sweep} on {}: {error}", backend.name()));
+            let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{fixture}: solve at {sweep} on {}: {error}", backend.name()));
             let actual = result.get_branch(source.clone()).unwrap_or_else(|| panic!("{fixture}: no flow of v1 at {sweep} on {}", backend.name()));
             if let Reference::Golden(golden) = reference {
                 let at = Point::new(fixture, "i(v1)", Coordinate::Sweep(sweep)).with_ngspice(golden.version()).with_backend(backend.name());

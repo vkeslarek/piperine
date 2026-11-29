@@ -18,7 +18,7 @@ use piperine_lang::types::Types;
 use piperine_plan::{Netlist, ParamReads};
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{
-    AnalogVariable, BranchIdentifier, CircuitInstance, Context, Keep, Net, NodeIdentifier, ParamValue,
+    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CoreNet, NodeIdentifier, ParamValue,
     TransientAnalysisOptions,
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
@@ -89,7 +89,7 @@ pub struct Session {
     /// run prints (CLI-22 AC 7 as amended, `long-run` LR-17).
     plotted: Option<Table>,
     /// The context every analysis of the run takes, built from the run's options (HII-02).
-    context: Context,
+    context: AnalysisContext,
     /// The source and the node of a `tf` or `pz` run, resolved against the design.
     transfer: Option<Transfer>,
     /// The output and input a `noise` run resolved at open.
@@ -500,8 +500,8 @@ impl Session {
 
     /// The context a run's options give: the solver's own default with each given option in its
     /// place; `temp` is Celsius in the run and Kelvin in the solver (HII-02 AC 2 and 3).
-    pub(crate) fn context_of(options: &Options) -> Context {
-        let mut context = Context::default();
+    pub(crate) fn context_of(options: &Options) -> AnalysisContext {
+        let mut context = AnalysisContext::default();
         let tolerances = &mut context.tolerances;
         for (given, slot) in [
             (options.reltol, &mut tolerances.reltol),
@@ -618,7 +618,7 @@ impl Session {
     }
 
     /// The context every analysis of this session takes.
-    pub fn context(&self) -> &Context {
+    pub fn context(&self) -> &AnalysisContext {
         &self.context
     }
 
@@ -791,7 +791,7 @@ impl Session {
     }
 
     /// The solved net of `probe` among `nets`, the one a result is keyed by.
-    fn net_of(nets: &[Net], probe: &Probe) -> Result<Net, Failure> {
+    fn net_of(nets: &[CoreNet], probe: &Probe) -> Result<CoreNet, Failure> {
         let variable = match probe {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
@@ -807,7 +807,7 @@ impl Session {
     /// last step, and no window: the rows are the recorder's (`long-run` LR-07).
     fn transient_options(stop: f64, max_step: Option<f64>) -> TransientAnalysisOptions {
         let options = match max_step {
-            Some(step) => TransientAnalysisOptions::new(stop, step).with_dt_max(step),
+            Some(step) => TransientAnalysisOptions::new(stop, step).with_max_time_step(step),
             None => TransientAnalysisOptions::new(stop, stop / 1000.0),
         };
         options.with_keep(Keep::Last)
@@ -968,7 +968,7 @@ mod tests {
         let options = Session::transient_options(1.0, Some(0.25));
         assert_eq!(options.keep, Keep::Last);
         assert_eq!(options.record_from, 0.0);
-        assert_eq!((options.stop_time, options.dt_max), (1.0, 0.25));
+        assert_eq!((options.stop_time, options.max_time_step), (1.0, 0.25));
         assert_eq!(Session::transient_options(1.0, None).keep, Keep::Last);
     }
 }

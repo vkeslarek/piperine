@@ -13,7 +13,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::probe_selection::{StateAndVariableProbe};
 
-use piperine_solver::abi::Port;
+use piperine_solver::abi::BindPort;
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, ProbeSelection, Solver, TransientAnalysisOptions,
 };
@@ -142,7 +142,7 @@ fn ten_devices_one_observable_records_only_that_device() {
     let labels: Vec<String> = (0..N).map(|i| format!("dev{i}")).collect();
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
     let opts = TransientAnalysisOptions::new(1e-5, 1e-7)
-        .with_dt_max(1e-7)
+        .with_max_time_step(1e-7)
         .with_probe_selection(ProbeSelection::new().request("dev3", "state[0]"));
     let res = ProbeRun::run_with_devices(opts, &labels);
     assert!(res.len() >= 100, "at least 100 steps recorded");
@@ -216,9 +216,9 @@ impl ProbeRun {
         let mut b = CircuitBuilder::new("probe-sel");
         let gnd = b.ground();
         let src = b.node("src");
-        b.device(circuit::RampSource::module(), "ramp", &[], &[Port::Node(src.clone()), Port::Node(gnd)]);
+        b.device(circuit::RampSource::module(), "ramp", &[], &[BindPort::Node(src.clone()), BindPort::Node(gnd)]);
         for label in labels {
-            b.device(StateAndVariableProbe::module(), label, &[], &[Port::Node(src.clone())]);
+            b.device(StateAndVariableProbe::module(), label, &[], &[BindPort::Node(src.clone())]);
         }
         b.build().expect("build")
     }

@@ -17,7 +17,7 @@ use piperine_parity::corpus::{Corpus, Twin};
 use piperine_parity::golden::{Complex, Golden};
 use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{Context, NodeIdentifier, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 
 /// The twins only the Rust backend runs: their source reads `now()`, which the interpreter refuses
@@ -354,11 +354,11 @@ impl Comparison {
         let (mut session, _build) = scenario.open(check.backend).unwrap_or_else(|failure| panic!("{}: the session does not open on {}: {failure}", scenario.name(), check.backend.name()));
         let path = format!("{}.{node}", session.top());
         let id = NodeIdentifier::Anonymous(session.ir().node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
-        let context: Context = session.context().clone();
+        let context: AnalysisContext = session.context().clone();
         let stop = scenario.overrides.stop.expect("a transient command names its stop time");
         let mut options = TransientAnalysisOptions::new(stop, scenario.overrides.max_step.expect("a transient command names its step cap"));
-        options.dt_max = options.dt;
-        options.dt_min = dt_min;
+        options.max_time_step = options.time_step;
+        options.min_time_step = dt_min;
         let circuit = session.circuit().expect("a session holds its circuit until it runs");
         let result = circuit.transient(options, context).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{}: the transient does not solve on {}: {error}", scenario.name(), check.backend.name()));
         let steps: Vec<_> = result.iter().collect();

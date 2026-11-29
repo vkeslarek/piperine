@@ -21,7 +21,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_solver::prelude::{AdjointOptions, CircuitInstance, Context, SensAnalysisOptions};
+use piperine_solver::prelude::{AdjointOptions, CircuitInstance, AnalysisContext, SensitivityAnalysisOptions};
 
 /// Relative tolerance scaled to the value's magnitude — both engines agree
 /// to well within the FD's `O(dp²)` truncation plus its condition error.
@@ -39,19 +39,19 @@ const NONLINEAR_REL: f64 = 5.0e-2;
 // `f`, the truncation is zero in theory and ~`1e-12 · condition` in
 // practice — `1e-3` relative agreement is a defensible tight bar.
 #[test]
-fn adjoint_matches_sens_on_the_linear_divider() {
+fn adjoint_matches_sensitivity_on_the_linear_divider() {
     let (mut circuit, info) = AdjointCircuit::build("Top");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
     let params = vec![("r2".to_string(), "r".to_string()), ("v1".to_string(), "dc".to_string())];
 
     let adj = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), Context::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("adjoint solve");
 
     let fd = circuit
-        .sens(SensAnalysisOptions::new(vec![mid.clone()], params.clone()), Context::default())
+        .sensitivity(SensitivityAnalysisOptions::new(vec![mid.clone()], params.clone()), AnalysisContext::default())
         .expect("sens")
         .solve()
         .expect("sens solve");
@@ -78,19 +78,19 @@ fn adjoint_matches_sens_on_the_linear_divider() {
 // "not differentiable". Both engines must return approximately zero
 // (within FD noise). This is the spec's edge case in action.
 #[test]
-fn adjoint_and_sens_agree_on_zero_for_a_dc_invisible_parameter() {
+fn adjoint_and_sensitivity_agree_on_zero_for_a_dc_invisible_parameter() {
     let (mut circuit, info) = AdjointCircuit::build("RcTop");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
     let params = vec![("c1".to_string(), "c".to_string())];
 
     let adj = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), Context::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("adjoint solve");
 
     let fd = circuit
-        .sens(SensAnalysisOptions::new(vec![mid.clone()], params.clone()), Context::default())
+        .sensitivity(SensitivityAnalysisOptions::new(vec![mid.clone()], params.clone()), AnalysisContext::default())
         .expect("sens")
         .solve()
         .expect("sens solve");
@@ -115,7 +115,7 @@ fn adjoint_and_sens_agree_on_zero_for_a_dc_invisible_parameter() {
 // on this nonlinear circuit, and the sign must be physical (raising `r1`
 // lowers V(mid)).
 #[test]
-fn adjoint_matches_sens_on_a_nonlinear_diode_circuit() {
+fn adjoint_matches_sensitivity_on_a_nonlinear_diode_circuit() {
     let (mut circuit, info) = AdjointCircuit::build("DiodeTop");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
     let params = vec![
@@ -125,13 +125,13 @@ fn adjoint_matches_sens_on_a_nonlinear_diode_circuit() {
     ];
 
     let adj = circuit
-        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), Context::default())
+        .adjoint(AdjointOptions::new(mid.clone(), params.clone()), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("adjoint solve");
 
     let fd = circuit
-        .sens(SensAnalysisOptions::new(vec![mid.clone()], params.clone()), Context::default())
+        .sensitivity(SensitivityAnalysisOptions::new(vec![mid.clone()], params.clone()), AnalysisContext::default())
         .expect("sens")
         .solve()
         .expect("sens solve");
@@ -182,7 +182,7 @@ fn a_20_parameter_gradient_costs_exactly_one_extra_solve() {
     }
 
     let result = circuit
-        .adjoint(AdjointOptions::new(mid, params), Context::default())
+        .adjoint(AdjointOptions::new(mid, params), AnalysisContext::default())
         .expect("adjoint")
         .solve()
         .expect("solve");

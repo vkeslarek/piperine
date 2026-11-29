@@ -10,7 +10,7 @@
 #![cfg(unix)]
 
 use piperine_parity::project::Project;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -259,7 +259,7 @@ fn the_supervisor_follows_its_state_table() {
     let all = seen.all();
     let decoded: Vec<(i64, Vec<u8>, Vec<(String, String)>)> = all
         .iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient && o.path == "SupervisorBench.sup.log")
+        .filter(|o| o.analysis == SideAnalysisKind::Transient && o.path == "SupervisorBench.sup.log")
         .filter_map(|o| match &o.kind {
             ObservationKind::Record { site, bytes } => {
                 let (reaction, statement) = site.expect("a record of an emit names its site");

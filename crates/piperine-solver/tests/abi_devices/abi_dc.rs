@@ -10,8 +10,8 @@ use piperine_device_fixtures::circuits::Counting;
 use std::sync::Arc;
 
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
-use piperine_solver::abi::Port;
-use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, Context};
+use piperine_solver::abi::BindPort;
+use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, AnalysisContext};
 
 #[test]
 fn divider_reads_the_analytic_ratio_on_devices() {
@@ -51,7 +51,7 @@ fn source_stepping_scales_sources_through_the_ambient_input() {
     let at = mid.index().expect("mid is solved");
     let full = vin * r2 / (r1 + r2);
 
-    let mut dc = circuit.dc(Context::default()).expect("dc");
+    let mut dc = circuit.dc(AnalysisContext::default()).expect("dc");
     dc.set_source_scale(0.25);
     let scaled = dc.newton().expect("a solve at a quarter of every source");
     assert!((scaled[at] - 0.25 * full).abs() < 1.0e-9, "v(mid) = {} at scale 0.25", scaled[at]);
@@ -69,13 +69,13 @@ fn gmin_stepping_reaches_a_device_through_the_ambient_input() {
     let mut b = CircuitBuilder::new("gmin probe");
     let gnd = b.ground();
     let a = b.node("a");
-    b.device(GminProbe::module(), "probe", &[], &[Port::Node(a.clone())]);
+    b.device(GminProbe::module(), "probe", &[], &[BindPort::Node(a.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0, &a, &gnd);
     let mut circuit = b.build().expect("build");
     let at = a.index().expect("a is solved");
-    let gmin = Context::default().tolerances.gmin;
+    let gmin = AnalysisContext::default().tolerances.gmin;
 
-    let mut dc = circuit.dc(Context::default()).expect("dc");
+    let mut dc = circuit.dc(AnalysisContext::default()).expect("dc");
     dc.set_gmin_extra(0.5);
     let stepped = dc.newton().expect("a solve on a gmin step");
     let expected = (gmin + 0.5) / 1.5;
@@ -101,7 +101,7 @@ fn the_dc_driver_iterates_with_the_plans_strategy() {
     CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &mid, &gnd);
     let mut circuit = b.build().expect("build");
     let plan = ConvergencePlan::default().with_newton(Box::new(Counting(Arc::clone(&calls))));
-    let result = circuit.dc(Context::default()).expect("dc").with_plan(plan).solve().expect("solve");
+    let result = circuit.dc(AnalysisContext::default()).expect("dc").with_plan(plan).solve().expect("solve");
     let seen = calls.load(std::sync::atomic::Ordering::SeqCst);
     assert!(result.stats.newton_iterations > 1, "a diode takes several iterations");
     assert_eq!(seen, result.stats.newton_iterations as usize, "one damp_update per iteration of the plan's strategy");
@@ -113,7 +113,7 @@ struct DividerOperatingPoint;
 impl DividerOperatingPoint {
     /// The dc node helper `dc_node`.
     fn dc_node(circuit: &mut CircuitInstance, node: &AnalogReference) -> f64 {
-        let result = circuit.dc(Context::default()).expect("dc").solve().expect("solve");
+        let result = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
         result.get_node(&CircuitBuilding::node_id(node)).expect("node solved")
     }
 

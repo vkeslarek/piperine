@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 
 use piperine_api::{Built, Failure, Overrides, ParamValue, Project, RunSpec, Session};
-use piperine_solver::prelude::{Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -187,7 +187,7 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
     assert!(matches!(session.built(), Built::Compiled { .. }), "{:?}", session.built());
     // a transient of the bound circuit: 5 us, the `step` run's stop
     let circuit = session.circuit().expect("a circuit before any run");
-    let result = circuit.transient(TransientAnalysisOptions::new(5e-6, 5e-9), Context::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
+    let result = circuit.transient(TransientAnalysisOptions::new(5e-6, 5e-9), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
     assert!(result.len() > 1, "the transient ran");
     assert_eq!(compiler.design_builds(), 1, "no analysis ran the compiler");
     // a second session on the same cache builds nothing
@@ -209,7 +209,7 @@ fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
     let mut session = SessionOpening::open(&text, &SessionOpening::flags("op", "rust", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     assert!(session.ir().net_at("Top.en").is_some(), "the port is a net of the top");
     let circuit = session.circuit().expect("a circuit");
-    let result = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), Context::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
+    let result = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
     // the first step is the operating point; a `Bit` is laid out as its value byte (abi.md P3):
     // nothing wrote `en` after its initial value, so it holds `true`
     let first = result.get(0).expect("the operating point");

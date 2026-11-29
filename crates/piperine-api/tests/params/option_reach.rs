@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_api::{Cell, Overrides, Project, Session, Table};
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -48,7 +48,7 @@ impl Bistable {
 
     /// The resistance with no `temp` given, and at `HOT`.
     fn default_resistance() -> f64 {
-        Bistable::resistance(Context::default().tolerances.temperature)
+        Bistable::resistance(AnalysisContext::default().tolerances.temperature)
     }
 
     fn hot_resistance() -> f64 {

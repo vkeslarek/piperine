@@ -177,8 +177,8 @@ mod tests {
         let cache = tempfile::tempdir().expect("a build cache");
         let mut session = Sessions::open(&package, &cache);
         let accepted = Stimulus::new()
-            .drive("level", ParamValue::Int(5), 0.0)
-            .drive("level", ParamValue::Int(9), 1e-6)
+            .drive("level", ParamValue::Integer(5), 0.0)
+            .drive("level", ParamValue::Integer(9), 1e-6)
             .set("r1.r", 2000.0, 1e-6)
             .ramp("r1.r", Ramp { from: 2000.0, to: 1000.0, start: 1.2e-6, duration: 0.4e-6, step: 500.0 });
         accepted.apply(&mut session).unwrap_or_else(|refusal| panic!("{refusal}"));

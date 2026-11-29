@@ -8,7 +8,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
 use piperine_parity::operating_point::OperatingPoint;
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// An operating-point twin held to the ngspice reference on every selected backend.
 struct OperatingPointComparison;
@@ -59,7 +59,7 @@ fn diode_rs_with_rs_zero_merges_and_matches_rdiode() {
         let mut merged = Bench::load_file_with_on("diode_rs", Bench::twin_path("diode_rs"), backend, &Overrides::new(&[("d1.rs".to_string(), 0.0)]));
         assert_eq!(merged.ir().nodes().count() + 1, series.ir().nodes().count(), "{}: rs = 0 merges a and ai", backend.name());
         let a = merged.node("a");
-        let solved = merged.circuit().dc(Context::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve on {}: {error}", backend.name()));
+        let solved = merged.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve on {}: {error}", backend.name()));
         let actual = solved.get_node(&a).expect("v(a)");
         let Reference::Golden(golden) = &reference else { continue };
         let at = Point::new("diode_rs rs=0", "v(a)", Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());

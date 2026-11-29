@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use piperine_parity::project::Project;
-use piperine_solver::protocol::{AnalysisKind, ObservationKind};
+use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -108,7 +108,7 @@ fn no_never_record_fails_while_not_enabled() {
     // each record names its own site (abi.md C5), decoded with `Ir::record_at`
     let decoded: Vec<(i64, Vec<u8>, Vec<(String, String)>)> = all
         .iter()
-        .filter(|o| o.analysis == AnalysisKind::Transient)
+        .filter(|o| o.analysis == SideAnalysisKind::Transient)
         // its record pin: the instance path and the stream
         .filter(|o| o.path == format!("{never_at}.checks"))
         .filter_map(|o| match &o.kind {

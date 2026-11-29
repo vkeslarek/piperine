@@ -14,7 +14,7 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 
 /// How the transient of a twin is configured from ngspice's export.
 struct TranRun;
@@ -32,7 +32,7 @@ impl TranRun {
     fn options_to(times: &[f64], stop: f64) -> TransientAnalysisOptions {
         let print_step = times[1] - times[0];
         let mut options = TransientAnalysisOptions::new(stop, print_step / 10.0);
-        options.dt_max = print_step / 10.0;
+        options.max_time_step = print_step / 10.0;
         options
     }
 
@@ -54,7 +54,7 @@ impl TranRun {
         };
         let times: Vec<f64> = rows.iter().map(|(t, _)| *t).collect();
         let options = options_of(&times);
-        let result = bench.circuit().transient(options, Context::default()).expect("transient").solve().unwrap_or_else(|error| panic!("{fixture}: the transient does not solve on {}: {error}", backend.name()));
+        let result = bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().unwrap_or_else(|error| panic!("{fixture}: the transient does not solve on {}: {error}", backend.name()));
         let steps: Vec<_> = result.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).unwrap_or_else(|| panic!("{fixture}: no {quantity}"))).collect());
         let Reference::Golden(golden) = reference else { return };
@@ -92,10 +92,10 @@ const FLOOR_ROWS: usize = 20;
 fn the_transient_step_cap_is_a_tenth_of_the_print_step() {
     let times = [0.0, 0.1e-6, 0.2e-6];
     let options = TranRun::options(&times);
-    assert_eq!(options.dt_max, (times[1] - times[0]) / 10.0);
+    assert_eq!(options.max_time_step, (times[1] - times[0]) / 10.0);
     assert_eq!(options.stop_time, 10e-6);
     let shifted = TranRun::options(&[1e-7, 3e-7]);
-    assert_eq!(shifted.dt_max, 2e-8);
+    assert_eq!(shifted.max_time_step, 2e-8);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn tran_corner() {
     for backend in BackendSelection::compiled() {
         let options = |times: &[f64]| {
             let mut options = TranRun::options_to(times, FLOOR_STOP);
-            options.dt_min = 1e-9;
+            options.min_time_step = 1e-9;
             options
         };
         TranComparison::compare_with("tran_corner", "top", &reference, backend, FLOOR_ROWS, options);
@@ -150,7 +150,7 @@ fn tran_floor() {
     for backend in BackendSelection::compiled() {
         let mut bench = Bench::load_on("tran_floor", backend);
         let options = TranRun::options_to(&[0.0, 0.1e-6], FLOOR_STOP);
-        let error = bench.circuit().transient(options, Context::default()).and_then(|mut tran| tran.solve()).map(|_| ()).expect_err("the step no Newton iteration settles must fail");
+        let error = bench.circuit().transient(options, AnalysisContext::default()).and_then(|mut tran| tran.solve()).map(|_| ()).expect_err("the step no Newton iteration settles must fail");
         let text = error.to_string();
         assert!(text.contains("E0508"), "{}: {text}", backend.name());
         let time = text.split("at t = ").nth(1).and_then(|t| t.split(' ').next()).and_then(|t| t.parse::<f64>().ok()).expect("the time of the failing step");
@@ -195,7 +195,7 @@ fn tran_rc_with_a_scaled_derivative() {
         Reference::Skipped => vec![(0.0, 0.0), (0.1e-6, 0.0)],
     };
     let times: Vec<f64> = rows.iter().map(|(t, _)| *t).collect();
-    let result = bench.circuit().transient(TranRun::options(&times), Context::default()).expect("transient").solve().unwrap_or_else(|error| panic!("tran_rc_scaled: the transient does not solve: {error}"));
+    let result = bench.circuit().transient(TranRun::options(&times), AnalysisContext::default()).expect("transient").solve().unwrap_or_else(|error| panic!("tran_rc_scaled: the transient does not solve: {error}"));
     let steps: Vec<_> = result.iter().collect();
     let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).expect("v(out)")).collect());
     let Reference::Golden(golden) = &reference else { return };
