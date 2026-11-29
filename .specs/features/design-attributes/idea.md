@@ -41,7 +41,7 @@ Uses named so far:
   1. **Trait implementation as the attachment.** An attribute's data is a trait the library declares (`trait Footprint { const FOOTPRINT: …; }`) and the library writes `impl Footprint for std::spice::Resistor { … }` — reuses coherence rules (who may implement what for whom, §3.7.7), no new syntax; `#[schematic_symbol(…)]` on the item would then be sugar for an impl of a std trait.
   2. **Out-of-line attribute blocks.** A form like `#[schematic_port("P")] for Resistor::p;` that a library writes elsewhere; needs its own coherence rule (one owner per attribute and item).
   3. **Attribute overlays in the package manifest or a side file** — data, not MSL; simplest for tools, weakest for type checking.
-  The spec should prefer the option that adds no special case (option 1 fits "builtins follow user-item rules" best) and state the coherence rule: what happens when two libraries attach the same attribute to the same item.
+  **Chosen direction (user, 2026-11-29: "Gostei, pode registrar"): option 1.** An attribute's data is a trait; attaching it to an item — owned or foreign, `std` or native — is an `impl` of that trait, under the ordinary coherence rules (§3.7.7). An attribute written on an item (`#[schematic_symbol(SchematicSymbol::Resistor)]`) is sugar for the impl of the corresponding `std` trait; no special case in the compiler. The spec still states the coherence rule for two libraries attaching the same trait to the same item (today's rules would refuse it as a conflicting impl — confirm that is the wanted behaviour) and how port-level attributes (`#[schematic_port("P")]` on a port) map onto traits (e.g. an associated constant indexed by port, or a trait on the port's path).
 
 ## Why it is a language matter
 
