@@ -57,7 +57,7 @@ impl PatternGrammar {
         let neg_lit = TokenInput::punctuation(Punctuation::Minus).or_not().then(TokenInput::literal_expression()).map_with(|(neg, l), e| match neg {
             Some(()) => SyntaxExpression {
                 span: Location(e.span()),
-                kind: SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: Box::new(l) },
+                kind: SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: Box::new(l) },
             },
             None => l,
         });

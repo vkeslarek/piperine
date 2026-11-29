@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use piperine_ir::{TypeConstant};
 use super::{CompositeKind, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{BinOp, BodyExpressionId};
+use crate::pom::{BinaryOperator, BodyExpressionId};
 
 impl ConstEval<'_, '_> {
     /// Whether `a` and `b` are equal under the derived `==` (H.8 rule 2): the same variant and equal
@@ -51,16 +51,16 @@ impl ConstEval<'_, '_> {
     }
 
     /// `a op b` over two operands one of which is a composite: `==`, `!=`, `<`, `<=`, `>`, `>=`.
-    pub(super) fn composite_binary(&self, expr: BodyExpressionId, op: BinOp, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn composite_binary(&self, expr: BodyExpressionId, op: BinaryOperator, a: TypeConstant, b: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let holds = |value: bool| Ok(TypeConstant::Bool(value));
         match op {
-            BinOp::Eq | BinOp::Ne => holds(self.equal(a, b) == (op == BinOp::Eq)),
-            BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual => match self.ordering(a, b) {
+            BinaryOperator::Eq | BinaryOperator::Ne => holds(self.equal(a, b) == (op == BinaryOperator::Eq)),
+            BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => match self.ordering(a, b) {
                 None => holds(false),
                 Some(order) => holds(match op {
-                    BinOp::LessThan => order.is_lt(),
-                    BinOp::LessEqual => order.is_le(),
-                    BinOp::GreaterThan => order.is_gt(),
+                    BinaryOperator::LessThan => order.is_lt(),
+                    BinaryOperator::LessEqual => order.is_le(),
+                    BinaryOperator::GreaterThan => order.is_gt(),
                     _ => order.is_ge(),
                 }),
             },

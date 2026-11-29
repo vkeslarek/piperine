@@ -15,8 +15,6 @@ use std::sync::OnceLock;
 use piperine_solver::prelude::{NodeIdentifier, Solver, TransientAnalysisOptions};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
-use piperine_ir_fixtures::digital;
-use piperine_parity::mixed;
 use piperine_ir_fixtures::mixed::TopDesign;
 
 use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};

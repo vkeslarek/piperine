@@ -361,7 +361,7 @@ impl SourceParser {
                         help: Some("remove it, or add the opening delimiter".into()),
                     },
                 ));
-                Item { meta: SyntaxMeta::default(), public: false, kind: ItemKind::Error, span: Location(e.span()) }
+                Item { meta: SyntaxMetadata::default(), public: false, kind: ItemKind::Error, span: Location(e.span()) }
             });
         let file = inner_docs
             .then(TokenInput::first_of(vec![h.item.clone().boxed(), stray.boxed()]).repeated().collect::<Vec<_>>())

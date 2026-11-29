@@ -131,8 +131,8 @@ impl SyntaxPrinter<'_> {
             SyntaxExpressionKind::Path(p) => self.path(p),
             SyntaxExpressionKind::Unary { op, expression: x } => {
                 let sym = match op {
-                    SyntaxUnaryOp::Neg => "-",
-                    SyntaxUnaryOp::Not => "!",
+                    SyntaxUnaryOperator::Neg => "-",
+                    SyntaxUnaryOperator::Not => "!",
                 };
                 let inner = self.expression(x);
                 // `- -x` is fine but kept apart.
@@ -231,7 +231,7 @@ impl SyntaxPrinter<'_> {
     }
 
     /// Documentation and attributes, each on its own line, in front of a node.
-    pub(super) fn attributes_only(&self, m: &SyntaxMeta) -> String {
+    pub(super) fn attributes_only(&self, m: &SyntaxMetadata) -> String {
         self.meta(m)
     }
 

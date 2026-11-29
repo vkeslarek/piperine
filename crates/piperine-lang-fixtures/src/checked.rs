@@ -49,7 +49,7 @@ impl CheckedSource {
 
     /// The function `name` of the standard library, by declaration.
     pub fn standard_function(design: &Design, name: &str) -> DeclarationId {
-        design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Fn(_)) && d.crate_name().is_std()).unwrap_or_else(|| panic!("no std fn `{name}`")).id()
+        design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Fn(_)) && d.owning_crate().is_std()).unwrap_or_else(|| panic!("no std fn `{name}`")).id()
     }
 
     /// The diagnostics of checking `Top`, whole.
@@ -114,7 +114,7 @@ impl CheckedSource {
 
     /// The binding named `name` of the root crate, whatever the standard library binds under the same name.
     pub fn root_binding(design: &Design, name: &str) -> DeclarationId {
-        design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Binding(_)) && d.crate_name().is_root()).unwrap_or_else(|| panic!("no binding `{name}`")).id()
+        design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Binding(_)) && d.owning_crate().is_root()).unwrap_or_else(|| panic!("no binding `{name}`")).id()
     }
 
     /// The type of each of the locals `names` of the clean check of the source of `items` and `body` (see [`CheckedSource::source`]).

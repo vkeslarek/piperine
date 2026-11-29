@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::body::{BlockNode, BehaviorKind, BodyFieldInitializer, Literal, QuantityRole};
 use super::resolution::{NatureKind, PortKind};
-use super::meta::PomMeta;
+use super::meta::PomMetadata;
 use super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use crate::msl::Span;
 pub use crate::msl::ast::Direction;
@@ -35,7 +35,7 @@ pub struct DeclarationData {
     /// empty one); its parameters are `GenericParam` children.
     pub generics_span: Option<Span>,
     pub public: bool,
-    pub meta: PomMeta,
+    pub meta: PomMetadata,
 }
 
 /// What a declaration is, with its payload.
@@ -286,7 +286,7 @@ pub enum NatureFieldNode {
     /// `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration.
     Quantity(DeclarationId),
     /// `value: T`; `span` covers the whole field.
-    Value { meta: PomMeta, value_type: BodyTypeId, span: Span },
+    Value { meta: PomMetadata, value_type: BodyTypeId, span: Span },
 }
 
 /// `potential: Voltage { access: v, units: "V" }`: the attribute list as

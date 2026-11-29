@@ -268,7 +268,7 @@ impl<'d> Checker<'d> {
 
     /// Whether `decl` is written in the standard library.
     pub(super) fn is_std(&self, decl: DeclarationId) -> bool {
-        Declaration::new(self.state.design, decl).crate_name().is_std()
+        Declaration::new(self.state.design, decl).owning_crate().is_std()
     }
 
     /// The file the expression `expr` is written in.

@@ -82,7 +82,7 @@ struct ProjectFiles;
 impl ProjectFiles {
     /// The files of the project: every file that is not the standard library's.
     fn project_files(design: &Design) -> Vec<SourceFile<'_>> {
-        design.files().into_iter().filter(|f| !f.crate_name().is_std()).collect()
+        design.files().into_iter().filter(|f| !f.owning_crate().is_std()).collect()
     }
 
     fn files_design(files: &[(&str, &str)]) -> Design {
@@ -238,7 +238,7 @@ fn nested_mod_files_follow_rust_layout() {
 fn library_files_are_numbered_after_the_project() {
     let design = Design::builder().std_source("std.msl", "pub mod prelude { pub const ONE: u32 = 1; }").source("top.msl", "mod b;").source("b.msl", "").build();
     let files = design.files();
-    assert_eq!(files.iter().map(|f| (f.name(), f.crate_name().is_std())).collect::<Vec<_>>(), [("top.msl", false), ("b.msl", false), ("std.msl", true)]);
+    assert_eq!(files.iter().map(|f| (f.name(), f.owning_crate().is_std())).collect::<Vec<_>>(), [("top.msl", false), ("b.msl", false), ("std.msl", true)]);
 }
 
 #[cfg(unix)]

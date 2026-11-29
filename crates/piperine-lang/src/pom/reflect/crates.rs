@@ -36,7 +36,7 @@ impl<'d> Crate<'d> {
     pub fn files(self) -> Vec<SourceFile<'d>> {
         (0..self.design.file_count())
             .map(|i| SourceFile::new(self.design, FileId(i as u32)))
-            .filter(|f| f.crate_name() == self)
+            .filter(|f| f.owning_crate() == self)
             .collect()
     }
 
@@ -44,7 +44,7 @@ impl<'d> Crate<'d> {
     /// gives it and the crate it names. `std` is implicit and not listed.
     pub fn dependencies(self) -> Vec<(&'d str, Crate<'d>)> {
         let design = self.design;
-        design.crate_data(self.id).dependencies.iter().map(|d| (d.name.as_str(), Crate::new(design, d.crate_name))).collect()
+        design.crate_data(self.id).dependencies.iter().map(|d| (d.name.as_str(), Crate::new(design, d.crate_id))).collect()
     }
 
     /// The crate this one reaches under the dependency name `name`.
@@ -54,7 +54,7 @@ impl<'d> Crate<'d> {
 
     /// Every declaration of this crate, in source order.
     pub fn declarations(self) -> Vec<Declaration<'d>> {
-        self.design.declarations().into_iter().filter(|d| d.crate_name() == self).collect()
+        self.design.declarations().into_iter().filter(|d| d.owning_crate() == self).collect()
     }
 
     /// Every module of this crate, in source order.
@@ -111,7 +111,7 @@ impl Design {
     }
 
     /// The first crate of this name, in crate order.
-    pub fn crate_name(&self, name: &str) -> Option<Crate<'_>> {
+    pub fn crate_named(&self, name: &str) -> Option<Crate<'_>> {
         self.crates().into_iter().find(|c| c.name() == name)
     }
 

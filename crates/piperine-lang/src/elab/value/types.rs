@@ -192,7 +192,7 @@ impl ValueLowering<'_, '_, '_> {
     fn declaration_path(&self, decl: DeclarationId) -> String {
         let declaration = self.state.design.declaration(decl);
         let qualified = declaration.qualified_name();
-        if declaration.crate_name().is_std() { format!("std::{qualified}") } else { qualified }
+        if declaration.owning_crate().is_std() { format!("std::{qualified}") } else { qualified }
     }
 
     /// The arena entry of the declaration `decl`: its name, path, origin, fields or variants and the

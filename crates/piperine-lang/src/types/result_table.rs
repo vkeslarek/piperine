@@ -149,7 +149,7 @@ impl<'d> Types<'d> {
         if !design.diagnostics().is_empty() {
             return Err(design.diagnostics().to_vec());
         }
-        let Some(module) = design.module(top).filter(|m| m.crate_name().is_root()) else {
+        let Some(module) = design.module(top).filter(|m| m.owning_crate().is_root()) else {
             let diagnostic = Diagnostic::new("P0003", format!("`{top}` is not a module of the root crate"), Span::new(0, 0), "no such top module");
             return Err(vec![DesignDiagnostic { file: FileId(0), diagnostic }]);
         };

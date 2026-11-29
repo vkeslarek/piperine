@@ -33,7 +33,7 @@ pub struct CrateData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DependencyData {
     pub name: String,
-    pub crate_name: CrateId,
+    pub crate_id: CrateId,
 }
 
 /// Why a crate or a dependency was refused. A refused call leaves the graph unchanged.
@@ -83,7 +83,7 @@ impl CrateGraph {
             names.push(self.crates[to.index()].name.clone());
             return Err(GraphError::Cycle { names });
         }
-        self.crates[from.index()].dependencies.push(DependencyData { name: name.to_string(), crate_name: to });
+        self.crates[from.index()].dependencies.push(DependencyData { name: name.to_string(), crate_id: to });
         Ok(())
     }
 
@@ -108,10 +108,10 @@ impl CrateGraph {
                 return Some(path);
             }
             for dep in &self.crates[at.index()].dependencies {
-                if !seen[dep.crate_name.index()] {
-                    seen[dep.crate_name.index()] = true;
-                    came_from[dep.crate_name.index()] = Some(at);
-                    queue.push_back(dep.crate_name);
+                if !seen[dep.crate_id.index()] {
+                    seen[dep.crate_id.index()] = true;
+                    came_from[dep.crate_id.index()] = Some(at);
+                    queue.push_back(dep.crate_id);
                 }
             }
         }

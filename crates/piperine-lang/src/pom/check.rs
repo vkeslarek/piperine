@@ -12,7 +12,7 @@ use super::decl::{
 };
 use super::design::Design;
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
-use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMeta};
+use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMetadata};
 use super::resolution::{CallClass, PomResolution, StructClass};
 
 /// Every arena id and resolved link one node or declaration holds.
@@ -70,7 +70,7 @@ impl Refs {
         }
     }
 
-    fn meta(&mut self, meta: &PomMeta) {
+    fn meta(&mut self, meta: &PomMetadata) {
         for a in &meta.attributes {
             self.paths.push(a.path);
             match &a.input {
@@ -423,8 +423,8 @@ impl Design {
             }
         }
         for (i, f) in self.files.iter().enumerate() {
-            if f.crate_name.index() >= n {
-                problems.push(format!("file {i}: crate {} does not exist ({n} crates)", f.crate_name.0));
+            if f.crate_id.index() >= n {
+                problems.push(format!("file {i}: crate {} does not exist ({n} crates)", f.crate_id.0));
             }
         }
         for (i, c) in self.crates.iter().enumerate() {
@@ -436,8 +436,8 @@ impl Design {
                 problems.push(format!("crate {i} ({}): root file {} does not exist", c.name, c.root_file.0));
             } else {
                 let file = &self.files[c.root_file.index()];
-                if file.crate_name != me {
-                    problems.push(format!("crate {i} ({}): its root file {} belongs to crate {}", c.name, c.root_file.0, file.crate_name.0));
+                if file.crate_id != me {
+                    problems.push(format!("crate {i} ({}): its root file {} belongs to crate {}", c.name, c.root_file.0, file.crate_id.0));
                 }
                 if file.root != c.root {
                     problems.push(format!("crate {i} ({}): root declaration {} is not the root namespace {} of its root file", c.name, c.root.0, file.root.0));
@@ -452,8 +452,8 @@ impl Design {
                 if !super::crates::CrateGraph::is_crate_name(&dep.name) {
                     problems.push(format!("crate {i} ({}): the dependency name `{}` is no identifier, or a keyword, or `std`", c.name, dep.name));
                 }
-                if dep.crate_name.index() >= n {
-                    problems.push(format!("crate {i} ({}): dependency `{}` names crate {}, which does not exist ({n} crates)", c.name, dep.name, dep.crate_name.0));
+                if dep.crate_id.index() >= n {
+                    problems.push(format!("crate {i} ({}): dependency `{}` names crate {}, which does not exist ({n} crates)", c.name, dep.name, dep.crate_id.0));
                 }
             }
         }
@@ -479,7 +479,7 @@ impl Design {
                     continue;
                 };
                 path.last_mut().expect("the path is not empty").1 += 1;
-                let to = dep.crate_name.index();
+                let to = dep.crate_id.index();
                 if to >= self.crates.len() {
                     continue;
                 }

@@ -37,7 +37,7 @@ enum GreaterThanFamily {
 #[derive(Clone)]
 enum Prefix {
     /// `-x` or `!x`.
-    Operator(SyntaxUnaryOp),
+    Operator(SyntaxUnaryOperator),
     /// `&x`, `&&x`, `&mut x` or `*x`.
     Reference,
 }
@@ -192,7 +192,7 @@ impl ExpressionGrammar {
     }
 
     /// The node of a binary operation.
-    fn binary<'a, I: In<'a>>(lhs: SyntaxExpression, op: BinOp, rhs: SyntaxExpression, e: &mut MapExtra<'a, '_, I, Extra<'a>>) -> SyntaxExpression {
+    fn binary<'a, I: In<'a>>(lhs: SyntaxExpression, op: BinaryOperator, rhs: SyntaxExpression, e: &mut MapExtra<'a, '_, I, Extra<'a>>) -> SyntaxExpression {
         Self::node(SyntaxExpressionKind::Binary { op, left: Box::new(lhs), right: Box::new(rhs) }, e.span())
     }
 
@@ -224,19 +224,19 @@ impl ExpressionGrammar {
     }
 
     /// `=` (no operator) or a compound assignment's operator.
-    fn assignment_operator<'a, I: In<'a>>() -> impl Parser<'a, I, Option<BinOp>, Extra<'a>> + Clone {
+    fn assignment_operator<'a, I: In<'a>>() -> impl Parser<'a, I, Option<BinaryOperator>, Extra<'a>> + Clone {
         choice((
             TokenInput::punctuation(Punctuation::Eq).to(None),
-            TokenInput::punctuation(Punctuation::PlusEq).to(Some(BinOp::Add)),
-            TokenInput::punctuation(Punctuation::MinusEq).to(Some(BinOp::Sub)),
-            TokenInput::punctuation(Punctuation::StarEq).to(Some(BinOp::Mul)),
-            TokenInput::punctuation(Punctuation::SlashEq).to(Some(BinOp::Div)),
-            TokenInput::punctuation(Punctuation::PercentEq).to(Some(BinOp::Rem)),
-            TokenInput::punctuation(Punctuation::CaretEq).to(Some(BinOp::BitXor)),
-            TokenInput::punctuation(Punctuation::AndEq).to(Some(BinOp::BitAnd)),
-            TokenInput::punctuation(Punctuation::OrEq).to(Some(BinOp::BitOr)),
-            TokenInput::punctuation(Punctuation::ShlEq).to(Some(BinOp::Shl)),
-            Self::greater_than_operator(GreaterThanFamily::ShiftRightAssign).to(Some(BinOp::Shr)),
+            TokenInput::punctuation(Punctuation::PlusEq).to(Some(BinaryOperator::Add)),
+            TokenInput::punctuation(Punctuation::MinusEq).to(Some(BinaryOperator::Sub)),
+            TokenInput::punctuation(Punctuation::StarEq).to(Some(BinaryOperator::Mul)),
+            TokenInput::punctuation(Punctuation::SlashEq).to(Some(BinaryOperator::Div)),
+            TokenInput::punctuation(Punctuation::PercentEq).to(Some(BinaryOperator::Rem)),
+            TokenInput::punctuation(Punctuation::CaretEq).to(Some(BinaryOperator::BitXor)),
+            TokenInput::punctuation(Punctuation::AndEq).to(Some(BinaryOperator::BitAnd)),
+            TokenInput::punctuation(Punctuation::OrEq).to(Some(BinaryOperator::BitOr)),
+            TokenInput::punctuation(Punctuation::ShlEq).to(Some(BinaryOperator::Shl)),
+            Self::greater_than_operator(GreaterThanFamily::ShiftRightAssign).to(Some(BinaryOperator::Shr)),
         ))
     }
 
@@ -282,26 +282,26 @@ impl ExpressionGrammar {
             infix(left(12), Self::product_operator(), Self::binary::<I>),
             infix(left(11), Self::sum_operator(), Self::binary::<I>),
             infix(left(10), Self::shift_operator(), Self::binary::<I>),
-            infix(left(9), Self::binary_operator(Punctuation::And, BinOp::BitAnd), Self::binary::<I>),
-            infix(left(8), Self::binary_operator(Punctuation::Caret, BinOp::BitXor), Self::binary::<I>),
-            infix(left(7), Self::binary_operator(Punctuation::Or, BinOp::BitOr), Self::binary::<I>),
+            infix(left(9), Self::binary_operator(Punctuation::And, BinaryOperator::BitAnd), Self::binary::<I>),
+            infix(left(8), Self::binary_operator(Punctuation::Caret, BinaryOperator::BitXor), Self::binary::<I>),
+            infix(left(7), Self::binary_operator(Punctuation::Or, BinaryOperator::BitOr), Self::binary::<I>),
             infix(none(6), Self::comparison_operator(), Self::binary::<I>),
-            infix(left(5), Self::binary_operator(Punctuation::AndAnd, BinOp::And), Self::binary::<I>),
-            infix(left(4), Self::binary_operator(Punctuation::OrOr, BinOp::Or), Self::binary::<I>),
+            infix(left(5), Self::binary_operator(Punctuation::AndAnd, BinaryOperator::And), Self::binary::<I>),
+            infix(left(4), Self::binary_operator(Punctuation::OrOr, BinaryOperator::Or), Self::binary::<I>),
         ))
         .boxed()
     }
 
     /// The token `punct` read as the binary operator `op`.
-    fn binary_operator<'a, I: In<'a>>(punct: Punctuation, op: BinOp) -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
+    fn binary_operator<'a, I: In<'a>>(punct: Punctuation, op: BinaryOperator) -> impl Parser<'a, I, BinaryOperator, Extra<'a>> + Clone {
         TokenInput::punctuation(punct).to(op)
     }
 
     /// `-`, `!`, or a removed reference form (B.3.6), reported at the operator and read as the operand.
     fn unary_operator<'a, I: In<'a>>() -> impl Parser<'a, I, Prefix, Extra<'a>> + Clone {
         choice((
-            TokenInput::punctuation(Punctuation::Minus).to(Prefix::Operator(SyntaxUnaryOp::Neg)),
-            TokenInput::punctuation(Punctuation::Not).to(Prefix::Operator(SyntaxUnaryOp::Not)),
+            TokenInput::punctuation(Punctuation::Minus).to(Prefix::Operator(SyntaxUnaryOperator::Neg)),
+            TokenInput::punctuation(Punctuation::Not).to(Prefix::Operator(SyntaxUnaryOperator::Not)),
             choice((TokenInput::reference_head(), TokenInput::punctuation(Punctuation::Star).map_with(|_, e| e.span()))).validate(|head, _, emitter| {
                 emitter.emit(ParseDiagnostics::removed("references and borrows", head));
                 Prefix::Reference
@@ -310,36 +310,36 @@ impl ExpressionGrammar {
     }
 
     /// `*`, `/`, `%`.
-    fn product_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
+    fn product_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinaryOperator, Extra<'a>> + Clone {
         choice((
-            Self::binary_operator(Punctuation::Star, BinOp::Mul),
-            Self::binary_operator(Punctuation::Slash, BinOp::Div),
-            Self::binary_operator(Punctuation::Percent, BinOp::Rem),
+            Self::binary_operator(Punctuation::Star, BinaryOperator::Mul),
+            Self::binary_operator(Punctuation::Slash, BinaryOperator::Div),
+            Self::binary_operator(Punctuation::Percent, BinaryOperator::Rem),
         ))
     }
 
     /// `+`, `-`.
-    fn sum_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
-        choice((Self::binary_operator(Punctuation::Plus, BinOp::Add), Self::binary_operator(Punctuation::Minus, BinOp::Sub)))
+    fn sum_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinaryOperator, Extra<'a>> + Clone {
+        choice((Self::binary_operator(Punctuation::Plus, BinaryOperator::Add), Self::binary_operator(Punctuation::Minus, BinaryOperator::Sub)))
     }
 
     /// `<<`, `>>`.
-    fn shift_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
+    fn shift_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinaryOperator, Extra<'a>> + Clone {
         choice((
-            Self::binary_operator(Punctuation::Shl, BinOp::Shl),
-            Self::greater_than_operator(GreaterThanFamily::ShiftRight).to(BinOp::Shr),
+            Self::binary_operator(Punctuation::Shl, BinaryOperator::Shl),
+            Self::greater_than_operator(GreaterThanFamily::ShiftRight).to(BinaryOperator::Shr),
         ))
     }
 
     /// `==`, `!=`, `<=`, `<`, `>=`, `>`.
-    fn comparison_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
+    fn comparison_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinaryOperator, Extra<'a>> + Clone {
         choice((
-            Self::binary_operator(Punctuation::EqEq, BinOp::Eq),
-            Self::binary_operator(Punctuation::Ne, BinOp::Ne),
-            Self::binary_operator(Punctuation::LessEqual, BinOp::LessEqual),
-            Self::binary_operator(Punctuation::LessThan, BinOp::LessThan),
-            Self::greater_than_operator(GreaterThanFamily::GreaterOrEqual).to(BinOp::GreaterEqual),
-            Self::greater_than_operator(GreaterThanFamily::Greater).to(BinOp::GreaterThan),
+            Self::binary_operator(Punctuation::EqEq, BinaryOperator::Eq),
+            Self::binary_operator(Punctuation::Ne, BinaryOperator::Ne),
+            Self::binary_operator(Punctuation::LessEqual, BinaryOperator::LessEqual),
+            Self::binary_operator(Punctuation::LessThan, BinaryOperator::LessThan),
+            Self::greater_than_operator(GreaterThanFamily::GreaterOrEqual).to(BinaryOperator::GreaterEqual),
+            Self::greater_than_operator(GreaterThanFamily::Greater).to(BinaryOperator::GreaterThan),
         ))
     }
 
@@ -752,7 +752,7 @@ impl ExpressionGrammar {
                 Self::block_like_statement(handles).boxed(),
                 Self::simple_statement(handles).boxed(),
             ]))
-            .map(|(meta, mut s): (SyntaxMeta, SyntaxStatement)| {
+            .map(|(meta, mut s): (SyntaxMetadata, SyntaxStatement)| {
                 s.meta = meta;
                 s
             });
@@ -760,7 +760,7 @@ impl ExpressionGrammar {
             .labelled("statement")
             .boxed();
         Recovery::recover(statement, false, |span| SyntaxStatement {
-            meta: SyntaxMeta::default(),
+            meta: SyntaxMetadata::default(),
             kind: SyntaxStatementKind::Expression { expression: SyntaxExpression { kind: SyntaxExpressionKind::Error, span: Location(span) }, semi: true },
             span: Location(span),
         })
@@ -768,7 +768,7 @@ impl ExpressionGrammar {
 
     /// A statement node of `kind` over `span`, with no docs or attributes yet.
     fn statement_node(kind: SyntaxStatementKind, span: Span) -> SyntaxStatement {
-        SyntaxStatement { meta: SyntaxMeta::default(), kind, span: Location(span) }
+        SyntaxStatement { meta: SyntaxMetadata::default(), kind, span: Location(span) }
     }
 
     /// `let pat [: T] [= init [else { .. }]];`.

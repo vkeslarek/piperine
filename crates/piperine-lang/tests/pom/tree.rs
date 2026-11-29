@@ -783,7 +783,7 @@ fn f() -> f64 {
 }
 ";
     let design = PomSource::build(text);
-    let docs = |d: &[piperine_lang::pom::MetaDoc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+    let docs = |d: &[piperine_lang::pom::PomDoc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
     let volt = design.nature("Volt").unwrap();
     let quantities = volt.quantities();
     assert_eq!(docs(quantities[0].docs()), [" the potential"]);

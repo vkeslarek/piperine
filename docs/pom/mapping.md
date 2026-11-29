@@ -13,7 +13,7 @@ tree one level at a time.
 
 | Construct | Source form | Storage node | Handle | Query |
 | --- | --- | --- | --- | --- |
-| `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::krate`, with `DependencyData` edges | `Crate` | `design.krate(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::krate` |
+| `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::crate_id`, with `DependencyData` edges | `Crate` | `design.crate_named(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::owning_crate` |
 | `item` | one top-level item of a file | `DeclarationKind` under the file's `NamespaceData` | `Declaration` | `design.root().children()` |
 | `nature_decl` | `pub nature Electrical<..> { .. }` | `DeclaredNatureData`, with `QuantityData` children | `ReflectedNature` | `design.nature("Electrical")` |
 | `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`ReflectedQuantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
@@ -49,28 +49,28 @@ tree one level at a time.
 
 ## Constructs of B.1
 
-The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `Resolution::Builtin`. `crates/piperine-lang/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
+The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-lang/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
 
 | # | Construct | POM |
 | --- | --- | --- |
 | 1 | `module` | `ModuleData`, `Module`; `design.module(name)` |
-| 2 | `nature` | `NatureData`, `Nature`; `design.nature(name)` |
-| 3 | `signal` | `SignalData`, `Signal`; `Module::signals`, `Module::signal` |
+| 2 | `nature` | `DeclaredNatureData`, `Nature`; `design.nature(name)` |
+| 3 | `signal` | `SignalData`, `Signal`; `ReflectedModule::signals`, `ReflectedModule::signal` |
 | 4 | `on` | `ReactionData`, `Reaction`; `Behavior::reactions` |
-| 5 | `out` | `Direction` (`Direction::Out`); `Port::direction`, `Field::dir` |
-| 6 | `flip` | `TypeKind::Flip`; `Type::kind` |
-| 7 | `after` | `DefinitionData::after`, `BodyStatementKind::Commit`; `Definition::after`, `Commit::after` |
-| 8 | `in` (new use) | `Direction` (`Direction::In`); `Port::direction`, `Field::dir` |
-| 9 | `extern` (new use) | `ModuleData::abi`; `Module::abi` |
-| 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `Module::analog_blocks` |
-| 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `Module::digital_blocks` |
-| 12 | `potential` | `NatureFieldNode::Quantity`, `QuantityRole`; `Nature::quantities`, `Quantity::role` |
-| 13 | `flow` | `NatureFieldNode::Quantity`, `QuantityRole`; `Nature::quantities`, `Quantity::role` |
-| 14 | `value` | `NatureFieldNode::Value`; `Nature::value_type` |
+| 5 | `out` | `Direction` (`Direction::Out`); `ReflectedPort::direction`, `ReflectedField::dir` |
+| 6 | `flip` | `BodyTypeKind::Flip`; `ReflectedType::kind` |
+| 7 | `after` | `DefinitionData::after`, `BodyStatementKind::Commit`; `Definition::after`, `ReflectedCommit::after` |
+| 8 | `in` (new use) | `Direction` (`Direction::In`); `ReflectedPort::direction`, `ReflectedField::dir` |
+| 9 | `extern` (new use) | `ModuleData::abi`; `ReflectedModule::abi` |
+| 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::analog_blocks` |
+| 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::digital_blocks` |
+| 12 | `potential` | `NatureFieldNode::Quantity`, `QuantityRole`; `ReflectedNature::quantities`, `ReflectedQuantity::role` |
+| 13 | `flow` | `NatureFieldNode::Quantity`, `QuantityRole`; `ReflectedNature::quantities`, `ReflectedQuantity::role` |
+| 14 | `value` | `NatureFieldNode::Value`; `ReflectedNature::value_type` |
 | 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
-| 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `Reaction::commits` |
-| 17 | optional trailing `Option` parameters | `PortData::default`; `Port::default`, `Instance::connection` (none for a left-out argument) |
-| 18 | named arguments | `BodyArgument::name`; `Argument::name`, `ReflectedExpression::args` |
+| 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
+| 17 | optional trailing `Option` parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
+| 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::args` |
 | 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
 | 20 | `Event` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
 | 21 | `Analysis` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
@@ -81,14 +81,14 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 26 | `prev` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
 | 27 | `others` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
 | 28 | `inflow` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
-| 29 | `at` | `BuiltinKind::Module`; `Instance::builtin` |
-| 30 | `cross` | `BuiltinKind::Module`; `Instance::builtin` |
+| 29 | `at` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
+| 30 | `cross` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
 | 31 | `settle` | `BuiltinKind::Event`; `builtin`, `ReflectedExpression::resolution` |
-| 32 | `ddt` | `BuiltinKind::Module`; `Instance::builtin` |
-| 33 | `delay` | `BuiltinKind::Module`; `Instance::builtin` |
+| 32 | `ddt` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
+| 33 | `delay` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
 | 34 | `ddx` | `BuiltinKind::Fn`, `CallClass::Function`; `ReflectedExpression::resolution` |
-| 35 | `limit` | `BuiltinKind::Module`; `Instance::builtin` |
-| 36 | `noise` | `BuiltinKind::Module`; `Instance::builtin` |
+| 35 | `limit` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
+| 36 | `noise` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
 | 37 | `ac_stim` | `BuiltinKind::Fn`, `CallClass::Function`; `ReflectedExpression::resolution` |
 | 38 | `bound_step` | `BuiltinKind::Statement`; `builtin`, `ReflectedExpression::resolution` |
 | 39 | `now` | `BuiltinKind::Fn`; `ReflectedExpression::resolution` |
@@ -100,17 +100,17 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 45 | `#[derive(Repr)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attr`, `ReflectedAttribute::paths` |
 | 46 | `#[link(…)]` on an extern module | `AttributeNode`; `ReflectedAttribute`, `Reflect::attr`, `ReflectedAttribute::named` |
 | 47 | `gnd` | `BuiltinKind::Node`; `builtin` |
-| 48 | `"osdi"` | `ModuleData::abi`; `Module::abi` |
-| 49 | `"cosim"` | `ModuleData::abi`; `Module::abi` |
+| 48 | `"osdi"` | `ModuleData::abi`; `ReflectedModule::abi` |
+| 49 | `"cosim"` | `ModuleData::abi`; `ReflectedModule::abi` |
 | 50 | `sim` | `BodyExpressionKind::Call` of the `std` function `finish`; `ReflectedExpression::kind` |
 | 51 | `checks` | `BodyExpressionKind::Call` of the `std` function `check`; `ReflectedExpression::kind` |
 | 52 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
-| 53 | template | `StructClass::Template`, `CallClass::Instance`; `Instance::via_template`, `Instance::via` |
-| 54 | `Fn(P)` bound on modules | `GenericArgumentsNode::Paren`; `Path::segments` |
-| 55 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `Module::result`, `Port::kind` |
-| 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `Nature::impls`, `Struct::impls` |
+| 53 | template | `StructClass::Template`, `CallClass::Instance`; `ReflectedInstance::via_template`, `ReflectedInstance::via` |
+| 54 | `Fn(P)` bound on modules | `GenericArgumentsNode::Parenthesized`; `ReflectedPath::segments` |
+| 55 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `ReflectedModule::result`, `ReflectedPort::kind` |
+| 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `ReflectedNature::impls`, `Struct::impls` |
 | 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
-| 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `Function::where_clause`, `Module::where_clause` |
+| 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |
 
 The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the implementation still has `NatureFieldNode::Resolve` until `resolved-nets` T16 removes it (the trait `Resolve` replaces the field). `docs/pom/reflection.md` and `model.md` still describe the `resolve` field for the same reason; `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement and fails when its form leaves the code.
 
@@ -132,8 +132,8 @@ The specification's B.1.2 no longer lists the contextual keyword `resolve`, the 
 | pattern | `(a, b)`, `S { x, .. }`, `a \| b` | `BodyPatternKind` | `ReflectedPattern` | `Let::pattern` |
 | type | `[T; N]`, `(A, B)`, `flip T` | `BodyTypeKind` | `ReflectedType` | `ReflectedPort::ty`, `ReflectedField::ty` |
 | path | `a::b<T>::c` | `PathNode` with `PathSegment`s | `ReflectedPath` | `ReflectedPath::segments`, `ReflectedPath::target` (the declaration it names) |
-| doc comment | `/// text`, `//! text` | `MetaDoc` in `PomMeta` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
-| attribute | `#[a(b)]` | `AttributeNode` in `PomMeta` | `ReflectedAttribute` | `Reflect::attrs`, `Reflect::attr(name)` |
+| doc comment | `/// text`, `//! text` | `PomDoc` in `PomMetadata` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
+| attribute | `#[a(b)]` | `AttributeNode` in `PomMetadata` | `ReflectedAttribute` | `Reflect::attrs`, `Reflect::attr(name)` |
 | malformed item or expression | any text the parser rejected | `DeclarationKind::Error`, `BodyExpressionKind::Error` | `Declaration`, `ReflectedExpression` | `Declaration::kind` |
 
 ## Worked examples

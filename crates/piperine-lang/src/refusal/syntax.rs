@@ -4,7 +4,7 @@
 
 use super::forms::{ItemForm, PatternForm, ValueForm};
 use super::RefusedForm;
-use crate::pom::{BinOp, DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
+use crate::pom::{BinaryOperator, DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 
 impl RefusedForm {
     /// The form of an expression the checker does not type.
@@ -43,26 +43,26 @@ impl RefusedForm {
     }
 
     /// The form of a binary operator the checker does not type.
-    pub fn binary_operator(op: BinOp) -> RefusedForm {
+    pub fn binary_operator(op: BinaryOperator) -> RefusedForm {
         match op {
-            BinOp::Add => ValueForm::OperatorAdd.into(),
-            BinOp::Sub => ValueForm::OperatorSubtract.into(),
-            BinOp::Mul => ValueForm::OperatorMultiply.into(),
-            BinOp::Div => ValueForm::OperatorDivide.into(),
-            BinOp::Rem => ValueForm::OperatorRemainder.into(),
-            BinOp::BitXor => ValueForm::OperatorBitXor.into(),
-            BinOp::BitAnd => ValueForm::OperatorBitAnd.into(),
-            BinOp::BitOr => ValueForm::OperatorBitOr.into(),
-            BinOp::Shl => ValueForm::OperatorShiftLeft.into(),
-            BinOp::Shr => ValueForm::OperatorShiftRight.into(),
-            BinOp::And => ValueForm::OperatorLogicalAnd.into(),
-            BinOp::Or => ValueForm::OperatorLogicalOr.into(),
-            BinOp::Eq => ValueForm::OperatorEqual.into(),
-            BinOp::Ne => ValueForm::OperatorNotEqual.into(),
-            BinOp::LessThan => ValueForm::OperatorLess.into(),
-            BinOp::LessEqual => ValueForm::OperatorLessOrEqual.into(),
-            BinOp::GreaterThan => ValueForm::OperatorGreater.into(),
-            BinOp::GreaterEqual => ValueForm::OperatorGreaterOrEqual.into(),
+            BinaryOperator::Add => ValueForm::OperatorAdd.into(),
+            BinaryOperator::Sub => ValueForm::OperatorSubtract.into(),
+            BinaryOperator::Mul => ValueForm::OperatorMultiply.into(),
+            BinaryOperator::Div => ValueForm::OperatorDivide.into(),
+            BinaryOperator::Rem => ValueForm::OperatorRemainder.into(),
+            BinaryOperator::BitXor => ValueForm::OperatorBitXor.into(),
+            BinaryOperator::BitAnd => ValueForm::OperatorBitAnd.into(),
+            BinaryOperator::BitOr => ValueForm::OperatorBitOr.into(),
+            BinaryOperator::Shl => ValueForm::OperatorShiftLeft.into(),
+            BinaryOperator::Shr => ValueForm::OperatorShiftRight.into(),
+            BinaryOperator::And => ValueForm::OperatorLogicalAnd.into(),
+            BinaryOperator::Or => ValueForm::OperatorLogicalOr.into(),
+            BinaryOperator::Eq => ValueForm::OperatorEqual.into(),
+            BinaryOperator::Ne => ValueForm::OperatorNotEqual.into(),
+            BinaryOperator::LessThan => ValueForm::OperatorLess.into(),
+            BinaryOperator::LessEqual => ValueForm::OperatorLessOrEqual.into(),
+            BinaryOperator::GreaterThan => ValueForm::OperatorGreater.into(),
+            BinaryOperator::GreaterEqual => ValueForm::OperatorGreaterOrEqual.into(),
         }
     }
 

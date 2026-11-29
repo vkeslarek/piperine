@@ -206,11 +206,11 @@ impl GalleryDesign {
             .filter(|name| match design.std_crate().find(name) {
                 Some(item) => {
                     let in_root = item.references().iter().any(|r| match r {
-                        ReflectedReference::Path(p) => p.enclosing().crate_name().is_root(),
-                        ReflectedReference::Member(e) => e.enclosing().crate_name().is_root(),
-                        ReflectedReference::Pattern(p) => p.enclosing().crate_name().is_root(),
+                        ReflectedReference::Path(p) => p.enclosing().owning_crate().is_root(),
+                        ReflectedReference::Member(e) => e.enclosing().owning_crate().is_root(),
+                        ReflectedReference::Pattern(p) => p.enclosing().owning_crate().is_root(),
                     });
-                    !(item.crate_name().is_std() && in_root)
+                    !(item.owning_crate().is_std() && in_root)
                 }
                 None => true,
             })
@@ -499,7 +499,7 @@ impl GenericModules {
 }
 
 #[test]
-fn the_fences_generics_phase_three_lifted_are_checked() {
+fn the_generic_module_fences_are_checked() {
     // GN-31 AC 2: a gallery fence that writes a generic module (and, in it, a generation `for`) is held to the type checker,
     // each of its modules as the top: it checks clean, with no diagnostic at all (the generic "not supported yet" included), but for the bundle (L25) and the bundle literal, each `P0001` by name and pinned exactly
     let mut held = Vec::new();

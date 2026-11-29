@@ -4,7 +4,7 @@ use piperine_ir::{TypeConstant, IrReal};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
-use crate::pom::{BinOp, BodyExpressionId};
+use crate::pom::{BinaryOperator, BodyExpressionId};
 use crate::types::{CalleeMethod, CheckedType};
 
 impl ConstEval<'_, '_> {
@@ -192,7 +192,7 @@ impl ConstEval<'_, '_> {
         };
         let mut total = zero;
         for element in elements {
-            total = self.known_binary(expr, BinOp::Add, (expr, total), (expr, element))?;
+            total = self.known_binary(expr, BinaryOperator::Add, (expr, total), (expr, element))?;
         }
         Ok(total)
     }

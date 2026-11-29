@@ -27,7 +27,7 @@ use super::body::ModulePlan;
 use crate::elab::elaborator::Elaboration;
 use crate::elab::elaborator::ElaboratorScope;
 use piperine_ir::Terminal;
-use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOp};
+use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
 use crate::types::Types;
 
 /// A body to lower: a module and the values of its key params, one text per key param in the
@@ -154,7 +154,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             BodyExpressionKind::Literal(_) => true,
             // the bounds of a generation range, or of the range an array length is
             BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, depth, params)),
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg | SyntaxUnaryOp::Not, expression: inner } => self.collect(*inner, depth, params),
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, depth, params),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, depth, params) && self.collect(*rhs, depth, params),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {

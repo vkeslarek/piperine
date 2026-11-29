@@ -26,7 +26,7 @@ impl PreludeDesign {
     pub fn member_resolution(design: &Design, text: &str) -> PomResolution {
         let e = (0..design.expression_count())
             .map(|i| design.expression(BodyExpressionId(i as u32)))
-            .find(|e| e.text() == text && !e.enclosing().file().crate_name().is_std() && matches!(e.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }))
+            .find(|e| e.text() == text && !e.enclosing().file().owning_crate().is_std() && matches!(e.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }))
             .unwrap_or_else(|| panic!("member expression `{text}`"));
         match e.kind() {
             BodyExpressionKind::Field { resolution: res, .. } | BodyExpressionKind::MethodCall { resolution: res, .. } => *res,

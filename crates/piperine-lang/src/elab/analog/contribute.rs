@@ -17,7 +17,7 @@ use crate::elab::elaborator::ElaboratorScope;
 use super::selectors::ContributionRecord;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{self, BinOp, BodyExpressionId, BodyExpressionKind, LanguageItem, SyntaxUnaryOp};
+use crate::pom::{self, BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem, SyntaxUnaryOperator};
 use crate::types::Callee;
 
 /// A signed leaf of the top-level chain of a contribution's right side.
@@ -107,15 +107,15 @@ impl AnalogLowering<'_, '_, '_> {
             return;
         }
         match &self.state.design.expression_node(inner).kind {
-            BodyExpressionKind::Binary { op: BinOp::Add, left: lhs, right: rhs } => {
+            BodyExpressionKind::Binary { op: BinaryOperator::Add, left: lhs, right: rhs } => {
                 self.flatten(rules, *lhs, negated, out);
                 self.flatten(rules, *rhs, negated, out);
             }
-            BodyExpressionKind::Binary { op: BinOp::Sub, left: lhs, right: rhs } => {
+            BodyExpressionKind::Binary { op: BinaryOperator::Sub, left: lhs, right: rhs } => {
                 self.flatten(rules, *lhs, negated, out);
                 self.flatten(rules, *rhs, !negated, out);
             }
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } => self.flatten(rules, *operand, !negated, out),
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } => self.flatten(rules, *operand, !negated, out),
             // `holds_ddt_leaf` is true only through the three forms above.
             _ => out.push(Leaf { negated, expression: inner, ddt: false }),
         }
@@ -129,8 +129,8 @@ impl AnalogLowering<'_, '_, '_> {
             return true;
         }
         match &self.state.design.expression_node(inner).kind {
-            BodyExpressionKind::Binary { op: BinOp::Add | BinOp::Sub, left: lhs, right: rhs } => self.holds_ddt_leaf(rules, *lhs) || self.holds_ddt_leaf(rules, *rhs),
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } => self.holds_ddt_leaf(rules, *operand),
+            BodyExpressionKind::Binary { op: BinaryOperator::Add | BinaryOperator::Sub, left: lhs, right: rhs } => self.holds_ddt_leaf(rules, *lhs) || self.holds_ddt_leaf(rules, *rhs),
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } => self.holds_ddt_leaf(rules, *operand),
             _ => false,
         }
     }

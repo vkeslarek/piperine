@@ -1438,7 +1438,7 @@ Proof: run elabfiles | test one_file_named_twice_is_read_once ... ok
 Proof: run elabfiles | test an_infinite_row_value_is_e0706 ... ok
 
 **C81** - A one-row table under `D` is `E0704`. (edge case; T39)
-Proof: run elabfiles | test files::a_one_row_table_under_a_dimension_is_e0704 ... ok
+Proof: run elabfiles | test files::a_one_row_table_under_discrete_control_is_e0704 ... ok
 
 **C82** - A cyclic `const` is `E0188`. (PI-06, AC 7; T7)
 Proof: run elabvalues | test a_const_that_depends_on_itself_is_e0188 ... ok

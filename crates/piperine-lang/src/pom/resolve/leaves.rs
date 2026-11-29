@@ -16,7 +16,7 @@ use super::super::bundles::{BundleLeaf, BundleView};
 use super::super::decl::{DeclarationData, DeclarationKind, Direction, GenericParamData, Name, PortData, SignalData};
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
-use super::super::meta::PomMeta;
+use super::super::meta::PomMetadata;
 use super::super::resolution::{PortKind, PomResolution};
 
 /// What each generic parameter of a bundle `struct` is given where the bundle is written (`Stream<u8>`: `T` is `u8`).
@@ -191,7 +191,7 @@ impl<'design> LeafResolution<'design> {
                 span: owner_data.span,
                 generics_span: None,
                 public: owner_data.public,
-                meta: PomMeta::default(),
+                meta: PomMetadata::default(),
             };
             out.push(PlannedLeaf { data, path: path.clone(), nested: nested.is_some() });
             if let Some(inner) = nested {

@@ -18,7 +18,7 @@ impl ClassReading {
     fn call_classes(design: &Design) -> Vec<(String, CallClass)> {
         (0..design.expression_count())
             .map(|i| design.expression(BodyExpressionId(i as u32)))
-            .filter(|e| !e.enclosing().file().crate_name().is_std())
+            .filter(|e| !e.enclosing().file().owning_crate().is_std())
             .filter_map(|e| match e.kind() {
                 BodyExpressionKind::Call { class, .. } => Some((e.text().to_string(), *class)),
                 _ => None,
@@ -30,7 +30,7 @@ impl ClassReading {
     fn struct_classes(design: &Design) -> Vec<(String, StructClass)> {
         (0..design.expression_count())
             .map(|i| design.expression(BodyExpressionId(i as u32)))
-            .filter(|e| !e.enclosing().file().crate_name().is_std())
+            .filter(|e| !e.enclosing().file().owning_crate().is_std())
             .filter_map(|e| match e.kind() {
                 BodyExpressionKind::Struct { class, .. } => Some((e.text().to_string(), *class)),
                 _ => None,
@@ -281,7 +281,7 @@ module Top() {
     assert_eq!(PreludeDesign::with_code(&design, "E0161").len(), 1);
     // The names of a template's fields are its module's params, a literal's are the struct's fields.
     let field_res = |text: &str| -> Vec<PomResolution> {
-        let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == text && !e.enclosing().file().crate_name().is_std()).unwrap();
+        let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == text && !e.enclosing().file().owning_crate().is_std()).unwrap();
         let BodyExpressionKind::Struct { fields, .. } = e.kind() else { panic!("a struct expression") };
         fields.iter().map(|f| f.resolution).collect()
     };
@@ -401,7 +401,7 @@ analog for M {
 ";
     let design = PreludeDesign::with_prelude(src);
     let callee_res = |call: &str| -> PomResolution {
-        let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == call && !e.enclosing().file().crate_name().is_std()).unwrap_or_else(|| panic!("call `{call}`"));
+        let e = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == call && !e.enclosing().file().owning_crate().is_std()).unwrap_or_else(|| panic!("call `{call}`"));
         let BodyExpressionKind::Call { callee, .. } = e.kind() else { panic!("a call") };
         let BodyExpressionKind::Path(p) = design.expression(*callee).kind() else { panic!("a path callee") };
         design.path(*p).segments()[0].resolution
@@ -809,7 +809,7 @@ module Top() {
     assert_eq!(design.path(*p).segments()[0].resolution, PomResolution::Declaration(top.param("r").unwrap().declaration().id()));
     let parsed = piperine_lang::msl::parser::SourceParser::parse(src).file;
     let files = design.files();
-    let top_file = files.iter().find(|f| !f.crate_name().is_std()).expect("the root file");
+    let top_file = files.iter().find(|f| !f.owning_crate().is_std()).expect("the root file");
     assert_eq!(top_file.to_ast(), parsed);
 }
 

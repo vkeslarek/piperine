@@ -435,7 +435,7 @@ impl RefusedForms {
 }
 
 #[test]
-fn phase_four_and_five_forms_stay_p0001_by_name() {
+fn a_form_a_later_phase_delivers_stays_p0001_by_name() {
     // GN-29 AC 2: a form that a later phase delivers stays `P0001` naming the form, never run by another rule: a template
     // value and a placement through one (phase D, GN-21 to GN-23); the generic module and generation (a body and a `digital`
     // block) left this list when generics T71, T77 and T80 typed and lowered them

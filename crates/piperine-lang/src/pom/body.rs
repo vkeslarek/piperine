@@ -5,12 +5,12 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::msl::ast::{BehaviorKind, BinOp, Direction, Literal, LiteralKind, SyntaxUnaryOp};
+pub use crate::msl::ast::{BehaviorKind, BinaryOperator, Direction, Literal, LiteralKind, SyntaxUnaryOperator};
 pub use crate::msl::ast::SyntaxQuantity as QuantityRole;
 
 use super::decl::Name;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
-use super::meta::PomMeta;
+use super::meta::PomMetadata;
 use super::resolution::{CallClass, PomResolution, StructClass};
 use crate::msl::Span;
 
@@ -161,7 +161,7 @@ impl BodyFieldInitializer {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BodyArm {
-    pub meta: PomMeta,
+    pub meta: PomMetadata,
     pub pattern: PatternId,
     pub guard: Option<BodyExpressionId>,
     pub body: BodyExpressionId,
@@ -187,10 +187,10 @@ pub struct BlockNode {
 pub enum BodyExpressionKind {
     Literal(Literal),
     Path(PathId),
-    Unary { op: SyntaxUnaryOp, expression: BodyExpressionId },
-    Binary { op: BinOp, left: BodyExpressionId, right: BodyExpressionId },
+    Unary { op: SyntaxUnaryOperator, expression: BodyExpressionId },
+    Binary { op: BinaryOperator, left: BodyExpressionId, right: BodyExpressionId },
     /// `lhs = rhs` (`op: None`) or `lhs += rhs`.
-    Assign { op: Option<BinOp>, left: BodyExpressionId, right: BodyExpressionId },
+    Assign { op: Option<BinaryOperator>, left: BodyExpressionId, right: BodyExpressionId },
     Cast { expression: BodyExpressionId, value_type: BodyTypeId },
     /// `params` is the `{ name: value }` block of an instance.
     Call { callee: BodyExpressionId, arguments: Vec<BodyArgument>, params: Option<Vec<BodyFieldInitializer>>, class: CallClass },
@@ -227,7 +227,7 @@ pub enum BodyExpressionKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatementNode {
     /// Outer doc comments and attributes before the statement.
-    pub meta: PomMeta,
+    pub meta: PomMetadata,
     pub kind: BodyStatementKind,
     pub span: Span,
     pub owner: DeclarationId,

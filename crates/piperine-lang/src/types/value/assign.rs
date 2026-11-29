@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::Span;
-use crate::pom::{BinOp, BindingOrigin, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
+use crate::pom::{BinaryOperator, BindingOrigin, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
@@ -79,7 +79,7 @@ impl Places {
 impl ExpressionTyping<'_, '_> {
     /// `place = value` or `place op= value`: the type `()` (§1.5.12). The value is typed before
     /// the place is marked assigned, so `x = x + 1` reads an unassigned `x` as the error it is.
-    pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinOp>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
+    pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let target = self.assignable(file, lhs);
         let pending = target.as_ref().is_some_and(|root| !root.projected && self.state.values.deferred.contains(&root.local) && !self.state.result.locals.contains_key(&root.local));

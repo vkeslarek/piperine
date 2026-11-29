@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, BinOp, BlockNode, ExpressionNode, FileId, BuiltinKind, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOp};
+use crate::pom::{BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, BuiltinKind, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
 use crate::types::check::TypeCheckContext;
@@ -109,30 +109,30 @@ impl ExpressionTyping<'_, '_> {
                 Some(expected.clone())
             }
             // `-1.5` where a float type other than `f64` is expected: the minus takes the expected type.
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } if expected.is_other_float() && self.bare_float_literal(*operand) => {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } if expected.is_other_float() && self.bare_float_literal(*operand) => {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
             // `-256` where an `i16` is expected: the minus takes the expected type, and a literal
             // operand may reach the magnitude of the type's minimum.
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } if expected.is_integer() => {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } if expected.is_integer() => {
                 self.negated_integer_as(file, *operand, expected);
                 Some(expected.clone())
             }
             // An operator whose result has its operands' type passes the expected integer type
             // down to both, with the rule's code (`count <- count + 1.0` is `E0432`); a shift
             // passes it to its left operand only.
-            BodyExpressionKind::Binary { op: BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor, left: lhs, right: rhs } if expected.is_integer() || expected.is_other_float() => {
+            BodyExpressionKind::Binary { op: BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::Rem | BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor, left: lhs, right: rhs } if expected.is_integer() || expected.is_other_float() => {
                 self.check_as(*lhs, expected, code);
                 self.check_as(*rhs, expected, code);
                 Some(expected.clone())
             }
-            BodyExpressionKind::Binary { op: BinOp::Shl | BinOp::Shr, left: lhs, right: rhs } if expected.is_integer() => {
+            BodyExpressionKind::Binary { op: BinaryOperator::Shl | BinaryOperator::Shr, left: lhs, right: rhs } if expected.is_integer() => {
                 self.check_as(*lhs, expected, code);
                 self.shift_amount(*rhs);
                 Some(expected.clone())
             }
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Not, expression: operand } if expected.is_integer() => {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } if expected.is_integer() => {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
@@ -233,7 +233,7 @@ impl ExpressionTyping<'_, '_> {
                 }
                 self.infer(*inner)
             }
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } => {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } => {
                 if let Some(text) = self.integer_literal_text(*operand) {
                     let span = self.state.design.expression_node(*operand).span;
                     let ty = self.integer_literal(file, span, &text, None, true);
@@ -255,7 +255,7 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Not, expression: operand } => {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: operand } => {
                 // An `Event` operand is judged here, as `E0440`, not as an `Event` out of place.
                 self.state.values.event_slot = Some(*operand);
                 match self.infer(*operand) {
@@ -324,20 +324,20 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The type of the binary operation `whole`, `lhs op rhs`: the operands are typed under the rule of `op` (§1.5).
-    pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
+    pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(lhs);
         let span = self.state.design.expression_node(whole).span;
         match op {
-            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual => {
-                let comparison = matches!(op, BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual);
+            BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
+                let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
                 let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
                     Some(t) => t,
                     None => CheckedType::F64,
                 };
                 Some(if comparison { CheckedType::Bool } else { ty })
             }
-            BinOp::And | BinOp::Or => self.carriers().logical(whole, op == BinOp::And, lhs, rhs),
-            BinOp::Eq | BinOp::Ne => {
+            BinaryOperator::And | BinaryOperator::Or => self.carriers().logical(whole, op == BinaryOperator::And, lhs, rhs),
+            BinaryOperator::Eq | BinaryOperator::Ne => {
                 let (first, second) = self.literal_last(lhs, rhs);
                 let first_ty = self.infer(first);
                 // a struct or an enum with an `impl` of `PartialEq` takes `==` from it, whatever its `Out` (Appendix H.10)
@@ -366,8 +366,8 @@ impl ExpressionTyping<'_, '_> {
                 }
                 Some(CheckedType::Bool)
             }
-            BinOp::Rem | BinOp::BitXor | BinOp::BitAnd | BinOp::BitOr => {
-                let bitwise = op != BinOp::Rem;
+            BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
+                let bitwise = op != BinaryOperator::Rem;
                 let (first, _) = self.literal_last(lhs, rhs);
                 let first_ty = self.infer(first);
                 // a struct or an enum takes the operator from the `impl` of its trait; a built-in type does when the
@@ -385,7 +385,7 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            BinOp::Shl | BinOp::Shr => match self.infer(lhs) {
+            BinaryOperator::Shl | BinaryOperator::Shr => match self.infer(lhs) {
                 Some(t) if t.is_integer() => {
                     self.shift_amount(rhs);
                     Some(t)

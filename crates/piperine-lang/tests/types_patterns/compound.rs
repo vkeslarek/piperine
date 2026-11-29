@@ -359,7 +359,7 @@ fn a_carrier_method_on_a_local_value_is_e0161_like_rise() {
 }
 
 #[test]
-fn a_method_outside_compound_method_compound_method_is_e0161() {
+fn a_method_missing_from_bool_and_option_is_e0161() {
     // CAT-03 AC 9: the catalogues of `bool` and `Option` are complete; a miss names the method
     // and the receiver type.
     for (body, name, ty) in [

@@ -114,7 +114,7 @@ impl SyntaxReading {
     }
 
     /// The expression is `lhs op rhs`; returns both sides.
-    fn binary(e: &SyntaxExpression, op: BinOp) -> (&SyntaxExpression, &SyntaxExpression) {
+    fn binary(e: &SyntaxExpression, op: BinaryOperator) -> (&SyntaxExpression, &SyntaxExpression) {
         match &e.kind {
             SyntaxExpressionKind::Binary { op: o, left: lhs, right: rhs } if *o == op => (lhs, rhs),
             other => panic!("expected {op:?}, got {other:?}"),
@@ -161,11 +161,11 @@ impl SyntaxReading {
         f.body.expect("a body").statements
     }
 
-    fn doc_texts(m: &SyntaxMeta) -> Vec<String> {
+    fn doc_texts(m: &SyntaxMetadata) -> Vec<String> {
         m.docs.iter().map(|d| d.text.trim().to_string()).collect()
     }
 
-    fn attribute_names(m: &SyntaxMeta) -> Vec<String> {
+    fn attribute_names(m: &SyntaxMetadata) -> Vec<String> {
         m.attributes.iter().map(|a| SyntaxReading::path_names(&a.path).join("::")).collect()
     }
 }
@@ -636,7 +636,7 @@ fn inherited_rust_forms_parse() {
     assert!(matches!(&ParsedSource::pattern("(None, y) | (y, None)").kind, SyntaxPatternKind::Or(v) if v.len() == 2));
     // Literals: integers, negative, strings, bools.
     assert!(matches!(&ParsedSource::pattern("0").kind, SyntaxPatternKind::Literal(_)));
-    assert!(matches!(&ParsedSource::pattern("-1").kind, SyntaxPatternKind::Literal(e) if matches!(e.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. })));
+    assert!(matches!(&ParsedSource::pattern("-1").kind, SyntaxPatternKind::Literal(e) if matches!(e.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, .. })));
     assert!(matches!(&ParsedSource::pattern("\"s\"").kind, SyntaxPatternKind::Literal(_)));
     assert!(matches!(&ParsedSource::pattern("true").kind, SyntaxPatternKind::Literal(e) if matches!(&e.kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Bool(true), .. }))));
     // Ranges.
@@ -680,36 +680,36 @@ fn inherited_rust_forms_parse() {
 fn inherited_rust_forms_parse_expressions() {
     // ---- precedence, Rust's ----
     let e = ParsedSource::expression("1 + 2 * 3");
-    let (l, r) = SyntaxReading::binary(&e, BinOp::Add);
+    let (l, r) = SyntaxReading::binary(&e, BinaryOperator::Add);
     assert!(SyntaxReading::is_integer(l, "1"));
-    SyntaxReading::binary(r, BinOp::Mul);
+    SyntaxReading::binary(r, BinaryOperator::Mul);
     assert_eq!(e.span.0, Span::new(0, 9));
     // `&` binds tighter than `==`; `as` tighter than `*`; `||` loosest.
     let e = ParsedSource::expression("(byte >> 7) & 1 == 1");
-    let (l, _) = SyntaxReading::binary(&e, BinOp::Eq);
-    SyntaxReading::binary(l, BinOp::BitAnd);
+    let (l, _) = SyntaxReading::binary(&e, BinaryOperator::Eq);
+    SyntaxReading::binary(l, BinaryOperator::BitAnd);
     let e = ParsedSource::expression("k as f64 * half");
-    let (l, _) = SyntaxReading::binary(&e, BinOp::Mul);
+    let (l, _) = SyntaxReading::binary(&e, BinaryOperator::Mul);
     assert!(matches!(l.kind, SyntaxExpressionKind::Cast { .. }));
     let e = ParsedSource::expression("a || b && c == d");
-    let (_, r) = SyntaxReading::binary(&e, BinOp::Or);
-    let (_, r) = SyntaxReading::binary(r, BinOp::And);
-    SyntaxReading::binary(r, BinOp::Eq);
+    let (_, r) = SyntaxReading::binary(&e, BinaryOperator::Or);
+    let (_, r) = SyntaxReading::binary(r, BinaryOperator::And);
+    SyntaxReading::binary(r, BinaryOperator::Eq);
     // Unary binds tighter than a cast: `-x as f64` is `(-x) as f64`.
     let e = ParsedSource::expression("-x as f64");
     let SyntaxExpressionKind::Cast { expression: inner, .. } = &e.kind else { panic!("{e:?}") };
-    assert!(matches!(inner.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. }));
-    assert!(matches!(ParsedSource::expression("!clk").kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, .. }));
+    assert!(matches!(inner.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, .. }));
+    assert!(matches!(ParsedSource::expression("!clk").kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Not, .. }));
     // The `>` family: `>>`, `>=`, `>`, `>>=` from touching `>` tokens.
-    SyntaxReading::binary(&ParsedSource::expression("a >> b"), BinOp::Shr);
-    SyntaxReading::binary(&ParsedSource::expression("a >= b"), BinOp::GreaterEqual);
-    SyntaxReading::binary(&ParsedSource::expression("a > b"), BinOp::GreaterThan);
-    SyntaxReading::binary(&ParsedSource::expression("a <= b"), BinOp::LessEqual);
-    SyntaxReading::binary(&ParsedSource::expression("a << b"), BinOp::Shl);
-    assert!(matches!(ParsedSource::expression("a >>= 1").kind, SyntaxExpressionKind::Assign { op: Some(BinOp::Shr), .. }));
+    SyntaxReading::binary(&ParsedSource::expression("a >> b"), BinaryOperator::Shr);
+    SyntaxReading::binary(&ParsedSource::expression("a >= b"), BinaryOperator::GreaterEqual);
+    SyntaxReading::binary(&ParsedSource::expression("a > b"), BinaryOperator::GreaterThan);
+    SyntaxReading::binary(&ParsedSource::expression("a <= b"), BinaryOperator::LessEqual);
+    SyntaxReading::binary(&ParsedSource::expression("a << b"), BinaryOperator::Shl);
+    assert!(matches!(ParsedSource::expression("a >>= 1").kind, SyntaxExpressionKind::Assign { op: Some(BinaryOperator::Shr), .. }));
     // Assignment, compound assignment, right associative.
     assert!(matches!(ParsedSource::expression("a = b").kind, SyntaxExpressionKind::Assign { op: None, .. }));
-    assert!(matches!(ParsedSource::expression("s += 1").kind, SyntaxExpressionKind::Assign { op: Some(BinOp::Add), .. }));
+    assert!(matches!(ParsedSource::expression("s += 1").kind, SyntaxExpressionKind::Assign { op: Some(BinaryOperator::Add), .. }));
     let SyntaxExpressionKind::Assign { right: rhs, .. } = &ParsedSource::expression("a = b = c").kind else { panic!() };
     assert!(matches!(rhs.kind, SyntaxExpressionKind::Assign { .. }));
     // Ranges.
@@ -825,8 +825,8 @@ fn contribution_commit_at_any_depth() {
     // `after` belongs to the commit; the expression stops in front of it.
     let b = ParsedSource::block("{ clk <- !clk after period / 2.0 + j; }");
     let SyntaxStatementKind::Commit { value, after: Some(after), .. } = &b.statements[0].kind else { panic!() };
-    assert!(matches!(value.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, .. }));
-    SyntaxReading::binary(after, BinOp::Add);
+    assert!(matches!(value.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Not, .. }));
+    SyntaxReading::binary(after, BinaryOperator::Add);
     // Places: a carrier, an element, a field.
     let b = ParsedSource::block("{ st.n <- 1; sh[3] <- x; sh[7] <- rx; }");
     assert_eq!(SyntaxReading::count_statements(&b), (0, 3));
@@ -913,7 +913,7 @@ fn inherited_rust_forms_parse_items() {
     assert!(f.is_const);
     let ItemKind::Fn(f) = ParsedSource::only_item("fn f<const N: u32>(x: f64) -> f64 where N >= 1 { x }").kind else { panic!() };
     assert!(f.generics.is_some());
-    let Some(SyntaxExpression { kind: SyntaxExpressionKind::Binary { op: BinOp::GreaterEqual, .. }, .. }) = &f.where_ else { panic!("{:?}", f.where_) };
+    let Some(SyntaxExpression { kind: SyntaxExpressionKind::Binary { op: BinaryOperator::GreaterEqual, .. }, .. }) = &f.where_ else { panic!("{:?}", f.where_) };
     let ItemKind::Fn(f) = ParsedSource::only_item("fn celsius(self) -> f64 { 1.0 }").kind else { panic!() };
     assert!(matches!(f.params[0], SyntaxFnParam::SelfValue(_)));
     // No trailing-comma requirement, and a trailing comma is fine.
@@ -1098,13 +1098,13 @@ fn negative_literal_is_a_const_generic_argument() {
     // the const expression `-1`; print gives each spelling back.
     let bare = ParsedSource::value_type("Int< -1 >");
     let GenericArgument::Const(e) = &SyntaxReading::angle_arguments(&bare)[0] else { panic!("not a const argument") };
-    let SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } = &e.kind else { panic!("not -1: {e:?}") };
+    let SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } = &e.kind else { panic!("not -1: {e:?}") };
     assert!(SyntaxReading::is_integer(inner, "1"));
     // The braced spelling holds the same `Unary(Neg, Literal)` as its block tail.
     let braced = ParsedSource::value_type("Int<{ -1 }>");
     let GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(b), .. }) = &SyntaxReading::angle_arguments(&braced)[0] else { panic!() };
     let SyntaxStatementKind::Expression { expression: tail, semi: false } = &b.statements[0].kind else { panic!("{b:?}") };
-    assert!(matches!(&tail.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. }), "{tail:?}");
+    assert!(matches!(&tail.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, .. }), "{tail:?}");
     // Both spellings print and reparse to the same tree.
     for src in ["module M(a: Bit<Int< -1 >>) {}", "module M(a: Bit<Int<{ -1 }>>) {}"] {
         let first = ParsedSource::file(src);

@@ -12,7 +12,6 @@ use std::path::Path;
 use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
 use piperine_ir_fixtures::mixed::TopDesign;
 
@@ -47,7 +46,7 @@ fn the_buck_compiles_with_no_warning_and_valid_shapes() {
     assert_eq!(built.ir.check(), vec![], "the IR passes check()");
     let mut shapes = 0;
     for body in built.ir.bodies() {
-        let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.init.is_some()) || !body.carriers().is_empty();
+        let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || !body.carriers().is_empty();
         if !runs {
             continue;
         }
@@ -125,7 +124,7 @@ fn no_never_record_fails_while_not_enabled() {
     let records: Vec<(i64, Vec<u8>)> = decoded.iter().map(|(t, b, _)| (*t, b.clone())).collect();
     let sites: Vec<Vec<(String, String)>> = decoded.into_iter().map(|(_, _, s)| s).collect();
     // 20 us at 5 ns: rising edges 1 to 4000
-    let edges: Vec<i64> = (1..=4000).map(rise).collect();
+    let edges: Vec<i64> = (1..=4000).map(TopDesign::rising_edge).collect();
     assert_eq!(records.iter().map(|(t, _)| *t).collect::<Vec<_>>(), edges, "one record per rising edge");
     assert_eq!(sites.len(), records.len(), "each record decodes to its site");
     let never = vec![("kind".to_string(), "require".to_string()), ("name".to_string(), "never".to_string())];

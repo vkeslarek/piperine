@@ -8,7 +8,7 @@
 use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOp};
+use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers};
@@ -264,7 +264,7 @@ impl PatternTyping<'_, '_> {
                 LiteralKind::Float { value, .. } => Some(PatternNumber::Float(*value)),
                 _ => None,
             },
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: expr } => match self.literal_number(*expr)? {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: expr } => match self.literal_number(*expr)? {
                 PatternNumber::Integer(v) => Some(PatternNumber::Integer(-v)),
                 PatternNumber::Float(v) => Some(PatternNumber::Float(-v)),
             },

@@ -127,7 +127,7 @@ impl TypeGrammar {
     fn negative_literal<'a, I: In<'a>>() -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone {
         TokenInput::punctuation(Punctuation::Minus).ignore_then(TokenInput::literal_expression()).map_with(|inner, e| SyntaxExpression {
             span: Location(e.span()),
-            kind: SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: Box::new(inner) },
+            kind: SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: Box::new(inner) },
         })
     }
 

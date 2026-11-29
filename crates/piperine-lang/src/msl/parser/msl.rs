@@ -91,7 +91,7 @@ impl ModuleGrammar {
     /// carrier, an element of one or a field of one.
     fn place<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
         #[derive(Clone)]
-        enum MslStep {
+        enum SyntaxPlaceStep {
             Index(SyntaxExpression),
             Field(Identifier),
         }
@@ -99,9 +99,9 @@ impl ModuleGrammar {
             h.expression
                 .clone()
                 .delimited_by(TokenInput::punctuation(Punctuation::LeftBracket), TokenInput::punctuation(Punctuation::RightBracket))
-                .map(MslStep::Index)
+                .map(SyntaxPlaceStep::Index)
                 .boxed(),
-            TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::identifier()).map(MslStep::Field).boxed(),
+            TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::identifier()).map(SyntaxPlaceStep::Field).boxed(),
         ]);
         // A parenthesized place is parsed so that its one diagnostic names it.
         let paren = h
@@ -120,8 +120,8 @@ impl ModuleGrammar {
         head
             .foldl_with(step.repeated(), |lhs, step, e| {
                 let kind = match step {
-                    MslStep::Index(i) => SyntaxExpressionKind::Index { expression: Box::new(lhs), index: Box::new(i) },
-                    MslStep::Field(name) => SyntaxExpressionKind::Field { expression: Box::new(lhs), name },
+                    SyntaxPlaceStep::Index(i) => SyntaxExpressionKind::Index { expression: Box::new(lhs), index: Box::new(i) },
+                    SyntaxPlaceStep::Field(name) => SyntaxExpressionKind::Field { expression: Box::new(lhs), name },
                 };
                 SyntaxExpression { kind, span: Location(e.span()) }
             })
@@ -135,7 +135,7 @@ impl ModuleGrammar {
         h: &Handles<'a, I>,
         leaf: P<'a, I, X>,
         late: Option<P<'a, I, X>>,
-        wrap: fn(SyntaxGeneration<X>, SyntaxMeta) -> X,
+        wrap: fn(SyntaxGeneration<X>, SyntaxMetadata) -> X,
     ) -> P<'a, I, X> {
         // A generation takes outer docs and attributes like any item.
         let meta = ItemGrammar::meta(h);
@@ -296,7 +296,7 @@ impl ModuleGrammar {
             .then(def)
             .map_with(|(meta, kind), e| ModuleItem { meta, public: false, kind, span: Location(e.span()) })
             .boxed();
-        let wrap = |g: SyntaxGeneration<ModuleItem>, meta: SyntaxMeta| ModuleItem {
+        let wrap = |g: SyntaxGeneration<ModuleItem>, meta: SyntaxMetadata| ModuleItem {
             span: g.span,
             meta,
             public: false,
@@ -315,7 +315,7 @@ impl ModuleGrammar {
             .validate(|s, e, emitter| {
                 if matches!(&s.kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)) {
                     // a `name!(..)` parsed as the statement it is: its `E0901` is already reported
-                    return ModuleItem { meta: SyntaxMeta::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) };
+                    return ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) };
                 }
                 let what = match &s.kind {
                     SyntaxStatementKind::Commit { .. } => "a commit (`<-`)",
@@ -334,14 +334,14 @@ impl ModuleGrammar {
                     s.span.0,
                     Custom { code: "E0404", message: d.message.clone(), help: d.help.clone() },
                 ));
-                ModuleItem { meta: SyntaxMeta::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) }
+                ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(e.span()) }
             })
             .boxed();
         let item = ModuleGrammar::generation_of(h, TokenInput::first_of(vec![leaf, def]), Some(stray), wrap).labelled("module item").boxed();
         Recovery::recover_unless(
             item,
             true,
-            |span| ModuleItem { meta: SyntaxMeta::default(), public: false, kind: ModuleItemKind::Error, span: Location(span) },
+            |span| ModuleItem { meta: SyntaxMetadata::default(), public: false, kind: ModuleItemKind::Error, span: Location(span) },
             unless,
         )
     }
@@ -448,7 +448,7 @@ impl ModuleGrammar {
             .then(ModuleGrammar::reaction(h))
             .map_with(|(meta, r), e| DigitalItem { meta, kind: DigitalItemKind::Reaction(r), span: Location(e.span()) })
             .boxed();
-        let wrap = |g: SyntaxGeneration<DigitalItem>, meta: SyntaxMeta| DigitalItem { span: g.span, meta, kind: DigitalItemKind::Generation(g) };
+        let wrap = |g: SyntaxGeneration<DigitalItem>, meta: SyntaxMetadata| DigitalItem { span: g.span, meta, kind: DigitalItemKind::Generation(g) };
         let stray = ExpressionGrammar::statement(h)
             .validate(|_, e, emitter| {
                 emitter.emit(Rich::custom(
@@ -459,11 +459,11 @@ impl ModuleGrammar {
                         help: Some("a `digital` block holds reactions: `on event { .. }`".into()),
                     },
                 ));
-                DigitalItem { meta: SyntaxMeta::default(), kind: DigitalItemKind::Error, span: Location(e.span()) }
+                DigitalItem { meta: SyntaxMetadata::default(), kind: DigitalItemKind::Error, span: Location(e.span()) }
             })
             .boxed();
         let item = ModuleGrammar::generation_of(h, reaction, Some(stray), wrap).labelled("reaction").boxed();
-        Recovery::recover(item, true, |span| DigitalItem { meta: SyntaxMeta::default(), kind: DigitalItemKind::Error, span: Location(span) })
+        Recovery::recover(item, true, |span| DigitalItem { meta: SyntaxMetadata::default(), kind: DigitalItemKind::Error, span: Location(span) })
     }
 
     /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.

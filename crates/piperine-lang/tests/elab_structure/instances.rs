@@ -124,7 +124,7 @@ fn a_node_initial_value_is_recorded_on_body_and_design() {
 }
 
 #[test]
-fn an_unnamed_placement_is_module_hash_count() {
+fn an_unnamed_placement_is_module_hash_index() {
     let src = format!("{LEAF}module Top() {{ signal s: Electrical; let a = {{ Leaf {{ }}(s, gnd) }}; let named = Leaf {{ }}(s, gnd); let b = {{ Leaf {{ }}(s, gnd) }}; }}");
     let ir = SourceElaboration::ir(&src, "Top");
     assert_eq!(InstancePaths::instance_paths(&ir), ["Top", "Top.Leaf#0", "Top.named", "Top.Leaf#2"].map(String::from), "k counts the placements of the module in source order, named ones included");

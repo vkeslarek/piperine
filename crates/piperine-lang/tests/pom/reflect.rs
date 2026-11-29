@@ -163,7 +163,7 @@ fn lookups_by_name_and_path() {
     assert!(design.find("a::nope").is_none());
     assert!(design.find("nope").is_none());
     let names = |v: Vec<Option<&str>>| v.into_iter().flatten().map(str::to_string).collect::<Vec<_>>();
-    assert_eq!(names(design.modules().iter().filter(|m| !m.file().crate_name().is_std()).map(|m| m.name()).collect()), ["M", "Top"]);
+    assert_eq!(names(design.modules().iter().filter(|m| !m.file().owning_crate().is_std()).map(|m| m.name()).collect()), ["M", "Top"]);
     let functions: Vec<_> = design.functions().iter().filter_map(|f| f.name()).collect();
     assert_eq!(functions, ["helper", "deep", "top_level"], "non-prelude free functions in source order");
     let structs: Vec<_> = design.structs().iter().filter_map(|s| s.name()).collect();
@@ -177,9 +177,9 @@ fn lookups_by_name_and_path() {
 fn module_lookup_prefers_authored_files() {
     // The prelude declares `idt`; a design module of that name wins, else the prelude's is found.
     let design = ReflectionDesigns::with_prelude("module idt() {}\n");
-    assert!(!design.module("idt").unwrap().file().crate_name().is_std());
+    assert!(!design.module("idt").unwrap().file().owning_crate().is_std());
     let design = ReflectionDesigns::with_prelude("module Top() {}\n");
-    assert!(design.module("idt").unwrap().file().crate_name().is_std());
+    assert!(design.module("idt").unwrap().file().owning_crate().is_std());
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn gallery_signals_are_declared_in_their_module() {
     let mut signals = 0;
     for (at, text) in ReflectionDesigns::gallery() {
         let design = ReflectionDesigns::with_prelude(&text);
-        for m in design.modules().into_iter().filter(|m| !m.file().crate_name().is_std()) {
+        for m in design.modules().into_iter().filter(|m| !m.file().owning_crate().is_std()) {
             for s in m.signals() {
                 signals += 1;
                 assert_eq!(s.module(), Some(m), "{at}: signal {:?} is declared in {:?}", s.name(), m.name());
@@ -454,7 +454,7 @@ fn gallery_signals_are_declared_in_their_module() {
             }
         }
         // Every signal declaration of the design is listed by exactly one module.
-        for d in design.declarations().into_iter().filter(|d| !d.file().crate_name().is_std()) {
+        for d in design.declarations().into_iter().filter(|d| !d.file().owning_crate().is_std()) {
             if let Some(s) = d.as_signal() {
                 let owner = s.module().unwrap_or_else(|| panic!("{at}: signal {:?} is in no module", s.name()));
                 assert_eq!(owner.signals().iter().filter(|x| **x == s).count(), 1, "{at}: {:?}", s.name());
@@ -506,7 +506,7 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<(ExpressionNode, BodyExpressionKind, StatementNode, BodyStatementKind, PatternNode, BodyPatternKind, TypeNode, BodyTypeKind, PathNode, PathSegment)>();
     StorageBound::serde::<(BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, Literal, LiteralKind)>();
     StorageBound::serde::<(PomResolution, DeferReason, CallClass, StructClass, PortKind, NatureKind, BuiltinId)>();
-    StorageBound::serde::<(PomMeta, MetaDoc, AttributeNode, AttributeInputNode, AttributeArgumentNode, Import, PomIndex, ReferenceId, WriterId)>();
+    StorageBound::serde::<(PomMetadata, PomDoc, AttributeNode, AttributeInputNode, AttributeArgumentNode, Import, PomIndex, ReferenceId, WriterId)>();
 }
 
 #[test]
@@ -591,7 +591,7 @@ digital for M { on a { q <- s; } }
     let field = design.find("Stream").and_then(|d| d.as_struct()).unwrap().fields()[0].declaration();
     let accesses: Vec<_> = (0..design.expression_count())
         .map(|i| design.expression(BodyExpressionId(i as u32)))
-        .filter(|e| matches!(e.kind(), BodyExpressionKind::Field { .. }) && e.enclosing().crate_name().is_root())
+        .filter(|e| matches!(e.kind(), BodyExpressionKind::Field { .. }) && e.enclosing().owning_crate().is_root())
         .collect();
     assert_eq!(accesses.len(), 2, "the two accesses of the root file; the library has its own");
     assert!(accesses.iter().all(|e| e.target() == Some(field) && e.as_path().is_none()));
@@ -617,15 +617,15 @@ module Z(p: Electrical) { signal q: Electrical; }
 analog for Z { signal z: Electrical; }
 ";
     let design = ReflectionDesigns::with_prelude(src);
-    let names: Vec<String> = design.declarations().into_iter().filter(|d| !d.file().crate_name().is_std()).map(|d| d.qualified_name()).collect();
+    let names: Vec<String> = design.declarations().into_iter().filter(|d| !d.file().owning_crate().is_std()).map(|d| d.qualified_name()).collect();
     for expected in ["impl S.X", "impl Tr for S.X", "impl Tr for S.run", "a::E.A", "Z.q", "analog for Z.z"] {
         assert!(names.iter().any(|n| n == expected), "`{expected}` in {names:?}");
     }
     // Two items named `X` do not share a qualified name.
-    let xs: Vec<_> = design.declarations().into_iter().filter(|d| d.name() == Some("X") && !d.file().crate_name().is_std()).map(|d| d.qualified_name()).collect();
+    let xs: Vec<_> = design.declarations().into_iter().filter(|d| d.name() == Some("X") && !d.file().owning_crate().is_std()).map(|d| d.qualified_name()).collect();
     assert_eq!(xs, ["impl S.X", "impl Tr for S.X"]);
     // Every name printed finds the declaration that printed it (the first one, for equal names).
-    for d in design.declarations().into_iter().filter(|d| !d.file().crate_name().is_std() && d.name().is_some() && !matches!(d.kind(), piperine_lang::pom::DeclarationKind::Binding(_))) {
+    for d in design.declarations().into_iter().filter(|d| !d.file().owning_crate().is_std() && d.name().is_some() && !matches!(d.kind(), piperine_lang::pom::DeclarationKind::Binding(_))) {
         let q = d.qualified_name();
         let found = design.find(&q).unwrap_or_else(|| panic!("`{q}` finds nothing"));
         assert_eq!(found.qualified_name(), q);
@@ -659,7 +659,7 @@ impl S { fn m(self) -> f64 { 1.0 } }
 #[test]
 fn by_name_lookups_prefer_project_files() {
     let design = ReflectionDesigns::shadowed();
-    let project = |d: Declaration<'_>| !d.file().crate_name().is_std();
+    let project = |d: Declaration<'_>| !d.file().owning_crate().is_std();
     assert!(project(design.nature("Bit").unwrap().declaration()));
     assert!(project(design.module("Buf").unwrap().declaration()));
     assert!(project(design.struct_named("S").unwrap().declaration()));
@@ -669,15 +669,15 @@ fn by_name_lookups_prefer_project_files() {
     assert!(project(design.find("f").unwrap()));
     // A name only the prelude declares is still found.
     let only = Design::builder().std_source("lib.msl", format!("pub mod prelude {{\n{SHADOW_PRELUDE}\n}}\n")).source("top.msl", "module Top() {}\n").build();
-    assert!(only.nature("Bit").unwrap().file().crate_name().is_std());
-    assert!(only.struct_named("S").unwrap().file().crate_name().is_std());
-    assert!(only.function("f").unwrap().file().crate_name().is_std());
+    assert!(only.nature("Bit").unwrap().file().owning_crate().is_std());
+    assert!(only.struct_named("S").unwrap().file().owning_crate().is_std());
+    assert!(only.function("f").unwrap().file().owning_crate().is_std());
 }
 
 #[test]
 fn collections_list_project_files_only() {
     let design = ReflectionDesigns::shadowed();
-    let all_project = |v: Vec<Declaration<'_>>| v.iter().all(|d| !d.file().crate_name().is_std());
+    let all_project = |v: Vec<Declaration<'_>>| v.iter().all(|d| !d.file().owning_crate().is_std());
     assert!(all_project(design.modules().iter().map(|x| x.declaration()).collect()));
     assert!(all_project(design.natures().iter().map(|x| x.declaration()).collect()));
     assert!(all_project(design.structs().iter().map(|x| x.declaration()).collect()));
@@ -690,11 +690,11 @@ fn collections_list_project_files_only() {
     assert_eq!(design.modules().len(), 1);
     let prelude = design.std_crate().files();
     assert_eq!(prelude.len(), 1);
-    assert!(prelude[0].crate_name().is_std());
+    assert!(prelude[0].owning_crate().is_std());
     assert_eq!(prelude[0].name(), "lib.msl");
     // `decls()` and `files()` still list everything.
     assert_eq!(design.files().len(), 2);
-    assert!(design.declarations().iter().any(|d| d.file().crate_name().is_std()));
+    assert!(design.declarations().iter().any(|d| d.file().owning_crate().is_std()));
 }
 
 #[test]

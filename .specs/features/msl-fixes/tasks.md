@@ -1267,7 +1267,7 @@ Proof: run scat | test then_and_then_some_follow_the_bool ... ok
 Proof: run evalues | test values::expect_with_a_message_elaboration_cannot_read_is_p0001 ... ok
 
 **C73** - A method outside H.3/H.4 on `bool` or `Option` is `E0161`. (CAT-03, AC 9; T17)
-Proof: run tcomp | test compound::a_method_outside_compound_method_compound_method_is_e0161 ... ok
+Proof: run tcomp | test compound::a_method_missing_from_bool_and_option_is_e0161 ... ok
 
 **C74** - `db10(100.0)` and `db20(-10.0)` give 20.0. (CAT-04, AC 1; T21)
 Proof: run scat | test db10_and_db20_run ... ok

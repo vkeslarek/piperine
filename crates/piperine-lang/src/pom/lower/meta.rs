@@ -5,17 +5,17 @@
 use super::Lowerer;
 use crate::msl::ast;
 use crate::pom::ids::FileId;
-use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, MetaDoc, PomMeta};
+use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};
 
 impl Lowerer<'_> {
     /// A doc comment, as an inner (`//!`) or outer one of `file`.
-    pub(super) fn doc(d: &ast::SyntaxDoc, inner: bool, file: FileId) -> MetaDoc {
-        MetaDoc { text: d.text.clone(), block: d.block, inner, file, span: d.span.0 }
+    pub(super) fn doc(d: &ast::SyntaxDoc, inner: bool, file: FileId) -> PomDoc {
+        PomDoc { text: d.text.clone(), block: d.block, inner, file, span: d.span.0 }
     }
 
     /// The docs and attributes of one construct; nodes inside an attribute
     /// are owned by the current owner.
-    pub(crate) fn meta(&mut self, meta: &ast::SyntaxMeta) -> PomMeta {
+    pub(crate) fn meta(&mut self, meta: &ast::SyntaxMetadata) -> PomMetadata {
         let attrs = meta
             .attributes
             .iter()
@@ -37,6 +37,6 @@ impl Lowerer<'_> {
                 AttributeNode { path, input, span: a.span.0 }
             })
             .collect();
-        PomMeta { docs: meta.docs.iter().map(|d| Self::doc(d, false, self.file)).collect(), attributes: attrs }
+        PomMetadata { docs: meta.docs.iter().map(|d| Self::doc(d, false, self.file)).collect(), attributes: attrs }
     }
 }

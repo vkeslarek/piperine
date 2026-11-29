@@ -8,7 +8,7 @@ use super::super::design::Design;
 use super::super::ids::{BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
 use super::Declaration;
-use crate::pom::meta::MetaDoc;
+use crate::pom::meta::PomDoc;
 use crate::msl::{Span, ast};
 
 /// A source file of a [`Design`]: its name, text and retained syntax tree.
@@ -51,8 +51,8 @@ impl<'d> SourceFile<'d> {
     }
 
     /// The crate the file belongs to.
-    pub fn crate_name(self) -> super::Crate<'d> {
-        super::Crate::new(self.design, self.design.file_data(self.id).crate_name)
+    pub fn owning_crate(self) -> super::Crate<'d> {
+        super::Crate::new(self.design, self.design.file_data(self.id).crate_id)
     }
 }
 
@@ -337,7 +337,7 @@ impl<'d> ReflectedStatement<'d> {
     }
 
     /// The doc comments written before the statement, one per comment.
-    pub fn docs(self) -> &'d [MetaDoc] {
+    pub fn docs(self) -> &'d [PomDoc] {
         &self.node().meta.docs
     }
 

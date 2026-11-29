@@ -18,9 +18,9 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 2. Scopes | per-namespace type and value tables, per-module member tables | `E0457`, `E0330`, `E0162` |
 | 3. Imports | `use` items, `self`/`super`/`crate`, visibility, `std::prelude` | import resolution |
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
-| 5. Names | every path with its lexical scope stack | `PathSegment::res`, `E0161` |
+| 5. Names | every path with its lexical scope stack | `PathSegment::resolution`, `E0161` |
 | 6. Classification | calls, struct expressions, ports, bundles, access calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
-| 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::res`, `MethodCall::res`, `E0343` |
+| 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `MethodCall::resolution`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, nature fields, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
 | 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
 
@@ -132,7 +132,7 @@ assert!(design.diagnostics().is_empty());
 let top = design.module("Top").unwrap();
 let cell = design.module("Cell").unwrap();
 assert_eq!(top.instance("c").unwrap().module(), Some(cell));
-assert_eq!(cell.crate_name().name(), "util");
+assert_eq!(cell.owning_crate().name(), "util");
 assert_eq!(top.port("p").unwrap().nature(), design.nature("Bit"));
 ```
 
@@ -140,7 +140,7 @@ assert_eq!(top.port("p").unwrap().nature(), design.nature("Bit"));
 
 The names the language provides without a declaration. `builtin(name)` finds a name;
 `builtin_method(name)` finds a method row (methods are reached only as members, never as names).
-A built-in resolves as `Resolution::Builtin(BuiltinId)`; `BuiltinId::info()` is its row and
+A built-in resolves as `PomResolution::Builtin(BuiltinId)`; `BuiltinId::info()` is its row and
 `BuiltinId::name()` its exact spelling (`u8` for the width-8 entry of the `uN` family).
 
 | Kind | Names (section) |
@@ -200,7 +200,7 @@ its authored shape.
 | | | `PortKind::Unknown` | `T` does not resolve, or is a generic with a bound that does not resolve |
 | `struct S { .. }` | `StructData::bundle` | `Some(true)` | a field is a carrier, an array of carriers or a bundle |
 | | | `Some(false)` | no field is: a plain value struct |
-| `nature N { .. }` | `NatureData::kind` | `NatureKind` | computed from the fields: `potential` + `flow` is `Conservative`; `potential` alone `SignalFlow`; `value` alone `Discrete`; any other mix `Invalid` |
+| `nature N { .. }` | `DeclaredNatureData::kind` | `NatureKind` | computed from the fields: `potential` + `flow` is `Conservative`; `potential` alone `SignalFlow`; `value` alone `Discrete`; any other mix `Invalid` |
 
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
@@ -259,7 +259,7 @@ slot only.
 * A field a declared struct does not have stays `Unresolved` with no diagnostic: the POM has no
   code for it (only the eight binding codes), and a type checker reports it.
 * A method a known receiver does not have stays `Unresolved`, with no diagnostic.
-* A receiver whose type needs inference is `Resolution::Deferred(DeferReason::ReceiverTypeUnknown)`
+* A receiver whose type needs inference is `PomResolution::Deferred(DeferReason::ReceiverTypeUnknown)`
   with no diagnostic: a type checker fills it later.
 
 ```rust
@@ -296,7 +296,7 @@ assert_eq!(cell.signal("res").unwrap().references().len(), 1);
 ## Behavior blocks
 
 A behavior block is bound to the module its target path names, by the module's file: the block and
-its module share one file. The link is `Behavior::module()` (and the reverse, `Module::behaviors()`).
+its module share one file. The link is `Behavior::module()` (and the reverse, `ReflectedModule::behaviors()`).
 A block that cannot be bound stays in the tree with `module() == None`; the names inside it
 are then resolved without the module's members, and a name that finds nothing there is not reported again.
 
@@ -313,7 +313,7 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 
 | Code | Stage | Defined in | Meaning | Span |
 | --- | --- | --- | --- | --- |
-| `E0125` | 8 | `§3` | an `extern` function with a body, or a function that is neither `extern` nor a trait item without one; an `extern "intrinsic"` function in a crate other than `std` (the help reads `only the standard library declares intrinsic functions`). `Function::is_intrinsic` is true exactly for the ABI `intrinsic`; an `extern "intrinsic" fn` of `std` is reported nothing and a call to it is an ordinary `CallClass::Function`. A struct takes the ABI `"intrinsic"` alone, in `std` alone, with no field (`Struct::is_intrinsic`) | the item's name |
+| `E0125` | 8 | `§3` | an `extern` function with a body, or a function that is neither `extern` nor a trait item without one; an `extern "intrinsic"` function in a crate other than `std` (the help reads `only the standard library declares intrinsic functions`). `ReflectedFunction::is_intrinsic` is true exactly for the ABI `intrinsic`; an `extern "intrinsic" fn` of `std` is reported nothing and a call to it is an ordinary `CallClass::Function`. A struct takes the ABI `"intrinsic"` alone, in `std` alone, with no field (`Struct::is_intrinsic`) | the item's name |
 | `E0140` | 6 | `§3.2` | a named argument of a call or an instance that names no parameter written `Option<..>`, or one an earlier argument bound (§3.2.9); its slot stays `Unresolved` | the name |
 | `E0161` | 0, 3, 5 | `§3.4` | a name that resolves to nothing, a private item reached through a path, including a private item or a private namespace of another crate; a first segment that names a crate of the design that is no dependency of the containing crate (the help reads `name it under [dependencies] in Piperine.toml`); `super` at a crate root; an unreadable root file or crate root; a `mod b;` with no file, with two candidate files, or in a cycle | the path (or the `mod` item) |
 | `E0162` | 2, 3, 5 | `§3.4` | a name declared twice in one table of a namespace or of a block (§3.4.10); an explicit `use` colliding with an item or another explicit `use`; a name used while two globs provide it for different declarations (the slot stays `Unresolved`, no `E0161`) | the later name, or the use |

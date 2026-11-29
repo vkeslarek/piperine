@@ -377,7 +377,7 @@ fn option_range_and_iterator_are_std_declarations() {
     // a `std` item, and `Some`, `None`, `?`, a left-out trailing parameter and the implicit `Some` name that declaration
     let option = design.language_items().declaration(LanguageItem::Option).expect("`std::option::Option` is declared");
     let found = design.declaration(option);
-    assert!(found.crate_name().is_std() && found.as_enum().is_some(), "`Option` is an enum of std");
+    assert!(found.owning_crate().is_std() && found.as_enum().is_some(), "`Option` is an enum of std");
     assert_eq!(design.std_crate().find("option::Option").map(|found| found.id()), Some(option));
     let variants: Vec<_> = found.as_enum().expect("an enum").variants().into_iter().map(|variant| variant.declaration().id()).collect();
     assert_eq!(variants, [LanguageItem::OptionNone, LanguageItem::OptionSome].map(|item| design.language_items().declaration(item).expect("a variant")));
@@ -637,7 +637,7 @@ impl CatalogueRows {
 
     /// The `section::method` of every method of an `impl` in `std` over a receiver of Appendix H.
     fn declared(design: &Design) -> Vec<String> {
-        let Some(standard) = design.crate_name("std") else { return Vec::new() };
+        let Some(standard) = design.crate_named("std") else { return Vec::new() };
         let mut declared = Vec::new();
         for declaration in standard.declarations() {
             let Some(implementation) = declaration.as_impl() else { continue };

@@ -29,16 +29,16 @@ pub enum HostSourceParam {
     /// The time the segment starts.
     Time0,
     /// The potential at `t0`.
-    Voltage0,
+    Potential0,
     /// The time the segment ends.
     Time1,
     /// The potential at `t1`.
-    Voltage1,
+    Potential1,
 }
 
 impl HostSourceParam {
     /// Every param, in the order of the body's params.
-    pub const ALL: [HostSourceParam; 6] = [HostSourceParam::Magnitude, HostSourceParam::Phase, HostSourceParam::Time0, HostSourceParam::Voltage0, HostSourceParam::Time1, HostSourceParam::Voltage1];
+    pub const ALL: [HostSourceParam; 6] = [HostSourceParam::Magnitude, HostSourceParam::Phase, HostSourceParam::Time0, HostSourceParam::Potential0, HostSourceParam::Time1, HostSourceParam::Potential1];
 
     /// The param's name in the body: the last segment of its path (`Top.vin.source.v0`).
     pub fn name(self) -> &'static str {
@@ -46,9 +46,9 @@ impl HostSourceParam {
             HostSourceParam::Magnitude => "mag",
             HostSourceParam::Phase => "phase",
             HostSourceParam::Time0 => "t0",
-            HostSourceParam::Voltage0 => "v0",
+            HostSourceParam::Potential0 => "v0",
             HostSourceParam::Time1 => "t1",
-            HostSourceParam::Voltage1 => "v1",
+            HostSourceParam::Potential1 => "v1",
         }
     }
 
@@ -116,7 +116,7 @@ impl HostSourceExpressions<'_> {
 
     /// The potential the source holds: the segment's value plus the AC stimulus (site 0).
     fn potential(&mut self) -> ExpressionId {
-        let (v0, v1) = (self.param(HostSourceParam::Voltage0), self.param(HostSourceParam::Voltage1));
+        let (v0, v1) = (self.param(HostSourceParam::Potential0), self.param(HostSourceParam::Potential1));
         let fraction = self.fraction();
         let rise = self.binary(BinaryOp::Sub, v1, v0);
         let travelled = self.binary(BinaryOp::Mul, rise, fraction);

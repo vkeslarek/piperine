@@ -142,9 +142,9 @@ fn the_package_uses_the_std_items_it_showcases() {
     for name in ["carriers::Electrical", "carriers::Bit", "convert::A2D", "monitor::Never", "analog::transition", "io::log", "values::impl Bit.rise"] {
         let referenced = design.std_crate().find(name).is_some_and(|item| {
             item.references().iter().any(|r| match r {
-                ReflectedReference::Path(p) => p.enclosing().crate_name().is_root(),
-                ReflectedReference::Member(e) => e.enclosing().crate_name().is_root(),
-                ReflectedReference::Pattern(p) => p.enclosing().crate_name().is_root(),
+                ReflectedReference::Path(p) => p.enclosing().owning_crate().is_root(),
+                ReflectedReference::Member(e) => e.enclosing().owning_crate().is_root(),
+                ReflectedReference::Pattern(p) => p.enclosing().owning_crate().is_root(),
             })
         });
         if !referenced {

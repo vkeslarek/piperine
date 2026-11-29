@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOp};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
@@ -327,7 +327,7 @@ impl GenericsSolver<'_, '_> {
                 }
                 _ => {}
             },
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } => {
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => {
                 if let Some(ConstTerm::Value(value)) = self.const_term(*inner, file) {
                     return Some(ConstTerm::Value(-value));
                 }

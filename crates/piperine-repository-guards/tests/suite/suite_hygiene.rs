@@ -475,12 +475,23 @@ impl OnDemandRegistry<'_> {
     /// carries the entry's `-p <package>` (both as whole words: `--test buck` is not `--test
     /// buck_whole`, and one crate's `book_buck` line is not the other's).
     fn undocumented(&self, readme: &str) -> Vec<String> {
-        let block = Self::on_demand_block(readme);
+        self.missing_from(&Self::on_demand_block(readme), "")
+    }
+
+    /// Every entry the block's `--no-run` lines do not compile: `cargo build --all-targets` skips a
+    /// `test = false` target, so these lines are what keeps a renamed item from breaking one unseen.
+    fn not_compiled(&self, readme: &str) -> Vec<String> {
+        let block: String = Self::on_demand_block(readme).lines().filter(|line| line.split_whitespace().any(|word| word == "--no-run")).map(|line| format!("{line}\n")).collect();
+        self.missing_from(&block, " (with `--no-run`)")
+    }
+
+    /// The entries `block` does not name on one line, the message saying where it was looked for.
+    fn missing_from(&self, block: &str, qualifier: &str) -> Vec<String> {
         self.entries
             .iter()
             .filter(|(dir, target, _)| !block.lines().any(|line| Self::names_target(line, Self::package_of(dir), target)))
             .map(|(dir, target, _)| {
-                format!("{dir}: target `{target}` is not named as `-p {} --test {target}` on one line of the README's \"On demand\" block", Self::package_of(dir))
+                format!("{dir}: target `{target}` is not named as `-p {} --test {target}`{qualifier} on one line of the README's \"On demand\" block", Self::package_of(dir))
             })
             .collect()
     }
@@ -605,6 +616,24 @@ fn the_buck_readme_names_every_on_demand_target() {
     let readme = fs::read_to_string(SourceTree::workspace_root().join("examples/buck/README.md")).expect("the buck README is readable");
     let offences = OnDemandRegistry { entries: &ON_DEMAND_TARGETS }.undocumented(&readme);
     assert!(offences.is_empty(), "on-demand targets the buck README does not name:\n  {}", offences.join("\n  "));
+}
+
+/// The README's "On demand" block carries a compile-only line for each registered target, and
+/// `CLAUDE.md`'s build commands send the reader to it: a rename that breaks a `test = false` target
+/// is then caught by the documented build, never silently.
+#[test]
+fn the_on_demand_targets_are_compiled_by_a_documented_command() {
+    let planted = [("crates/x", "slow", "why")];
+    let offences = OnDemandRegistry { entries: &planted }.not_compiled("## On demand\n\ncargo test -p x --test slow\n");
+    assert_eq!(offences.len(), 1, "a run line is not a compile line: {offences:?}");
+    let offences = OnDemandRegistry { entries: &planted }.not_compiled("## On demand\n\ncargo test -p x --test slow --no-run\n");
+    assert!(offences.is_empty(), "{offences:?}");
+
+    let readme = fs::read_to_string(SourceTree::workspace_root().join("examples/buck/README.md")).expect("the buck README is readable");
+    let offences = OnDemandRegistry { entries: &ON_DEMAND_TARGETS }.not_compiled(&readme);
+    assert!(offences.is_empty(), "on-demand targets no `--no-run` line of the buck README compiles:\n  {}", offences.join("\n  "));
+    let instructions = fs::read_to_string(SourceTree::workspace_root().join("CLAUDE.md")).expect("CLAUDE.md is readable");
+    assert!(instructions.contains("--no-run") && instructions.contains("examples/buck/README.md"), "CLAUDE.md's build commands must send the reader to the README's `--no-run` lines");
 }
 
 // ─── 5. No file-scope lint suppression (MD-33) ────────────────────────────────

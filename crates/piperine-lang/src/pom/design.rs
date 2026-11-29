@@ -15,7 +15,7 @@ use super::resolution::PomResolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
 use crate::msl::Span;
-use super::meta::PomMeta;
+use super::meta::PomMetadata;
 use crate::msl::{self, Diagnostic, ast};
 
 /// A source file as the design stores it: its text and the retained syntax
@@ -29,7 +29,7 @@ pub struct SourceFileData {
     /// The path it was read from (virtual or on disk).
     pub path: Option<PathBuf>,
     /// The crate the file belongs to.
-    pub crate_name: CrateId,
+    pub crate_id: CrateId,
     pub text: String,
     pub ast: ast::File,
     /// The file's `Namespace` declaration.
@@ -41,7 +41,7 @@ pub struct SourceFileData {
 pub struct SourceFileRepr {
     pub name: String,
     pub path: Option<PathBuf>,
-    pub crate_name: CrateId,
+    pub crate_id: CrateId,
     pub text: String,
     pub root: DeclarationId,
 }
@@ -49,13 +49,13 @@ pub struct SourceFileRepr {
 impl From<SourceFileRepr> for SourceFileData {
     fn from(r: SourceFileRepr) -> Self {
         let ast = msl::parser::SourceParser::parse(&r.text).file;
-        SourceFileData { name: r.name, path: r.path, crate_name: r.crate_name, text: r.text, ast, root: r.root }
+        SourceFileData { name: r.name, path: r.path, crate_id: r.crate_id, text: r.text, ast, root: r.root }
     }
 }
 
 impl From<SourceFileData> for SourceFileRepr {
     fn from(d: SourceFileData) -> Self {
-        SourceFileRepr { name: d.name, path: d.path, crate_name: d.crate_name, text: d.text, root: d.root }
+        SourceFileRepr { name: d.name, path: d.path, crate_id: d.crate_id, text: d.text, root: d.root }
     }
 }
 
@@ -176,7 +176,7 @@ impl Design {
 
     /// Whether `declaration` is written in the crate `std`.
     pub fn is_declared_in_std(&self, declaration: DeclarationId) -> bool {
-        self.file_data(self.declaration_data(declaration).file).crate_name == self.std_crate
+        self.file_data(self.declaration_data(declaration).file).crate_id == self.std_crate
     }
 
     /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
@@ -677,7 +677,7 @@ impl Design {
         id
     }
 
-    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], krate: CrateId, provider: &dyn SourceProvider) -> FileId {
+    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider) -> FileId {
         let id = FileId(self.files.len() as u32);
         let parsed = msl::parser::SourceParser::parse_bytes(bytes);
         for diagnostic in parsed.diagnostics {
@@ -692,12 +692,12 @@ impl Design {
             span: parsed.file.span.0,
             generics_span: None,
             public: true,
-            meta: PomMeta::default(),
+            meta: PomMetadata::default(),
         });
         self.files.push(SourceFileData {
             name: name.to_string(),
             path: Some(path.clone()),
-            crate_name: krate,
+            crate_id,
             text: String::from_utf8_lossy(bytes).into_owned(),
             ast: parsed.file.clone(),
             root,

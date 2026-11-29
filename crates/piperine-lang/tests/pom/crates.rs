@@ -119,7 +119,7 @@ impl CrateResolutions {
     /// The crate name of the declaration a resolution names.
     fn crate_name_of(design: &Design, res: PomResolution) -> String {
         let PomResolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
-        design.declaration(d).crate_name().name().to_string()
+        design.declaration(d).owning_crate().name().to_string()
     }
 
     fn kinds(suffix: &str) -> String {
@@ -160,7 +160,7 @@ fn graph_keeps_crates_and_edges_as_given() {
     let nodes = g.crates();
     assert_eq!(nodes.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
     assert_eq!(nodes[1].root, std::path::PathBuf::from("b/lib.msl"));
-    let edges = |i: usize| nodes[i].dependencies.iter().map(|d| (d.name.as_str(), d.crate_name)).collect::<Vec<_>>();
+    let edges = |i: usize| nodes[i].dependencies.iter().map(|d| (d.name.as_str(), d.crate_id)).collect::<Vec<_>>();
     assert_eq!(edges(0), [("util", b), ("cells", c)]);
     assert_eq!(edges(1), [("c", c)]);
     assert!(edges(2).is_empty());
@@ -235,10 +235,10 @@ fn embedded_std_builds_clean_and_has_a_prelude() {
     let design = Design::builder().source("top.msl", "").build();
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     let files = design.files();
-    assert!(files.last().unwrap().crate_name().is_std(), "the embedded library is the last file");
+    assert!(files.last().unwrap().owning_crate().is_std(), "the embedded library is the last file");
     let prelude = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).find(|d| {
         let data = design.declaration_data(*d);
-        data.name.as_ref().is_some_and(|n| n.text == "prelude") && data.kind.label() == "Namespace" && data.public && design.declaration(*d).file().crate_name().is_std()
+        data.name.as_ref().is_some_and(|n| n.text == "prelude") && data.kind.label() == "Namespace" && data.public && design.declaration(*d).file().owning_crate().is_std()
     });
     assert!(prelude.is_some(), "std declares a pub namespace `prelude`");
 }
@@ -280,7 +280,7 @@ fn std_source_replaces_the_embedded_library() {
         .source("top.msl", "const X: u32 = MINE;\n")
         .build();
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    let std_files: Vec<String> = design.files().iter().filter(|f| f.crate_name().is_std()).map(|f| f.name().to_string()).collect();
+    let std_files: Vec<String> = design.files().iter().filter(|f| f.owning_crate().is_std()).map(|f| f.name().to_string()).collect();
     assert_eq!(std_files, ["root.msl", "prelude.msl"], "the first given file is the root; nothing embedded remains");
     assert_eq!(CrateResolutions::declared_in(&design, CrateResolutions::resolutions(&design, "MINE")[0]), "prelude.msl");
 }
@@ -307,7 +307,7 @@ fn a_namespace_item_hides_a_prelude_item() {
 #[test]
 fn std_files_are_numbered_last() {
     let design = Design::builder().source("top.msl", "mod b;\n").source("b.msl", "").build();
-    let flags: Vec<(String, bool)> = design.files().iter().map(|f| (f.name().to_string(), f.crate_name().is_std())).collect();
+    let flags: Vec<(String, bool)> = design.files().iter().map(|f| (f.name().to_string(), f.owning_crate().is_std())).collect();
     assert_eq!(flags[0], ("top.msl".to_string(), false));
     assert_eq!(flags[1], ("b.msl".to_string(), false));
     assert!(flags[2..].iter().all(|(_, std)| *std) && flags.len() > 2, "{flags:?}");
@@ -362,8 +362,8 @@ fn a_reserved_root_file_stem_is_reported_and_never_names_std() {
         let found = &design.diagnostics()[0];
         assert!(found.diagnostic.message.contains(&format!("`{stem}`")), "{}", found.diagnostic.message);
         assert_eq!(found.file, design.root_crate().root().file().id());
-        // `krate("std")` is the standard library.
-        assert!(design.crate_name("std").unwrap().is_std(), "{file}");
+        // `crate_named("std")` is the standard library.
+        assert!(design.crate_named("std").unwrap().is_std(), "{file}");
         assert!(CrateGraph::is_crate_name(name));
     }
     // An ordinary stem reports nothing.
@@ -409,14 +409,14 @@ fn a_crate_reports_its_name_root_and_files() {
 fn declarations_and_files_know_their_crate() {
     let design = Design::builder().std_source("std/lib.msl", "pub mod prelude;\n").std_source("std/prelude.msl", "").source("top.msl", "mod b;\n").source("b.msl", "pub module Inner() {}\n").build();
     let inner = design.module("Inner").unwrap();
-    assert_eq!(inner.crate_name(), design.root_crate());
-    assert_eq!(inner.file().crate_name(), design.root_crate());
+    assert_eq!(inner.owning_crate(), design.root_crate());
+    assert_eq!(inner.file().owning_crate(), design.root_crate());
     for file in design.files() {
-        assert_eq!(file.crate_name().is_std(), file.name() == "std/lib.msl" || file.name() == "prelude.msl", "{}", file.name());
+        assert_eq!(file.owning_crate().is_std(), file.name() == "std/lib.msl" || file.name() == "prelude.msl", "{}", file.name());
     }
     let design = Design::builder().std_source("lib.msl", "pub mod prelude { pub const P: u32 = 1; }\n").source("top.msl", "").build();
     let std_decl = design.declarations().into_iter().find(|d| d.name() == Some("P")).unwrap();
-    assert_eq!(std_decl.crate_name(), design.std_crate());
+    assert_eq!(std_decl.owning_crate(), design.std_crate());
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn graph_crates_become_design_crates_in_order() {
     assert_eq!(CrateResolutions::file_names(crates[0]), ["app/lib.msl", "local.msl"]);
     assert_eq!(CrateResolutions::file_names(crates[1]), ["util/lib.msl", "cells.msl", "deep.msl"]);
     let json = serde_json::to_value(&design).unwrap();
-    assert_eq!(json["crates"][0]["dependencies"], serde_json::json!([{ "name": "util", "crate_name": 1 }]));
+    assert_eq!(json["crates"][0]["dependencies"], serde_json::json!([{ "name": "util", "crate_id": 1 }]));
     assert_eq!(json["crates"][1]["dependencies"], serde_json::json!([]));
     assert_eq!(json["crates"][0]["name"], "app");
     // An empty graph is no graph.
@@ -444,7 +444,7 @@ fn mod_files_load_beside_their_own_crate_root() {
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     for (module, file, krate) in [("Local", "local.msl", "app"), ("Cell", "cells.msl", "util"), ("Deep", "deep.msl", "util")] {
         let m = design.module(module).unwrap();
-        assert_eq!((m.file().name(), m.crate_name().name()), (file, krate), "{module}");
+        assert_eq!((m.file().name(), m.owning_crate().name()), (file, krate), "{module}");
     }
 }
 
@@ -485,7 +485,7 @@ fn every_crate_keeps_its_authored_tree() {
         while let Some(parent) = at.declared_in() {
             at = parent;
         }
-        let root_of_its_crate = at.crate_name().root().declaration();
+        let root_of_its_crate = at.owning_crate().root().declaration();
         assert_eq!(at, root_of_its_crate, "{module}");
     }
     assert_eq!(design.module("Cell").unwrap().declaration().declared_in().unwrap().declared_in().unwrap(), util.root().declaration());
@@ -537,7 +537,7 @@ fn an_instance_links_to_a_module_of_a_dependency() {
     let design = CrateGraphs::two(app, "pub mod cells { pub module Cell() {} }\n", "util", None);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     let module = design.module("Top").unwrap().instance("c").unwrap().module().unwrap();
-    assert_eq!(module.crate_name().name(), "util");
+    assert_eq!(module.owning_crate().name(), "util");
     assert_eq!(Some(module), design.module("Cell"));
 }
 
@@ -815,12 +815,12 @@ fn collections_list_the_root_crate_and_a_crate_lists_its_own() {
     assert_eq!(names(design.traits().iter().map(|x| x.name()).collect()), ["Tapp"]);
     assert_eq!(names(design.constants().iter().map(|x| x.name()).collect()), ["Kapp", "Z"]);
     assert_eq!(design.impls().len(), 1);
-    assert!(design.impls().iter().all(|i| i.declaration().crate_name() == design.root_crate()));
+    assert!(design.impls().iter().all(|i| i.declaration().owning_crate() == design.root_crate()));
     assert_eq!(names(design.namespaces().iter().map(|x| x.name()).collect()), ["Napp"]);
     assert_eq!(names(design.natures().iter().map(|x| x.name()).collect()), ["Natapp"]);
 
-    let b = design.crate_name("b").unwrap();
-    assert!(b.declarations().iter().all(|d| d.crate_name() == b));
+    let b = design.crate_named("b").unwrap();
+    assert!(b.declarations().iter().all(|d| d.owning_crate() == b));
     assert!(b.declarations().iter().any(|d| d.name() == Some("Fb")));
     assert!(!b.declarations().iter().any(|d| d.name() == Some("Fapp") || d.name() == Some("Fc")));
     assert_eq!(b.modules().iter().map(|m| m.name().unwrap()).collect::<Vec<_>>(), ["Mb"]);
@@ -830,7 +830,7 @@ fn collections_list_the_root_crate_and_a_crate_lists_its_own() {
 
 #[test]
 fn by_name_lookups_prefer_the_root_crate_then_crate_order() {
-    let home = |d: Option<piperine_lang::pom::Declaration<'_>>| d.map(|d| d.crate_name().name().to_string());
+    let home = |d: Option<piperine_lang::pom::Declaration<'_>>| d.map(|d| d.owning_crate().name().to_string());
     let some = |s: &str| Some(s.to_string());
     // The name in every crate: the root crate's.
     let src = "pub module X() {}\npub fn f() -> u32 { 1 }\npub struct S { x: u32 }\npub nature Nat { value: f64 }\n";
@@ -866,11 +866,11 @@ fn by_name_lookups_prefer_the_root_crate_then_crate_order() {
 fn crates_are_found_by_name() {
     let design = CrateGraphs::three_crates("", "", "");
     assert_eq!(design.crates().iter().map(|c| c.name()).collect::<Vec<_>>(), ["app", "b", "c", "std"]);
-    assert_eq!(design.crate_name("b").unwrap().id(), CrateId(1));
-    assert_eq!(design.crate_name("std").unwrap(), design.std_crate());
-    assert_eq!(design.crate_name("app").unwrap(), design.root_crate());
-    assert!(design.crate_name("zeta").is_none(), "a crate is found by its own name, not a dependency name");
-    assert!(design.crate_name("").is_none());
+    assert_eq!(design.crate_named("b").unwrap().id(), CrateId(1));
+    assert_eq!(design.crate_named("std").unwrap(), design.std_crate());
+    assert_eq!(design.crate_named("app").unwrap(), design.root_crate());
+    assert!(design.crate_named("zeta").is_none(), "a crate is found by its own name, not a dependency name");
+    assert!(design.crate_named("").is_none());
     // The first of a name: two crates called `b`.
     let mut g = CrateGraph::new();
     let a = g.add_crate("app", "app/lib.msl").unwrap();
@@ -879,14 +879,14 @@ fn crates_are_found_by_name() {
     g.add_dependency(a, "one", b1).unwrap();
     g.add_dependency(a, "two", b2).unwrap();
     let design = Design::builder().source("app/lib.msl", "").source("b1/lib.msl", "").source("b2/lib.msl", "").crates(g).build();
-    assert_eq!(design.crate_name("b").unwrap().id(), CrateId(1));
+    assert_eq!(design.crate_named("b").unwrap().id(), CrateId(1));
 }
 
 #[test]
 fn crate_find_inverts_qualified_name() {
     let src = "pub mod a { pub module M(out o: f64) { let w = 1.0; } pub mod b { pub fn deep() -> u32 { 1 } } }\npub struct S { x: u32 }\nimpl S { pub const X: u32 = 1; }\npub enum E { V }\n";
     let design = CrateGraphs::three_crates("", src, "pub struct S { y: u32 }\n");
-    let b = design.crate_name("b").unwrap();
+    let b = design.crate_named("b").unwrap();
     let mut seen = 0;
     for d in b.declarations() {
         if d.name().is_none() {
@@ -898,17 +898,17 @@ fn crate_find_inverts_qualified_name() {
         }
         let found = b.find(&q).unwrap_or_else(|| panic!("`{q}` not found"));
         assert_eq!(found.qualified_name(), q);
-        assert_eq!(found.crate_name(), b, "`{q}`");
+        assert_eq!(found.owning_crate(), b, "`{q}`");
         seen += 1;
     }
     assert!(seen >= 8, "{seen}");
-    assert_eq!(b.find("a::M").unwrap().crate_name(), b);
+    assert_eq!(b.find("a::M").unwrap().owning_crate(), b);
     assert_eq!(b.find("a::M.w").unwrap().qualified_name(), "a::M.w");
-    assert_eq!(b.find("impl S.X").unwrap().crate_name(), b);
+    assert_eq!(b.find("impl S.X").unwrap().owning_crate(), b);
     // Another crate's declaration is not found through this crate, even under the same name.
-    let c = design.crate_name("c").unwrap();
+    let c = design.crate_named("c").unwrap();
     assert!(c.find("a::M").is_none());
-    assert_eq!(c.find("S").unwrap().crate_name(), c);
+    assert_eq!(c.find("S").unwrap().owning_crate(), c);
     assert!(b.find("nope").is_none());
     // `qualified_name` is relative to the declaration's own crate.
     assert_eq!(b.find("a::M").unwrap().qualified_name(), "a::M");
@@ -943,8 +943,8 @@ fn from_json_rejects_out_of_range_crate_links() {
     let (_, good) = SerializedDesign::serialized();
     let big = serde_json::json!(99_999);
     let cases: [(&str, &dyn Fn(&mut serde_json::Value)); 6] = [
-        ("a file's crate", &|v| v["files"][0]["crate_name"] = big.clone()),
-        ("a dependency's crate", &|v| v["crates"][0]["dependencies"][0]["crate_name"] = big.clone()),
+        ("a file's crate", &|v| v["files"][0]["crate_id"] = big.clone()),
+        ("a dependency's crate", &|v| v["crates"][0]["dependencies"][0]["crate_id"] = big.clone()),
         ("the root crate", &|v| v["root_crate"] = big.clone()),
         ("the std crate", &|v| v["std_crate"] = big.clone()),
         ("a crate's root file", &|v| v["crates"][1]["root_file"] = big.clone()),
@@ -960,16 +960,16 @@ fn from_json_rejects_out_of_range_crate_links() {
 fn from_json_rejects_a_dependency_cycle() {
     let (_, good) = SerializedDesign::serialized();
     // b -> app closes app -> b -> app.
-    let two = SerializedDesign::edited(&good, |v| v["crates"][1]["dependencies"] = serde_json::json!([{ "name": "back", "crate_name": 0 }]));
+    let two = SerializedDesign::edited(&good, |v| v["crates"][1]["dependencies"] = serde_json::json!([{ "name": "back", "crate_id": 0 }]));
     let problems = two.err().expect("a two-crate cycle was accepted");
     assert!(problems.iter().any(|p| p == "dependency cycle: app -> b -> app"), "{problems:?}");
     // A crate that depends on itself.
-    let one = SerializedDesign::edited(&good, |v| v["crates"][2]["dependencies"] = serde_json::json!([{ "name": "me", "crate_name": 2 }]));
+    let one = SerializedDesign::edited(&good, |v| v["crates"][2]["dependencies"] = serde_json::json!([{ "name": "me", "crate_id": 2 }]));
     assert!(one.err().expect("a self dependency was accepted").iter().any(|p| p.contains("cycle")));
     // A longer loop: app -> b -> c -> app.
     let three = SerializedDesign::edited(&good, |v| {
-        v["crates"][1]["dependencies"] = serde_json::json!([{ "name": "c", "crate_name": 2 }]);
-        v["crates"][2]["dependencies"] = serde_json::json!([{ "name": "app", "crate_name": 0 }]);
+        v["crates"][1]["dependencies"] = serde_json::json!([{ "name": "c", "crate_id": 2 }]);
+        v["crates"][2]["dependencies"] = serde_json::json!([{ "name": "app", "crate_id": 0 }]);
     });
     assert!(three.err().expect("a three-crate cycle was accepted").iter().any(|p| p.contains("cycle")));
     // A diamond is no cycle (the visited set must not report it).
@@ -991,7 +991,7 @@ fn from_json_rejects_a_crate_whose_root_is_not_its_own() {
     // A file tagged with another crate.
     let tagged = SerializedDesign::edited(&good, |v| {
         let at = v["crates"][1]["root_file"].as_u64().unwrap() as usize;
-        v["files"][at]["crate_name"] = serde_json::json!(2);
+        v["files"][at]["crate_id"] = serde_json::json!(2);
     });
     assert!(tagged.is_err(), "a file of crate b tagged as crate c was accepted");
     // A root declaration that is not a namespace.
@@ -1041,17 +1041,17 @@ fn from_json_never_panics_on_a_corrupted_crate_field() {
         for field in ["root_file", "root"] {
             edits.push(Box::new(move |v| v["crates"][1][field] = serde_json::json!(value)));
         }
-        edits.push(Box::new(move |v| v["crates"][0]["dependencies"][1]["crate_name"] = serde_json::json!(value)));
-        edits.push(Box::new(move |v| v["files"][1]["crate_name"] = serde_json::json!(value)));
+        edits.push(Box::new(move |v| v["crates"][0]["dependencies"][1]["crate_id"] = serde_json::json!(value)));
+        edits.push(Box::new(move |v| v["files"][1]["crate_id"] = serde_json::json!(value)));
     }
     for f in &edits {
         if let Ok(design) = SerializedDesign::edited(&good, f) {
             for c in design.crates() {
                 let _ = (c.root().name(), c.files(), c.dependencies(), c.declarations(), c.modules(), c.name());
             }
-            let _ = (design.modules(), design.root_crate().root(), design.std_crate().root(), design.dump(), design.crate_name("b"));
+            let _ = (design.modules(), design.root_crate().root(), design.std_crate().root(), design.dump(), design.crate_named("b"));
             for f in design.files() {
-                let _ = f.crate_name();
+                let _ = f.owning_crate();
             }
         }
     }

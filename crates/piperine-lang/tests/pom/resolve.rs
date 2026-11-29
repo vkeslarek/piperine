@@ -299,7 +299,7 @@ fn prelude_source_items_are_visible_everywhere() {
         assert!(design.declaration_data(electrical).file != design.root().file().id());
     }
     assert!(design.root().file().id() == piperine_lang::pom::FileId(0));
-    assert!(design.files().last().unwrap().crate_name().is_std());
+    assert!(design.files().last().unwrap().owning_crate().is_std());
 }
 
 #[test]
@@ -1258,7 +1258,7 @@ fn a_call_to_an_intrinsic_resolves() {
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let call = (0..design.expression_count())
         .map(|i| design.expression(BodyExpressionId(i as u32)))
-        .find(|e| !e.enclosing().file().crate_name().is_std() && matches!(e.kind(), BodyExpressionKind::Call { .. }))
+        .find(|e| !e.enclosing().file().owning_crate().is_std() && matches!(e.kind(), BodyExpressionKind::Call { .. }))
         .expect("the call");
     let BodyExpressionKind::Call { class, callee, .. } = call.kind() else { unreachable!() };
     assert_eq!(*class, CallClass::Function);
@@ -1435,7 +1435,7 @@ fn boltzmann_constant_resolves_to_std_constants() {
         let PomResolution::Declaration(id) = r[0] else { panic!("K_B resolves to a declaration") };
         let item = design.declaration(id);
         assert_eq!(item.qualified_name(), "constants::K_B");
-        assert!(item.crate_name().is_std());
+        assert!(item.owning_crate().is_std());
     }
 }
 

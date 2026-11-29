@@ -1972,6 +1972,7 @@ owned
 owner
 owners
 ownership
+owning
 owns
 pack
 package

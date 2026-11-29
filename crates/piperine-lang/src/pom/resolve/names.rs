@@ -234,7 +234,7 @@ impl Names<'_, '_> {
 
     /// The names of `#[derive(..)]` resolve like a bound (App. H): to a
     /// built-in or a user trait; any other name is `E0161` at the name.
-    fn derives(&mut self, meta: &crate::pom::meta::PomMeta, file: crate::pom::FileId) {
+    fn derives(&mut self, meta: &crate::pom::meta::PomMetadata, file: crate::pom::FileId) {
         use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode};
         let design = self.context.design;
         for attr in &meta.attributes {

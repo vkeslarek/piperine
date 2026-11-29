@@ -229,7 +229,7 @@ impl std::fmt::Debug for ReflectedFunction<'_> {
 
 impl std::fmt::Debug for ReflectedFnParam<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "FnParam({:?})", self.declaration.id())
+        write!(f, "ReflectedFnParam({:?})", self.declaration.id())
     }
 }
 

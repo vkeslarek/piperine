@@ -28,7 +28,7 @@ use piperine_ir::{BinaryOp, Event, EventSource, Expression, ExpressionId as Lowe
 use super::elements::ElementLookup;
 use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BinOp, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId};
+use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId};
 use crate::types::{Builtin, Callee};
 
 /// One disjunct of a head: what fires it, and its guard split in two.
@@ -173,14 +173,14 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expression_origin(expr);
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.disjuncts(scope, *inner),
-            BodyExpressionKind::Binary { op: BinOp::Or, left: lhs, right: rhs } => {
+            BodyExpressionKind::Binary { op: BinaryOperator::Or, left: lhs, right: rhs } => {
                 let left = self.disjuncts(scope, *lhs);
                 let right = self.disjuncts(scope, *rhs);
                 let mut all = left?;
                 all.extend(right?);
                 Some(all)
             }
-            BodyExpressionKind::Binary { op: BinOp::And, left: lhs, right: rhs } => {
+            BodyExpressionKind::Binary { op: BinaryOperator::And, left: lhs, right: rhs } => {
                 let mut all = self.disjuncts(scope, *lhs)?;
                 // Each disjunct gets its own lowering of the guard: an IR expression has one place.
                 for d in &mut all {
@@ -277,7 +277,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn guard(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, d: &mut Disjunct) -> Option<()> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.guard(scope, *inner, d),
-            BodyExpressionKind::Binary { op: BinOp::And, left: lhs, right: rhs } => {
+            BodyExpressionKind::Binary { op: BinaryOperator::And, left: lhs, right: rhs } => {
                 let (lhs, rhs) = (*lhs, *rhs);
                 self.guard(scope, lhs, d)?;
                 self.guard(scope, rhs, d)

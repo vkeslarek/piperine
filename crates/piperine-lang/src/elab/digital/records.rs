@@ -15,7 +15,7 @@ use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BinOp, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BinaryOperator, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
 use crate::types::{Callee, RecordArgument, CheckedType};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
@@ -313,13 +313,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `a == b` and `a != b` of two `str`: known at elaboration, the `bool` of whether the texts
     /// are the same. `None` after a diagnostic.
-    pub(in crate::elab) fn lower_text_comparison(&mut self, scope: &ElaboratorScope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_text_comparison(&mut self, scope: &ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (Some(left), Some(right)) = (self.text_of(scope, lhs), self.text_of(scope, rhs)) else {
             let span = self.state.design.expression_node(lhs).span;
             self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
             return None;
         };
-        Some(self.emit(Expression::Bool((left == right) == (op == BinOp::Eq)), ValueType::Bool, origin))
+        Some(self.emit(Expression::Bool((left == right) == (op == BinaryOperator::Eq)), ValueType::Bool, origin))
     }
 
     /// A call of `function`, which reaches `emit`, inlined where it stands as statements of

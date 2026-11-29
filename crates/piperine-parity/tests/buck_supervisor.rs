@@ -12,7 +12,6 @@
 use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
 use piperine_ir_fixtures::mixed::TopDesign;
 

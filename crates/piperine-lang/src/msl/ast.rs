@@ -90,7 +90,7 @@ impl Identifier {
 
 /// Doc comments and attributes in front of an item, field, port or variant.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct SyntaxMeta {
+pub struct SyntaxMetadata {
     pub docs: Vec<SyntaxDoc>,
     pub attributes: Vec<SyntaxAttribute>,
 }
@@ -342,13 +342,13 @@ impl From<LiteralKind> for LiteralKindRepr {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SyntaxUnaryOp {
+pub enum SyntaxUnaryOperator {
     Neg,
     Not,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BinOp {
+pub enum BinaryOperator {
     Add, Sub, Mul, Div, Rem, BitXor, BitAnd, BitOr, Shl, Shr,
     And, Or, Eq, Ne, LessThan, LessEqual, GreaterThan, GreaterEqual,
 }
@@ -376,7 +376,7 @@ pub struct SyntaxFieldInitializer {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxArm {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub pattern: SyntaxPattern,
     pub guard: Option<SyntaxExpression>,
     pub body: SyntaxExpression,
@@ -394,10 +394,10 @@ pub struct SyntaxClosureParam {
 pub enum SyntaxExpressionKind {
     Literal(Literal),
     Path(SyntaxPath),
-    Unary { op: SyntaxUnaryOp, expression: Box<SyntaxExpression> },
-    Binary { op: BinOp, left: Box<SyntaxExpression>, right: Box<SyntaxExpression> },
+    Unary { op: SyntaxUnaryOperator, expression: Box<SyntaxExpression> },
+    Binary { op: BinaryOperator, left: Box<SyntaxExpression>, right: Box<SyntaxExpression> },
     /// `lhs = rhs` (`op: None`) or `lhs += rhs`.
-    Assign { op: Option<BinOp>, left: Box<SyntaxExpression>, right: Box<SyntaxExpression> },
+    Assign { op: Option<BinaryOperator>, left: Box<SyntaxExpression>, right: Box<SyntaxExpression> },
     Cast { expression: Box<SyntaxExpression>, value_type: SyntaxType },
     /// `callee(args)`. `params` is the `{ name: value }` block of an instance;
     /// whether the callee names a module is decided by name resolution.
@@ -445,7 +445,7 @@ pub struct SyntaxBlock {
 pub struct SyntaxStatement {
     /// Outer doc comments and attributes before the statement (an item
     /// statement keeps its own on the item).
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub kind: SyntaxStatementKind,
     pub span: Location,
 }
@@ -476,7 +476,7 @@ pub enum SyntaxStatementKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub public: bool,
     pub kind: ItemKind,
     pub span: Location,
@@ -542,7 +542,7 @@ pub enum Fields {
 /// `struct_field`: with a carrier type it makes the struct a bundle.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxField {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub public: bool,
     pub directory: Option<Direction>,
     /// `None` in a tuple field.
@@ -571,7 +571,7 @@ pub struct EnumDeclaration {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxVariant {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub name: Identifier,
     pub fields: Fields,
     pub discriminant: Option<SyntaxExpression>,
@@ -589,7 +589,7 @@ pub struct ImplBlock {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImplItem {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub public: bool,
     pub kind: ImplItemKind,
     pub span: Location,
@@ -649,7 +649,7 @@ pub struct NatureDeclaration {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NatureField {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub kind: NatureFieldKind,
     pub span: Location,
 }
@@ -685,7 +685,7 @@ pub struct SyntaxModuleDeclaration {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxPort {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub directory: Option<Direction>,
     pub name: Identifier,
     pub value_type: SyntaxType,
@@ -695,7 +695,7 @@ pub struct SyntaxPort {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModuleItem {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub public: bool,
     pub kind: ModuleItemKind,
     pub span: Location,
@@ -758,7 +758,7 @@ pub enum BehaviorBody {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DigitalItem {
-    pub meta: SyntaxMeta,
+    pub meta: SyntaxMetadata,
     pub kind: DigitalItemKind,
     pub span: Location,
 }

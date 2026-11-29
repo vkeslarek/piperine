@@ -53,7 +53,7 @@ pub use design::{Design, DesignBuilder, DesignDiagnostic, SourceFileData, Source
 pub use index::{PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems}; pub use stdlib::StandardLibrary;
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
 pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, BodyTypeId};
-pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, MetaDoc, PomMeta};
+pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};
 pub use reflect::{Crate, ReflectedArgument, ReflectedAttribute, ReflectedBlock, FieldBinding, Behavior, ReflectedBinding, ReflectedCommit, Const, ReflectedContribution, Definition, GenerationArm, Generation, ReflectedInstance, Let, ReflectedReference, ReflectedWriter, ReflectedModule, ReflectedNature, ReflectedParam, ReflectedPort, ReflectedQuantity, ReflectedReaction, Signal, Declaration, Enum, ReflectedExpression, ReflectedField, ReflectedFnParam, ReflectedFunction, ReflectedGenericParam, Impl, ImportRef, Namespace, ReflectedPath, ReflectedPattern, Reflect, SourceFile, ReflectedStatement, Struct, ReflectedTrait, ReflectedType, Use, ReflectedVariant};
 pub(crate) use body_walk::BodyWalk;
 pub use resolution::*;

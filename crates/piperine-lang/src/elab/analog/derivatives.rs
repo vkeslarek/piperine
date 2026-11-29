@@ -89,11 +89,11 @@ impl AnalogLowering<'_, '_, '_> {
     fn leaf_expressions(&self, rules: &LeafRules, expr: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
         let inner = self.peel_parentheses(expr);
         match &self.state.design.expression_node(inner).kind {
-            BodyExpressionKind::Binary { op: crate::pom::BinOp::Add | crate::pom::BinOp::Sub, left: lhs, right: rhs } => {
+            BodyExpressionKind::Binary { op: crate::pom::BinaryOperator::Add | crate::pom::BinaryOperator::Sub, left: lhs, right: rhs } => {
                 self.leaf_expressions(rules, *lhs, out);
                 self.leaf_expressions(rules, *rhs, out);
             }
-            BodyExpressionKind::Unary { op: crate::pom::SyntaxUnaryOp::Neg, expression: operand } => self.leaf_expressions(rules, *operand, out),
+            BodyExpressionKind::Unary { op: crate::pom::SyntaxUnaryOperator::Neg, expression: operand } => self.leaf_expressions(rules, *operand, out),
             _ => out.push(inner),
         }
     }

@@ -15,7 +15,7 @@ use super::decl::{
 };
 use super::design::Design;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
-use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMeta};
+use super::meta::{AttributeArgumentNode, AttributeInputNode, PomMetadata};
 use super::reflect::SourceFile;
 use crate::msl::{Span, ast};
 
@@ -71,12 +71,12 @@ impl<'d> Rebuild<'d> {
         ast::File { inner_docs, items, span: Self::location(span) }
     }
 
-    fn doc(&self, d: &super::meta::MetaDoc) -> ast::SyntaxDoc {
+    fn doc(&self, d: &super::meta::PomDoc) -> ast::SyntaxDoc {
         ast::SyntaxDoc { text: d.text.clone(), block: d.block, span: Self::location(d.span) }
     }
 
-    fn meta(&self, meta: &PomMeta) -> ast::SyntaxMeta {
-        ast::SyntaxMeta {
+    fn meta(&self, meta: &PomMetadata) -> ast::SyntaxMetadata {
+        ast::SyntaxMetadata {
             docs: meta.docs.iter().map(|d| self.doc(d)).collect(),
             attributes: meta
                 .attributes
@@ -403,7 +403,7 @@ impl<'d> Rebuild<'d> {
     /// The docs and attributes of a declaration. A `mod b;` item that loaded
     /// a file also holds that file's `//!` comments: only the docs the
     /// declaring file wrote (`Doc::inner` is false) belong to the item.
-    fn item_meta(&self, data: &DeclarationData) -> ast::SyntaxMeta {
+    fn item_meta(&self, data: &DeclarationData) -> ast::SyntaxMetadata {
         let mut meta = self.meta(&data.meta);
         let outer = data.meta.docs.iter().filter(|d| !d.inner);
         meta.docs = outer.map(|d| self.doc(d)).collect();

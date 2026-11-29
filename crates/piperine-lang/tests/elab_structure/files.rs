@@ -364,7 +364,7 @@ fn too_few_points_for_the_degree_is_e0704() {
 }
 
 #[test]
-fn a_one_row_table_under_a_dimension_is_e0704() {
+fn a_one_row_table_under_discrete_control_is_e0704() {
     // PI-10 edge case: one sample is no table under `D` either.
     let found = TableModelSource::refusals(&TableModelSource::table_model_source("(0.0, 1.0)", 1, "D"));
     assert_eq!(found[0].0, "E0704", "{found:?}");

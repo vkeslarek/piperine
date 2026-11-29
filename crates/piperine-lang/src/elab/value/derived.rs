@@ -14,7 +14,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 use super::compound::Pair;
 use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::GenericsForm;
-use crate::pom::{BinOp, BodyExpressionId};
+use crate::pom::{BinaryOperator, BodyExpressionId};
 
 /// Which operand of a comparison a read names.
 #[derive(Clone, Copy)]
@@ -49,21 +49,21 @@ struct OptionOperands {
 
 impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs` over two `Option`s with a comparison operator. `None` after a diagnostic.
-    pub(super) fn lower_option_comparison(&mut self, scope: &mut ElaboratorScope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_option_comparison(&mut self, scope: &mut ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (left, right) = (self.lower_option(scope, lhs)?, self.lower_option(scope, rhs)?);
         let span = self.state.design.expression_node(lhs).span;
         let mut stmts = Vec::new();
         let operands = self.hold_operands(scope, &mut stmts, left, right, origin.clone());
         let result = match op {
-            BinOp::Eq => self.options_equal(&operands),
-            BinOp::Ne => {
+            BinaryOperator::Eq => self.options_equal(&operands),
+            BinaryOperator::Ne => {
                 let equal = self.options_equal(&operands);
                 self.negated(equal, &origin)
             }
-            BinOp::LessThan => self.option_below(&operands, Side::Left),
-            BinOp::GreaterThan => self.option_below(&operands, Side::Right),
-            BinOp::LessEqual => self.option_not_above(&operands, Side::Left),
-            BinOp::GreaterEqual => self.option_not_above(&operands, Side::Right),
+            BinaryOperator::LessThan => self.option_below(&operands, Side::Left),
+            BinaryOperator::GreaterThan => self.option_below(&operands, Side::Right),
+            BinaryOperator::LessEqual => self.option_not_above(&operands, Side::Left),
+            BinaryOperator::GreaterEqual => self.option_not_above(&operands, Side::Right),
             _ => {
                 self.refuse(scope.values.file, span, GenericsForm::OperatorOtherThanComparisonOnOptions);
                 return None;

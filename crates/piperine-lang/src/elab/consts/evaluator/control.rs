@@ -44,7 +44,7 @@ pub(super) struct ControlArgument {
 }
 
 /// What a loop's body did: the loop goes on, or it ends with a value.
-enum ControlFlow {
+enum IterationOutcome {
     Next,
     Done(Option<TypeConstant>),
 }
@@ -229,14 +229,14 @@ impl ConstEval<'_, '_> {
 
     /// One run of a loop body: it goes on (also after a `continue`) or it ends with the value of
     /// its `break`.
-    fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, bindings: &Bindings) -> Result<ControlFlow, ConstFault> {
+    fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, bindings: &Bindings) -> Result<IterationOutcome, ConstFault> {
         *trips += 1;
         if *trips > TRIPS {
             return Err(ConstFault::Panic { expression: expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
         match self.exec_block(expr, &body.statements, bindings) {
-            Ok(_) | Err(ConstFault::Leaves { exit: FaultExit::Continue, .. }) => Ok(ControlFlow::Next),
-            Err(ConstFault::Leaves { exit: FaultExit::Break, .. }) => Ok(ControlFlow::Done(self.leaving.take())),
+            Ok(_) | Err(ConstFault::Leaves { exit: FaultExit::Continue, .. }) => Ok(IterationOutcome::Next),
+            Err(ConstFault::Leaves { exit: FaultExit::Break, .. }) => Ok(IterationOutcome::Done(self.leaving.take())),
             Err(fault) => Err(fault),
         }
     }
@@ -248,7 +248,7 @@ impl ConstEval<'_, '_> {
             if !self.condition(cond, bindings)? {
                 return Ok(None);
             }
-            if let ControlFlow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
                 return Ok(value);
             }
         }
@@ -258,7 +258,7 @@ impl ConstEval<'_, '_> {
     fn exec_loop(&mut self, expr: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut trips = 0;
         loop {
-            if let ControlFlow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
                 return Ok(value);
             }
         }
@@ -275,7 +275,7 @@ impl ConstEval<'_, '_> {
             let mut trips = 0;
             for element in elements {
                 self.matches(pat, element, iter, bindings)?;
-                if let ControlFlow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+                if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
                     return Ok(value);
                 }
             }
@@ -288,7 +288,7 @@ impl ConstEval<'_, '_> {
         let mut trips = 0;
         for value in first..end {
             self.matches(pat, TypeConstant::Integer(value), iter, bindings)?;
-            if let ControlFlow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
+            if let IterationOutcome::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
                 return Ok(value);
             }
         }
@@ -297,7 +297,7 @@ impl ConstEval<'_, '_> {
 
     /// `place = value;` and `place op= value;` over a local: the local takes the value (§1.5.12). A
     /// compound operator reads the local and wraps as the type of the local does.
-    fn exec_assign(&mut self, expr: BodyExpressionId, op: Option<crate::pom::BinOp>, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+    fn exec_assign(&mut self, expr: BodyExpressionId, op: Option<crate::pom::BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         let target = self.peel(lhs);
         if let Some(result) = self.assign_into(expr, target, op, rhs, bindings) {
             return result;

@@ -8,7 +8,7 @@ pub(crate) struct ItemGrammar;
 
 impl ItemGrammar {
     /// Doc comments and attributes in front of a declaration.
-    pub(crate) fn meta<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxMeta> {
+    pub(crate) fn meta<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxMetadata> {
         /// One entry in front of a declaration.
         #[derive(Clone)]
         enum One {
@@ -53,7 +53,7 @@ impl ItemGrammar {
             .repeated()
             .collect::<Vec<_>>()
             .map(|all| {
-                let mut m = SyntaxMeta::default();
+                let mut m = SyntaxMetadata::default();
                 for one in all {
                     match one {
                         One::Doc(d) => m.docs.push(d),
@@ -545,6 +545,6 @@ impl ItemGrammar {
             })
             .labelled("item")
             .boxed();
-        Recovery::recover(item, true, |span| Item { meta: SyntaxMeta::default(), public: false, kind: ItemKind::Error, span: Location(span) })
+        Recovery::recover(item, true, |span| Item { meta: SyntaxMetadata::default(), public: false, kind: ItemKind::Error, span: Location(span) })
     }
 }

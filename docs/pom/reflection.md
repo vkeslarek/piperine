@@ -11,7 +11,7 @@ read is in [Model](model.md).
   tied to the design's lifetime (`'d` in the signatures below). It never owns data.
 * **Equality** holds exactly when two handles come from the same `Design` (by address) and name
   the same node. Handles of two builds of the same text are not equal.
-* **Order.** Every list is in source order. A list that says *deep* (`Module::signals`,
+* **Order.** Every list is in source order. A list that says *deep* (`ReflectedModule::signals`,
   `lets`, `definitions`) includes items written inside generation; `items()` and
   `generations()` give the body as written, with a generation held as one item.
 * **Options.** A method returns `Option` when the construct may be absent from the source (a
@@ -39,7 +39,7 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `expression_node(&self, id: BodyExpressionId)` | `&ExpressionNode` | The expression with this id. Ids come from this design. |
 | `statement_node(&self, id: BodyStatementId)` | `&StatementNode` | The statement node with this id. |
 | `pattern_node(&self, id: PatternId)` | `&PatternNode` | The pattern node with this id. |
-| `type_node(&self, id: TypeId)` | `&TypeNode` | The type node with this id. |
+| `type_node(&self, id: BodyTypeId)` | `&TypeNode` | The type node with this id. |
 | `path_node(&self, id: PathId)` | `&PathNode` | The path node with this id. |
 | `expression_count(&self)` | `usize` | The number of expression nodes. |
 | `statement_count(&self)` | `usize` | The number of statement nodes. |
@@ -53,13 +53,13 @@ The entry point. Lookups, whole-design listings, files, diagnostics and the raw 
 | `expression(&self, id: BodyExpressionId)` | `ReflectedExpression<'_>` | A handle on the expression with this id. |
 | `statement(&self, id: BodyStatementId)` | `ReflectedStatement<'_>` | A handle on the statement with this id. |
 | `pattern(&self, id: PatternId)` | `ReflectedPattern<'_>` | A handle on the pattern with this id. |
-| `value_type(&self, id: TypeId)` | `ReflectedType<'_>` | A handle on the type with this id. |
+| `value_type(&self, id: BodyTypeId)` | `ReflectedType<'_>` | A handle on the type with this id. |
 | `path(&self, id: PathId)` | `ReflectedPath<'_>` | A handle on the path with this id. |
 | `root(&self)` | `Declaration<'_>` | The root file's namespace. |
-| `declaration(&self, id: DeclarationId)` | `Declaration<'_>` | The declaration with this id, as a handle: the way from a `Resolution::Declaration(id)` to the declaration. Ids come from this design. |
+| `declaration(&self, id: DeclarationId)` | `Declaration<'_>` | The declaration with this id, as a handle: the way from a `PomResolution::Declaration(id)` to the declaration. Ids come from this design. |
 | `declarations(&self)` | `Vec<Declaration<'_>>` | Every declaration of the design in arena (source) order, the project's files first. |
 | `crates(&self)` | `Vec<Crate<'_>>` | Every crate in graph order: the root crate first, `std` last. |
-| `crate_name(&self, name: &str)` | `Option<Crate<'_>>` | The first crate of this name, in crate order; a dependency name is not a crate name. |
+| `crate_named(&self, name: &str)` | `Option<Crate<'_>>` | The first crate of this name, in crate order; a dependency name is not a crate name. |
 | `root_crate(&self)` | `Crate<'_>` | The crate the design was built from. |
 | `std_crate(&self)` | `Crate<'_>` | The standard library. |
 | `modules(&self)` | `Vec<ReflectedModule<'_>>` | Every module of the root crate, in source order. |
@@ -103,7 +103,7 @@ assert_eq!(design.modules().len(), 2);
 assert_eq!(design.functions().len(), 1);
 assert_eq!(design.structs().len(), 1);
 assert_eq!(design.namespaces().len(), 1);
-assert_eq!(design.files().iter().filter(|f| !f.crate_name().is_std()).count(), 1);
+assert_eq!(design.files().iter().filter(|f| !f.owning_crate().is_std()).count(), 1);
 
 // A design checks itself and prints its declaration tree.
 assert!(design.check().is_empty());
@@ -157,7 +157,7 @@ assert!(design.diagnostics().is_empty());
 // Files: the root, then loaded files, then the standard library's.
 let names: Vec<_> = design.files().iter().map(|f| f.name().to_string()).collect();
 assert_eq!(names, ["top.msl", "b.msl", "lib.msl"]);
-assert!(design.files()[2].crate_name().is_std());
+assert!(design.files()[2].owning_crate().is_std());
 
 // `mod b;` is a namespace whose source file was loaded.
 let b = design.find("b").unwrap().as_namespace().unwrap();
@@ -190,7 +190,7 @@ One source file: its text, the syntax tree the parser returned, and the tree reb
 | `path(self)` | `Option<&'d FsPath>` | The path it was read from, virtual or on disk. |
 | `text(self)` | `&'d str` | The text of the file, verbatim. |
 | `ast(self)` | `&'d ast::File` | The syntax tree the parser returned, errors recovered. |
-| `crate_name(self)` | `Crate<'d>` | The crate the file belongs to. |
+| `owning_crate(self)` | `Crate<'d>` | The crate the file belongs to. |
 
 ```rust
 use piperine_lang::pom::Design;
@@ -200,7 +200,7 @@ let design = Design::builder().source("top.msl", src).build();
 let file = &design.files()[0];
 assert_eq!(file.name(), "top.msl");
 assert_eq!(file.text(), src);
-assert!(!file.crate_name().is_std());
+assert!(!file.owning_crate().is_std());
 
 // The POM is lossless: the syntax tree rebuilt from it equals the one the parser returned.
 assert_eq!(file.to_ast(), *file.ast());
@@ -243,7 +243,7 @@ The trait every declaration handle implements. Only `declaration()` is required;
 | `name(self)` | `Option<&'d str>` | The declared name; none for an `impl`, a `use`, a behavior block, an error item or a file's root namespace. |
 | `span(self)` | `Span` | The range of the whole declaration (an item's span includes its attributes and docs). |
 | `file(self)` | `SourceFile<'d>` | The file the declaration is written in. |
-| `crate_name(self)` | `Crate<'d>` | The crate the declaration is written in. |
+| `owning_crate(self)` | `Crate<'d>` | The crate the declaration is written in. |
 | `text(self)` | `&'d str` | The authored text of the declaration. |
 | `docs(self)` | `&'d [Doc]` | The doc comments in order, one per comment. On a file's root namespace these are the file's `//!` comments. |
 | `attributes(self)` | `Vec<ReflectedAttribute<'d>>` | The attributes in order. |
@@ -308,7 +308,7 @@ The generic declaration handle, over any kind. The `as_*` casts return the typed
 | `as_reaction(self)` | `Option<ReflectedReaction<'d>>` | The declaration as a `Reaction` handle when its kind matches; none otherwise. |
 | `as_const(self)` | `Option<Const<'d>>` | The declaration as a `Const` handle when its kind matches; none otherwise. |
 | `as_function(self)` | `Option<ReflectedFunction<'d>>` | The declaration as a `Function` handle when its kind matches; none otherwise. |
-| `as_fn_param(self)` | `Option<ReflectedFnParam<'d>>` | The declaration as a `FnParam` handle when its kind matches; none otherwise. |
+| `as_fn_param(self)` | `Option<ReflectedFnParam<'d>>` | The declaration as a `ReflectedFnParam` handle when its kind matches; none otherwise. |
 | `as_generic_param(self)` | `Option<ReflectedGenericParam<'d>>` | The declaration as a `GenericParam` handle when its kind matches; none otherwise. |
 | `as_struct(self)` | `Option<Struct<'d>>` | The declaration as a `Struct` handle when its kind matches; none otherwise. |
 | `as_field(self)` | `Option<ReflectedField<'d>>` | The declaration as a `Field` handle when its kind matches; none otherwise. |
@@ -462,7 +462,7 @@ assert!(!imports[0].glob);
 | `params(self)` | `Vec<ReflectedFnParam<'d>>` | The parameters in source order; a method's `self` comes first. |
 | `return_type(self)` | `Option<ReflectedType<'d>>` | The `-> ty` return type. |
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition. |
-| `body(self)` | `Option<ReflectedBlock<'d>>` | The body block; none for a declaration ending in `;`. The raw block is `Block::node()`. |
+| `body(self)` | `Option<ReflectedBlock<'d>>` | The body block; none for a declaration ending in `;`. The raw block is `ReflectedBlock::node()`. |
 
 ```rust
 use piperine_lang::pom::{Design, Reflect};
@@ -513,7 +513,7 @@ One parameter of a function.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `form(self)` | `FieldsForm` | Named, tuple or unit, as written. |
+| `form(self)` | `DeclaredFieldsForm` | Named, tuple or unit, as written. |
 | `is_intrinsic(self)` | `bool` | Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides (`Range`, `Iterator`). |
 | `bundle(self)` | `Option<bool>` | Whether the struct is a bundle; none until classification. |
 | `is_bundle(self)` | `bool` | Whether a field is a carrier, an array of carriers or a bundle. |
@@ -585,7 +585,7 @@ A variant of an enum.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `form(self)` | `FieldsForm` | How the variant lists its fields. |
+| `form(self)` | `DeclaredFieldsForm` | How the variant lists its fields. |
 | `fields(self)` | `Vec<ReflectedField<'d>>` | The fields of the variant, in source order. |
 | `discriminant(self)` | `Option<ReflectedExpression<'d>>` | The `= value` after the variant. |
 
@@ -1042,7 +1042,7 @@ assert!(design.diagnostics().iter().any(|d| d.diagnostic.code == "E0401"));
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `event(self)` | `ReflectedExpression<'d>` | The event expression after `on`. |
-| `body(self)` | `ReflectedBlock<'d>` | The block of statements and commits. The raw block is `Block::node()`. |
+| `body(self)` | `ReflectedBlock<'d>` | The block of statements and commits. The raw block is `ReflectedBlock::node()`. |
 | `commits(self)` | `Vec<ReflectedCommit<'d>>` | Every commit of the body at any depth, in source order. |
 
 ### `ReflectedContribution`
@@ -1086,7 +1086,7 @@ A placement: a view over a call expression classified as an instance. It is not 
 | `core_module(self)` | `Option<ReflectedModule<'d>>` | The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
 
 An instance is a view over a call classified as a module instantiation. It is never a node of its
-own: `Instance::expression()` is the call expression, and its name is the `let` around it.
+own: `ReflectedInstance::expression()` is the call expression, and its name is the `let` around it.
 
 ```rust
 use piperine_lang::pom::{Design, Reflect};
@@ -1247,7 +1247,7 @@ assert_eq!(arguments[1].target(), design.module("R").unwrap().port("tc").map(|p|
 
 ### `FieldBinding`
 
-`name: value` of a struct expression or an instance's param block. Reached from `ReflectedExpression::fields` and `Instance::param_bindings`.
+`name: value` of a struct expression or an instance's param block. Reached from `ReflectedExpression::fields` and `ReflectedInstance::param_bindings`.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
@@ -1299,7 +1299,7 @@ A type node.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `id(self)` | `TypeId` | The id of the node in its arena. |
+| `id(self)` | `BodyTypeId` | The id of the node in its arena. |
 | `node(self)` | `&'d TypeNode` | The raw storage node. |
 | `kind(self)` | `&'d TypeKind` | What it is, with its payload. |
 | `span(self)` | `Span` | The byte range in the file text. |
@@ -1498,7 +1498,7 @@ A few public functions live on storage types rather than handles.
 | --- | --- | --- |
 | `index(self)` | `usize` | The id as a `usize`. |
 
-#### `TypeId`
+#### `BodyTypeId`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |

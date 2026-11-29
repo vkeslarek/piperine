@@ -124,7 +124,7 @@ impl StdDeclarations {
     fn placed_module<'d>(design: &'d Design, name: &str) -> piperine_lang::pom::Declaration<'d> {
         let decl = StdDeclarations::resolved_declaration(design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
         assert!(decl.as_module().is_some(), "`{name}` is a module");
-        assert!(decl.crate_name().is_std(), "`{name}` is a module of std");
+        assert!(decl.owning_crate().is_std(), "`{name}` is a module of std");
         decl
     }
 }
@@ -226,7 +226,7 @@ fn a_std_item_resolves_by_its_single_name() {
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     for path in ["carriers::Electrical", "carriers::Bit", "constants::K_B"] {
         let item = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
-        assert!(item.crate_name().is_std());
+        assert!(item.owning_crate().is_std());
         let single = path.rsplit("::").next().unwrap();
         let uses = item.references();
         assert!(uses.iter().any(|r| matches!(r, ReflectedReference::Path(p) if p.text() == single)), "`{path}` is referenced by its single name `{single}`: {} uses", uses.len());
@@ -329,7 +329,7 @@ fn bit_rise_resolves_into_std_values() {
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let rise = StdDeclarations::called_declaration(&design, "clk.rise()");
     assert_eq!(rise.name(), Some("rise"));
-    assert!(rise.crate_name().is_std());
+    assert!(rise.owning_crate().is_std());
     assert_eq!(rise.file().name(), "values.msl");
     assert!(rise.declared_in().and_then(|d| d.as_impl()).is_some(), "rise is a function of an `impl`");
 }
@@ -399,7 +399,7 @@ fn root_forms_place_their_coefficient_form() {
             let BodyExpressionKind::Call { callee, .. } = calls[0].kind() else { unreachable!() };
             let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("{placed} resolves in {form}") };
             assert_eq!(design.declaration(id).name(), Some(placed));
-            assert!(design.declaration(id).crate_name().is_std());
+            assert!(design.declaration(id).owning_crate().is_std());
         }
     }
 }
@@ -492,8 +492,8 @@ mod f64_eval {
                 SyntaxExpressionKind::Path(p) if p.segments.len() == 1 => *env.get(&p.segments[0].identifier.name).unwrap_or_else(|| panic!("unbound `{}`", p.segments[0].identifier.name)),
                 SyntaxExpressionKind::Parenthesized(inner) => BodyEvaluator::expression(inner, env),
                 SyntaxExpressionKind::Block(b) => BodyEvaluator::block(b, env),
-                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, expression: inner } => StandardValue::Boolean(!BodyEvaluator::truth(BodyEvaluator::expression(inner, env))),
-                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } => StandardValue::Float(-BodyEvaluator::number(BodyEvaluator::expression(inner, env))),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: inner } => StandardValue::Boolean(!BodyEvaluator::truth(BodyEvaluator::expression(inner, env))),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => StandardValue::Float(-BodyEvaluator::number(BodyEvaluator::expression(inner, env))),
                 SyntaxExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } if args.is_empty() => {
                     let x = BodyEvaluator::number(BodyEvaluator::expression(recv, env));
                     StandardValue::Float(match method.name.as_str() {
@@ -512,16 +512,16 @@ mod f64_eval {
                 SyntaxExpressionKind::Binary { op, left: lhs, right: rhs } => {
                     let (l, r) = (BodyEvaluator::expression(lhs, env), BodyEvaluator::expression(rhs, env));
                     match op {
-                        BinOp::And => StandardValue::Boolean(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
-                        BinOp::Or => StandardValue::Boolean(BodyEvaluator::truth(l) || BodyEvaluator::truth(r)),
-                        BinOp::Add => StandardValue::Float(BodyEvaluator::number(l) + BodyEvaluator::number(r)),
-                        BinOp::Sub => StandardValue::Float(BodyEvaluator::number(l) - BodyEvaluator::number(r)),
-                        BinOp::Mul => StandardValue::Float(BodyEvaluator::number(l) * BodyEvaluator::number(r)),
-                        BinOp::Div => StandardValue::Float(BodyEvaluator::number(l) / BodyEvaluator::number(r)),
-                        BinOp::LessThan => StandardValue::Boolean(BodyEvaluator::number(l) < BodyEvaluator::number(r)),
-                        BinOp::LessEqual => StandardValue::Boolean(BodyEvaluator::number(l) <= BodyEvaluator::number(r)),
-                        BinOp::GreaterThan => StandardValue::Boolean(BodyEvaluator::number(l) > BodyEvaluator::number(r)),
-                        BinOp::GreaterEqual => StandardValue::Boolean(BodyEvaluator::number(l) >= BodyEvaluator::number(r)),
+                        BinaryOperator::And => StandardValue::Boolean(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
+                        BinaryOperator::Or => StandardValue::Boolean(BodyEvaluator::truth(l) || BodyEvaluator::truth(r)),
+                        BinaryOperator::Add => StandardValue::Float(BodyEvaluator::number(l) + BodyEvaluator::number(r)),
+                        BinaryOperator::Sub => StandardValue::Float(BodyEvaluator::number(l) - BodyEvaluator::number(r)),
+                        BinaryOperator::Mul => StandardValue::Float(BodyEvaluator::number(l) * BodyEvaluator::number(r)),
+                        BinaryOperator::Div => StandardValue::Float(BodyEvaluator::number(l) / BodyEvaluator::number(r)),
+                        BinaryOperator::LessThan => StandardValue::Boolean(BodyEvaluator::number(l) < BodyEvaluator::number(r)),
+                        BinaryOperator::LessEqual => StandardValue::Boolean(BodyEvaluator::number(l) <= BodyEvaluator::number(r)),
+                        BinaryOperator::GreaterThan => StandardValue::Boolean(BodyEvaluator::number(l) > BodyEvaluator::number(r)),
+                        BinaryOperator::GreaterEqual => StandardValue::Boolean(BodyEvaluator::number(l) >= BodyEvaluator::number(r)),
                         other => panic!("unsupported operator {other:?}"),
                     }
                 }
@@ -607,7 +607,7 @@ fn transient_is_the_kind_and_tran_the_module() {
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let tran = StdDeclarations::resolved_declaration(&design, "Tran").expect("Tran resolves to a declaration");
-    assert!(tran.as_module().is_some() && tran.crate_name().is_std());
+    assert!(tran.as_module().is_some() && tran.owning_crate().is_std());
     assert_eq!(tran.file().name(), "nets.msl");
     let kind = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == "Analysis::Transient").expect("the model writes Analysis::Transient");
     assert!(matches!(kind.resolution(), PomResolution::Declaration(_)), "{:?}", kind.resolution());
@@ -1036,7 +1036,7 @@ fn each_generics_group_item_resolves_to_its_std_declaration() {
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     for (name, file) in GENERICS_GROUP {
         let decl = GroupItems::resolved(&design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
-        assert!(decl.crate_name().is_std(), "`{name}` is declared in std");
+        assert!(decl.owning_crate().is_std(), "`{name}` is declared in std");
         assert_eq!(decl.file().name().rsplit('/').next(), Some(file), "`{name}` is declared in {file}");
         assert!(decl.as_module().is_some() || decl.as_function().is_some_and(|f| !f.is_intrinsic()), "`{name}` has a source body");
     }

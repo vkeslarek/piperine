@@ -3,7 +3,7 @@
 use super::Lowerer;
 use crate::pom::decl::{ConstData, DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin};
 use crate::pom::design::Design;
-use crate::pom::meta::PomMeta;
+use crate::pom::meta::PomMetadata;
 use crate::pom::source::SourceProvider;
 use std::path::PathBuf;
 use crate::pom::ids::{DeclarationId, FileId};
@@ -28,7 +28,7 @@ impl Lowerer<'_> {
             span,
             generics_span: None,
             public,
-            meta: PomMeta::default(),
+            meta: PomMetadata::default(),
         };
         let id = self.design.push_declaration(data);
         self.design.declaration_mut(self.owner).children.push(id);

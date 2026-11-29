@@ -158,7 +158,7 @@ impl TraitTyping<'_, '_> {
 
     /// §3.7.7: the `impl` is in the crate that declares the trait or in the crate that declares the type.
     fn impl_crate_rule(&mut self, decl: DeclarationId, trait_decl: DeclarationId, self_ty: crate::pom::BodyTypeId, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
-        let krate = |item: DeclarationId| Declaration::new(self.state.design, item).crate_name().id();
+        let krate = |item: DeclarationId| Declaration::new(self.state.design, item).owning_crate().id();
         let type_crate = match self.state.design.type_resolution(self_ty) {
             PomResolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Nature(_)) => Some(krate(target)),
             _ => None,

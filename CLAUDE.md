@@ -79,7 +79,9 @@ cargo test -p piperine --test integrated      # small mixed-signal designs end t
   suite (all packages, `piperine-parity --nocapture` with ngspice, the buck targets, the twins)
   runs **once per feature**, at final verification before merge.
 - The buck targets are `test = false`; run them by name (`buck_*`, `book_buck`, `buck_scenarios`)
-  as listed in `examples/buck/README.md`.
+  as listed in `examples/buck/README.md`. `--all-targets` does not build them, so the Build line also
+  runs that README's four `--no-run` lines (compile only); a guard requires every `test = false`
+  target to be named on one.
 - Never retune a tolerance. ngspice parity first; `ToleranceContract` is the only place a
   numeric tolerance is written.
 - Build hygiene: set `CARGO_TARGET_DIR` per worktree (never share one between concurrent builds),

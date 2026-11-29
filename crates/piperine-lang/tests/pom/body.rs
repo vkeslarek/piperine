@@ -281,8 +281,8 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     // The audit: every node of every arena, nearest declaration that contains it.
     let design = PomSource::build(AUDIT_SRC);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
-    let text = design.files().into_iter().filter(|f| !f.crate_name().is_std()).last().unwrap().text();
-    let decls: Vec<_> = (0..design.declaration_count()).map(|i| (DeclarationId(i as u32), design.declaration_data(DeclarationId(i as u32)))).filter(|(id, _)| !design.declaration(*id).file().crate_name().is_std()).collect();
+    let text = design.files().into_iter().filter(|f| !f.owning_crate().is_std()).last().unwrap().text();
+    let decls: Vec<_> = (0..design.declaration_count()).map(|i| (DeclarationId(i as u32), design.declaration_data(DeclarationId(i as u32)))).filter(|(id, _)| !design.declaration(*id).file().owning_crate().is_std()).collect();
     let nearest = |span: piperine_lang::msl::Span, owner: DeclarationId| {
         // The innermost non-binding declaration whose span holds `span`.
         let best = decls

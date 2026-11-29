@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::tree_copy::TreeCopy;
 use piperine_parity::table_columns::TableColumns;

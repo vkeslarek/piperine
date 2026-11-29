@@ -24,7 +24,7 @@ impl Design {
 
     /// The declarations of the root crate.
     fn authored(&self) -> impl Iterator<Item = Declaration<'_>> {
-        self.declarations().into_iter().filter(|d| d.crate_name().is_root())
+        self.declarations().into_iter().filter(|d| d.owning_crate().is_root())
     }
 
     /// Every module of the root crate, in source order.
@@ -45,10 +45,10 @@ impl Design {
         let mut candidates = ids.iter().map(|id| Declaration::new(self, *id)).filter(|d| accept(*d));
         let mut first = None;
         for d in candidates.by_ref() {
-            if d.crate_name().is_root() {
+            if d.owning_crate().is_root() {
                 return Some(d);
             }
-            if first.is_none_or(|f: Declaration<'_>| d.crate_name().id() < f.crate_name().id()) {
+            if first.is_none_or(|f: Declaration<'_>| d.owning_crate().id() < f.owning_crate().id()) {
                 first = Some(d);
             }
         }

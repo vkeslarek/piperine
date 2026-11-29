@@ -5,7 +5,7 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BinOp, DeclarationId, DeclarationKind, BodyExpressionId, FileId, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
@@ -34,15 +34,15 @@ pub(super) enum OperatorTrait {
 
 impl OperatorTrait {
     /// The trait of a binary operator, `None` for an operator no trait names (§1.5, H.10 rule 5).
-    pub(super) fn of_binary(op: BinOp) -> Option<OperatorTrait> {
+    pub(super) fn of_binary(op: BinaryOperator) -> Option<OperatorTrait> {
         match op {
-            BinOp::BitAnd => Some(Self::BitAnd),
-            BinOp::BitOr => Some(Self::BitOr),
-            BinOp::BitXor => Some(Self::BitXor),
-            BinOp::Shl => Some(Self::Shl),
-            BinOp::Shr => Some(Self::Shr),
-            BinOp::Eq => Some(Self::Eq),
-            BinOp::Ne => Some(Self::Ne),
+            BinaryOperator::BitAnd => Some(Self::BitAnd),
+            BinaryOperator::BitOr => Some(Self::BitOr),
+            BinaryOperator::BitXor => Some(Self::BitXor),
+            BinaryOperator::Shl => Some(Self::Shl),
+            BinaryOperator::Shr => Some(Self::Shr),
+            BinaryOperator::Eq => Some(Self::Eq),
+            BinaryOperator::Ne => Some(Self::Ne),
             _ => None,
         }
     }

@@ -6,7 +6,7 @@ use crate::pom::decl::{DeclarationData, DeclarationKind};
 use crate::pom::design::Design;
 use crate::pom::ids::{DeclarationId, BodyExpressionId};
 use crate::pom::index::{ReferenceId, WriterId};
-use crate::pom::meta::MetaDoc;
+use crate::pom::meta::PomDoc;
 
 impl<'d> Declaration<'d> {
     pub(crate) fn new(design: &'d Design, id: DeclarationId) -> Self {
@@ -151,7 +151,7 @@ impl PartialEq for Declaration<'_> {
 
 impl std::fmt::Debug for Declaration<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Decl({:?}, {})", self.id, self.kind().label())
+        write!(f, "Declaration({:?}, {})", self.id, self.kind().label())
     }
 }
 
@@ -185,8 +185,8 @@ pub trait Reflect<'d>: Copy {
     }
 
     /// The crate the declaration is written in.
-    fn crate_name(self) -> Crate<'d> {
-        self.file().crate_name()
+    fn owning_crate(self) -> Crate<'d> {
+        self.file().owning_crate()
     }
 
     /// The authored text of the declaration.
@@ -196,7 +196,7 @@ pub trait Reflect<'d>: Copy {
 
     /// The doc comments in order, one per comment. On a file's root
     /// namespace these are the file's `//!` comments.
-    fn docs(self) -> &'d [MetaDoc] {
+    fn docs(self) -> &'d [PomDoc] {
         &self.declaration().data().meta.docs
     }
 

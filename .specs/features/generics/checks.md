@@ -329,7 +329,7 @@ Proof: run typesmodel | test an_unreached_generic_module_with_an_error_fails_the
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 
 **C78** - The forms of phases D and E stay `P0001` naming the form. (GN-29, AC 2; T81)
-Proof: run typesgen | test generics::phase_four_and_five_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C81** - `GAPS.md` drops L70, L69, S3, L30 and L31 in the commits that close them. (GN-31, AC 1; T54, T58, T71, T82) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -345,7 +345,7 @@ Proof: run bookcheatsheet | test the_body_items_card_runs_with_its_generation ..
 Proof: run bookcorestd | test the_register_with_a_setup_check_runs ... ok
 Proof: run bookmodules | test the_lowpass_module_runs_over_the_generic_integrator ... ok
 Proof: run bookmodules | test the_pi_controller_runs_with_its_generic_idt ... ok
-Proof: run galleries | test galleries::the_fences_generics_phase_three_lifted_are_checked ... ok
+Proof: run galleries | test galleries::the_generic_module_fences_are_checked ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C83** - A chain of growing module arguments is `E0341` naming the module. (Edge case; T65)
@@ -669,7 +669,7 @@ Proof: run tcontrol | test a_function_value_returned_by_a_function_compiles_and_
 Proof: run typestempl | test a_bare_module_name_used_as_a_value_is_its_template_with_every_default ... ok
 Proof: run elabtempl | test a_bare_module_name_used_as_a_value_places_its_template_with_every_default ... ok
 Proof: run srctempl | test a_bare_module_name_places_its_template_with_every_default ... ok
-Proof: run typesgen | test generics::phase_four_and_five_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C163** - A template choice whose arms name two modules is one `E0180`; a call through the `let` that holds it adds no diagnostic, and a value of a module's type is never called "no function and no template". (§1.5.4, §8.4.4; fix round 15, finding 37)
 Proof: run typestempl | test a_choice_of_two_modules_is_one_e0180_and_its_call_adds_none ... ok

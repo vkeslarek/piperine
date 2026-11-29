@@ -3,7 +3,7 @@
 use piperine_ir::{TypeConstant};
 use super::{Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{BinOp, DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{BinaryOperator, DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 /// One step into a composite from a place: a field by position, or an element by value.
 pub(super) enum PlaceStep {
@@ -17,7 +17,7 @@ impl ConstEval<'_, '_> {
     /// `place = value;` over a field or an element: the local the place starts at takes the
     /// composite built again with that part replaced (§1.5.12, §1.4.6). `None` when the target is
     /// a plain name.
-    pub(super) fn assign_into(&mut self, expr: BodyExpressionId, target: BodyExpressionId, op: Option<BinOp>, rhs: BodyExpressionId, bindings: &Bindings) -> Option<Result<(), ConstFault>> {
+    pub(super) fn assign_into(&mut self, expr: BodyExpressionId, target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Option<Result<(), ConstFault>> {
         let (local, steps) = self.place_steps(target)?;
         Some(self.write_place(expr, local, &steps, target, op, rhs, bindings))
     }
@@ -51,7 +51,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// Evaluates `rhs` and writes it into `local` at `steps`.
-    pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinOp>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+    pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         let value = self.fold(rhs, bindings)?;
         let assigned = match op {
             None => value,

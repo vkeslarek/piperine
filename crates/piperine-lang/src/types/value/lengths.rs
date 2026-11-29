@@ -4,7 +4,7 @@
 //! literal, a parenthesis, an `as` cast, integer arithmetic and the name of a `const` give.
 
 use crate::msl::lexer::NumberLiteral;
-use crate::pom::{BinOp, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, PomResolution};
+use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, PomResolution};
 
 use super::widths::FloatText;
 use super::ExpressionTyping;
@@ -106,13 +106,13 @@ impl IntegerFolder<'_> {
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => {
                 let (lhs, rhs) = (self.fold(*lhs, nesting)?, self.fold(*rhs, nesting)?);
                 match op {
-                    BinOp::Add => lhs.checked_add(rhs),
-                    BinOp::Sub => lhs.checked_sub(rhs),
-                    BinOp::Mul => lhs.checked_mul(rhs),
-                    BinOp::Div => lhs.checked_div(rhs),
-                    BinOp::Rem => lhs.checked_rem(rhs),
-                    BinOp::Shl => u32::try_from(rhs).ok().and_then(|by| lhs.checked_shl(by)).filter(|shifted| shifted >> rhs == lhs),
-                    BinOp::Shr => u32::try_from(rhs).ok().map(|by| lhs.checked_shr(by).unwrap_or(0)),
+                    BinaryOperator::Add => lhs.checked_add(rhs),
+                    BinaryOperator::Sub => lhs.checked_sub(rhs),
+                    BinaryOperator::Mul => lhs.checked_mul(rhs),
+                    BinaryOperator::Div => lhs.checked_div(rhs),
+                    BinaryOperator::Rem => lhs.checked_rem(rhs),
+                    BinaryOperator::Shl => u32::try_from(rhs).ok().and_then(|by| lhs.checked_shl(by)).filter(|shifted| shifted >> rhs == lhs),
+                    BinaryOperator::Shr => u32::try_from(rhs).ok().map(|by| lhs.checked_shr(by).unwrap_or(0)),
                     _ => None,
                 }
             }

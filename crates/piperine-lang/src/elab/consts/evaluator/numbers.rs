@@ -26,7 +26,7 @@ use piperine_numbers::dynamic::DynamicInteger;
 use super::{ConstEval, ConstFault};
 use crate::refusal::forms::ConstantForm;
 use crate::msl::lexer::NumberLiteral;
-use crate::pom::{BinOp, BodyExpressionId, LiteralKind, SyntaxUnaryOp};
+use crate::pom::{BinaryOperator, BodyExpressionId, LiteralKind, SyntaxUnaryOperator};
 use crate::types::{FloatText, CalleeMethod, CheckedType};
 
 impl ConstEval<'_, '_> {
@@ -124,21 +124,21 @@ impl ConstEval<'_, '_> {
     }
 
     /// A unary operator over a number width.
-    pub(super) fn number_unary(&mut self, expr: BodyExpressionId, op: SyntaxUnaryOp, operand: BodyExpressionId, value: TypeConstant) -> Option<Result<TypeConstant, ConstFault>> {
+    pub(super) fn number_unary(&mut self, expr: BodyExpressionId, op: SyntaxUnaryOperator, operand: BodyExpressionId, value: TypeConstant) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(operand)?;
         if !ty.is_number_width() {
             return None;
         }
         if ty.is_other_float() {
             return Some(match (op, Self::float_pattern(value)) {
-                (SyntaxUnaryOp::Neg, Some(pattern)) => Ok(TypeConstant::FloatBits(Self::negated(&ty, pattern))),
+                (SyntaxUnaryOperator::Neg, Some(pattern)) => Ok(TypeConstant::FloatBits(Self::negated(&ty, pattern))),
                 _ => Err(ConstFault::refused(expr, ConstantForm::OperatorOnFloat)),
             });
         }
         let integer = self.integer_of(&ty, value)?;
         let result = match op {
-            SyntaxUnaryOp::Neg => integer.wrapping_neg(),
-            SyntaxUnaryOp::Not => integer.complement(),
+            SyntaxUnaryOperator::Neg => integer.wrapping_neg(),
+            SyntaxUnaryOperator::Not => integer.complement(),
         };
         Some(Ok(self.integer_constant(&result)))
     }
@@ -150,7 +150,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// A binary operator when either operand is a number width.
-    pub(super) fn number_binary(&mut self, expr: BodyExpressionId, op: BinOp, (lhs, left): (BodyExpressionId, TypeConstant), (rhs, right): (BodyExpressionId, TypeConstant)) -> Option<Result<TypeConstant, ConstFault>> {
+    pub(super) fn number_binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, (lhs, left): (BodyExpressionId, TypeConstant), (rhs, right): (BodyExpressionId, TypeConstant)) -> Option<Result<TypeConstant, ConstFault>> {
         let ty = self.typed(lhs)?;
         if ty.is_other_float() {
             return Some(self.float_binary(expr, op, &ty, left, right));
@@ -163,7 +163,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// An operator over two floats of one of the three formats.
-    fn float_binary(&self, expr: BodyExpressionId, op: BinOp, ty: &CheckedType, left: TypeConstant, right: TypeConstant) -> Result<TypeConstant, ConstFault> {
+    fn float_binary(&self, expr: BodyExpressionId, op: BinaryOperator, ty: &CheckedType, left: TypeConstant, right: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let (Some(a), Some(b)) = (Self::float_pattern(left), Self::float_pattern(right)) else {
             return Err(ConstFault::refused(expr, ConstantForm::OperatorOverFloatAndAnotherType));
         };
@@ -175,50 +175,50 @@ impl ConstEval<'_, '_> {
     }
 
     /// `a op b` over the patterns of two values of the float type `T`, with IEEE 754 comparisons.
-    fn float_operation<T: Ieee754>(expr: BodyExpressionId, op: BinOp, a: u128, b: u128) -> Result<TypeConstant, ConstFault> {
+    fn float_operation<T: Ieee754>(expr: BodyExpressionId, op: BinaryOperator, a: u128, b: u128) -> Result<TypeConstant, ConstFault> {
         let (x, y) = (T::from_pattern(a), T::from_pattern(b));
         let arithmetic = |value: T| Ok(TypeConstant::FloatBits(value.pattern()));
         match op {
-            BinOp::Add => arithmetic(x + y),
-            BinOp::Sub => arithmetic(x - y),
-            BinOp::Mul => arithmetic(x * y),
-            BinOp::Div => arithmetic(x / y),
-            BinOp::LessThan => Ok(TypeConstant::Bool(x < y)),
-            BinOp::LessEqual => Ok(TypeConstant::Bool(x <= y)),
-            BinOp::GreaterThan => Ok(TypeConstant::Bool(x > y)),
-            BinOp::GreaterEqual => Ok(TypeConstant::Bool(x >= y)),
-            BinOp::Eq => Ok(TypeConstant::Bool(x == y)),
-            BinOp::Ne => Ok(TypeConstant::Bool(x != y)),
+            BinaryOperator::Add => arithmetic(x + y),
+            BinaryOperator::Sub => arithmetic(x - y),
+            BinaryOperator::Mul => arithmetic(x * y),
+            BinaryOperator::Div => arithmetic(x / y),
+            BinaryOperator::LessThan => Ok(TypeConstant::Bool(x < y)),
+            BinaryOperator::LessEqual => Ok(TypeConstant::Bool(x <= y)),
+            BinaryOperator::GreaterThan => Ok(TypeConstant::Bool(x > y)),
+            BinaryOperator::GreaterEqual => Ok(TypeConstant::Bool(x >= y)),
+            BinaryOperator::Eq => Ok(TypeConstant::Bool(x == y)),
+            BinaryOperator::Ne => Ok(TypeConstant::Bool(x != y)),
             _ => Err(ConstFault::refused(expr, ConstantForm::OperatorOnFloat)),
         }
     }
 
     /// An operator over two integers wider than 64 bits (the shift amount of any integer type).
-    fn integer_binary_wide(&mut self, expr: BodyExpressionId, op: BinOp, ty: &CheckedType, left: TypeConstant, (amount_ty, right): (&CheckedType, TypeConstant)) -> Result<TypeConstant, ConstFault> {
+    fn integer_binary_wide(&mut self, expr: BodyExpressionId, op: BinaryOperator, ty: &CheckedType, left: TypeConstant, (amount_ty, right): (&CheckedType, TypeConstant)) -> Result<TypeConstant, ConstFault> {
         let Some(a) = self.integer_of(ty, left) else { return Err(ConstFault::refused(expr, ConstantForm::IntegerOperatorOverNonInteger)) };
-        if matches!(op, BinOp::Shl | BinOp::Shr) {
+        if matches!(op, BinaryOperator::Shl | BinaryOperator::Shr) {
             let Some(amount) = self.integer_of(amount_ty, right) else { return Err(ConstFault::refused(expr, ConstantForm::ShiftByNonInteger)) };
             let Some(count) = amount.shift_amount() else { return Err(Self::panic(expr, "a shift by a negative amount")) };
-            let shifted = if op == BinOp::Shl { a.shift_left(count) } else { a.shift_right(count) };
+            let shifted = if op == BinaryOperator::Shl { a.shift_left(count) } else { a.shift_right(count) };
             return Ok(self.integer_constant(&shifted));
         }
         let Some(b) = self.integer_of(ty, right) else { return Err(ConstFault::refused(expr, ConstantForm::IntegerOperatorOverNonInteger)) };
         let ordering = a.compare(&b);
         let result = match op {
-            BinOp::LessThan => return Ok(TypeConstant::Bool(ordering == Ordering::Less)),
-            BinOp::LessEqual => return Ok(TypeConstant::Bool(ordering != Ordering::Greater)),
-            BinOp::GreaterThan => return Ok(TypeConstant::Bool(ordering == Ordering::Greater)),
-            BinOp::GreaterEqual => return Ok(TypeConstant::Bool(ordering != Ordering::Less)),
-            BinOp::Eq => return Ok(TypeConstant::Bool(ordering == Ordering::Equal)),
-            BinOp::Ne => return Ok(TypeConstant::Bool(ordering != Ordering::Equal)),
-            BinOp::Add => a.wrapping_add(&b),
-            BinOp::Sub => a.wrapping_sub(&b),
-            BinOp::Mul => a.wrapping_mul(&b),
-            BinOp::Div => a.divide(&b).ok_or_else(|| Self::panic(expr, "an integer division by zero"))?,
-            BinOp::Rem => a.remainder(&b).ok_or_else(|| Self::panic(expr, "an integer remainder by zero"))?,
-            BinOp::BitAnd => a.and(&b),
-            BinOp::BitOr => a.or(&b),
-            BinOp::BitXor => a.xor(&b),
+            BinaryOperator::LessThan => return Ok(TypeConstant::Bool(ordering == Ordering::Less)),
+            BinaryOperator::LessEqual => return Ok(TypeConstant::Bool(ordering != Ordering::Greater)),
+            BinaryOperator::GreaterThan => return Ok(TypeConstant::Bool(ordering == Ordering::Greater)),
+            BinaryOperator::GreaterEqual => return Ok(TypeConstant::Bool(ordering != Ordering::Less)),
+            BinaryOperator::Eq => return Ok(TypeConstant::Bool(ordering == Ordering::Equal)),
+            BinaryOperator::Ne => return Ok(TypeConstant::Bool(ordering != Ordering::Equal)),
+            BinaryOperator::Add => a.wrapping_add(&b),
+            BinaryOperator::Sub => a.wrapping_sub(&b),
+            BinaryOperator::Mul => a.wrapping_mul(&b),
+            BinaryOperator::Div => a.divide(&b).ok_or_else(|| Self::panic(expr, "an integer division by zero"))?,
+            BinaryOperator::Rem => a.remainder(&b).ok_or_else(|| Self::panic(expr, "an integer remainder by zero"))?,
+            BinaryOperator::BitAnd => a.and(&b),
+            BinaryOperator::BitOr => a.or(&b),
+            BinaryOperator::BitXor => a.xor(&b),
             _ => return Err(ConstFault::refused(expr, ConstantForm::OperatorOnIntegers)),
         };
         Ok(self.integer_constant(&result))
@@ -378,30 +378,30 @@ impl ConstEval<'_, '_> {
     }
 
     /// A unary operator over `operand`, wrapped to the width of an integer result.
-    pub(super) fn unary(&mut self, expr: BodyExpressionId, op: SyntaxUnaryOp, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn unary(&mut self, expr: BodyExpressionId, op: SyntaxUnaryOperator, operand: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(operand, bindings)?;
         if let Some(number) = self.number_unary(expr, op, operand, value) {
             return number;
         }
         if let (TypeConstant::Integer(v), Some(width)) = (value, self.width(expr)) {
             return match op {
-                SyntaxUnaryOp::Neg => Ok(width.wrap(v.wrapping_neg())),
-                SyntaxUnaryOp::Not => Ok(width.wrap(!v)),
+                SyntaxUnaryOperator::Neg => Ok(width.wrap(v.wrapping_neg())),
+                SyntaxUnaryOperator::Not => Ok(width.wrap(!v)),
             };
         }
         match op {
-            SyntaxUnaryOp::Neg => Ok(TypeConstant::Real(IrReal::new(-Self::real(operand, value)?))),
-            SyntaxUnaryOp::Not => Ok(TypeConstant::Bool(!Self::boolean(operand, value)?)),
+            SyntaxUnaryOperator::Neg => Ok(TypeConstant::Real(IrReal::new(-Self::real(operand, value)?))),
+            SyntaxUnaryOperator::Not => Ok(TypeConstant::Bool(!Self::boolean(operand, value)?)),
         }
     }
 
     /// A binary operator over `lhs` and `rhs`: `&&` and `||` stop at a left operand that decides.
-    pub(super) fn binary(&mut self, expr: BodyExpressionId, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let left = self.fold(lhs, bindings)?;
         // `&&` and `||` short-circuit on the left operand, as in the source: the right side is not read.
         match op {
-            BinOp::And if !Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(false)),
-            BinOp::Or if Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(true)),
+            BinaryOperator::And if !Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(false)),
+            BinaryOperator::Or if Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(true)),
             _ => {}
         }
         let right = self.fold(rhs, bindings)?;
@@ -412,7 +412,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// An operator over two operands, `(expression, value)` each.
-    pub(super) fn known_binary(&mut self, expr: BodyExpressionId, op: BinOp, (lhs, left): (BodyExpressionId, TypeConstant), (rhs, right): (BodyExpressionId, TypeConstant)) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn known_binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, (lhs, left): (BodyExpressionId, TypeConstant), (rhs, right): (BodyExpressionId, TypeConstant)) -> Result<TypeConstant, ConstFault> {
         if let Some(number) = self.number_binary(expr, op, (lhs, left), (rhs, right)) {
             return number;
         }
@@ -421,34 +421,34 @@ impl ConstEval<'_, '_> {
         }
         let real = |value: f64| Ok(TypeConstant::Real(IrReal::new(value)));
         match op {
-            BinOp::And | BinOp::Or => Ok(TypeConstant::Bool(Self::boolean(rhs, right)?)),
-            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor => {
+            BinaryOperator::And | BinaryOperator::Or => Ok(TypeConstant::Bool(Self::boolean(rhs, right)?)),
+            BinaryOperator::BitAnd | BinaryOperator::BitOr | BinaryOperator::BitXor => {
                 let (a, b) = (Self::boolean(lhs, left)?, Self::boolean(rhs, right)?);
                 Ok(TypeConstant::Bool(match op {
-                    BinOp::BitAnd => a & b,
-                    BinOp::BitOr => a | b,
+                    BinaryOperator::BitAnd => a & b,
+                    BinaryOperator::BitOr => a | b,
                     _ => a ^ b,
                 }))
             }
-            BinOp::Eq | BinOp::Ne => {
+            BinaryOperator::Eq | BinaryOperator::Ne => {
                 let equal = match (left, right) {
                     (TypeConstant::Real(a), TypeConstant::Real(b)) => a.get() == b.get(),
                     (TypeConstant::Bool(a), TypeConstant::Bool(b)) => a == b,
                     _ => return Err(ConstFault::refused(expr, ConstantForm::ComparisonOfFloatAndBool)),
                 };
-                Ok(TypeConstant::Bool(equal == (op == BinOp::Eq)))
+                Ok(TypeConstant::Bool(equal == (op == BinaryOperator::Eq)))
             }
             _ => {
                 let (a, b) = (Self::real(lhs, left)?, Self::real(rhs, right)?);
                 match op {
-                    BinOp::Add => real(a + b),
-                    BinOp::Sub => real(a - b),
-                    BinOp::Mul => real(a * b),
-                    BinOp::Div => real(a / b),
-                    BinOp::LessThan => Ok(TypeConstant::Bool(a < b)),
-                    BinOp::LessEqual => Ok(TypeConstant::Bool(a <= b)),
-                    BinOp::GreaterThan => Ok(TypeConstant::Bool(a > b)),
-                    BinOp::GreaterEqual => Ok(TypeConstant::Bool(a >= b)),
+                    BinaryOperator::Add => real(a + b),
+                    BinaryOperator::Sub => real(a - b),
+                    BinaryOperator::Mul => real(a * b),
+                    BinaryOperator::Div => real(a / b),
+                    BinaryOperator::LessThan => Ok(TypeConstant::Bool(a < b)),
+                    BinaryOperator::LessEqual => Ok(TypeConstant::Bool(a <= b)),
+                    BinaryOperator::GreaterThan => Ok(TypeConstant::Bool(a > b)),
+                    BinaryOperator::GreaterEqual => Ok(TypeConstant::Bool(a >= b)),
                     _ => Err(ConstFault::refused(expr, ConstantForm::Operator)),
                 }
             }
@@ -457,15 +457,15 @@ impl ConstEval<'_, '_> {
 
     /// An operator over two integers. The operands have the result's type, a shift amount any
     /// integer type; the result wraps to the type the checker gave `expr`.
-    pub(super) fn integer_binary(&self, expr: BodyExpressionId, op: BinOp, a: i128, b: i128) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn integer_binary(&self, expr: BodyExpressionId, op: BinaryOperator, a: i128, b: i128) -> Result<TypeConstant, ConstFault> {
         let compare = |holds: bool| Ok(TypeConstant::Bool(holds));
         match op {
-            BinOp::LessThan => return compare(a < b),
-            BinOp::LessEqual => return compare(a <= b),
-            BinOp::GreaterThan => return compare(a > b),
-            BinOp::GreaterEqual => return compare(a >= b),
-            BinOp::Eq => return compare(a == b),
-            BinOp::Ne => return compare(a != b),
+            BinaryOperator::LessThan => return compare(a < b),
+            BinaryOperator::LessEqual => return compare(a <= b),
+            BinaryOperator::GreaterThan => return compare(a > b),
+            BinaryOperator::GreaterEqual => return compare(a >= b),
+            BinaryOperator::Eq => return compare(a == b),
+            BinaryOperator::Ne => return compare(a != b),
             _ => {}
         }
         let Some(width) = self.width(expr) else {
@@ -473,30 +473,30 @@ impl ConstEval<'_, '_> {
         };
         let panic = |what: &str| Err(ConstFault::Panic { expression: expr, what: what.to_string() });
         let value = match op {
-            BinOp::Add => a.wrapping_add(b),
-            BinOp::Sub => a.wrapping_sub(b),
-            BinOp::Mul => a.wrapping_mul(b),
-            BinOp::Div if b == 0 => return panic("an integer division by zero"),
-            BinOp::Rem if b == 0 => return panic("an integer remainder by zero"),
-            BinOp::Div => a.wrapping_div(b),
-            BinOp::Rem => a.wrapping_rem(b),
-            BinOp::BitAnd => a & b,
-            BinOp::BitOr => a | b,
-            BinOp::BitXor => a ^ b,
-            BinOp::Shl | BinOp::Shr if b < 0 => return panic("a shift by a negative amount"),
+            BinaryOperator::Add => a.wrapping_add(b),
+            BinaryOperator::Sub => a.wrapping_sub(b),
+            BinaryOperator::Mul => a.wrapping_mul(b),
+            BinaryOperator::Div if b == 0 => return panic("an integer division by zero"),
+            BinaryOperator::Rem if b == 0 => return panic("an integer remainder by zero"),
+            BinaryOperator::Div => a.wrapping_div(b),
+            BinaryOperator::Rem => a.wrapping_rem(b),
+            BinaryOperator::BitAnd => a & b,
+            BinaryOperator::BitOr => a | b,
+            BinaryOperator::BitXor => a ^ b,
+            BinaryOperator::Shl | BinaryOperator::Shr if b < 0 => return panic("a shift by a negative amount"),
             // G5: a shift by the width or more is the mathematical result truncated to the width.
-            BinOp::Shl if b >= i128::from(width.bits) => 0,
-            BinOp::Shr if b >= i128::from(width.bits) => {
+            BinaryOperator::Shl if b >= i128::from(width.bits) => 0,
+            BinaryOperator::Shr if b >= i128::from(width.bits) => {
                 if a < 0 {
                     -1
                 } else {
                     0
                 }
             }
-            BinOp::Shl => a << b,
+            BinaryOperator::Shl => a << b,
             // `a` is held sign-extended, so `>>` is arithmetic for a signed type and logical for
             // an unsigned one (whose value is never negative).
-            BinOp::Shr => a >> b,
+            BinaryOperator::Shr => a >> b,
             _ => return Err(ConstFault::refused(expr, ConstantForm::OperatorOnIntegers)),
         };
         Ok(width.wrap(value))

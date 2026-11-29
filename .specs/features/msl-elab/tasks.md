@@ -403,7 +403,7 @@ Proof: run instances | test instances::a_node_initial_value_is_recorded_on_body_
 Proof: run instances | test a_node_init_that_reads_a_param_is_p0001 ... ok
 
 **C19** - IF a placement has no `let` of its own THEN the system SHALL name the instance `<module>#<k>` as §21 rule 3 states. (ELAB-03, AC 7; T4)
-Proof: run instances | test instances::an_unnamed_placement_is_module_hash_count ... ok
+Proof: run instances | test instances::an_unnamed_placement_is_module_hash_index ... ok
 
 **C20** - IF a module places itself, directly or through other modules, THEN the system SHALL reject the model with `E0341` and SHALL name the module. (ELAB-03, AC 8; T4)
 Proof: run instances | test a_module_that_places_itself_is_e0341 ... ok

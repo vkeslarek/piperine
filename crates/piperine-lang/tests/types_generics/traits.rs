@@ -96,7 +96,7 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     assert_eq!(table.supertraits(items.trait_("Solid")), [items.trait_("Shape")]);
     assert!(table.supertraits(items.trait_("Shape")).is_empty());
     // the model's four traits, beside the library traits of `std`
-    assert_eq!(table.traits().iter().filter(|tr| !design.declaration(**tr).crate_name().is_std()).count(), 4);
+    assert_eq!(table.traits().iter().filter(|tr| !design.declaration(**tr).owning_crate().is_std()).count(), 4);
     assert!(table.defines_method("area", |_| false) && !table.defines_method("nothing", |_| false));
 }
 

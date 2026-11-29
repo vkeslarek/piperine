@@ -3778,7 +3778,7 @@ Fix: fields `crate_id` (serde key follows); the method on `Design` `crate_named(
 ### P19-4 (Medium): renamed tests that now say something else
 
 - `crates/piperine-lang/tests/types_patterns/aggregates.rs:284` `the_rows_of_aggregate_method_to_aggregate_method_type_check` (was `h5_to_h7`). It is a mechanical substitution that reads as nonsense. Suggest `the_array_iterator_and_range_rows_type_check`.
-- `crates/piperine-lang/tests/types_patterns/compound.rs:362` `a_method_outside_compound_method_compound_method_is_e0161` (was `h3_h4`). Suggest `a_method_outside_the_bool_and_option_catalogues_is_e0161`.
+- `crates/piperine-lang/tests/types_patterns/compound.rs:362` `a_method_outside_compound_method_compound_method_is_e0161` (was `h3_h4`). Suggest `a_method_missing_from_bool_and_option_is_e0161`.
 - `crates/piperine-lang/tests/elab_structure/files.rs:367` `a_one_row_table_under_a_dimension_is_e0704`. The `"D"` there is `table_model`'s control string, the discrete (no-interpolation) mode, not a dimension. Suggest `a_one_row_table_under_discrete_control_is_e0704`.
 - `crates/piperine-lang/tests/std/galleries.rs:502` `…generics_phase_three_lifted…` and `tests/types_generics/generics.rs:438` `phase_four_and_five_forms…`. The generics feature names its phases by letter (`design-c.md`, `tasks-c.md`, `tasks-d.md`), so "phase three/four/five" points at nothing. Name the content instead, e.g. `the_generic_module_fences_are_checked` and `the_bundle_forms_stay_p0001_by_name`.
 - `crates/piperine-lang/tests/elab_structure/instances.rs:127` `an_unnamed_placement_is_module_hash_count`. `k` is the placement's index (`Leaf#0`, `Leaf#2`), not a count. Suggest `…_module_hash_index`.

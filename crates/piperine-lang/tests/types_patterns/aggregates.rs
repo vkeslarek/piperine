@@ -281,7 +281,7 @@ fn an_enum_deriving_default_is_refused() {
 }
 
 #[test]
-fn the_rows_of_aggregate_method_to_aggregate_method_type_check() {
+fn the_array_iterator_and_range_rows_type_check() {
     // H.5 to H.7, every row by value (§1.4.6): an array's rows read a copy of it, `iter` yields `T`,
     // `first`/`last`/`get` give `Option<T>`, `contains(x: T)`, a closure takes `T`; `for` reads an
     // array's elements, a range and an adaptor chain (§1.8.9); `rev` only where H.7 rule 3 allows.

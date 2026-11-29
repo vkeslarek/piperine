@@ -428,7 +428,7 @@ fn mapping_has_a_crate_row() {
     // PKG-09 AC 2: a row maps a crate to `CrateData`, `Crate` and the lookups that reach it.
     let mapping = PomDocs::page_of("mapping.md");
     let row = mapping.lines().find(|l| l.starts_with("| `crate` |")).expect("a `crate` row in mapping.md");
-    for needed in ["`CrateData`", "`Crate`", "design.krate(", "design.crates()", "Crate::dependency"] {
+    for needed in ["`CrateData`", "`Crate`", "design.crate_named(", "design.crates()", "Crate::dependency"] {
         assert!(row.contains(needed), "the `crate` row lacks {needed}: {row}");
     }
 }

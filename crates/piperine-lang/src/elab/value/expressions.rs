@@ -19,7 +19,7 @@ use crate::elab::analog::selectors::ArmCondition;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BinOp, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOp};
+use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
 use crate::types::{Callee, CalleeMethod, CheckedType};
 
 /// The IR type of a type of the subset.
@@ -152,8 +152,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
-            BodyExpressionKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, None, origin),
             // A condition that reads only key params and constants is folded: only the arm it
@@ -210,25 +210,25 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A unary `-` or `!`.
-    fn lower_unary(&mut self, scope: &mut ElaboratorScope, op: SyntaxUnaryOp, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_unary(&mut self, scope: &mut ElaboratorScope, op: SyntaxUnaryOperator, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let op = match op {
-            SyntaxUnaryOp::Neg => UnaryOp::Neg,
-            SyntaxUnaryOp::Not => UnaryOp::Not,
+            SyntaxUnaryOperator::Neg => UnaryOp::Neg,
+            SyntaxUnaryOperator::Not => UnaryOp::Not,
         };
         let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Unary { operator: op, expression: operand }, ty, origin))
     }
 
     /// A binary operator of two values; the right operand of `&&` and `||` is conditional exactly like an `if` arm.
-    fn lower_binary(&mut self, scope: &mut ElaboratorScope, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_binary(&mut self, scope: &mut ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // The right operand of `&&`/`||` runs only when the left does not decide: it is
         // conditional exactly like an `if` arm.
-        let short_circuit = matches!(op, BinOp::And | BinOp::Or);
+        let short_circuit = matches!(op, BinaryOperator::And | BinaryOperator::Or);
         let left = lhs;
         let lhs = self.lower_expression(scope, lhs);
         // `a && b` runs `b` when `a` holds, `a || b` when it does not.
         if short_circuit {
-            scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinOp::And) });
+            scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinaryOperator::And) });
         }
         let rhs = self.lower_expression(scope, rhs);
         if short_circuit {
@@ -740,26 +740,26 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    pub(in crate::elab) fn binary_op(op: BinOp) -> BinaryOp {
+    pub(in crate::elab) fn binary_op(op: BinaryOperator) -> BinaryOp {
         match op {
-            BinOp::Add => BinaryOp::Add,
-            BinOp::Sub => BinaryOp::Sub,
-            BinOp::Mul => BinaryOp::Mul,
-            BinOp::Div => BinaryOp::Div,
-            BinOp::LessThan => BinaryOp::LessThan,
-            BinOp::LessEqual => BinaryOp::LessEqual,
-            BinOp::GreaterThan => BinaryOp::GreaterThan,
-            BinOp::GreaterEqual => BinaryOp::GreaterEqual,
-            BinOp::Eq => BinaryOp::Eq,
-            BinOp::Ne => BinaryOp::Ne,
-            BinOp::And => BinaryOp::And,
-            BinOp::Or => BinaryOp::Or,
-            BinOp::Rem => BinaryOp::Rem,
-            BinOp::BitXor => BinaryOp::BitXor,
-            BinOp::BitAnd => BinaryOp::BitAnd,
-            BinOp::BitOr => BinaryOp::BitOr,
-            BinOp::Shl => BinaryOp::Shl,
-            BinOp::Shr => BinaryOp::Shr,
+            BinaryOperator::Add => BinaryOp::Add,
+            BinaryOperator::Sub => BinaryOp::Sub,
+            BinaryOperator::Mul => BinaryOp::Mul,
+            BinaryOperator::Div => BinaryOp::Div,
+            BinaryOperator::LessThan => BinaryOp::LessThan,
+            BinaryOperator::LessEqual => BinaryOp::LessEqual,
+            BinaryOperator::GreaterThan => BinaryOp::GreaterThan,
+            BinaryOperator::GreaterEqual => BinaryOp::GreaterEqual,
+            BinaryOperator::Eq => BinaryOp::Eq,
+            BinaryOperator::Ne => BinaryOp::Ne,
+            BinaryOperator::And => BinaryOp::And,
+            BinaryOperator::Or => BinaryOp::Or,
+            BinaryOperator::Rem => BinaryOp::Rem,
+            BinaryOperator::BitXor => BinaryOp::BitXor,
+            BinaryOperator::BitAnd => BinaryOp::BitAnd,
+            BinaryOperator::BitOr => BinaryOp::BitOr,
+            BinaryOperator::Shl => BinaryOp::Shl,
+            BinaryOperator::Shr => BinaryOp::Shr,
         }
     }
 
@@ -776,7 +776,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Literal(lit) => matches!(lit.kind, LiteralKind::Integer(_) | LiteralKind::Float { .. } | LiteralKind::Bool(_)),
             BodyExpressionKind::Parenthesized(inner) => self.constant_form(*inner),
             BodyExpressionKind::Path(path) => self.state.types.width(expr).is_some() || matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Const(_) | DeclarationKind::Variant(_))),
-            BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg | SyntaxUnaryOp::Not, expression: operand } => self.constant_form(*operand),
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: operand } => self.constant_form(*operand),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.constant_form(*lhs) && self.constant_form(*rhs),
             BodyExpressionKind::Cast { expression: operand, .. } => self.constant_form(*operand),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => self.state.types.method(expr).is_some() && self.constant_form(*recv) && args.iter().all(|a| self.constant_form(a.value)),

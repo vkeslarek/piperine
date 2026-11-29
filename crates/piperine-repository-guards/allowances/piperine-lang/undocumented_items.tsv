@@ -17,7 +17,7 @@ crates/piperine-lang/src/msl/ast.rs::::AttributeInput	1
 crates/piperine-lang/src/msl/ast.rs::::BehaviorBlock	1
 crates/piperine-lang/src/msl/ast.rs::::BehaviorBody	1
 crates/piperine-lang/src/msl/ast.rs::::BehaviorKind	1
-crates/piperine-lang/src/msl/ast.rs::::BinOp	1
+crates/piperine-lang/src/msl/ast.rs::::BinaryOperator	1
 crates/piperine-lang/src/msl/ast.rs::::DigitalItem	1
 crates/piperine-lang/src/msl/ast.rs::::DigitalItemKind	1
 crates/piperine-lang/src/msl/ast.rs::::Direction	1
@@ -60,7 +60,7 @@ crates/piperine-lang/src/msl/ast.rs::::SyntaxStatement	1
 crates/piperine-lang/src/msl/ast.rs::::SyntaxStatementKind	1
 crates/piperine-lang/src/msl/ast.rs::::SyntaxType	1
 crates/piperine-lang/src/msl/ast.rs::::SyntaxTypeKind	1
-crates/piperine-lang/src/msl/ast.rs::::SyntaxUnaryOp	1
+crates/piperine-lang/src/msl/ast.rs::::SyntaxUnaryOperator	1
 crates/piperine-lang/src/msl/ast.rs::::SyntaxVariant	1
 crates/piperine-lang/src/msl/ast.rs::::TraitDeclaration	1
 crates/piperine-lang/src/msl/ast.rs::::UseKind	1
@@ -89,7 +89,7 @@ crates/piperine-lang/src/msl/parser/entry.rs::EntryDepth::close_angle	1
 crates/piperine-lang/src/msl/parser/entry.rs::EntryDepth::new	1
 crates/piperine-lang/src/msl/parser/entry.rs::EntryDepth::open	1
 crates/piperine-lang/src/msl/parser/item.rs::ItemGrammar::impl_items	1
-crates/piperine-lang/src/msl/parser/msl.rs::ModuleGrammar::MslStep	1
+crates/piperine-lang/src/msl/parser/msl.rs::ModuleGrammar::SyntaxPlaceStep	1
 crates/piperine-lang/src/msl/parser/msl.rs::ModuleGrammar::recover_item	1
 crates/piperine-lang/src/msl/print.rs::SyntaxChild::new	1
 crates/piperine-lang/src/msl/print.rs::SyntaxPrinter::attribute	1

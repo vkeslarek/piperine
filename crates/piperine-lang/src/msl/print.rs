@@ -174,8 +174,8 @@ impl<'h> SyntaxPrinter<'h> {
     }
 
     /// The spelling of a binary operator.
-    pub(super) fn binary_operator(operator: BinOp) -> &'static str {
-        use BinOp::*;
+    pub(super) fn binary_operator(operator: BinaryOperator) -> &'static str {
+        use BinaryOperator::*;
         match operator {
             Add => "+", Sub => "-", Mul => "*", Div => "/", Rem => "%", BitXor => "^", BitAnd => "&",
             BitOr => "|", Shl => "<<", Shr => ">>", And => "&&", Or => "||", Eq => "==", Ne => "!=",
@@ -203,7 +203,7 @@ impl<'h> SyntaxPrinter<'h> {
     }
 
     /// The source range of a node with its documentation and attributes.
-    fn extent(meta: &SyntaxMeta, span: Location) -> Span {
+    fn extent(meta: &SyntaxMetadata, span: Location) -> Span {
         let start = meta
             .docs
             .iter()
@@ -317,7 +317,7 @@ impl<'h> SyntaxPrinter<'h> {
         i.spelled()
     }
 
-    fn meta(&self, m: &SyntaxMeta) -> String {
+    fn meta(&self, m: &SyntaxMetadata) -> String {
         let mut out = String::new();
         for d in &m.docs {
             out.push_str(&format!("{}\n", Self::documentation_comment(d, "/")));

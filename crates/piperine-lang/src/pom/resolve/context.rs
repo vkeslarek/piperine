@@ -63,7 +63,7 @@ impl<'a> ResolveContext<'a> {
         (0..design.crates.len())
             .map(|i| {
                 let data = design.crate_data(super::super::ids::CrateId(i as u32));
-                let mut names: BTreeMap<String, DeclarationId> = data.dependencies.iter().map(|d| (d.name.clone(), design.crate_data(d.crate_name).root)).collect();
+                let mut names: BTreeMap<String, DeclarationId> = data.dependencies.iter().map(|d| (d.name.clone(), design.crate_data(d.crate_id).root)).collect();
                 names.insert("std".to_string(), std_root);
                 names
             })
@@ -110,12 +110,12 @@ impl ResolveContext<'_> {
 
     /// The crate that holds the namespace `ns`.
     fn crate_of(&self, ns: DeclarationId) -> usize {
-        self.design.file_data(self.design.declaration_data(ns).file).crate_name.index()
+        self.design.file_data(self.design.declaration_data(ns).file).crate_id.index()
     }
 
     /// The root namespace of the crate that holds `ns`: what `crate` names there.
     fn crate_root(&self, ns: DeclarationId) -> DeclarationId {
-        self.design.crate_data(self.design.file_data(self.design.declaration_data(ns).file).crate_name).root
+        self.design.crate_data(self.design.file_data(self.design.declaration_data(ns).file).crate_id).root
     }
 
     /// Does the first segment of a `use` path in `ns` name both a dependency of its crate and an
