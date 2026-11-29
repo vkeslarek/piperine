@@ -52,47 +52,47 @@ Uses named so far:
 pub enum SymbolKind { Resistor, Capacitor, Diode, Npn, Nmos, OpAmp, Box }
 
 /// A module that stands for one physical part, simulated by a SPICE model.
-#[applies_to(Target::Module)]
+#[attribute("spice", Target::Module)]
 pub struct Spice;
 
 /// The symbol of a device module.
-#[applies_to(Target::Module)]
+#[attribute("schematic_symbol", Target::Module)]
 pub struct SchematicSymbol(pub SymbolKind);
 
 /// The pin of the symbol a port connects to.
-#[applies_to(Target::Port)]
+#[attribute("schematic_port", Target::Port)]
 pub struct SchematicPort(pub str);
 ```
 
 ```rust
-#[Spice]
-#[SchematicSymbol(SymbolKind::Resistor)]
+#[spice]
+#[schematic_symbol(SymbolKind::Resistor)]
 pub module Resistor(
-    #[SchematicPort("1")] p: Electrical,
-    #[SchematicPort("2")] n: Electrical,
+    #[schematic_port("1")] p: Electrical,
+    #[schematic_port("2")] n: Electrical,
 ) { r: f64 = 1k; }
 
 // a library's attribute with named fields
-#[applies_to(Target::Module)]
+#[attribute("layout", Target::Module)]
 pub struct Layout { pub package: Package, pub rotation: Option<f64> }
-#[Layout { package: Package::Axial { pitch: 10.16m } }]
+#[layout { package: Package::Axial { pitch: 10.16m } }]
 
 // attaching to an item of another package: the attribute goes on a `use` of it
-#[Layout { package: Package::Axial { pitch: 10.16m } }]
+#[layout { package: Package::Axial { pitch: 10.16m } }]
 use std::spice::passive::Resistor;
-#[Pad(1)] use std::spice::passive::Resistor::p;
+#[pad(1)] use std::spice::passive::Resistor::p;
 ```
 
 Rules:
 
 1. An attribute whose name resolves to a type is **typed**: its argument must construct that type (tuple-struct call or struct literal, constant-evaluated at elaboration); a wrong value is a compile error. Its name is imported with `use` like any type.
 2. An attribute whose name resolves to nothing (`#[abc(...)]`, lower case by convention) is **free**: kept as raw tokens in the POM, never interpreted. A free name that looks like a typed one in scope gets a warning ("did you mean `SchematicSymbol`?") — fail loud on typos without forbidding free tags.
-3. `#[applies_to(…)]` restricts where a typed attribute may be written (module, port, field, instance, struct, enum, fn, …); it is itself an ordinary `std` struct. Without it the attribute may go anywhere.
+3. **A type becomes an attribute by `#[attribute("name", targets)]` on its declaration** (user, 2026-11-29): the written name is decoupled from the type name (`#[schematic_port("1")]` constructs a `SchematicPort`), and the targets say where it may be written (`Target::Module`, `Target::Port`, … — several as a list or `|`, to fix in the spec). `attribute` here is itself an ordinary attribute declared in `std` — no new keyword. Questions for the spec: how an attribute name comes into scope (importing the type brings its attribute name? or a crate-graph-wide attribute namespace with collisions resolved in `Piperine.toml`); whether one type may declare several names.
 4. An attribute written on a `use` attaches to the imported item (module, port, field…). When two libraries attach the same attribute to the same item, the project chooses the winner in `Piperine.toml` (user's point 1), e.g. `[attributes] Layout = "kicad-layout"`.
 5. In the POM every item carries its list of attribute values: the resolved type (or none, for a free one), the evaluated value (or tokens), and where it came from (written on the item, or attached by which package). The host API, CLI and plugins read them typed.
 6. The only language changes: a type expression is allowed inside `#[…]`; attributes are allowed on ports, fields, params and `use` items (today `E0900` on parameters). The three existing attributes (`derive`, `derivative`, `link`) stay; whether they become ordinary std types under this scheme is a spec question.
-7. **A field of `Option` type may be left out** when the attribute is written, and takes its default (`None`): `#[Layout { package: Package::Axial { pitch: 10.16m } }]` leaves `rotation` out (user, 2026-11-29). This should be the general rule for struct literals of the language (an `Option` field may be omitted, like a left-out `Option` parameter), not an attribute-only special case — confirm against the spec's struct-literal rule (§1.3.3 names every field today) when the spec is written.
-8. Price accepted: typed attributes are CamelCase (`#[SchematicPort("1")]`), not lower case as in Rust — which also makes typed vs free visible at a glance.
+7. **A field of `Option` type may be left out** when the attribute is written, and takes its default (`None`): `#[layout { package: Package::Axial { pitch: 10.16m } }]` leaves `rotation` out (user, 2026-11-29). This should be the general rule for struct literals of the language (an `Option` field may be omitted, like a left-out `Option` parameter), not an attribute-only special case — confirm against the spec's struct-literal rule (§1.3.3 names every field today) when the spec is written.
+8. Attributes are written in lower case, as in Rust (`#[schematic_port("1")]`); typed vs free is told by whether the name is declared by some `#[attribute(...)]` in scope, not by its case.
 
 `std` declares only `Spice`, `SchematicSymbol` (+ `SymbolKind`) and `SchematicPort`; `Layout`, `Pad`, footprints and the rest come from libraries.
 
