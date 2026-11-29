@@ -1,3 +1,4 @@
+crates/piperine-lang/src/elab.rs::consts	1
 crates/piperine-lang/src/elab/analog/blocks.rs::lower_stim	1
 crates/piperine-lang/src/elab/analog/contribute.rs::expr	1
 crates/piperine-lang/src/elab/analog/derivatives.rs::leaf_exprs	1
@@ -24,7 +25,6 @@ crates/piperine-lang/src/elab/elaborator/queries.rs::body_exprs	1
 crates/piperine-lang/src/elab/elaborator/queries.rs::module_exprs	1
 crates/piperine-lang/src/elab/elaborator/queries.rs::peel_parens	1
 crates/piperine-lang/src/elab/elaborator/state.rs::consts	1
-crates/piperine-lang/src/elab/mod.rs::consts	1
 crates/piperine-lang/src/elab/structure/body.rs::decl	1
 crates/piperine-lang/src/elab/structure/body.rs::init	1
 crates/piperine-lang/src/elab/structure/generic_bodies.rs::nature_decl_of	1
@@ -51,6 +51,7 @@ crates/piperine-lang/src/elab/value/state.rs::expr_types	1
 crates/piperine-lang/src/elab/value/state.rs::local_inits	1
 crates/piperine-lang/src/elab/value/state.rs::stmt_continuous	1
 crates/piperine-lang/src/lib.rs::elab	1
+crates/piperine-lang/src/msl.rs::diag	1
 crates/piperine-lang/src/msl/ast.rs::Arg	1
 crates/piperine-lang/src/msl/ast.rs::Attr	1
 crates/piperine-lang/src/msl/ast.rs::AttrArg	1
@@ -126,7 +127,9 @@ crates/piperine-lang/src/msl/lexer.rs::int_value	1
 crates/piperine-lang/src/msl/lexer.rs::lex	1
 crates/piperine-lang/src/msl/lexer.rs::lex_bytes	1
 crates/piperine-lang/src/msl/lexer.rs::lex_with_comments	1
-crates/piperine-lang/src/msl/mod.rs::diag	1
+crates/piperine-lang/src/msl/parser.rs::expr	1
+crates/piperine-lang/src/msl/parser.rs::pat	1
+crates/piperine-lang/src/msl/parser.rs::ty	1
 crates/piperine-lang/src/msl/parser/base.rs::expr	1
 crates/piperine-lang/src/msl/parser/base.rs::expr_ns	1
 crates/piperine-lang/src/msl/parser/base.rs::pat	1
@@ -137,9 +140,6 @@ crates/piperine-lang/src/msl/parser/check.rs::fn_decl	1
 crates/piperine-lang/src/msl/parser/entry.rs::lex_limited	1
 crates/piperine-lang/src/msl/parser/item.rs::Attr	1
 crates/piperine-lang/src/msl/parser/item.rs::fn_decl	1
-crates/piperine-lang/src/msl/parser/mod.rs::expr	1
-crates/piperine-lang/src/msl/parser/mod.rs::pat	1
-crates/piperine-lang/src/msl/parser/mod.rs::ty	1
 crates/piperine-lang/src/msl/parser/msl.rs::gen_of	1
 crates/piperine-lang/src/msl/parser/msl.rs::module_decl	1
 crates/piperine-lang/src/msl/parser/msl.rs::nature_decl	1
@@ -165,6 +165,8 @@ crates/piperine-lang/src/msl/print/expressions.rs::stmts	1
 crates/piperine-lang/src/msl/print/items.rs::fn_decl	1
 crates/piperine-lang/src/msl/print/items.rs::generic_args	1
 crates/piperine-lang/src/msl/print/items.rs::ty	1
+crates/piperine-lang/src/pom.rs::decl	1
+crates/piperine-lang/src/pom.rs::stdlib	1
 crates/piperine-lang/src/pom/body.rs::Arg	1
 crates/piperine-lang/src/pom/body.rs::Expr	1
 crates/piperine-lang/src/pom/body.rs::ExprKind	1
@@ -263,8 +265,7 @@ crates/piperine-lang/src/pom/meta.rs::AttrInputNode	1
 crates/piperine-lang/src/pom/meta.rs::AttrNode	1
 crates/piperine-lang/src/pom/meta.rs::Lit	1
 crates/piperine-lang/src/pom/meta.rs::attrs	1
-crates/piperine-lang/src/pom/mod.rs::decl	1
-crates/piperine-lang/src/pom/mod.rs::stdlib	1
+crates/piperine-lang/src/pom/reflect.rs::Decl	1
 crates/piperine-lang/src/pom/reflect/attribute.rs::Attr	1
 crates/piperine-lang/src/pom/reflect/behavior.rs::decl	2
 crates/piperine-lang/src/pom/reflect/body.rs::Expr	1
@@ -294,7 +295,6 @@ crates/piperine-lang/src/pom/reflect/items.rs::ty	3
 crates/piperine-lang/src/pom/reflect/lookups.rs::consts	1
 crates/piperine-lang/src/pom/reflect/lookups.rs::decl	1
 crates/piperine-lang/src/pom/reflect/lookups.rs::decls	1
-crates/piperine-lang/src/pom/reflect/mod.rs::Decl	1
 crates/piperine-lang/src/pom/reflect/module.rs::GenArm	1
 crates/piperine-lang/src/pom/reflect/module.rs::decl	8
 crates/piperine-lang/src/pom/reflect/module.rs::init	1
@@ -346,12 +346,12 @@ crates/piperine-lang/src/pom/to_ast.rs::opt_boxed	1
 crates/piperine-lang/src/pom/to_ast.rs::pat	1
 crates/piperine-lang/src/pom/to_ast.rs::stmt	1
 crates/piperine-lang/src/pom/to_ast.rs::ty	1
+crates/piperine-lang/src/types.rs::ty	1
 crates/piperine-lang/src/types/analog/continuity.rs::binding_init	1
 crates/piperine-lang/src/types/analog/continuity.rs::inits	1
 crates/piperine-lang/src/types/callee.rs::IntAbs	1
 crates/piperine-lang/src/types/check.rs::file_of_expr	1
 crates/piperine-lang/src/types/generics/generics.rs::decl	1
-crates/piperine-lang/src/types/mod.rs::ty	1
 crates/piperine-lang/src/types/module/param_requirement.rs::ty	1
 crates/piperine-lang/src/types/module/result.rs::reads_decl	1
 crates/piperine-lang/src/types/pattern/logic_pattern.rs::X	1
@@ -367,6 +367,7 @@ crates/piperine-lang/src/types/ty.rs::Int	1
 crates/piperine-lang/src/types/ty.rs::Ty	1
 crates/piperine-lang/src/types/ty.rs::UInt	1
 crates/piperine-lang/src/types/ty.rs::decl	1
+crates/piperine-lang/src/types/value.rs::expr	1
 crates/piperine-lang/src/types/value/aggregate.rs::decl	1
 crates/piperine-lang/src/types/value/aggregate.rs::ty	1
 crates/piperine-lang/src/types/value/closures.rs::closure_expr	1
@@ -378,7 +379,6 @@ crates/piperine-lang/src/types/value/iterators.rs::range_expr	1
 crates/piperine-lang/src/types/value/loops.rs::break_expr	1
 crates/piperine-lang/src/types/value/loops.rs::continue_expr	1
 crates/piperine-lang/src/types/value/loops.rs::loop_expr	1
-crates/piperine-lang/src/types/value/mod.rs::expr	1
 crates/piperine-lang/tests/elab_analog/analog.rs::a_site_under_an_if_is_refused_not_mis_lowered	1
 crates/piperine-lang/tests/elab_analog/analog.rs::freq_analysis_and_bound_step_lower	1
 crates/piperine-lang/tests/elab_analog/operators.rs::a_definition_or_an_at_argument_reaching_freq_through_a_fn_is_refused_by_the_checker	1

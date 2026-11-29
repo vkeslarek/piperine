@@ -65,36 +65,12 @@ impl SourceLines {
         line.trim_start().starts_with("#![allow(")
     }
 
-    /// The exemption marker (design D8). It sits **inside** the `mod.rs` it
+    /// The exemption marker (design D8). It sits **inside** the file it
     /// excuses, carrying the reason where the debt is, so a reader who opens the
     /// oversized file learns why before they wonder. The scan counts exemptions and
     /// the registry below names them: debt stays visible instead of dissolving.
     fn is_hygiene_exemption(line: &str) -> bool {
         line.trim_start().starts_with("// hygiene-exempt:")
-    }
-}
-
-/// The `mod.rs` files of the library sources and the registered exceptions to their size limit.
-struct ModRsFiles;
-
-impl ModRsFiles {
-    /// Every `mod.rs` under a crate's `src` tree, as `(path, line count)`.
-    fn mod_rs_files() -> Vec<(String, usize, String)> {
-        let files: Vec<(String, usize, String)> = SourceWalk::library_sources()
-            .into_iter()
-            .filter(|(path, _)| path.ends_with("/mod.rs"))
-            .map(|(path, text)| {
-                let lines = text.lines().count();
-                (path, lines, text)
-            })
-            .collect();
-        // msl-cli T4 deleted the old `piperine-api` (five `mod.rs`), so the floor is 10.
-        assert!(
-            files.len() > 10,
-            "the walk found only {} `mod.rs` files — the layout moved and this guard is blind",
-            files.len()
-        );
-        files
     }
 }
 
@@ -647,38 +623,6 @@ fn no_file_scope_lint_suppression() {
         offences.is_empty(),
         "file-scope lint suppression (MD-33 — move the exemption onto the item \
          it excuses and give it a one-line reason, or delete the item):\n  {}",
-        offences.join("\n  ")
-    );
-}
-
-// ─── 7. `mod.rs` declares, never implements (MD-34) ───────────────────────────
-
-/// MD-13 rule 4's golden rule: a file is named after what it holds. `mod.rs` is
-/// named after nothing — it is the module's table of contents, so it may hold
-/// declarations, re-exports and the layer's `//!` contract, and nothing else.
-/// P6 found four in `piperine-codegen` holding 1237/864/861/555 lines of
-/// implementation: `AnalogInstance`, `AnalogKernel`, `CompiledModule` +
-/// `PiperineDevice`, and `LoweredBody` all lived in a file whose name a reader
-/// cannot grep for.
-///
-/// The ceiling is a line count because that is what a scan can check; sixty
-/// lines is enough for a declaration list and a real contract, and too few for
-/// a type with an implementation.
-const MOD_RS_MAX_LINES: usize = 60;
-
-#[test]
-fn mod_rs_declares_only() {
-    let mut offences = Vec::new();
-    for (path, lines, text) in ModRsFiles::mod_rs_files() {
-        if lines > MOD_RS_MAX_LINES || text.lines().any(SourceLines::is_hygiene_exemption) {
-            offences.push(format!("{path}: {lines} lines (ceiling {MOD_RS_MAX_LINES})"));
-        }
-    }
-    assert!(
-        offences.is_empty(),
-        "`mod.rs` files holding implementation (MD-34 — a `mod.rs` declares its \
-         modules, re-exports their surface and states the layer's contract; move \
-         the types into files named after them; no exemption exists):\n  {}",
         offences.join("\n  ")
     );
 }

@@ -421,6 +421,7 @@ AttrArgNode	AttributeArgumentNode	type	piperine-lang	crates/piperine-lang/src/po
 AttrInputNode	AttributeInputNode	type	piperine-lang	crates/piperine-lang/src/pom/meta.rs		T128
 AttrNode	AttributeNode	type	piperine-lang	crates/piperine-lang/src/pom/meta.rs		T128
 Lit	Literal	variant	piperine-lang	crates/piperine-lang/src/pom/meta.rs	AttrArgNode	T128
+Decl	Declaration	type	piperine-lang	crates/piperine-lang/src/pom/reflect.rs		T128
 Attr	ReflectedAttribute	type	piperine-lang	crates/piperine-lang/src/pom/reflect/attribute.rs		T128
 decl	declaration	field	piperine-lang	crates/piperine-lang/src/pom/reflect/behavior.rs	Behavior	T128
 decl	declaration	field	piperine-lang	crates/piperine-lang/src/pom/reflect/behavior.rs	Reaction	T128
@@ -485,7 +486,6 @@ decl	declaration	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items
 consts	constants	method	piperine-lang	crates/piperine-lang/src/pom/reflect/lookups.rs	Design	T128
 decl	declaration	method	piperine-lang	crates/piperine-lang/src/pom/reflect/lookups.rs	Design	T128
 decls	declarations	method	piperine-lang	crates/piperine-lang/src/pom/reflect/lookups.rs	Design	T128
-Decl	Declaration	type	piperine-lang	crates/piperine-lang/src/pom/reflect/mod.rs		T128
 decl	declaration	field	piperine-lang	crates/piperine-lang/src/pom/reflect/module.rs	Binding	T128
 decl	declaration	field	piperine-lang	crates/piperine-lang/src/pom/reflect/module.rs	Definition	T128
 decl	declaration	field	piperine-lang	crates/piperine-lang/src/pom/reflect/module.rs	Generation	T128
@@ -1560,9 +1560,6 @@ wide_integers_wrap_modulo_two_to_the_n_in_every_operation	wide_integers_wrap_mod
 the_leaves_and_the_sub_solvers_keep_their_dev_dependencies_out_of_the_tree	the_leaves_and_the_sub_solvers_keep_their_development_dependencies_out_of_the_tree	function	piperine-repository-guards	crates/piperine-repository-guards/tests/boundaries/dependency_graph.rs		T136
 solver_manifest_has_no_in_tree_dev_dependency	solver_manifest_has_no_in_tree_development_dependency	function	piperine-repository-guards	crates/piperine-repository-guards/tests/boundaries/workspace_shape.rs		T136
 the_root_package_is_a_re_export_and_nothing_else	the_root_package_is_a_reexport_and_nothing_else	function	piperine-repository-guards	crates/piperine-repository-guards/tests/boundaries/workspace_shape.rs		T136
-mod_rs_declares_only	mod_file_declares_only	function	piperine-repository-guards	crates/piperine-repository-guards/tests/suite/suite_hygiene.rs		T136
-mod_rs_files	module_files	method	piperine-repository-guards	crates/piperine-repository-guards/tests/suite/suite_hygiene.rs	ModRsFiles	T136
-ModRsFiles	ModuleFiles	type	piperine-repository-guards	crates/piperine-repository-guards/tests/suite/suite_hygiene.rs		T136
 dir	directory	field	piperine-transpile	crates/piperine-transpile/src/cache.rs	Entry	T136
 rust_dir	rust_directory	method	piperine-transpile	crates/piperine-transpile/src/cache.rs	Cache	T136
 dir	directory	method	piperine-transpile	crates/piperine-transpile/src/cache.rs	Entry	T136
@@ -1650,31 +1647,31 @@ Vsource	VoltageSource	type	piperine-transpile	crates/piperine-transpile/tests/go
 e	expression	method	piperine-transpile	crates/piperine-transpile/tests/print/aggregates.rs	Library	T136
 mixed	mixed_design	module	piperine	tests/book/main.rs		T137
 config	configuration	module	piperine-analog-solver	crates/piperine-analog-solver/src/lib.rs		T137
-iv	initial_value	module	piperine-analog-solver	crates/piperine-analog-solver/src/math/mod.rs		T137
-num	number	module	piperine-analog-solver	crates/piperine-analog-solver/src/math/mod.rs		T137
+iv	initial_value	module	piperine-analog-solver	crates/piperine-analog-solver/src/math.rs		T137
+num	number	module	piperine-analog-solver	crates/piperine-analog-solver/src/math.rs		T137
 mixed	mixed_design	module	piperine-device-fixtures	crates/piperine-device-fixtures/src/lib.rs		T137
 deps	dependencies	module	piperine-ir	crates/piperine-ir/src/lib.rs		T137
 handle	reading	module	piperine-ir	crates/piperine-ir/src/lib.rs		T137
 written	written_locals	module	piperine-ir	crates/piperine-ir/src/lib.rs		T137
 alone	single_body	module	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/lib.rs		T137
 mixed	mixed_design	module	piperine-ir-fixtures	crates/piperine-ir-fixtures/src/lib.rs		T137
-consts	constants	module	piperine-lang	crates/piperine-lang/src/elab/mod.rs		T137
+consts	constants	module	piperine-lang	crates/piperine-lang/src/elab.rs		T137
 elab	elaboration	module	piperine-lang	crates/piperine-lang/src/lib.rs		T137
-diag	diagnostic	module	piperine-lang	crates/piperine-lang/src/msl/mod.rs		T137
-base	tokens	module	piperine-lang	crates/piperine-lang/src/msl/parser/mod.rs		T137
-entry	parse	module	piperine-lang	crates/piperine-lang/src/msl/parser/mod.rs		T137
-expr	expression	module	piperine-lang	crates/piperine-lang/src/msl/parser/mod.rs		T137
-pat	pattern	module	piperine-lang	crates/piperine-lang/src/msl/parser/mod.rs		T137
-ty	checked_type	module	piperine-lang	crates/piperine-lang/src/msl/parser/mod.rs		T137
-decl	declaration	module	piperine-lang	crates/piperine-lang/src/pom/mod.rs		T137
-stdlib	standard_library	module	piperine-lang	crates/piperine-lang/src/pom/mod.rs		T137
-ty	checked_type	module	piperine-lang	crates/piperine-lang/src/types/mod.rs		T137
-expr	expression	module	piperine-lang	crates/piperine-lang/src/types/value/mod.rs		T137
+diag	diagnostic	module	piperine-lang	crates/piperine-lang/src/msl.rs		T137
+base	tokens	module	piperine-lang	crates/piperine-lang/src/msl/parser.rs		T137
+entry	parse	module	piperine-lang	crates/piperine-lang/src/msl/parser.rs		T137
+expr	expression	module	piperine-lang	crates/piperine-lang/src/msl/parser.rs		T137
+pat	pattern	module	piperine-lang	crates/piperine-lang/src/msl/parser.rs		T137
+ty	checked_type	module	piperine-lang	crates/piperine-lang/src/msl/parser.rs		T137
+decl	declaration	module	piperine-lang	crates/piperine-lang/src/pom.rs		T137
+stdlib	standard_library	module	piperine-lang	crates/piperine-lang/src/pom.rs		T137
+ty	checked_type	module	piperine-lang	crates/piperine-lang/src/types.rs		T137
+expr	expression	module	piperine-lang	crates/piperine-lang/src/types/value.rs		T137
 mixed	mixed_design	module	piperine-lang	crates/piperine-lang/tests/elab_analog/main.rs		T137
 entry	entry_points	module	piperine-lang	crates/piperine-lang/tests/elab_values/main.rs		T137
 entry	entry_points	module	piperine-lang	crates/piperine-lang/tests/types_modules/main.rs		T137
 mixed	mixed_design	module	piperine-parity	crates/piperine-parity/src/lib.rs		T137
-sens	finite_difference_sensitivity	module	piperine-solver	crates/piperine-solver/src/analyses/mod.rs		T137
+sens	finite_difference_sensitivity	module	piperine-solver	crates/piperine-solver/src/analyses.rs		T137
 core	circuit	module	piperine-solver	crates/piperine-solver/src/lib.rs		T137
 rt	runtime	module	piperine-transpile	crates/piperine-transpile/src/lib.rs		T137
 int	integer	module	piperine-transpile	crates/piperine-transpile/src/rt.rs		T137

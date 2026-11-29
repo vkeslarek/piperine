@@ -29,6 +29,8 @@ crates/piperine-analog-solver/src/device/plan.rs::stim	1
 crates/piperine-analog-solver/src/device/plan.rs::td	1
 crates/piperine-analog-solver/src/error.rs::Sens	1
 crates/piperine-analog-solver/src/lib.rs::config	1
+crates/piperine-analog-solver/src/math.rs::iv	1
+crates/piperine-analog-solver/src/math.rs::num	1
 crates/piperine-analog-solver/src/math/circular_array.rs::apply_iv	1
 crates/piperine-analog-solver/src/math/faer.rs::Idx	2
 crates/piperine-analog-solver/src/math/faer.rs::b_vec	1
@@ -43,8 +45,6 @@ crates/piperine-analog-solver/src/math/integration.rs::trbdf2_bdf2_phase_coeffs_
 crates/piperine-analog-solver/src/math/integration.rs::trbdf2_stage_coeffs_degrade_to_backward_euler_on_restart	1
 crates/piperine-analog-solver/src/math/integration.rs::trbdf2_stage_coeffs_pass_through_with_history	1
 crates/piperine-analog-solver/src/math/integration.rs::trbdf2_trapezoidal_phase_coeffs_match_formula	1
-crates/piperine-analog-solver/src/math/mod.rs::iv	1
-crates/piperine-analog-solver/src/math/mod.rs::num	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::assembly_ns	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::assembly_time_ns	1
 crates/piperine-analog-solver/src/math/newton_raphson.rs::solve_ns	1

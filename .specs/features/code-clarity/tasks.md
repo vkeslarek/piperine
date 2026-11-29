@@ -3283,8 +3283,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `no_file_is_named_mod_rs` passes under `**Run structure**`; no `use` path changes
-- [ ] Gate check passes: Quick for every crate that had a `mod.rs`
+- [x] `no_file_is_named_mod_rs` passes under `**Run structure**`; no `use` path changes
+- [x] Gate check passes: Quick for every crate that had a `mod.rs`
+
+**Departures (T125)**: 28 `x/mod.rs` moved to `x.rs` beside `x/` (`git mv`, so history follows): analog-solver 2 (`device`, `math`), lang 22 (`elab` and its `analog`, `consts`, `digital`, `functions`, `structure`, `structure/reach`, `value`; `msl` and `msl/parser`; `pom`, `pom/lower`, `pom/reflect`, `pom/resolve`; `types` and its `analog`, `carrier`, `generics`, `module`, `pattern`, `traits`, `value`), parity 1 (`scenario`), solver 3 (`analyses`, `core`, `protocol`). Not one `use` path, `mod` line or `#[path]` changed (rustc resolves both layouts to the same module). The findings counted 14 `mod.rs`: the tree had 28 by now. What followed: the three `undeclared_words` allowances that keyed a row by a `mod.rs` path (lang 20, solver 1, analog-solver 1) and the `file` column of `renames.tsv` were re-keyed (net zero, re-sorted); the analog-solver module list of `crate_boundaries.rs` names `math.rs`. `mod_rs_declares_only` (a 60-line ceiling on a file that no longer exists), its `ModRsFiles` helper and its three allowance rows are deleted; `no_file_is_named_mod_rs` (`tests/structure.rs`, over `StructureRules::mod_rs_files`, with a unit test of the rule) replaces it, and the ledger row that listed it as a dangling proof of C2 is deleted. `repoints/T125.tsv` records the replacement; no active feature cited the removed test in a proof line, so `repoint` rewrote nothing. `rs` is a glossary term now (`mod_rs`), with the three SPICE-diode names (`diode_rs…`) as its other-meaning names; T136 renames them and deletes that third column. The guard's module-file resolution still reads `mod.rs` and `x.rs` alike (it models rustc, not the layout). No doc cites a `mod.rs` path (`docs/spec`, `CLAUDE.md` and the architecture notes name directories), so none changed.
 
 **Tests**: integration
 **Gate**: quick
