@@ -3223,3 +3223,50 @@ T107's decision is dated "2026-11-29" in `docs/spec/index.md` §0.11, design.md,
 | P15-6 `long_functions.tsv` row undeclared | Low | open |
 | P15-7 duplicated binding helpers; silent class fallback | Low | open |
 | P15-8 decision dated in the future | Low | open |
+
+## Phase 15 — re-verification (fix round 1, 7c42f94ca)
+
+**Verdict**: PASS. P15-1 to P15-8 are closed. Two new Low notes remain open; neither blocks the phase (P15-9, P15-10).
+**Head**: 7c42f94ca on `feature/code-clarity-p15`.
+**Verifier**: independent sub-agent (Opus). I reran the gates with target-a, after touching the guards crate's sources.
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line (`--workspace --all-targets`) | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 463 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-transpile --test golden` | 7 passed, 0 failed |
+| `cargo test -p piperine-cli --test twins --test book` | 24 passed, 0 failed |
+| `cargo test -p piperine --test book` | 357 passed, 0 failed |
+| `cargo test -p piperine-parity` (whole) | 15 result lines, 653 passed, 0 failed |
+
+Behaviour is unchanged. The round touches no `.msl` corpus, golden, twin or Book listing. The only product changes are the refusal form's name and text, `core_class` (where a silent fallback became `P0004`), the shared argument helpers and the `PATHS` table. All valid-program gates are green.
+
+| Finding | Re-check | Status |
+| --- | --- | --- |
+| P15-1 | `docs/spec/index.md` §0.11 has rows S14 (§22.1.5) and S16 (§14 rule 1, §22 rule 3, Part II §6); I checked that the anchors resolve | closed |
+| P15-2 | Notes under T112 ("T112 owns closing them", listed for review at T155) and under T114 (the empty-allowance box depends on it); design.md "Decisions of T108" 3 adds the owner line | closed |
+| P15-3 | D14 now says `bound_step` is refused by its class (`E0450`). The refusal is `AnalysisOfSomethingOtherThanAnAnalysisVariant`, "`analysis` of something other than a variant of `Analysis`", in `forms.rs` and `registry.json` alike; `git grep` finds no old name outside history. `lib.msl` and `.pre` are rewrapped and name the modules and `settle` | closed |
+| P15-4 | `assert_eq!(bare, ["E0161"])` | closed |
+| P15-5 | `repoints/T105.tsv` replaces `continuation_variables_are_builtin_functions` with `continuation_variables_are_core_functions`; the prose at `spec-abi-amendments/tasks.md:204` follows. That line is a follow-up note, not a proof claim, so the edit is the same one `repoint` would make | closed |
+| P15-6 | `LanguageItem::PATHS: [(LanguageItem, &str); 66]` is the one table; `all()` derives from it; the `long_functions.tsv` row is gone | closed (see P15-9) |
+| P15-7 | `named_parameters` serves functions and core modules (`FnParam \| Port`; a fn has no port children and a module no `FnParam`); `required_arguments` and `checked_required_arguments` replace the three copies; `core_class` reports `P0004` instead of falling back to `Constant` | closed |
+| P15-8 | the date is kept and annotated: the decision was dated 2026-11-29, the commits 2026-11-28 local time | closed |
+
+**On `path()`'s `.expect` (judged).** `path()` is now `PATHS.iter().find(..).expect("every language item has a row in PATHS")`. The old exhaustive `match` checked at compile time that every variant had a path. Now a variant added without a `PATHS` row compiles, is missing from `all()`, and panics only when `path()` is called on it. `is_declared_by`'s exhaustive match still forces an arm, but not a row. I accept the trade, because the table removes the 66-arm function, but recorded it as P15-9.
+
+### P15-9 (Low): nothing checks that `PATHS` is complete
+
+Fix: a unit test or `const` check that the items of `PATHS` are distinct and that each variant named in `is_declared_by` has a row. Alternatively, `path()` returns an `Option` and the caller reports `P0004`.
+
+### P15-10 (Low): design.md's T101 recipe still names the old shape
+
+`.specs/features/code-clarity/design.md:504` reads "a later item is one `LanguageItem` variant with its arm in `LanguageItem::path` … and its entry in `LanguageItem::ALL`". The module doc of `language_items.rs` was updated to "one more row of `PATHS`"; the design was not. Fix: point it at `PATHS` and `is_declared_by`.
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P15-1, P15-2 | Medium | closed |
+| P15-3 to P15-8 | Low | closed |
+| P15-9 `PATHS` completeness not checked | Low | open (non-blocking) |
+| P15-10 design.md:504 recipe stale | Low | open (non-blocking) |
