@@ -74,7 +74,7 @@ pub module Resistor(
 
 // a library's attribute with named fields
 #[applies_to(Target::Module)]
-pub struct Layout { pub package: Package, pub rotation: f64 = 0.0 }
+pub struct Layout { pub package: Package, pub rotation: Option<f64> }
 #[Layout { package: Package::Axial { pitch: 10.16m } }]
 
 // attaching to an item of another package: the attribute goes on a `use` of it
@@ -91,7 +91,8 @@ Rules:
 4. An attribute written on a `use` attaches to the imported item (module, port, field…). When two libraries attach the same attribute to the same item, the project chooses the winner in `Piperine.toml` (user's point 1), e.g. `[attributes] Layout = "kicad-layout"`.
 5. In the POM every item carries its list of attribute values: the resolved type (or none, for a free one), the evaluated value (or tokens), and where it came from (written on the item, or attached by which package). The host API, CLI and plugins read them typed.
 6. The only language changes: a type expression is allowed inside `#[…]`; attributes are allowed on ports, fields, params and `use` items (today `E0900` on parameters). The three existing attributes (`derive`, `derivative`, `link`) stay; whether they become ordinary std types under this scheme is a spec question.
-7. Price accepted: typed attributes are CamelCase (`#[SchematicPort("1")]`), not lower case as in Rust — which also makes typed vs free visible at a glance.
+7. **A field of `Option` type may be left out** when the attribute is written, and takes its default (`None`): `#[Layout { package: Package::Axial { pitch: 10.16m } }]` leaves `rotation` out (user, 2026-11-29). This should be the general rule for struct literals of the language (an `Option` field may be omitted, like a left-out `Option` parameter), not an attribute-only special case — confirm against the spec's struct-literal rule (§1.3.3 names every field today) when the spec is written.
+8. Price accepted: typed attributes are CamelCase (`#[SchematicPort("1")]`), not lower case as in Rust — which also makes typed vs free visible at a glance.
 
 `std` declares only `Spice`, `SchematicSymbol` (+ `SymbolKind`) and `SchematicPort`; `Layout`, `Pad`, footprints and the rest come from libraries.
 
