@@ -1,0 +1,11 @@
+//! Ranges and iterators (Appendix H.6, H.7): the types of a range expression and of an iterator, named so that a
+//! signature can write them. The core provides both; a range or an iterator lives inside the statement that makes it
+//! or the `let` that binds it, so a model writes neither type.
+
+/// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
+/// (§1.5.11, H.6); an integer range with both bounds is an iterator (H.6 rule 3).
+pub extern "intrinsic" struct Range<T>;
+
+/// The type of an iterator over elements of type `T`: `iter()` of an array, an integer range and every adaptor of
+/// H.7 (H.7 rule 1).
+pub extern "intrinsic" struct Iterator<T>;

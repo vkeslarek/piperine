@@ -355,12 +355,15 @@ impl ItemGrammar {
     /// The item parser: Rust items (natures, modules and behavior blocks join
     /// it with their own tasks).
     pub(crate) fn definition<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Item> {
-        let struct_decl = TokenInput::keyword(Kw::Struct)
-            .ignore_then(TokenInput::identifier())
+        let struct_decl = TokenInput::keyword(Kw::Extern)
+            .ignore_then(TokenInput::string_literal())
+            .or_not()
+            .then_ignore(TokenInput::keyword(Kw::Struct))
+            .then(TokenInput::identifier())
             .then(GenericsGrammar::parameters(h).or_not())
             .then_ignore(ItemGrammar::removed_where())
             .then(ItemGrammar::fields(h, true))
-            .map(|((name, generics), fields)| ItemKind::Struct(StructDecl { name, generics, fields }));
+            .map(|(((abi, name), generics), fields)| ItemKind::Struct(StructDecl { abi, name, generics, fields }));
 
         let variant = ItemGrammar::meta(h)
             .then(TokenInput::identifier())

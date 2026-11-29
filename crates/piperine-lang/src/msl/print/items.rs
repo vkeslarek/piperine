@@ -82,7 +82,8 @@ impl Printer<'_> {
         match k {
             ItemKind::Fn(f) => self.fn_decl(f),
             ItemKind::Struct(s) => {
-                format!("struct {}{}{}", s.name.spelled(), self.generics(&s.generics), self.fields(&s.fields, true, brace))
+                let abi = s.abi.as_ref().map_or(String::new(), |abi| format!("extern {} ", self.lit(abi)));
+                format!("{abi}struct {}{}{}", s.name.spelled(), self.generics(&s.generics), self.fields(&s.fields, true, brace))
             }
             ItemKind::Enum(e) => {
                 let kids = e.variants.iter().map(|v| Kid::new(Self::extent(&v.meta, v.span), move || self.variant(v))).collect();

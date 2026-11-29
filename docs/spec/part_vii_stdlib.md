@@ -27,6 +27,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.6 | `std::io` | `io.msl` |
 | §22.7 | `std::traits` | `traits.msl` |
 | §14, §22.8 | `std::core` | `core.msl` |
+| §22.9 | `std::sequences` | `sequences.msl` |
 
 **Implemented by the engine.**
 
@@ -57,6 +58,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `delay` | §22.8.4 | a body only the simulator has (§14) |
 | `limit` | §22.8.4 | a body only the simulator has (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
+| `Range` | §22.9 | a value only the engine holds (H.9) |
+| `Iterator` | §22.9 | a value only the engine holds (H.9) |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -126,6 +129,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
+| `Range`, `Iterator` | intrinsic struct | §22.9 | §1.5.11, H.6, H.7 |
 
 ### Reading the per-analysis tables
 
@@ -2381,4 +2385,18 @@ pub mod structure {
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
 }
+```
+
+### 22.9 Ranges and iterators
+
+The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
+
+```rust
+/// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
+/// (§1.5.11, H.6); an integer range with both bounds is an iterator (H.6 rule 3).
+pub extern "intrinsic" struct Range<T>;
+
+/// The type of an iterator over elements of type `T`: `iter()` of an array, an integer range and every adaptor of
+/// H.7 (H.7 rule 1).
+pub extern "intrinsic" struct Iterator<T>;
 ```

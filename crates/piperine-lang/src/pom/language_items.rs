@@ -149,11 +149,15 @@ pub enum LanguageItem {
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
     Noise,
+    /// `std::sequences::Range`, the type of a range expression (§1.5.11, H.6).
+    Range,
+    /// `std::sequences::Iterator`, the type of an iterator (H.7).
+    Iterator,
 }
 
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std`, one row per item.
-    pub const PATHS: [(LanguageItem, &'static str); 66] = [
+    pub const PATHS: [(LanguageItem, &'static str); 68] = [
         (LanguageItem::ParseTable, "io::parse_table"),
         (LanguageItem::ParseHex, "io::parse_hex"),
         (LanguageItem::TableModel, "analog::table_model"),
@@ -220,18 +224,20 @@ impl LanguageItem {
         (LanguageItem::Delay, "core::structure::delay"),
         (LanguageItem::Limit, "core::structure::limit"),
         (LanguageItem::Noise, "core::structure::noise"),
+        (LanguageItem::Range, "sequences::Range"),
+        (LanguageItem::Iterator, "sequences::Iterator"),
     ];
 
     /// Compile-time proof that [`LanguageItem::PATHS`] holds the items in declaration order, so that `path` indexes it by
-    /// the variant: a row out of place, repeated or missing does not build. A variant is added before `Noise`, the last one, or `Noise`
-    /// moves and this proof moves with it.
+    /// the variant: a row out of place, repeated or missing does not build. A variant is added before `Iterator`, the last one, or
+    /// `Iterator` moves and this proof moves with it.
     const PATHS_IN_DECLARATION_ORDER: () = {
         let mut row = 0;
         while row < LanguageItem::PATHS.len() {
             assert!(LanguageItem::PATHS[row].0 as usize == row, "`LanguageItem::PATHS` rows follow the variants' declaration order");
             row += 1;
         }
-        assert!(LanguageItem::Noise as usize + 1 == LanguageItem::PATHS.len(), "every variant up to the last (`Noise`) has a row in `LanguageItem::PATHS`");
+        assert!(LanguageItem::Iterator as usize + 1 == LanguageItem::PATHS.len(), "every variant up to the last (`Iterator`) has a row in `LanguageItem::PATHS`");
     };
 
     /// Every language item, in declaration order.
@@ -272,13 +278,18 @@ impl LanguageItem {
         matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise)
     }
 
+    /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).
+    pub fn is_sequence_type(self) -> bool {
+        matches!(self, LanguageItem::Range | LanguageItem::Iterator)
+    }
+
     /// Whether the item is one of the two probe functions, `potential` and `flow` (§14.1).
     pub fn is_probe_function(self) -> bool {
         matches!(self, LanguageItem::Potential | LanguageItem::Flow)
     }
 
     /// Whether a declaration of kind `kind` can be this item: a function for each function (of a namespace or of a
-    /// trait), a struct for `Logic`, an enum and its variants for `Analysis`, a namespace for `core::solve` and
+    /// trait), a struct for `Logic`, `Range` and `Iterator`, an enum and its variants for `Analysis`, a namespace for `core::solve` and
     /// `core::analog`, a constant for `Repr::WIDTH`, a trait for each trait.
     fn is_declared_by(self, kind: &DeclKind) -> bool {
         match self {
@@ -314,7 +325,7 @@ impl LanguageItem {
             | LanguageItem::BoundStep
             | LanguageItem::Settle => matches!(kind, DeclKind::Fn(_)),
             LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise => matches!(kind, DeclKind::Module(_)),
-            LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),
+            LanguageItem::Logic | LanguageItem::Range | LanguageItem::Iterator => matches!(kind, DeclKind::Struct(_)),
             LanguageItem::ReprWidth => matches!(kind, DeclKind::Const(_)),
             LanguageItem::Repr
             | LanguageItem::PartialEq

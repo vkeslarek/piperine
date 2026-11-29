@@ -527,6 +527,7 @@ Read through the handle `Struct` (see [Reflection](reflection.md#struct)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `form` | `FieldsForm` | How the fields are listed. |
+| `abi` | `Option<Lit>` | `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10). |
 | `bundle` | `Option<bool>` | Classification slot: none until the classification pass sets it. |
 
 ### `FieldData`
@@ -1341,6 +1342,8 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `CoreAnalog` | — | `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1). |
 | `Ddx` | — | `std::core::analog::ddx`, the partial derivative (§14.2). |
 | `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
+| `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
+| `Iterator` | — | `std::sequences::Iterator`, the type of an iterator (H.7). |
 
 ### `LanguageItems`
 

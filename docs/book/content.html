@@ -6648,9 +6648,13 @@ digital for Watchdog {
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
 </tbody></table></div>
 
+<h3><code>std::sequences</code>: the types of ranges and iterators</h3>
+
+<p>The two types a range and an iterator have, declared in the file <code>sequences.msl</code>. <code>Range&lt;T&gt;</code> is the type of <code>a..b</code> and of the other range forms, <code>T</code> the type of the bounds. <code>Iterator&lt;T&gt;</code> is the type of <code>iter()</code> on an array, of an integer range read as a sequence, and of every adaptor such as <code>map</code> and <code>filter</code>, <code>T</code> the type of the elements. Both are <code>extern "intrinsic"</code> structs: the engine holds their values, and no struct expression makes one. The names let the library write what its methods take and yield. A range or an iterator still lives where you write it or in the <code>let</code> that binds it, so a function of yours does not take one as a parameter, and your own types do not hold one.</p>
+
 <h3>Implemented by the engine</h3>
 
-<p>Twenty-five library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do; the other twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Twenty-seven library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do; twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has; and the last two are the types of <code>std::sequences</code>, whose values only the engine holds. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -6680,6 +6684,8 @@ digital for Watchdog {
 <tr><td><code>delay</code></td><td>Keeps the history a delayed read needs.</td></tr>
 <tr><td><code>limit</code></td><td>Bounds the Newton step.</td></tr>
 <tr><td><code>noise</code></td><td>A noise source of a noise sweep.</td></tr>
+<tr><td><code>Range</code></td><td>Holds the bounds of a range.</td></tr>
+<tr><td><code>Iterator</code></td><td>Holds the source and the adaptors of an iterator.</td></tr>
 </tbody></table></div>
 
 <p>An implementation may also run any other item natively, as long as the result is observably the same as the written definition. That is a speed-up, not a different meaning.</p>
@@ -8878,7 +8884,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, <code>emit!</code> <code>include_str!</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::sequences</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>

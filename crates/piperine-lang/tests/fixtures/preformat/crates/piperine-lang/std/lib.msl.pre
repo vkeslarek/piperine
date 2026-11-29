@@ -4,8 +4,9 @@
 //! `values`, `logic`, `analog`, `nets`, `convert`, `monitor` and `io`; `traits` declares the
 //! library traits of §2, §4 rule 8 and Appendix H; `core` declares the core functions of §14
 //! (the probes, `analysis` and the kinds of analysis, `bound_step`), the core modules (`ddt`,
-//! `delay`, `limit`, `noise`, `cross`, `at`) and the event `settle`. `prelude` re-exports every
-//! `pub` item of the others: its items are visible in every file with no import.
+//! `delay`, `limit`, `noise`, `cross`, `at`) and the event `settle`; `sequences` declares the
+//! types of ranges and iterators (Appendix H.6, H.7). `prelude` re-exports every `pub` item of
+//! the others: its items are visible in every file with no import.
 //!
 //! What the language keeps without a declaration here, each with the reason it stays (code-clarity design.md, CC-11):
 //!
@@ -27,4 +28,5 @@ pub mod io;
 pub mod monitor;
 pub mod traits;
 pub mod core;
+pub mod sequences;
 pub mod prelude;

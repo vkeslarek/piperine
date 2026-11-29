@@ -5,7 +5,7 @@
 //! a port the classifier made one.
 
 use super::super::body::{GenericArgNode, GenericArgsNode, TypeKind};
-use super::super::decl::{DeclKind, Dir, FieldData};
+use super::super::decl::{DeclKind, Dir, FieldData, FieldsForm};
 use super::super::design::Design;
 use super::super::ids::{DeclId, FileId, TypeId};
 use super::super::resolution::{NatureKind, PortKind, Resolution};
@@ -34,6 +34,7 @@ impl<'design> DeclarationShapeCheck<'design> {
             match &data.kind {
                 DeclKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
                 DeclKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
+                DeclKind::Struct(s) if s.abi.is_some() => self.extern_struct(id, &mut out),
                 DeclKind::Fn(f) => {
                     let in_trait = data.parent.is_some_and(|p| matches!(design.decl_data(p).kind, DeclKind::Trait(_)));
                     let intrinsic_outside_std = f.is_intrinsic() && !self.in_std(id);
@@ -65,7 +66,7 @@ impl<'design> DeclarationShapeCheck<'design> {
 
     /// Whether the declaration `declaration` is written in the crate `std`.
     fn in_std(&self, declaration: DeclId) -> bool {
-        self.design.file_data(self.design.decl_data(declaration).file).krate == self.design.std_crate
+        self.design.is_declared_in_std(declaration)
     }
 
     /// The `E0125` of an `extern "intrinsic"` item written outside the crate `std` (§3 rule 10).
@@ -98,6 +99,25 @@ impl<'design> DeclarationShapeCheck<'design> {
                 other => report(item.span, format!("an `extern \"intrinsic\"` module has an empty body, not a `{}`", other.label()), "not a port"),
             }
         }
+    }
+
+    /// §3 rule 10: a struct takes the ABI `"intrinsic"` alone, in `std` alone, and is written `;` with no field, the core
+    /// providing its layout (`E0125`).
+    fn extern_struct(&self, structure: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.decl_data(structure);
+        let (DeclKind::Struct(s), Some(name)) = (&data.kind, &data.name) else { return };
+        if s.is_intrinsic() && !self.in_std(structure) {
+            self.intrinsic_outside_std(structure, out);
+            return;
+        }
+        let message = if !s.is_intrinsic() {
+            "a struct accepts the ABI string `\"intrinsic\"` alone"
+        } else if s.form != FieldsForm::Unit {
+            "an `extern \"intrinsic\"` struct has no fields: the core provides its layout"
+        } else {
+            return;
+        };
+        out.push((data.file, Diagnostic::new("E0125", message.to_string(), name.span, "here")));
     }
 
     /// §8.5.7: an extern module lists params only, has no result and no value input.

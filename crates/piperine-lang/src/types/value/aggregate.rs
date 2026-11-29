@@ -240,6 +240,11 @@ impl ExpressionTyping<'_, '_> {
     /// its fields.
     pub(in crate::types) fn constructed_type(&mut self, target: DeclId, file: FileId, span: Span) -> Option<(Ty, DeclId)> {
         match &self.state.design.decl_data(target).kind {
+            DeclKind::Struct(structure) if structure.is_intrinsic() => {
+                let name = self.state.design.decl_data(target).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                self.coded(file, "E0186", span, format!("`{name}` is an `extern \"intrinsic\"` struct: the core makes its values and no struct expression does (§3 rule 10)"), "no struct expression");
+                None
+            }
             DeclKind::Struct(_) => self.struct_type(target, file, span).map(|_| (self.generics().open_type(target), target)),
             DeclKind::Variant(_) => {
                 let parent = self.state.design.decl_data(target).parent?;

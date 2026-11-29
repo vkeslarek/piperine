@@ -514,6 +514,7 @@ One parameter of a function.
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `form(self)` | `FieldsForm` | Named, tuple or unit, as written. |
+| `is_intrinsic(self)` | `bool` | Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides (`Range`, `Iterator`). |
 | `bundle(self)` | `Option<bool>` | Whether the struct is a bundle; none until classification. |
 | `is_bundle(self)` | `bool` | Whether a field is a carrier, an array of carriers or a bundle. |
 | `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the struct. |

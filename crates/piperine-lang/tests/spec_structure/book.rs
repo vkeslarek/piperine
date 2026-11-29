@@ -221,7 +221,7 @@ fn the_chapter_names_every_core_name() {
 fn the_chapter_has_a_part_per_namespace() {
     let design = EmbeddedPrelude::embedded();
     let namespaces = EmbeddedPrelude::std_namespaces(&design);
-    assert_eq!(namespaces.len(), 12, "{namespaces:?}");
+    assert_eq!(namespaces.len(), 13, "{namespaces:?}");
     let heads = BookHtml::headings(&BookHtml::chapter(&BookHtml::content(), "core-std"));
     let absent: Vec<String> = namespaces.iter().filter(|n| !heads.iter().any(|h| h.contains(&format!("<code>std::{n}</code>")))).cloned().collect();
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");
@@ -250,10 +250,10 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     let html = BookHtml::chapter(&BookHtml::content(), "core-std");
     assert!(BookHtml::headings(&html).iter().any(|h| h.contains("std::prelude")), "the chapter has a part on `std::prelude`");
     let design = EmbeddedPrelude::embedded();
-    // the intrinsic functions and modules (the core modules, T107)
-    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic());
+    // the intrinsic functions, modules (the core modules, T107) and structs (`Range`, `Iterator`, T110)
+    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(String::from)).collect();
-    assert_eq!(intrinsics.len(), 25, "{intrinsics:?}");
+    assert_eq!(intrinsics.len(), 27, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)

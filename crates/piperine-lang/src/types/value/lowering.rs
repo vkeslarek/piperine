@@ -63,6 +63,8 @@ impl ExpressionTyping<'_, '_> {
         match &node.kind {
             TypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 Resolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
+                // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
+                Resolution::Decl(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) => Some(Ty::Node(d)),
                 // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used

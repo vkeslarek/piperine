@@ -2903,9 +2903,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `option_range_and_iterator_are_std_declarations` (its range and iterator halves) passes under `**Run stddecl**`
-- [ ] A struct expression of either type and a parameter of either type are refused by name
-- [ ] Gate check passes: Golden
+- [x] `option_range_and_iterator_are_std_declarations` (its range and iterator halves) passes under `**Run stddecl**`
+- [x] A struct expression of either type and a parameter of either type are refused by name
+  - Note (departure, design.md "Decisions of T110" 2): the parameter, and every other position a model writes the type in, is `P0001` with the existing form of the rule a range or an iterator lives by ("a range/an iterator that is not ... written where it is used or bound by a `let`"); the struct expression is `E0186`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden

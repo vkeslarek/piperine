@@ -620,8 +620,8 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The twelve namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 12] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "prelude"];
+/// The thirteen namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 13] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "sequences", "prelude"];
 
 /// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
 const NESTED_NAMESPACES: [&str; 3] = ["core::solve", "core::analog", "core::structure"];
@@ -654,7 +654,7 @@ impl IndexName {
             return "core::structure";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "sequences"][k - 1]
     }
 }
 
@@ -692,7 +692,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "sequences"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -718,7 +718,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 14, "one re-export per namespace");
+    assert_eq!(prelude.items().len(), 15, "one re-export per namespace");
 }
 
 #[test]
@@ -774,11 +774,11 @@ fn every_item_but_the_intrinsics_has_a_body() {
 #[test]
 fn intrinsics_are_exactly_the_engine_table() {
     let design = StdDesign::embedded();
-    // the intrinsic functions and modules (the core modules, code-clarity T107)
-    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic());
+    // the intrinsic functions, modules (the core modules, code-clarity T107) and structs (`Range`, `Iterator`, T110)
+    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(str::to_string)).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 25);
+    assert_eq!(intrinsics.len(), 27);
 }
 
 #[test]

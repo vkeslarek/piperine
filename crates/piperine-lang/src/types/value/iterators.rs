@@ -8,7 +8,7 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, ExprId, ExprKind, FileId};
+use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
@@ -38,6 +38,31 @@ impl ExpressionTyping<'_, '_> {
         }
         let iterable = lo.is_some() && hi.is_some() && element.is_integer();
         Some(Ty::Range { element: Box::new(element), iterable })
+    }
+
+    /// `Range<T>` or `Iterator<T>` written as a type in a declaration of `owner` (H.9): in `std`, the range or the iterator
+    /// over `T`, a range iterable over an integer and an iterator not known to be reversible; in a model, refused by the rule
+    /// it would break, with its form: a range or an iterator lives where it is used or bound by a `let`, and naming its type
+    /// gives it no other position.
+    pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, owner: DeclId, file: FileId, span: Span) -> Option<Ty> {
+        if !self.state.design.is_declared_in_std(owner) {
+            let rule = if item == LanguageItem::Range { ValueForm::RangeThatIsNotWrittenWhereIt } else { ValueForm::IteratorThatIsNotChainWrittenWhere };
+            self.refuse(file, span, rule);
+            return None;
+        }
+        let segment = self.state.design.path_node(path).segments.last().cloned();
+        let written = segment.as_ref().map_or_else(String::new, |segment| segment.name.text.clone());
+        let element = match segment.and_then(|segment| segment.args) {
+            Some(GenericArgsNode::Angle { ref args, .. }) if let [GenericArgNode::Type(element)] = args.as_slice() => self.lower_type(*element)?,
+            _ => {
+                self.refuse_with(file, span, ValueForm::Type, [written]);
+                return None;
+            }
+        };
+        Some(match item {
+            LanguageItem::Range => Ty::Range { iterable: element.is_integer(), element: Box::new(element) },
+            _ => Ty::Iterator { element: Box::new(element), reversible: false },
+        })
     }
 
     /// The element type and reversibility of `ty` read as an iterator (H.6 rule 3, H.7 rule 1): an

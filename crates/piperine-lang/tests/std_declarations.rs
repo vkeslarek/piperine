@@ -296,6 +296,40 @@ fn an_analysis_kind_is_written_with_its_enum() {
     assert!(printed.contains("static()") && printed.contains("analysis"), "{printed}");
 }
 
+#[test]
+fn option_range_and_iterator_are_std_declarations() {
+    // T110 (S5): `Range<T>` and `Iterator<T>` are the `extern "intrinsic"` structs of `std/sequences.msl`, found as
+    // language items; a range expression has the type `Range<T>` and `iter()` the type `Iterator<T>`.
+    let design = Design::builder().source("top.msl", TOP).build();
+    for (item, name) in [(LanguageItem::Range, "Range"), (LanguageItem::Iterator, "Iterator")] {
+        let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`std::sequences::{name}` is declared"));
+        let found = design.decl(declaration);
+        assert_eq!(found.name(), Some(name));
+        assert!(found.as_struct().is_some_and(|structure| structure.is_intrinsic()), "`{name}` is an `extern \"intrinsic\"` struct");
+        assert_eq!(design.std_crate().find(&format!("sequences::{name}")).map(|found| found.id()), Some(declaration));
+    }
+    let typed = |body: &str| CheckedSource::standard_findings(&CheckedSource::source("", body));
+    let range = typed("let r = 0u8..4u8; let x: u8 = r;");
+    assert!(range.len() == 1 && range[0].0 == "E0180" && range[0].1.contains("Range<u8>"), "{range:?}");
+    let iterator = typed("let i = [1.0, 2.0].iter(); let x: f64 = i;");
+    assert!(iterator.len() == 1 && iterator[0].0 == "E0180" && iterator[0].1.contains("Iterator<f64>"), "{iterator:?}");
+    // naming the type gives it no new position: a parameter of either type is refused by its form, and no struct
+    // expression makes either (§3 rule 10)
+    for (written, name, rule) in [("Range<u8>", "Range", "a range that is not written where it is used"), ("Iterator<f64>", "Iterator", "an iterator that is not a chain written where it is used")] {
+        let parameter = CheckedSource::standard_findings(&CheckedSource::source(&format!("fn first(s: {written}) -> u8 {{ 0 }}"), "let x = first(0u8..4u8);"));
+        assert_eq!(parameter.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>()[0], "P0001", "{parameter:?}");
+        assert!(parameter[0].1.contains(rule), "{parameter:?}");
+        let constructed = typed(&format!("let s = {name} {{}};"));
+        assert_eq!(constructed.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0186"], "{constructed:?}");
+        assert!(constructed[0].1.contains(&format!("`{name}` is an `extern \"intrinsic\"` struct")), "{constructed:?}");
+    }
+    // the form (§3 rule 10): `"intrinsic"` alone, in `std` alone, with no field
+    assert_eq!(StdCrate::declaring("pub extern \"intrinsic\" struct Opaque<T>;", TOP).codes(), Vec::<String>::new());
+    assert_eq!(StdCrate::declaring("", &format!("extern \"intrinsic\" struct Opaque;\n{TOP}")).codes(), ["E0125"]);
+    assert_eq!(StdCrate::declaring("pub extern \"intrinsic\" struct Opaque { a: f64 }", TOP).codes(), ["E0125"]);
+    assert_eq!(StdCrate::declaring("pub extern \"C\" struct Opaque;", TOP).codes(), ["E0125"]);
+}
+
 // What the guards below judge, one type per finding; each takes its input as an argument, so a test can plant a violation.
 
 /// The primitive types and the two bounds the language keeps without a declaration (design.md S10 and S17): the closed
