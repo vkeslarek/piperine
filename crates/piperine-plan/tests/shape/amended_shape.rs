@@ -257,9 +257,9 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
     // module Probe(in go: Bit, out x: Bit) {}
     // digital for Probe {
     //     on go.changed() {
-    //         emit!("trace", code = 7u8, level = 1.5);
+    //         emit("trace", code: 7u8, level: 1.5);
     //         x <- true;
-    //         emit!("trace", ok = true, note = "hi");
+    //         emit("trace", ok: true, note: "hi");
     //     }
     // }
     // ```

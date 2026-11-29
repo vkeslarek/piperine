@@ -2012,7 +2012,7 @@ Proof: run tev | test a_placement_in_a_reaction_is_e0350 ... ok
 Proof: run tev | test emit_is_typed_in_a_reaction ... ok
 
 **C49** - A repeated field name and a field named `maybe` are each `E0604`. (DIG-05, AC 12; T14)
-Proof: run tev | test a_repeated_or_reserved_field_is_e0604 ... ok
+Proof: run tev | test events::a_repeated_field_is_e0604_and_an_event_field_is_a_bool ... ok
 
 **C50** - `pass = 1.0` on `checks`, and one field with two types on one stream, are each `E0605`. (DIG-05, AC 13; T14)
 Proof: run tev | test a_field_type_conflict_is_e0605 ... ok

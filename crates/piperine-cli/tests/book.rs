@@ -422,7 +422,7 @@ fn every_listing_selects_lines_inside_its_block() {
 
 #[test]
 fn every_cli_listing_of_the_book_is_what_the_binary_prints() {
-    // Book claims held here: welcome~72129ad3, welcome~a4895da4, welcome~df325c6f, welcome~6e662db9, language~b8b3f31f, types~a1ff299b, values~4938c15f, solver~1cdf59b8, values~4f830aa0, values~9a0ece05, cli~54e71d59, natures~1197ebef
+    // Book claims held here: welcome~72129ad3, welcome~a4895da4, welcome~df325c6f, welcome~6e662db9, language~b8b3f31f, types~a1ff299b, values~4938c15f, solver~1cdf59b8, values~4f830aa0, values~9a0ece05, cli~2745b4e8, natures~1197ebef
     // verification F6: every listing of the whole Book that claims to be the binary's output, in
     // every chapter and of any project, is the binary's whole output; `data-cli-lines` only
     // selects the lines the page shows, so a line it leaves out is held all the same
@@ -450,18 +450,18 @@ fn the_buck_block_shows_the_example_files() {
 
 #[test]
 fn the_chapter_explains_emit_as_print() {
-    // CLI-19 AC 5: a part whose heading names `emit!`, an `msl` block with an `emit!` statement,
+    // CLI-19 AC 5: a part whose heading names `emit`, an `msl` block with an `emit` statement,
     // the record line it gives, and `--stream`
     let html = BookHtml::chapter(&BookHtml::content(), "cli");
     let part = html
         .split("<h3>")
         .skip(1)
-        .find(|p| p.split_once("</h3>").is_some_and(|(h, _)| h.contains("emit!")))
-        .expect("a heading that names `emit!`")
+        .find(|p| p.split_once("</h3>").is_some_and(|(h, _)| h.contains("emit")))
+        .expect("a heading that names `emit`")
         .to_string();
     let parts = BookHtml::blocks(&part);
-    let site = parts.iter().find(|b| b.lang == "msl" && b.text.contains("emit!(\"trip\"")).expect("an msl block with an `emit!` statement");
-    let stream = site.text.split("emit!(\"").nth(1).and_then(|s| s.split_once('"')).map(|(s, _)| s).expect("a stream name");
+    let site = parts.iter().find(|b| b.lang == "msl" && b.text.contains("emit(\"trip\"")).expect("an msl block with an `emit` statement");
+    let stream = site.text.split("emit(\"").nth(1).and_then(|s| s.split_once('"')).map(|(s, _)| s).expect("a stream name");
     let record = parts.iter().filter(|b| b.attr("data-cli-output").is_some()).flat_map(|b| b.text.lines()).find(|l| l.starts_with('@') && l.split_whitespace().nth(2) == Some(stream));
     assert!(record.is_some(), "the part shows a record line of the stream `{stream}`");
     assert!(BookHtml::code_spans(&part).iter().any(|s| s.starts_with("--stream ")), "the part shows `--stream`");

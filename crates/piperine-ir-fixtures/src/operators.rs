@@ -168,7 +168,7 @@ impl Operators {
         Stream { name: "newton".into(), fields: vec![StreamField { name: "x".into(), ty: ValueType::F64 }] }
     }
 
-    /// `emit!("newton", x = v(a), who = "diode")` as the trace of site `site`.
+    /// `emit("newton", x: v(a), who: "diode")` as the trace of site `site`.
     pub fn trace_the_probe(b: &mut IrBuilder, site: u32) -> StmtId {
         let x = Self::ex(b).probe(Terminal::Node(0), Terminal::Ground);
         b.stmt(Stmt::Trace { site, fields: vec![EmitField::Value { field: 0, value: x }, EmitField::Text { name: "who".into(), text: "diode".into() }] })

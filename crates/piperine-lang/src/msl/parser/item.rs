@@ -161,6 +161,12 @@ impl ItemGrammar {
                 })
                 .boxed(),
             marked_param.boxed(),
+            TokenInput::punctuation(Punct::DotDot)
+                .ignore_then(TokenInput::identifier())
+                .then_ignore(TokenInput::punctuation(Punct::Colon))
+                .then(h.ty.clone())
+                .map_with(|(name, ty), e| FnParam::Variadic { name, ty, span: Loc(e.span()) })
+                .boxed(),
             TokenInput::punctuation(Punct::DotDotDot)
                 .validate(move |_, e, emitter| {
                     emitter.emit(signature_error(e.span(), "a variadic parameter"));
@@ -494,18 +500,13 @@ impl ItemGrammar {
             })
             .boxed();
 
-        // An `emit!` statement at the file's top: `E0601`, as in a module body.
-        let stray_emit = select! { Token::Ident(s) if s == "emit" => () }
-            .then(TokenInput::punctuation(Punct::Not))
-            .rewind()
+        // A `name!(..)` at the file's top: the macro's own `E0901`, named by the statement it parses as. It is tried
+        // last, so `macro_rules!` keeps its own item.
+        let stray_macro = TokenInput::macro_head()
             .ignore_then(ExpressionGrammar::statement(h))
-            .validate(|statement, _, emitter| {
-                emitter.emit(ModuleGrammar::misplaced_emit(statement.span.0));
-                ItemKind::Error
-            })
+            .map(|_| ItemKind::Error)
             .boxed();
         let kind = TokenInput::first_of(vec![
-            stray_emit,
             ItemGrammar::fn_decl(h).map(ItemKind::Fn).boxed(),
             ItemGrammar::const_item(h).map(|c| ItemKind::Const(c)).boxed(),
             struct_decl.boxed(),
@@ -523,6 +524,7 @@ impl ItemGrammar {
             union_item,
             extern_crate,
             extern_block,
+            stray_macro,
         ]);
         let item = ItemGrammar::meta(h)
             .then(TokenInput::visibility().or_not())

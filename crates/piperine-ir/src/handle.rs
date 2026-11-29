@@ -168,7 +168,7 @@ impl Ir {
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
     /// abi.md C5) and `reaction`/`statement` the site the record carries. Gives the instance
-    /// that made it and the stream and text fields of its `emit!`; `None` when no instance has
+    /// that made it and the stream and text fields of its `emit`; `None` when no instance has
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
@@ -344,7 +344,7 @@ impl<'a> Body<'a> {
     }
 
     /// The text fields of trace site `site`, as `(name, text)`, in source order: what the site's
-    /// `emit!` wrote that never crosses the ABI. Empty for a site the body does not have.
+    /// `emit` wrote that never crosses the ABI. Empty for a site the body does not have.
     pub fn trace_texts(&self, site: u32) -> Vec<(&'a str, &'a str)> {
         let ir = self.ir;
         let analog = self.data().analog.as_deref().unwrap_or(&[]);
@@ -433,7 +433,7 @@ impl<'a> Body<'a> {
         &self.data().reactions
     }
 
-    /// The record streams the body's `emit!` sites write, by index.
+    /// The record streams the body's `emit` sites write, by index.
     pub fn streams(&self) -> &'a [Stream] {
         &self.data().streams
     }

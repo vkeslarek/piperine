@@ -5,8 +5,8 @@ struct Pair { a: u8, b: f64 }
 module Logger(in clk: Bit) {}
 digital for Logger {
     on clk.rise() {
-        emit!("sample", v = Pair { a: 1, b: 0.5 });
-        emit!("sample", v = (1u8, 2u8));
+        emit("sample", v: Pair { a: 1, b: 0.5 });
+        emit("sample", v: (1u8, 2u8));
     }
 }
 

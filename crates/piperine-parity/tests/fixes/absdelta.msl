@@ -6,7 +6,7 @@ module Ramp(p: Electrical) {}
 analog for Ramp { v(p, gnd) +> now() * 1.0e6; }
 
 module Watch(p: Electrical) {}
-digital for Watch { on absdelta(v(p), 0.2) { emit!("hit", t = now()); } }
+digital for Watch { on absdelta(v(p), 0.2) { emit("hit", t: now()); } }
 
 module AbsdeltaBench() {
     signal a: Electrical;

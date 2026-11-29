@@ -160,11 +160,6 @@ impl Fixture {
             Fixture::fixture("E0404", "analog for M { ", "q <- 1;", " }"),
             Fixture::fixture("E0404", "digital for M { on e { ", "i(p, n) +> 1.0;", " } }"),
             Fixture::fixture("E0434", "digital for M { ", "q <- 1;", " }"),
-            // Part VI
-            Fixture::fixture("E0602", "fn f() { emit!(", "1", ", a = 2); }"),
-            Fixture::fixture("E0602", "fn f() { emit!(\"s\", ", "3", "); }"),
-            Fixture::fixture("E0602", "fn f() { emit!(\"s\", ", "a: 1", "); }"),
-            Fixture::fixture("E0611", "const A: &'static str = include_str!(", "1", ");"),
             // Appendix A
             Fixture::fixture("E0900", "fn f( ", "{", " }"),
             Fixture::fixture("E0900", "fn f() { let x = 1 ", "}", ""),
@@ -265,25 +260,36 @@ fn forbidden_forms_in_a_function_body_report_e0121() {
 }
 
 #[test]
-fn macros_other_than_emit_and_include_str_report_e0901() {
-    // Appendix A.1 rule 5: any other `path !` followed by a delimiter, and
-    // `macro_rules`, are errors; `emit!` and `include_str!` are grammar forms.
+fn every_macro_reports_e0901() {
+    // Appendix A.1 rule 4: any `path !` followed by a delimiter, and
+    // `macro_rules`, are errors; output and a file's text are the functions `emit` and `include_str`.
     for (src, at, len) in [
         ("fn f() { println!(\"x\"); }", 9, 13),
         ("fn f() { let v = vec![1, 2]; }", 17, 10),
         ("fn f() { a::b!{ } }", 9, 8),
         ("macro_rules! m { () => {} }", 0, 27),
+        ("const A: str = include_str!(\"a.txt\");", 15, 21),
     ] {
         let found = ParsedFaults::codes(src);
         assert!(found.contains(&("E0901", Span::new(at, at + len))), "{src:?}: {found:?}");
     }
-    let r = SourceParser::parse("fn f() { emit!(\"sim\", finish = true); } const A: str = include_str!(\"a.txt\");");
+    // The same in the two item positions, whatever the name: a file's top and a module body.
+    for src in [
+        "foo!(\"a\", x: 1);",
+        "emit!(\"a\", x: 1);",
+        "module M() { foo!(\"a\", x: 1); }",
+        "module M() { emit!(\"a\", x: 1); }",
+    ] {
+        let found = ParsedFaults::codes(src);
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| *code == "E0901"), "{src:?}: {found:?}");
+    }
+    let r = SourceParser::parse("fn f() { emit(\"sim\", finish: true); } const A: str = include_str(\"a.txt\");");
     assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
 }
 
 #[test]
 fn keyword_as_identifier_reports_e0903() {
-    // Appendix A.1 rule 6: an added keyword is not an identifier, nor is a
+    // Appendix A.1 rule 5: an added keyword is not an identifier, nor is a
     // Rust keyword (`out` is reserved, so `fn out()` is an error).
     for (src, at, len) in [
         ("fn out() {}", 3, 3),
@@ -416,23 +422,19 @@ fn an_on_every_inside_a_reaction_is_a_placement_in_a_reaction_body_e0350() {
 }
 
 #[test]
-fn an_emit_statement_in_a_module_body_reports_e0601() {
-    // values~64ee8d1d of the Book (chapter 5, part VI §19 rule 10): `emit!` written where only
-    // items go is E0601 at the statement, not a syntax error; the items after it still parse
-    let src = "module M() { emit!(\"hello\"); let x = 1.0; }";
-    let found = ParsedFaults::codes(src);
-    let at = src.find("emit!(\"hello\");").expect("fixture holds its statement");
-    assert_eq!(found, [("E0601", Span::new(at, at + "emit!(\"hello\");".len()))], "{found:?}");
-}
-
-#[test]
-fn an_emit_statement_at_the_top_of_a_file_reports_e0601() {
-    // part VI §19 rule 10 holds for every position: written among the file's items it is E0601 as
-    // in a module body, and the items after it still parse
-    let src = "emit!(\"hello\");\nmodule M() { }";
-    let found = ParsedFaults::codes(src);
-    let at = src.find("emit!(\"hello\");").expect("fixture holds its statement");
-    assert_eq!(found, [("E0601", Span::new(at, at + "emit!(\"hello\");".len()))], "{found:?}");
+fn an_emit_bang_reports_e0901_naming_the_function() {
+    // part VI §19 and Appendix A.1 rule 4 (code-clarity T122): output is the function `emit`; `emit!(` is a macro
+    // invocation, `E0901` at the invocation with the help "write `emit(…)`", in an expression, in a module body and
+    // among the items of a file, the items after it still parsing
+    for src in ["fn f() { emit!(\"hello\"); }", "module M() { emit!(\"hello\"); let x = 1.0; }", "emit!(\"hello\");\nmodule M() { }"] {
+        let result = SourceParser::parse(src);
+        let at = src.find("emit!(").expect("fixture holds its invocation");
+        let found: Vec<_> = result.diagnostics.iter().map(|d| (d.code.to_string(), d.primary.0)).collect();
+        assert_eq!(found.len(), 1, "{src:?}: {:?}", result.diagnostics);
+        assert_eq!(found[0].0, "E0901".to_string(), "{src:?}");
+        assert_eq!(found[0].1.start, at, "{src:?}");
+        assert!(result.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("write `emit(…)`")), "{src:?}: {:?}", result.diagnostics);
+    }
 }
 
 #[test]
@@ -691,7 +693,7 @@ fn parse_phase_rows_report_their_codes() {
 fn every_parse_phase_row_has_a_fixture() {
     // A parse-phase row added to the spec without a fixture fails here.
     let spec = SpecErrorTable::spec_parse_phase_codes();
-    assert!(spec.len() >= 18, "the spec's tables list at least the 16 rows and E0900/E0910 (E0908 retired by explicit-unknowns): {spec:?}");
+    assert!(spec.len() >= 16, "the spec's tables list at least the 14 rows and E0900/E0910 (E0908 retired by explicit-unknowns): {spec:?}");
     let covered: std::collections::BTreeSet<String> = Fixture::fixtures().iter().map(|f| f.code.to_string()).collect();
     let missing: Vec<&String> = spec.difference(&covered).collect();
     assert!(missing.is_empty(), "parse-phase rows without a fixture: {missing:?}");
@@ -1379,7 +1381,7 @@ fn flat_chains_survive_a_default_2_mib_thread() {
 #[test]
 fn reserved_keyword_help_is_true_and_a_doc_before_else_documents_nothing() {
     // D15: an added keyword used as a name is told to write `r#word`; another
-    // reserved word is not told raw identifiers are unsupported (A.1 rule 6).
+    // reserved word is not told raw identifiers are unsupported (A.1 rule 5).
     let help = |src: &str| {
         let r = SourceParser::parse(src);
         assert_eq!(r.diagnostics.len(), 1, "{src}: {:?}", r.diagnostics);

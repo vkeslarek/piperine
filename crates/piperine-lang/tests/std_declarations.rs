@@ -145,25 +145,27 @@ struct ValueKind {
     name: &'static str,
     /// A type of the kind.
     type_text: &'static str,
+    /// A value of that type.
+    value_text: &'static str,
     /// Whether a type of the kind implements `Repr` today (§1 rule 4, rule 8).
     carried: bool,
 }
 
 impl ValueKind {
-    /// Every kind a field expression of `emit!` may have (§19 rule 11): the five rows of the §1 table, the composites one by one.
+    /// Every kind a field expression of `emit` may have (§19 rule 11): the five rows of the §1 table, the composites one by one.
     fn all() -> Vec<ValueKind> {
         vec![
-            ValueKind { name: "boolean", type_text: "bool", carried: true },
-            ValueKind { name: "integer", type_text: "u8", carried: true },
-            ValueKind { name: "signed integer", type_text: "i16", carried: true },
-            ValueKind { name: "float", type_text: "f64", carried: true },
-            ValueKind { name: "string", type_text: "str", carried: false },
-            ValueKind { name: "unit", type_text: "()", carried: false },
-            ValueKind { name: "tuple", type_text: "(u8, bool)", carried: true },
-            ValueKind { name: "array", type_text: "[u8; 3]", carried: true },
-            ValueKind { name: "struct", type_text: "Pair", carried: true },
-            ValueKind { name: "enum", type_text: "Mode", carried: true },
-            ValueKind { name: "option", type_text: "Option<u8>", carried: true },
+            ValueKind { name: "boolean", type_text: "bool", value_text: "true", carried: true },
+            ValueKind { name: "integer", type_text: "u8", value_text: "1u8", carried: true },
+            ValueKind { name: "signed integer", type_text: "i16", value_text: "1i16", carried: true },
+            ValueKind { name: "float", type_text: "f64", value_text: "1.0", carried: true },
+            ValueKind { name: "string", type_text: "str", value_text: "\"t\"", carried: false },
+            ValueKind { name: "unit", type_text: "()", value_text: "()", carried: false },
+            ValueKind { name: "tuple", type_text: "(u8, bool)", value_text: "(1u8, true)", carried: true },
+            ValueKind { name: "array", type_text: "[u8; 3]", value_text: "[1u8, 2u8, 3u8]", carried: true },
+            ValueKind { name: "struct", type_text: "Pair", value_text: "Pair { a: 1u8, b: true }", carried: true },
+            ValueKind { name: "enum", type_text: "Mode", value_text: "Mode::On", carried: true },
+            ValueKind { name: "option", type_text: "Option<u8>", value_text: "Some(1u8)", carried: true },
         ]
     }
 
@@ -178,9 +180,10 @@ impl ValueKind {
         CheckedSource::standard_outcome(&src).into_iter().map(|(code, _)| code).collect()
     }
 
-    /// The field check: a function of this type's parameter that writes it as the field of an `emit!`.
+    /// The field check: a value of this type written as the field of an `emit` in a reaction.
     fn field_findings(&self) -> Vec<String> {
-        let src = format!("{}fn note(x: {}) {{ emit!(\"trace\", field = x); }}\nmodule Top() {{ }}\n", Self::items(), self.type_text);
+        let body = format!("emit(\"trace\", field: {0});", self.value_text);
+        let src = format!("{}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}\n", Self::items());
         CheckedSource::standard_outcome(&src).into_iter().map(|(code, _)| code).collect()
     }
 }
@@ -189,10 +192,10 @@ impl ValueKind {
 fn section_19_rule_11_field_types_are_repr_types_or_str() {
     // §19 rule 11: "A field expression has a value type (§1)": bool, the integers, the floats, `str`, `()`, tuples,
     // arrays, structs, enums and `Option<T>` (`Event`, `Analysis`, closures and templates are values without a field
-    // type, §1 rule 9). Today every one is accepted as an `emit!` field and every one but two implements `Repr` (an `in`
+    // type, §1 rule 9). Today every one is accepted as an `emit` field and every one but two implements `Repr` (an `in`
     // port of type `Bit<type_text>` checks): `str`, which the spec excludes (§1 rule 8), and `()`, which the §2 table has no row
-    // for and which is `E0112` today. `RecordValue` (T116) is implemented for `Repr` types and `str`, so `()` is the
-    // one field type outside it: T116 either gives `()` a `Repr` of width 0 or refuses it as a field.
+    // for and which is `E0112`. Rule 11 as amended (T118): a field's type implements `RecordValue`, the `Repr` types and
+    // `str`, so `()` is the one value type refused as a field (`E0606`, T116's decision).
     let mut without_repr = Vec::new();
     for kind in ValueKind::all() {
         let carried = kind.carried_findings();
@@ -202,7 +205,8 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
             assert_eq!(carried, ["E0112"], "{} (`{}`) must be one without Repr", kind.name, kind.type_text);
             without_repr.push(kind.type_text);
         }
-        assert_eq!(kind.field_findings(), Vec::<String>::new(), "{} (`{}`) must be accepted as an `emit!` field", kind.name, kind.type_text);
+        let wanted: &[&str] = if kind.type_text == "()" { &["E0606"] } else { &[] };
+        assert_eq!(kind.field_findings(), wanted, "{} (`{}`) as a field of `emit`", kind.name, kind.type_text);
     }
     assert_eq!(without_repr, ["str", "()"], "`str` is outside `Repr` by the spec, `()` by a gap");
 }
@@ -800,4 +804,24 @@ fn a_kept_case_without_a_reason_is_found() {
     ];
     let missing = WrittenReason::without_reason(&texts, &WrittenReason::cases());
     assert_eq!(missing.iter().map(|case| &case[..3]).collect::<Vec<_>>(), ["S17", "S18", "S19", "S20"]);
+}
+
+#[test]
+fn include_str_is_a_std_function() {
+    // §20 (code-clarity T123): `include_str` is the `const extern "intrinsic" fn include_str(path: str) -> str` of
+    // `std::io`, a language item like `parse_table`; a call of it in a `const` is a `str`, a call anywhere else is
+    // `E0610`, a path that is no literal is `E0611`, and the form `include_str!(` is the macro `E0901`
+    let design = Design::builder().build();
+    assert!(design.language_items().declaration(LanguageItem::IncludeStr).is_some(), "std declares include_str");
+    let declared = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("std/io.msl")).expect("std/io.msl");
+    assert!(declared.contains("pub const extern \"intrinsic\" fn include_str(path: str) -> str;"), "{declared}");
+    let in_const = "const T: str = include_str(\"data.txt\");\nmodule Top() { }\nanalog for Top { let t = T; }\n";
+    assert!(CheckedSource::standard_outcome(in_const).is_empty(), "{:?}", CheckedSource::standard_outcome(in_const));
+    let outside = "module Top() { signal a: Electrical; let t = include_str(\"data.txt\"); }\n";
+    assert_eq!(CheckedSource::standard_expected_diagnostics(outside).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0610"]);
+    let not_literal = "const P: str = \"data.txt\";\nconst T: str = include_str(P);\nmodule Top() { }\nanalog for Top { let t = T; }\n";
+    assert_eq!(CheckedSource::standard_expected_diagnostics(not_literal).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0611"]);
+    let parsed = piperine_lang::msl::parser::SourceParser::parse("const T: str = include_str!(\"data.txt\");");
+    assert_eq!(parsed.diagnostics.iter().map(|d| d.code.to_string()).collect::<Vec<_>>(), ["E0901"]);
+    assert!(parsed.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("include_str(…)")), "{:?}", parsed.diagnostics[0].help);
 }

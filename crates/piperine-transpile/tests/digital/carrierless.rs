@@ -1,13 +1,13 @@
 //! A design whose reactions sit in a body with no carrier still runs them on the compiled
 //! backend (msl-cli contract.md D12): the Book's RC low-pass, chapter 1, with its `Monitor`, a
-//! body with one `Electrical` port, a `cross` and an `emit!`, and no `signal`. Built by hand from
+//! body with one `Electrical` port, a `cross` and an `emit`, and no `signal`. Built by hand from
 //! the MSL text below, compiled once, and run as a transient; the record of the crossing must
 //! reach the sink. Expected values are the analytic step response of the RC, never the printed
 //! source.
 //!
 //! ```text
 //! module Monitor(a: Electrical) { level: f64 = 0.5; }
-//! digital for Monitor { on cross(v(a) - level) { emit!("trip", v = v(a)); } }
+//! digital for Monitor { on cross(v(a) - level) { emit("trip", v: v(a)); } }
 //!
 //! module Step() {
 //!     signal vin: Electrical;

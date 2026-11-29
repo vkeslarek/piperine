@@ -308,14 +308,13 @@ impl ModuleGrammar {
             any().filter(|t: &Token| matches!(t, Token::Kw(Kw::On))).rewind().ignored().boxed(),
             ModuleGrammar::statement_with_arrow().boxed(),
             h.expr.clone().then(TokenInput::punctuation(Punct::Semi)).rewind().ignored().boxed(),
-            select! { Token::Ident(s) if s == "emit" => () }.then(TokenInput::punctuation(Punct::Not)).rewind().ignored().boxed(),
+            TokenInput::macro_head().boxed(),
         ]);
         let stray = starts_behavior
             .ignore_then(ExpressionGrammar::statement(h))
             .validate(|s, e, emitter| {
-                if matches!(&s.kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Emit { .. })) {
-                    // an `emit!` statement: the output runs when behavior runs (§19 rule 10)
-                    emitter.emit(ModuleGrammar::misplaced_emit(s.span.0));
+                if matches!(&s.kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Error)) {
+                    // a `name!(..)` parsed as the statement it is: its `E0901` is already reported
                     return ModuleItem { meta: Meta::default(), public: false, kind: ModuleItemKind::Error, span: Loc(e.span()) };
                 }
                 let what = match &s.kind {
@@ -344,19 +343,6 @@ impl ModuleGrammar {
             true,
             |span| ModuleItem { meta: Meta::default(), public: false, kind: ModuleItemKind::Error, span: Loc(span) },
             unless,
-        )
-    }
-
-    /// The `E0601` of an `emit!` statement written where only items go (a module body or the file's top):
-    /// the output runs when behavior runs (§19 rule 10).
-    pub(crate) fn misplaced_emit<'a>(span: Span) -> Err<'a> {
-        Rich::custom(
-            span,
-            Custom {
-                code: "E0601",
-                message: "`emit!` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".into(),
-                help: Some("output runs when behavior runs: put it in a reaction, `on init() { emit!(..); }`".into()),
-            },
         )
     }
 

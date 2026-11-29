@@ -268,10 +268,10 @@ pub enum Stmt {
     Contribute { branch: u32, quantity: QuantityRole, addends: Vec<Addend> },
     /// `carrier <- value;` or `carrier <- value after delay;`, in a reaction.
     Commit { carrier: u32, value: ExprId, after: Option<ExprId>, #[serde(default, skip_serializing_if = "Option::is_none")] target: Option<CommitTarget> },
-    /// `emit!("stream", f = value, …)`, in a reaction: one record of stream `stream` (its index
+    /// `emit("stream", f: value, …)`, in a reaction: one record of stream `stream` (its index
     /// in the body's streams). Counted with the commits in the reaction's statement numbering.
     Emit { stream: u32, fields: Vec<EmitField> },
-    /// `emit!("stream", f = value, …)` in the `analog` block: one record of the stream of trace
+    /// `emit("stream", f: value, …)` in the `analog` block: one record of the stream of trace
     /// site `site` (`Body::traces`), written when the statement executes.
     Trace { site: u32, fields: Vec<EmitField> },
     /// `bound_step(value);` at the top level of the `analog` block: the solver's next step is no

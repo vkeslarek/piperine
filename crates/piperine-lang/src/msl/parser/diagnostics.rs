@@ -33,16 +33,11 @@ impl ParseDiagnostics {
         }
     }
 
-    /// The `E0901` of a macro invocation or definition.
+    /// The `E0901` of a macro invocation or definition. Its help names what a macro was for: output is the function
+    /// `emit` and a file's text is the function `include_str` (A.1 rule 4).
     pub(crate) fn macro_error(span: Span) -> Err<'static> {
-        Rich::custom(
-            span,
-            Custom {
-                code: "E0901",
-                message: "macros are not part of the language".into(),
-                help: Some("the only `!` forms are the built-ins `emit!` and `include_str!`".into()),
-            },
-        )
+        let help = "there is no `!` form: write `emit(…)` for output (§19) and `include_str(…)` for a file's text (§20)";
+        Rich::custom(span, Custom { code: "E0901", message: "macros are not part of the language".into(), help: Some(help.into()) })
     }
 
     /// Turn a parse error into the spec's [`Diagnostic`].
@@ -350,7 +345,7 @@ impl ParseDiagnostics {
         )
     }
 
-    /// The seven keywords the language adds, the only words with a raw identifier (A.1 rule 6).
+    /// The seven keywords the language adds, the only words with a raw identifier (A.1 rule 5).
     pub(crate) fn added_keyword(k: Kw) -> bool {
         use Kw::*;
         matches!(k, Module | Nature | Signal | On | Out | Flip | After)

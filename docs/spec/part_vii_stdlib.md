@@ -27,8 +27,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.6 | `std::io` | `io.msl` |
 | §22.7 | `std::traits` | `traits.msl` |
 | §14, §22.8 | `std::core` | `core.msl` |
-| §22.9 | `std::sequences` | `sequences.msl` |
-| §22.10 | `std::option` | `option.msl` |
+| §22.9 | `std::records` | `records.msl` |
+| §22.10 | `std::sequences` | `sequences.msl` |
+| §22.11 | `std::option` | `option.msl` |
 
 **Implemented by the engine.**
 
@@ -37,6 +38,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `matches_bits` | §22.1.4 | reads the characters of a `str` |
 | `logic` | §22.1.4 | reads the characters of a `str` |
 | `table_model` | §22.2.15 | reads the characters of a `str` |
+| `include_str` | §22.6.4 | reads a file |
 | `parse_table` | §22.6.4 | reads the characters of a `str` |
 | `parse_hex` | §22.6.4 | reads the characters of a `str` |
 | `temperature` | §22.8.1 | a value only the simulator has (§14) |
@@ -59,8 +61,11 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `delay` | §22.8.4 | a body only the simulator has (§14) |
 | `limit` | §22.8.4 | a body only the simulator has (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
-| `Range` | §22.9 | a value only the engine holds (H.9) |
-| `Iterator` | §22.9 | a value only the engine holds (H.9) |
+| `emit` | §22.9.2 | writes a record to a stream of the run |
+| `finish` | §22.6.2 | writes the reserved stream `sim` |
+| `check` | §22.6.3 | writes the reserved stream `checks` |
+| `Range` | §22.10 | a value only the engine holds (H.9) |
+| `Iterator` | §22.10 | a value only the engine holds (H.9) |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -111,10 +116,10 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `AckWithin`, `Never`, `Stable`, `Setup`, `Hold`, `MinPulse` | module | §22.5.2–§22.5.7 | `require`, `since` |
 | `inertial` | module, result `T` | §22.5.8 | `at`, `now`, `analysis` |
 | `TribufDelayed` | module | §22.5.9 | `inertial` |
-| `Severity`, `log` | value type, `fn` | §22.6.1 | `emit!` |
-| `finish`, `fatal` | `fn` | §22.6.2 | `emit!` |
-| `require`, `cover`, `target` | `fn` | §22.6.3 | `emit!` |
-| `parse_table`, `parse_hex` | `const fn` | §22.6.4 | `include_str!` |
+| `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
+| `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
+| `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
+| `include_str`, `parse_table`, `parse_hex` | `const fn` | §22.6.4 | — |
 | `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
@@ -130,8 +135,10 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
-| `Range`, `Iterator` | intrinsic struct | §22.9 | §1.5.11, H.6, H.7 |
-| `Option` | value type | §22.10 | §1.2.8, §3.3, H.4 |
+| `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
+| `emit` | `fn` | §22.9.2 | — |
+| `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
+| `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
 
 ### Reading the per-analysis tables
 
@@ -1448,7 +1455,7 @@ pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64)
 > **Resolution.** `table_model` reads the characters of `control`, so it is `extern "intrinsic"` (§22) and rules 1 to 8 are its contract. It covers one dimension, which is every use in this specification. The control-string table is that of VAMS 9.21 restricted to one dimension.
 
 ```rust,fragment
-const IV: [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));
+const IV: [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));
 analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cubic, error outside
 ```
 
@@ -2059,7 +2066,7 @@ pub module TribufDelayed<W: Nature + Resolve<Driven>>(y: W, in d: Bit, in oe: Bi
 
 ### 22.6 Output and files
 
-Functions over `emit!` (§19) and `include_str!` (§20). None is core, and there are no macros to define.
+Functions over `emit` (§19, §22.9) and `include_str` (§20). None is core, and there are no macros to define.
 
 #### 22.6.1 `Severity`, `log`
 
@@ -2072,50 +2079,52 @@ pub enum Severity {
 }
 
 pub fn log(severity: Severity, msg: str) {
-    emit!("log", severity = severity, msg = msg);
+    emit("log", severity: severity, msg: msg);
 }
 ```
 
 1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
-2. `log` is callable wherever `emit!` is: reactions and `analog` (§3).
+2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
-4. A message with values in it is a record: `emit!("log", msg = "overrange", vin = v(inp));`. There is no format-string syntax.
+4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
 5. The simulator's own records go to the same stream (§19 rule 2).
 
 #### 22.6.2 `finish`, `fatal`
 
 ```rust
-pub fn finish() {
-    emit!("sim", finish = true);
-}
+/// End the run (§19 rule 4): the one writer of the stream `sim`. A parameter left out writes no field.
+pub extern "intrinsic" fn finish(failed: Option<bool>, msg: Option<str>);
 
 pub fn fatal(msg: str) {
-    emit!("sim", finish = true, failed = true, msg = msg);
+    finish(failed: true, msg: msg);
 }
 ```
 
-1. Both write to the reserved global stream `sim`. The analysis ends at the instant of the record (§19 rule 5).
+1. `finish` is the one writer of the reserved global stream `sim`, and `fatal` calls it. The analysis ends at the instant of the record (§19 rule 5).
 2. That instant is the last time point (§17.2.2).
-3. `fatal` also marks the run as failed, with a message.
-4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4).
+3. `finish` writes the field `finish: true`, then the fields `failed` and `msg` it is given. `fatal` marks the run as failed, with a message.
+4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4), and so is an `emit` whose stream is `sim`.
 5. Whether a run ended by `finish` can be continued is open (Appendix G.35).
 
-#### 22.6.3 `require`, `cover`, `target`
+#### 22.6.3 `check`, `require`, `cover`, `target`
 
 ```rust
+/// Record a check (§19 rule 4): the one writer of the stream `checks`. A parameter left out writes no field.
+pub extern "intrinsic" fn check(kind: str, name: str, pass: Option<bool>, margin: Option<f64>);
+
 /// A condition that must hold: a pass or a failure.
 pub fn require(name: str, pass: bool) {
-    emit!("checks", kind = "require", name = name, pass = pass);
+    check("require", name, pass: pass);
 }
 
 /// A condition worth reaching; the host counts the hits.
 pub fn cover(name: str, hit: bool) {
-    emit!("checks", kind = "cover", name = name, pass = hit);
+    check("cover", name, pass: hit);
 }
 
 /// A number to keep at or above zero: an objective or a constraint of an optimization (§23.2).
 pub fn target(name: str, margin: f64) {
-    emit!("checks", kind = "target", name = name, margin = margin);
+    check("target", name, margin: margin);
 }
 ```
 
@@ -2125,16 +2134,19 @@ pub fn target(name: str, margin: f64) {
 | `cover(name, hit)` | `"cover"` | `name`, `pass` | a hit count |
 | `target(name, margin)` | `"target"` | `name`, `margin` | a margin, met at or above zero; the last record of a run is kept |
 
-1. All three write to the reserved global stream `checks`. They are callable from reactions only (§19 rule 4).
+1. `check` is the one writer of the reserved global stream `checks`; the other three call it. They are callable from reactions only (§19 rule 4), and an `emit` whose stream is `checks` is an elaboration error.
 2. A check is an ordinary reaction. It runs when its event fires and reads what that reaction reads (§15).
 3. A record is its declared fields (§19 rule 1): a `require` is a pass or a fail, with no third verdict.
 4. A reduction over an analysis is an explicit signal. Its `target` is re-emitted as it goes; the host keeps the last record (§19).
 5. `target` margins are the objectives and constraints of an optimization (§23.2).
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
 
-#### 22.6.4 `parse_table`, `parse_hex`
+#### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
 ```rust
+/// The text of the file at `path`, read at elaboration (§20).
+pub const extern "intrinsic" fn include_str(path: str) -> str;
+
 /// The rows `parse_table` reads: an `f64` or a tuple of `f64`; the core gives the trait to those types.
 pub trait TableRow {}
 
@@ -2147,7 +2159,7 @@ pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str)
 ```
 
 
-1. Both are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
+1. `include_str` is the `const fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
 2. The array's element type and length are those of the `const` being initialized.
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
@@ -2162,8 +2174,8 @@ pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str)
 > **Resolution.** In `parse_hex`, `_` inside a word, `//` and `/* */` comments and `@address` records are accepted as in `$readmemh`. A digit `x` or `z` is `E0706`: the elements are integers, which hold no X or Z. An index the text does not write is a misfit under rule 5.
 
 ```rust,fragment
-const IV:  [(f64, f64); 64] = parse_table(include_str!("diode_iv.tbl"));   // whitespace columns
-const ROM: [u32; 1024]      = parse_hex(include_str!("boot.hex"));         // $readmemh format
+const IV:  [(f64, f64); 64] = parse_table(include_str("diode_iv.tbl"));   // whitespace columns
+const ROM: [u32; 1024]      = parse_hex(include_str("boot.hex"));         // $readmemh format
 ```
 
 ### 22.7 Traits
@@ -2389,7 +2401,39 @@ pub mod structure {
 }
 ```
 
-### 22.9 Ranges and iterators
+### 22.9 Records
+
+The traits of the named variadic (§3.2.11 to §3.2.15), with which a function takes the fields of a record, and `emit`, which writes one.
+
+#### 22.9.1 `RecordValue`, `RecordFields`
+
+```rust
+/// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: the core implements it for every type
+/// with `Repr`, for `str`, and for a struct, tuple, array or `Option` made of them; `()` alone is no field type.
+pub trait RecordValue {}
+
+/// The record the fields of one call form (§3.2.13). The compiler implements it for each anonymous record type; no
+/// `impl` of it is written.
+pub trait RecordFields {}
+```
+
+1. `RecordValue` holds for a type with `Repr` (§2), for `str`, for a struct, tuple, array or `Option` whose leaves are those types, and for a type parameter bounded by it. `()` alone has no `Repr`: a field of type `()` is `E0606`.
+2. `RecordFields` holds for the anonymous record type of the fields of one call (§3.2.13), and for a type parameter bounded by it. Its forwarded fields (§3.2.15) are a type parameter's until the call is instantiated.
+3. Neither trait is implemented by a written `impl`; both are found by the compiler as declarations of `std`, never by their spelling.
+
+#### 22.9.2 `emit`
+
+```rust
+/// Write one record to `stream` (§19): its fields are the call's, in the order written, and its stream a text known at
+/// elaboration.
+pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
+```
+
+1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
+2. The stream is a text known at elaboration (§1.2.9); one that is not is `E0602`.
+3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
+
+### 22.10 Ranges and iterators
 
 The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
 
@@ -2403,7 +2447,7 @@ pub extern "intrinsic" struct Range<T>;
 pub extern "intrinsic" struct Iterator<T>;
 ```
 
-### 22.10 `Option`
+### 22.11 `Option`
 
 The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2) and the methods of H.4.
 

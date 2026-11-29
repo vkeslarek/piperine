@@ -6,6 +6,8 @@
 //! margin of each `target` is kept and never fails it (HII-16, the user's decision X3: a target
 //! informs, `require` is the constraint).
 
+use piperine_ir::{ReservedField, ReservedStream};
+
 use crate::record::{Field, Record, RecordSink};
 
 /// The checks of a run and the ones that failed.
@@ -67,7 +69,7 @@ impl Verdict {
 impl Verdict {
     /// Whether `record` is the fatal one of a run: a `sim` record whose `failed` is true.
     pub fn is_fatal(record: &Record) -> bool {
-        record.stream == "sim" && record.holds("failed")
+        ReservedStream::Simulation.is(&record.stream) && record.holds(ReservedField::Failed.name())
     }
 }
 
@@ -86,14 +88,14 @@ impl RecordSink for Verdict {
         if self.fatal.is_none() && Verdict::is_fatal(record) {
             self.fatal = Some(record.clone());
         }
-        if record.stream != "checks" {
+        if !ReservedStream::Checks.is(&record.stream) {
             return;
         }
         self.checks += 1;
         let field = |name: &str| record.fields.iter().find(|(n, _)| n == name).map(|(_, f)| f);
         if field("kind") == Some(&Field::Text("target".into())) {
             let Some(Field::Text(name)) = field("name") else { return };
-            let margin = match field("margin") {
+            let margin = match field(ReservedField::Margin.name()) {
                 Some(Field::Real(margin)) => *margin,
                 _ => f64::NAN,
             };
@@ -102,7 +104,7 @@ impl RecordSink for Verdict {
                 None => self.targets.push((name.clone(), margin)),
             }
         }
-        if field("pass").is_some_and(|pass| *pass != Field::Bool(true)) {
+        if field(ReservedField::Pass.name()).is_some_and(|pass| *pass != Field::Bool(true)) {
             self.failed.push(record.clone());
         }
     }

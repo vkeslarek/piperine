@@ -3021,11 +3021,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_named_variadic_parameter_and_its_arguments_parse_and_print` passes in the new target `named_variadics` (round trip through the printer); the target plan of the crate rises by one
-- [ ] Gate check passes: Quick
+- [x] `a_named_variadic_parameter_and_its_arguments_parse_and_print` passes in the new target `named_variadics` (round trip through the printer); the target plan of the crate rises by one
+- [x] Gate check passes: Quick
 
 **Tests**: integration
 **Gate**: quick
+
+**Departures (T115)**: the spec's existing §3.2.11 (a call through an `Fn` bound is positional only) and §3.2.12 (evaluation order) are renumbered §3.2.16 and §3.2.17 so the named-variadic rules keep design.md's numbers §3.2.11 to §3.2.15; their citations follow. The checker's refusals are two `P0001` forms owned by `GAPS.md` L98 (`code-clarity` T116): "a named variadic parameter" and "a forwarded named variadic argument" (the Unswept count stays 500). `E0140` is not raised for a named argument of a function that declares a named variadic (it is a field, §3.2.12), and `E0142` ignores `..name`. Guards: glossary term `variadic`, target plan `piperine-lang` 17, `docs/pom/mapping.md` row `argument`, two `uncited_tests.tsv` rows.
 
 **Commit**: `feat(msl): a named variadic parameter and field arguments parse`
 
@@ -3043,9 +3045,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
+- [x] `a_user_function_declares_and_calls_a_named_variadic`, `a_named_variadic_must_be_last_and_bounded_by_record_fields`, `a_bare_identifier_is_a_field_of_its_own_name`, `an_optional_parameter_wins_over_a_field_of_its_name`, `a_repeated_field_is_refused` and `a_field_type_must_implement_record_value` pass under `**Run variadics**`
   > Note: T100's §19 rule 11 check found that `()` is `E0112` today with no `Repr` row (§2 table), so it is outside `RecordValue`'s `Repr` types and `str`: give `()` a `Repr` of width 0 or refuse it as a field (T100 Handoff).
-- [ ] Gate check passes: Quick
+- [x] Gate check passes: Quick
+
+**Departures (T116)**: `()` is refused as a field (`E0606`), not given a `Repr`: `RecordValue` is exactly the `Repr` types and `str` (spec Assumption 14), and a width-0 `Repr` would add a row to §2 and a layout to the IR for a field that carries nothing; `emit!` keeps its own rule 11 until T118 amends it. The two codes are `E0144` (a named variadic not last, or not of a type parameter of its function bounded by `RecordFields`; a second one is not last) and `E0145` (an argument in the field position that is neither `name: value` nor an identifier, and, beyond design.md's text, `..name` of a name that is no named variadic, followed by another argument or passed to a function that declares none, and a read of a named variadic other than `..name`, which §3.2.15 allows nowhere else). A field's type is held to `RecordValue` with `E0606` and a repeated name is `E0604` at every such call (§19's codes, so `emit` keeps them at T118). The record type is `Ty::Record` (fields in order, and the type parameter of a forwarded named variadic, which an instantiation's substitution replaces by its fields). `std/records.msl` is the new namespace `std::records` (Part VII's sources table, Appendix G S4, the Book's `core-std` part and cheat sheet; `the_chapter_has_a_part_per_namespace` counts 11). Until T117 the elaborator refuses a call of such a function (`P0001` "a call of a function that declares a named variadic", `GAPS.md` L98, owner T117).
 
 **Tests**: integration
 **Gate**: quick
@@ -3066,8 +3070,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_user_wrapper_forwards_its_fields` passes under `**Run variadics**` (elaboration) and `a_user_wrapper_over_emit_writes_the_record` in `source_io` (a run, after T118)
-- [ ] Gate check passes: Golden
+- [x] `a_user_wrapper_forwards_its_fields` passes under `**Run variadics**` (elaboration) and `a_user_wrapper_over_emit_writes_the_record` in `source_io` (a run, after T118)
+  > The `source_io` half lands with T118, which gives `emit` its declaration.
+- [x] Gate check passes: Golden
+
+**Departures (T117)**: a function with a named variadic is never an IR function: a record type is no IR value, so each call's instance (`Types::instantiation`, the record type folded under the caller's substitution) is inlined where the call stands, as an emitting function is (§19 rule 10), its fields bound once to locals named `function.variadic.field` (a `str` field to its text) and a forwarded named variadic to the fields it was bound to (`DigitalScope::records`). §3.2.14 gains a resolution saying so. A field written twice once forwarded fields are in is `E0604` at elaboration (the checker cannot see a forwarded record's fields). A recursion through such a function is `E0126`, as through a handle function. A left-out optional parameter is left unbound, as `bind_inlined_arguments` leaves one. `GAPS.md` L98 is closed. Guards: `forwards` joins the dictionary (the test name the task gives), and the `long_functions.tsv` row of `lower_emit` is deleted (its field lowering moved to `record_field_value`).
 
 **Tests**: integration
 **Gate**: golden
@@ -3088,8 +3095,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `emit_writes_the_records_it_wrote_before` passes under `**Run srcio**`: one model written both ways gives identical records and identical generated Rust
-- [ ] Gate check passes: Golden
+- [x] `emit_writes_the_records_it_wrote_before` passes under `**Run srcio**`: one model written both ways gives identical records and identical generated Rust
+  > The two files (`tests/records/emit_bang.msl`, `emit_call.msl`) differ in their names and in one field's column, which only the source positions the generated comments name carry: the Rust is compared with the file name made one and the columns dropped; every other byte is identical.
+- [x] Gate check passes: Golden
+
+**Departures (T118)**: `emit` is the `std` function `pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F)` in `std/records.msl` (`LanguageItem::Emit`, §22.9.2); the checker types a call of it as any named-variadic call and holds it to §19's site rules (`ModuleTyping::emit_call`, sharing `record_site` with `emit!`); the elaborator lowers it as `emit!` was (`lower_site`, shared), its stream the text of its first argument (`E0602` at elaboration otherwise) and its forwarded fields read from the locals the wrapper's call bound. Rule 11 is amended for both forms: a field's type implements `RecordValue` (`E0606`). **`RecordValue` widened (decision for the user's review):** a plain struct without `#[derive(Repr)]` was an `emit!` field before (`types_patterns` `composite_params_and_record_fields_type_check`), which T116's "the `Repr` types and `str`" would have refused, so by design.md's "stop if a type a record carries today is in neither group" and CC-09 the core also implements it for a struct, tuple, array or `Option` whose leaves are those types (the former rule 11 set, `is_plain_composite`), `()` alone excepted; `std/records.msl`, §22.7.1 and the Book say so; the T100 test `section_19_rule_11_field_types_are_repr_types_or_str` now writes a value of each kind in a reaction, both forms, and expects `E0606` for `()` only (it was vacuous: its `note` was never reached). The streams a function writes are `WrittenStream` (`Named`, or `Given` for an `emit` whose stream is a `str` parameter), `Types::emits` returning them; `types_analog/events.rs` reads them so. `E0603` for a `Given` stream that is `sim` or `checks` in `analog` is not checked at elaboration (T119's `ReservedStream` owns it). `repr_ok` lost its last use and is deleted. The Book's `core-std` part and engine table name `emit` (six engine items); Part VII §22.6's fences follow `std/io.msl`.
 
 **Tests**: integration
 **Gate**: golden
@@ -3110,9 +3120,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `finish_and_check_are_the_writers_of_the_reserved_streams` passes under `**Run srcio**`; the texts `"sim"` and `"checks"` are in one file of `piperine-ir`
-- [ ] Twins byte-identical
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+- [x] `finish_and_check_are_the_writers_of_the_reserved_streams` passes under `**Run srcio**`; the texts `"sim"` and `"checks"` are in one file of `piperine-ir`
+  > The second half is `the_texts_of_the_reserved_streams_are_in_one_file` (same target): it reads every `crates/*/src` file but the repository guards' up to its `#[cfg(test)]`.
+- [x] Twins byte-identical
+- [x] Gate check passes: Golden, and `cargo test -p piperine-api -p piperine-cli`
+
+**Departures (T119)**: `finish(failed: Option<bool>, msg: Option<str>)` and `check(kind, name, pass: Option<bool>, margin: Option<f64>)` are `extern "intrinsic"` functions of `std/io.msl` (`LanguageItem::Finish`/`Check`, `LanguageItem::reserved_stream`), lowered by the elaborator as one site of `sim` or `checks` (`lower_reserved_call`): the arguments in parameter order, a parameter left out writing no field, `finish` also writing `finish: true` (`SiteField::Raised`). The reserved-field table and `is_reserved` are deleted; the field types are the parameters'. `ReservedStream` (`piperine-ir/src/reserved.rs`) spells the two names once; `api` (`record.rs`, `verdict.rs`), `parity` (`scenario/run.rs`) and `transpile` (`print/record.rs`) read it (`cli` has only test text). `emit` to `sim` or `checks` is `E0603` at the checker (a literal stream, either form) and at elaboration (a `Given` stream). Sites that wrote a reserved stream directly: `tests/fixes/finish.msl` `Idle` (two `emit!("sim", finish = false)`) — inexpressible now (`finish` always writes `finish: true`), so the two lines are gone and `IdleBench` still proves a run with no `finish` reaches its end; the lang fixtures `reads.msl`, `unreadable.msl`, `not_utf8.msl` and three Rust test strings now write the stream `notes`; `types_analog` `a_field_type_conflict_is_e0605` lost its three reserved-field rows (the table is gone) and gained `an_emit_to_a_reserved_stream_is_e0603`; `Book` `core_std` row `E0605 emit!("checks", name = 3)` is now `E0603` (its claim row `core-std~64ee891d` and test are replaced by `e0603_an_emit_to_a_reserved_stream_is_refused`). `std/io.msl` order is `finish`, `fatal`, `check`, `require`.. so Part VII's fences stay contiguous; the engine table and the Book's engine part count eight items. Goldens: none changed. Ratchet rows deleted: `std_items_found_by_spelling` (`types/module/record.rs`), `free_functions` and `undocumented_items` (`is_reserved`, `reserved_field`), and the `proof_ledger.tsv` row of this test.
 
 **Tests**: integration
 **Gate**: golden
@@ -3133,9 +3146,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rn 'emit!' --include=*.msl .` and the same over `crates/*/tests tests` find nothing but the parse-error tests of T122
-- [ ] No golden, twin output or expected record changes
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api -p piperine-cli -p piperine --test integrated`
+- [x] `grep -rn 'emit!' --include=*.msl .` and the same over `crates/*/tests tests` find nothing but the parse-error tests of T122
+  > Left for T121/T122 with their owners: `examples/rc/benches/step.msl` (the Book shows it file for file, so it moves with the Book's block), `tests/book/**` and `crates/piperine-cli/tests/book.rs` (they read the Book's text), `tests/msl/{parser,errors}.rs`, `pom/body.rs` and `std_declarations.rs`/`spec_structure/book.rs` (they test the production or the Book), the pair `records/emit_bang.msl`/`emit_call.msl` and `source_io/records.rs`'s comment (T118's equivalence proof).
+- [x] No golden, twin output or expected record changes
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api -p piperine-cli -p piperine --test integrated`
+
+**Departures (T120)**: the rewrite is a script over the old production's argument lists (a field is the identifier at nesting level one after a comma and its `=`; strings, `\"` and `//` skipped), run over 104 files (about 420 sites; no site wrote `sim` or `checks`, T119 having done those). Prose mentions in comments of the rewritten tests follow. Tests that checked a source over an *empty* standard library cannot call `emit` (a `std` function): `types_patterns` `a_closure_called_outside_its_class_is_e0122`, `types_values` `a_named_emitting_fn_where_emit_is_not_allowed_is_e0122` and `str_is_a_value_type_in_every_position` now check over `std`. Two expectations moved with the form: the E0604/E0605 snippets of `types_analog/events.rs` are the field as written (`a: 2.0`) and the value (`true`), and an `Event` written as a field in a reaction is read as a `bool` like any call argument (§13), so the 'an event is not a value' clause of `a_repeated_or_reserved_field_is_e0604` is gone.
 
 **Tests**: integration
 **Gate**: golden
@@ -3156,9 +3172,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
+- [x] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
 - [ ] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
-- [ ] Gate check passes: Golden, and `cargo test -p piperine --test book`
+  > Unticked by phase 17 verification (P17-7): re-tick after the lane merge, when T114's test exists.
+  > The test and the note's format are T114's (lane F) and do not exist on this branch yet: `docs/spec/index.md` §0.11 names S1 and S2 in a table (Id, special case, removed by, now), for T114 to adopt or reshape at the merge.
+- [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
+
+**Departures (T121)**: besides the 107 Book lines and the spec's lists, T119 and T120's leftovers moved here: `examples/rc/benches/step.msl` with the two Book blocks that show it, the whole of `tests/book/**`, `crates/piperine-cli/tests/book.rs` and `spec_structure/book.rs`. Three Book rows changed code because the form did: `emit(\"hello\");` in a module body is no item (`E0900`; the `E0601` row is now `let x = emit(\"hello\");`), a stream that is not a string is `E0180` (was `E0602` with `emit!`), and a format-string field is `E0145`; `E0603` took the row of `emit(\"checks\", name: 3);`. 15 claim rows moved to the ids of their rewritten sentences, three were added or recoded (`values~bc5b0266`, `errors~39ba351d`, `values~39acb81d`), and the 28 block rows took their new fingerprints. Appendix B keeps the count of 60: `emit` stays construct 44 as a `std` function (kind `calls`, 3), the `!` forms row counts `include_str!` alone; T123 removes construct 45. `docs/pom/*.md`, which document `ExprKind::Emit`, stay for T122. `README.md` (its output section and its list of what runs) and `GAPS.md` L75 followed in phase 17's fix round.
 
 **Tests**: integration
 **Gate**: golden
@@ -3179,8 +3199,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_bang_form_is_a_parse_error` passes under `**Run variadics**` for `emit!`
-- [ ] Gate check passes: Golden
+- [x] `a_bang_form_is_a_parse_error` passes under `**Run variadics**` for `emit!`
+  > The test walks a list of bang forms (one now); T123 adds `include_str!` to it.
+- [x] Gate check passes: Golden
+
+**Departures (T122)**: the production, `ExprKind::Emit` of the syntax tree and of the object model, their printer, lowering, walk, check, reflection, resolver, typing (`ModuleTyping::emit`), elaboration (`lower_emit`) and `ValueForm::EmitStatement` are deleted. `emit!(` is the macro `E0901` (A.1 rule 4) in an expression, a module body and a file's items, its help "write `emit(…)`" (`ParseDiagnostics::macro_error` takes the macro's name); the parse-time `E0601` and `E0602` went with the production (the spec's `E0602` is an elaboration code since T121, so its three parse fixtures left `msl/errors.rs`, and `every_parse_phase_row_has_a_fixture` counts 17). T118's twin `records/emit_bang.msl` is deleted and `emit_writes_the_records_it_wrote_before` states the records of `emit_call.msl` itself; the generated comment `// emit! to stream` reads `// emit to stream` (no golden holds it). `docs/pom/{model,mapping,reflection}.md` lose the node; B.1 construct 52 and 53 name `finish` and `check`.
 
 **Tests**: integration
 **Gate**: golden
@@ -3201,9 +3224,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
+- [x] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
 - [ ] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
-- [ ] Gate check passes: Golden, and `cargo test -p piperine --test book`
+  > The first half holds (`a_bang_form_is_a_parse_error`). Unticked by phase 17 verification (P17-7) for the second: re-tick after the lane merge, when T114's test `the_revision_note_names_every_special_case_removed` exists.
+- [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
+
+**Departures (T123)**: `include_str` is `LanguageItem::IncludeStr` (`io::include_str`), typed by `ExpressionTyping::include_str` (a call outside a `const` initializer is `E0610`, a path that is no literal `E0611`, now an elaboration code) and read through `Design::included_path` by the const evaluator, the file reader and the text resolver; `ExprKind::IncludeStr` (syntax tree and object model), its production, printer, lowering, `ValueForm::IncludeStr` and the parse-time `E0611` fixture are deleted, and `include_str!(` is the macro `E0901` with the help naming the function. Appendix A.1 rules 4 and 5 are one rule (the later rules move up one: the references to 6 and 8 follow); Appendix B loses construct 44 `emit` and 45 `include_str` (the `emit` kept in T121), the `!` forms row and the `calls` count, so it counts 58 (B.3.5 amendments 1 to 9); `b1_counts_58_constructs` (renamed in phase 17's fix round, it kept its old name here) asserts 58. `docs/pom/{model,mapping}.md` lose the node and renumber. The Book's engine part counts nine items, its `std::io` table names `include_str`, the 11 uses and four rows follow, and `types~e23ea6a6` replaces the claim of the `!` forms (its test is `no_built_in_bang_form_exists`). `std/io.msl` declares it beside `parse_table`; the engine table counts nine.
 
 **Tests**: integration
 **Gate**: golden

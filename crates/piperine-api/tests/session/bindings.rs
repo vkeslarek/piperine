@@ -214,9 +214,9 @@ pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 module Watch() { r: f64 = 2.0; }
 digital for Watch {
-    on r.changed() { emit!(\"changed\", t = now()); }
-    on at(0.5m) { emit!(\"before\", prev = r.prev(), value = r); }
-    on at(2m) { emit!(\"after\", prev = r.prev(), value = r); }
+    on r.changed() { emit(\"changed\", t: now()); }
+    on at(0.5m) { emit(\"before\", prev: r.prev(), value: r); }
+    on at(2m) { emit(\"after\", prev: r.prev(), value: r); }
 }
 module Top() {
     signal a: Electrical;
@@ -263,7 +263,7 @@ fn a_binding_before_the_run_fires_no_changed() {
 fn an_initial_value_over_a_param_follows_its_binding() {
     // AS-15 AC 1: `signal s: Bit<f64> = k0;` holds `k0` from (0, 0): 2.5 by default, and 4.0 after
     // `--param Top.k0=4.0` (the param is structural: the binding selects the variant that folds it).
-    let top = "module Top() {\n    k0: f64 = 2.5;\n    signal s: Bit<f64> = k0;\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(0.5m) { emit!(\"s\", v = s); } }\n";
+    let top = "module Top() {\n    k0: f64 = 2.5;\n    signal s: Bit<f64> = k0;\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(0.5m) { emit(\"s\", v: s); } }\n";
     let value = |records: &[(String, Vec<(String, piperine_api::Field)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
     assert_eq!(value(&BoundSession::emitted(top, vec![])), 2.5, "the default");
     assert_eq!(value(&BoundSession::emitted(top, vec![("Top.k0".into(), 4.0)])), 4.0, "after --param Top.k0=4.0");

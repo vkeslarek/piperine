@@ -1,12 +1,12 @@
-//! `RecordPrinter`: the record writes of the IR as Rust: a trace (`emit!` in `analog`), an
-//! `emit!` of a reaction, and a commit of a reaction to a carrier. Each write of a reaction goes
+//! `RecordPrinter`: the record writes of the IR as Rust: a trace (`emit` in `analog`), an
+//! `emit` of a reaction, and a commit of a reaction to a carrier. Each write of a reaction goes
 //! through a statement of the shape (`StatementPlan`), numbered in printing order; the printer
-//! keeps that order (`committed`) and whether an `emit!` ends the analysis (`finishes`). The
+//! keeps that order (`committed`) and whether an `emit` ends the analysis (`finishes`). The
 //! values a write holds print through the owner's `ExpressionPrinter`.
 
 use std::cell::{Cell, RefCell};
 
-use piperine_ir::{Body, CommitTarget, EmitField, ExprId, StmtId, Stream, ValueType};
+use piperine_ir::{Body, CommitTarget, EmitField, ExprId, ReservedField, ReservedStream, StmtId, Stream, ValueType};
 use piperine_plan::{RecordLayout, StatementPlan, Target};
 
 use crate::Error;
@@ -27,7 +27,7 @@ pub struct RecordPrinter {
     /// The carrier and `min_after` of each commit printed so far, in printing order: the order
     /// of the reaction's statements in the shape.
     committed: RefCell<Vec<StatementPlan>>,
-    /// Whether the code printed so far holds an `emit!` on the stream `sim` that sets `finish`:
+    /// Whether the code printed so far holds an `emit` on the stream `sim` that sets `finish`:
     /// the reaction then asks its `Commits` for the flow (`Commits::finish`, `Commits::flow`;
     /// msl-fixes FIX-01, §19 Resolution).
     finishes: Cell<bool>,
@@ -64,7 +64,7 @@ impl RecordPrinter {
         self.committed.borrow().clone()
     }
 
-    /// Whether the code printed so far ends the analysis: an `emit!` on `sim` with a `finish` field.
+    /// Whether the code printed so far ends the analysis: an `emit` on `sim` with a `finish` field.
     pub fn finishes(&self) -> bool {
         self.finishes.get()
     }
@@ -94,7 +94,7 @@ impl RecordPrinter {
             done.len() - 1
         };
         if value.contains("commits_") || after.contains("commits_") {
-            // a value that emits (a block that holds an `emit!`) borrows `commits_`
+            // a value that emits (a block that holds an `emit`) borrows `commits_`
             // mutably: as an argument of `commits_.commit(..)` it would borrow it twice.
             // The arguments are evaluated first, in the order they print
             let (value, after) = (ExpressionPrinter::indent(&value), ExpressionPrinter::indent(&after));
@@ -130,7 +130,7 @@ impl RecordPrinter {
         }
     }
 
-    /// A trace (`emit!` in `analog`, §19 rule 4): the record of its stream, its `BOOL` presence byte
+    /// A trace (`emit` in `analog`, §19 rule 4): the record of its stream, its `BOOL` presence byte
     /// set and each value field written where the layout puts it, stored in the `traces_` buffer of
     /// the site; `terms` copies the buffer to the site's `TRACE` watch. A statement that does not
     /// execute leaves the buffer empty, which is the empty record (abi.md A5). The text fields stay
@@ -192,13 +192,13 @@ impl RecordPrinter {
             .unwrap_or_else(|| expressions.origin.clone());
         let unsupported = |form: &str| Error::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
         if !self.commits {
-            return Err(unsupported("emit! outside a reaction"));
+            return Err(unsupported("emit outside a reaction"));
         }
         let Some(declared) = self.streams.get(stream as usize) else {
-            return Err(unsupported("emit! to a stream out of range"));
+            return Err(unsupported("emit to a stream out of range"));
         };
         let Some(layout) = RecordLayout::in_ir(expressions.ir, declared) else {
-            return Err(unsupported(&format!("emit! to stream `{}`, whose fields no pin holds", declared.name)));
+            return Err(unsupported(&format!("emit to stream `{}`, whose fields no pin holds", declared.name)));
         };
         let stream_name = declared.name.as_str();
         let mut evaluated = Vec::new();
@@ -208,7 +208,7 @@ impl RecordPrinter {
             match f {
                 EmitField::Value { field, value } => {
                     let (Some((offset, _)), Some(declared)) = (layout.fields.get(*field as usize), declared.fields.get(*field as usize)) else {
-                        return Err(unsupported(&format!("emit! of field {field} of stream `{}`, out of range", declared.name)));
+                        return Err(unsupported(&format!("emit of field {field} of stream `{}`, out of range", declared.name)));
                     };
                     let mut value = expressions.expr(*value)?;
                     if value.contains("commits_") {
@@ -219,7 +219,7 @@ impl RecordPrinter {
                         value = name;
                     }
                     writes.push(format!("rt::Carried::write_pin({value}, &mut record_[{offset}..]); // {}", declared.name));
-                    if declared.name == "finish" && stream_name == "sim" {
+                    if ReservedField::Finish.is(&declared.name) && ReservedStream::Simulation.is(stream_name) {
                         writes.push(format!("commits_.finish({value});"));
                         self.finishes.set(true);
                     }
@@ -233,7 +233,7 @@ impl RecordPrinter {
             done.len() - 1
         };
         let text = if texts.is_empty() { String::new() } else { format!("; its text {} stays in the IR", texts.join(", ")) };
-        let mut lines = vec![format!("// emit! to stream `{}` @ {}:{}:{}{text}", declared.name, origin.file, origin.line, origin.col)];
+        let mut lines = vec![format!("// emit to stream `{}` @ {}:{}:{}{text}", declared.name, origin.file, origin.line, origin.col)];
         lines.extend(evaluated);
         // a stream with no value field writes nothing into its zero bytes
         let binding = if writes.is_empty() { "let" } else { "let mut" };

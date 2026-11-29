@@ -434,5 +434,4 @@ crates/piperine-lang/src/types/analog/continuity.rs::AnalogTyping::continuous_no
 crates/piperine-lang/src/types/analog/continuity.rs::Continuity::new	1
 crates/piperine-lang/src/types/generics/inference.rs::GenericsSolver::argument_types	1
 crates/piperine-lang/src/types/module/module.rs::ModuleTyping::callee_is	1
-crates/piperine-lang/src/types/module/record.rs::::is_reserved	1
 crates/piperine-lang/src/types/module/record.rs::ModuleTyping::analog_writes_reserved	1

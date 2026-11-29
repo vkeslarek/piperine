@@ -1,0 +1,16 @@
+//! A stream a function is given that turns out to be a reserved one: `emit` refuses it when the call is elaborated.
+
+module Noter(in clk: Bit) { }
+
+fn write(stream: str, n: u8) {
+    emit(stream, n: n);
+}
+
+digital for Noter {
+    on clk.rise() { write("sim", 1); }
+}
+
+module Bench() {
+    signal clk: Bit = false;
+    let noter = Noter(clk);
+}

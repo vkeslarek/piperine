@@ -1,4 +1,4 @@
-//! Scope: traces as records of the host library (analog-operators AO-09, D15, Q5): an `emit!` in
+//! Scope: traces as records of the host library (analog-operators AO-09, D15, Q5): an `emit` in
 //! `analog` is delivered as a `Record` of its stream with the Newton iteration and the analysis,
 //! and only when the run names the stream in `streams`. Each fixture is MSL written by the test
 //! and run on the Rust backend.
@@ -13,7 +13,7 @@ use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
 /// A node held at 0.3 V by a source and traced at every evaluation, to the streams `conv` and `aux`.
-const BENCH: &str = "module Top() { signal a: Electrical; }\nanalog for Top { v(a, gnd) +> 0.3; emit!(\"conv\", v = v(a, gnd), who = \"top\"); emit!(\"aux\", v = v(a, gnd)); }\n";
+const BENCH: &str = "module Top() { signal a: Electrical; }\nanalog for Top { v(a, gnd) +> 0.3; emit(\"conv\", v: v(a, gnd), who: \"top\"); emit(\"aux\", v: v(a, gnd)); }\n";
 
 /// The bench `BENCH` and its runs.
 struct Bench;

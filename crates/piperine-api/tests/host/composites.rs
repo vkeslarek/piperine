@@ -16,7 +16,7 @@ use piperine_parity::sinks::Kept;
 /// A struct, an array and a tuple param, each read by a reaction that emits what it holds.
 const DESIGN: &str = "#[derive(Repr, PartialEq)]\nstruct Gains { a: u8, b: f64, armed: bool }\n\
 module Top(in clk: Bit) {\n    g: Gains = Gains { a: 3, b: 0.5, armed: false } where g.a < 10;\n    num: [f64; 3] = [1.0, 2.0, 3.0];\n    t: (u8, bool) = (4, false);\n}\n\
-digital for Top {\n    on clk.rise() { emit!(\"seen\", a = g.a, b = g.b, armed = g.armed, n = num[2], t0 = t.0, t1 = t.1); }\n}\n";
+digital for Top {\n    on clk.rise() { emit(\"seen\", a: g.a, b: g.b, armed: g.armed, n: num[2], t0: t.0, t1: t.1); }\n}\n";
 
 /// The session of `DESIGN` over a transient that sees one rising edge of `clk` at 100 ns.
 struct Host {

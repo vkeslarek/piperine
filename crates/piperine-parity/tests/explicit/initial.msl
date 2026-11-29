@@ -11,8 +11,8 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 /// Reads a carrier that holds a written value at each rising edge, and announces its changes.
 module Written(in clk: Bit, in s: Bit<u8>) {}
 digital for Written {
-    on clk.rise() { emit!("written", value = s); }
-    on s.changed() { emit!("changed", at = now(), value = s); }
+    on clk.rise() { emit("written", value: s); }
+    on s.changed() { emit("changed", at: now(), value: s); }
 }
 
 /// A carrier with a written value.
@@ -30,9 +30,9 @@ digital for Optional {
         let by_match = match o { Some(x) => x, None => 99 };
         let by_if_let = 98;
         if let Some(x) = o { by_if_let = x; }
-        emit!("optional", by_match = by_match, by_if_let = by_if_let, by_unwrap_or = o.unwrap_or(97));
+        emit("optional", by_match: by_match, by_if_let: by_if_let, by_unwrap_or: o.unwrap_or(97));
     }
-    on o.changed() { emit!("optional_changed", at = now()); }
+    on o.changed() { emit("optional_changed", at: now()); }
 }
 
 /// A carrier of type `Option<u8>` with no initial value: it starts at `None`.
@@ -56,7 +56,7 @@ module SetBench() {
 
 /// A carrier read through `prev()` at each rising edge, beside its value.
 module Previous(in clk: Bit, in q: Bit<u8>) {}
-digital for Previous { on clk.rise() { emit!("previous", prev = q.prev(), value = q); } }
+digital for Previous { on clk.rise() { emit("previous", prev: q.prev(), value: q); } }
 
 /// Commits 9 to `q` at the first rising edge.
 module Changer(in clk: Bit, out q: Bit<u8> = 4) {}
@@ -79,7 +79,7 @@ digital for Elements {
     on clk.rise() {
         edge <- edge + 1;
         if edge == 0 { xs[1] <- Some(7); }
-        emit!("elements", first = xs[0].unwrap_or(99), last = xs[1048575].unwrap_or(99), committed = xs[1].unwrap_or(99));
+        emit("elements", first: xs[0].unwrap_or(99), last: xs[1048575].unwrap_or(99), committed: xs[1].unwrap_or(99));
     }
 }
 
@@ -92,7 +92,7 @@ module ElementsBench() {
 
 /// A module with an `Option` param no instance binds: it is `None` (EU-06 AC 1).
 module Param(in clk: Bit) { limit: Option<u8>; }
-digital for Param { on clk.rise() { emit!("param", given = limit.is_some()); } }
+digital for Param { on clk.rise() { emit("param", given: limit.is_some()); } }
 
 /// The module placed with no value for `limit`.
 module ParamBench() {

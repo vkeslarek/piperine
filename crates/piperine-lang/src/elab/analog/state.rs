@@ -71,7 +71,7 @@ pub(in crate::elab) struct AnalogScope {
     pub(in crate::elab) forks: u32,
     /// Whether the code being lowered reads `freq()` from the solve (§14.4.4): the analog block
     /// and the functions it calls (a function's `freq_` is the caller's; a reaction reads 0). An
-    /// `emit!` there is a trace (`records.rs`).
+    /// `emit` there is a trace (`records.rs`).
     pub(in crate::elab) in_analog_code: bool,
     /// The `bound_step` statements met so far: the next one's site.
     pub(in crate::elab) bounds: u32,

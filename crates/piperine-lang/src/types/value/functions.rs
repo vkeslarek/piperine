@@ -2,7 +2,7 @@
 //! the initializer of a `const`.
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BlockNode, DeclData, DeclId, DeclKind, FileId, FnParamData};
+use crate::pom::{BlockNode, DeclData, DeclId, DeclKind, FileId, FnParamData, LanguageItem};
 
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
@@ -90,9 +90,11 @@ impl ExpressionTyping<'_, '_> {
             self.generics().generic_signature(decl);
         }
         // a generic `extern "intrinsic"` function (the library's `logic`, `matches_bits`, `parse_table`) is typed through
-        // the generic path like any generic function, and a core function of `std/core.msl` (§14) by its declared
-        // signature; the other `extern` functions keep their refusal
-        if f.abi.is_some() && data.generics_span.is_none() && self.state.design.core_function_class(decl).is_none() {
+        // the generic path like any generic function; a core function of `std/core.msl` (§14) by its declared signature;
+        // `finish`, `check` and `include_str`, which the engine runs, are typed as any function (§19 rule 4, §20); the
+        // other `extern` functions keep their refusal
+        let typed_as_declared = self.state.design.language_items().item(decl).is_some_and(LanguageItem::is_typed_as_declared);
+        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && self.state.design.core_function_class(decl).is_none() {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }
@@ -102,6 +104,10 @@ impl ExpressionTyping<'_, '_> {
             let ty = match p {
                 FnParamData::Named { ty } => self.lower_type(*ty),
                 FnParamData::SelfValue => self.self_parameter(decl, child),
+                FnParamData::Variadic { ty } => {
+                    let written = self.lower_type(*ty);
+                    self.named_variadic_type(decl, child, written)
+                }
                 FnParamData::Error => {
                     let d = self.state.design.decl_data(child);
                     self.refuse(d.file, d.span, ValueForm::SelfParameter);

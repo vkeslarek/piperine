@@ -156,7 +156,7 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     // time point after start-up, that the output stays within 50 mV of the target" (run with it);
     // mixed~117bf721 "With the check in the file, every time point after 10 ms is tested, and the run completes
     // with every regulated record passing"; mixed~758eca03 "A buck converter steps 12 V down to 3.3 V ... the output settles near d . 12 V";
-    // mixed~a32dcb77 "emit!(\"loop\", ...) is the window into the loop: one record per period with the sample,
+    // mixed~4831b334 "emit(\"loop\", ...) is the window into the loop: one record per period with the sample,
     // the error and the duty just decided. duty = d prints the new value"; mixed~3bce4014 "At the end the error
     // is zero and the duty sits where 12 V times the duty, less the small drop in the switch, equals 3.3 V:
     // about 0.28"
@@ -283,7 +283,7 @@ fn e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event() {
     // where the voltage is already above
     let faulty = Faulty::elaborating("mixed~54ec481d", "module Top() { signal vin: Electrical; }\ndigital for Top { on v(vin) > 0.1 { } }\n", "Top");
     assert_eq!(faulty.first("E0430").message, "the head of `on` has type `bool`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)");
-    let fixed = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\ndigital for Top {{ on above(v(vin) - 0.1) {{ emit!(\"t\", t = now()); }} }}\n");
+    let fixed = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\ndigital for Top {{ on above(v(vin) - 0.1) {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("above.msl", &fixed).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("`above` is an event: {failure}"));
     assert_eq!(ran.stream("t").len(), 1, "one crossing, at time 0");
 }
@@ -330,7 +330,7 @@ fn e0350_every_is_not_placed_in_a_fn_and_a_named_tick_runs() {
     let in_function = "fn f() -> f64 { let t = every(0.0, 10u); 1.0 }\nmodule Top() { signal vin: Electrical; }\nanalog for Top { v(vin) +> f(); }\n";
     let faulty = Faulty::elaborating("mixed~4bd60d1d", in_function, "Top");
     assert_eq!(faulty.first("E0350").message, "`every` is placed in a `fn` or a closure: it places no instance (§8.3.4)");
-    let named = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin); let tick = every(0.0, 10u); }}\ndigital for Top {{ on tick {{ emit!(\"t\", t = now()); }} }}\n");
+    let named = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin); let tick = every(0.0, 10u); }}\ndigital for Top {{ on tick {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("tick.msl", &named).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.stream("t").len(), 4, "at 0, 10, 20 and 30 us");
 }

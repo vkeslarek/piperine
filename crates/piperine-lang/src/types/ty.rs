@@ -69,6 +69,40 @@ pub enum Ty {
     /// A type or nature parameter of the generic item being checked (`T` of `fn f<T: Repr>`),
     /// by its declaration: opaque, it offers what its bounds give and nothing else.
     Param(DeclId),
+    /// The anonymous record type the fields of one call form (§3.2.13): what the named variadic's type parameter is at
+    /// that call. It cannot be written.
+    Record(RecordType),
+}
+
+/// The anonymous record type of the fields of one call (§3.2.13): the fields in the order written, then, for a call that
+/// forwards a named variadic of the function it stands in (`..fields`, §3.2.15), that variadic's type parameter, whose
+/// fields an instantiation appends.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RecordType {
+    /// The fields written at the call, each with the type of its value.
+    pub fields: Vec<RecordField>,
+    /// The type parameter of the named variadic the call forwards, `None` for a call that forwards none.
+    pub forward: Option<DeclId>,
+}
+
+/// One field of an anonymous record type: its name and the type of its value.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RecordField {
+    /// The field's name, as written (`level` of `level: 1`).
+    pub name: String,
+    /// The type of the field's value.
+    pub value_type: Ty,
+}
+
+impl RecordType {
+    /// The record as a model author would read it, for messages: `{ level: i32, msg: str, ..F }`.
+    pub fn name(&self, design: &Design) -> String {
+        let mut parts: Vec<String> = self.fields.iter().map(|field| format!("{}: {}", field.name, field.value_type.name(design))).collect();
+        if let Some(given) = self.forward {
+            parts.push(format!("..{}", Ty::Param(given).name(design)));
+        }
+        format!("{{ {} }}", parts.join(", "))
+    }
 }
 
 /// A struct or an enum by its declaration and the generic arguments it is written with: `Pair<f64>`
@@ -176,6 +210,7 @@ impl Ty {
             Ty::Fn(params, ret) => params.iter().any(Ty::has_param) || ret.has_param(),
             Ty::Option(inner) | Ty::Range { element: inner, .. } | Ty::Iterator { element: inner, .. } | Ty::Carrier { value: inner, .. } => inner.has_param(),
             Ty::Tuple(items) => items.iter().any(Ty::has_param),
+            Ty::Record(record) => record.forward.is_some() || record.fields.iter().any(|field| field.value_type.has_param()),
             Ty::Array(element, length) => element.has_param() || matches!(length, Length::Generic(_)),
             Ty::Struct(nominal) | Ty::Enum(nominal) | Ty::Module(nominal) => nominal.arguments.iter().any(|argument| match argument {
                 GenericValue::Type(ty) => ty.has_param(),
@@ -412,6 +447,8 @@ impl Ty {
             Ty::Tuple(items) => items.iter().all(Ty::is_value),
             Ty::Fn(..) | Ty::Param(_) => true,
             Ty::Node(_) | Ty::AnyNode | Ty::Module(_) | Ty::Carrier { .. } | Ty::Event | Ty::Never => false,
+            // a record is passed whole to another named variadic, never bound or stored (§3.2.15)
+            Ty::Record(_) => false,
         }
     }
 
@@ -516,6 +553,7 @@ impl Ty {
                 Some(n) => n.text.clone(),
                 None => "type parameter".to_string(),
             },
+            Ty::Record(record) => record.name(design),
         }
     }
 }

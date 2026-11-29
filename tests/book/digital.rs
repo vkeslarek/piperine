@@ -115,15 +115,15 @@ impl Table {
     }
 }
 
-/// The counter of the chapter, with the position of its `emit!` moved.
+/// The counter of the chapter, with the position of its `emit` moved.
 struct Counter;
 
 impl Counter {
-    /// The `emit!` line of the counter's reaction.
-    const EMIT: &'static str = "        emit!(\"state\", t = now(), count = count, full = full);\n";
+    /// The `emit` line of the counter's reaction.
+    const EMIT: &'static str = "        emit(\"state\", t: now(), count: count, full: full);\n";
 
     /// The counter and its bench `Count` with a clock, `emit_after` lines of the other two statements
-    /// before the `emit!`: 0 is the Book's text (first), 1 the middle, 2 last.
+    /// before the `emit`: 0 is the Book's text (first), 1 the middle, 2 last.
     fn with_emit_after(chapter: &Chapter, emit_after: usize) -> Model {
         let counter = chapter.text("digital#1");
         let without = Edit::replace(&counter, Self::EMIT, "");
@@ -144,7 +144,7 @@ impl Counter {
 #[test]
 fn the_counter_raises_full_exactly_while_the_count_is_255() {
     // digital#1 and digital#3 (run): the counter and its bench with the clock of chapter 5; digital#2 (the
-    // listing of the stream, shown); digital~d8ecede0 "one emit!(\"state\", ...) at the top of a clocked
+    // listing of the stream, shown); digital~82174e04 "one emit(\"state\", ...) at the top of a clocked
     // reaction gives you the whole history of the block, one row per edge"; digital~6406776a "A transient
     // of a design with no analog node runs to its stop like any other and gives its table". The 257 records
     // are one per rising edge, exactly one has `full` true, the one at 255.5 us, and the Book's rows at 254.5
@@ -171,7 +171,7 @@ fn the_counter_raises_full_exactly_while_the_count_is_255() {
 
 #[test]
 fn the_emit_prints_the_same_first_in_the_middle_or_last() {
-    // digital~cc20763d: "Put the emit! first, last or in the middle: it prints the same thing, because
+    // digital~16a9b209: "Put the emit first, last or in the middle: it prints the same thing, because
     // nothing changes while a reaction runs": the 257 records are equal for the three positions
     let chapter = Chapter::read();
     let first = Counter::states(&Counter::with_emit_after(&chapter, 0));
@@ -348,7 +348,7 @@ fn the_check_passes_every_cycle_and_ends_the_run_at_the_twentieth() {
 #[test]
 fn require_writes_to_checks_as_a_pass_or_a_failure() {
     // digital~aa0c04f9 (replaces `require_writes_to_checks_and_an_unknown_pass_is_unknown`, whose unknown
-    // input has no meaning now): "The library's require(name, pass) is a function over emit! that writes a
+    // input has no meaning now): "The library's require(name, pass) is a function over emit that writes a
     // record to the reserved checks stream; the host reports each one as a pass or a failure, and there is no
     // third verdict. finish() writes to the reserved sim stream and ends the analysis at that instant": a
     // true and a false `require`, and a `finish()` at 2 us that ends a run set for 5 us
@@ -383,7 +383,7 @@ fn the_library_declares_the_monitors_and_never_runs() {
 #[test]
 fn a_reaction_at_a_time_runs_when_time_reaches_it() {
     // digital~27b7fac4: "at(t): time reaches t": `on at(2.5u)` reads `now()` as 2.5 us
-    let source = "module Top() { }\ndigital for Top { on at(2.5u) { emit!(\"hit\", t = now()); } }\n";
+    let source = "module Top() { }\ndigital for Top { on at(2.5u) { emit(\"hit\", t: now()); } }\n";
     let ran = Model::written("at.msl", source).run(Commands::transient_of("Top", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let hits = ran.stream("hit");
     assert_eq!(hits.len(), 1);
@@ -409,9 +409,9 @@ impl NetBench {
     /// The bench of digital#16: a watched copy of the board, one with no pull-up, the listing's own `Board`, and the stimulus.
     const IRQ_BENCH: &'static str = "\
 module IrqLook(irq_n: IrqLine) {}
-digital for IrqLook { on irq_n.changed() { emit!(\"line\", level = irq_n.v, strength = irq_n.s); } }
+digital for IrqLook { on irq_n.changed() { emit(\"line\", level: irq_n.v, strength: irq_n.s); } }
 module BareLook(irq_n: IrqLine) {}
-digital for BareLook { on irq_n.changed() { emit!(\"bare\", level = irq_n.v, strength = irq_n.s); } }
+digital for BareLook { on irq_n.changed() { emit(\"bare\", level: irq_n.v, strength: irq_n.s); } }
 module Watched(in clk: Bit, in req0: Bit, in req1: Bit, out pending: Bit) {
     signal irq_n: IrqLine;
     let pu = Pullup(irq_n);
@@ -438,9 +438,9 @@ module Top() {
     let board = Board(clk, r0, r1, listed);
 }
 digital for Top {
-    on pending.changed() { emit!(\"pending\", v = pending); }
-    on listed.changed() { emit!(\"listed\", v = listed); }
-    on bare_pending.changed() { emit!(\"bare_pending\", v = bare_pending); }
+    on pending.changed() { emit(\"pending\", v: pending); }
+    on listed.changed() { emit(\"listed\", v: listed); }
+    on bare_pending.changed() { emit(\"bare_pending\", v: bare_pending); }
     on at(500n) { clk <- true; }
     on at(700n) { clk <- false; }
     on at(1u) { r0 <- true; }
@@ -455,9 +455,9 @@ digital for Top {
     /// The bench of digital#17: a watched copy of the board, a net nobody drives, the listing's `Board`, and the stimulus.
     const AND_WIRE_BENCH: &'static str = "\
 module AndLook(irq_n: AndWire) {}
-digital for AndLook { on irq_n.changed() { emit!(\"net\", value = irq_n); } }
+digital for AndLook { on irq_n.changed() { emit(\"net\", value: irq_n); } }
 module AloneLook(lone: AndWire) {}
-digital for AloneLook { on lone.changed() { emit!(\"alone\", value = lone); } }
+digital for AloneLook { on lone.changed() { emit(\"alone\", value: lone); } }
 module Watched(in a: Bit, in b: Bit) {
     signal irq_n: AndWire;
     let s0 = IrqSource(irq_n, a);
@@ -478,9 +478,9 @@ digital for Top { on at(1u) { a <- true; } on at(2u) { b <- true; } on at(3u) { 
     /// The bench of digital#18: a watched copy of the bus, one with no pull-up, the listing's `I2cBus`, and the stimulus.
     const SDA_BENCH: &'static str = "\
 module SdaLook(sda: Sda) {}
-digital for SdaLook { on sda.changed() { emit!(\"net\", level = sda.v, strength = sda.s); } }
+digital for SdaLook { on sda.changed() { emit(\"net\", level: sda.v, strength: sda.s); } }
 module BareLook(sda: Sda) {}
-digital for BareLook { on sda.changed() { emit!(\"bare\", level = sda.v, strength = sda.s, z = sda.v.is_z()); } }
+digital for BareLook { on sda.changed() { emit(\"bare\", level: sda.v, strength: sda.s, z: sda.v.is_z()); } }
 module Watched(in m: Bit, in s: Bit) {
     signal sda: Sda;
     let master = OpenDrainPin(sda, m);
@@ -507,7 +507,7 @@ digital for Top { on at(1u) { m <- true; } on at(2u) { s <- true; } on at(3u) { 
     /// The bench of digital#19: a watched copy of the bus, the listing's `Bus`, and the stimulus.
     const BUS_BENCH: &'static str = "\
 module BusLook(line: TriBus) {}
-digital for BusLook { on line.changed() { emit!(\"net\", level = line.v, strength = line.s, x = line.v.is_x(), bit = line.v.to_bit()); } }
+digital for BusLook { on line.changed() { emit(\"net\", level: line.v, strength: line.s, x: line.v.is_x(), bit: line.v.to_bit()); } }
 module Watched(in d0: Bit, in oe0: Bit, in d1: Bit, in oe1: Bit) {
     signal line: TriBus;
     let a = Tribuf(line, d0, oe0);
@@ -538,7 +538,7 @@ digital for Top {
     const DATA_BENCH: &'static str = "\
 module Put(w: DataBus, in v: Bit<Option<u8>> = None) { w = v; }
 module Look(w: DataBus) {}
-digital for Look { on w.changed() { emit!(\"net\", free = w == Data::Free, five = w == Data::Byte(5), seven = w == Data::Byte(7), contended = w == Data::Contended); } }
+digital for Look { on w.changed() { emit(\"net\", free: w == Data::Free, five: w == Data::Byte(5), seven: w == Data::Byte(7), contended: w == Data::Contended); } }
 module Top() {
     signal w: DataBus;
     signal a: Bit<Option<u8>> = None;
@@ -631,7 +631,7 @@ fn the_flip_flop_runs_for_a_type_with_a_default() {
     // `None` is 7, and at the first edge, where it is 42
     let chapter = Chapter::read();
     let after = "module Top() { signal clk: Bit; signal r: Bit = true; signal d: Bit<Option<u8>> = Some(42); signal q: Bit<Option<u8>>; let o = Osc(clk) { f: 1M }; let f = Dff(clk, r, d, q) { reset: None }; }\n\
-                 digital for Top { on q.changed() { emit!(\"q\", v = q.unwrap_or(7u8), some = q.is_some()); } }\n";
+                 digital for Top { on q.changed() { emit(\"q\", v: q.unwrap_or(7u8), some: q.is_some()); } }\n";
     let model = chapter.wrapped("dff.msl", &Oscillator::text(&chapter), "digital#21", after);
     let ran = model.run(Commands::transient_of("Top", 2e-6)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "digital#21")));
     let seen: Vec<Field> = ran.stream("q").iter().map(|record| Fields::of(record, "v").clone()).collect();

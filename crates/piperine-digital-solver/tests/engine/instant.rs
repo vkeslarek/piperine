@@ -298,7 +298,7 @@ fn settle_records_carry_the_last_microstep_index() {
 fn a_record_from_the_settle_phase_is_stamped_with_the_last_microstep() {
     // §19 rules 7 and 8: a record from the settle phase carries the time point's `t` and the index
     // of its last microstep. It is observed where it is made and is no settle commit (§15 S1), so
-    // `on settle() { emit!(..) }` neither fails nor waits for the next time point. A rising clock makes
+    // `on settle() { emit(..) }` neither fails nor waits for the next time point. A rising clock makes
     // the instant run microsteps 0 and 1, so the record is at `(t, 1)`.
     let mut d = EngineBinding::engine(vec![
         ("sr", SettleRecorder::handle(), vec![("log", "log")]),

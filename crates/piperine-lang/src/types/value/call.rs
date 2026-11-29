@@ -39,6 +39,7 @@ impl ExpressionTyping<'_, '_> {
             self.refuse(file, node.span, ValueForm::ParamBlockOnCall);
             return None;
         }
+        if self.refuse_forward(file, *callee, args) { return None; }
         if self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) {
             return self.some(expr, args, None);
         }
@@ -142,6 +143,10 @@ impl ExpressionTyping<'_, '_> {
     /// the declared result as the type.
     fn function_call(&mut self, expr: ExprId, callee: ExprId, function: DeclId, args: &[Arg]) -> Option<Ty> {
         let function = self.overload_of(function, args);
+        // `include_str` is typed by its own rules, not as a call of its declaration (§20)
+        if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
+            return self.include_str(expr, args);
+        }
         if let Some(intrinsic) = self.intrinsic_of(function) {
             return self.intrinsic_call(expr, function, intrinsic, args);
         }
@@ -154,6 +159,12 @@ impl ExpressionTyping<'_, '_> {
         self.check_call_class(expr, function);
         if self.is_trait_function(function) {
             return self.trait_path_call(expr, function, args);
+        }
+        // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
+        if self.state.design.language_items().item(function) == Some(LanguageItem::Emit) {
+            let typed = self.generics().generic_call(expr, callee, function, args);
+            self.modules().emit_call(expr, args);
+            return typed;
         }
         if self.state.design.decl_data(function).generics_span.is_some() {
             return self.generics().generic_call(expr, callee, function, args);
@@ -354,6 +365,9 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expr(expr);
         let ExprKind::MethodCall { recv, method, generics, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
+        if self.refuse_forward(file, *recv, args) {
+            return None;
+        }
         if generics.is_some() {
             self.refuse_with(file, node.span, ValueForm::Method, [name.to_string()]);
             return None;

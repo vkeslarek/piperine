@@ -516,7 +516,7 @@ impl Buck {
     /// `dpwm.msl:40-80`, with the functions it calls (`rev3`, `dithered_width`). `&&` and `||` over
     /// carriers are `&` and `|` (the lowering of a read of a carrier); `N_PERIOD - 1`, `SAMPLE_COUNT`,
     /// `DEAD_COUNTS` and `N_PERIOD - DEAD_COUNTS` are folded to 399, 0, 4 and 396 (`spec.msl`).
-    /// The `Never` monitor of line 53 is a stdlib module with an `emit!`, out of this slice.
+    /// The `Never` monitor of line 53 is a stdlib module with an `emit`, out of this slice.
     ///
     /// ```text
     /// pub module Dpwm(in clk: Bit, in run: Bit, in duty: Bit<u12>, in oc: Bit, in sink_oc: Bit,

@@ -151,11 +151,4 @@ impl ExpressionTyping<'_, '_> {
         let width = word.strip_prefix('u').and_then(|digits| digits.parse::<u32>().ok()).filter(|w| (1..=64).contains(w));
         Some(width)
     }
-
-    /// Whether `ty` has a `Repr` layout (§2): what `cast` and `same` take: a scalar, an enum, or a
-    /// tuple, an array, a struct whose parts have one. An `Option` is not among them: value code
-    /// holds it as a presence and a payload.
-    pub(in crate::types) fn repr_ok(&mut self, ty: &Ty) -> bool {
-        !matches!(ty, Ty::Option(_)) && self.trait_typing().repr_levels(ty).is_some()
-    }
 }

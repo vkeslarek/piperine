@@ -13,5 +13,5 @@ module LaplaceBench() {
 }
 digital for LaplaceBench {
     on at(1u) { go <- true; }
-    on every(0.5u, 0.5u) { emit!("laplace", nd = nd, np = np, zd = zd, zp = zp, second = second); }
+    on every(0.5u, 0.5u) { emit("laplace", nd: nd, np: np, zd: zd, zp: zp, second: second); }
 }

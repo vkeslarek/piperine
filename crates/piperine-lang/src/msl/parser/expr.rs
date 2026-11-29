@@ -9,7 +9,7 @@
 //! literal or instance param block at the top level (`if x { .. }`,
 //! `match v { .. }`, `for i in r { .. }`, `on e { .. }`), as in Rust.
 
-use chumsky::input::{Emitter, MapExtra};
+use chumsky::input::MapExtra;
 use chumsky::pratt::{infix, left, none, postfix, prefix};
 
 use super::*;
@@ -66,18 +66,6 @@ enum ArrayTail {
     Repeat(Expr),
     /// `, b, c`: the other elements, none for `[a]`.
     List(Vec<Expr>),
-}
-
-/// One argument of `emit!`, parsed loosely so a wrong shape is the spec's E0602, not a generic
-/// syntax error.
-#[derive(Clone)]
-enum EmitArgument {
-    /// `name = value`.
-    Named(FieldInit),
-    /// `name: value`: a field spelled like a struct field.
-    Colon(Span),
-    /// A bare expression.
-    Positional(Expr),
 }
 
 /// What ends the left side of a simple statement.
@@ -374,11 +362,18 @@ impl ExpressionGrammar {
 
     /// `(a, name: b)`: a call's arguments, each optionally named.
     fn arguments<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<Arg>, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::identifier()
+        let forwarded = TokenInput::punctuation(Punct::DotDot).ignore_then(TokenInput::identifier()).map_with(|name, e| Arg {
+            name: None,
+            forward: true,
+            value: Expr { span: name.span, kind: ExprKind::Path(Path { segments: vec![PathSeg { ident: name.clone(), args: None }], span: name.span }) },
+            span: Loc(e.span()),
+        });
+        let written = TokenInput::identifier()
             .then_ignore(TokenInput::punctuation(Punct::Colon))
             .or_not()
             .then(handles.expr.clone())
-            .map_with(|(name, value), e| Arg { name, value, span: Loc(e.span()) })
+            .map_with(|(name, value), e| Arg { name, forward: false, value, span: Loc(e.span()) });
+        choice((forwarded, written))
             .separated_by(TokenInput::punctuation(Punct::Comma))
             .allow_trailing()
             .collect::<Vec<_>>()
@@ -441,8 +436,6 @@ impl ExpressionGrammar {
         // alternative's temporaries in one stack frame (60 KiB in a debug build).
         TokenInput::first_of(vec![
             TokenInput::literal_expression().boxed(),
-            Self::emit(handles).boxed(),
-            Self::include_string(handles).boxed(),
             Self::parenthesized(handles).boxed(),
             Self::array(handles).boxed(),
             Self::block_like(handles),
@@ -554,134 +547,10 @@ impl ExpressionGrammar {
         }
     }
 
-    /// `emit!("stream", name = value, ..)`.
-    fn emit<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        select! { Token::Ident(s) if s == "emit" => () }
-            .ignore_then(TokenInput::punctuation(Punct::Not))
-            .ignore_then(
-                Self::emit_argument(handles)
-                    .separated_by(TokenInput::punctuation(Punct::Comma))
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .delimited_by(TokenInput::punctuation(Punct::LParen), TokenInput::punctuation(Punct::RParen)),
-            )
-            .validate(|args, e, emitter| Self::emit_expression(args, e.span(), emitter))
-    }
-
-    /// One argument of `emit!`: `name = value`, `name: value` or an expression.
-    fn emit_argument<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, EmitArgument> {
-        TokenInput::first_of(vec![
-            TokenInput::identifier()
-                .then_ignore(TokenInput::punctuation(Punct::Eq))
-                .then(handles.expr.clone())
-                .map_with(|(name, value), e| FieldInit { name, value, shorthand: false, span: Loc(e.span()) })
-                .map(EmitArgument::Named)
-                .boxed(),
-            TokenInput::identifier()
-                .then_ignore(TokenInput::punctuation(Punct::Colon))
-                .then_ignore(handles.expr.clone())
-                .map_with(|_, e| EmitArgument::Colon(e.span()))
-                .boxed(),
-            handles.expr.clone().map(EmitArgument::Positional).boxed(),
-        ])
-    }
-
-    /// `E0602` at `span`: `what` is wrong in `emit!`.
-    fn emit_error(span: Span, what: &str) -> Err<'static> {
-        Rich::custom(
-            span,
-            Custom {
-                code: "E0602",
-                message: format!("{what} in `emit!`"),
-                help: Some("write `emit!(\"stream\", name = value, ..)`: a string literal, then `name = value` fields".into()),
-            },
-        )
-    }
-
-    /// The `emit!` node of its arguments over `span`: a string literal, then `name = value` fields;
-    /// an error node, every wrong argument reported, otherwise.
-    fn emit_expression(args: Vec<EmitArgument>, span: Span, emitter: &mut Emitter<Err<'_>>) -> Expr {
-        let mut args = args.into_iter();
-        let stream = match args.next() {
-            Some(EmitArgument::Positional(Expr { kind: ExprKind::Lit(l @ Lit { kind: LitKind::Str { .. }, .. }), .. })) => l,
-            other => {
-                let at = match other {
-                    Some(EmitArgument::Positional(x)) => x.span.0,
-                    Some(EmitArgument::Named(f)) => f.span.0,
-                    Some(EmitArgument::Colon(at)) => at,
-                    None => {
-                        emitter.emit(Self::emit_error(span, "the stream name is missing"));
-                        return Self::node(ExprKind::Error, span);
-                    }
-                };
-                emitter.emit(Self::emit_error(at, "the first argument is not a string literal"));
-                return Self::node(ExprKind::Error, span);
-            }
-        };
-        let mut fields = Vec::new();
-        let mut ok = true;
-        for arg in args {
-            match arg {
-                EmitArgument::Named(f) => fields.push(f),
-                EmitArgument::Colon(at) => {
-                    emitter.emit(Self::emit_error(at, "a field is not `name = value`"));
-                    ok = false;
-                }
-                EmitArgument::Positional(x) => {
-                    emitter.emit(Self::emit_error(x.span.0, "a field is not `name = value`"));
-                    ok = false;
-                }
-            }
-        }
-        if ok { Self::node(ExprKind::Emit { stream, fields }, span) } else { Self::node(ExprKind::Error, span) }
-    }
-
-    /// `include_str!("path")`.
-    fn include_string<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        select! { Token::Ident(s) if s == "include_str" => () }
-            .ignore_then(TokenInput::punctuation(Punct::Not))
-            .ignore_then(
-                handles
-                    .expr
-                    .clone()
-                    .separated_by(TokenInput::punctuation(Punct::Comma))
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .delimited_by(TokenInput::punctuation(Punct::LParen), TokenInput::punctuation(Punct::RParen)),
-            )
-            .validate(|args, e, emitter| match args.as_slice() {
-                [Expr { kind: ExprKind::Lit(l @ Lit { kind: LitKind::Str { .. }, .. }), .. }] => {
-                    Self::node(ExprKind::IncludeStr(l.clone()), e.span())
-                }
-                [x] => {
-                    emitter.emit(Self::include_string_error(x.span.0));
-                    Self::node(ExprKind::Error, e.span())
-                }
-                _ => {
-                    emitter.emit(Self::include_string_error(e.span()));
-                    Self::node(ExprKind::Error, e.span())
-                }
-            })
-    }
-
-    /// `E0611` at `span`: the argument of `include_str!` is not a string literal.
-    fn include_string_error(span: Span) -> Err<'static> {
-        Rich::custom(
-            span,
-            Custom {
-                code: "E0611",
-                message: "the argument of `include_str!` is not a string literal".into(),
-                help: Some("write `include_str!(\"path/to/file\")`".into()),
-            },
-        )
-    }
-
-    /// Any other `name!(..)` is a macro: E0901, then the group is skipped.
+    /// Any `name!(..)` is a macro: E0901, then the group is skipped; the help of `emit!(` and `include_str!(` names
+    /// the function that replaced it.
     fn macro_call<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
         TypeGrammar::path(handles, true)
-            .filter(|p: &Path| {
-                !(p.segments.len() == 1 && matches!(p.segments[0].ident.name.as_str(), "emit" | "include_str"))
-            })
             .then_ignore(TokenInput::punctuation(Punct::Not))
             .then_ignore(Recovery::skip_group())
             .validate(|_, e, emitter| {

@@ -306,7 +306,7 @@ fn inherited_lexical_forms_lex() {
 
 #[test]
 fn raw_identifier_of_an_added_keyword_is_an_identifier() {
-    // POL-10 AC 1 / A.1 rule 6: `r#word` for each of the seven added keywords
+    // POL-10 AC 1 / A.1 rule 5: `r#word` for each of the seven added keywords
     // is one raw identifier token holding the word without the prefix.
     for word in ["module", "nature", "signal", "on", "out", "flip", "after"] {
         let src = format!("r#{word}");

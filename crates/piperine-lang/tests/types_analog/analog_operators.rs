@@ -119,15 +119,15 @@ fn a_site_reached_from_analog_writing_sim_or_checks_is_e0603() {
     for (src, at) in [
         (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ require(\"n\", v(p) < 1.0); }}"), "require(\"n\", v(p) < 1.0)"),
         (format!("{items}module Top(p: Electrical) {{ }}\nanalog for Top {{ guard(v(p) < 1.0); }}"), "guard(v(p) < 1.0)"),
-        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit!(\"sim\", finish = true); }}"), "emit!(\"sim\", finish = true)"),
-        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit!(\"checks\", pass = true); }}"), "emit!(\"checks\", pass = true)"),
+        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit(\"sim\", finish: true); }}"), "emit(\"sim\", finish: true)"),
+        (format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ emit(\"checks\", pass: true); }}"), "emit(\"checks\", pass: true)"),
     ] {
         let design = SourceElaboration::design(&src);
         let d = Types::check(&design, "Top").expect_err(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0603"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{src}");
     }
-    let trace = "module Top(p: Electrical) { }\nanalog for Top { emit!(\"trace\", vp = v(p)); }";
+    let trace = "module Top(p: Electrical) { }\nanalog for Top { emit(\"trace\", vp: v(p)); }";
     let design = SourceElaboration::design(trace);
     assert!(Types::check(&design, "Top").is_ok(), "a trace on another stream types (T37 lowers it)");
 }

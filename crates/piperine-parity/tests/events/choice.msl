@@ -31,9 +31,9 @@ digital for Flag {
 /// One reaction per way of writing the choice.
 module Choices(in clk: Bit, in s: Bit) {}
 digital for Choices {
-    on pick(clk, s) { emit!("pick", t = now()); }
-    on chosen(clk, s) { emit!("chosen", t = now()); }
-    on counted(clk, s) { emit!("counted", t = now()); }
+    on pick(clk, s) { emit("pick", t: now()); }
+    on chosen(clk, s) { emit("chosen", t: now()); }
+    on counted(clk, s) { emit("counted", t: now()); }
 }
 
 /// The clock, the flag and the reactions over them.

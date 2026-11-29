@@ -114,14 +114,14 @@ impl EmbeddedPrelude {
     }
 
     /// The core names of §14, read from the built-in table and from the core primitives `std::core` declares (its
-    /// functions, its modules and `settle`), and the four the table does not carry as rows of those kinds.
+    /// functions, its modules and `settle`), and the two the table does not carry as rows of those kinds.
     fn core_names() -> Vec<String> {
         let kinds = [BuiltinKind::Method, BuiltinKind::Node];
         let mut names: Vec<String> = BUILTINS.iter().filter(|r| kinds.contains(&r.kind)).map(|r| r.name.to_string()).collect();
         let design = Self::embedded();
         let declared = LanguageItem::all().filter(|item| item.is_core_function() || item.is_core_module()).filter_map(|item| design.language_items().declaration(item));
         names.extend(declared.filter_map(|declaration| design.decl(declaration).name().map(String::from)));
-        names.extend(["Nature", "str", "emit!", "include_str!"].map(String::from));
+        names.extend(["Nature", "str"].map(String::from));
         names
     }
 
@@ -226,7 +226,7 @@ fn the_chapter_names_every_core_name() {
 fn the_chapter_has_a_part_per_namespace() {
     let design = EmbeddedPrelude::embedded();
     let namespaces = EmbeddedPrelude::std_namespaces(&design);
-    assert_eq!(namespaces.len(), 14, "{namespaces:?}");
+    assert_eq!(namespaces.len(), 15, "{namespaces:?}");
     let heads = BookHtml::headings(&BookHtml::chapter(&BookHtml::content(), "core-std"));
     let absent: Vec<String> = namespaces.iter().filter(|n| !heads.iter().any(|h| h.contains(&format!("<code>std::{n}</code>")))).cloned().collect();
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");
@@ -258,7 +258,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     // the intrinsic functions, modules (the core modules, T107) and structs (`Range`, `Iterator`, T110)
     let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(String::from)).collect();
-    assert_eq!(intrinsics.len(), 27, "{intrinsics:?}");
+    assert_eq!(intrinsics.len(), 31, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)
@@ -294,8 +294,8 @@ fn chapter_blocks_build_against_std() {
 
 #[test]
 fn a_missing_name_is_listed() {
-    let names: Vec<String> = ["ddt", "delay", "limit", "m", "emit!"].map(String::from).to_vec();
-    let html = "<p><code>ddt(x)</code> and <code>m: f64</code> and <code>emit!(\"a\")</code></p>";
+    let names: Vec<String> = ["ddt", "delay", "limit", "m", "emit"].map(String::from).to_vec();
+    let html = "<p><code>ddt(x)</code> and <code>m: f64</code> and <code>emit(\"a\")</code></p>";
     assert_eq!(BookHtml::missing(html, &names), ["delay", "limit", "m"], "every missing name is listed, in order");
     assert!(BookHtml::missing("<code>delay</code>", &["delay".to_string()]).is_empty());
 }

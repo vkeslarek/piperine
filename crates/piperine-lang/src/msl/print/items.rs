@@ -153,6 +153,9 @@ impl Printer<'_> {
                 FnParam::Named { name, ty: t, span } => {
                     Some(Kid::new(span.0, move || format!("{}: {}", name.spelled(), self.ty(t))))
                 }
+                FnParam::Variadic { name, ty: t, span } => {
+                    Some(Kid::new(span.0, move || format!("..{}: {}", name.spelled(), self.ty(t))))
+                }
                 FnParam::Error(_) => None,
             })
             .collect();

@@ -360,7 +360,7 @@ fn fn_bounds_take_closures_and_function_names() {
 
 #[test]
 fn a_call_through_an_fn_bound_is_positional_only() {
-    // §3.2.11: the arguments of `f(x)` through `F: Fn(f64) -> f64` are positional; a named one is E0140
+    // §3.2.16: the arguments of `f(x)` through `F: Fn(f64) -> f64` are positional; a named one is E0140
     let found = GenericSources::model_errors("fn twice<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(v: x) }\n");
     assert_eq!(GenericSources::codes_of(&found), ["E0140"], "{found:?}");
     assert!(found[0].diagnostic.message.contains("by position"), "{:?}", found[0]);

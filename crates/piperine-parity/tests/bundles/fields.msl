@@ -22,8 +22,8 @@ module Reader(q: flip Pipe) {
     q.ack = q.level.is_high();
 }
 digital for Reader {
-    on q.level.changed() { emit!("level", high = q.level.is_high(), unknown = q.level.is_x(), before_high = q.level.prev().is_high()); }
-    on q.ack.rise() { emit!("acks", high = q.level.is_high()); }
+    on q.level.changed() { emit("level", high: q.level.is_high(), unknown: q.level.is_x(), before_high: q.level.prev().is_high()); }
+    on q.ack.rise() { emit("acks", high: q.level.is_high()); }
 }
 
 /// A writer and a reader on one `Pipe` signal.

@@ -133,6 +133,8 @@ pub struct ExprNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Arg {
     pub name: Option<Name>,
+    /// Written `..name`: `value` is the path `name`, passed whole as the named variadic of the call.
+    pub forward: bool,
     pub value: ExprId,
     pub res: Resolution,
     pub span: Span,
@@ -216,8 +218,6 @@ pub enum ExprKind {
     Closure { params: Vec<ClosureParam>, ret: Option<TypeId>, body: ExprId },
     /// `e?`
     Try(ExprId),
-    Emit { stream: Lit, fields: Vec<FieldInit> },
-    IncludeStr(Lit),
     /// A malformed expression already reported by a diagnostic.
     Error,
 }

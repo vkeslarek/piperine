@@ -29,7 +29,7 @@ impl Bench {
     /// A watched copy of the board of the listing, the listing's own `Board`, and the stimulus.
     const IRQ_BENCH: &'static str = "\
 module LineLook(irq_n: IrqLine) {}
-digital for LineLook { on irq_n.changed() { emit!(\"line\", level = irq_n.v, strength = irq_n.s); } }
+digital for LineLook { on irq_n.changed() { emit(\"line\", level: irq_n.v, strength: irq_n.s); } }
 module Watched(in req0: Bit, in req1: Bit) {
     signal irq_n: IrqLine;
     let pu = Pullup(irq_n);
@@ -65,7 +65,7 @@ impl Commands {
 #[test]
 fn the_tour_module_runs_its_analog_and_digital_blocks() {
     // core-std#1 (run): `Tour`, one module with an `analog` block that contributes zero current and a
-    // reaction on `clk.rise()` that emits `seen`; the names it uses (Electrical, Bit, now, emit!) need no
+    // reaction on `clk.rise()` that emits `seen`; the names it uses (Electrical, Bit, now, emit) need no
     // import: the prelude
     let chapter = Chapter::read();
     let after = format!("{}module Top() {{ signal a: Electrical; signal clk: Bit = false; let t = Tour(a, clk); let r = R(a, gnd); }}\ndigital for Top {{ on at(1u) {{ clk <- true; }} }}\n", Bench::PARTS);
@@ -287,11 +287,12 @@ fn e0603_the_reserved_streams_take_records_from_reactions_only() {
 }
 
 #[test]
-fn e0605_a_reserved_stream_field_has_a_fixed_type() {
-    // core-std~64ee891d: "E0605 emit!(\"checks\", name = 3);": `name` is text
-    let source = "module Top() { }\ndigital for Top { on at(1u) { emit!(\"checks\", name = 3); } }\n";
-    let faulty = Faulty::running("core-std~64ee891d", source, Commands::transient(2e-6, None));
-    assert_eq!(faulty.first("E0605").message, "the field `name` of the stream `checks` has type `i32`: the stdlib gives it `str` (§19 rule 15)");
+fn e0603_an_emit_to_a_reserved_stream_is_refused() {
+    // values~bc5b0266: "You do not write to them with emit, which refuses them (E0603)." and the Common mistakes row
+    // of the chapter, `emit("checks", name: 3);`: the reserved streams are `finish`'s and `check`'s
+    let source = "module Top() { }\ndigital for Top { on at(1u) { emit(\"checks\", name: 3); } }\n";
+    let faulty = Faulty::running("core-std~common-mistakes", source, Commands::transient(2e-6, None));
+    assert_eq!(faulty.first("E0603").message, "`emit` writes the stream `checks`, which only `finish` and `check` write (§19 rule 4)");
 }
 
 #[test]

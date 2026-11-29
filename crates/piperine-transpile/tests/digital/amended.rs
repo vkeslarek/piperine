@@ -200,7 +200,7 @@ impl AmendedBodies {
     /// when `emits`:
     ///
     /// ```text
-    /// on clk.rise() { n <- n + 1; emit!("trace", code = 7u8, note = "edge"); }    // the emit when `emits`
+    /// on clk.rise() { n <- n + 1; emit("trace", code: 7u8, note: "edge"); }    // the emit when `emits`
     /// ```
     fn probe(b: &mut IrBuilder, emits: bool) -> BodyId {
         let u8 = ValueType::UInt(8);

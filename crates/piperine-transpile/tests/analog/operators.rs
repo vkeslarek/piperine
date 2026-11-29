@@ -55,7 +55,7 @@ impl Bodies {
         bytes
     }
 
-    /// `if v(a, gnd) > 0.5 { emit!("newton", x = v(a, gnd)) }`, the only statement of the `analog` block.
+    /// `if v(a, gnd) > 0.5 { emit("newton", x: v(a, gnd)) }`, the only statement of the `analog` block.
     fn traced_above_half() -> Ir {
         Operators::ir(|b| {
             let (probe, half) = (Operators::ex(b).probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground), Operators::ex(b).real(0.5));

@@ -10,10 +10,10 @@ module Held(p: Electrical) {}
 analog for Held { v(p, gnd) +> 1.0; }
 
 module Hits(a: Electrical) {}
-digital for Hits { on above(v(a) - 0.5) { emit!("hit", x = 1); } }
+digital for Hits { on above(v(a) - 0.5) { emit("hit", x: 1); } }
 
 module Twice(a: Electrical) {}
-digital for Twice { on (init() && v(a) > 0.0) || (init() && v(a) > -1.0) { emit!("hit", x = 1); } }
+digital for Twice { on (init() && v(a) > 0.0) || (init() && v(a) > -1.0) { emit("hit", x: 1); } }
 
 module RampBench() {
     signal a: Electrical;

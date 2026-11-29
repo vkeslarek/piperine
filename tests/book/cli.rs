@@ -86,7 +86,7 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
     let step = RcProject::ran(&chapter, "step", Overrides::default());
     assert_eq!(step.table.rows.len(), 6, "5 us every microsecond");
     let trips = step.stream("trip");
-    assert_eq!(trips.len(), 1, "the monitor's emit! writes one record: {:?}", step.records);
+    assert_eq!(trips.len(), 1, "the monitor's emit writes one record: {:?}", step.records);
     assert_eq!(trips[0].instance, "Step.mon");
     Printed::holds("6.931071e-7", trips[0].time, "the crossing's instant");
 }
@@ -134,7 +134,7 @@ fn a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_curre
 
 #[test]
 fn a_design_with_no_emit_prints_no_record_line() {
-    // cli~37f6ca25 "A design with no emit! prints no record line.": the lowpass writes no record
+    // cli~bd53c05f "A design with no emit prints no record line.": the lowpass writes no record
     let chapter = Chapter::read();
     let ran = Lowpass::model(&chapter).run(Overrides { stop: Some(1e-3), ..Lowpass::overrides("transient") }).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(ran.records.is_empty(), "no record: {:?}", ran.records);

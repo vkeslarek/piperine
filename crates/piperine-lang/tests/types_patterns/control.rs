@@ -268,11 +268,14 @@ fn closures_type_check_where_rust_allows_them() {
 #[test]
 fn a_closure_called_outside_its_class_is_e0122() {
     // §3 table: a solve-reading closure (it reads `now()`) is not callable in a const context, an
-    // emitting one (it reaches `emit!`) not in a module body.
+    // emitting one (it reaches `emit`) not in a module body.
     let solve = "module Top() { r: f64 = { let f = |x: f64| x + now(); f(1.0) }; }";
     CheckedSource::assert_refused(solve, "E0122", "solve-reading");
-    let emit = "module Top() { let f = |x: f64| { emit!(\"trace\", v = x); x }; let y = f(1.0); }";
-    CheckedSource::assert_refused(emit, "E0122", "emitting");
+    let emit = "module Top() { let f = |x: f64| { emit(\"trace\", v: x); x }; let y = f(1.0); }";
+    // `emit` is a `std` function, so this one is checked over the standard library
+    let found = CheckedSource::standard_expected_diagnostics(emit);
+    assert_eq!(CheckedSource::codes(&found), ["E0122"], "{found:?}");
+    assert!(found[0].diagnostic.message.contains("emitting"), "{}", found[0].diagnostic.message);
     // the same closures are callable in `analog`
     CheckedSource::assert_clean(&CheckedSource::source("", "let f = |x: f64| x + now(); let y = f(1.0);"));
     // a function the closure calls gives it its class

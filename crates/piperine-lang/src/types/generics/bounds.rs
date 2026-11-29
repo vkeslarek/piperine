@@ -55,6 +55,12 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 if matches!(ty, Ty::Param(param) if self.checker.generics().bounds_of(*param).contains(bound)) {
                     return true;
                 }
+                // the two record traits are the core's: no `impl` of them is written (§3.2.13)
+                match self.checker.state.design.language_items().item(*decl) {
+                    Some(LanguageItem::RecordValue) => return self.carries_record_value(ty),
+                    Some(LanguageItem::RecordFields) => return self.is_record_fields(ty),
+                    _ => {}
+                }
                 let wanted: Option<Vec<Ty>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
                 let Some(wanted) = wanted else { return false };
                 if self.checker.state.design.language_items().item(*decl).is_some_and(|item| Self::core_operator(item, ty, &wanted) || Self::core_text_element(item, ty)) {
@@ -110,6 +116,34 @@ impl BoundCheck<'_, '_> {
             LanguageItem::Integer => ty.is_integer(),
             _ => false,
         }
+    }
+
+    /// Whether `ty` implements `RecordValue` (§3.2.13): a type with `Repr`, `str`, a struct, tuple, array or `Option` of
+    /// such leaves, or a type parameter bounded by it. `()` alone has no `Repr`, so it is no field type.
+    pub(in crate::types) fn carries_record_value(&mut self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
+            Ty::Str => true,
+            other => self.checker.trait_typing().repr_levels(other).is_some() || self.checker.expressions().is_plain_composite(other, true),
+        }
+    }
+
+    /// Whether `ty` implements `RecordFields` (§3.2.13): an anonymous record type whose every field carries a
+    /// `RecordValue` and whose forwarded named variadic is bounded by `RecordFields`, or a type parameter bounded by it.
+    pub(in crate::types) fn is_record_fields(&mut self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordFields),
+            Ty::Record(record) => {
+                record.fields.iter().all(|field| self.carries_record_value(&field.value_type)) && record.forward.is_none_or(|parameter| self.parameter_bounded_by(parameter, LanguageItem::RecordFields))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the type parameter `param` is bounded by the `std` trait `item`.
+    fn parameter_bounded_by(&mut self, param: DeclId, item: LanguageItem) -> bool {
+        let wanted = self.checker.state.design.language_items().declaration(item);
+        self.checker.generics().bounds_of(param).iter().any(|bound| matches!(bound, Bound::Trait { decl, .. } if Some(*decl) == wanted))
     }
 }
 
@@ -199,11 +233,11 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// A call of a value of a type parameter bounded by `Fn(A) -> R`: its arguments are positional
-    /// only (§3.2.11, `E0140` for a named one) and checked against the bound's inputs.
+    /// only (§3.2.16, `E0140` for a named one) and checked against the bound's inputs.
     pub(in crate::types) fn call_through_bound(&mut self, expr: ExprId, parameter: DeclId, args: &[Arg]) -> Option<Ty> {
         if let Some(named) = args.iter().find(|arg| arg.name.is_some()) {
             let file = self.file_of_expr(expr);
-            self.coded(file, "E0140", named.span, "a call through an `Fn` bound takes its arguments by position (§3.2.11)".to_string(), "positional only");
+            self.coded(file, "E0140", named.span, "a call through an `Fn` bound takes its arguments by position (§3.2.16)".to_string(), "positional only");
             for arg in args {
                 self.expressions().infer(arg.value);
             }

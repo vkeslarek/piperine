@@ -8,7 +8,7 @@ analog for Held { v(p, gnd) +> 1.0; }
 module Finisher(a: Electrical, out k: Bit<f64> = 0.0) {}
 digital for Finisher {
     on at(1n) { finish(); }
-    on at(3n) { k <- 9.0; emit!("late", x = 1); }
+    on at(3n) { k <- 9.0; emit("late", x: 1); }
 }
 
 module FinishBench() {
@@ -22,7 +22,7 @@ module FinishBench() {
 module Fataler(a: Electrical, out k: Bit<f64> = 0.0) {}
 digital for Fataler {
     on at(1n) { fatal("boom"); }
-    on at(3n) { k <- 9.0; emit!("late", x = 1); }
+    on at(3n) { k <- 9.0; emit("late", x: 1); }
 }
 
 module FatalBench() {
@@ -32,11 +32,10 @@ module FatalBench() {
     let f = Fataler(a, k);
 }
 
-/// `finish` written with a false field at 1 ns and again at 2 ns: neither ends the run.
+/// `finish` is never called: the run reaches its end. (A `sim` record with a false `finish` field is no longer
+/// writable: `finish` always raises it.)
 module Idle(a: Electrical, out k: Bit<f64> = 0.0) {}
 digital for Idle {
-    on at(1n) { emit!("sim", finish = false); }
-    on at(2n) { emit!("sim", finish = false); }
     on at(3n) { k <- 9.0; }
 }
 

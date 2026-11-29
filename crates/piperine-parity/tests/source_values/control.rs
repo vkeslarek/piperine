@@ -192,7 +192,7 @@ fn the_question_mark_on_none_returns_none() {
 
 #[test]
 fn an_option_function_that_logs_or_takes_a_str_runs_its_body_once() {
-    // CV finding 13 (§19 rule 10, §1.2.9): a function returning an `Option` that reaches `emit!` or takes a
+    // CV finding 13 (§19 rule 10, §1.2.9): a function returning an `Option` that reaches `emit` or takes a
     // `str` is inlined where it stands, once per call, whichever way the `Option` is read (`unwrap_or`,
     // `match`, `if let`, `is_some`): its record appears once per call and the values are Rust's.
     let probe = |x: u8| if x > 1 { Some(x + 1) } else { None };

@@ -74,7 +74,7 @@ pub struct SessionParameter {
     pub origin: Origin,
 }
 
-/// An `emit!` in the `analog` block (§19 rule 4): one `TRACE` watch, written at every Newton
+/// An `emit` in the `analog` block (§19 rule 4): one `TRACE` watch, written at every Newton
 /// evaluation that executes the statement. Its index in the body's list is its identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TraceSite {

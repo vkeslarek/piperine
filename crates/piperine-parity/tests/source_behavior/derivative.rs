@@ -77,7 +77,7 @@ fn a_derivative_times_a_probe_is_k_v_dv_dt() {
 
 #[test]
 fn an_event_reads_the_derivative_of_the_step() {
-    // AS-07 AC 4 (§14.5.4): on `v(a)` = 1 kV/s * t, `on at(1m) { emit!("d", x = dv); }` with
+    // AS-07 AC 4 (§14.5.4): on `v(a)` = 1 kV/s * t, `on at(1m) { emit("d", x: dv); }` with
     // `let dv = ddt(v(a));` records 1000 V/s within 1e-6 relative; on a node at equilibrium (held at
     // 2 V) the same record is 0.
     let dv = DerivativeReadings::derivative_recorded_at_one_millisecond("EventBench");

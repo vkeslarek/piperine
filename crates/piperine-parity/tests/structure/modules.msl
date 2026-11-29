@@ -58,7 +58,7 @@ module CarrierBench() {
 
 /// Records `x` at 1 ms: a value input read in a reaction of the callee.
 module Sample(x: f64) {}
-digital for Sample { on at(1m) { emit!("d", x = x); } }
+digital for Sample { on at(1m) { emit("d", x: x); } }
 
 module SampleBench() {
     signal a: Electrical;

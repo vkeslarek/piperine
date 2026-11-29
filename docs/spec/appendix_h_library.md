@@ -108,7 +108,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.4 `Option`
 
-`Option` is declared in the standard library (§22.10): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration.
+`Option` is declared in the standard library (§22.11): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -246,12 +246,12 @@ The types a model may name besides the carriers of Part II and the types it decl
 | `UInt<N>` | unsigned integer of `N` levels; `uN`, `usize` | §1 rule 5 |
 | `Int<N>` | signed integer of `N` levels; `iN`, `isize` | §1 rule 5 |
 | `Float<N>` | IEEE 754 float; `fN` | §1 |
-| `Option<T>` | an optional value, the enum of §22.10 | §1, §3.2 |
+| `Option<T>` | an optional value, the enum of §22.11 | §1, §3.2 |
 | `str` | the type of a string | §1.2.9 |
 
 The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).
 
-`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.9, §3 rule 10), so a signature of the library names them. Naming them gives a range or an iterator no new position: it lives where it is used or bound by a `let` (H.7 rule 1), so a model writes neither type, as a parameter, a field, a result or the type of a `let` (`P0001`, the form of that rule), and no struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
+`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.10, §3 rule 10), so a signature of the library names them. Naming them gives a range or an iterator no new position: it lives where it is used or bound by a `let` (H.7 rule 1), so a model writes neither type, as a parameter, a field, a result or the type of a `let` (`P0001`, the form of that rule), and no struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
 
 ## H.10 Operator traits
 

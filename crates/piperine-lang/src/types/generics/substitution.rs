@@ -12,7 +12,7 @@ use crate::pom::{DeclId, DeclKind, ExprId, GenericParamData, ExprKind, FileId, G
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{Bound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
-use crate::types::{ConstTerm, GenericValue, Length, Nominal, Ty};
+use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, Ty};
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -81,8 +81,25 @@ impl Substitution {
             },
             // the node of a nature parameter an enclosing generic passed on (`Tran::<W>` inside `Tgate<W>`) follows the parameter
             Ty::Node(nature) => Ty::Node(self.replaced_nature(*nature)),
+            Ty::Record(record) => Ty::Record(self.apply_record(record)),
             Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::Unit | Ty::AnyNode | Ty::UInt(_) | Ty::Int(_) | Ty::Event | Ty::Str | Ty::Never => ty.clone(),
         }
+    }
+
+    /// The record type `record` with its fields' types replaced and, when the named variadic it forwards is given a record
+    /// type, that record's fields appended after its own (§3.2.15): an instantiation's record has every field it writes.
+    fn apply_record(&self, record: &RecordType) -> RecordType {
+        let mut fields: Vec<RecordField> = record.fields.iter().map(|field| RecordField { name: field.name.clone(), value_type: self.apply(&field.value_type) }).collect();
+        let forward = match record.forward.map(|parameter| (parameter, self.get(parameter))) {
+            Some((_, Some(GenericValue::Type(Ty::Record(given))))) => {
+                fields.extend(given.fields.iter().cloned());
+                given.forward
+            }
+            Some((_, Some(GenericValue::Type(Ty::Param(outer))))) => Some(*outer),
+            Some((parameter, _)) => Some(parameter),
+            None => None,
+        };
+        RecordType { fields, forward }
     }
 
     /// The nature a carrier of the nature parameter `nature` is a carrier of once the parameter is replaced: the nature of the

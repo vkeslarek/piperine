@@ -78,7 +78,7 @@ fn the_rc_step_charges_as_the_book_says() {
 fn si_suffixes_are_f64_and_a_plain_number_is_an_integer() {
     // welcome~58ff8428 "1k is 10³ and 1n is 10⁻⁹" (and the next sentences: an SI suffix is always an
     // f64, a plain 1 is an integer)
-    let source = "module Top() { }\ndigital for Top { on at(1u) { emit!(\"numbers\", kilo = 1k, nano = 1n, plain = 1); } }\n";
+    let source = "module Top() { }\ndigital for Top { on at(1u) { emit(\"numbers\", kilo: 1k, nano: 1n, plain: 1); } }\n";
     let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() };
     let ran = Model::written("numbers.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let numbers = ran.stream("numbers");
@@ -100,16 +100,16 @@ fn a_monitor_that_checks_every_edge_writes_one_record_per_edge() {
 
 #[test]
 fn adding_or_removing_an_emit_gives_the_same_waveforms() {
-    // welcome~aa92bd2f "Adding or removing an emit! gives the same waveforms": the bench of
-    // welcome#6 without its `emit!` line gives the table it gives with it
+    // welcome~a92ff75f "Adding or removing an emit gives the same waveforms": the bench of
+    // welcome#6 without its `emit` line gives the table it gives with it
     let chapter = Chapter::read();
-    let quiet = chapter.text("welcome#6").replace("        emit!(\"trip\", v = v(a));\n", "");
-    assert_ne!(quiet, chapter.text("welcome#6"), "the emit! line is gone");
+    let quiet = chapter.text("welcome#6").replace("        emit(\"trip\", v: v(a));\n", "");
+    assert_ne!(quiet, chapter.text("welcome#6"), "the emit line is gone");
     let with_emit = RcProject::run("step");
     let model = Model::example("rc").with_source("benches/quiet.msl", &quiet);
     let overrides = Overrides { bench: Some("benches/quiet.msl".into()), ..Overrides::default() };
     let without = model.of_run("step").run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(without.stream("trip").len(), 0, "no trip record without the emit!");
+    assert_eq!(without.stream("trip").len(), 0, "no trip record without the emit");
     assert_eq!(without.table, with_emit.table, "the same waveforms");
 }
 
@@ -140,7 +140,7 @@ fn the_inverter_drives_its_output_a_propagation_delay_after_its_input() {
     // false (that first value is a change, so the reaction records it at time zero), `a` rises at
     // 1 ns, and `y` is true 10 ps after the start and falls at 1 ns + 10 ps
     let chapter = Chapter::read();
-    let top = "module Top() { signal a: Bit = false; signal y: Bit; let inv = Inv(a, y); }\ndigital for Top { on at(1n) { a <- true; } on y.changed() { emit!(\"edge\", t = now(), v = y); } }\n";
+    let top = "module Top() { signal a: Bit = false; signal y: Bit; let inv = Inv(a, y); }\ndigital for Top { on at(1n) { a <- true; } on y.changed() { emit(\"edge\", t: now(), v: y); } }\n";
     let model = chapter.lone("inv.msl", &["welcome#21"]).with_source("inv.msl", top);
     let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-9), ..Overrides::default() };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
@@ -195,7 +195,7 @@ fn e0317_a_where_that_is_false_is_refused() {
 #[test]
 fn e0901_there_is_no_println() {
     // welcome~80317c1d: "E0901 println!(\"vout = {}\", v(vout));": there is no println!
-    let given = Mistake::refused("welcome~80317c1d", "welcome#6", "emit!(\"trip\", v = v(a));", "println!(\"vout = {}\", v(a));", Overrides::default());
+    let given = Mistake::refused("welcome~80317c1d", "welcome#6", "emit(\"trip\", v: v(a));", "println!(\"vout = {}\", v(a));", Overrides::default());
     assert_eq!(given[0].code, "E0901");
     assert_eq!(given[0].message, "macros are not part of the language");
 }

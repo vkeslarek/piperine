@@ -139,7 +139,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether `decl` is a `const` item whose initializer is an `include_str!`.
     fn is_text_const(&self, decl: DeclId) -> bool {
         match &self.state.design.decl_data(decl).kind {
-            DeclKind::Const(ConstData { value: Some(value), .. }) => matches!(self.state.design.expr_node(*value).kind, ExprKind::IncludeStr(_)),
+            DeclKind::Const(ConstData { value: Some(value), .. }) => self.state.design.included_path(*value).is_some(),
             _ => false,
         }
     }

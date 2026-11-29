@@ -5,7 +5,6 @@ crates/piperine-lang/src/elab/digital/resolvers.rs	1
 crates/piperine-lang/src/elab/structure/override_text.rs	5
 crates/piperine-lang/src/msl/lexer.rs	13
 crates/piperine-lang/src/msl/parser/diagnostics.rs	1
-crates/piperine-lang/src/msl/parser/expr.rs	2
 crates/piperine-lang/src/msl/parser/pat.rs	4
 crates/piperine-lang/src/msl/print.rs	1
 crates/piperine-lang/src/msl/print/expressions.rs	1
@@ -24,7 +23,6 @@ crates/piperine-lang/src/types/carrier/carrier.rs	8
 crates/piperine-lang/src/types/catalogue.rs	30
 crates/piperine-lang/src/types/generics/bounds.rs	1
 crates/piperine-lang/src/types/generics/generics.rs	4
-crates/piperine-lang/src/types/module/record.rs	5
 crates/piperine-lang/src/types/module/template_items.rs	1
 crates/piperine-lang/src/types/result_table.rs	1
 crates/piperine-lang/src/types/traits/derives.rs	2

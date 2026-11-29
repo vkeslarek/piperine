@@ -2,7 +2,7 @@
 //! expression statement, a contribution in the structured form of an `analog` block, and an
 //! assignment (composite-values CV-01 to CV-03: `x = e;`, `x = x + e;`, through field and index
 //! projections). The values a statement holds print through the owner's `ExpressionPrinter`; a
-//! trace, an `emit!` and a commit through its `RecordPrinter`.
+//! trace, an `emit` and a commit through its `RecordPrinter`.
 
 use piperine_ir::{Addend, BinaryOp, Expr, ExprId, Local, Place, Projection, QuantityRole, Stmt, StmtId, TypeKind, ValueType};
 
