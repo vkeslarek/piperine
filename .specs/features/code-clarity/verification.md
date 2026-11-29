@@ -3646,3 +3646,39 @@ The T124 Departures and commit say 1 672 rows. The file holds 1 670 after T125 d
 
 - N1: the `undocumented_items` (48), `crate_docs`, `impls_away_from_their_type` re-keys of T126 are net-zero (multiset diff) — accepted.
 - N2: the `deps` → `dependencies` pull-forward from T137 and abi `Statement` → `ShapeStatement` are justified (allowance co-location; the IR takes the bare name). The changed cache hash of compiled designs is acceptable: no on-disk format promises it.
+
+## Phase 18 — re-verification (fix round 1, 14b6d172f)
+
+**Verdict**: FAIL (one Medium: the P18-2 fix silences a guard that held at the base; two Low notes). Every gate is green and every other finding is closed.
+**Head**: 14b6d172f on `feature/code-clarity-p18`. Gates rerun as before (target-a, guard sources touched first).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings |
+| `cargo test -p piperine-repository-guards` | 131 passed, 0 failed |
+| `-p piperine-ir -p piperine-ir-fixtures -p piperine-transpile` | 333 passed, 0 failed |
+| `-p piperine-lang -p piperine-plan -p piperine-interp -p piperine-api` | 1 933 passed, 0 failed |
+| `-p piperine-abi -p piperine-analog-solver -p piperine-solver` | 507 passed, 0 failed |
+| `-p piperine-cli` | 144 passed, 0 failed |
+| `-p piperine --test book --test integrated` | 400 passed, 0 failed |
+| `-p piperine-parity` | 658 passed, 0 failed |
+
+| Finding | Re-check | Closed |
+| --- | --- | --- |
+| P18-1 | stale `uncited_tests.tsv` row deleted; `every_unnamed_test_has_exactly_one_verdict` green | yes |
+| P18-2 | every `impl` of the file holding `impl Ir {` and `impl<'a> Body<'a> {` is guarded, `handle_impls >= 7` asserted. But see P18-R1 | no |
+| P18-3 | `visit_item_enum` records `Fields::Named` of each variant with scope `Enum::Variant` (unit test `a_variant_with_named_fields_lists_each_field_under_its_variant`). The IR variant fields are spelled out (`arguments`, `function`, `magnitude`, `operator`, `left`/`right`, …); `piperine-ir` has no allowance file. `undeclared_words` 1 215 → 1 362. A per-file multiset diff gives +182/−35 findings: the added keys are variant fields or the demoted glossary terms (`Pod`, `Rhs`/`rhs`/`lhs`, `Rng`), and the removed lines are count updates of the same keys. This is the allowed one-time measurement raise | yes |
+| P18-4 | `docs/pom/model.md` cites `src/pom/reflect.rs` | yes |
+| P18-5 | `collisions_with_declared` (unit test + `the_rename_map_is_complete_and_collision_free`) checks new type names against every declared type, product and test; the 7 clashing rows take a subject | yes |
+| P18-6 | handles are `NatureHandle`/`FunctionHandle`/`InstanceHandle`/`NetHandle`; `diagnostic_name` is the full variant (`LessEqual`), its one assertion follows. That agrees with the transpiler's `{op:?}` | yes |
+| P18-7 | `kmax`, `osc`, `integ`, `rng`, `pod`, `err`, `rhs`, `lhs` dropped with map rows; `sim` narrowed to the reserved stream; `io` kept (accepted). Three tests renamed through `repoints/T126.tsv`; the new names exist and the old ones are gone from code | yes |
+| P18-8 | counts corrected in tasks.md | yes |
+
+### P18-R1 (Medium): the new handle guard drops the `Body` impl outside the handle module
+
+`a_finished_ir_has_no_mutating_operation` (`crates/piperine-ir/tests/model/model.rs:45`) now guards only `Ir` impls, plus every impl in the one file that holds both `impl Ir {` and `impl<'a> Body<'a> {`. `crates/piperine-ir/src/dependencies/queries.rs:11` holds `impl<'a> Body<'a> {`, the only handle impl outside `handle.rs`. The base's prefix `"Body<"` guarded it; the new rule does not, so a `&mut self` method there would pass. Fix: collect the type names the handle module implements, then guard any impl in any file whose target starts with one of them (keep the `>= 7` assertion).
+
+### Judgements asked for
+
+- **`CurrentSourceDesign` / `VoltageSourceDesign` (Low, note for T136).** `crates/piperine-transpile/tests/golden/{isource,vsource}.rs` are generated files. Their `struct Isource` is the name of the MSL fixture body (`devices.msl:24`), not a Rust name anyone writes. The `Design` suffix is a placeholder chosen only to avoid the `piperine-device-fixtures` `CurrentSource`/`VoltageSource`. It also makes these two goldens unlike `Resistor`, `Capacitor` and `Diode`. Either of two fixes is cleaner. (a) Exempt `tests/golden/` from the declared-name scan as generated output; its names are the model's. (b) At T136, rename the fixture body to `CurrentSource`/`VoltageSource` and let the goldens regenerate, accepting the fixture-vs-golden test clash, for example by having `collisions_with_declared` ignore generated files. I recommend (a).
+- **Rust mirrors of MSL fixtures (Low, note for T136).** `crates/piperine-parity/tests/source_values/aggregates.rs:190` documents `Tx` as "`enum Tx { … Data { n: u3 } … }` of `enums.msl`, in Rust", and `Shape::Rect { w, h }` and `Level::High { b }` mirror MSL the same way. The map's rows 1840–1843 (`b`→`bit`, `h`→`height`, `n`→`count`, `w`→`width`) are behaviour-safe, since the comparisons are by value. But they would break the side-by-side reading those comments promise. At T136, rename the MSL fixture fields to the same full words (`Data { count: u3 }`, `Rect { width, height }`, `High { bit }`) so that the mirror stays literal. The parity expectations are by value and do not change.
