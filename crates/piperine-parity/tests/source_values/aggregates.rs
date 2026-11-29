@@ -795,7 +795,7 @@ fn derived_repr_layout_and_width_follow_section_2() {
     assert_eq!(carriers.once("w_wrap"), vec![wrap.bits.len() as u8], "Wrap is (u8, bool), [u8; 3] and Option<u8>: 9 + 24 + 9");
     // the bytes a pin holds: the parts' values in field order (the tag first), then the known byte
     assert_eq!(carriers.once("s"), Carriers::known(&[7, 1]));
-    assert_eq!(carriers.once("tx"), Carriers::known(&[1, 5]), "the tag of Data, then n");
+    assert_eq!(carriers.once("tx"), Carriers::known(&[1, 5]), "the tag of Data, then count");
 }
 
 #[test]
@@ -908,7 +908,7 @@ fn a_record_carries_a_composite_field_and_its_type() {
     let records = out.borrow().clone();
     assert_eq!(records.len(), 2, "one record per rising edge: {records:?}");
     // the fields in order: t (f64, 8), pair (u8, f64), arr (3 u8), tup (u8, bool),
-    // tx (tag 1 = Data, n = 5): each at the next offset its alignment allows
+    // tx (tag 1 = Data, count = 5): each at the next offset its alignment allows
     let mut wanted: Vec<u8> = Vec::new();
     let pad = |bytes: &mut Vec<u8>, align: usize| bytes.resize(bytes.len().next_multiple_of(align), 0);
     // `t` is the time of the edge: read it back from the record rather than compute it
