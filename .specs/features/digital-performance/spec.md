@@ -1,5 +1,7 @@
 # Digital Performance Specification
 
+> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates/types, the digital solver's `FunctionRun`/`ReactionRun` split) and `device-abi-simplification`; re-read against the code of the day and amend before planning tasks. V1 position: 4 in `ROADMAP.md` (after the ABI refactor, before `spice-models`) — "super importante".
+
 **Status**: POSTPONED (user, 2026-11-22). Not in the automatic queue. It is scheduled after item 13
 (`spec-closure`) and after the `code-clarity` refactor; no design, no tasks until the user reopens it.
 
