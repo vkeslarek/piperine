@@ -4007,3 +4007,88 @@ Fix: correct these cells. The three `mapping.md` cells take the variant names ba
 
 - N1: the docs check skips any backticked span that is not a bare word, `Type::member` or `name()`. That covers signatures (`type_node(&self, id: TypeId)`), generics (`Option<ReflectedBinding<'d>>`, `Vec<PomDoc>`) and struct-like cells (`{ meta: PomMetadata, … }`), which hold most of the type names in the Returns columns. A stale `Vec<Doc>` would pass. Fix: split such spans into their identifiers and `A::b` pairs and judge each, ignoring lower-case identifiers. Do it before T137/T139, or with T140.
 - N2: a bare CamelCase token passes when *any* enum declares a variant of that spelling, so a stale type name that is also some variant (`Index`, `Path`, `Field`) passes. That is how the P19-R1 type-for-variant cells would also slip past. Accepted as a limit of a spelling-level check. Judging a `Kind` (`A`, `B`) list against the enum named before it would close it.
+
+## Phase 21 — verification
+
+**Verdict**: FAIL (two Medium, three Low). Every gate is green and nothing changes behaviour: the goldens, the Book and the inventory changed by identifier only, no twin or parity value moved, and no test was lost. The Mediums are a comment guard that cannot see a whole class of stale names it claims to cover, and one module name that is not true of what the module holds.
+**Head**: d80735fa9 on `feature/code-clarity-p21`. Base 34921da7d.
+**Verifier**: independent sub-agent (Opus; author != verifier). Gates rerun with `CARGO_TARGET_DIR=/var/tmp/piperine-target-a`, `TMPDIR=/var/tmp/piperine-tmp-a`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, after touching `crates/piperine-repository-guards/src/*.rs`, one cargo command at a time.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` (Build line) | 0 warnings, 0 errors |
+| The four `--no-run` lines of the Build line (parity buck ×7, api `buck_long`, cli `buck`/`book_buck`, piperine `buck_scenarios`/`book_buck`) | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 138 passed |
+| `-p piperine-language -p piperine-language-fixtures` (doctests included) | 1 491 passed |
+| `-p piperine-transpile` | 168 passed |
+| `-p piperine-api -p piperine-plan -p piperine-interpreter -p piperine-cli -p piperine-project` | 647 passed |
+| `-p piperine-parity` | 658 passed |
+| `-p piperine --test book --test integrated` | 400 passed |
+
+### Checks
+
+| Check | Evidence | Holds |
+| --- | --- | --- |
+| T137 module rows applied | All 30 module rows: the new `mod` is declared in the row's file and the old one is gone. No `mod` of the old names is left in the tree (`pom/reflect.rs::handle` and `ir::dependencies` are words and not in the map). The one row whose `file` column was not re-keyed is `int` (see P21-5) | yes |
+| T137 runtime rows | The 19 rows are declared under their new names in `src/runtime/*.rs`, and no old declaration is left. The generated code and `RESERVED` follow | yes |
+| Goldens by identifier only | Token word diff of `tests/golden/` (5 files, 60/60 lines): `Dual`→`RealDual` 45, `Real`→`RuntimeReal` 25, `d`→`derivatives` 18, `rt`→`runtime` 15, `v`→`value` 9. No other token changed | yes |
+| Book | `content.html`: `piperine_language::pom`, two crate-graph nodes, two crate-table rows, `RuntimeReal` in `compiler#3`. `inventory.tsv`: only the `compiler#3` fingerprint and the `book::mixed`→`book::mixed_design` keys. No twin, parity fixture or `.msl` text changed apart from the crate name in `std/lib.msl`'s `//!` and its preformat twin | yes |
+| No test lost | `#[test]` count 4 462 → 4 466 (the guard and its three unit tests). No test function was renamed or removed in the range | yes |
+| Crate renames complete | `Cargo.toml` members, default-members, workspace deps and package names. `CLAUDE.md`, `AGENTS.md`, `README.md`, `GAPS.md`, `ROADMAP.md`, `docs/spec`, `docs/pom`, the Book and `mkdocs.yml` hold no old crate name or module path (`GAPS.md:63` is `piperine-lang-server`, the deleted crate). The guards' data and sources hold none either. Residual `piperine-lang`/`piperine-interp` hits are only `proofs*.md`, `retired.tsv`, the feature's own narrative files and `repoints/T138,T139.tsv`, as the departures say. The ticked `cargo test -p piperine-lang` boxes of done tasks are history | yes |
+| History kept | The crates moved with `git mv` (`git log --follow` of `piperine-language/src/lib.rs` crosses f36689d75). Git lists four small files as add/delete: `interpreter/tests/interpreter/main.rs` (10 lines, one changed), the allowance TSVs, and `rt.rs`→`runtime.rs` (54 of 157 lines changed). That is git's similarity threshold, not a lost move | yes |
+| Comment sweep is comments only | `-U0` diff of 5d315b2bf and d80735fa9, outside the two guard files: every changed line is a comment. Spot checks of 40 `A::b` targets resolve to declared items, with one exception (P21-5) | yes |
+| N1/N2 docs check | Planted in `docs/pom/model.md`: `Vec<TypeKind>`, `fn f(&self) -> Option<DeclData>` and a `BodyStatementKind` variant row `Index`. All three were reported, and the page was restored. The new `MSL_NAMES` entries (`Voltage`, `Current`, `Target`, `Point`, `Stream`, `Cell`, `Tr`, `Piperine`, `Kept`) are the MSL examples of `docs/pom` | yes |
+| `no_renamed_name_survives_in_a_comment` | A planted `//! the \`NetSpec\` of a net` in `piperine-plan/src/plan.rs` fails the test (`NetSpec is now BuildNetSpec or DigitalNetSpec`). A planted `const _PLANTED: &str = "the \`NetSpec\` of a net";` passes it. Both were reverted. See P21-1 | partly |
+| Naming guards with no allowance | The 25 deleted files were empty (0 rows), so this commit deletes no finding | yes, see P21-3 |
+| 17 `///` on the guard module | These document the new code the phase adds, as `deny(missing_docs)` requires, and they are one line each. This is minimal compliance, not the suspended doc-comment sweep. Accepted | yes |
+| T139 departure (`piperine-language-fixtures`) | `grep -w piperine-lang` would otherwise match the fixtures crate, and the pair would be inconsistent. Accepted | yes |
+
+### P21-1 (Medium): a retired name spelled in a literal is never found, and it shields every comment that spells it too
+
+`RenamedNames::of` (`crates/piperine-repository-guards/src/renamed_names.rs:226-231`) counts a name as live when any non-comment segment spells it, and string literals are non-comment segments. `mentions_in` then searches literals for retired names. A name written in a literal is live by that rule, so the literal half of the search can never report anything. Worse, one stale literal makes the name live, so every comment that spells it passes too. The T140 departure says the guard covers "a comment, doc comment or literal", and the task names "diagnostics' prose". The literal case is dead.
+
+In the tree:
+- `ShapeBuf` (now `ShapeBuffer`): an assert message at `piperine-abi/src/shape.rs:213`, plus 10 comment mentions (`raw/views.rs:11,263`, `shape.rs:2,342-355`, `tests/contract/shape.rs:2,133`, `digital-solver/tests/engine/relax.rs:6`).
+- `propose_dt`/`reject_dt` (now `propose_time_step`/`reject_time_step`): an assert message at `piperine-solver/tests/transient/step_fold.rs:102`, plus about 15 comment mentions in `step_fold.rs`, `analog-solver/src/convergence.rs`, `configuration.rs`, `solver/src/analyses/transient.rs` and `tests/parity_baseline.rs`.
+- `Stmt`: Debug text at `pom/reflect/body.rs:549`, plus 6 comment spans.
+- A script count finds about 38 map names in this state. Some are legitimate, such as MSL device names inside fixture sources (`ChargedC`, `FlakyG`) and the C layout labels `Eval`/`React` in `raw.rs`.
+
+**Fix**: build `live` from code segments and `.msl` texts only. For MSL embedded in Rust literals, also count the identifiers of raw-string literals (`r#"…"#`, the form the fixtures use), or list those device names explicitly. Then fix what surfaces: the `ShapeBuf`, `propose_dt` and `Stmt` texts and their comments. Add a unit test where a plain literal spells a retired name in backticks and the test expects a finding. Correct the departure's description of the limits.
+
+### P21-2 (Medium): `msl/parser/checked_type.rs` holds the grammar of types, not checked types
+
+The design's `ty`→`checked_type` was applied to both `ty` modules. `types/checked_type.rs` holds `CheckedType`, which is true. `msl/parser/checked_type.rs` (`crates/piperine-language/src/msl/parser.rs:23`) holds `GenericsGrammar` and `TypeGrammar`, and its doc says "Types, paths and generics". That is syntax: nothing in it is checked. The new name says something false about the module, so this is the mechanical rename the standard rejects.
+
+**Fix**: name it for what it parses, e.g. `type_syntax` (beside `pattern` and `expression`). Update the `ty` row of `renames.tsv` for `msl/parser.rs`, and record the departure from design.md's single target name.
+
+### P21-3 (Low): the "strict" naming guards still read allowance files
+
+`every_declared_name_is_words_or_glossary` and `no_bare_type_name_is_declared_twice` still call `.judge(guard)`, and `allowance.rs:44-48` reads `Allowance::read(crate, guard)`. Re-creating `allowances/<crate>/undeclared_words.tsv` would quietly re-admit findings. `RenameMap::allowance_keys` and `RenameRow::allowance_key` (`rename_map.rs:32,87`) have no caller left except their own unit test.
+
+**Fix**: assert on the findings directly (an empty list) in the two naming tests, and delete `allowance_keys`/`allowance_key`, or say in their docs why they stay.
+
+### P21-4 (Low): leftovers of the `core`→`circuit` move
+
+- `CoreNet` and `CoreNetKind` (`piperine-solver/src/circuit/net.rs:20,38`) keep the prefix of a module that no longer exists.
+- The move produces `crate::circuit::circuit::CircuitInstance` (`analyses/adjoint.rs:27`, `prelude.rs:19`, `abi.rs:8`).
+- `circuit.rs:1-5` still calls the module "the solver's contracts" and lists an `element.rs` the module does not have.
+
+**Fix**: `CoreNet`→`CircuitNet` and `CoreNetKind`→`CircuitNetKind` (rename rows, with `CLAUDE.md` following). Rename the inner `circuit/circuit.rs` to `instance.rs`. Rewrite the module's `//!` to list its real children.
+
+### P21-5 (Low): the record
+
+- `renames.tsv`'s `int`→`integer` row still has `file` = `crates/piperine-transpile/src/rt.rs`, which no longer exists. The T137 departure says the file column follows the move. Change it to `src/runtime.rs`.
+- `piperine-solver/src/circuit/bind.rs:236` (d80735fa9) changed `NetSpec::analog_windows` to the bare `analog_windows`, which drops the owner. Use `DigitalNetSpec::analog_windows`.
+- T140's `**Commit**` is `test(guards): names are words or glossary terms everywhere`, but the phase landed it as three commits with other subjects. Either align the line or note the split.
+- `single_body::Alone` and `backend_pair::Both`: the modules were renamed, but the types they hold keep the old names (noted only).
+
+### Judgements asked for
+
+- **Goldens, print strings, `RESERVED`, Book `compiler#3` re-key (T137)**: accepted. Identifiers only.
+- **`piperine-language-fixtures` (T139)**: accepted.
+- **Old names left in proofs, `retired.tsv` and the feature's narrative files**: accepted.
+- **Comment sweep (95 names, 19 intra-doc links)**: accepted, apart from P21-5's one dropped owner.
+- **17 one-line `///` forced by `deny(missing_docs)`**: accepted as minimal compliance on new code.
+- **`no_renamed_name_survives_in_a_comment`**: catches comments. It does not catch literals, and stale literals shield comments (P21-1).
