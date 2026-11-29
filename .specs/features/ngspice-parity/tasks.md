@@ -26,7 +26,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 | Golden cross-check target (per domain) | integration | 1:1 to spec ACs for that domain: happy path + tolerance-miss path + ngspice-absent SKIP + vacuous-comparison guard | `tests/ngspice_*.rs` | `cargo test -p piperine --test ngspice_<domain>` |
 | Coverage gate (`ParityMatrix`) | integration | Exhaustiveness over model × domain; every `Covered` row's fixture exists; **guard proven able to fail** (MD-31) | `tests/ngspice_parity_matrix.rs` | `cargo test -p piperine --test ngspice_parity_matrix` |
 | PHDL model bodies (`headers/spice/*.phdl`) | integration | Every closed deviation covered by a golden test that fails when the fix is reverted (NGP-15, MD-38) | `tests/ngspice/*.{cir,phdl}` + the domain target | `cargo test --workspace` |
-| Flattener (`crates/piperine-lang/src/elab/lower/flatten.rs`) | unit | All branches: const index expands, non-const index still fails loud, existing fail-loud paths unchanged | `crates/piperine-lang/src/elab/lower/flatten.rs` (`#[cfg(test)] mod tests`) | `cargo test -p piperine-lang` |
+| Flattener (`crates/piperine-language/src/elab/lower/flatten.rs`) | unit | All branches: const index expands, non-const index still fails loud, existing fail-loud paths unchanged | `crates/piperine-language/src/elab/lower/flatten.rs` (`#[cfg(test)] mod tests`) | `cargo test -p piperine-language` |
 | Docs (`AGENTS.md`, `CLAUDE.md`, `ROADMAP.md`) | none | Build gate only | — | build gate only |
 
 **Note:** The strong default applies to the model layer — the repo's existing
@@ -324,7 +324,7 @@ T24
 ### T11: MOSFET channel noise uses the analytic `gm`
 
 **What**: Replace `gm_est` (saturation-only `beta * vgst`) with the model's analytic `gm` in mos1/mos2/mos3 channel noise; fixture must sweep **into the linear region**.
-**Where**: `crates/piperine-lang/headers/spice/mos.phdl` (:471, :1209, :1768), `tests/ngspice/noise_mos_linear.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/mos.phdl` (:471, :1209, :1768), `tests/ngspice/noise_mos_linear.{cir,phdl}` (new)
 **Depends on**: T9
 **Reuses**: ngspice `mos1noi.c` (`MOS1gm`) as the reference
 **Requirement**: **NGP-08**, NGP-15
@@ -346,7 +346,7 @@ T24
 ### T12: JFET channel noise — analytic `gm` and `nlev = 3`
 
 **What**: Same `gm_est` replacement for jfet, plus the missing `nlev = 3` noise form.
-**Where**: `crates/piperine-lang/headers/spice/jfet.phdl` (:285), `tests/ngspice/noise_jfet.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/jfet.phdl` (:285), `tests/ngspice/noise_jfet.{cir,phdl}` (new)
 **Depends on**: T11
 **Reuses**: ngspice `jfetnoi.c`
 **Requirement**: **NGP-08**, **NGP-13**, NGP-15
@@ -368,7 +368,7 @@ T24
 ### T13: Switch ON-state thermal noise
 
 **What**: Add ON-state thermal noise to `sw`/`csw`, matching ngspice `swnoise.c`.
-**Where**: `crates/piperine-lang/headers/spice/switches.phdl`, `tests/ngspice/noise_switch.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/switches.phdl`, `tests/ngspice/noise_switch.{cir,phdl}` (new)
 **Depends on**: T11
 **Reuses**: ngspice `swnoise.c`
 **Requirement**: **NGP-09**, NGP-15
@@ -390,7 +390,7 @@ T24
 ### T14: Flicker noise with `cox = 0`
 
 **What**: Substitute ngspice's `1e-7` when `cox = 0` in MOSFET flicker noise instead of dividing by zero.
-**Where**: `crates/piperine-lang/headers/spice/mos.phdl`, `tests/ngspice/noise_mos_cox0.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/mos.phdl`, `tests/ngspice/noise_mos_cox0.{cir,phdl}` (new)
 **Depends on**: T11
 **Reuses**: ngspice `mos1noi.c`
 **Requirement**: **NGP-12**, NGP-15
@@ -411,7 +411,7 @@ T24
 ### T15: BJT `VAF`/`VAR` temperature dependence
 
 **What**: Replace the hardcoded identity temperature scaling of `VAF`/`VAR` with ngspice's dependence.
-**Where**: `crates/piperine-lang/headers/spice/bjt.phdl`, `tests/ngspice/temp_bjt.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/bjt.phdl`, `tests/ngspice/temp_bjt.{cir,phdl}` (new)
 **Depends on**: T8
 **Reuses**: ngspice `bjttemp.c`
 **Requirement**: **NGP-14**, NGP-15
@@ -517,7 +517,7 @@ codegen feature (recorded in ROADMAP).
 ### T18: Source-stepping scale on `vsrc` and `isrc`
 
 **What**: Apply the source-stepping scale (`CKTsrcFact`) in `vsrc`, and cover the TRANOP case in `isrc`.
-**Where**: `crates/piperine-lang/headers/spice/sources.phdl`, `tests/ngspice/homotopy_bias.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/sources.phdl`, `tests/ngspice/homotopy_bias.{cir,phdl}` (new)
 **Depends on**: T9
 **Reuses**: `DcAnalysisState`'s source-stepping scale (Part VII §15.6)
 **Requirement**: **NGP-11**, NGP-15
@@ -555,7 +555,7 @@ defect) in `ngspice_nmos3_id_vds_sweep`.
 ### T19: `urc` geometric taper
 
 **What**: Replace the uniform ladder with ngspice's geometric taper (the `K` parameter) in the existing fixed-N modules.
-**Where**: `crates/piperine-lang/headers/spice/urc.phdl`, `tests/ngspice/urc_taper.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/urc.phdl`, `tests/ngspice/urc_taper.{cir,phdl}` (new)
 **Depends on**: T9
 **Reuses**: ngspice `urc/urcsetup.c`; the existing `urc_seg` submodule
 **Requirement**: **NGP-16**, NGP-15
@@ -577,7 +577,7 @@ defect) in `ngspice_nmos3_id_vds_sweep`.
 ### T20: `urc` `ISPERL` diode-mode shunt path
 
 **What**: Add the diode-mode shunt branch selected by `ISPERL`.
-**Where**: `crates/piperine-lang/headers/spice/urc.phdl`, `tests/ngspice/urc_isperl.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/urc.phdl`, `tests/ngspice/urc_isperl.{cir,phdl}` (new)
 **Depends on**: T19
 **Reuses**: `urc_seg`; `spice::diode`
 **Requirement**: **NGP-17**, NGP-15
@@ -597,7 +597,7 @@ defect) in `ngspice_nmos3_id_vds_sweep`.
 ### T21: `gap-3` — expand array nets with a constant index
 
 **What**: In the flattener's `remap`, expand an indexed `NetRef` whose index is an elaboration constant into its scalar net; a non-constant index still fails loud.
-**Where**: `crates/piperine-lang/src/elab/lower/flatten.rs`
+**Where**: `crates/piperine-language/src/elab/lower/flatten.rs`
 **Depends on**: T9
 **Reuses**: The existing fail-loud path (`inline_indexed_netref_fails_as_gap3_deferred` becomes a *non-const* test)
 **Requirement**: **NGP-20**, **NGP-21**
@@ -620,7 +620,7 @@ defect) in `ngspice_nmos3_id_vds_sweep`.
 ### T22: Re-author `urc` as a single generic `urc[N]`
 
 **What**: Replace `urc2`/`urc5`/`urc10` with one `urc[N]` using `wire tap : Electrical[N+1]` and a `StructuralFor`; delete the hand-unrolled triple and the authoring-choice comment that explained it.
-**Where**: `crates/piperine-lang/headers/spice/urc.phdl`
+**Where**: `crates/piperine-language/headers/spice/urc.phdl`
 **Depends on**: T21
 **Reuses**: T21's expansion; the existing `urc_seg`
 **Requirement**: **NGP-18**, **NGP-22**
@@ -650,7 +650,7 @@ defect) in `ngspice_nmos3_id_vds_sweep`.
 ### T23: `urc` `FMAX` → `N` auto-selection
 
 **What**: Derive `N` from `FMAX` by ngspice's rule when `N` is not given.
-**Where**: `crates/piperine-lang/headers/spice/urc.phdl`, `tests/ngspice/urc_fmax.{cir,phdl}` (new)
+**Where**: `crates/piperine-language/headers/spice/urc.phdl`, `tests/ngspice/urc_fmax.{cir,phdl}` (new)
 **Depends on**: T22
 **Reuses**: ngspice `urcsetup.c`'s N-selection formula
 **Requirement**: **NGP-19**

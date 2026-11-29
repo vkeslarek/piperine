@@ -28,7 +28,7 @@ use of the language server just shipped.
 
 | Feature | Reason |
 |---------|--------|
-| Fully context-aware predictive-parser fix for BUG-4 | The parser's cursor/backtrack machinery (`piperine-lang/src/parse/`, hand-written — CLAUDE.md: "edit with care") would need real block-type tracking to know precisely *which* block is closing at any given `}`. The completion-layer heuristic in this spec fixes the reported symptom (true top-level) without touching that machinery. |
+| Fully context-aware predictive-parser fix for BUG-4 | The parser's cursor/backtrack machinery (`piperine-language/src/parse/`, hand-written — CLAUDE.md: "edit with care") would need real block-type tracking to know precisely *which* block is closing at any given `}`. The completion-layer heuristic in this spec fixes the reported symptom (true top-level) without touching that machinery. |
 | Per-occurrence span for `Expr::Ident` (in-expression uses) | Pre-existing SPEC_DEVIATION from `language-server`'s T5/T8 — still out of scope here; not what these 4 bugs are about. |
 | Doc-commenting every stdlib header exhaustively | BUG-2 requires enough `///` content to prove the pipeline (ddt + a few others); a full doc-comment pass over every header is a separate, larger content task. |
 | `extern` decls declared inside a user's own project file (not a header) | Real, but the reported bugs are specifically about the *stdlib* surface; the fix (file-path tracking, span capture) is general and will also cover this case for free once landed — no separate work needed. |
@@ -62,7 +62,7 @@ its exact signature the same way I already can for `mod`/`param`/etc.
 resolutions fall through to the same-file fallback (`goto_def.rs::handle`),
 which applies the header file's byte-offset `decl_span` to the *current*
 document's text — wrong file, so it lands on nonsense or nothing.
-`ddt`/`Real`/etc. are declared in `crates/piperine-lang/headers/
+`ddt`/`Real`/etc. are declared in `crates/piperine-language/headers/
 operators.phdl`/`types.phdl`, embedded via `include_str!` in
 `Resolver::prelude_items()` — no on-disk path is tracked anywhere for them
 today (confirmed by reading `resolve.rs`, `symbol_index.rs`, `goto_def.rs`).
@@ -82,7 +82,7 @@ today (confirmed by reading `resolve.rs`, `symbol_index.rs`, `goto_def.rs`).
    goto-definition SHALL still work as it does today (no regression).
 
 **Independent Test**: goto on `ddt` inside any PHDL analog body opens
-`crates/piperine-lang/headers/operators.phdl` at the `extern operator ddt`
+`crates/piperine-language/headers/operators.phdl` at the `extern operator ddt`
 line.
 
 ---

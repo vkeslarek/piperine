@@ -1,7 +1,7 @@
 //! The Book's command line (feature `msl-cli`, T36; CLI-19): every listing of the Book that
 //! claims to be what `piperine` prints is held to the real binary, and every file the Book shows
 //! of an example project is held to that project. The Book is `docs/book/content.html`, read with
-//! plain string functions as `piperine-lang`'s `tests/book.rs` reads it (sections by
+//! plain string functions as `piperine-language`'s `tests/book.rs` reads it (sections by
 //! `<section id="..">`, blocks by `<pre data-lang="..">`, code spans by `<code>`).
 //!
 //! The Book marks its listings with attributes the guard reads:

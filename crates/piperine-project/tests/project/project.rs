@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::support;
 use support::PackageDirectory;
 
-use piperine_lang::pom::Reflect;
+use piperine_language::pom::Reflect;
 use piperine_project::ProjectRoot;
 
 /// The Rust source files under a directory.

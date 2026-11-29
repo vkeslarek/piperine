@@ -68,7 +68,7 @@
 
 ## Round 2
 
-Judged over 5b328afb: `elab/lower.rs`, `elab/elaborator.rs`, `elab/analog.rs`, `elab/contribute.rs` against `piperine-ir/src/check.rs`, the tests of the seven closing commits, and throwaway probes (not committed). The twins in `tests/ngspice/*.msl` and `crates/piperine-lang/tests/fixtures/elab/*.txt` are untouched since round 1; `elab_entry`, `elab_instances` and `elab_unlowered` rerun green at 5b328afb (C1 byte-compares every golden).
+Judged over 5b328afb: `elab/lower.rs`, `elab/elaborator.rs`, `elab/analog.rs`, `elab/contribute.rs` against `piperine-ir/src/check.rs`, the tests of the seven closing commits, and throwaway probes (not committed). The twins in `tests/ngspice/*.msl` and `crates/piperine-language/tests/fixtures/elab/*.txt` are untouched since round 1; `elab_entry`, `elab_instances` and `elab_unlowered` rerun green at 5b328afb (C1 byte-compares every golden).
 
 | Round-1 finding | Closing commit | Holds | Evidence |
 | --- | --- | --- | --- |

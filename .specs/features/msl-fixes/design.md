@@ -63,10 +63,10 @@ flowchart LR
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| `Catalogue::method` and its tables | `crates/piperine-lang/src/types/catalogue.rs` | Extend the row type with argument types and a result type (today: "each of the receiver's type", result `Self`) |
-| `Checker::apply` | `crates/piperine-lang/src/types/call.rs:91` | Replace its arity test with §3.2's binding of positional, left-out and named arguments; record the binding per call |
-| `lower_option`, `lower_option_method`, `lower_option_let` | `crates/piperine-lang/src/elab/compound.rs:521` | An `Option` is a pair `(is, val)` in the IR; every new `Option` row lowers to a pair, and an `Option` parameter becomes two parameters |
-| `Disjunct`, `lower_reaction` | `crates/piperine-lang/src/elab/events.rs:92` | The split branch becomes one reaction on every disjunct's event with a guard read of which event fired |
+| `Catalogue::method` and its tables | `crates/piperine-language/src/types/catalogue.rs` | Extend the row type with argument types and a result type (today: "each of the receiver's type", result `Self`) |
+| `Checker::apply` | `crates/piperine-language/src/types/call.rs:91` | Replace its arity test with §3.2's binding of positional, left-out and named arguments; record the binding per call |
+| `lower_option`, `lower_option_method`, `lower_option_let` | `crates/piperine-language/src/elab/compound.rs:521` | An `Option` is a pair `(is, val)` in the IR; every new `Option` row lowers to a pair, and an `Option` parameter becomes two parameters |
+| `Disjunct`, `lower_reaction` | `crates/piperine-language/src/elab/events.rs:92` | The split branch becomes one reaction on every disjunct's event with a guard read of which event fired |
 | `ir::typing::method` | `crates/piperine-ir/src/typing.rs:112` | One arity and type row per new `Method` |
 | `trait Real`, `Dual<N>` | `crates/piperine-transpile/src/rt/real.rs` | One method per differentiable row with its derivative; unit tests beside the existing `abs`/`min` ones |
 | `UInt<N>`, `Int<N>` | `crates/piperine-transpile/src/rt/int.rs` | `abs`, `pow`, `rem_euclid`, `signum`, `saturating_*`, overflow tests; a panic names the operation like the division by zero (`int.rs:209`) |
@@ -225,7 +225,7 @@ pub enum EventSource { /* … */ Cross { e: ExprId, ttol: Option<ExprId>, etol: 
 
 | Crate | Change |
 | ----- | ------ |
-| `piperine-lang` | `types/`: `catalogue.rs`, `call.rs`, `expr.rs`, `module.rs`, `analog.rs`, `event.rs`; `elab/`: `analog.rs`, `functions.rs`, `lower.rs`, `compound.rs`, `events.rs`, `unlowered.rs`; tests `types_*`, `elab_*` |
+| `piperine-language` | `types/`: `catalogue.rs`, `call.rs`, `expr.rs`, `module.rs`, `analog.rs`, `event.rs`; `elab/`: `analog.rs`, `functions.rs`, `lower.rs`, `compound.rs`, `events.rs`, `unlowered.rs`; tests `types_*`, `elab_*` |
 | `piperine-ir` | `model.rs`, `typing.rs`, `print.rs`, `check.rs`; `tests/amendments.rs` |
 | `piperine-plan` | `plan.rs` (`FREQ`, analysis globals, `CAP` watches, tolerance pins, fired reads); `tests/amended_shape.rs` |
 | `piperine-transpile` | `rt/real.rs`, `rt/int.rs`, `rt/flag.rs` (`unwrap`), `print/value.rs`, `print/analog.rs`, `print/cross.rs`, `print/reaction.rs` |

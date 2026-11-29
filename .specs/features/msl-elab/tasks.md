@@ -12,14 +12,14 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/msl-elab/design.md`
 **Status**: Done
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-ir || cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run entry**: `cargo test -p piperine-lang --test elab_values entry::`
-**Run params**: `cargo test -p piperine-lang --test elab_values params::`
-**Run instances**: `cargo test -p piperine-lang --test elab_structure instances::`
-**Run analog**: `cargo test -p piperine-lang --test elab_analog analog::`
-**Run unlowered**: `cargo test -p piperine-lang --test elab_structure unlowered::`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `test ! -d crates/piperine-ir || cargo build -p piperine-ir --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run entry**: `cargo test -p piperine-language --test elab_values entry::`
+**Run params**: `cargo test -p piperine-language --test elab_values params::`
+**Run instances**: `cargo test -p piperine-language --test elab_structure instances::`
+**Run analog**: `cargo test -p piperine-language --test elab_analog analog::`
+**Run unlowered**: `cargo test -p piperine-language --test elab_structure unlowered::`
 
-Executors: Sonnet implements T1 to T6 and T8 to T10; Opus implements T7 (the contribution split: a wrong sign or a misplaced `ddt` is a silent wrong answer); Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` (the crate `piperine-ir`, its `IrBuilder`, printer, `check()` and structural golden texts) and `msl-typeck` (`piperine_lang::types`) merged into the worktree first.
+Executors: Sonnet implements T1 to T6 and T8 to T10; Opus implements T7 (the contribution split: a wrong sign or a misplaced `ddt` is a silent wrong answer); Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` (the crate `piperine-ir`, its `IrBuilder`, printer, `check()` and structural golden texts) and `msl-typeck` (`piperine_language::types`) merged into the worktree first.
 
 Rules every task follows:
 
@@ -44,15 +44,15 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Entry point, determinism, the corpus, golden IR | unit | each AC of ELAB-01 and ELAB-05; one golden file per twin; device bodies equal to `piperine-ir`'s structural goldens | `crates/piperine-lang/tests/elab_entry.rs`, `tests/fixtures/elab/*.txt` | `cargo test -p piperine-lang --test elab_entry` |
-| Constants and params | unit | each AC of ELAB-02, each code with its span and path | `crates/piperine-lang/tests/elab_params.rs` | `cargo test -p piperine-lang --test elab_params` |
-| Instances, nodes, paths | unit | each AC of ELAB-03 and edge cases 1 to 3 | `crates/piperine-lang/tests/elab_instances.rs` | `cargo test -p piperine-lang --test elab_instances` |
-| Analog lowering | unit | each AC of ELAB-04 and edge case 4; every sign and parenthesis form of the split | `crates/piperine-lang/tests/elab_analog.rs` | `cargo test -p piperine-lang --test elab_analog` |
-| Forms refused by M1 lowering | unit | each AC of ELAB-06, one negative source per form | `crates/piperine-lang/tests/elab_unlowered.rs` | `cargo test -p piperine-lang --test elab_unlowered` |
+| Entry point, determinism, the corpus, golden IR | unit | each AC of ELAB-01 and ELAB-05; one golden file per twin; device bodies equal to `piperine-ir`'s structural goldens | `crates/piperine-language/tests/elab_entry.rs`, `tests/fixtures/elab/*.txt` | `cargo test -p piperine-language --test elab_entry` |
+| Constants and params | unit | each AC of ELAB-02, each code with its span and path | `crates/piperine-language/tests/elab_params.rs` | `cargo test -p piperine-language --test elab_params` |
+| Instances, nodes, paths | unit | each AC of ELAB-03 and edge cases 1 to 3 | `crates/piperine-language/tests/elab_instances.rs` | `cargo test -p piperine-language --test elab_instances` |
+| Analog lowering | unit | each AC of ELAB-04 and edge case 4; every sign and parenthesis form of the split | `crates/piperine-language/tests/elab_analog.rs` | `cargo test -p piperine-language --test elab_analog` |
+| Forms refused by M1 lowering | unit | each AC of ELAB-06, one negative source per form | `crates/piperine-language/tests/elab_unlowered.rs` | `cargo test -p piperine-language --test elab_unlowered` |
 | Instruction files | none | - | `CLAUDE.md`, `AGENTS.md` | build gate only |
 
 ## Gate Check Commands
@@ -61,9 +61,9 @@ Rules every task follows:
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | while iterating on one target | `cargo test -p piperine-lang --test <the task's target>` |
-| Full | every task | `cargo test -p piperine-lang`; `cargo test -p piperine-ir` |
-| Build | the last task of each phase | `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene` |
+| Quick | while iterating on one target | `cargo test -p piperine-language --test <the task's target>` |
+| Full | every task | `cargo test -p piperine-language`; `cargo test -p piperine-ir` |
+| Build | the last task of each phase | `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 
@@ -111,20 +111,20 @@ T8 → T9 → T10
 
 ### T1: The entry point and the pass skeleton
 
-**What**: `Elaborator::new(&design).run(top)`: calls `Types::check`, returns front-end and type diagnostics unchanged, refuses an unknown top or a top with a port, and for a top with an empty body returns an `Ir` with one body and one instance; `piperine-lang` gains the dependency on `piperine-ir`.
-**Where**: `crates/piperine-lang/src/elab/mod.rs`
+**What**: `Elaborator::new(&design).run(top)`: calls `Types::check`, returns front-end and type diagnostics unchanged, refuses an unknown top or a top with a port, and for a top with an empty body returns an `Ir` with one body and one instance; `piperine-language` gains the dependency on `piperine-ir`.
+**Where**: `crates/piperine-language/src/elab/mod.rs`
 **Depends on**: None (and, outside this feature: `msl-ir` and `msl-typeck` merged)
-**Reuses**: `piperine_lang::types::Types`, `piperine_ir::IrBuilder`
+**Reuses**: `piperine_language::types::Types`, `piperine_ir::IrBuilder`
 **Requirement**: ELAB-01, ELAB-06
 **Executor**: Sonnet
 
 **Done when**:
 
-- [x] `crates/piperine-lang/Cargo.toml` depends on `piperine-ir` by path; `lib.rs` exports `elab`
+- [x] `crates/piperine-language/Cargo.toml` depends on `piperine-ir` by path; `lib.rs` exports `elab`
 - [x] `Origin` of every IR item is `file:line:col` computed from its span
 - [x] Any diagnostic means `Err` and no `Ir`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_entry`: `front_end_diagnostics_are_returned_without_an_ir`, `an_unknown_or_ported_top_is_one_diagnostic`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_entry`: `front_end_diagnostics_are_returned_without_an_ir`, `an_unknown_or_ported_top_is_one_diagnostic`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -137,7 +137,7 @@ T8 → T9 → T10
 ### T2: ConstEval
 
 **What**: `ConstEval::value(expr, bindings)` over the subset: `f64` and `bool` arithmetic and comparisons, `if`, blocks, calls of reached functions, the four catalogue methods, `const` items evaluated once; IEEE 754 throughout.
-**Where**: `crates/piperine-lang/src/elab/consts.rs`
+**Where**: `crates/piperine-language/src/elab/consts.rs`
 **Depends on**: T1
 **Reuses**: `Types` (`callee`, `method`)
 **Requirement**: ELAB-02
@@ -148,8 +148,8 @@ T8 → T9 → T10
 - [x] `K_B`, `Q` and a `const` defined from them fold to the bit-exact `f64` Rust computes
 - [x] `1.0 / 0.0` is `inf`, not an error
 - [x] A read of a param with no binding is reported to the caller as not constant
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_params`: `a_const_read_is_folded_once`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_params`: `a_const_read_is_folded_once`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -162,7 +162,7 @@ T8 → T9 → T10
 ### T3: Body params and nodes
 
 **What**: `BodyLowering` for a module's own declarations: params (type, folded default, `where` lowered as an expression over the body's params, never structural), nodes (ports first, then signals, nature, initial potential), natures.
-**Where**: `crates/piperine-lang/src/elab/body.rs`
+**Where**: `crates/piperine-language/src/elab/body.rs`
 **Depends on**: T2
 **Reuses**: `pom/reflect/hardware.rs`; `ConstEval`; `IrBuilder::{nature, body}`
 **Requirement**: ELAB-02, ELAB-03
@@ -173,9 +173,9 @@ T8 → T9 → T10
 - [x] `Electrical` is lowered once with `abstol` 1e-6 (potential) and 1e-12 (flow) and its units
 - [x] A signal `r#out` is a node named `out`
 - [x] A node initial value that reads a param is `P0001` at the value
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_params`: `a_where_is_recorded_over_the_body_params`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_instances`: `a_node_init_that_reads_a_param_is_p0001`, `an_empty_module_is_an_empty_body`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_params`: `a_where_is_recorded_over_the_body_params`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_instances`: `a_node_init_that_reads_a_param_is_p0001`, `an_empty_module_is_an_empty_body`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -188,7 +188,7 @@ T8 → T9 → T10
 ### T4: Placement
 
 **What**: `Placement`: the instance tree in pre-order, the node table, port binding to the parent's nodes or ground, bound param values with defaults, the `where` check on bound values, paths, `<module>#<k>` names, recursion detection.
-**Where**: `crates/piperine-lang/src/elab/place.rs`
+**Where**: `crates/piperine-language/src/elab/place.rs`
 **Depends on**: T3
 **Reuses**: `ConstEval`; `IrBuilder::{node, instance}`; `docs/spec/part_vi_io.md` §21 rules 1 and 3
 **Requirement**: ELAB-02, ELAB-03
@@ -199,9 +199,9 @@ T8 → T9 → T10
 - [x] `E0317` names the param's path (`Top.r1.r`); `E0319`, `E0321`, `E0341` each asserted with its span
 - [x] A bound value that reads a param of the parent is `P0001`
 - [x] `DiodeSeries.d1` and `DiodeSeries.d2` both bind `DiodeSeries.b`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_params`: `an_unset_param_takes_its_default`, `a_required_param_left_out_is_e0319`, `a_false_where_is_e0317_with_the_path`, `a_bound_value_that_is_not_constant_is_refused`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_instances`: `one_body_per_module_one_instance_per_placement`, `instances_come_in_pre_order`, `paths_start_at_the_top_module`, `signals_are_nodes_and_ports_bind_the_parents`, `a_node_init_is_recorded_on_body_and_design`, `an_unnamed_placement_is_module_hash_k`, `a_module_that_places_itself_is_e0341`, `a_module_under_two_parents_is_one_body`, `an_unconnected_node_stays_in_the_table`
-- [x] Gate check passes: `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_params`: `an_unset_param_takes_its_default`, `a_required_param_left_out_is_e0319`, `a_false_where_is_e0317_with_the_path`, `a_bound_value_that_is_not_constant_is_refused`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_instances`: `one_body_per_module_one_instance_per_placement`, `instances_come_in_pre_order`, `paths_start_at_the_top_module`, `signals_are_nodes_and_ports_bind_the_parents`, `a_node_init_is_recorded_on_body_and_design`, `an_unnamed_placement_is_module_hash_k`, `a_module_that_places_itself_is_e0341`, `a_module_under_two_parents_is_one_body`, `an_unconnected_node_stays_in_the_table`
+- [x] Gate check passes: `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -216,7 +216,7 @@ T8 → T9 → T10
 ### T5: Value and function lowering
 
 **What**: Expressions, `let`s and blocks of an `analog` block and of reached functions lowered to the IR nodes of the same form; each function once (`FunctionId` memoized); a `const` read as its value, a param read as `Param(index)`, a catalogue method as `Math`.
-**Where**: `crates/piperine-lang/src/elab/lower.rs`
+**Where**: `crates/piperine-language/src/elab/lower.rs`
 **Depends on**: None
 **Reuses**: `Types` (`ty`, `method`, `callee`, `local`); `IrBuilder::{expr, stmt, function}`
 **Requirement**: ELAB-02, ELAB-04
@@ -227,9 +227,9 @@ T8 → T9 → T10
 - [x] `pnjlim` is one `FunctionId` however many bodies call it
 - [x] Every lowered expression carries its `ValueType` and origin
 - [x] A param read inside an `analog` `let` prints as a param read, never as a number
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_params`: `a_param_read_is_never_folded`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_analog`: `value_code_lowers_to_the_same_forms_and_functions_once`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_params`: `a_param_read_is_never_folded`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_analog`: `value_code_lowers_to_the_same_forms_and_functions_once`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -242,7 +242,7 @@ T8 → T9 → T10
 ### T6: Probes, environment and sites
 
 **What**: Potential probes as `Probe` over body terminals, `temperature()`, `gmin()`, `source_scale()` as `Env`, each `limit` placement and `ac_stim` call as a site numbered in source order, a `limit` site named after the `let` it initializes, its closure lowered as `Closure`.
-**Where**: `crates/piperine-lang/src/elab/analog.rs`
+**Where**: `crates/piperine-language/src/elab/analog.rs`
 **Depends on**: T5
 **Reuses**: T5 lowering; `CallClass::Probe`; `Callee::Core`
 **Requirement**: ELAB-04
@@ -252,8 +252,8 @@ T8 → T9 → T10
 
 - [x] `v(a)` is a probe to ground; `v(a, k)` between two body nodes
 - [x] The diode's site prints `limit L0 "vd"` with its seed
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_analog`: `probes_and_environment_lower_to_their_nodes`, `sites_are_numbered_in_source_order_and_named`
-- [x] Gate check passes: `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_analog`: `probes_and_environment_lower_to_their_nodes`, `sites_are_numbered_in_source_order_and_named`
+- [x] Gate check passes: `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -268,7 +268,7 @@ T8 → T9 → T10
 ### T7: Contributions: branches and the split into addends
 
 **What**: A contribution lowered to `Contribute`: one branch per unordered terminal pair (orientation from the first contribution, kind potential when any contribution to it is potential), the right side flattened at its top-level `+`/`-` into signed leaves, each `ddt(x)` leaf its own addend, the runs between them one direct addend each, a reversed pair negated.
-**Where**: `crates/piperine-lang/src/elab/contribute.rs`
+**Where**: `crates/piperine-language/src/elab/contribute.rs`
 **Depends on**: None
 **Reuses**: T6; design "What the split of a contribution looks like"; `.specs/features/device-abi/abi.md` A1
 **Requirement**: ELAB-04
@@ -281,8 +281,8 @@ T8 → T9 → T10
 - [x] `E0241` and `E0415` each asserted with its span
 - [x] A `ddt` that is not a whole top-level leaf of a flow contribution is refused (the code and message land in T8's table)
 - [x] The five device bodies, printed in structural form, equal `crates/piperine-ir/tests/golden/*.txt` byte for byte
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_analog`: `a_branch_is_one_unordered_pair_with_its_kind`, `a_sum_splits_into_direct_and_ddt_addends`, `a_reversed_pair_negates_its_addends`, `a_branch_from_a_node_to_itself_is_e0241`, `potential_and_flow_on_one_branch_is_e0415`, `a_single_addend_is_one_direct_addend`
-- [x] Gate check passes: `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_analog`: `a_branch_is_one_unordered_pair_with_its_kind`, `a_sum_splits_into_direct_and_ddt_addends`, `a_reversed_pair_negates_its_addends`, `a_branch_from_a_node_to_itself_is_e0241`, `potential_and_flow_on_one_branch_is_e0415`, `a_single_addend_is_one_direct_addend`
+- [x] Gate check passes: `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -297,7 +297,7 @@ T8 → T9 → T10
 ### T8: Forms refused by M1 lowering
 
 **What**: `Unlowered`: one table of the forms the type checker accepts and M1 elaboration refuses, each `P0001` naming the form: a site or contribution under `if`, in a function or in a closure; `ddt` off the top of a flow contribution or in a potential contribution; `m`/`dtemp` given; a `digital` block; an `extern` module.
-**Where**: `crates/piperine-lang/src/elab/unlowered.rs`
+**Where**: `crates/piperine-language/src/elab/unlowered.rs`
 **Depends on**: None
 **Reuses**: T7's refusal points; `msl-typeck` `Unsupported` as the pattern
 **Requirement**: ELAB-06
@@ -307,8 +307,8 @@ T8 → T9 → T10
 
 - [x] One negative source per row of the table, asserting `P0001`, the form's name and its span
 - [x] Every such source returns `Err` and no `Ir`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_unlowered`: `a_site_or_contribution_under_if_is_p0001`, `ddt_off_the_top_of_a_flow_contribution_is_p0001`, `m_dtemp_or_extern_at_a_placement_is_p0001`, `a_digital_block_is_p0001`, `a_diagnostic_means_no_ir`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_unlowered`: `a_site_or_contribution_under_if_is_p0001`, `ddt_off_the_top_of_a_flow_contribution_is_p0001`, `m_dtemp_or_extern_at_a_placement_is_p0001`, `a_digital_block_is_p0001`, `a_diagnostic_means_no_ir`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -321,7 +321,7 @@ T8 → T9 → T10
 ### T9: The corpus and its golden IR
 
 **What**: The six twins elaborate with no diagnostic; one golden file per twin pins the printed IR; elaboration is deterministic and leaves the design unchanged.
-**Where**: `crates/piperine-lang/tests/elab_entry.rs`
+**Where**: `crates/piperine-language/tests/elab_entry.rs`
 **Depends on**: T8
 **Reuses**: `tests/ngspice/*.msl`; golden-file pattern of `tests/msl_print.rs`
 **Requirement**: ELAB-01, ELAB-05
@@ -329,12 +329,12 @@ T8 → T9 → T10
 
 **Done when**:
 
-- [x] `crates/piperine-lang/tests/fixtures/elab/{divider,diode_iv,diode_series,ac_rc,tran_rc,isrc_r}.txt` exist and are compared byte for byte
+- [x] `crates/piperine-language/tests/fixtures/elab/{divider,diode_iv,diode_series,ac_rc,tran_rc,isrc_r}.txt` exist and are compared byte for byte
 - [x] `device_bodies_match_the_ir_goldens` compares the five bodies, in structural form (`Ir::print_structural`), with `crates/piperine-ir/tests/golden/*.txt`
 - [x] Every `Ir` has an empty `check()`; `TranRc.out` has initial potential 0
 - [x] Every negative test of the feature asserts a code and a span inside the source, and a path where an instance is named
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_entry`: `a_twin_elaborates_to_a_checked_ir`, `the_design_is_unchanged_by_elaboration`, `elaborating_twice_prints_the_same_text`, `every_diagnostic_has_code_span_and_path`, `the_twins_elaborate_without_diagnostics`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_entry`: `a_twin_elaborates_to_a_checked_ir`, `the_design_is_unchanged_by_elaboration`, `elaborating_twice_prints_the_same_text`, `every_diagnostic_has_code_span_and_path`, `the_twins_elaborate_without_diagnostics`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit

@@ -21,7 +21,7 @@ cycle, sub-agent delegation, adequacy review, Verifier, discrimination sensor).
 | Batch | Phase | Tasks | Commits | Result |
 |---|---|---|---|---|
 | 1 | 1 | T1–T5 ✅ | `34880d3`, `97b0a27`, `feb8606`, `0f54b10`, `79d2181` | 1224 passed / 0 failed / 4 ignored (+20). Clippy clean, doc gate 0. Deviations: statistics.phdl wired into `resolve.rs` (same prelude path as math.phdl); `parse_ident` unknown-token error now spanned (message unchanged); T2's loud failure proven at registry level + end-to-end in T4's `tol_elab.rs`; T1 rename numerics proven via bit-identical residual+jacobian. |
-| 2 | 2 | T6–T10 ✅ | `88758ac`, `66b25b8`, `0789461`, `4a15fbb`, `41290ea` | 1253 passed / 0 failed / 4 ignored (+29; piperine-lang 370→399). Build gate clean. Deviations: `parse_primary`'s "Expected expression" now spanned; helper classes carried via `@quantity(class, analysis)` attrs on `extern fn` (new `ExternSig.attrs` + `ConstraintHelperRegistry`); `discipline_value_type` widened to `pub(crate)` and reused; constraint elaboration lives in new `ElabConstraints` pass (variant attach landed in T8, T9 adds accessor + selector axis). |
+| 2 | 2 | T6–T10 ✅ | `88758ac`, `66b25b8`, `0789461`, `4a15fbb`, `41290ea` | 1253 passed / 0 failed / 4 ignored (+29; piperine-language 370→399). Build gate clean. Deviations: `parse_primary`'s "Expected expression" now spanned; helper classes carried via `@quantity(class, analysis)` attrs on `extern fn` (new `ExternSig.attrs` + `ConstraintHelperRegistry`); `discipline_value_type` widened to `pub(crate)` and reused; constraint elaboration lives in new `ElabConstraints` pass (variant attach landed in T8, T9 adds accessor + selector axis). |
 | 6 | 9 | T30–T32 ✅ | `cecc144`, `2219cdb`, `49a96a2` | 1359 passed / 0 failed / 4 ignored (docs-only). Doc gate 0. Deviations: no section renumbering (new subsections inserted); fail-loud catalog uses E2999 (no new codes); mkdocs nav gap for part_viii/appendix_c confirmed open (publication-status note added); part_iv_reflection_selector untouched (not in task scope). |
 
 | 5 | 7–8 | T25–T29 ✅ | `e71d9ac`, `5eb0529`, `474d379`, `853aec6`, `00ed39f` | 1359 passed / 0 failed / 4 ignored (+28; T25 +1, T26 0, T27 +5, T28 +10, T29 +12). ngspice_validation 33/33 unchanged. Deviations: T25 inline (mos1/mos2/mos3 region opvar); T26 sentinel 1e99 defaults (PHDL lacks optional-limit runtime); T27 found T26's `constraint mos1` wasn't `pub` — fixed; T29 event-term `after` deferred (time-literal only); EventSpec::And/Not fully propagated. Batch-5 dispatch patterns: T25 inline, T26–T29 single-task workers. |
@@ -48,8 +48,8 @@ cycle, sub-agent delegation, adequacy review, Verifier, discrimination sensor).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 |---|---|---|---|---|
-| `piperine-lang` parse/elab | integration | 1:1 to spec ACs; **every fail-loud clause has a negative fixture** | `crates/piperine-lang/tests/*.rs` (+ `tests/examples/*.phdl`) | `CARGO_PROFILE_DEV_DEBUG=0 cargo test -p piperine-lang` |
-| `piperine-lang` headers (`.phdl`) | integration | every declared name resolves; `extern_coverage_guard.rs` extended | `crates/piperine-lang/tests/*.rs` | same as above |
+| `piperine-language` parse/elab | integration | 1:1 to spec ACs; **every fail-loud clause has a negative fixture** | `crates/piperine-language/tests/*.rs` (+ `tests/examples/*.phdl`) | `CARGO_PROFILE_DEV_DEBUG=0 cargo test -p piperine-language` |
+| `piperine-language` headers (`.phdl`) | integration | every declared name resolves; `extern_coverage_guard.rs` extended | `crates/piperine-language/tests/*.rs` | same as above |
 | `piperine-codegen` lowering/kernel | integration | margin sign/normalization per AC; one kernel per *declared* margin; classification enforced | `crates/piperine-codegen/tests/*.rs` | `CARGO_PROFILE_DEV_DEBUG=0 cargo test -p piperine-codegen` |
 | `piperine-solver` ABI + analyses | integration | every evaluation-point rule (design §C3) has a test; all three postures; capability-bit gating | `crates/piperine-solver/tests/*.rs` | `CARGO_PROFILE_DEV_DEBUG=0 cargo test -p piperine-solver` |
 | `piperine-api` result surface | integration | pointwise and reduced margin shapes; loud unknown-name paths | `crates/piperine-api/tests/*.rs` | `CARGO_PROFILE_DEV_DEBUG=0 cargo test -p piperine-api` |
@@ -144,7 +144,7 @@ T30 → T31 → T32
 **What**: Capture the pre-feature test baseline, then add
 `constraint`/`require`/`target`/`tol`/`cover`/`global` to the parser's reserved
 words and rename the two existing uses of `target` as a variable.
-**Where**: `crates/piperine-lang/src/parse/`, `crates/piperine-lang/tests/examples/ring_oscillator.phdl`, `crates/piperine-lang/tests/examples/oscillator.phdl`, `.specs/features/dv-core/baseline.md`
+**Where**: `crates/piperine-language/src/parse/`, `crates/piperine-language/tests/examples/ring_oscillator.phdl`, `crates/piperine-language/tests/examples/oscillator.phdl`, `.specs/features/dv-core/baseline.md`
 **Depends on**: None
 **Reuses**: the existing reserved-word list in the lexer
 **Requirement**: DVC-06
@@ -164,7 +164,7 @@ words and rename the two existing uses of `target` as a variable.
 
 **What**: Declare the statistical distributions as `extern fn` so `tol` resolves a
 name instead of a magic string (MD-24).
-**Where**: `crates/piperine-lang/headers/statistics.phdl`, `crates/piperine-lang/tests/extern_coverage_guard.rs`
+**Where**: `crates/piperine-language/headers/statistics.phdl`, `crates/piperine-language/tests/extern_coverage_guard.rs`
 **Depends on**: None
 **Reuses**: `headers/math.phdl`'s `extern fn` shape; the `CallableRegistry`
 **Requirement**: DVC-02
@@ -182,7 +182,7 @@ name instead of a magic string (MD-24).
 ### T3: `tol` clause — parse and AST
 
 **What**: `ParamDecl` grows an optional `TolClause` (`tol <dist>(args) [global]`).
-**Where**: `crates/piperine-lang/src/parse/`
+**Where**: `crates/piperine-language/src/parse/`
 **Depends on**: T1, T2
 **Reuses**: the attribute-argument parser's keyed-argument shape
 **Requirement**: DVC-01
@@ -202,7 +202,7 @@ name instead of a magic string (MD-24).
 
 **What**: Resolve the distribution against the header, evaluate its args as
 elaboration constants in module param scope, and expose it on the POM `Param`.
-**Where**: `crates/piperine-lang/src/elab/`, `crates/piperine-lang/src/pom/`
+**Where**: `crates/piperine-language/src/elab/`, `crates/piperine-language/src/pom/`
 **Depends on**: T3
 **Reuses**: parameter-default evaluation (already elaboration-constant)
 **Requirement**: DVC-02
@@ -222,7 +222,7 @@ elaboration constants in module param scope, and expose it on the POM `Param`.
 
 **What**: Prove the declaration changes no numerics and interacts correctly with
 staging.
-**Where**: `crates/piperine-lang/tests/`, `tests/`
+**Where**: `crates/piperine-language/tests/`, `tests/`
 **Depends on**: T4
 **Reuses**: an existing gallery circuit as the untoleranced twin
 **Requirement**: DVC-03
@@ -241,7 +241,7 @@ staging.
 
 **What**: A new top-level item, sibling of `analog`/`digital`, holding
 `require`/`var`/`target` statements.
-**Where**: `crates/piperine-lang/src/parse/`
+**Where**: `crates/piperine-language/src/parse/`
 **Depends on**: T1
 **Reuses**: the `analog`/`digital` block parser's shape; the existing `var` statement parser
 **Requirement**: DVC-04
@@ -261,7 +261,7 @@ staging.
 
 **What**: Declare the constraint helpers, each marked **pointwise** or **reduced**
 — the distinction that decides whether it can lower to a per-point kernel.
-**Where**: `crates/piperine-lang/headers/constraints.phdl`, `crates/piperine-lang/tests/extern_coverage_guard.rs`
+**Where**: `crates/piperine-language/headers/constraints.phdl`, `crates/piperine-language/tests/extern_coverage_guard.rs`
 **Depends on**: T2
 **Reuses**: `headers/math.phdl`'s declaration shape
 **Requirement**: DVC-09
@@ -281,7 +281,7 @@ staging.
 
 **What**: Resolve every reference, type-check predicates and comparisons, and fail
 loud on each spec'd violation.
-**Where**: `crates/piperine-lang/src/elab/`
+**Where**: `crates/piperine-language/src/elab/`
 **Depends on**: T6, T7
 **Reuses**: the existing name-resolution pass and instance-port resolution (`tests/examples/sar_adc.phdl:29` already resolves `dac.out`)
 **Requirement**: DVC-04, DVC-07
@@ -303,7 +303,7 @@ loud on each spec'd violation.
 
 **What**: Expose the authored block on the POM and make monomorphized variants
 carry it as they carry their behavior bodies.
-**Where**: `crates/piperine-lang/src/pom/`, `crates/piperine-lang/src/elab/`
+**Where**: `crates/piperine-language/src/pom/`, `crates/piperine-language/src/elab/`
 **Depends on**: T8
 **Reuses**: however `analog`/`digital` bodies are already carried into variants
 **Requirement**: DVC-05
@@ -323,7 +323,7 @@ carry it as they carry their behavior bodies.
 
 **What**: Classify each `var`/`target` expression from its helpers' declared
 classes and reject the impossible combination.
-**Where**: `crates/piperine-lang/src/elab/`
+**Where**: `crates/piperine-language/src/elab/`
 **Depends on**: T7, T8
 **Reuses**: T7's declared classes
 **Requirement**: DVC-09
@@ -622,7 +622,7 @@ extend the parity guard.
 
 **What**: A declared enum and a region opvar on the MOS models, through the
 existing introspection surface.
-**Where**: `crates/piperine-lang/headers/spice/constants.phdl`, `crates/piperine-lang/headers/spice/mos.phdl`
+**Where**: `crates/piperine-language/headers/spice/constants.phdl`, `crates/piperine-language/headers/spice/mos.phdl`
 **Depends on**: T10
 **Reuses**: `headers/prelude.phdl:13`'s `enum Scale { Lin, Dec, Oct }` shape; the `@opvar` attribute
 **Requirement**: DVC-17
@@ -642,7 +642,7 @@ existing introspection surface.
 
 **What**: SOA requires on the MOS model, reading limits that default to absent so
 the check is inert until a model card sets them.
-**Where**: `crates/piperine-lang/headers/spice/mos.phdl`
+**Where**: `crates/piperine-language/headers/spice/mos.phdl`
 **Depends on**: T17, T25
 **Reuses**: `bundle Mos1Model`'s parameter style; PHDL's optional-type marker
 **Requirement**: DVC-16
@@ -663,7 +663,7 @@ the check is inert until a model card sets them.
 
 **What**: The same pattern on the remaining junction models, plus the end-to-end
 SOA-on-model proof.
-**Where**: `crates/piperine-lang/headers/spice/diode.phdl`, `crates/piperine-lang/headers/spice/bjt.phdl`, `tests/`
+**Where**: `crates/piperine-language/headers/spice/diode.phdl`, `crates/piperine-language/headers/spice/bjt.phdl`, `tests/`
 **Depends on**: T26
 **Reuses**: T26's pattern exactly
 **Requirement**: DVC-16
@@ -683,7 +683,7 @@ SOA-on-model proof.
 
 **What**: `@ dc { … }` / `@ tran` / `@ ac` / `@ (dc | tran)` inside a constraint
 body, through the existing `EventBlock` production and `EventRegistry`.
-**Where**: `crates/piperine-lang/src/parse/`, `crates/piperine-lang/src/elab/event.rs`, `crates/piperine-codegen/src/device/analog/constraints.rs`
+**Where**: `crates/piperine-language/src/parse/`, `crates/piperine-language/src/elab/event.rs`, `crates/piperine-codegen/src/device/analog/constraints.rs`
 **Depends on**: T17
 **Reuses**: the `EventBlock` production; `EventRegistry` (which already resolves `cross`/`above`/`timer`)
 **Requirement**: DVC-19
@@ -704,7 +704,7 @@ body, through the existing `EventBlock` production and `EventRegistry`.
 
 **What**: `after =`/`dur =` named arguments on event terms, and `|`/`&`/`not` over
 evaluation-point sets.
-**Where**: `crates/piperine-lang/src/parse/`, `crates/piperine-lang/src/elab/event.rs`, `crates/piperine-codegen/src/device/analog/constraints.rs`
+**Where**: `crates/piperine-language/src/parse/`, `crates/piperine-language/src/elab/event.rs`, `crates/piperine-codegen/src/device/analog/constraints.rs`
 **Depends on**: T28
 **Reuses**: `timer(period, phase)`'s existing second argument as the named-argument precedent
 **Requirement**: DVC-20 (P3)

@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-`piperine-lang`'s preprocessor (`crates/piperine-lang/src/preprocessor.rs`)
+`piperine-language`'s preprocessor (`crates/piperine-language/src/preprocessor.rs`)
 runs LRM ch. 10 directives (`` `include ``, `` `define ``/macro expansion,
 `` `ifdef ``/conditional compilation) by textual substitution: it consumes
 the raw source string and returns one flat expanded `String`. Every `Span`
@@ -15,7 +15,7 @@ Every consumer that turns a `Span` into something a human reads assumes
 the opposite — that `Span` offsets index directly into the **original,
 unexpanded top-level file's own text**:
 
-- `piperine-lang::lib.rs` (`parse_and_elaborate_seeded_with_context`)
+- `piperine-language::lib.rs` (`parse_and_elaborate_seeded_with_context`)
   calls `.with_source_code(input.to_string())` — `input` is the raw
   top-level file, always, regardless of what actually got preprocessed.
 - `piperine-lang-server::text_pos.rs` converts LSP `Position`↔byte-offset
@@ -79,7 +79,7 @@ crash-on-render, in both the CLI (`piperine check`) and the LSP server
       showing the invocation's tokens).
 - [ ] A new `piperine expand <file>` CLI command exists, showing the
       fully preprocessed (`` `include ``/`` `define ``-expanded) text a
-      designer or `piperine-lang` developer can read directly — the
+      designer or `piperine-language` developer can read directly — the
       Verilog-AMS-toolchain equivalent of `cargo expand`/
       `rustc -Zunpretty=expanded` (user's explicit ask). This command is
       developer/designer-facing debug tooling, not part of the compile
@@ -112,7 +112,7 @@ unclear.
 | Included-file re-inclusion (the same path `` `include ``d twice, e.g. guarded by `` `ifndef ``) | Same file path resolves to the same stable identity every time it's included in one parse run — a `Span` inside the second inclusion's (skipped, if guarded) content is still resolvable to that file, not a second synthetic copy | Matches how every C-family preprocessor and rustc's own `SourceMap` treat repeated `#include`s of the same file: one canonical file identity, many possible spans into it | y |
 | A macro invocation whose expanded body itself invokes another macro (nested expansion) | The "expanded from here" chain supports more than one level — each expansion step remembers its own invocation site, so a doubly-nested macro error can show a 2-deep (or N-deep) chain, not just one hop | Falls out naturally from choosing "both" above; LRM macros can call other macros (CPP-style rescan is explicitly in the preprocessor's stated scope), so a single-level-only chain would silently truncate real cases | y |
 | Behavior on a `Span` that straddles two different original files (e.g. an unterminated construct that starts before an `` `include `` and is only detected as unterminated after it) | Report using the **start** position's originating file or the identity as EOF is reached (mirrors how "unterminated X" errors already report by construction start, not end) — an explicit edge case, not silently undefined | Existing precedent: `ParseErrorKind`'s several "unterminated ..." variants already anchor on the construct's start; span-mapping doesn't change that convention, it only makes the *file* part of that anchor correct too | y |
-| Existing public API stability of `piperine_lang::error::Span` and `piperine_lang::SourceMap` | A breaking change to `Span`'s shape is accepted for this feature (see the scope decision above); `SourceMap` (the existing include-namespace resolver, `source_map.rs`) is a different, unrelated type from whatever new source-identity registry this feature introduces — naming for the new type is a Design-phase decision that must not collide with the existing `SourceMap` name | Flagging now so Design doesn't accidentally shadow/confuse the two — `piperine_lang::SourceMap` today only maps *namespaces to search-path directories* for `` `include`` resolution; it has no concept of "the text of file X" or "position N in file X" | y |
+| Existing public API stability of `piperine_language::error::Span` and `piperine_language::SourceMap` | A breaking change to `Span`'s shape is accepted for this feature (see the scope decision above); `SourceMap` (the existing include-namespace resolver, `source_map.rs`) is a different, unrelated type from whatever new source-identity registry this feature introduces — naming for the new type is a Design-phase decision that must not collide with the existing `SourceMap` name | Flagging now so Design doesn't accidentally shadow/confuse the two — `piperine_language::SourceMap` today only maps *namespaces to search-path directories* for `` `include`` resolution; it has no concept of "the text of file X" or "position N in file X" | y |
 
 **Open questions:** none — all resolved or logged above.
 
@@ -224,7 +224,7 @@ included file, confirm no crash and a correctly-labeled location.
 
 ### P2.5: `piperine expand` — see the expanded text and its macro args
 
-**User Story**: As a designer or `piperine-lang` developer debugging why
+**User Story**: As a designer or `piperine-language` developer debugging why
 a macro-heavy `.va` file misbehaves, I want a command that shows me the
 fully expanded source (what the parser actually sees, `` `include ``s
 and `` `define ``s resolved) and, for any macro invocation, the argument
@@ -314,7 +314,7 @@ Verified
 ## Success Criteria
 
 - [ ] Zero `OutOfBounds`/panic diagnostic renders across the full
-      `vams-corpus` sweep (86 files) and the existing `piperine-lang`
+      `vams-corpus` sweep (86 files) and the existing `piperine-language`
       test corpus.
 - [ ] Every `.va`/`.vams` file in the existing test suite that already
       renders a correct diagnostic today still renders byte-for-byte the

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_lang::pom::Design;
+use piperine_language::pom::Design;
 
 pub mod error;
 pub mod git;

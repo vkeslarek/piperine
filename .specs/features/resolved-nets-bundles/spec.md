@@ -215,9 +215,9 @@ blocked.
 **Acceptance Criteria** (BN-08):
 
 1. WHEN this feature merges THEN `GAPS.md` SHALL no longer list L25, and §9 SHALL give Part II §7 its new share.
-2. WHEN a task first raises `E0260`, `E0261`, `E0262` or `E0264` THEN that commit SHALL delete the code's row from `crates/piperine-lang/tests/support/code_owners.tsv`, so the guard `spec_codes` passes (`resolved-nets` design D16).
+2. WHEN a task first raises `E0260`, `E0261`, `E0262` or `E0264` THEN that commit SHALL delete the code's row from `crates/piperine-language/tests/support/code_owners.tsv`, so the guard `spec_codes` passes (`resolved-nets` design D16).
 
-**Independent Test**: `cargo test -p piperine-cli --test docs` and `cargo test -p piperine-lang --test spec_codes`.
+**Independent Test**: `cargo test -p piperine-cli --test docs` and `cargo test -p piperine-language --test spec_codes`.
 
 ---
 

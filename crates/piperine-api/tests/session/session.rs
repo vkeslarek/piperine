@@ -111,7 +111,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", "interp", None)).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
-    let expected = piperine_lang::types::Types::check_model(&design).expect_err("the model check fails");
+    let expected = piperine_language::types::Types::check_model(&design).expect_err("the model check fails");
     match Session::open(&project, &spec, &SessionOpening::unused()) {
         Err(Failure::Diagnostics { stage: "typeck", found, .. }) => {
             assert_eq!(found, expected);

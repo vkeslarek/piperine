@@ -14,7 +14,7 @@ Feature (A) of `.specs/features/solver-completeness/`. Structure only: no solver
 - [ ] The workspace holds none of `piperine-ir`, `piperine-codegen`, `piperine-python`, `piperine-plugin`, `piperine-plugin-macros`, and still loads (`cargo metadata` succeeds).
 - [ ] The solver is three crates; the two sub-solver crates depend on nothing in the tree and name none of each other's types.
 - [ ] Every test that passed on the first green run of this feature, and whose subject is not removed, passes at the end with its assertions unchanged.
-- [ ] `piperine-lang` and the three solver crates build all targets with zero warnings.
+- [ ] `piperine-language` and the three solver crates build all targets with zero warnings.
 
 ## Out of Scope
 
@@ -44,9 +44,9 @@ Feature (A) of `.specs/features/solver-completeness/`. Structure only: no solver
 | `piperine-ir` | removed with the crate; the one function the solver uses (`predict_crossing`, with `CrossDir` and `Prediction`) is copied into the digital crate with its two tests | Q10 | y - user: "Vamos remover o IR, cranelift e Python por agora" |
 | Solver test targets deleted | the eight targets whose every assertion is about removed surface: `check_posture`, `margin_eval_points`, `validation_findings`, `validation_gating`, `validation_postures`, `specify_timing_check_enforcement`, `scheduler_region_queue_parity`, `vams_stratified_regions` (30 tests) | Q3, Q4 | y - user: "o que precisar apagar, pode apagar" |
 | Test functions deleted inside kept targets | only a function whose every assertion is about a removed item (for example the `HAS_DISTO2` rows of `capabilities_contract`); each is named in its commit body | Q3; the rule keeps the verifier able to audit | y - follows from Q3 |
-| Root package tests | every `tests/*.rs` of the root package is deleted; `tests/spice/` and every `.vams` under `tests/` go; `tests/ngspice/*.cir` stay as the oracles of the later parity runs. `tests/suite_hygiene.rs` is not deleted: it moves, with `tests/support/sources.rs`, into `crates/piperine-lang/tests/` and keeps enforcing over the whole repository's kept sources | user: remove "the root package's VAMS e2e tests"; round 3: "Move guard, delete py" | y |
+| Root package tests | every `tests/*.rs` of the root package is deleted; `tests/spice/` and every `.vams` under `tests/` go; `tests/ngspice/*.cir` stay as the oracles of the later parity runs. `tests/suite_hygiene.rs` is not deleted: it moves, with `tests/support/sources.rs`, into `crates/piperine-language/tests/` and keeps enforcing over the whole repository's kept sources | user: remove "the root package's VAMS e2e tests"; round 3: "Move guard, delete py" | y |
 | `examples/` | `examples/*.vams`, `examples/*.py`, the plot images (`examples/*.png`) and `examples/requirements.txt` are deleted. `examples/Piperine.toml` and `Piperine.lock` stay | user, round 3: "Move guard, delete py"; `requirements.txt` lists only what the Python drivers import | y |
-| Workspace `default-members` | set to `piperine-lang` and the three solver crates, so a bare `cargo build` or `cargo test` at the root covers exactly the crates expected green | five kept crates are expected broken; without this a bare `cargo` command at the root fails | y - planner decision |
+| Workspace `default-members` | set to `piperine-language` and the three solver crates, so a bare `cargo build` or `cargo test` at the root covers exactly the crates expected green | five kept crates are expected broken; without this a bare `cargo` command at the root fails | y - planner decision |
 | Baseline | the first task that makes the suite run records the list of passing tests per target; that list minus the announced removals is what must pass at the end. A test that fails on that first run stops the feature for the user | nobody has run this suite since the frontend was deleted | y - planner decision |
 | Unit tests that sit in a module being moved | they move with the module and keep their assertions. The unit tests of `math/integration.rs` that build a full `Element` move to the owner crate | they need the composed `Element`, which stays in the owner | y - planner decision |
 | Lint gate | `cargo build --all-targets` with zero warnings; no `#![allow]` at file scope (MD-33) | the repo's bar ("zero warnings is the bar") | y - settled by the repo |
@@ -93,7 +93,7 @@ Role: the **solver developer** is whoever implements features (B) onward; the **
 3. WHEN `cargo metadata --no-deps` runs at the root THEN it SHALL succeed.
 4. The root `tests/` directory SHALL hold no `.rs` file and no `.vams` file, and SHALL still hold the `.cir` files of `tests/ngspice/`.
 5. The `examples/` directory SHALL hold no `.vams`, `.py` or `.png` file and no `requirements.txt`.
-6. The root manifest SHALL set `default-members` to `piperine-lang` and the three solver crates.
+6. The root manifest SHALL set `default-members` to `piperine-language` and the three solver crates.
 7. No workflow under `.github/workflows/` SHALL build or test a removed crate.
 
 **Independent Test**: `cargo metadata --no-deps` succeeds and lists eight workspace members plus the root package; `ls crates` shows eight directories.
@@ -154,7 +154,7 @@ Role: the **solver developer** is whoever implements features (B) onward; the **
 2. WHEN events are ordered in the digital queue THEN their order SHALL be `(time, seq)`, which is the order `(time, region, seq)` gave when every event carried the same region.
 3. The file `crates/piperine-solver/tests/parity_baseline.rs` SHALL be byte-identical to its content at e129b869 and its 6 tests SHALL pass.
 4. WHEN a test file that existed at e129b869, other than the five ported targets, is edited THEN no line containing an assertion SHALL be added to it or changed in it; lines SHALL only be removed, or changed where they name a moved or removed item outside an assertion.
-5. WHEN `cargo build --all-targets` runs on `piperine-lang`, `piperine-solver`, `piperine-analog-solver` and `piperine-digital-solver` THEN it SHALL print no warning.
+5. WHEN `cargo build --all-targets` runs on `piperine-language`, `piperine-solver`, `piperine-analog-solver` and `piperine-digital-solver` THEN it SHALL print no warning.
 
 **Independent Test**: the three `cargo test` commands are green; `git diff e129b869 -- crates/piperine-solver/tests/parity_baseline.rs` is empty.
 
@@ -168,14 +168,14 @@ Role: the **solver developer** is whoever implements features (B) onward; the **
 
 **Acceptance Criteria**:
 
-1. The guard SHALL live at `crates/piperine-lang/tests/suite_hygiene.rs`, with its walk helper beside it under `crates/piperine-lang/tests/support/`, and no `suite_hygiene.rs` SHALL remain under the root `tests/`.
-2. WHEN `cargo test -p piperine-lang --test suite_hygiene` runs THEN all of its tests SHALL pass.
+1. The guard SHALL live at `crates/piperine-language/tests/suite_hygiene.rs`, with its walk helper beside it under `crates/piperine-language/tests/support/`, and no `suite_hygiene.rs` SHALL remain under the root `tests/`.
+2. WHEN `cargo test -p piperine-language --test suite_hygiene` runs THEN all of its tests SHALL pass.
 3. WHEN the guard walks the repository THEN it SHALL read the root `src/`, every `crates/*/src` and every `crates/*/tests` of the kept crates, the three solver crates included, starting from the repository root and not from the crate that hosts it.
 4. The moved guard SHALL hold each of the 11 test functions it has at e129b869, under the same names.
 5. The moved guard SHALL hold no registration or exemption that names a path under a removed crate or a deleted file.
 6. IF a test of the guard fails on a kept source for a reason that predates this feature THEN the work SHALL stop and the failure SHALL be reported to the user; no detector SHALL be loosened to pass.
 
-**Independent Test**: plant `#[ignore]` on one solver test locally; `cargo test -p piperine-lang --test suite_hygiene` names the file and line; remove it and the guard is green.
+**Independent Test**: plant `#[ignore]` on one solver test locally; `cargo test -p piperine-language --test suite_hygiene` names the file and line; remove it and the guard is green.
 
 ---
 

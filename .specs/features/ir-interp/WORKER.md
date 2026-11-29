@@ -39,7 +39,7 @@ Rules:
   after what they do, no `unwrap()`/`expect()` on a user-input path.
 - Tests: every target opens with a `//!` scope header; no `#[ignore]`; no file-scope `#![allow]`.
   Never weaken or delete an existing test. One you believe wrong → stop and report.
-- Frozen: `crates/piperine-lang/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
+- Frozen: `crates/piperine-language/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
   `tests/fixtures*`. Never touch /home/keslarek/Git/piperine or another worktree.
 - After any `lessons.py` call, run `git status`; restore `.specs/lessons.json` and `.specs/LESSONS.md`
   if they changed.

@@ -165,8 +165,8 @@ fn generation_in_a_digital_block_runs_from_every_entry() {
     // `unfinished_forms_in_force_are_the_ones_phase_c_has_not_closed`, which listed it as refused
     let project = GenerationModels::project("bank_digital.msl");
     let design = project.design().unwrap_or_else(|r| panic!("{r}"));
-    piperine_lang::types::Types::check_model(&design).unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-    piperine_lang::types::Types::check(&design, "Bench").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
+    piperine_language::types::Types::check_model(&design).unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
+    piperine_language::types::Types::check(&design, "Bench").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     let ir = project.elaborate("Bench").unwrap_or_else(|r| panic!("{r}"));
     assert!(ir.instance_at("Bench").is_some_and(|bench| bench.body().reactions().len() == 15), "five reactions for each of the three iterations");
     project.compile("Bench").unwrap_or_else(|r| panic!("{r}"));

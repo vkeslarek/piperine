@@ -48,7 +48,7 @@ graph TD
 | `piperine-api/src/results.rs` delegation style | `crates/piperine-api/src/results.rs` | The reference for what Python's `design.rs`/`module.rs`/`instance.rs` must become (one-line `self.inner.…` forwards) |
 | `analyses/transient.rs` phase-method decomposition | `crates/piperine-solver/src/analyses/transient.rs` | The proven pattern for CLA-23/24 (`predict_step`/`attempt_step`/`assess_step`/…) |
 | `lang-server/tests/common/` | `crates/piperine-lang-server/tests/` | The fixture-sharing pattern Python's extracted tests copy (CLA-11) |
-| `Design::fork` / `with_overrides_applied` / `set_param` | `piperine-lang` POM | Reused verbatim by the collapsed `Session` and the lifted `Module` — the staging semantics are already there |
+| `Design::fork` / `with_overrides_applied` / `set_param` | `piperine-language` POM | Reused verbatim by the collapsed `Session` and the lifted `Module` — the staging semantics are already there |
 | `piperine-solver`'s crate shape | whole crate | The target state for `codegen`/`lang`/`lang-server`: 5 free fns at 13.6k LOC |
 
 ### Integration points
@@ -90,7 +90,7 @@ graph TD
     so it is `Design::set_param` (already public) or
     `SessionBuilder::stage(label, param, value)` for call-site parity
 - **Dependencies**: `piperine-codegen` (`CircuitCompiler`, `DeviceProvider`),
-  `piperine-solver` (`CircuitInstance`), `piperine-lang` (`Design`)
+  `piperine-solver` (`CircuitInstance`), `piperine-language` (`Design`)
 - **Reuses**: `SimSession::build_circuit` becomes `SessionBuilder::compile`'s
   body verbatim (hooks order preserved: `transform_design` → overrides →
   `before_lower` → lower → compile); `Session`'s existing analysis bodies are
@@ -129,10 +129,10 @@ only in the task after every row reads *identical*.
   - `Module::set(label, param, value)` stages; `Module::compile()` returns a
     `Session` (the live path) — the two workflows stay visible at the model
     level, which is where they belong.
-  - `Design` keeps `Rc` (not `Arc`): `piperine_lang::Design`'s interior is not
+  - `Design` keeps `Rc` (not `Arc`): `piperine_language::Design`'s interior is not
     `Sync`, which is why Python marks its wrappers `unsendable`. Documented in
     the module `//!`; making the POM `Send` is out of scope.
-- **Dependencies**: `piperine-lang` (POM), C1's `Session`.
+- **Dependencies**: `piperine-language` (POM), C1's `Session`.
 - **Reuses**: `InstanceView` already exists in `piperine-api/src/results.rs` —
   extend it rather than adding a second one; `Module::analysis_err`'s
   error-mapping stays in Python (it maps to `PyErr`, a binding concern), while
@@ -215,7 +215,7 @@ patched (spec Edge Case).
 | `SimSession`/`Session` are two **lifecycles**, not duplicates — the in-code `SPEC_DEVIATION` argues for keeping both | `crates/piperine-api/src/session.rs:600-625` | A naive collapse changes when re-elaboration happens, silently altering staged-path numerics | C1a equivalence matrix before any deletion; staged workflow becomes explicit per-analysis `compile()`; `ngspice_validation.rs` (30 tests) is the numeric oracle |
 | `Session::set` fails loud on structural writes while Python's `_LiveSession` auto-rebuilds (~150 lines of dirty-ledger machinery) | `session.rs:615-623` | The collapse could be read as "now Rust must auto-rebuild too" — scope explosion | Explicitly out of scope; `rebuilds()` stays on the surface for a future task, as the existing note already plans |
 | `run_sens`/`run_op_sweep` mirror param writes into `info.instances` by hand | `session.rs` (`run_op_sweep`, `Session::set`) | Duplicated mirror logic; a collapse that keeps one copy could drop the other | The matrix task treats the mirror as behavior to preserve; unify into one private helper on `Session` |
-| `parse/` is on CLAUDE.md's "not to edit casually" list, and CLA-24 edits it | `crates/piperine-lang/src/parse/parser/{expr,stmt}.rs` | A grammar regression would ripple through everything | Dispatch-only decomposition (D7), frozen-corpus suites as oracle, its own atomic commit, last in the order |
+| `parse/` is on CLAUDE.md's "not to edit casually" list, and CLA-24 edits it | `crates/piperine-language/src/parse/parser/{expr,stmt}.rs` | A grammar regression would ripple through everything | Dispatch-only decomposition (D7), frozen-corpus suites as oracle, its own atomic commit, last in the order |
 | `resolve/pom/mod.rs` carries `#![allow(dead_code)]` **and** the 253-line `lower_bodies` **and** 615 lines in a `mod.rs` | `crates/piperine-codegen/src/resolve/pom/mod.rs` | Three findings on one file; uncoordinated tasks would collide | Sequence them in one batch: delete-dead → rename out of `mod.rs` → decompose |
 | Blanket `#![allow(dead_code)]` on 9 solver analysis files may hide items that *become* dead as Phase D moves code | `crates/piperine-solver/src/analyses/*.rs` | New dead code could slip in mid-feature | The allow removal lands in Phase A, so every later phase compiles under a strict dead-code check |
 | `piperine-python`'s 1436-LOC model migration is one mechanical diff with 166 test targets downstream | `crates/piperine-python/src/{design,module,instance}.rs` | Large diff, high churn | Split per file (three tasks), `host_parity.rs` + the Python suite gate each |

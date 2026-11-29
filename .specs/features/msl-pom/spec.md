@@ -4,7 +4,7 @@
 
 ## Problem Statement
 
-`piperine-lang` parses MSL into a syntax tree and stops there. The old object model was Verilog-AMS-shaped and was deleted with that frontend, so nothing answers "what is declared in module `abc`", "which module does this instance place", or "what does this name refer to". The grammar itself leaves three classifications to name resolution (B.3.3: instance vs call, template vs struct literal vs bundle literal, carrier port vs value input), so the syntax tree alone cannot even say what a module contains. Every later stage (type checking, elaboration, codegen, the LSP, the host API) needs one faithful, navigable model of the authored code.
+`piperine-language` parses MSL into a syntax tree and stops there. The old object model was Verilog-AMS-shaped and was deleted with that frontend, so nothing answers "what is declared in module `abc`", "which module does this instance place", or "what does this name refer to". The grammar itself leaves three classifications to name resolution (B.3.3: instance vs call, template vs struct literal vs bundle literal, carrier port vs value input), so the syntax tree alone cannot even say what a module contains. Every later stage (type checking, elaboration, codegen, the LSP, the host API) needs one faithful, navigable model of the authored code.
 
 ## Goals
 
@@ -45,7 +45,7 @@
 | `#[path = "..."]` on `mod` | not supported: it has no meaning and the two default candidates are tried | the spec lists the attributes of the language (B.1) and `path` is not one | y - settled by the spec |
 | Error code of a `mod` that cannot be loaded (missing file, two candidates, cycle, unreadable file) | `E0161` with a message that names the candidate paths | §3.4: "a path, `use` or `mod` that does not resolve"; the spec has no finer code | y - settled by the spec |
 | What the serialized form holds | everything except the retained syntax tree, which is rebuilt by parsing the retained text on deserialization | parsing is deterministic; keeps the nested AST out of the format (`serde_json` limits nesting to 128) | y - design decision |
-| Where the POM lives | `piperine_lang::pom`, beside `piperine_lang::msl` | the orchestrator's brief; the crate is the MSL frontend | y - settled by the brief |
+| Where the POM lives | `piperine_language::pom`, beside `piperine_language::msl` | the orchestrator's brief; the crate is the MSL frontend | y - settled by the brief |
 | Data model | arenas with typed ids inside one owning `Design`; public handles are `Copy` views `(design, id)` | reflection ergonomics, immutability, serde-readiness; detailed in design.md | y - design decision |
 | Is the `Design` ever refused? | never: `build()` always returns a `Design` plus diagnostics, like `parse` | a tool (LSP, docs) must inspect broken code | y - follows the parser's contract |
 | Vocabulary: "instance" | the handle is named `Instance` and stands for a *placement* (§8.3: one syntactic occurrence). Elaborated copies are not in the POM | the user's examples say `module.instances()`; the POM is source-level | y - documented in docs/pom |
@@ -287,14 +287,14 @@
 
 **Acceptance Criteria** (POM-13):
 
-1. WHEN a `pub struct`, `pub enum` or `pub trait` is declared under `crates/piperine-lang/src/pom/` THEN the system SHALL carry a heading `` ### `Name` `` for it in a file of `docs/pom/`.
+1. WHEN a `pub struct`, `pub enum` or `pub trait` is declared under `crates/piperine-language/src/pom/` THEN the system SHALL carry a heading `` ### `Name` `` for it in a file of `docs/pom/`.
 2. WHEN a `pub fn` is declared in the reflection handles (`src/pom/reflect/`) THEN the system SHALL mention it as `` `name(` `` in `docs/pom/reflection.md`.
 3. WHEN a production is defined in Appendix B.3.2 THEN the system SHALL list its name in the mapping table of `docs/pom/mapping.md`, in a row that names a POM type.
 4. WHEN an ```` ```msl ```` fence of `docs/pom/*.md` is built THEN the system SHALL report no parse diagnostic for it.
-5. WHEN the ```` ```rust ```` fences of `docs/pom/*.md` are run as doctests of `piperine-lang` THEN the system SHALL pass every one, and there SHALL be at least 10.
+5. WHEN the ```` ```rust ```` fences of `docs/pom/*.md` are run as doctests of `piperine-language` THEN the system SHALL pass every one, and there SHALL be at least 10.
 6. The system SHALL list every `docs/pom/*.md` file in the `nav` of `mkdocs.yml`.
 
-**Independent Test**: open `docs/pom/index.md`, follow the quick tour and run its examples with `cargo test -p piperine-lang --doc`.
+**Independent Test**: open `docs/pom/index.md`, follow the quick tour and run its examples with `cargo test -p piperine-language --doc`.
 
 ---
 
@@ -340,7 +340,7 @@
 - `docs/spec/part_i_values.md` §3.4, `part_iii_structure.md` §8-§8.4, `part_iv_behavior.md` §10, §14 - scoping rules and the error codes of POM-08/09/10.
 - The user's answers to Q1-Q4 (2026-11-13): "Paths + membros"; "Mecanismo de prelude + tabela de builtins"; "Regras do Rust no disco"; "Derive já" - POM-10, POM-08 AC 6 and 8, POM-01 AC 5-10, POM-15.
 - `CLAUDE.md`, "UNBREAKABLE RULE - POM navigability mirrors the source" - POM-12.
-- `crates/piperine-lang/src/msl/ast.rs` - the syntax tree the POM is built from.
+- `crates/piperine-language/src/msl/ast.rs` - the syntax tree the POM is built from.
 
 ---
 
@@ -349,4 +349,4 @@
 - [ ] `design.module("abc").signal("w").declared_in()` is module `abc` for every signal of every gallery of Appendices D, E and F.
 - [ ] Every `rust` fence of `docs/spec/` round-trips through the POM back to its syntax tree, and none panics the build.
 - [ ] `docs/pom/` passes its coverage gate: every public POM type, every reflection method and every B.3.2 production is documented, and its examples run.
-- [ ] `cargo build -p piperine-lang --all-targets` prints no warning.
+- [ ] `cargo build -p piperine-language --all-targets` prints no warning.

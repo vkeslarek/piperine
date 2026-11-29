@@ -157,7 +157,7 @@ Total: L, about 95 tasks (110 with `f128` (a)).
 1. WHILE `unknown-semantics` has not landed, IF the condition of a loop, a guard, a `break` or a `return` is unknown at run time THEN the system SHALL fault naming the construct, as an `if` faults today.
 2. WHEN `unknown-semantics` lands THEN the system SHALL apply its merge rule to every form of this phase, with no change to this feature's code paths other than that rule.
 
-**Independent Test**: a `piperine-lang` type-and-elaborate test per form; a transpile test per form whose expected values are the same Rust expression evaluated in the test; the stdlib's `zi_nd` reaction body compiled as a free function.
+**Independent Test**: a `piperine-language` type-and-elaborate test per form; a transpile test per form whose expected values are the same Rust expression evaluated in the test; the stdlib's `zi_nd` reaction body compiled as a free function.
 
 ---
 
@@ -250,7 +250,7 @@ Total: L, about 95 tasks (110 with `f128` (a)).
 1. WHEN a host reads a carried enum THEN the system SHALL give it the variant's name (`Regulate`), not the tag (`2`), in every output format that prints text.
 2. The system SHALL carry each enum type's variant names and field names in the module's metadata, without changing the bytes of a net.
 
-**Independent Test**: per-construct `piperine-lang` and transpile tests against Rust-evaluated expected values; a mixed design carrying `Bit<Tx>` of §2's example through a commit, a definition and a record, run with `piperine run` in each output format.
+**Independent Test**: per-construct `piperine-language` and transpile tests against Rust-evaluated expected values; a mixed design carrying `Bit<Tx>` of §2's example through a commit, a definition and a record, run with `piperine run` in each output format.
 
 ---
 
@@ -454,7 +454,7 @@ Total: L, about 95 tasks (110 with `f128` (a)).
 - `docs/spec/part_i_values.md` §1, §2, §3, §3.2; `part_ii_carriers.md` §5.1, §5.2; `part_iii_structure.md` §8.3.4; `part_iv_behavior.md` §11 rule 12, §12.1; `part_vi_io.md` §19; `part_vii_stdlib.md` §22.2.12 to §22.2.17; `appendix_h_library.md` H.5 to H.8; `appendix_b_grammar.md` B.3.6.
 - `.specs/features/device-abi/abi.md` §3 and §3.1 (layouts, leaves, P3, P4).
 - `.specs/features/ir-rust/spec.md` RS-Q6 (the earlier refusal of wide types by name); `.specs/features/codegen/context.md` C4, C9, R1 to R4; `.specs/STATE.md` MD-56, MD-61 to MD-64.
-- `crates/piperine-lang/std/analog.msl` (`zi_nd`, `poly_q`, `laplace_nd`): the stdlib forms this feature must accept.
+- `crates/piperine-language/std/analog.msl` (`zi_nd`, `poly_q`, `laplace_nd`): the stdlib forms this feature must accept.
 
 ---
 

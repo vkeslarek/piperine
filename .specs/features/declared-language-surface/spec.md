@@ -17,7 +17,7 @@ guidance: exceptions like this are exactly what's wrong — casts should be
 ordinary associated (static) functions on the target type, Rust-style, with
 zero special-casing in the resolver.
 Runtime operators are the worst case: they are recognized by string-match
-**inside `piperine-codegen`**, invisible even to `piperine-lang`'s parser and
+**inside `piperine-codegen`**, invisible even to `piperine-language`'s parser and
 elaborator. The consequence, verified directly in code
 (`piperine-lang-server/src/handlers/goto_def.rs:19`): LSP go-to-definition
 silently does nothing on any of these — `resolve_at(...)?.decl_span?` returns
@@ -50,7 +50,7 @@ blocks a usable VSCode plugin: ctrl+click must never dead-end.
 | Feature | Reason |
 | ------- | ------ |
 | Migrating every third-party/example plugin to publish an extern stub | This feature proves the mechanism (stdlib's own `@device`/`@port`/`@rfport` as the exercised case); full ecosystem migration is follow-up (`context.md` Deferred Ideas). |
-| VSCode extension client-side work (syntax highlighting, custom hover UI) | Server-side only (`piperine-lang`, `piperine-lang-server`); the extension already consumes standard LSP `textDocument/definition`. |
+| VSCode extension client-side work (syntax highlighting, custom hover UI) | Server-side only (`piperine-language`, `piperine-lang-server`); the extension already consumes standard LSP `textDocument/definition`. |
 | Textual declaration for keywords/control flow/operators (`if`, `for`, `mod`, `bundle`, `+`, `-`) | These are syntax, not referenceable identifiers with a distinct definition site — see Assumptions. |
 | Shadowing/overriding an `extern` declaration from project code | Not requested; would need its own conflict-resolution design — see Assumptions. |
 | Any change to *what* the 6 relocated magic surfaces DO (math results, operator semantics, system task behavior) | Pure relocation + a resolution-rule change; zero behavior change, mirrors the `codegen-architecture` refactor's discipline. The 7th surface (bare-name casts) is the sole intentional exception — it is removed, not relocated (see P4-AC7). |
@@ -231,7 +231,7 @@ covers the language instead of remaining unused scaffolding.
 
 **Acceptance Criteria**:
 
-1. WHEN `piperine-lang`'s primitive types (`Real`, `Natural`, `Integer`,
+1. WHEN `piperine-language`'s primitive types (`Real`, `Natural`, `Integer`,
    `Complex`, `Boolean`, `Quad`, `String`) are elaborated THEN each SHALL
    resolve via an `extern type` declaration in a stdlib header — the
    `ElabContext::new()` hardcoded registration list SHALL be replaced by
@@ -248,7 +248,7 @@ covers the language instead of remaining unused scaffolding.
 4. WHEN a runtime operator (`ddt`, `delay`, `slew`, `transition`, `idt`,
    `cross`, `above`, `timer`, `white_noise`, `flicker_noise`, `ddx`, `$limit`)
    is used in an `analog`/`digital` body THEN it SHALL resolve via an `extern
-   operator` declaration — including making it visible to `piperine-lang`'s
+   operator` declaration — including making it visible to `piperine-language`'s
    elaborator for the first time (today it is codegen-only string-match).
 5. WHEN `@device`/`@port` are used on a module/port THEN their schema SHALL
    come from an `extern attribute` declaration in a stdlib header, replacing
@@ -276,10 +276,10 @@ covers the language instead of remaining unused scaffolding.
    claim. A stray `real(x)` call site today falls into the
    per-category progressive-enforcement "undeclared bare-identifier
    call left untouched" bucket (T11's documented scope) — it carries
-   no `Expr::Cast` meaning, but piperine-lang does not yet reject it
+   no `Expr::Cast` meaning, but piperine-language does not yet reject it
    as a hard error. Codegen fails loud on its own terms when it can't
    resolve `real` to anything. Global "every undeclared bare-identifier
-   call is a piperine-lang error" enforcement is a separate
+   call is a piperine-language error" enforcement is a separate
    cross-category rule that wasn't part of this feature's task list
    (would flip enforcement for every bare name, not just the five
    former cast names).
@@ -383,7 +383,7 @@ spec wording) closed in the same round-2 spec clarification pass.
 
 - [ ] Referencing any undeclared name (plain or attempted-extern) fails
       elaboration with a named, loud error — zero silent registry fallback
-      anywhere in `piperine-lang`/`piperine-codegen`/`piperine-plugin`.
+      anywhere in `piperine-language`/`piperine-codegen`/`piperine-plugin`.
 - [ ] All 7 found magic surfaces (types, math, system tasks, runtime
       operators, `@device`/`@port`, plugin schemas, bare-name casts) are
       resolved: 6 have `extern` declarations in headers or a plugin stub,

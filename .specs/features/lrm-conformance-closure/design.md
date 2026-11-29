@@ -109,13 +109,13 @@ assumption on priority order with one amendment, recorded below.
 | `jit_builder.symbol(name, ptr)` | `kernel/{analog,digital}/compile.rs:185-191,64-67,453-456` | The exact mechanism math intrinsics already use — `RuntimeIo`'s trampolines register the same way. No new JIT machinery. |
 | `SimCtx` | `emit/abi.rs:10` | Gains one pointer field (`io: *mut SimOutputVt`) appended last, per the file's own "appended last to preserve JIT-ABI field offsets" convention. |
 | `$bound_step` end-to-end path | `flatten/analog.rs:538-545` → `kernel/analog/compile.rs:769-776` → `device/analog/instance.rs:1501` → `Element::bound_step_hint` (`core/element.rs:190`) | The reference implementation for wiring an analog system task to a real numerical effect — `$discontinuity` (C7-11) copies this shape exactly. |
-| `SystemTasks::TABLE` + `format_display` + `SimEnvironment` | `crates/piperine-lang/src/eval/tasks.rs:95-116,181-247` | The ch.9 semantics already exist as pure functions with unit tests. P3 extends the table and *calls* them from the trampoline — never a second copy (MD-36's spirit). |
+| `SystemTasks::TABLE` + `format_display` + `SimEnvironment` | `crates/piperine-language/src/eval/tasks.rs:95-116,181-247` | The ch.9 semantics already exist as pure functions with unit tests. P3 extends the table and *calls* them from the trampoline — never a second copy (MD-36's spirit). |
 | `VpiTaskRegistry` / `PluginHost::register_system_task` | `eval/tasks.rs:349-430`, `piperine-plugin/src/host.rs:431-620` | Native `vpi_register_systf` already works and is tested; P5's callback/value/delay work extends this registry rather than inventing a parallel one. |
 | `RegionQueue` / `Region` | `piperine-solver/src/digital/regions.rs` | Correct and unit-tested in isolation. P3 wires it into `DigitalState::evaluate_until_stable`/`evaluate_dag_ordered` — no re-derivation of the ordering rule. |
 | `GatePrimitive` / `UdpTable` | `kernel/digital/{gates.rs,udp.rs}` | Same: LRM-faithful truth tables already tested. P3 adds the POM lowering + `compile.rs` dispatch that gives them a caller. |
 | `InsertConnectModules` | `elab/lower/connect.rs` (+ its bypass tests, `:319-368`) | The selection algorithm is proven correct; P0's `DD` removes the `ResolveDisciplines` veto so it becomes reachable, and those bypass tests convert into real end-to-end tests. |
-| `headers/` Annex D ports | `crates/piperine-lang/headers/{disciplines,constants}.vams` | `driver_access.vams` (C10-16) is a third file in the same builtin `SourceMap` seeding pattern. |
-| `annex_e.rs` typed support table | `crates/piperine-lang/src/annex_e.rs:70-261` | The pattern for P5's Annex E closure — flip rows from `NotSupported`/deviation to real, keeping the table as the gate. |
+| `headers/` Annex D ports | `crates/piperine-language/headers/{disciplines,constants}.vams` | `driver_access.vams` (C10-16) is a third file in the same builtin `SourceMap` seeding pattern. |
+| `annex_e.rs` typed support table | `crates/piperine-language/src/annex_e.rs:70-261` | The pattern for P5's Annex E closure — flip rows from `NotSupported`/deviation to real, keeping the table as the gate. |
 | `spec_failure_rules_guard.rs` / `capabilities_contract.rs` | `tests/` | The registry+exhaustiveness shape (MD-31) the new `lrm_conformance_matrix.rs` gate copies. |
 
 ### Integration points
@@ -147,7 +147,7 @@ assumption on priority order with one amendment, recorded below.
 ### P0.2 `LogicVec` — the four-state value layer
 
 - **Purpose**: represent `x`/`z`/`?` bits as first-class values through lexing, const-eval, comparison, and formatting.
-- **Location**: `crates/piperine-lang/src/value.rs` (`Value::Logic`), `pom/net_type.rs` (`ValueType::Logic(u32)`), `elab/const_eval.rs` (literal → value), a new `value/logic.rs` for the bit algebra.
+- **Location**: `crates/piperine-language/src/value.rs` (`Value::Logic`), `pom/net_type.rs` (`ValueType::Logic(u32)`), `elab/const_eval.rs` (literal → value), a new `value/logic.rs` for the bit algebra.
 - **Interfaces**:
   - `struct LogicVec { width: u32, val: Vec<u64>, unk: Vec<u64> }` — bit *i*: `unk=0` → `val` is 0/1; `unk=1` → `val` 0 = `X`, 1 = `Z`.
   - `LogicVec::{from_based_literal(base, digits, width), bit(i) -> LogicValue, has_unknown(), to_i64_exact() -> Option<i64>, case_eq(&self,&other) -> bool}` (`===`/`!==`, Annex C.5-aware).
@@ -160,7 +160,7 @@ assumption on priority order with one amendment, recorded below.
 ### P0.3 `DisciplineDomain` + `DirectiveState` — Annex F and ch.10 state
 
 - **Purpose**: teach discipline resolution what a *domain* is, and give the preprocessor a place to keep directive state that elaboration can read.
-- **Location**: `crates/piperine-lang/src/pom/nature.rs` (domain on the discipline record), `elab/lower/disciplines.rs` (resolution rules), `preprocessor.rs` (+ a new `directives.rs` for the state struct).
+- **Location**: `crates/piperine-language/src/pom/nature.rs` (domain on the discipline record), `elab/lower/disciplines.rs` (resolution rules), `preprocessor.rs` (+ a new `directives.rs` for the state struct).
 - **Interfaces**:
   - `enum DisciplineDomain { Continuous, Discrete }` — read from the discipline's `domain` attribute (Annex D.1's own disciplines already declare it).
   - `ResolveDisciplines::resolve_one_round` conflict arm (`disciplines.rs:118-129`) becomes a three-way decision: same discipline → ok; different domains → **continuous wins** (§7.4.4.1); same domain, different names → check `connectrules` eligibility, then `` `default_discipline ``, and only then the existing `E4003` hard failure.
@@ -215,7 +215,7 @@ assumption on priority order with one amendment, recorded below.
 | Directive arms | `preprocessor.rs:191-271` + new `directives.rs` | One match arm per directive, each writing `DirectiveState` (P0.3) rather than a `Tok::Directive` nobody consumes. Deletes the false doc comment (`preprocessor.rs:11-14`, `:259-262`) — C10-10 closes by making the claim true for `` `timescale ``/`` `resetall `` (recorded state, semantically inert). C10-01..C10-10. |
 | Predefined macros | `Preprocessor::new()` (`preprocessor.rs:76`) | `__VAMS_ENABLE__`, `__VAMS_COMPACT_MODELING__` pre-registered. C10-03. |
 | `` `begin_keywords `` scoping | `keywords.rs` + lexer | A keyword-set stack; the LRM's §10.6 example (`sin` as a port name) is the fixture. C10-04. |
-| `driver_access.vams` | `crates/piperine-lang/headers/` + builtin `SourceMap` seed | Verbatim Annex D.3 port, same treatment as D.1/D.2. C10-16. |
+| `driver_access.vams` | `crates/piperine-language/headers/` + builtin `SourceMap` seed | Verbatim Annex D.3 port, same treatment as D.1/D.2. C10-16. |
 | Annex E deltas | `annex_e.rs` | `vdslim`↔`limvds` naming + the rows the audit lists as degraded, excluding the netlist-reader-dependent E.2.1/E.3.2 (Out of Scope). Part of P5's AC5. |
 
 ### P5 components (VPI native equivalents)
@@ -239,7 +239,7 @@ assumption on priority order with one amendment, recorded below.
 ## Data Models
 
 ```rust
-// P0.2 — four-state (crates/piperine-lang/src/value/logic.rs)
+// P0.2 — four-state (crates/piperine-language/src/value/logic.rs)
 pub struct LogicVec { width: u32, val: Vec<u64>, unk: Vec<u64> }
 //   bit i: unk=0 → val bit is 0/1 ; unk=1 → val bit 0 = X, 1 = Z
 pub enum Value  { /* … */ Logic(LogicVec) }
@@ -292,7 +292,7 @@ both read; `DirectiveState.default_discipline` is consumed only by
 | **`emit/analog_expr.rs` is "do not edit casually"** and Annex E's `vdslim` fix needs it | `CLAUDE.md`; `annex_e.rs` | Regression risk in the shared residual/Jacobian skeleton | Annex E naming fix is its own isolated task with the ngspice oracles (`tests/ngspice_*.rs`) as its gate, not bundled with other work. |
 | **`$display` in the analog JIT executes per Newton iteration**, not per accepted timestep | `flatten/analog.rs:536-567` | Naive wiring prints thousands of duplicate lines; a user reads it as a bug | `RuntimeIo` gates analog diagnostics on *accepted* steps (converged + committed), matching what SPICE-family tools do; the rule is stated in the sink's doc and has its own test. |
 | **`defparam` + `paramset` + array-of-instances all touch elaboration structure** — the MD-25 tripwire | `elab/lower/`, `pom/design.rs` | An accidental `Design::modules` rewrite breaks the UNBREAKABLE rule | Each of the three tasks carries a POM-navigability assertion (authored hierarchy walkable, expansion only in `flat_modules`) in its own gate. |
-| **`system_task_migration_completeness.rs` currently fails 12/12** | `crates/piperine-lang/tests/` | The "no regression" baseline is not "all green" | Baseline is captured target-by-target **before** work starts (the MD-47 A/B precedent); this target's 12 failures are a known-red entry that C7-10 flips to green. |
+| **`system_task_migration_completeness.rs` currently fails 12/12** | `crates/piperine-language/tests/` | The "no regression" baseline is not "all green" | Baseline is captured target-by-target **before** work starts (the MD-47 A/B precedent); this target's 12 failures are a known-red entry that C7-10 flips to green. |
 | **Four-state touches `Value`, which serializes** | `value.rs:26-33` | A new variant changes POM serialization | `LogicVec` is data (not a runtime handle) → round-trips like the other data variants; a serde round-trip test lands in the same task. |
 | **Volume** — ~55-65 atomic tasks | this feature | Context exhaustion, drift between early and late tasks | Sub-agent batching at Execute (~8-9 batches of ~7); the `lrm_conformance_matrix.rs` gate + per-task LRM-derived fixtures keep late batches honest without re-reading early ones. |
 | **`$random`/`$dist_*` must match the LRM's specified algorithm**, not any RNG | §9.9/§9.13 | Wrong numbers that look plausible | The LRM prints the reference C source for these; fixtures assert the LRM's own published sequences. |
@@ -308,7 +308,7 @@ both read; `DirectiveState.default_discipline` is consumed only by
 | Output path | `SimOutput` trait in `piperine-solver` + JIT trampolines + stdout default | One mechanism for analog JIT, digital JIT, file I/O, and `vpi_printf`/`vpi_mcd_*`; testable via `BufferSink` (user-confirmed) |
 | ch.9 scope | Implement all ~30 missing tasks natively | "TUDOOOOO precisa ser possível"; fail-loud E4007 stays only for names the LRM does not define (user-confirmed) |
 | Annex F fix location | Inside `ResolveDisciplines`, no pass reordering | `passes.rs:37-54`'s ordering rationale stays valid; the eligibility check is extracted from `connect.rs` and shared |
-| ch.9 semantics home | `piperine-lang::eval::tasks` (existing), *not* `piperine-signal` | MD-36's subject is device runtime operators (`transition`/`limit`/`table`); ch.9 task semantics already live in `tasks.rs` with unit tests — a third home would be the duplication MD-36 exists to prevent. `absdelta` **is** a device-runtime operator and does go to `piperine-signal`. |
+| ch.9 semantics home | `piperine-language::eval::tasks` (existing), *not* `piperine-signal` | MD-36's subject is device runtime operators (`transition`/`limit`/`table`); ch.9 task semantics already live in `tasks.rs` with unit tests — a third home would be the duplication MD-36 exists to prevent. `absdelta` **is** a device-runtime operator and does go to `piperine-signal`. |
 | Access-function promotion | Elaborator promotes `Expr::Call` → `AccessFunction` using discipline `access` names | The grammar has no symbol table; hardcoding a name list in the parser is exactly the bug being fixed |
 | Conformance tracking | `tests/lrm_conformance_matrix.rs` registry gate | MD-31: a policy invariant lives in the gate, not the document |
 

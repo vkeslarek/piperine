@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_lang::msl::Span;
+use piperine_language::msl::Span;
 use toml::de::DeTable;
 
 mod grid;

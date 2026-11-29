@@ -66,7 +66,7 @@ task, never in a loop.
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-lang/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28 (a target lives in the crate it exercises), MD-33, MD-38 (tolerances only in the contract).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md`, `crates/piperine-language/tests/suite_hygiene.rs`, `crates/piperine-solver/tests/workspace_shape.rs`, `.specs/STATE.md` MD-28 (a target lives in the crate it exercises), MD-33, MD-38 (tolerances only in the contract).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -77,7 +77,7 @@ task, never in a loop.
 | Host surface (`piperine-api/src/session.rs`) | integration | the accessor before and after a run; no run key | `crates/piperine-api/tests/{session,options}.rs` | `cargo test -p piperine-api --test session` |
 | The buck (`examples/buck`, unchanged) | integration | the step, landing and accuracy gates; SPEC limits unedited | `crates/piperine-api/tests/{buck_long,buck_accuracy}.rs`, `tests/buck_scenarios.rs` | `cargo test -p piperine-api --test buck_long`; `--test buck_accuracy`; `cargo test -p piperine --test buck_scenarios` |
 | Parity (unchanged, never edited) | integration | every target passes as it is | `crates/piperine-parity/tests/*.rs`, `crates/piperine-cli/tests/twins.rs`, `crates/piperine-solver/tests/parity_baseline.rs` | `cargo test -p piperine-parity`; `cargo test -p piperine-cli --test twins`; `cargo test -p piperine-solver --test parity_baseline` |
-| Spec and records (`docs/spec/*.md`, `abi.md`, `GAPS.md`, `ROADMAP.md`, `diagnosis.md`, `moved.md`) | integration | each amended sentence and each record claim read as text | `crates/piperine-lang/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-lang --test spec_text`; `cargo test -p piperine-cli --test docs` |
+| Spec and records (`docs/spec/*.md`, `abi.md`, `GAPS.md`, `ROADMAP.md`, `diagnosis.md`, `moved.md`) | integration | each amended sentence and each record claim read as text | `crates/piperine-language/tests/spec_text.rs`, `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-language --test spec_text`; `cargo test -p piperine-cli --test docs` |
 
 ## Gate Check Commands
 

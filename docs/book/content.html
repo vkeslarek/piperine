@@ -8991,7 +8991,7 @@ print = ["vout"]</pre>
 
 <p>Everything so far was about writing models. This chapter is about reading them by program. You need it when you build a tool, and it helps even when you do not, because it is the precise version of a question you ask all the time while debugging: "who drives this signal?"</p>
 
-<p>The <strong>Piperine Object Model</strong>, the POM, is the in-memory model of a set of MSL sources. One call turns source text into an immutable <code>Design</code>, and every later stage starts from it: a type checker, an elaborator, the simulator front end, an editor. It is the Rust library <code>piperine_lang::pom</code>, and it reads the way Java reflection does. You ask a module for its ports, a signal for the module it is declared in, an instance for the module it places.</p>
+<p>The <strong>Piperine Object Model</strong>, the POM, is the in-memory model of a set of MSL sources. One call turns source text into an immutable <code>Design</code>, and every later stage starts from it: a type checker, an elaborator, the simulator front end, an editor. It is the Rust library <code>piperine_language::pom</code>, and it reads the way Java reflection does. You ask a module for its ports, a signal for the module it is declared in, an instance for the module it places.</p>
 
 <h3>The promise: it mirrors your source</h3>
 
@@ -9780,7 +9780,7 @@ fn terms_block&lt;R: RuntimeReal&gt;(p: R, n: R, r: R) -&gt; [R; 1] {
 <pre class="mermaid">
 flowchart TD
   CLI["piperine-cli<br/>the piperine command"] --> API["piperine-api<br/>projects, runs, results"]
-  API --> LANG["piperine-lang<br/>parse, object model, types, elaboration"]
+  API --> LANG["piperine-language<br/>parse, object model, types, elaboration"]
   API --> PROJ["piperine-project<br/>manifest, dependencies, lockfile"]
   LANG --> IR["piperine-ir<br/>the elaborated design"]
   IR --> PLAN["piperine-plan<br/>one plan per body"]
@@ -9801,7 +9801,7 @@ flowchart TD
 <tr><td><code>piperine-cli</code></td><td>The <code>piperine</code> command of chapter 15 and its seven commands. It reads the command line, calls <code>piperine-api</code> and lays out the text; every rule of what a run prints and judges lives in the library.</td></tr>
 <tr><td><code>piperine-api</code></td><td>The library a Rust program uses to drive Piperine, small on purpose: a <code>Project</code> found from its <code>Piperine.toml</code>, the runs it describes, a <code>Session</code> that compiles one run's top and runs its analysis, and the result as a table of values and the records your models emit. The command line is built on it.</td></tr>
 <tr><td><code>piperine-project</code></td><td>Reads <code>Piperine.toml</code>, finds the crates your project depends on and pins them in the lockfile.</td></tr>
-<tr><td><code>piperine-lang</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
+<tr><td><code>piperine-language</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
 <tr><td><code>piperine-ir</code></td><td>The elaborated design as an object model of its own: the bodies, the flat table of instances, the nets. It knows neither the language nor the solver, and prints in a stable form for reading.</td></tr>
 <tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. Both backends use the same plan, so they cannot disagree on it.</td></tr>
 <tr><td><code>piperine-interpreter</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>

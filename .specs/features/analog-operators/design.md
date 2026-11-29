@@ -153,9 +153,9 @@ The owner's transient loop (`protocol/transient.rs`) gets one owner type, `JumpR
 
 | Component | Location | How to Use |
 | --------- | -------- | ---------- |
-| Derivative sites, `Frame::derivatives`, `Scope::let_sources` | `crates/piperine-lang/src/elab/derivatives.rs`, `lower.rs` | Pattern for delay and noise sites: standalone inputs, one site per call per frame; the standalone lowering of `ddx`'s `e` |
-| `Elaboration::known_in_analog` | `crates/piperine-lang/src/elab/known.rs:128` | `E0150` for `x`, `td`, `max` and `density` |
-| `Checker::core_call`, `CORE_ROWS`, `Allowed` | `crates/piperine-lang/src/types/analog.rs:170`, `catalogue.rs:237` | One row per primitive; `Allowed::Instances` gives `delay` and `noise` the `E0350`/`E0352` placement rules of `ddt`; `Allowed::Analog` gives `ddx` the `E0450` of `ac_stim` |
+| Derivative sites, `Frame::derivatives`, `Scope::let_sources` | `crates/piperine-language/src/elab/derivatives.rs`, `lower.rs` | Pattern for delay and noise sites: standalone inputs, one site per call per frame; the standalone lowering of `ddx`'s `e` |
+| `Elaboration::known_in_analog` | `crates/piperine-language/src/elab/known.rs:128` | `E0150` for `x`, `td`, `max` and `density` |
+| `Checker::core_call`, `CORE_ROWS`, `Allowed` | `crates/piperine-language/src/types/analog.rs:170`, `catalogue.rs:237` | One row per primitive; `Allowed::Instances` gives `delay` and `noise` the `E0350`/`E0352` placement rules of `ddt`; `Allowed::Analog` gives `ddx` the `E0450` of `ac_stim` |
 | `Mode::DerivativeAbstol`, `Pins::derivative_abstols` | `crates/piperine-plan/src/plan.rs` | Pattern for `delay<k>.max` |
 | `Mode::Stim`, `Target::StimRe` | `plan.rs`, `crates/piperine-transpile/src/print/site.rs` | Pattern for `noise:<k>` and its `PSD` |
 | `RecordLayout`, `Digital::records` | `crates/piperine-plan/src/digital.rs:252` | The layout of a `TRACE` watch is the stream's record layout |
@@ -216,7 +216,7 @@ The owner's transient loop (`protocol/transient.rs`) gets one owner type, `JumpR
 - **Dependencies**: C2.
 - **Reuses**: `print/derivative.rs`, `print/site.rs`, the record printing of `print/reaction.rs`.
 
-### C4. Front end (`piperine-lang`)
+### C4. Front end (`piperine-language`)
 
 - **Purpose**: type, lower and check every form.
 - **Location**: `types/catalogue.rs` (rows, `CoreParam::Probe`, `CoreParam::Text`, `CoreParam::OptionText`), `types/analog.rs` (`E0451`), `types/record.rs` (the trace is no longer refused); `elab/analog.rs` (dispatch), new `elab/partial.rs` (`ddx`), new `elab/delays.rs`, new `elab/noise.rs`, new `elab/session.rs`, new `elab/traces.rs`, `elab/hoist.rs` (`Frame::delays`, `Frame::noise_sources`).
@@ -374,7 +374,7 @@ The user is away ("Tu sempre assume o default mais razoável e depois me conta")
 | `piperine-plan` | `plan.rs`, `digital.rs`, `netlist.rs`; new target `tests/operators_shape.rs` |
 | `piperine-transpile` | new `print/delay.rs`, `print/noise.rs`, `print/trace.rs`; `print/value.rs`, `print/analog.rs`, `print/reaction.rs`, `print/shape.rs`; new target `tests/operators.rs` |
 | `piperine-interpreter` | new `operators.rs`; `tests/frozen.rs` gains tests |
-| `piperine-lang` | `types/catalogue.rs`, `types/analog.rs`, `types/record.rs`; `elab/analog.rs`, `elab/hoist.rs`, new `elab/partial.rs`, `elab/delays.rs`, `elab/noise.rs`, `elab/session.rs`, `elab/traces.rs`; new targets `tests/types_analog_operators.rs`, `tests/elab_operators.rs`; the `ddx`, `delay`, `noise`, `simparam` and trace rows of `types_subset.rs` rewritten |
+| `piperine-language` | `types/catalogue.rs`, `types/analog.rs`, `types/record.rs`; `elab/analog.rs`, `elab/hoist.rs`, new `elab/partial.rs`, `elab/delays.rs`, `elab/noise.rs`, `elab/session.rs`, `elab/traces.rs`; new targets `tests/types_analog_operators.rs`, `tests/elab_operators.rs`; the `ddx`, `delay`, `noise`, `simparam` and trace rows of `types_subset.rs` rewritten |
 | `piperine-analog-solver` | `math/integration.rs`, `device/assembly.rs`; new target `tests/noise_numerics.rs` |
 | `piperine-solver` | `analyses/noise.rs`, `protocol/transient.rs`; new targets `tests/noise_report.rs`, `tests/jump_retake.rs`; one literal of `tests/abi_noise.rs` |
 | `piperine-api` | `request.rs`, `session.rs`, `table.rs`, `record.rs`, `recorder.rs`, new `noise.rs`; new targets `tests/noise.rs`, `tests/session_parameters.rs`, `tests/natures.rs`, `tests/traces.rs` |

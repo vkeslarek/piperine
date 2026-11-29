@@ -52,7 +52,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | never alone | `cargo test -p piperine-digital-solver --test <the task's target>` |
 | Full | every task | `cargo test -p piperine-digital-solver` (27 old tests plus the new ones) |
-| Build | last task of each phase | Full, plus `cargo test -p piperine-solver` unedited (the owner still runs on the old engine: nothing may move), plus the two `**Build**` commands, plus `cargo test -p piperine-lang --test suite_hygiene` |
+| Build | last task of each phase | Full, plus `cargo test -p piperine-solver` unedited (the owner still runs on the old engine: nothing may move), plus the two `**Build**` commands, plus `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 

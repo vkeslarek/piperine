@@ -504,6 +504,6 @@ fn db10_and_db20_type_check_from_the_standard_library() {
     );
     let project = CatalogueModels::project("db_types", &source);
     let design = project.design().unwrap_or_else(|r| panic!("{r}"));
-    piperine_lang::types::Types::check(&design, "Bench").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
+    piperine_language::types::Types::check(&design, "Bench").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     project.elaborate("Bench").unwrap_or_else(|r| panic!("{r}"));
 }

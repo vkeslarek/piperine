@@ -13,7 +13,7 @@ One crate, `piperine-parity`. Its library is the harness; its integration target
 sequenceDiagram
     participant T as test `diode_iv`
     participant B as Bench
-    participant L as piperine-lang
+    participant L as piperine-language
     participant I as piperine-interpreter
     participant S as piperine-solver
     participant N as Ngspice
@@ -45,10 +45,10 @@ The MSL side always runs, with or without ngspice (PAR-04 AC 4): `Ngspice::run` 
 | The old harness | `git show 16bddaae^:tests/support/ngspice.rs` | `ToleranceContract` (shape, `holds`, rationale printed on failure), `ScratchDir` (one directory per run, removed on drop), the strict `wrdata` parser: ported, not redesigned |
 | The fixtures | `tests/ngspice/*.cir` | run as they are |
 | The M1 models | `tests/ngspice/*.msl` | moved to `tests/ngspice/` |
-| The chain | `piperine_lang::pom::Design`, `piperine_lang::elab::Elaborator`, `piperine_interpreter::Interpreter` | called in order by `Bench::load` |
+| The chain | `piperine_language::pom::Design`, `piperine_language::elab::Elaborator`, `piperine_interpreter::Interpreter` | called in order by `Bench::load` |
 | Solver drivers | `piperine_solver::prelude` (`CircuitInstance::{dc, ac, transient, set}`, `AcSweepAnalysisOptions`, `TransientAnalysisOptions`, result getters) | the tests call them directly; there is no host session |
 | `tempfile` | workspace dependency | the scratch directory |
-| Corpus-guard pattern | `crates/piperine-lang/tests/suite_hygiene.rs`, `std_galleries.rs` | a check is a plain function returning its failures, asserted empty on the tree and non-empty on planted text |
+| Corpus-guard pattern | `crates/piperine-language/tests/suite_hygiene.rs`, `std_galleries.rs` | a check is a plain function returning its failures, asserted empty on the tree and non-empty on planted text |
 
 ### Integration Points
 

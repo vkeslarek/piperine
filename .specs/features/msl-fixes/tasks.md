@@ -11,16 +11,16 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-fixes/design.md`
 **Status**: Approved
 **Approved**: 2026-11-17 - user: "Pode fazer com Opus por agora, com Sonnet implementando e Opus verificando"
-**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
-**Run tmod**: `cargo test -p piperine-lang --test types_modules modules::`
-**Run tvalues**: `cargo test -p piperine-lang --test types_values values::`
-**Run tint**: `cargo test -p piperine-lang --test types_values integers::`
-**Run tcomp**: `cargo test -p piperine-lang --test types_patterns compound::`
-**Run tevents**: `cargo test -p piperine-lang --test types_analog events::`
-**Run tanalog**: `cargo test -p piperine-lang --test types_analog analog::`
-**Run evalues**: `cargo test -p piperine-lang --test elab_values values::`
-**Run eanalog**: `cargo test -p piperine-lang --test elab_analog analog::`
-**Run edig**: `cargo test -p piperine-lang --test elab_digital digital::`
+**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Run tmod**: `cargo test -p piperine-language --test types_modules modules::`
+**Run tvalues**: `cargo test -p piperine-language --test types_values values::`
+**Run tint**: `cargo test -p piperine-language --test types_values integers::`
+**Run tcomp**: `cargo test -p piperine-language --test types_patterns compound::`
+**Run tevents**: `cargo test -p piperine-language --test types_analog events::`
+**Run tanalog**: `cargo test -p piperine-language --test types_analog analog::`
+**Run evalues**: `cargo test -p piperine-language --test elab_values values::`
+**Run eanalog**: `cargo test -p piperine-language --test elab_analog analog::`
+**Run edig**: `cargo test -p piperine-language --test elab_digital digital::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
 **Run plan**: `cargo test -p piperine-plan --test shape amended_shape::`
 **Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
@@ -59,12 +59,12 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits and their guards).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits and their guards).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Type checker (`piperine-lang/src/types`) | integration | 1:1 to the spec's ACs of typing and refusal; each code (`E0140`, `E0141`, `E0161`, `E0318`, `P0001`, `P0002`) named | `crates/piperine-lang/tests/types_*.rs` | `cargo test -p piperine-lang --test <target>` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; every refusal by name | `crates/piperine-lang/tests/elab_*.rs` | `cargo test -p piperine-lang --test <target>` |
+| Type checker (`piperine-language/src/types`) | integration | 1:1 to the spec's ACs of typing and refusal; each code (`E0140`, `E0141`, `E0161`, `E0318`, `P0001`, `P0002`) named | `crates/piperine-language/tests/types_*.rs` | `cargo test -p piperine-language --test <target>` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to; every refusal by name | `crates/piperine-language/tests/elab_*.rs` | `cargo test -p piperine-language --test <target>` |
 | IR (`piperine-ir`) | integration | each new form typed, checked and printed | `crates/piperine-ir/tests/amendments.rs` | `cargo test -p piperine-ir --test amendments` |
 | Plan (`piperine-plan`) | integration | each new pin, watch and read in the shape | `crates/piperine-plan/tests/amended_shape.rs` | `cargo test -p piperine-plan --test amended_shape` |
 | Runtime and printer (`piperine-transpile/src/rt`, `print`) | unit | every row's value against Rust's method; every derivative against finite differences | inline `#[cfg(test)] mod tests` | `cargo test -p piperine-transpile --lib` |
@@ -194,7 +194,7 @@ T37 → T38 → T39
 ### T2: A `where` that reads a later param is `E0318`
 
 **What**: `Checker::param` reports `E0318` naming the later param when a `where` reads a param declared after its own (design C2).
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T1
 **Reuses**: `check_as(.., "E0318")` of the same function
 **Requirement**: FIX-03
@@ -202,8 +202,8 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_modules`: `a_where_that_reads_a_later_param_is_e0318` (both `d = 0.0` and `d = 5.0`), `a_where_over_its_own_and_earlier_params_is_accepted`
-- [x] Gate check passes: Quick (`Run tmod`), then `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_modules`: `a_where_that_reads_a_later_param_is_e0318` (both `d = 0.0` and `d = 5.0`), `a_where_over_its_own_and_earlier_params_is_accepted`
+- [x] Gate check passes: Quick (`Run tmod`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -216,7 +216,7 @@ T37 → T38 → T39
 ### T3: Enums that derive `PartialOrd` compare in declaration order
 
 **What**: `binary` gives `<`, `<=`, `>`, `>=` an enum arm requiring `PartialOrd` (`P0002` otherwise), lowered as the comparison of the tags (design C4). Creates the e2e target `crates/piperine-parity/tests/source_fixes.rs` (`//!` header: correctness fixes run from source on the Rust backend, one test per criterion).
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: T1
 **Reuses**: the `PartialEq` arm of `==`; `piperine_parity::project::Project` as `tests/project.rs` uses it
 **Requirement**: FIX-07
@@ -224,7 +224,7 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `comparing_an_enum_without_partial_ord_is_p0002` passes in `cargo test -p piperine-lang --test types_values`
+- [x] `comparing_an_enum_without_partial_ord_is_p0002` passes in `cargo test -p piperine-language --test types_values`
 - [x] `an_enum_deriving_partial_ord_orders_its_variants_in_a_reaction` passes in `cargo test -p piperine-parity --test source_fixes` (`Lo < Hi` true, `Hi <= Lo` false, read from committed `Bit<bool>` carriers)
 - [x] Gate check passes: Quick (`Run tvalues`, `Run sfix`)
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
@@ -239,7 +239,7 @@ T37 → T38 → T39
 ### T4: Several `analog` blocks act as one
 
 **What**: `elab/analog.rs` lowers every `analog` block of a module in source order into the one analog body, each in a fresh local scope; the `SecondAnalogBlock` refusal goes (design C5).
-**Where**: `crates/piperine-lang/src/elab/analog.rs`
+**Where**: `crates/piperine-language/src/elab/analog.rs`
 **Depends on**: T1
 **Reuses**: the lowering of one block; `elab/unlowered.rs`
 **Requirement**: FIX-08
@@ -247,10 +247,10 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `two_analog_blocks_keep_their_locals_apart` passes in `cargo test -p piperine-lang --test elab_analog`
+- [x] `two_analog_blocks_keep_their_locals_apart` passes in `cargo test -p piperine-language --test elab_analog`
 - [x] `two_analog_blocks_act_as_one` passes in `cargo test -p piperine-parity --test source_fixes` (two `i(gnd, a) +> 0.5m;` into 1 kΩ: `v(a)` = 1.0 V)
 - [x] An existing test asserting the `P0001` of a second block, if any, is rewritten to the new behavior and named in the commit
-- [x] Gate check passes: Quick (`Run eanalog`, `Run sfix`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run eanalog`, `Run sfix`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above
 
 **Tests**: e2e
@@ -263,7 +263,7 @@ T37 → T38 → T39
 ### T5: The §3.2 binder of arguments
 
 **What**: `Checker::apply` binds positional, left-out and named arguments to parameters as §3.2 says (optional run, `Some` wrapping, `E0140`, `E0141`) and stores the binding per call in `Types` (design C3).
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T1
 **Reuses**: `check_argument`; the core primitives' own optional handling in `types/analog.rs:192` as the pattern
 **Requirement**: FIX-06
@@ -271,9 +271,9 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `a_left_out_optional_argument_types`, `a_named_optional_argument_types` (also `f(1.0, z: 3.0, y: 2.0)`), `a_named_argument_that_is_not_optional_or_bound_is_e0140`, `a_wrong_argument_count_is_e0141`, `an_option_before_a_required_parameter_is_positional_only`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `a_left_out_optional_argument_types`, `a_named_optional_argument_types` (also `f(1.0, z: 3.0, y: 2.0)`), `a_named_argument_that_is_not_optional_or_bound_is_e0140`, `a_wrong_argument_count_is_e0141`, `an_option_before_a_required_parameter_is_positional_only`
 - [x] An existing test asserting `P0002` for an argument count is rewritten to `E0141` and named in the commit
-- [x] Gate check passes: Quick (`Run tvalues`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run tvalues`), then `cargo test -p piperine-language`
 - [x] Test count: the 5 tests named above
 
 **Tests**: integration
@@ -286,7 +286,7 @@ T37 → T38 → T39
 ### T6: `Option` parameters lower as pairs
 
 **What**: An `Option<T>` parameter of a function lowers to the parameters `name.is` and `name.val`; a call lowers its binding slots in parameter order: left out as `(false, default)`, a wrapped `T` as `(true, v)`, an `Option` argument as its pair (design C3).
-**Where**: `crates/piperine-lang/src/elab/functions.rs`
+**Where**: `crates/piperine-language/src/elab/functions.rs`
 **Depends on**: T5
 **Reuses**: `lower_option`, `lower_option_let` (`elab/compound.rs`)
 **Requirement**: FIX-06
@@ -295,7 +295,7 @@ T37 → T38 → T39
 **Done when**:
 
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test source_fixes`, each with `f` of spec FIX-06: `left_out_optional_arguments_are_none` (111.0), `a_named_optional_argument_binds_by_name` (14.0 and 6.0 for the edge case), `a_plain_value_for_an_option_is_some` (103.0), `none_and_some_pass_positionally` (14.0)
-- [x] Gate check passes: Quick (`Run sfix`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run sfix`), then `cargo test -p piperine-language`
 - [x] Test count: the 4 tests named above, and no existing test removed or edited
 
 **Tests**: e2e
@@ -308,7 +308,7 @@ T37 → T38 → T39
 ### T7: `cross` takes `ttol` and `etol`, positionally and by name
 
 **What**: The core-primitive call checker uses T5's binder: `cross(e, ttol, etol)` with named arguments; the `P0001` "a ttol or etol given to cross" and "named argument of a core primitive" go; the tolerances are recorded per call for the elaborator.
-**Where**: `crates/piperine-lang/src/types/analog.rs`
+**Where**: `crates/piperine-language/src/types/analog.rs`
 **Depends on**: T5
 **Reuses**: `CORE_ROWS` (`cross` already lists two optional `Option<f64>`); `Checker::event_arguments`
 **Requirement**: FIX-12
@@ -316,7 +316,7 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `cross_takes_ttol_and_etol_by_position_and_by_name` passes in `cargo test -p piperine-lang --test types_events`
+- [x] `cross_takes_ttol_and_etol_by_position_and_by_name` passes in `cargo test -p piperine-language --test types_events`
 - [x] An existing test asserting the removed refusals is rewritten and named in the commit
 - [x] Gate check passes: Quick (`Run tevents`), then Build (end of phase 1)
 - [x] Test count: the 1 test named above
@@ -488,7 +488,7 @@ T37 → T38 → T39
 ### T15: The H.2 rows of `f64` in the type checker
 
 **What**: The catalogue row carries argument and result types (design C6); `F64_METHODS` holds the 32 rows of H.2; a miss on `f64` is `E0161` naming method and type.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs`
+**Where**: `crates/piperine-language/src/types/catalogue.rs`
 **Depends on**: T1
 **Reuses**: `Catalogue::method`; `types/table.rs` `Method`
 **Requirement**: CAT-01
@@ -496,9 +496,9 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `every_h2_row_types_with_its_signature`, `a_method_outside_h2_on_f64_is_e0161` (`x.cbrt()`)
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `every_h2_row_types_with_its_signature`, `a_method_outside_h2_on_f64_is_e0161` (`x.cbrt()`)
 - [x] An existing test asserting `P0001` for `sin` or another H.2 row is rewritten and named in the commit
-- [x] Gate check passes: Quick (`Run tvalues`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run tvalues`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above
 
 **Tests**: integration
@@ -511,7 +511,7 @@ T37 → T38 → T39
 ### T16: The H.1 rows of the integer types in the type checker
 
 **What**: `INTEGER_METHODS` holds the 13 rows of H.1 (`pow` takes `u32`, `checked_*` give `Option<Self>`, `abs` and `signum` on `Int` only); a miss is `E0161`.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs` (modify)
+**Where**: `crates/piperine-language/src/types/catalogue.rs` (modify)
 **Depends on**: T15
 **Reuses**: T15's row type
 **Requirement**: CAT-02
@@ -519,9 +519,9 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_integers`: `every_h1_row_types_with_its_signature`, `abs_and_signum_on_an_unsigned_integer_are_e0161`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_integers`: `every_h1_row_types_with_its_signature`, `abs_and_signum_on_an_unsigned_integer_are_e0161`
 - [x] `types_integers`'s existing row test is extended, not edited, if it lists rows
-- [x] Gate check passes: Quick (`Run tint`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run tint`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above
 
 **Tests**: integration
@@ -534,7 +534,7 @@ T37 → T38 → T39
 ### T17: The H.3 and H.4 rows, with closure arguments
 
 **What**: `Option` gets `unwrap`, `expect` (a string literal, else `P0001`), `unwrap_or_else`, `map`, `and_then`, `or`; `bool` gets `then` and `then_some`; a closure argument of these rows is typed with the payload as its parameter and its body's type as its result; a miss on `Option` or `bool` is `E0161`.
-**Where**: `crates/piperine-lang/src/types/call.rs` (modify)
+**Where**: `crates/piperine-language/src/types/call.rs` (modify)
 **Depends on**: T16, T5
 **Reuses**: `Checker::closure`; `Catalogue::option`
 **Requirement**: CAT-03
@@ -542,8 +542,8 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_compound`: `every_option_and_bool_row_types_with_a_closure_or_value`, `expect_with_a_non_literal_message_is_p0001`, `a_method_outside_h3_h4_is_e0161`
-- [x] Gate check passes: Quick (`Run tcomp`), then `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_compound`: `every_option_and_bool_row_types_with_a_closure_or_value`, `expect_with_a_non_literal_message_is_p0001`, `a_method_outside_h3_h4_is_e0161`
+- [x] Gate check passes: Quick (`Run tcomp`), then `cargo test -p piperine-language`
 - [x] Test count: the 3 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -556,7 +556,7 @@ T37 → T38 → T39
 ### T18: Numeric rows lower to IR methods
 
 **What**: Every f64 and integer row lowers to `Expr::Method`; `checked_op` lowers to the pair `(!OpOverflows, wrapping op)` (design C6).
-**Where**: `crates/piperine-lang/src/elab/lower.rs`
+**Where**: `crates/piperine-language/src/elab/lower.rs`
 **Depends on**: T8, T15, T16
 **Reuses**: the `Min | Max | Clamp | Floor` arm of `lower_expr`
 **Requirement**: CAT-01, CAT-02
@@ -564,8 +564,8 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `numeric_rows_lower_to_methods_and_checked_ops_to_pairs` passes in `cargo test -p piperine-lang --test elab_values`
-- [x] Gate check passes: Quick (`Run evalues`), then `cargo test -p piperine-lang`
+- [x] `numeric_rows_lower_to_methods_and_checked_ops_to_pairs` passes in `cargo test -p piperine-language --test elab_values`
+- [x] Gate check passes: Quick (`Run evalues`), then `cargo test -p piperine-language`
 - [x] Test count: the 1 test named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -578,7 +578,7 @@ T37 → T38 → T39
 ### T19: `Option` and `bool` rows lower on the pair
 
 **What**: `lower_option_method` lowers `unwrap`/`expect` to `Unwrap`, `unwrap_or_else`, `map`, `and_then`, `or`, `then`, `then_some` as design C6 says, each closure body inlined with its parameter bound to the payload.
-**Where**: `crates/piperine-lang/src/elab/compound.rs`
+**Where**: `crates/piperine-language/src/elab/compound.rs`
 **Depends on**: T9, T17
 **Reuses**: `lower_option`, `lower_option_let`, `lower_if_let`
 **Requirement**: CAT-03
@@ -586,8 +586,8 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `option_rows_lower_on_the_pair` passes in `cargo test -p piperine-lang --test elab_values`
-- [x] Gate check passes: Quick (`Run evalues`), then `cargo test -p piperine-lang`
+- [x] `option_rows_lower_on_the_pair` passes in `cargo test -p piperine-language --test elab_values`
+- [x] Gate check passes: Quick (`Run evalues`), then `cargo test -p piperine-language`
 - [x] Test count: the 1 test named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -713,7 +713,7 @@ T37 → T38 → T39
 ### T25: Cross tolerances lower to the event
 
 **What**: The elaborator lowers the `ttol`/`etol` of a `cross` into `EventSource::Cross`; a tolerance that reads a carrier, a probe or a local is `P0001` naming "a `cross` tolerance that is not a constant or a param" (design C11).
-**Where**: `crates/piperine-lang/src/elab/events.rs`
+**Where**: `crates/piperine-language/src/elab/events.rs`
 **Depends on**: T7, T9
 **Reuses**: `disjuncts`; the continuity table of the same file
 **Requirement**: FIX-12
@@ -721,8 +721,8 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_digital`: `cross_tolerances_lower_to_the_event`, `a_cross_tolerance_that_is_not_constant_is_p0001`
-- [x] Gate check passes: Quick (`Run edig`), then `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_digital`: `cross_tolerances_lower_to_the_event`, `a_cross_tolerance_that_is_not_constant_is_p0001`
+- [x] Gate check passes: Quick (`Run edig`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
 
 **Tests**: integration
@@ -757,7 +757,7 @@ T37 → T38 → T39
 ### T27: A split head is one reaction
 
 **What**: `lower_reaction`'s split branch becomes one reaction on every disjunct's event, its body under the guard of `Expr::Fired` reads and continuous conjuncts; the refusal over an emitting body goes (design C12).
-**Where**: `crates/piperine-lang/src/elab/events.rs` (modify)
+**Where**: `crates/piperine-language/src/elab/events.rs` (modify)
 **Depends on**: T9, T11
 **Reuses**: `Disjunct`, `add_event`, `reaction_body`
 **Requirement**: FIX-13
@@ -765,9 +765,9 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `a_split_head_over_an_emitting_body_is_one_reaction` passes in `cargo test -p piperine-lang --test elab_digital`
+- [x] `a_split_head_over_an_emitting_body_is_one_reaction` passes in `cargo test -p piperine-language --test elab_digital`
 - [x] The existing test `an_or_head_is_one_reaction_or_one_per_disjunct`, whose second row this changes, is rewritten to the one-reaction form and named in the commit
-- [x] Gate check passes: Quick (`Run edig`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run edig`), then `cargo test -p piperine-language`
 - [x] Test count: the 1 test named above
 
 **Tests**: integration
@@ -892,7 +892,7 @@ T37 → T38 → T39
 ### T33: `freq`, the analysis kinds and `bound_step` in the type checker
 
 **What**: `CORE_ROWS` gains `freq` (continuous, everywhere but definitions and `at`), `bound_step` (an `analog` statement of `f64`), and `analysis` accepts `Dc`, `Transient`, `Ac`, `Noise` (discrete); `simparam` stays `P0001`.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs` (modify)
+**Where**: `crates/piperine-language/src/types/catalogue.rs` (modify)
 **Depends on**: T7
 **Reuses**: the rows of `now` and `analysis(Static)`; `core_call`
 **Requirement**: FIX-09, FIX-10, FIX-11
@@ -900,9 +900,9 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_analog`: `freq_analysis_kinds_and_bound_step_type`, `simparam_stays_p0001`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_analog`: `freq_analysis_kinds_and_bound_step_type`, `simparam_stays_p0001`
 - [x] Existing tests asserting the lifted `P0001`s are rewritten and named in the commit
-- [x] Gate check passes: Quick (`Run tanalog`), then `cargo test -p piperine-lang`
+- [x] Gate check passes: Quick (`Run tanalog`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above
 
 **Tests**: integration
@@ -915,7 +915,7 @@ T37 → T38 → T39
 ### T34: `freq`, the analysis kinds and `bound_step` lower
 
 **What**: `freq()` lowers to `Env::Freq` in analog and to 0.0 in a reaction or a discrete function; `analysis(k)` to `Env::Analysis(k)`; `bound_step(dt)` to `Stmt::BoundStep` at the top of an analog body, `P0001` under an `if` or a `match` (design C9, C10).
-**Where**: `crates/piperine-lang/src/elab/analog.rs` (modify)
+**Where**: `crates/piperine-language/src/elab/analog.rs` (modify)
 **Depends on**: T33, T9, T10
 **Reuses**: the lowering of `now()` and `analysis(Static)`
 **Requirement**: FIX-09, FIX-10, FIX-11
@@ -923,8 +923,8 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test elab_analog`: `freq_analysis_and_bound_step_lower`, `bound_step_under_an_if_is_p0001`
-- [x] Gate check passes: Quick (`Run eanalog`), then `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test elab_analog`: `freq_analysis_and_bound_step_lower`, `bound_step_under_an_if_is_p0001`
+- [x] Gate check passes: Quick (`Run eanalog`), then `cargo test -p piperine-language`
 - [x] Test count: the 2 tests named above, and no existing test removed or edited
 
 **Tests**: integration

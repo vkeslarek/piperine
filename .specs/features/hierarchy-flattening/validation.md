@@ -14,7 +14,7 @@
 
 | Task | Commit | Status | Evidence |
 | ---- | ------ | ------ | -------- |
-| T1 `Design::flat_modules` + accessor + serde skip | `7c018c2` | ✅ | `crates/piperine-lang/src/pom/design.rs:101,206,604`; serde test `pom_serde.rs:85` |
+| T1 `Design::flat_modules` + accessor + serde skip | `7c018c2` | ✅ | `crates/piperine-language/src/pom/design.rs:101,206,604`; serde test `pom_serde.rs:85` |
 | T2 driver + leaf test + cycle guard | `826656e` | ✅ | `flatten.rs:38-101` (driver), `flatten.rs:49-51` (leaf), `flatten.rs:68-72` (cycle); tests `flatten.rs:313-417` |
 | T3 inline + remap + fail-loud guards | `4059ac3` | ✅ | `flatten.rs:124-204`; tests `flatten.rs:438-735` |
 | T4 wire `FlattenHierarchy` into `PASSES` | `7b974cd` | ✅ | `passes.rs:35`; tests `elab.rs:737-813` |
@@ -31,10 +31,10 @@
 
 | ID | WHEN X THEN Y (spec outcome) | `file:line` + assertion expression | Result |
 | -- | ---------------------------- | ---------------------------------- | ------ |
-| **FLAT-01 / P1.1** | WHEN top instantiates a mid-level module THEN the pass inlines its instances recursively so `Design` handed to `CircuitCompiler` contains only leaf devices — the nested-hierarchy guard becomes unreachable for well-formed input | `crates/piperine-codegen/tests/flatten_hierarchy.rs:57-75` (`mid_level_module_builds_through_codegen` — `Seg` builds, labels `["v1","x.r1","x.r2","rl"]`); `crates/piperine-lang/tests/elab.rs:751-769` (`flatten_pass_populates_flat_modules_after_elaboration` — flat Top has `["x.r1","x.r2"]`); guard at `crates/piperine-codegen/src/device/builder.rs:156` (spec said `circuit.rs:389` — stale ref, actual location corrected) | **PASS** |
-| **FLAT-02 / P1.2** | WHEN a sub-instance port connects to a parent net (and its internal wire only within the sub-module) THEN flattening binds the port to the parent net and lifts the wire to a fresh collision-free top-level net | `crates/piperine-lang/src/elab/lower/flatten.rs:462-473` (`assert_eq!(r1.ports[0].net, "a", …)` and `assert_eq!(r1.ports[1].net, "x.mid", …)`); `crates/piperine-codegen/tests/flatten_hierarchy.rs:71-74` (`info.nets.contains_key("x.mid")`); ground passthrough `flatten.rs:593-623`; fail-loud `flatten.rs:626-702` (dangling, gap-3 indexed) | **PASS** |
+| **FLAT-01 / P1.1** | WHEN top instantiates a mid-level module THEN the pass inlines its instances recursively so `Design` handed to `CircuitCompiler` contains only leaf devices — the nested-hierarchy guard becomes unreachable for well-formed input | `crates/piperine-codegen/tests/flatten_hierarchy.rs:57-75` (`mid_level_module_builds_through_codegen` — `Seg` builds, labels `["v1","x.r1","x.r2","rl"]`); `crates/piperine-language/tests/elab.rs:751-769` (`flatten_pass_populates_flat_modules_after_elaboration` — flat Top has `["x.r1","x.r2"]`); guard at `crates/piperine-codegen/src/device/builder.rs:156` (spec said `circuit.rs:389` — stale ref, actual location corrected) | **PASS** |
+| **FLAT-02 / P1.2** | WHEN a sub-instance port connects to a parent net (and its internal wire only within the sub-module) THEN flattening binds the port to the parent net and lifts the wire to a fresh collision-free top-level net | `crates/piperine-language/src/elab/lower/flatten.rs:462-473` (`assert_eq!(r1.ports[0].net, "a", …)` and `assert_eq!(r1.ports[1].net, "x.mid", …)`); `crates/piperine-codegen/tests/flatten_hierarchy.rs:71-74` (`info.nets.contains_key("x.mid")`); ground passthrough `flatten.rs:593-623`; fail-loud `flatten.rs:626-702` (dangling, gap-3 indexed) | **PASS** |
 | **FLAT-03 / P1.3** | WHEN two instances of the same sub-module coexist THEN their inlined labels SHALL be distinct + deterministic and remain addressable for host overrides | `flatten.rs:477-509` (`inline_two_siblings_produce_distinct_labels_and_wires` — labels `["x.r1","x.r2","y.r1","y.r2"]`, both `x.mid`/`y.mid` lifted); `flatten.rs:511-555` (3-level composition `seg0.rc.r1`); `flatten_hierarchy.rs:151-220` (`override_on_spliced_label_restamps_flat_instance` — `x.r1` restamp shifts v(out)); `flatten_hierarchy.rs:225-252` (unknown label fails loud) | **PASS** |
-| **FLAT-04 / P1.4** | WHEN `urc` is authored as `urc[N]` + `StructuralFor` over N segments and simulated THEN the result SHALL match ngspice's `urc` device within tolerance at ≥3 lump values | `tests/ngspice_validation.rs:602-615` (urc_lump2/5/10 PASS vs ngspice at 4.167V/3.333V/2.500V); `crates/piperine-lang/tests/urc_flatten.rs:41-143` (3-level inlining for fixed-N modules) — **but** `urc.phdl` uses fixed-N `urc2`/`urc5`/`urc10` not parametric `urc[N]`, and the ngspice twin is a hand-built R/C ladder not ngspice's URC code model | **PASS (outcome) / GAP (spec-precision)** — see §Spec-Precision Gaps |
+| **FLAT-04 / P1.4** | WHEN `urc` is authored as `urc[N]` + `StructuralFor` over N segments and simulated THEN the result SHALL match ngspice's `urc` device within tolerance at ≥3 lump values | `tests/ngspice_validation.rs:602-615` (urc_lump2/5/10 PASS vs ngspice at 4.167V/3.333V/2.500V); `crates/piperine-language/tests/urc_flatten.rs:41-143` (3-level inlining for fixed-N modules) — **but** `urc.phdl` uses fixed-N `urc2`/`urc5`/`urc10` not parametric `urc[N]`, and the ngspice twin is a hand-built R/C ladder not ngspice's URC code model | **PASS (outcome) / GAP (spec-precision)** — see §Spec-Precision Gaps |
 | **FLAT-05 / P2.1** | WHEN a circuit instantiates `urc[3]` and `urc[7]` THEN codegen compiles TWO distinct kernels (`urc__3`,`urc__7`) — `compile_count` delta of 2 | `tests/urc_compile_count.rs:97-101` asserts `delta_5 == delta_10` (same leaf-kernel count) — NOT the spec's "two distinct monomorph kernels" because urc5/urc10 are non-generic modules | **GAP (spec-precision)** — invariant held is weaker than spec asked |
 | **FLAT-06 / P2.2** | WHEN a circuit instantiates `urc[3]` twice with different non-structural params THEN codegen compiles ONE shared kernel and restamps both | `urc_compile_count.rs:115-128` verifies the restamp path is loud on a flattened label; `urc_compile_count.rs:147-153` verifies `per_build == delta_5` (one build's worth of kernels per build) | **PASS (weaker form)** — the shared-kernel invariant is checked via per-build stability, not the spec's `urc__3`-named twin |
 | **FLAT-07 / P2.3** | WHEN a sweep varies a non-structural param across many points THEN it restamps with zero additional compiles | `urc_compile_count.rs:130-167` (`sweep_compiles == per_build` for a 20-point sweep, NOT 20·per_build); `urc_compile_count.rs:170-178` (every sweep point matches staged-single-build reference within 1e-3 reltol) | **PASS** |
@@ -58,7 +58,7 @@
 
 ## Discrimination Sensor
 
-Mutations applied to `crates/piperine-lang/src/elab/lower/flatten.rs` in scratch state (file backup → mutate → test → restore). Backup verified byte-identical on restore.
+Mutations applied to `crates/piperine-language/src/elab/lower/flatten.rs` in scratch state (file backup → mutate → test → restore). Backup verified byte-identical on restore.
 
 | # | Mutation | Tests run | Result | Killed by |
 | - | -------- | ---------- | ------ | --------- |
@@ -82,10 +82,10 @@ cargo test  --workspace   → 705 passed, 0 failed, 5 ignored (doctests)
 Zero feature-introduced warnings. Zero test failures. The two `piperine-cli` warnings pre-date this feature (verified: present on stash of unrelated unstaged changes; build of the feature's own diff is clean).
 
 Feature-specific suite (all PASS):
-- `piperine-lang --lib flatten`: 14/14
-- `piperine-lang --test urc_flatten`: 3/3
-- `piperine-lang --test elab` (flatten cases): 2/2
-- `piperine-lang --test pom_serde` (flat_modules skip): 1/1 (4/4 total in file)
+- `piperine-language --lib flatten`: 14/14
+- `piperine-language --test urc_flatten`: 3/3
+- `piperine-language --test elab` (flatten cases): 2/2
+- `piperine-language --test pom_serde` (flat_modules skip): 1/1 (4/4 total in file)
 - `piperine-codegen --test flatten_hierarchy`: 5/5
 - `piperine --test urc_compile_count`: 1/1
 - `piperine --test ngspice_validation` (urc_lump2/5/10): 3/3 (ngspice IS installed at `/usr/bin/ngspice`)
@@ -97,7 +97,7 @@ Feature-specific suite (all PASS):
 > `Design::modules` is NEVER mutated by the flatten pass.
 
 **Evidence**:
-- `crates/piperine-lang/src/elab/lower/flatten.rs` — only write is `design.flat_modules.insert(...)` at line 99. Lines 39/65/73 are read-only (`design.modules.keys()/.get()` and `design.flat_modules.get()`).
+- `crates/piperine-language/src/elab/lower/flatten.rs` — only write is `design.flat_modules.insert(...)` at line 99. Lines 39/65/73 are read-only (`design.modules.keys()/.get()` and `design.flat_modules.get()`).
 - No `modules_map_mut()` or `self.modules.` write anywhere in `flatten.rs`.
 - Non-destructive test assertions in every flatten unit test (`snapshot_modules` deep-equal before/after): `flatten.rs:319,339,352,361,388,455,496,541,582,618,657,701,727`.
 - Integration non-destructive test: `elab.rs:783-810` (`flatten_pass_leaves_authored_modules_untouched` — modules deep-equal across re-elaborations; authored Top still has `Seg` as a direct instance).

@@ -75,23 +75,23 @@ Every new type and method carries a `///` comment; no free function; names are w
 
 | Component | File | Purpose |
 | --------- | ---- | ------- |
-| `Places` (replaces the `mutable` set) | `crates/piperine-lang/src/types/assign.rs` | decides whether a target is a place and names it when it is not (`E0183`); records `assigned` |
-| `Checker::range_index` | `crates/piperine-lang/src/types/lengths.rs` | folds the bounds of `e[a..b]`, gives the array type, `E0188` for a bound that is not const, the out-of-range refusal |
-| `Ty::Str` | `crates/piperine-lang/src/types/ty.rs` | the string value type |
-| `RemovedForm` rows | `crates/piperine-lang/src/msl/parser/entry.rs` | the data table of removed forms: gains the reference row and the three markers, loses `&self`, `mut` parameters and double borrows as rows of their own |
-| `PatternLocal` | `crates/piperine-lang/src/elab/patterns.rs` | a pattern-bound name the body assigns, lowered as a copy into an assignable local |
-| `UnknownName` help | `crates/piperine-lang/src/pom/resolve/` (the unit that builds `E0161`) | the help line for `Clone`, `Copy` and `clone` |
+| `Places` (replaces the `mutable` set) | `crates/piperine-language/src/types/assign.rs` | decides whether a target is a place and names it when it is not (`E0183`); records `assigned` |
+| `Checker::range_index` | `crates/piperine-language/src/types/lengths.rs` | folds the bounds of `e[a..b]`, gives the array type, `E0188` for a bound that is not const, the out-of-range refusal |
+| `Ty::Str` | `crates/piperine-language/src/types/ty.rs` | the string value type |
+| `RemovedForm` rows | `crates/piperine-language/src/msl/parser/entry.rs` | the data table of removed forms: gains the reference row and the three markers, loses `&self`, `mut` parameters and double borrows as rows of their own |
+| `PatternLocal` | `crates/piperine-language/src/elab/patterns.rs` | a pattern-bound name the body assigns, lowered as a copy into an assignable local |
+| `UnknownName` help | `crates/piperine-language/src/pom/resolve/` (the unit that builds `E0161`) | the help line for `Clone`, `Copy` and `clone` |
 
 ## Tests: where each criterion is proven
 
 | Layer | Target | New or existing |
 | ----- | ------ | --------------- |
-| Parser diagnostics | `crates/piperine-lang/tests/msl_errors.rs` | existing; fixtures replaced, the three "ahead" lists deleted |
-| Checker | `crates/piperine-lang/tests/types_value_semantics.rs` | new |
+| Parser diagnostics | `crates/piperine-language/tests/msl_errors.rs` | existing; fixtures replaced, the three "ahead" lists deleted |
+| Checker | `crates/piperine-language/tests/types_value_semantics.rs` | new |
 | Runs from source | `crates/piperine-parity/tests/source_value_semantics.rs`, models in `tests/value_semantics/*.msl` | new |
 | IR | `crates/piperine-ir/tests/aggregates.rs`, `control.rs` | existing, amended |
 | Standard library | `std_excerpts.rs`, `std_library.rs`, `std_galleries.rs` | existing |
-| Tree hygiene | `crates/piperine-lang/tests/suite_hygiene.rs` (a walk for removed forms in `.msl` files) | existing, one test added |
+| Tree hygiene | `crates/piperine-language/tests/suite_hygiene.rs` (a walk for removed forms in `.msl` files) | existing, one test added |
 | Records | `spec_text.rs`, `crates/piperine-cli/tests/docs.rs`, `pom_resolve.rs` | existing |
 | Book | `tests/book/language.rs`, `types.rs`, `generics.rs`, `modules.rs`, `inventory.tsv` | existing |
 

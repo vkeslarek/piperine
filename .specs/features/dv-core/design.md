@@ -37,12 +37,12 @@ how `kernel/analog/` already organizes `forces.rs`/`limits.rs`/`operators.rs`/
 
 | Component | Home | Notes |
 |---|---|---|
-| `TolClause` parse + AST | `piperine-lang/src/parse/` | `tol` after a param default |
-| `headers/statistics.phdl` | `piperine-lang/headers/` | `extern fn gauss(...)`, `uniform(...)`; MD-24 |
-| `Param.distribution()` | `piperine-lang/src/pom/` | additive; no `Invalidation` change |
-| `ConstraintBlock` parse + AST | `piperine-lang/src/parse/` | new top-level item, sibling of `analog`/`digital` |
-| `Module::constraints` | `piperine-lang/src/pom/` | authored form; monomorphization carries it (D4) |
-| `headers/constraints.phdl` | `piperine-lang/headers/` | margin/analysis helpers, **each declaring its class** (§C2) |
+| `TolClause` parse + AST | `piperine-language/src/parse/` | `tol` after a param default |
+| `headers/statistics.phdl` | `piperine-language/headers/` | `extern fn gauss(...)`, `uniform(...)`; MD-24 |
+| `Param.distribution()` | `piperine-language/src/pom/` | additive; no `Invalidation` change |
+| `ConstraintBlock` parse + AST | `piperine-language/src/parse/` | new top-level item, sibling of `analog`/`digital` |
+| `Module::constraints` | `piperine-language/src/pom/` | authored form; monomorphization carries it (D4) |
+| `headers/constraints.phdl` | `piperine-language/headers/` | margin/analysis helpers, **each declaring its class** (§C2) |
 | Margin lowering | `piperine-codegen/src/resolve/pom/` | comparison → signed expression |
 | Margin kernel | `piperine-codegen/src/kernel/analog/constraints.rs` | new file, `Option` sub-struct |
 | Margin evaluation | `piperine-codegen/src/device/analog/constraints.rs` | new file, mirrors `limits.rs` |
@@ -51,8 +51,8 @@ how `kernel/analog/` already organizes `forces.rs`/`limits.rs`/`operators.rs`/
 | Posture + scope default | `piperine-solver/src/analyses/context.rs` | `checks`, `require_scope` |
 | `MarginsResult` | `piperine-api/src/` | its own channel (D3) |
 | Host reductions | `piperine-api/src/` | reduced metrics (D7) |
-| SOA blocks | `piperine-lang/headers/spice/` | `mos.phdl`, `diode.phdl`, `bjt.phdl` |
-| `enum Region` | `piperine-lang/headers/spice/constants.phdl` | PHDL already has enums (`prelude.phdl:13`) |
+| SOA blocks | `piperine-language/headers/spice/` | `mos.phdl`, `diode.phdl`, `bjt.phdl` |
+| `enum Region` | `piperine-language/headers/spice/constants.phdl` | PHDL already has enums (`prelude.phdl:13`) |
 
 ## C. The five decisions that shape the implementation
 
@@ -64,7 +64,7 @@ path was considered and rejected (user, 2026-07-27): it buys nothing but parser
 complexity in exchange for not editing two example files.
 
 The only collision measured in the corpus is `target`, used as a variable in
-`crates/piperine-lang/tests/examples/ring_oscillator.phdl:5` and
+`crates/piperine-language/tests/examples/ring_oscillator.phdl:5` and
 `oscillator.phdl:16` (`var target : Real = -gain * V(a, gnd);`). Both get renamed,
 and their numerics must be identical before and after (DVC-06) — a rename is not
 allowed to move a waveform.
@@ -168,7 +168,7 @@ every instance. What is quiet by default is an *undeclared limit*, never the che
 
 | Layer | Targets |
 |---|---|
-| Parse/elab | `piperine-lang/tests/` — `tol` grammar, constraint grammar, every fail-loud clause, monomorphization carrying the block, both frozen `target` fixtures |
+| Parse/elab | `piperine-language/tests/` — `tol` grammar, constraint grammar, every fail-loud clause, monomorphization carrying the block, both frozen `target` fixtures |
 | Lowering/kernel | `piperine-codegen/tests/` — margin sign and normalization, pointwise vs reduced classification, one-kernel-per-declared-margin |
 | Solver | `piperine-solver/tests/` — evaluation points (incl. the gmin fixture), postures, the findings channel with a recording element, `EMITS_VALIDATION` gating |
 | Host | root `tests/` — `MarginsResult` parity across hosts, SOA-on-model end to end, unedited gallery, `ngspice_validation.rs` unchanged, `compile_once_sweep.rs` unchanged |

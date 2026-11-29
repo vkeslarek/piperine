@@ -24,7 +24,7 @@ The command line and the project layer run a complete MSL project end to end: `P
 
 | # | Question | The user's words | Decided |
 | - | -------- | ---------------- | ------- |
-| 1 | commands | "Esses + fmt agora" | `check`, `build`, `run`, `test`, `new`, `clean` and `fmt`. `fmt` gets a formatter that keeps plain comments first, as its own phase in `piperine-lang`, with round-trip tests over the standard library, the galleries, the examples and the Book's blocks; `fmt --check` for CI |
+| 1 | commands | "Esses + fmt agora" | `check`, `build`, `run`, `test`, `new`, `clean` and `fmt`. `fmt` gets a formatter that keeps plain comments first, as its own phase in `piperine-language`, with round-trip tests over the standard library, the galleries, the examples and the Book's blocks; `fmt --check` for CI |
 | 2 | analysis and stimulus | "Adoro a ideia de benches na propria linguagem ao invés de outra linguagem." | benches are MSL (a module without ports under `benches/`); `[run.<name>]` in `Piperine.toml`; flags override; a lone file runs with flags. The spec and the Book are amended where they say stimulus is host-only; sweeps, optimization and Monte Carlo stay in the host |
 | 3 | output | "Tabela + plots" | aligned text table, `--csv`, and plots. The form was left to the planner: `--plot FILE.svg`, hand-written SVG, tested structurally; no terminal plot |
 | 4 | records | "Ao vivo, todos os streams" | live, every stream, `--stream`, `--records FILE` as JSON Lines |
@@ -65,7 +65,7 @@ None declined; all eight questions are answered above.
 
 - Cargo, for the shape of commands, discovery and exit codes ("modelo RUST 100%").
 - ngspice's print grid (`.tran tstep`) for the rows of a transient table.
-- The Book is `docs/book/content.html`, built by `docs/book/build.py`. It stands alone: no § numbers, no repository paths, no links to other documents. Its `msl` blocks are parsed by `crates/piperine-lang/tests/book.rs`. Chapters 14 "The solver" and 15 "From source to solver" exist; the new chapter goes before the cheat sheet.
+- The Book is `docs/book/content.html`, built by `docs/book/build.py`. It stands alone: no § numbers, no repository paths, no links to other documents. Its `msl` blocks are parsed by `crates/piperine-language/tests/book.rs`. Chapters 14 "The solver" and 15 "From source to solver" exist; the new chapter goes before the cheat sheet.
 
 ---
 

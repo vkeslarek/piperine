@@ -10,7 +10,7 @@ total).
 ## Build
 
 `cargo build --workspace`: **0 warnings**, exit 0 (confirmed via a
-touch-forced full rebuild of `piperine-lang` and its dependents, not just a
+touch-forced full rebuild of `piperine-language` and its dependents, not just a
 cached no-op run).
 
 ## `cargo build --workspace --tests` / `cargo test --workspace` gate result
@@ -21,24 +21,24 @@ as-is (not required green):
 ```
 $ cargo test --workspace
    ...
-error[E0433]: failed to resolve: could not find `parse` in `piperine_lang`
+error[E0433]: failed to resolve: could not find `parse` in `piperine_language`
    [... 28 total compile errors across 6 test targets in piperine-codegen
-        and 22 in piperine-lang ...]
-error: could not compile `piperine-lang` (test "...") due to N previous errors
+        and 22 in piperine-language ...]
+error: could not compile `piperine-language` (test "...") due to N previous errors
 $ echo $?
 101
 ```
 
 **`cargo test --workspace` currently exits 101 and runs zero tests**, because
-28 of the workspace's 297 test targets (`crates/piperine-lang/tests/*.rs` ×22,
+28 of the workspace's 297 test targets (`crates/piperine-language/tests/*.rs` ×22,
 `crates/piperine-codegen/tests/*.rs` ×6) fail to compile against APIs that no
-longer exist (`piperine_lang::parse::ast::*`, `piperine_lang::parse_str`,
-`piperine_lang::elab::registry::{CallableDef,CallableRegistry}`,
-`Module::constraints`/`.constraints()`, `piperine_lang::pom::QuantityClass`,
+longer exist (`piperine_language::parse::ast::*`, `piperine_language::parse_str`,
+`piperine_language::elab::registry::{CallableDef,CallableRegistry}`,
+`Module::constraints`/`.constraints()`, `piperine_language::pom::QuantityClass`,
 `pom::StmtClassNode`) — pre-MD-47 PHDL-era surface. Cargo's own compile-error
 handling means **a single broken test target aborts the entire `cargo test`
 invocation before any test runs**, workspace-wide or per-package alike (this
-was independently confirmed: `cargo test -p piperine-lang` alone also exits
+was independently confirmed: `cargo test -p piperine-language` alone also exits
 101 with zero tests run). This makes the literal gate command produce no
 per-target signal at all — not usable as "the baseline" on its own.
 
@@ -48,7 +48,7 @@ Because `cargo test --workspace`/`-p <crate>` both abort atomically on any
 compile failure in that scope, and because cargo additionally stops
 *scheduling new* compile jobs after the first failure (so which broken
 targets get reported is non-deterministic across runs — confirmed: two
-successive `cargo test -p piperine-lang` runs reported different 4-of-22 and
+successive `cargo test -p piperine-language` runs reported different 4-of-22 and
 5-of-22 subsets of the same 22 broken targets), neither command alone can
 enumerate the true state target-by-target. The reliable procedure used here:
 
@@ -67,9 +67,9 @@ enumerate the true state target-by-target. The reliable procedure used here:
    mattered in practice: an initial pass that ran every binary from the
    workspace root produced systematically wrong results for any test
    resolving fixtures via a path relative to its own crate (confirmed
-   directly: `piperine-lang`'s `vams_headers` target showed 0 passed/4
+   directly: `piperine-language`'s `vams_headers` target showed 0 passed/4
    failed run from the workspace root and 4 passed/0 failed run from
-   `crates/piperine-lang/`, byte-identical binary). All crate-level numbers
+   `crates/piperine-language/`, byte-identical binary). All crate-level numbers
    below are from the corrected (own-directory) run; the 49 root-level
    `tests/*.rs` targets were already correct in the first pass since the
    root package's manifest directory *is* the workspace root.
@@ -103,11 +103,11 @@ much larger in scope than — the single known-red example tasks.md already
 names (`system_task_migration_completeness.rs`, confirmed below at exactly
 12/12 failing, matching tasks.md's T1 note and T45's stated "before" state).
 The dominant visible pattern (spot-checked across several failing targets in
-`piperine-lang`, `piperine-plugin`, and root `session.rs`) is fixtures using
+`piperine-language`, `piperine-plugin`, and root `session.rs`) is fixtures using
 a discipline-declaration form the current grammar rejects
 (`discipline Electrical { potential v: Real; flow i: Real; }` — brace-block
 syntax, not the LRM's keyword-delimited `discipline ... enddiscipline`
-form) and PHDL-era APIs referenced from `piperine-lang`'s pre-MD-47 surface;
+form) and PHDL-era APIs referenced from `piperine-language`'s pre-MD-47 surface;
 this feature does not attempt to explain or fix every individual failure —
 that is exactly the closure work the later tasks (T10 onward) perform,
 each checked against **this file**, target by target, not against "the
@@ -115,14 +115,14 @@ suite went green."
 
 ## Known-red targets
 
-### Compile failures (28 targets — full list, all in `piperine-lang` and `piperine-codegen`)
+### Compile failures (28 targets — full list, all in `piperine-language` and `piperine-codegen`)
 
 Common causes (grep-confirmed against the error output): references to
-`piperine_lang::parse::ast::*` / `piperine_lang::parse_str` (module removed,
+`piperine_language::parse::ast::*` / `piperine_language::parse_str` (module removed,
 T21/PHDL-parser deletion per CLAUDE.md's "Files not to edit casually"
-history), `piperine_lang::elab::registry::{CallableDef,CallableRegistry}`
+history), `piperine_language::elab::registry::{CallableDef,CallableRegistry}`
 (removed), `Module::constraints`/`.constraints()` (field/method removed),
-`piperine_lang::pom::QuantityClass` (moved to `piperine_codegen::resolve`),
+`piperine_language::pom::QuantityClass` (moved to `piperine_codegen::resolve`),
 `pom::StmtClassNode` (removed), plus 2 unrelated `E0282` type-inference
 errors (`extern_grammar.rs:263`, `param_diff.rs:163`) that would need their
 own fix independent of the API-removal pattern.
@@ -137,28 +137,28 @@ own fix independent of the API-removal pattern.
 | piperine-codegen | param_diff | COMPILE_FAIL |
 | piperine-codegen | resolve_lowering | COMPILE_FAIL |
 | piperine-codegen | silent_bugs | COMPILE_FAIL |
-| piperine-lang | bench_removed | COMPILE_FAIL |
-| piperine-lang | callable_registry | COMPILE_FAIL |
-| piperine-lang | constraint_class | COMPILE_FAIL |
-| piperine-lang | constraint_elab | COMPILE_FAIL |
-| piperine-lang | constraint_parse | COMPILE_FAIL |
-| piperine-lang | constraint_pom | COMPILE_FAIL |
-| piperine-lang | constraint_scope | COMPILE_FAIL |
-| piperine-lang | cover_parse | COMPILE_FAIL |
-| piperine-lang | elab | COMPILE_FAIL |
-| piperine-lang | extern_grammar | COMPILE_FAIL |
-| piperine-lang | extern_missing_native_binding | COMPILE_FAIL |
-| piperine-lang | extern_type_registry | COMPILE_FAIL |
-| piperine-lang | fmt_doc_comment | COMPILE_FAIL |
-| piperine-lang | operator_and_impl_method_registries | COMPILE_FAIL |
-| piperine-lang | overload_resolution | COMPILE_FAIL |
-| piperine-lang | parse_elab | COMPILE_FAIL |
-| piperine-lang | pom_serde | COMPILE_FAIL |
-| piperine-lang | prelude | COMPILE_FAIL |
-| piperine-lang | reserved_words | COMPILE_FAIL |
-| piperine-lang | rfport | COMPILE_FAIL |
-| piperine-lang | spice_headers | COMPILE_FAIL |
-| piperine-lang | tol_clause | COMPILE_FAIL |
+| piperine-language | bench_removed | COMPILE_FAIL |
+| piperine-language | callable_registry | COMPILE_FAIL |
+| piperine-language | constraint_class | COMPILE_FAIL |
+| piperine-language | constraint_elab | COMPILE_FAIL |
+| piperine-language | constraint_parse | COMPILE_FAIL |
+| piperine-language | constraint_pom | COMPILE_FAIL |
+| piperine-language | constraint_scope | COMPILE_FAIL |
+| piperine-language | cover_parse | COMPILE_FAIL |
+| piperine-language | elab | COMPILE_FAIL |
+| piperine-language | extern_grammar | COMPILE_FAIL |
+| piperine-language | extern_missing_native_binding | COMPILE_FAIL |
+| piperine-language | extern_type_registry | COMPILE_FAIL |
+| piperine-language | fmt_doc_comment | COMPILE_FAIL |
+| piperine-language | operator_and_impl_method_registries | COMPILE_FAIL |
+| piperine-language | overload_resolution | COMPILE_FAIL |
+| piperine-language | parse_elab | COMPILE_FAIL |
+| piperine-language | pom_serde | COMPILE_FAIL |
+| piperine-language | prelude | COMPILE_FAIL |
+| piperine-language | reserved_words | COMPILE_FAIL |
+| piperine-language | rfport | COMPILE_FAIL |
+| piperine-language | spice_headers | COMPILE_FAIL |
+| piperine-language | tol_clause | COMPILE_FAIL |
 
 ### All targets with >=1 failing test (159)
 
@@ -261,17 +261,17 @@ own fix independent of the API-removal pattern.
 | piperine-codegen | table_op | 0 passed; 3 failed | thread 'length_mismatch_fails_loud' (214890) panicked at crates/piperine-codegen/tests/table_op.rs:13:14:  |
 | piperine-codegen | temperature_dtemp | 1 passed; 3 failed | thread 'dtemp_instance_composes_into_effective_temperature' (214912) panicked at crates/piperine-codegen/tests/temperature_dtemp.rs:29:10:  |
 | piperine-codegen | terminal_bridge | 0 passed; 9 failed | thread 'digital_kernel_directions_are_in_for_inputs_out_for_outputs' (214937) panicked at crates/piperine-codegen/tests/terminal_bridge.rs:25:77:  |
-| piperine-lang | bundle_connections | 0 passed; 1 failed | thread 'bundle_connections_fan_out' (214962) panicked at crates/piperine-lang/tests/bundle_connections.rs:23:96:  |
-| piperine-lang | cast_impl_methods | 0 passed; 9 failed | thread 'bare_cast_call_has_no_special_case_meaning_but_is_not_yet_rejected' (214982) panicked at crates/piperine-lang/tests/cast_impl_methods.rs:125:5:  |
-| piperine-lang | fail_loud_call_resolution | 0 passed; 7 failed | thread 'extern_fn_call_with_mismatched_signature_fails_loud' (215011) panicked at crates/piperine-lang/tests/fail_loud_call_resolution.rs:75:5:  |
-| piperine-lang | fail_loud_type_attr_resolution | 0 passed; 4 failed | thread 'undeclared_type_reference_still_fails_loud_after_call_resolution_changes' (215039) panicked at crates/piperine-lang/tests/fail_loud_type_attr_resolution.rs:86:5:  |
-| piperine-lang | introspection_attrs | 0 passed; 4 failed | thread 'unknown_field_on_prelude_schema_fails_loud' (215062) panicked at crates/piperine-lang/tests/introspection_attrs.rs:64:5:  |
-| piperine-lang | introspection_meta | 0 passed; 18 failed | thread 'bad_field_type_fails_loud_at_elaboration' (215093) panicked at crates/piperine-lang/tests/introspection_meta.rs:334:5:  |
-| piperine-lang | operator_resolution | 0 passed; 5 failed | thread 'ddt_call_with_wrong_arg_type_fails_loud' (215120) panicked at crates/piperine-lang/tests/operator_resolution.rs:100:5:  |
-| piperine-lang | system_task_migration_completeness | 0 passed; 12 failed | thread 'undeclared_diagnostic_name_still_fails_loud' (215152) panicked at crates/piperine-lang/tests/system_task_migration_completeness.rs:109:5:  |
-| piperine-lang | tol_elab | 0 passed; 6 failed | thread 'wrong_argument_spelling_fails_loud' (215179) panicked at crates/piperine-lang/tests/tol_elab.rs:123:5:  |
-| piperine-lang | type_casts | 0 passed; 3 failed | thread 'test_b5_implicit_cast_rejected' (215200) panicked at crates/piperine-lang/tests/type_casts.rs:33:9:  |
-| piperine-lang | urc_flatten | 0 passed; 3 failed | thread 'urc2_and_urc10_flatten_to_expected_leaf_counts' (215221) panicked at crates/piperine-lang/tests/urc_flatten.rs:105:33:  |
+| piperine-language | bundle_connections | 0 passed; 1 failed | thread 'bundle_connections_fan_out' (214962) panicked at crates/piperine-language/tests/bundle_connections.rs:23:96:  |
+| piperine-language | cast_impl_methods | 0 passed; 9 failed | thread 'bare_cast_call_has_no_special_case_meaning_but_is_not_yet_rejected' (214982) panicked at crates/piperine-language/tests/cast_impl_methods.rs:125:5:  |
+| piperine-language | fail_loud_call_resolution | 0 passed; 7 failed | thread 'extern_fn_call_with_mismatched_signature_fails_loud' (215011) panicked at crates/piperine-language/tests/fail_loud_call_resolution.rs:75:5:  |
+| piperine-language | fail_loud_type_attr_resolution | 0 passed; 4 failed | thread 'undeclared_type_reference_still_fails_loud_after_call_resolution_changes' (215039) panicked at crates/piperine-language/tests/fail_loud_type_attr_resolution.rs:86:5:  |
+| piperine-language | introspection_attrs | 0 passed; 4 failed | thread 'unknown_field_on_prelude_schema_fails_loud' (215062) panicked at crates/piperine-language/tests/introspection_attrs.rs:64:5:  |
+| piperine-language | introspection_meta | 0 passed; 18 failed | thread 'bad_field_type_fails_loud_at_elaboration' (215093) panicked at crates/piperine-language/tests/introspection_meta.rs:334:5:  |
+| piperine-language | operator_resolution | 0 passed; 5 failed | thread 'ddt_call_with_wrong_arg_type_fails_loud' (215120) panicked at crates/piperine-language/tests/operator_resolution.rs:100:5:  |
+| piperine-language | system_task_migration_completeness | 0 passed; 12 failed | thread 'undeclared_diagnostic_name_still_fails_loud' (215152) panicked at crates/piperine-language/tests/system_task_migration_completeness.rs:109:5:  |
+| piperine-language | tol_elab | 0 passed; 6 failed | thread 'wrong_argument_spelling_fails_loud' (215179) panicked at crates/piperine-language/tests/tol_elab.rs:123:5:  |
+| piperine-language | type_casts | 0 passed; 3 failed | thread 'test_b5_implicit_cast_rejected' (215200) panicked at crates/piperine-language/tests/type_casts.rs:33:9:  |
+| piperine-language | urc_flatten | 0 passed; 3 failed | thread 'urc2_and_urc10_flatten_to_expected_leaf_counts' (215221) panicked at crates/piperine-language/tests/urc_flatten.rs:105:33:  |
 | piperine-lang-server | completion_and_symbols | 0 passed; 5 failed | thread 'schema_completion_filters_by_typed_prefix' (215247) panicked at crates/piperine-lang-server/tests/completion_and_symbols.rs:35:5:  |
 | piperine-lang-server | completion_suppression | 1 passed; 2 failed | thread 'completion_right_after_module_close_brace_never_offers_for_and_offers_mod' (215268) panicked at crates/piperine-lang-server/tests/completion_suppression.rs:33:5:  |
 | piperine-lang-server | diagnostics | 2 passed; 5 failed | thread 'attr_arg_bad_type_diagnostic_points_at_the_specific_argument' (215289) panicked at crates/piperine-lang-server/tests/diagnostics.rs:114:10:  |
@@ -363,38 +363,38 @@ own fix independent of the API-removal pattern.
 | piperine-ir | print | 8 passed |
 | piperine-ir | purity | 2 passed |
 | piperine-ir | verify | 20 passed |
-| piperine-lang | annex_a_grammar | 3 passed |
-| piperine-lang | annex_b_keywords | 5 passed |
-| piperine-lang | ast | 12 passed |
-| piperine-lang | corpus | 3 passed |
-| piperine-lang | errors | 9 passed |
-| piperine-lang | errors_lrm | 7 passed |
-| piperine-lang | expressions | 21 passed |
-| piperine-lang | extern_coverage_guard | 2 passed |
-| piperine-lang | fmt | 11 passed |
-| piperine-lang | items_behavior | 23 passed |
-| piperine-lang | items_core | 23 passed |
-| piperine-lang | items_remaining | 16 passed |
-| piperine-lang | lexical | 29 passed |
-| piperine-lang | parser | 7 passed |
-| piperine-lang | pom_branch | 13 passed |
-| piperine-lang | pom_nature | 9 passed |
-| piperine-lang | pom_vams_shape | 8 passed |
-| piperine-lang | preprocessor | 23 passed |
-| piperine-lang | statements | 20 passed |
-| piperine-lang | vams_annex_c | 5 passed |
-| piperine-lang | vams_connect_modules | 2 passed |
-| piperine-lang | vams_const_eval_calls | 3 passed |
-| piperine-lang | vams_deviation_resolutions | 6 passed |
-| piperine-lang | vams_device_port_attrs | 5 passed |
-| piperine-lang | vams_discipline_resolution | 4 passed |
-| piperine-lang | vams_generate | 5 passed |
-| piperine-lang | vams_headers | 4 passed |
-| piperine-lang | vams_lower_analog | 8 passed |
-| piperine-lang | vams_lower_structure | 13 passed |
-| piperine-lang | vams_lower_var | 4 passed |
-| piperine-lang | vams_param_ranges | 6 passed |
-| piperine-lang | vams_system_tasks | 7 passed |
+| piperine-language | annex_a_grammar | 3 passed |
+| piperine-language | annex_b_keywords | 5 passed |
+| piperine-language | ast | 12 passed |
+| piperine-language | corpus | 3 passed |
+| piperine-language | errors | 9 passed |
+| piperine-language | errors_lrm | 7 passed |
+| piperine-language | expressions | 21 passed |
+| piperine-language | extern_coverage_guard | 2 passed |
+| piperine-language | fmt | 11 passed |
+| piperine-language | items_behavior | 23 passed |
+| piperine-language | items_core | 23 passed |
+| piperine-language | items_remaining | 16 passed |
+| piperine-language | lexical | 29 passed |
+| piperine-language | parser | 7 passed |
+| piperine-language | pom_branch | 13 passed |
+| piperine-language | pom_nature | 9 passed |
+| piperine-language | pom_vams_shape | 8 passed |
+| piperine-language | preprocessor | 23 passed |
+| piperine-language | statements | 20 passed |
+| piperine-language | vams_annex_c | 5 passed |
+| piperine-language | vams_connect_modules | 2 passed |
+| piperine-language | vams_const_eval_calls | 3 passed |
+| piperine-language | vams_deviation_resolutions | 6 passed |
+| piperine-language | vams_device_port_attrs | 5 passed |
+| piperine-language | vams_discipline_resolution | 4 passed |
+| piperine-language | vams_generate | 5 passed |
+| piperine-language | vams_headers | 4 passed |
+| piperine-language | vams_lower_analog | 8 passed |
+| piperine-language | vams_lower_structure | 13 passed |
+| piperine-language | vams_lower_var | 4 passed |
+| piperine-language | vams_param_ranges | 6 passed |
+| piperine-language | vams_system_tasks | 7 passed |
 | piperine-plugin | macro_collisions | 1 passed |
 | piperine-plugin | native_smoke | 4 passed |
 | piperine-plugin | release_fetch | 8 passed |

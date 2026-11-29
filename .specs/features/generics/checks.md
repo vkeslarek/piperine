@@ -2,13 +2,13 @@
 
 The `**Build**` line, the union of the `**Run**` lines and every check of `tasks.md` (phases A and B), `tasks-c.md`, `tasks-d.md` and `tasks-e.md` with its proofs; the GN-30 checks (the ngspice twins, the warning-free build) stand once for every phase. `check_proofs.py generics` runs this file.
 
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run typesmodel**: `cargo test -p piperine-lang --test types_modules model::`
-**Run typesgen**: `cargo test -p piperine-lang --test types_generics generics::`
-**Run typestraits**: `cargo test -p piperine-lang --test types_generics traits::`
-**Run typeshandles**: `cargo test -p piperine-lang --test types_carriers handles::`
-**Run elabgen**: `cargo test -p piperine-lang --test elab_structure generics::`
-**Run elabhandles**: `cargo test -p piperine-lang --test elab_structure handles::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typesmodel**: `cargo test -p piperine-language --test types_modules model::`
+**Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
+**Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
+**Run typeshandles**: `cargo test -p piperine-language --test types_carriers handles::`
+**Run elabgen**: `cargo test -p piperine-language --test elab_structure generics::`
+**Run elabhandles**: `cargo test -p piperine-language --test elab_structure handles::`
 **Run irgen**: `cargo test -p piperine-ir --test model generics::`
 **Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tgen**: `cargo test -p piperine-transpile --test print generics::`
@@ -20,11 +20,11 @@ The `**Build**` line, the union of the `**Run**` lines and every check of `tasks
 **Run apisession**: `cargo test -p piperine-api --test session session::`
 **Run clicommands**: `cargo test -p piperine-cli --test commands commands::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
-**Run galleries**: `cargo test -p piperine-lang --test std galleries::`
-**Run typesmods**: `cargo test -p piperine-lang --test types_generics generic_modules::`
-**Run typesgenr**: `cargo test -p piperine-lang --test types_generics generation::`
-**Run elabmods**: `cargo test -p piperine-lang --test elab_structure generic_modules::`
-**Run elabgenr**: `cargo test -p piperine-lang --test elab_structure generation::`
+**Run galleries**: `cargo test -p piperine-language --test std galleries::`
+**Run typesmods**: `cargo test -p piperine-language --test types_generics generic_modules::`
+**Run typesgenr**: `cargo test -p piperine-language --test types_generics generation::`
+**Run elabmods**: `cargo test -p piperine-language --test elab_structure generic_modules::`
+**Run elabgenr**: `cargo test -p piperine-language --test elab_structure generation::`
 **Run srcmods**: `cargo test -p piperine-parity --test source_structure generic_modules::`
 **Run srcgenr**: `cargo test -p piperine-parity --test source_structure generation::`
 **Run bookmodules**: `cargo test -p piperine --test book modules::`
@@ -36,27 +36,27 @@ The `**Build**` line, the union of the `**Run**` lines and every check of `tasks
 **Run bookgenerics**: `cargo test -p piperine --test book generics::`
 **Run bookwelcome**: `cargo test -p piperine --test book welcome::`
 **Run clibook**: `cargo test -p piperine-cli --test book`
-**Run typescarrarr**: `cargo test -p piperine-lang --test types_carriers carrier_arrays::`
-**Run elabcarrarr**: `cargo test -p piperine-lang --test elab_digital carrier_arrays::`
+**Run typescarrarr**: `cargo test -p piperine-language --test types_carriers carrier_arrays::`
+**Run elabcarrarr**: `cargo test -p piperine-language --test elab_digital carrier_arrays::`
 **Run paritycarrarr**: `cargo test -p piperine-parity --test source_carriers carrier_arrays::`
 **Run dag**: `cargo test -p piperine-digital-solver --test plan dag::`
 **Run apicarrarr**: `cargo test -p piperine-api --test host carrier_arrays::`
 **Run bookcompiler**: `cargo test -p piperine --test book compiler::`
-**Run typesmodules**: `cargo test -p piperine-lang --test types_modules modules::`
-**Run elabresults**: `cargo test -p piperine-lang --test elab_digital results::`
-**Run typestempl**: `cargo test -p piperine-lang --test types_generics templates::`
-**Run typesimplicit**: `cargo test -p piperine-lang --test types_modules implicit::`
-**Run elabtempl**: `cargo test -p piperine-lang --test elab_structure templates::`
-**Run elabimplicit**: `cargo test -p piperine-lang --test elab_values implicit::`
+**Run typesmodules**: `cargo test -p piperine-language --test types_modules modules::`
+**Run elabresults**: `cargo test -p piperine-language --test elab_digital results::`
+**Run typestempl**: `cargo test -p piperine-language --test types_generics templates::`
+**Run typesimplicit**: `cargo test -p piperine-language --test types_modules implicit::`
+**Run elabtempl**: `cargo test -p piperine-language --test elab_structure templates::`
+**Run elabimplicit**: `cargo test -p piperine-language --test elab_values implicit::`
 **Run tcontrol**: `cargo test -p piperine-transpile --test print control::`
 **Run srctempl**: `cargo test -p piperine-parity --test source_structure templates::`
 **Run srcimplicit**: `cargo test -p piperine-parity --test source_host implicit::`
-**Run elabparams**: `cargo test -p piperine-lang --test elab_values params::`
+**Run elabparams**: `cargo test -p piperine-language --test elab_values params::`
 **Run bookanalog**: `cargo test -p piperine --test book analog::`
-**Run stdlibrary**: `cargo test -p piperine-lang --test std library::`
+**Run stdlibrary**: `cargo test -p piperine-language --test std library::`
 **Run srcstd**: `cargo test -p piperine-parity --test source_stdlib stdlib_generic::`
-**Run typesresults**: `cargo test -p piperine-lang --test types_modules results::`
-**Run elabtemplates**: `cargo test -p piperine-lang --test elab_structure templates::`
+**Run typesresults**: `cargo test -p piperine-language --test types_modules results::`
+**Run elabtemplates**: `cargo test -p piperine-language --test elab_structure templates::`
 **Run ledger**: `cargo test -p piperine-repository-guards --test proof_ledger`
 **Run suite**: `cargo test -p piperine-repository-guards --test suite`
 
@@ -202,7 +202,7 @@ Proof: run typesgen | test phase_c_d_and_e_forms_stay_p0001_by_name ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C41** - The build gives no warning on the crates this feature touches, and the hygiene guard passes. (GN-30, AC 2; every phase)
-Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 **C42** - `GAPS.md` narrows S3, then no longer lists L7, the generic-enum part of L4, S3, X6 and L8, and §9 is updated. (GN-31, AC 1; T6, T43, T52) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

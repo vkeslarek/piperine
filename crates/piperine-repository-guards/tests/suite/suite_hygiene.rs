@@ -129,7 +129,7 @@ impl RootTargetRules {
     }
 }
 
-/// The library-source walk reaches the three solver crates and `piperine-lang`
+/// The library-source walk reaches the three solver crates and `piperine-language`
 /// (feature `solver-restructure`, SR-07): a guard that cannot see a crate
 /// enforces nothing over it.
 #[test]
@@ -139,7 +139,7 @@ fn the_walk_covers_the_three_solver_crates() {
         "crates/piperine-solver/src",
         "crates/piperine-analog-solver/src",
         "crates/piperine-digital-solver/src",
-        "crates/piperine-lang/src",
+        "crates/piperine-language/src",
     ] {
         assert!(
             sources.iter().any(|(path, _)| path.starts_with(dir)),
@@ -202,15 +202,15 @@ fn the_detectors_recognise_what_they_forbid() {
         assert!(!RootTargetRules::proves_host_surface(not_reaching), "must not count as host surface: {not_reaching:?}");
     }
 
-    // `piperine_lang_server` contains `piperine_lang`: matching on `<ident>::`
+    // `piperine_lang_server` contains `piperine_language`: matching on `<ident>::`
     // is what keeps one import from counting as two crates.
     assert_eq!(
         RootTargetRules::workspace_crates_used("use piperine_lang_server::state::DocumentState;"),
         vec!["piperine_lang_server"]
     );
     assert_eq!(
-        RootTargetRules::workspace_crates_used("use piperine_lang;\nuse piperine_solver::prelude::*;"),
-        vec!["piperine_lang", "piperine_solver"]
+        RootTargetRules::workspace_crates_used("use piperine_language;\nuse piperine_solver::prelude::*;"),
+        vec!["piperine_language", "piperine_solver"]
     );
     assert!(RootTargetRules::workspace_crates_used("use std::fs;").is_empty());
 
@@ -663,12 +663,12 @@ const HOST_TARGET_PREFIX: &str = "host_";
 
 /// Every non-root workspace crate, spelled as Rust source spells it. Order does
 /// not matter — [`workspace_crates_used`] matches on `<ident>::`, so
-/// `piperine_lang_server::` never counts as `piperine_lang`.
+/// `piperine_lang_server::` never counts as `piperine_language`.
 const WORKSPACE_CRATE_IDENTS: [&str; 10] = [
     "piperine_api",
     "piperine_cli",
     "piperine_codegen",
-    "piperine_lang",
+    "piperine_language",
     "piperine_lang_server",
     "piperine_plugin",
     "piperine_plugin_macros",
@@ -879,7 +879,7 @@ impl RemovedUnknownForms {
     fn sources() -> Vec<(String, String)> {
         let root = SourceTree::workspace_root();
         let mut found = Vec::new();
-        for base in ["crates/piperine-lang/std", "examples", "tests", "crates"] {
+        for base in ["crates/piperine-language/std", "examples", "tests", "crates"] {
             Self::collect(&root.join(base), &root, &mut found);
         }
         // the README shows code and teaches the model: it is held to the same walk

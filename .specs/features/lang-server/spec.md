@@ -187,7 +187,7 @@
 
 | Depends on | For |
 | ---------- | --- |
-| `piperine-lang` as it is | parse, POM resolution, type check, `msl::format` |
+| `piperine-language` as it is | parse, POM resolution, type check, `msl::format` |
 | `piperine-project` | package discovery |
 | `generics` (S3) | type diagnostics of unreached items (Q4 (a)), not blocking |
 
@@ -195,7 +195,7 @@
 
 - `GAPS.md` B3, S3; the user, 2026-11-16 (quoted above).
 - `.specs/STATE.md` MD-65 items 4 and 5; `CLAUDE.md` (the server outside `default-members`).
-- `crates/piperine-lang-server/` (the transport kept); `crates/piperine-lang/src/msl/format.rs`.
+- `crates/piperine-lang-server/` (the transport kept); `crates/piperine-language/src/msl/format.rs`.
 - `.specs/features/language-server/` (the PHDL-era plan, not carried over).
 
 ---

@@ -22,7 +22,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run circuit**: `cargo test -p piperine-interpreter --test interpreter circuit::`
 **Run partials**: `cargo test -p piperine-interpreter --test interpreter partials::`
 
-Executors: Opus implements T1 and T5 to T9 (the one task with `unsafe`, and the tasks that decide numbers: the shape plan, the `Terms` walk, the affine rule, `limit`); Sonnet implements T2 to T4 and T10 to T12; a different Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` merged into the worktree first (the crate `piperine-ir` and `crates/piperine-ir/tests/support/devices.rs`). It does not need `piperine-lang`: every test runs on IR built by hand.
+Executors: Opus implements T1 and T5 to T9 (the one task with `unsafe`, and the tasks that decide numbers: the shape plan, the `Terms` walk, the affine rule, `limit`); Sonnet implements T2 to T4 and T10 to T12; a different Opus verifies the feature. The worktree and branch are told at dispatch. This feature runs in wave 2: it needs `msl-ir` merged into the worktree first (the crate `piperine-ir` and `crates/piperine-ir/tests/support/devices.rs`). It does not need `piperine-language`: every test runs on IR built by hand.
 
 Rules every task follows:
 
@@ -44,7 +44,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -64,7 +64,7 @@ Rules every task follows:
 | ---------- | ----------- | ------- |
 | Quick | while iterating on one target | `cargo test -p piperine-interpreter --test <the task's target>` (T1: `cargo test -p piperine-abi --test factory`) |
 | Full | every task | T1: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`. From T2: `cargo test -p piperine-interpreter` |
-| Build | T1 and the last task of each phase | `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
+| Build | T1 and the last task of each phase | `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries` |
 
 ---
 
@@ -127,7 +127,7 @@ T10 → T11 → T12
 - [x] `Device`, `module::<D>` and every existing test are untouched: `git diff` shows only additions in `device.rs`/`thunk.rs`, the new target and abi.md §7
 - [x] Tests with exactly these names pass in `cargo test -p piperine-abi --test factory`: `module_with_carries_the_factory`, `create_goes_through_the_factory_and_validates`, `eval_and_react_run_the_created_instance`
 - [x] Exits 0: `cargo test -p piperine-abi && cargo test -p piperine-solver`
-- [x] Gate check passes: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-abi`; `cargo test -p piperine-solver`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -155,7 +155,7 @@ T10 → T11 → T12
 - [x] `the_crate_spawns_nothing_and_reads_no_file` scans `crates/piperine-interpreter/src` for `std::process`, `std::fs` and `unsafe` and finds none
 - [x] `crates/piperine-interpreter/tests/support/circuits.rs` builds, over `devices.rs`: the divider, a diode behind a source and 1 Ω, an RC low-pass with an AC source, an RC with the node `out` held at 0
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test circuit`: `an_ir_that_fails_check_is_rejected`, `the_crate_spawns_nothing_and_reads_no_file`
-- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -205,7 +205,7 @@ T10 → T11 → T12
 - [x] `1.0 / 0.0` is `inf` and nothing fails
 - [x] A closure reached outside a `limit` faults with the closure's origin in the message
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --lib`: `walk::tests::f64_arithmetic_and_methods_match_rust`, `walk::tests::division_by_zero_is_ieee`, `walk::tests::short_circuit_and_if_evaluate_one_side`, `walk::tests::calls_bind_parameters_and_closures_see_locals`, `walk::tests::an_unexecuted_form_faults_with_its_origin`
-- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -258,7 +258,7 @@ T10 → T11 → T12
 - [x] No function writes both a limit and a term
 - [x] `validate` accepts all five device shapes and the two edge-case shapes
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test shape`: `one_function_per_site_and_one_for_terms`, `reads_and_partials_are_the_dependency_sets`, `every_entry_carries_its_origin`, `every_m1_shape_validates`, `no_function_writes_a_limit_and_a_term`
-- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -337,7 +337,7 @@ T10 → T11 → T12
 - [x] In `terms`, the site's `x`, `f` and seed are not evaluated: a test body whose `x` would fault proves it
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test limit`: `a_limit_writes_proposed_and_limited`, `old_is_seed_or_last_by_age_and_static`, `the_seed_is_kept_when_the_limited_value_falls_below`
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test terms`: `the_terms_function_reads_the_limit_value_untouched`
-- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -420,7 +420,7 @@ T10 → T11 → T12
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test partials`: `every_m1_function_passes_verify_partials`
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test shape`: `a_where_declares_a_check_pin_and_function`
 - [x] Tests with exactly these names pass in `cargo test -p piperine-interpreter --test circuit`: `a_set_that_breaks_a_where_is_refused`
-- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
+- [x] Gate check passes: `cargo test -p piperine-interpreter`; `cargo test -p piperine-abi`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`; `cargo test -p piperine-solver --test workspace_shape --test crate_boundaries`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: integration

@@ -19,7 +19,7 @@ You are a BATCH WORKER for feature `solver-restructure` in the worktree
 Rules:
 - STRUCTURE ONLY: no solver logic change. Moved code keeps behaviour; ported tests keep assertions.
 - Cargo: never set CARGO_TARGET_DIR (shared one provided); never `cargo clean`, never `--workspace`.
-  Only `-p piperine-lang`, `-p piperine-solver`, `-p piperine-analog-solver`, `-p piperine-digital-solver`.
+  Only `-p piperine-language`, `-p piperine-solver`, `-p piperine-analog-solver`, `-p piperine-digital-solver`.
 - Kept green crates build with zero warnings at every commit (`**Build**` line). Crates the spec lists
   as expected-broken (project, cli, lang-server, api, root shell) are ignored.
 - No macros of your own (`macro_rules!`/proc-macros); derives are fine.

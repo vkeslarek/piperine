@@ -1,7 +1,7 @@
 //! The rules of CLI-03 and CLI-09 over the keys of a run: which keys an analysis reads, the bounds
 //! of the options, and one reader per analysis that types its keys into an [`Analysis`].
 
-use piperine_lang::msl::Span;
+use piperine_language::msl::Span;
 
 use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;

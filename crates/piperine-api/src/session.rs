@@ -12,9 +12,9 @@ use std::sync::Arc;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_interpreter::Interpreter;
 use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
-use piperine_lang::elaboration::Elaborator;
-use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};
-use piperine_lang::types::Types;
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
+use piperine_language::types::Types;
 use piperine_plan::{PlanNetlist, DeriveParamReads};
 use piperine_solver::abi::InitialValue;
 use piperine_solver::prelude::{
@@ -641,7 +641,7 @@ impl Session {
         }
         // the before-run bindings of key params are elaboration inputs (analog-structure, AS-15 AC 1):
         // the elaborator lowers the variant of their values; every other binding is written below
-        let bound = piperine_lang::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
+        let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
         match Elaborator::new(&design).run_with(&top, &bound) {
             Ok(ir) => Ok((Arc::new(ir), top)),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),

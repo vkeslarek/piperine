@@ -244,7 +244,7 @@ the IR and the generated Rust.
 - `GAPS.md` §4.5 L51, L52, L53; L58 (`limexp`); §8 U5 (the clipper, the chapter-8 buck).
 - `docs/spec/part_iv_behavior.md` §12.1.15, §12.1.17, §13 (rules 1, 2, 7 to 10, 14, 17, 18, errors), §14.9; `part_v_execution.md` §15 (steps 3 and 4, T5, S1 to S7, Resolution of the settle phase); `part_vi_io.md` §19 rule 8; `part_vii_stdlib.md` §22.2.4.
 - `docs/book/content.html`: the clipper (chapter "Analog behavior") and the buck (chapter "Mixed-signal"), with their refusal listings.
-- `.specs/features/device-abi/abi.md` §4 (global `SETTLE`); `crates/piperine-digital-solver/src/engine.rs`, `plan.rs`; `crates/piperine-lang/src/elab/known.rs:159`.
+- `.specs/features/device-abi/abi.md` §4 (global `SETTLE`); `crates/piperine-digital-solver/src/engine.rs`, `plan.rs`; `crates/piperine-language/src/elab/known.rs:159`.
 
 ---
 

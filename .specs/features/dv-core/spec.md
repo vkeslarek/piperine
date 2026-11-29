@@ -134,14 +134,14 @@ authored structure walkable in the POM like `analog`/`digital`.
    SHALL fail loud.
 5. WHEN a constraint reads a child instance's **port** net (`V(m1.d, m1.s)`) THEN
    it SHALL resolve through the authored instance tree — already supported, see
-   `crates/piperine-lang/tests/examples/sar_adc.phdl:29`; WHEN it reads a
+   `crates/piperine-language/tests/examples/sar_adc.phdl:29`; WHEN it reads a
    child's **internal** node THEN elaboration SHALL fail loud (§2.8).
 6. WHEN two statements in one block share a name THEN elaboration SHALL fail loud.
 7. WHEN `constraint`/`require`/`target`/`tol`/`cover`/`global` are used as
    identifiers THEN that SHALL be a parse error — they are **reserved at the
    parser level**, added to `docs/spec/part_i_language.md`'s reserved list. The
    two existing uses of `target` as a variable
-   (`crates/piperine-lang/tests/examples/ring_oscillator.phdl:5` and
+   (`crates/piperine-language/tests/examples/ring_oscillator.phdl:5` and
    `oscillator.phdl:16`) SHALL be renamed as part of this work; they are ordinary
    example sources, not a frozen corpus (there is no `tests/fixtures*` directory
    in the tree — CLAUDE.md names a path that does not exist).

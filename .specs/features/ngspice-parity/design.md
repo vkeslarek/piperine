@@ -177,7 +177,7 @@ graph TD
 - **Interfaces**:
   - `detect() -> Option<Self>` — unchanged
   - `run_export(circuit: &str, exports: &[&str]) -> Result<Vec<WrData>, String>` — run `.cir` in a scratch dir, read back N `wrdata` files
-- **Dependencies**: `std::process`, `piperine`, `piperine_lang`
+- **Dependencies**: `std::process`, `piperine`, `piperine_language`
 - **Reuses**: every existing method body; this is a move plus two generalizations
 
 ### `WrData`

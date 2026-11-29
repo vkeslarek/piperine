@@ -7,9 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_lang::msl::{Diagnostic, Span};
-use piperine_lang::pom::{CrateGraph, CrateId, Design};
-use piperine_lang::types::Types;
+use piperine_language::msl::{Diagnostic, Span};
+use piperine_language::pom::{CrateGraph, CrateId, Design};
+use piperine_language::types::Types;
 use piperine_project::{ResolverOptions, PackageError, PackageGraph, ProjectRoot, Resolver};
 
 use crate::failure::Failure;

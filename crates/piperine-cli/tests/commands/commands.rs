@@ -650,9 +650,9 @@ impl Repository {
 
 #[test]
 fn fmt_check_passes_on_every_standard_library_file() {
-    // PI-11 AC 2: `piperine fmt --check` names every file of `crates/piperine-lang/std/` and exits 0
+    // PI-11 AC 2: `piperine fmt --check` names every file of `crates/piperine-language/std/` and exits 0
     // with no output, the standard library being in the formatter's form
-    let std = Repository::root().join("crates/piperine-lang/std");
+    let std = Repository::root().join("crates/piperine-language/std");
     let mut files: Vec<String> = std::fs::read_dir(&std).expect("the std directory").map(|entry| entry.expect("an entry").path().to_string_lossy().into_owned()).filter(|path| path.ends_with(".msl")).collect();
     files.sort();
     assert!(files.len() >= 10, "the standard library holds its files: {files:?}");

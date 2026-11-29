@@ -1,0 +1,52 @@
+//! The standard library of Piperine, embedded in the `piperine-language` crate.
+//!
+//! The root declares one `pub` namespace per section of Part VII: `constants`, `carriers`,
+//! `values`, `logic`, `analog`, `nets`, `convert`, `monitor`, `io` and `records` (the traits of a record, §3.2.13);
+//! `traits` declares the library traits of §2, §4 rule 8 and Appendix H; `core` declares the core functions of §14
+//! (the probes, `analysis` and the kinds of analysis, `bound_step`), the core modules (`ddt`,
+//! `delay`, `limit`, `noise`, `cross`, `at`) and the event `settle`; `sequences` declares the
+//! types of ranges and iterators (Appendix H.6, H.7); `option` declares the enum `Option`;
+//! `numbers` declares the methods of the number types and of `bool` (Appendix H.1 to H.3).
+//! `prelude` re-exports every `pub` item of the others, and the variants of `Option`: its items
+//! are visible in every file with no import.
+//!
+//! What the language keeps without a declaration here, each with the reason it stays (code-clarity design.md, CC-11):
+//!
+//! - Kept S10: `Fn(P1, .., Pn)` and `Nature` are bounds on kinds of item (callables and natures), not traits a model implements, and `Fn` takes a list of any length.
+//! - Kept S13: the carrier methods `changed`, `prev`, `others` and `inflow` stay rows of the compiler's table of built-in names, because a method is found by the type of its receiver's value while these four belong to what the receiver is declared as (a carrier of any nature, a param, a node port, a resolved carrier), and no bound or `impl` ranges over kinds of declaration; their rules are Part IV §14.1, §14.9 and §14.12, and `rise` and `fall` are ordinary methods of `std/values.msl`.
+//! - Kept S17: the primitive types are the leaves of the type grammar, so no declaration can name them; their rules are in Part I §1 (`bool`, `uN`, `iN`, `fN`, `usize`, `isize`, `UInt`, `Int`, `Float`, `str`), in Part IV §13 (`Event`) and in Part II §6 for the reference node `gnd`, and their methods are the declarations of `std/numbers.msl`.
+//! - Kept S18: the nature quantity keys `access`, `units` and `abstol` are the grammar of the `nature` declaration itself, where `access: v` declares a function named `v`.
+//! - Kept S19: `#[derive(..)]` takes a closed set of traits because the language has no macro system, so a user trait cannot derive.
+//! - Kept S20: `extern "intrinsic"` is accepted in this crate only (`E0125`), because it is the mechanism by which the compiler gives a declaration here its meaning.
+
+pub mod constants;
+
+pub mod carriers;
+
+pub mod values;
+
+pub mod logic;
+
+pub mod analog;
+
+pub mod nets;
+
+pub mod convert;
+
+pub mod io;
+
+pub mod records;
+
+pub mod monitor;
+
+pub mod traits;
+
+pub mod core;
+
+pub mod sequences;
+
+pub mod option;
+
+pub mod numbers;
+
+pub mod prelude;

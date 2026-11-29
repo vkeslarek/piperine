@@ -187,7 +187,7 @@ A mixed design lands the analog solver near every digital edge. The buck takes a
 2. WHERE ngspice is absent the parity targets SHALL print the harness's skip line and still run the twins.
 3. WHEN this feature merges THEN `ROADMAP.md` SHALL mark multi-rate stepping delivered with its commit.
 
-**Independent Test**: `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-lang --test spec_text`.
+**Independent Test**: `cargo test -p piperine-cli --test docs`, `cargo test -p piperine-language --test spec_text`.
 
 ---
 

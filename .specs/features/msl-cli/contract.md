@@ -46,7 +46,7 @@ Read from `std/*.msl`, `crates/piperine-parity/tests/buck/*.msl`, and run in SCR
 
 ## The top
 
-`Elaborator::run(top)` elaborates a top whose ports are all discrete: each port becomes a net of the top that nothing writes, unknown unless initialised (`crates/piperine-lang/src/elab/elaborator.rs:135`, DIG-09 AC 5); a continuous port is `P0001`. `crates/piperine-parity/tests/buck_whole.rs` runs `Buck` (discrete ports `en`, `sp_wr`, ...) as the top this way. The spec's default rule ("the one module without ports") therefore never picks `Buck`; the `idle` run names it with `top = "Buck"` (T21), which CLI-05 AC 1 already allows.
+`Elaborator::run(top)` elaborates a top whose ports are all discrete: each port becomes a net of the top that nothing writes, unknown unless initialised (`crates/piperine-language/src/elab/elaborator.rs:135`, DIG-09 AC 5); a continuous port is `P0001`. `crates/piperine-parity/tests/buck_whole.rs` runs `Buck` (discrete ports `en`, `sp_wr`, ...) as the top this way. The spec's default rule ("the one module without ports") therefore never picks `Buck`; the `idle` run names it with `top = "Buck"` (T21), which CLI-05 AC 1 already allows.
 
 ## DIG-16: the buck runs closed loop
 

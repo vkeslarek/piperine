@@ -4,8 +4,8 @@
 use std::ops::Range;
 use std::path::Path;
 
-use piperine_lang::msl::{Diagnostic, Span};
-use piperine_lang::pom::CrateGraph;
+use piperine_language::msl::{Diagnostic, Span};
+use piperine_language::pom::CrateGraph;
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 

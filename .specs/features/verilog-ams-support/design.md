@@ -14,7 +14,7 @@ of the document only makes sense in their light.
 
 ### F1 — The POM is *not* decoupled from the parser AST
 
-`crates/piperine-lang/src/pom/behavior.rs:16`:
+`crates/piperine-language/src/pom/behavior.rs:16`:
 
 ```rust
 pub use crate::parse::ast::{Stmt as BehaviorStmt, StmtMatchArm as MatchArm};
@@ -35,22 +35,22 @@ It stops being sound the moment the surface language changes.
 | `piperine-plugin` | `host.rs` |
 | `piperine-lang-server` | `state.rs`, `handlers/selection_range.rs`, `handlers/workspace_symbols.rs` |
 | `piperine-python` | `module.rs` |
-| `piperine-lang` | (owner) |
+| `piperine-language` | (owner) |
 | `piperine-yosys` (**external repo**, `~/Git/piperine-yosys`) | consumes the POM to emit RTLIL — out-of-tree consumer of the same contract |
 
 The PHDL AST is a de-facto public contract of the whole workspace. Swapping
-the frontend is therefore **not** a `piperine-lang`-local change.
+the frontend is therefore **not** a `piperine-language`-local change.
 
 **User decision (this design round): no Phase 0 decoupling — the frontend
 swap and the seven-crate retarget land as one effort.** The consequence is
 accepted deliberately and mitigated by ordering (§7): `piperine-vams` reaches
-full green against its own conformance corpus *before* `piperine-lang/parse/`
+full green against its own conformance corpus *before* `piperine-language/parse/`
 is deleted, so the traversal starts from a proven parser rather than from
 two simultaneous unknowns.
 
 The existing architectural *pattern* is preserved verbatim: the POM keeps
 re-exporting the surface AST's statement/expression types — only the surface
-AST's identity changes (`piperine_lang::parse::ast` → `piperine_vams::ast`).
+AST's identity changes (`piperine_language::parse::ast` → `piperine_vams::ast`).
 Codegen's 106 references become a mechanical retarget plus new match arms for
 VAMS-only constructs, not a redesign.
 
@@ -93,7 +93,7 @@ Practical consequences:
 
 Two crates own the frontend, split on the purity line the project already
 uses for `piperine-ir`: **`piperine-vams` is text → AST and depends on
-nothing in-tree; `piperine-lang` is AST → POM and owns every semantic pass.**
+nothing in-tree; `piperine-language` is AST → POM and owns every semantic pass.**
 
 ```mermaid
 graph TD
@@ -109,7 +109,7 @@ graph TD
 
     AST --> ELAB
 
-    subgraph LANG["piperine-lang  (parse/ deleted; elab/ + pom/ retargeted)"]
+    subgraph LANG["piperine-language  (parse/ deleted; elab/ + pom/ retargeted)"]
         ELAB["Elaborator — ordered ElabPass pipeline"]
         POM["POM: Design / Module / Instance<br/>+ NEW Nature, Branch<br/>behavior body = piperine_vams::ast::Stmt"]
         DERIVED["Design::flat_modules<br/>(#[serde(skip)] derived artifact)"]
@@ -141,8 +141,8 @@ the derived side artifact, never back into the authored tree.
 
 | # | Approach | Verdict |
 |---|---|---|
-| A | Replace `piperine-lang/parse/` in place; no new crate | **Rejected by user.** Respects MD-15's spirit and MD-13 rule 4, but forfeits the independently-testable parser boundary and makes the real-model conformance corpus a downstream concern |
-| B | **New `piperine-vams` crate for parse only; `piperine-lang` keeps `elab/`+`pom/`** | **CHOSEN (user).** The parser proves itself against a real-model corpus before any elaboration exists; the purity gate makes the boundary mechanical, not aspirational (MD-31), and carries the provenance constraint (R1) |
+| A | Replace `piperine-language/parse/` in place; no new crate | **Rejected by user.** Respects MD-15's spirit and MD-13 rule 4, but forfeits the independently-testable parser boundary and makes the real-model conformance corpus a downstream concern |
+| B | **New `piperine-vams` crate for parse only; `piperine-language` keeps `elab/`+`pom/`** | **CHOSEN (user).** The parser proves itself against a real-model corpus before any elaboration exists; the purity gate makes the boundary mechanical, not aspirational (MD-31), and carries the provenance constraint (R1) |
 | C | VAMS parses → PHDL AST → existing elaborator unchanged | **Rejected on merit, not preference.** VAMS constructs with no PHDL equivalent (generate, UDP, specify, paramset, connectrules) have nowhere to go, and routing through a foreign AST destroys the source-mirroring MD-25 requires. This is the "overlapping representations" failure the deleted IR crate died of (`ee39953`) |
 
 | Fork | Decision (user) | Consequence |
@@ -159,7 +159,7 @@ the derived side artifact, never back into the authored tree.
 
 | Component | Location | How to use |
 |---|---|---|
-| `ElabPass` trait + `PASSES` const table | `crates/piperine-lang/src/elab/lower/passes.rs:21-37` | **Keep the mechanism verbatim.** It is already a data table of single-job passes (MD-13 rule 5 compliant). Retarget pass bodies; insert three new passes (§6) |
+| `ElabPass` trait + `PASSES` const table | `crates/piperine-language/src/elab/lower/passes.rs:21-37` | **Keep the mechanism verbatim.** It is already a data table of single-job passes (MD-13 rule 5 compliant). Retarget pass bodies; insert three new passes (§6) |
 | `FlattenHierarchy` + `Design::flat_modules` | `elab/lower/flatten.rs` (960 lines) | The existing proof that a derived side artifact works under MD-25. Generate-unroll and connect-insertion feed *into* it rather than minting new POM surface |
 | Purity gate pattern | `crates/piperine-ir/tests/purity.rs` (manifest `[dependencies]` must be empty + banned-token scan) | Copy the pattern for `piperine-vams` (`tests/purity.rs`), banning POM/solver/Cranelift identifiers **and third-party-compiler provenance tokens** (R1) |
 | `Design`/`Module`/`Instance`/`Port`/`Param`/`Wire`/`Connection` | `pom/design.rs` (899), `pom/module.rs` (337) | Retained. VAMS modules/ports/params map onto them directly |
@@ -177,7 +177,7 @@ the derived side artifact, never back into the authored tree.
 | `piperine-codegen::resolve` | Retarget 106 `parse::ast` refs → `piperine_vams::ast`; add match arms for VAMS-only statements. `resolve/diff.rs` (symbolic differentiation) is **expression-shape-dependent** — highest-care file in the retarget |
 | `piperine-solver` | **No change.** Contract is `Element`; nothing below the POM moves — except the P3 digital-scheduler tension flagged in §8 (R7) |
 | `piperine-plugin` | `@device`/`@port` schemas re-anchor on `(* … *)` attribute instances; `PluginHost::seed_schemas` keeps schema authority (MD-21/D2 intact) |
-| `piperine-lang-server` | AST-shape-coupled handlers retarget; VAMS spans are plain byte ranges mapped to `miette`/LSP at the `piperine-lang` boundary |
+| `piperine-lang-server` | AST-shape-coupled handlers retarget; VAMS spans are plain byte ranges mapped to `miette`/LSP at the `piperine-language` boundary |
 | `piperine-yosys` (external) | POM consumer outside this repo — coordinated breakage, flagged (§8 R5) |
 
 ---
@@ -192,7 +192,7 @@ the derived side artifact, never back into the authored tree.
   **empty** — no in-tree dependency, and no external one either (matching
   `piperine-ir`'s standard). This forces AST spans to be plain byte ranges
   (`Span { start, end }`) rather than `miette` types; the mapping to
-  diagnostic types happens at the `piperine-lang` boundary. Banned-token scan
+  diagnostic types happens at the `piperine-language` boundary. Banned-token scan
   covers two families: (a) architectural leakage — POM types, `Element`,
   matrix/Cranelift symbols; (b) **provenance** — any third-party Verilog-A
   compiler name or grammar-file reference, anywhere in the crate *including
@@ -227,7 +227,7 @@ the derived side artifact, never back into the authored tree.
   `tests/preprocessor.rs` (VAMS-16), `tests/corpus.rs` (the real-model
   conformance run — see §8 R2 for where the corpus lives).
 
-### 4.2 `piperine-lang` (retargeted)
+### 4.2 `piperine-language` (retargeted)
 
 - **Purpose**: unchanged — AST → elaborated POM.
 - **Removed**: `src/parse/` in its entirety (PHDL lexer, parser, AST,
@@ -266,9 +266,9 @@ the derived side artifact, never back into the authored tree.
 |---|---|---|
 | `tests/ngspice/` | 48 | VAMS-08 (oracle unchanged) |
 | `examples/` | 24 | VAMS-10 |
-| `crates/piperine-lang/tests/examples/` | 14 | VAMS-09 |
-| `crates/piperine-lang/headers/` | 13 | VAMS-09 |
-| `crates/piperine-lang/headers/spice/` | 12 | VAMS-08 |
+| `crates/piperine-language/tests/examples/` | 14 | VAMS-09 |
+| `crates/piperine-language/headers/` | 13 | VAMS-09 |
+| `crates/piperine-language/headers/spice/` | 12 | VAMS-08 |
 | `crates/piperine-project/examples/spice_proj/**` | 26 | VAMS-10 |
 | `tests/spice/`, `crates/piperine-cli/templates/` | 3 | VAMS-10 |
 
@@ -394,7 +394,7 @@ blind traversal. Each stage below ends at a **verifiable** state.
 | Stage | Ends at | Oracle |
 |---|---|---|
 | **S1** `piperine-vams` built standalone; PHDL untouched, workspace fully green | A parser proven against a real compact-model corpus + Annex A/B gates | `tests/corpus.rs`, `annex_a_grammar.rs`, `annex_b_keywords.rs`, `purity.rs` — all green while nothing else has moved |
-| **S2** POM gains `Nature`/`Branch`; `piperine-lang` grows the VAMS→POM lowering **beside** the PHDL path | Both frontends elaborate; differential parity available | The same circuit authored twice (`.phdl` + `.vams`) elaborates to equivalent POMs — this is how VAMS-06 gets proven, and it exists only during S2 |
+| **S2** POM gains `Nature`/`Branch`; `piperine-language` grows the VAMS→POM lowering **beside** the PHDL path | Both frontends elaborate; differential parity available | The same circuit authored twice (`.phdl` + `.vams`) elaborates to equivalent POMs — this is how VAMS-06 gets proven, and it exists only during S2 |
 | **S3** Codegen + 5 downstream crates retargeted; PHDL `parse/` deleted | One frontend | Full `cargo test --workspace` restored to green |
 | **S4** 140-file corpus migrated, per-file `.phdl` deletion | Zero `.phdl` | `tests/ngspice_*.rs` unchanged tolerances; `run_examples.rs` unchanged logic |
 | **S5** P3 completeness (1364 digital, VPI surface, Annex E) | Full LRM coverage | Per-requirement tests (spec's traceability table) |
@@ -419,10 +419,10 @@ already dispatched on file extension the same way.
 | **R3** | **No Phase 0 → the workspace does not compile and the 262-target suite is dark through S2–S3** | whole workspace | The primary regression oracle is unavailable exactly when the riskiest edits happen | §7 ordering: S1 finishes with a parser already proven independently; S2 keeps PHDL alive so differential parity is possible; only S3 is genuinely dark, and it is mechanical type retargeting rather than semantic change |
 | **R4** | **`resolve/diff.rs` retarget** — symbolic differentiation pattern-matches expression shape; `CLAUDE.md` flags it "do not edit casually" and "correctness-critical core" | `crates/piperine-codegen/src/resolve/diff.rs` | Silent wrong derivatives ⇒ wrong Jacobian ⇒ converged-but-wrong answers, the worst failure class | Retarget in its own task with `piperine-ir`'s `verify_derivatives` finite-difference oracle plus the ngspice op-point suite as gates. No batching with other files |
 | **R5** | **`piperine-yosys` is an out-of-tree POM consumer** and will break on POM shape changes | `~/Git/piperine-yosys/src/transpile/` | External repo silently broken; its own `GAPS.md` already lists 21 unresolved gaps incl. FATALs | Coordinated task at S3: update the external repo in lockstep. Its pre-existing FATAL gaps (G1/G2) mean it is **not currently working anyway** — record that so its breakage is not misattributed to this feature |
-| **R6** | **`eval/interp.rs` (863 lines) is PHDL-AST-coupled** and has no POM-level abstraction to fall back on | `crates/piperine-lang/src/eval/interp.rs` | Const-eval/parameter folding must be rewritten, not ported | Retarget to `piperine_vams::ast` (same pattern the POM uses). VAMS parameter semantics (`localparam`, `aliasparam`, value ranges §3.4.2, string params) are a **superset** of PHDL's, so this grows arms rather than changing structure |
+| **R6** | **`eval/interp.rs` (863 lines) is PHDL-AST-coupled** and has no POM-level abstraction to fall back on | `crates/piperine-language/src/eval/interp.rs` | Const-eval/parameter folding must be rewritten, not ported | Retarget to `piperine_vams::ast` (same pattern the POM uses). VAMS parameter semantics (`localparam`, `aliasparam`, value ranges §3.4.2, string params) are a **superset** of PHDL's, so this grows arms rather than changing structure |
 | **R7** | **Spec says the solver is out of scope, but VAMS-20 (full ch.7–8 mixed-signal scheduling) plausibly requires digital-scheduler changes** in `piperine-solver` | `spec.md` Out of Scope row vs VAMS-20 | A P3 requirement that cannot be satisfied without touching a crate the spec froze | **Surface this as a spec amendment at S5, not silently.** Reading: "out of scope" means *no redesign of the analog solver / `Element` ABI*; extending the digital event scheduler to the LRM's stratified queue is in-scope-by-necessity for VAMS-20. Requires the user's explicit confirmation before S5 starts |
 | **R8** | **Writing ~230 KB of parser from scratch is the largest single build in this feature**, and the LRM's grammar is genuinely large (Annex A spans the full language) | `crates/piperine-vams/` | Underestimated effort; a half-built parser blocks every later stage | Annex A is *enumerable* — the VAMS-23 gate turns "is the grammar done?" into a countable check rather than a feeling. S1 is sized by production count, and the corpus (R2) gives a second, independent completion signal: real models either parse or they don't |
-| **R9** | **MD-24's `extern` machinery is PHDL-syntax-shaped** (seven `extern` forms, `extern_coverage_guard.rs`) and VAMS has no `extern` keyword | `crates/piperine-lang/tests/extern_coverage_guard.rs`, MD-24 | The declared-language-surface guarantee could be silently lost in translation | The guarantee ports; the *spelling* changes: LRM Annex D supplies the language's own built-ins textually, and Piperine's additions become `(* … *)`-declared (VAMS-12/13). `extern_coverage_guard.rs` must be **rewritten, not deleted** — deleting it would silently retire a locked invariant (MD-31) |
+| **R9** | **MD-24's `extern` machinery is PHDL-syntax-shaped** (seven `extern` forms, `extern_coverage_guard.rs`) and VAMS has no `extern` keyword | `crates/piperine-language/tests/extern_coverage_guard.rs`, MD-24 | The declared-language-surface guarantee could be silently lost in translation | The guarantee ports; the *spelling* changes: LRM Annex D supplies the language's own built-ins textually, and Piperine's additions become `(* … *)`-declared (VAMS-12/13). `extern_coverage_guard.rs` must be **rewritten, not deleted** — deleting it would silently retire a locked invariant (MD-31) |
 | **R10** | **`.disto` Cranelift overrun and `laplace_*`/`zi_*` absence** are pre-existing known gaps that VAMS makes *reachable by name* (they are declared constructs in the LRM) | `ROADMAP.md` P1 | Users can now write LRM-legal source that hits known-broken paths | Keep them fail-loud (`CodegenError::Unsupported`), and record in the ROADMAP that VAMS raises their priority — do not let the pivot quietly turn a documented gap into a runtime surprise |
 
 ---
@@ -433,11 +433,11 @@ already dispatched on file extension the same way.
 |---|---|---|
 | **Grammar source** | **`VAMS-LRM-2-4.md` Annex A, sole and exclusive.** No third-party Verilog-A compiler is consulted — not its code, not its grammar files, not its comments; the deleted `piperine-ams` is off-limits as a source | User directive, recorded as a hard constraint. Enforced mechanically by the provenance scan in `tests/purity.rs` (R1), not by reviewer discipline |
 | Parser crate boundary | `piperine-vams`, zero dependencies, purity-gated | Lets the parser be proven against a real-model corpus before any semantic work exists (S1). MD-15's no-proliferation spirit is answered by the purity contract: this is the same justification `piperine-ir` already carries |
-| AST span type | plain `Span { start: usize, end: usize }` | Zero-dependency purity forbids `miette` in the AST; mapping to `SourceSpan` happens at the `piperine-lang` boundary — which is also where source text and file identity live |
+| AST span type | plain `Span { start: usize, end: usize }` | Zero-dependency purity forbids `miette` in the AST; mapping to `SourceSpan` happens at the `piperine-language` boundary — which is also where source text and file identity live |
 | POM behavior body | keeps re-exporting the surface AST (now `piperine_vams::ast::Stmt`) | Preserves the existing architecture verbatim (F1) so codegen's 106 refs are a mechanical retarget. Revisiting it would be a POM-ownership feature of its own |
 | Nature standard attributes | five named fields, not a map | `abstol` drives solver tolerance and `ddt_nature`/`idt_nature` drive operator typing — a stringly-keyed typo must not fail silently |
 | Derived artifacts | exactly one (`flat_modules`), fed by unroll → connect-insert → flatten | MD-25 upheld with no new POM surface; intermediates stay in elaborator state until a consumer actually needs them |
-| `` `include`` I/O | injected `IncludeResolver` trait, implemented in `piperine-lang` | Keeps `piperine-vams` pure (no filesystem) while `` `include`` still works, reusing the existing `SourceMap` search-path logic |
+| `` `include`` I/O | injected `IncludeResolver` trait, implemented in `piperine-language` | Keeps `piperine-vams` pure (no filesystem) while `` `include`` still works, reusing the existing `SourceMap` search-path logic |
 | Dual-frontend period | allowed S2–S4, bounded by a monotonic-shrink gate | MD-31: the invariant lives in a test, not a promise. Historical precedent: `1a0b780` dispatched on file extension |
 | Annex F method choice | committed to one method, declared in the pass contract | The LRM permits either; leaving it implicit would make VAMS-17 unfalsifiable |
 
@@ -461,7 +461,7 @@ approved** (per the skill's memory rule — not written yet, pending approval):
 
 | Scenario | Handling | Surface |
 |---|---|---|
-| Lexical / syntax error | `ParseError { span, kind }` from `piperine-vams`; mapped to a `miette` diagnostic with the source attached at the `piperine-lang` boundary | line/column-anchored message (VAMS-05) |
+| Lexical / syntax error | `ParseError { span, kind }` from `piperine-vams`; mapped to a `miette` diagnostic with the source attached at the `piperine-language` boundary | line/column-anchored message (VAMS-05) |
 | `` `include`` not found | `IncludeResolver` returns `Err`; preprocessing aborts | fail loud, path + including-file span (VAMS-16) |
 | Unknown attribute schema | `ElabErrorKind::Other`-equivalent — never silently accepted | MD-24 parity (VAMS-13) |
 | Attribute on a site the LRM forbids (Syntax 2-5..2-10) | **parse** error, not an ignored attribute | VAMS-12 edge case |
@@ -480,7 +480,7 @@ approved** (per the skill's memory rule — not written yet, pending approval):
 | VAMS-02 | `pom/branch.rs`, `grammar/stmt.rs`, `codegen::resolve` | S2/S3 |
 | VAMS-03 | `AttachBehaviors`, `kernel/digital` | S2/S3 |
 | VAMS-04 | `UnrollGenerate`, `FlattenHierarchy`, `pom/module.rs` | S2 |
-| VAMS-05 | `parser.rs::ParseError` + `piperine-lang` diagnostic mapping | S1 |
+| VAMS-05 | `parser.rs::ParseError` + `piperine-language` diagnostic mapping | S1 |
 | VAMS-06 | S2 differential parity harness + `ToleranceContract` | S2 |
 | VAMS-07 | `lexer.rs`, `grammar/expr.rs`, `eval/interp.rs` | S1/S3 |
 | VAMS-08 | `headers/spice/*.va`, `tests/ngspice_*.rs` | S4 |

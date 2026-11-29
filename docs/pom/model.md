@@ -1,7 +1,7 @@
 # The storage model
 
 This page is the reference for what a `Design` stores: every id, node, payload and resolution
-slot, with its fields. It is generated from the types of `crates/piperine-lang/src/pom/` and
+slot, with its fields. It is generated from the types of `crates/piperine-language/src/pom/` and
 checked against them: every `pub struct`, `pub enum` and `pub trait` of that tree has a
 ``### `Name` `` heading here (or, for the handles, below in [Handles](#handles)).
 

@@ -56,7 +56,7 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured) and MD-57 (spec edits with `spec_text.rs`).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md` (build and verify, test placement), `CLAUDE.md` ("Where the tests are", MD-28), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `.specs/STATE.md` MD-38 (parity is measured) and MD-57 (spec edits with `spec_text.rs`).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
@@ -65,7 +65,7 @@ Rules every task follows:
 | Digital engine (`piperine-digital-solver/src`) | integration | every AC; the journal against `checkpoint()`, nested marks | `crates/piperine-digital-solver/tests/*.rs` | `cargo test -p piperine-digital-solver --test <target>` |
 | Owner analyses, bind and protocol (`piperine-solver/src`) | integration | every AC on hand-written devices; error code and names asserted | `crates/piperine-solver/tests/*.rs` | `cargo test -p piperine-solver --test <target>` |
 | Parity and source-level runs (`piperine-parity`) | integration | ngspice at test time under `ToleranceContract`; source-level errors on both backends | `crates/piperine-parity/tests/*.rs`, `crates/piperine-parity/src` | `env -u PIPERINE_NGSPICE cargo test -p piperine-parity --test <target>` |
-| Spec text (`docs/spec/`) | integration | one assertion per decided fact (MD-57) | `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-lang --test spec_text` |
+| Spec text (`docs/spec/`) | integration | one assertion per decided fact (MD-57) | `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-language --test spec_text` |
 | Repository records (`GAPS.md`, `ROADMAP.md`, `.specs/STATE.md`) | none | - (build gate and the lone proofs of `## Checks`) | - | build gate only |
 
 ## Gate Check Commands

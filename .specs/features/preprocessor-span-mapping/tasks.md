@@ -20,9 +20,9 @@ proceed without it.**
 
 ## Test Coverage Matrix
 
-> Generated from codebase sampling (`crates/piperine-lang/tests/corpus.rs`,
-> `crates/piperine-lang/tests/preprocessor.rs`,
-> `crates/piperine-lang/tests/errors.rs`,
+> Generated from codebase sampling (`crates/piperine-language/tests/corpus.rs`,
+> `crates/piperine-language/tests/preprocessor.rs`,
+> `crates/piperine-language/tests/errors.rs`,
 > `crates/piperine-lang-server/tests/diagnostics.rs`) and
 > `CLAUDE.md` ("Build and test", "Where the tests are"). Guidelines found:
 > `CLAUDE.md` — `cargo build --workspace` zero warnings is the bar; a
@@ -32,12 +32,12 @@ proceed without it.**
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 |---|---|---|---|---|
-| `SourceProvenance`/`Span`/`ExpansionFrame` (new domain types + forward `resolve()`) | unit/integration | All branches; 1:1 to SPANMAP-01/02/03/07 | `crates/piperine-lang/tests/source_provenance.rs` (new) | `cargo test -p piperine-lang --test source_provenance` |
-| `Span`↔`PreprocessedSpan` mechanical rename (lexer/grammar/AST/pom) | none (build gate only) | Zero behavior change — existing suite is the regression gate, no new tests written for the rename itself | n/a | `cargo build --workspace` + full existing `piperine-lang` suite |
+| `SourceProvenance`/`Span`/`ExpansionFrame` (new domain types + forward `resolve()`) | unit/integration | All branches; 1:1 to SPANMAP-01/02/03/07 | `crates/piperine-language/tests/source_provenance.rs` (new) | `cargo test -p piperine-language --test source_provenance` |
+| `Span`↔`PreprocessedSpan` mechanical rename (lexer/grammar/AST/pom) | none (build gate only) | Zero behavior change — existing suite is the regression gate, no new tests written for the rename itself | n/a | `cargo build --workspace` + full existing `piperine-language` suite |
 | `piperine-codegen` `Span` rename | none (build gate only) | Same — pure rename | n/a | `cargo build -p piperine-codegen` |
-| `Preprocessor::run` provenance recording (paired `push_str`+record, no-gap invariant) | unit/integration | Every existing `preprocessor.rs` test still passes + new no-gap-in-segment-table assertion | `crates/piperine-lang/tests/preprocessor.rs` (extend) | `cargo test -p piperine-lang --test preprocessor` |
-| `lib.rs` render boundary (`NamedSource` via resolved `Span`, replacing `.with_source_code(input.to_string())`) | integration | Deterministic scratch case (SPANMAP-02's exact crash shape) always runs, no env var; extends the existing opt-in `PIPERINE_VAMS_CORPUS` sweep with a zero-`OutOfBounds`/zero-panic assertion | `crates/piperine-lang/tests/span_resolution.rs` (new) + `corpus.rs` (extend) | `cargo test -p piperine-lang --test span_resolution` / `cargo test -p piperine-lang --test corpus` |
-| Macro-expansion dual attribution (`ExpansionFrame` chain) | unit/integration | 1:1 to SPANMAP-04/05/06 incl. the nested (N-deep) case | `crates/piperine-lang/tests/macro_expansion_span.rs` (new) | `cargo test -p piperine-lang --test macro_expansion_span` |
+| `Preprocessor::run` provenance recording (paired `push_str`+record, no-gap invariant) | unit/integration | Every existing `preprocessor.rs` test still passes + new no-gap-in-segment-table assertion | `crates/piperine-language/tests/preprocessor.rs` (extend) | `cargo test -p piperine-language --test preprocessor` |
+| `lib.rs` render boundary (`NamedSource` via resolved `Span`, replacing `.with_source_code(input.to_string())`) | integration | Deterministic scratch case (SPANMAP-02's exact crash shape) always runs, no env var; extends the existing opt-in `PIPERINE_VAMS_CORPUS` sweep with a zero-`OutOfBounds`/zero-panic assertion | `crates/piperine-language/tests/span_resolution.rs` (new) + `corpus.rs` (extend) | `cargo test -p piperine-language --test span_resolution` / `cargo test -p piperine-language --test corpus` |
+| Macro-expansion dual attribution (`ExpansionFrame` chain) | unit/integration | 1:1 to SPANMAP-04/05/06 incl. the nested (N-deep) case | `crates/piperine-language/tests/macro_expansion_span.rs` (new) | `cargo test -p piperine-language --test macro_expansion_span` |
 | LSP reverse lookup + diagnostics/hover position resolution | integration | 1:1 to SPANMAP-08 | `crates/piperine-lang-server/tests/diagnostics.rs`, `hover.rs` (extend) | `cargo test -p piperine-lang-server --test diagnostics` / `--test hover` |
 | `piperine expand` CLI command (default + `--trace`) | integration | 1:1 to SPANMAP-09/10/11 | `crates/piperine-cli/tests/expand_cmd.rs` (new, matching `check_cmd.rs`'s existing convention) | `cargo test -p piperine-cli --test expand_cmd` |
 
@@ -56,8 +56,8 @@ assert against).
 
 | Gate Level | When to Use | Command |
 |---|---|---|
-| Quick | After a task that only touches one `piperine-lang` test target | `cargo test -p piperine-lang --test <target>` |
-| Full | After a task spanning `piperine-lang` + a consumer crate (codegen/lang-server) | `cargo test -p piperine-lang && cargo test -p piperine-codegen && cargo test -p piperine-lang-server` (scoped to targets that already compiled before this feature — the ~22 pre-existing dead-PHDL-debt `piperine-lang` targets and ~6 pre-existing `piperine-codegen` targets, per MD-47's own A/B record, are known-broken independent of this feature and are excluded from the pass/fail gate, exactly as MD-47's own verification did) |
+| Quick | After a task that only touches one `piperine-language` test target | `cargo test -p piperine-language --test <target>` |
+| Full | After a task spanning `piperine-language` + a consumer crate (codegen/lang-server) | `cargo test -p piperine-language && cargo test -p piperine-codegen && cargo test -p piperine-lang-server` (scoped to targets that already compiled before this feature — the ~22 pre-existing dead-PHDL-debt `piperine-language` targets and ~6 pre-existing `piperine-codegen` targets, per MD-47's own A/B record, are known-broken independent of this feature and are excluded from the pass/fail gate, exactly as MD-47's own verification did) |
 | Build | After every task, always | `cargo build --workspace` (zero warnings — the project bar) |
 
 ---
@@ -109,14 +109,14 @@ T14 → T15
 
 ### T1: Define `SourceId`, `Span`, `ExpansionFrame` types
 
-**What**: New module `crates/piperine-lang/src/source_provenance.rs` with
+**What**: New module `crates/piperine-language/src/source_provenance.rs` with
 the `SourceId`, `Span { source_id, start, end, expansion_chain }`, and
 `ExpansionFrame { invocation, definition }` structs from the design's
 Data Models section — no `SourceProvenance` registry logic yet, just the
 plain data types plus their obvious derives (`Debug`, `Clone`,
 `PartialEq`).
-**Where**: `crates/piperine-lang/src/source_provenance.rs` (new), wired
-into `crates/piperine-lang/src/lib.rs`'s module list
+**Where**: `crates/piperine-language/src/source_provenance.rs` (new), wired
+into `crates/piperine-language/src/lib.rs`'s module list
 **Depends on**: None
 **Reuses**: None (new module) — mirrors `error.rs`'s existing `Span`
 derive style
@@ -128,7 +128,7 @@ derive style
 
 **Done when**:
 - [x] `SourceId`, `Span`, `ExpansionFrame` compile with the fields the design specifies
-- [x] `cargo build -p piperine-lang` is clean (new module, unused-code warnings expected until T2 uses it — allow that, don't suppress with lint attributes per MD-33)
+- [x] `cargo build -p piperine-language` is clean (new module, unused-code warnings expected until T2 uses it — allow that, don't suppress with lint attributes per MD-33)
 
 **Tests**: none (pure data shape, exercised by T2's tests)
 **Gate**: build
@@ -146,7 +146,7 @@ following `expanded_from` links. Also `text()`/`name()` accessors and the
 documented "empty/test" constructor from the design's Risks table (so
 hand-built test `Design`s degrade gracefully instead of hitting the
 loud-fail path).
-**Where**: `crates/piperine-lang/src/source_provenance.rs` (extend T1's
+**Where**: `crates/piperine-language/src/source_provenance.rs` (extend T1's
 file)
 **Depends on**: T1
 **Reuses**: T1's types
@@ -161,7 +161,7 @@ file)
 - [x] `resolve()` on a zero-length `PreprocessedSpan` returns a valid zero-width `Span` (spec Edge Case)
 - [x] `resolve()` on a span that straddles two segments resolves using the segment covering the span's *start* (spec Edge Case, matches existing "unterminated X anchors on start" convention)
 - [x] The empty/test constructor's `resolve()` degrades to a synthetic `<test>` source name rather than the loud-fail path
-- [x] Gate check passes: `cargo test -p piperine-lang --test source_provenance`
+- [x] Gate check passes: `cargo test -p piperine-language --test source_provenance`
 - [x] Test count: at least one test per Done-when bullet above (no silent deletions)
 
 **Tests**: unit/integration (`source_provenance.rs`, per matrix)
@@ -169,7 +169,7 @@ file)
 
 ---
 
-### T3: Rename `Span` → `PreprocessedSpan` in `piperine-lang`
+### T3: Rename `Span` → `PreprocessedSpan` in `piperine-language`
 
 **What**: Pure mechanical rename across `error.rs` (the type
 definition itself), `lexer.rs` (31 `Span::new(` sites), `grammar/{expr,
@@ -178,7 +178,7 @@ every `use ...::Span` import in this crate. No re-export/alias left
 behind (design's Risks mitigation: a stale `Span` name must be a hard
 compile error, not a silent pass). Zero logic changes — if a diff touches
 anything beyond a type/identifier rename, that's scope creep, revert it.
-**Where**: `crates/piperine-lang/src/{error.rs,lexer.rs,grammar/*.rs,ast/**,elab/**,pom/error.rs}`
+**Where**: `crates/piperine-language/src/{error.rs,lexer.rs,grammar/*.rs,ast/**,elab/**,pom/error.rs}`
 **Depends on**: T2 (so `PreprocessedSpan` and the new `Span` coexist
 correctly from the moment the rename lands — no window where both mean
 the old thing)
@@ -190,10 +190,10 @@ the old thing)
 - Skill: NONE
 
 **Done when**:
-- [x] `grep -rn "\bSpan::new(" crates/piperine-lang/src/{lexer.rs,grammar}` returns zero matches (all renamed to `PreprocessedSpan::new(`)
-- [x] No `pub use ... as Span` alias exists anywhere in `piperine-lang` pointing at the old type
-- [x] `cargo build -p piperine-lang` is clean (zero warnings)
-- [x] Full existing `piperine-lang` test suite (targets that compiled before this task) passes byte-identical to pre-rename, per MD-47's own A/B'd-via-git-stash verification method — this task explicitly re-runs that method
+- [x] `grep -rn "\bSpan::new(" crates/piperine-language/src/{lexer.rs,grammar}` returns zero matches (all renamed to `PreprocessedSpan::new(`)
+- [x] No `pub use ... as Span` alias exists anywhere in `piperine-language` pointing at the old type
+- [x] `cargo build -p piperine-language` is clean (zero warnings)
+- [x] Full existing `piperine-language` test suite (targets that compiled before this task) passes byte-identical to pre-rename, per MD-47's own A/B'd-via-git-stash verification method — this task explicitly re-runs that method
 
 **Tests**: none new (rename — existing suite is the regression gate)
 **Gate**: build + full existing suite (targeted, excluding the pre-existing dead-PHDL-debt targets per the Gate Check Commands table)
@@ -228,7 +228,7 @@ Design (`resolve/pom/{expr,structure,body,analog_ops}.rs`,
 ### T5: Rename `Span` → `PreprocessedSpan` in `piperine-lang-server`
 
 **What**: Same rename across `symbol_index.rs` and any other file
-importing `piperine_lang::error::Span`. `text_pos.rs`'s own internal
+importing `piperine_language::error::Span`. `text_pos.rs`'s own internal
 `Position`/byte-offset logic is untouched here (it doesn't import `Span`
 today) — its resolve-boundary integration is T11-T13's job, not this
 task's.
@@ -261,7 +261,7 @@ rescan-expansion path — ~9 sites) gets a paired
 `SourceProvenance::Builder::record(...)` call recording exactly the bytes
 just pushed. No change to *what* gets pushed (existing directive
 semantics untouched, per spec's stated scope).
-**Where**: `crates/piperine-lang/src/preprocessor.rs`
+**Where**: `crates/piperine-language/src/preprocessor.rs`
 **Depends on**: T2
 **Reuses**: T2's `SourceProvenance`/builder
 **Requirement**: SPANMAP-01, SPANMAP-02, SPANMAP-03
@@ -271,10 +271,10 @@ semantics untouched, per spec's stated scope).
 - Skill: NONE
 
 **Done when**:
-- [x] Every existing `crates/piperine-lang/tests/preprocessor.rs` test still passes with the new return shape (test call sites updated to destructure the tuple, no assertions changed) — 24/25 pass; `timescale_and_resetall_pass_through_as_directive_text` is a proven pre-existing failure (byte-identical at true HEAD via worktree A/B check), unrelated to this feature
+- [x] Every existing `crates/piperine-language/tests/preprocessor.rs` test still passes with the new return shape (test call sites updated to destructure the tuple, no assertions changed) — 24/25 pass; `timescale_and_resetall_pass_through_as_directive_text` is a proven pre-existing failure (byte-identical at true HEAD via worktree A/B check), unrelated to this feature
 - [x] New test: for a source with a plain include + a macro expansion, every byte in the returned flat buffer is covered by exactly one segment (no-gap invariant, design's Risks mitigation)
 - [x] New test: the same file path `` `include ``d twice resolves both inclusions to the same `SourceId` (SPANMAP-03)
-- [x] Gate check passes: `cargo test -p piperine-lang --test preprocessor`
+- [x] Gate check passes: `cargo test -p piperine-language --test preprocessor`
 
 **Tests**: unit/integration (extend `preprocessor.rs`, per matrix)
 **Gate**: quick
@@ -288,7 +288,7 @@ semantics untouched, per spec's stated scope).
 elaboration (`Elaborator::elaborate`) carries it onto `Design` as a
 `#[serde(skip)]` field, mirroring the existing `flat_modules`
 side-artifact precedent (design's Tech Decisions).
-**Where**: `crates/piperine-lang/src/parser.rs`, `crates/piperine-lang/src/pom/design.rs` (or wherever `Design` is defined), `crates/piperine-lang/src/elab/mod.rs`
+**Where**: `crates/piperine-language/src/parser.rs`, `crates/piperine-language/src/pom/design.rs` (or wherever `Design` is defined), `crates/piperine-language/src/elab/mod.rs`
 **Depends on**: T6
 **Reuses**: `flat_modules`'s existing `#[serde(skip)]` pattern on `Design`
 **Requirement**: SPANMAP-01, SPANMAP-02
@@ -300,7 +300,7 @@ side-artifact precedent (design's Tech Decisions).
 **Done when**:
 - [x] `Design::source_provenance` field exists, populated on every successful `parse_and_elaborate*` call
 - [x] `Design`'s existing `serde` round-trip tests (`pom_serde.rs`/`pom_vams_shape.rs`) still pass unchanged (the field is skipped, not serialized — no round-trip diff)
-- [x] `cargo build -p piperine-lang` clean
+- [x] `cargo build -p piperine-language` clean
 
 **Tests**: covered by existing `Design` serde tests (no new test file needed — this task only threads a field, T2/T6 already cover the type's own behavior)
 **Gate**: quick
@@ -318,7 +318,7 @@ failing error's `PreprocessedSpan` via the available `SourceProvenance`
 failure) and attaches a `NamedSource` built from the *real* originating
 file's own text plus the resolved local span — this is the fix for the
 crash the whole feature exists to close.
-**Where**: `crates/piperine-lang/src/lib.rs`
+**Where**: `crates/piperine-language/src/lib.rs`
 **Depends on**: T7
 **Reuses**: T2's `Span::to_named_source_span` helper
 **Requirement**: SPANMAP-01, SPANMAP-02, SPANMAP-03, SPANMAP-07
@@ -331,7 +331,7 @@ crash the whole feature exists to close.
 - [x] New deterministic test (no env var, always runs): a short top-level file `` `include ``ing a header longer than itself, with an error inside the included content — asserts the rendered `miette::Report`'s source name/snippet is the *included* file's, and asserts no panic/`OutOfBounds` (this is the committed repro of the exact crash `vsine.vams` hit)
 - [x] New deterministic test: a file with zero directives still renders byte-identical to today's output (spec's stated zero-regression edge case)
 - [x] Extend `corpus.rs`'s opt-in `PIPERINE_VAMS_CORPUS` test: assert no failure message contains `OutOfBounds` and no test-process panic occurs across the full sweep (run manually against `/home/keslarek/Git/vams-corpus/sources` as the local verification evidence for this task, not committed as a hard CI dependency — matches the existing opt-in pattern) — manual run: 86 files checked, 0 crashes/OutOfBounds
-- [x] Gate check passes: `cargo test -p piperine-lang --test span_resolution` and `cargo test -p piperine-lang --test corpus`
+- [x] Gate check passes: `cargo test -p piperine-language --test span_resolution` and `cargo test -p piperine-language --test corpus`
 - [x] Manual verification: `cargo run -q -p piperine-cli -- check /home/keslarek/Git/vams-corpus/sources/gnucap-modelgen-vams/vsine.vams` no longer crashes/prints `OutOfBounds` (confirmed via worktree A/B that true HEAD crashes with `OutOfBounds` at byte offset 5953; this branch renders a valid diagnostic instead)
 
 **Tests**: integration (new `span_resolution.rs` + extend `corpus.rs`, per matrix)
@@ -357,7 +357,7 @@ unchanged, only the recording side needs the offsets. `resolve()` builds
 the `expansion_chain` from these frames; nested macro-of-macro expansion
 carries the chain through correctly (each hop records its own immediate
 invocation, `resolve()` walks all of them).
-**Where**: `crates/piperine-lang/src/preprocessor.rs` (`scan_call_args`'s return type, the macro-expansion path), `crates/piperine-lang/src/source_provenance.rs` (`resolve()`'s chain-walking, if T2 stubbed it)
+**Where**: `crates/piperine-language/src/preprocessor.rs` (`scan_call_args`'s return type, the macro-expansion path), `crates/piperine-language/src/source_provenance.rs` (`resolve()`'s chain-walking, if T2 stubbed it)
 **Depends on**: T8
 **Reuses**: T2's `ExpansionFrame`, T6's recording plumbing
 **Requirement**: SPANMAP-04, SPANMAP-05, SPANMAP-06, SPANMAP-09
@@ -371,7 +371,7 @@ invocation, `resolve()` walks all of them).
 - [x] New test: an error inside a doubly-nested macro expansion (a macro invoking another macro) resolves with a two-frame chain, innermost first (SPANMAP-06)
 - [x] New test: an error in plain (non-macro) text has an empty `expansion_chain` (spec Edge Case — no noise on the common case)
 - [x] New test: a multi-argument macro invocation (e.g. a 4-param `` `MPRnb(name,default,units,desc)``-shaped macro) records `args` with the correct param name → argument-text `Span` pairing, and the argument's text is recoverable via `SourceProvenance::text()` at that span (SPANMAP-09)
-- [x] Gate check passes: `cargo test -p piperine-lang --test macro_expansion_span`
+- [x] Gate check passes: `cargo test -p piperine-language --test macro_expansion_span`
 
 **Tests**: unit/integration (new `macro_expansion_span.rs`, per matrix)
 **Gate**: quick
@@ -385,7 +385,7 @@ resolved `Span`'s `expansion_chain` is non-empty, attach the chain as
 miette related/secondary labels ("expanded from here" pointing at each
 frame's `definition`), primary label still at the invocation/error site,
 per the rustc-backtrace convention the spec locked in.
-**Where**: `crates/piperine-lang/src/lib.rs` (or wherever the `Report` is finally assembled — same site T8 touched)
+**Where**: `crates/piperine-language/src/lib.rs` (or wherever the `Report` is finally assembled — same site T8 touched)
 **Depends on**: T9
 **Reuses**: T8's render-boundary code, T9's `expansion_chain`
 **Requirement**: SPANMAP-04, SPANMAP-05, SPANMAP-06
@@ -396,7 +396,7 @@ per the rustc-backtrace convention the spec locked in.
 
 **Done when**:
 - [x] New test: rendering a macro-expansion error's `Report` (via `format!("{:?}", report)` or miette's own rendered-string API, matching how `errors_lrm.rs`/`vams_deviation_resolutions.rs` already assert on rendered output) contains both the invocation location and an "expanded from here"-labeled definition location
-- [x] Gate check passes: `cargo test -p piperine-lang --test macro_expansion_span`
+- [x] Gate check passes: `cargo test -p piperine-language --test macro_expansion_span`
 
 **Tests**: integration (extend `macro_expansion_span.rs`)
 **Gate**: quick
@@ -410,7 +410,7 @@ interface — given `(source_id, local_range)`, return every
 `PreprocessedSpan` in the flat buffer whose segment covers that range
 (needed so the LSP can go from "cursor position in the open document" to
 "which AST-space span is under the cursor").
-**Where**: `crates/piperine-lang/src/source_provenance.rs`
+**Where**: `crates/piperine-language/src/source_provenance.rs`
 **Depends on**: T2 (can start any time after Foundation; sequenced last only because it's P3/lowest priority per spec)
 **Reuses**: T2's segment table
 **Requirement**: SPANMAP-08
@@ -422,7 +422,7 @@ interface — given `(source_id, local_range)`, return every
 **Done when**:
 - [x] New test: a known `(source_id, local_offset)` inside a plain-text region returns the expected `PreprocessedSpan`(s)
 - [x] New test: a `(source_id, local_offset)` at a macro invocation site returns the span(s) of the resulting expansion
-- [x] Gate check passes: `cargo test -p piperine-lang --test source_provenance`
+- [x] Gate check passes: `cargo test -p piperine-language --test source_provenance`
 
 **Tests**: unit (extend `source_provenance.rs`)
 **Gate**: quick
@@ -432,7 +432,7 @@ interface — given `(source_id, local_range)`, return every
 ### T12: Wire LSP diagnostics to resolved `Span`
 
 **What**: `piperine-lang-server`'s diagnostic-publishing path (wherever
-it currently turns a `piperine_lang` error into an LSP `Diagnostic`)
+it currently turns a `piperine_language` error into an LSP `Diagnostic`)
 resolves the `PreprocessedSpan` via `Design::source_provenance` before
 building the `Range`; when the resolved `Span`'s `source_id` is not the
 open document's own file, degrade to the clearly-labeled
@@ -475,7 +475,7 @@ macro-expanded or `` `include ``d text.
 - Skill: NONE
 
 **Done when**:
-- [x] New test in `hover.rs`: hover over a macro invocation site resolves correctly (not into the macro's expanded-but-unrelated body text) — ⚠️ SPEC_DEVIATION/bounded scope, documented in-code: `piperine-lang`'s VAMS lowering (`elab/lower/vams.rs`) never populates `Module`/`Port`/`Behavior::span` (every one is a literal `span: None`, a pre-existing gap predating and outside this feature's scope), so the cursor-context disambiguation this task's design intends to exercise is currently inert for *any* VAMS file, independent of macros. The committed test (`hover_on_module_after_a_shrinking_define_directive_still_resolves`) proves the flat-offset translation runs correctly and causes no regression/crash on a directive-shifted document; it cannot yet prove position-disambiguation correctness until module-span population is fixed elsewhere.
+- [x] New test in `hover.rs`: hover over a macro invocation site resolves correctly (not into the macro's expanded-but-unrelated body text) — ⚠️ SPEC_DEVIATION/bounded scope, documented in-code: `piperine-language`'s VAMS lowering (`elab/lower/vams.rs`) never populates `Module`/`Port`/`Behavior::span` (every one is a literal `span: None`, a pre-existing gap predating and outside this feature's scope), so the cursor-context disambiguation this task's design intends to exercise is currently inert for *any* VAMS file, independent of macros. The committed test (`hover_on_module_after_a_shrinking_define_directive_still_resolves`) proves the flat-offset translation runs correctly and causes no regression/crash on a directive-shifted document; it cannot yet prove position-disambiguation correctness until module-span population is fixed elsewhere.
 - [x] Existing `hover.rs`/`symbol_resolution.rs` tests for plain files still pass unchanged — confirmed via A/B (pre-existing failures identical with/without this task's changes; zero regressions)
 - [x] Gate check passes: `cargo test -p piperine-lang-server --test hover` and `--test symbol_resolution`
 
@@ -490,7 +490,7 @@ macro-expanded or `` `include ``d text.
 
 **What**: New `piperine expand <file>` CLI command. Reuses
 `super::utils::build_source_map()` (same as `check`/`build`), runs
-`piperine_lang::Parser`'s preprocessing stage (`Preprocessor::run`) and
+`piperine_language::Parser`'s preprocessing stage (`Preprocessor::run`) and
 prints the resulting flat, fully-expanded text verbatim to stdout — the
 Verilog-AMS-toolchain equivalent of `cargo expand`. Errors (unresolved
 `` `include ``, malformed directive) print via the same typed-error path
@@ -572,7 +572,7 @@ at Execute time, not assumed here.
 |---|---|---|
 | T1: Define new span/provenance types | 1 new module, 3 types | ✅ Granular |
 | T2: `SourceProvenance` registry + `resolve()` | 1 module, 1 cohesive component | ✅ Granular |
-| T3: Rename in `piperine-lang` | 1 mechanical transformation, compiler-verified | ✅ Granular (mechanical, not logic) |
+| T3: Rename in `piperine-language` | 1 mechanical transformation, compiler-verified | ✅ Granular (mechanical, not logic) |
 | T4: Rename in `piperine-codegen` | 1 mechanical transformation | ✅ Granular |
 | T5: Rename in `piperine-lang-server` | 1 mechanical transformation | ✅ Granular |
 | T6: Preprocessor provenance recording | 1 file, 1 cohesive change (paired recording at existing splice sites) | ✅ Granular |
@@ -616,7 +616,7 @@ at Execute time, not assumed here.
 |---|---|---|---|---|
 | T1 | New types (data shape only) | none (exercised by T2) | none | ✅ OK |
 | T2 | `SourceProvenance`/`Span` domain logic | unit/integration | unit/integration | ✅ OK |
-| T3 | Rename (`piperine-lang`) | none (build gate) | none | ✅ OK |
+| T3 | Rename (`piperine-language`) | none (build gate) | none | ✅ OK |
 | T4 | Rename (`piperine-codegen`) | none (build gate) | none | ✅ OK |
 | T5 | Rename (`piperine-lang-server`) | none (build gate) | none | ✅ OK |
 | T6 | Preprocessor provenance recording | unit/integration | unit/integration | ✅ OK |

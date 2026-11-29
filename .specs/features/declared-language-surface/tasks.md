@@ -34,7 +34,7 @@ before it's declared (per design.md's flag-day risk mitigation).
 
 > Generated from codebase + guidelines. Guidelines found: `CLAUDE.md`
 > (§Build and test, §Tests of record), `.specs/STATE.md` (MD-13 idiom rules).
-> Baselines measured directly: `cargo test -p piperine-lang` today passes
+> Baselines measured directly: `cargo test -p piperine-language` today passes
 > 184 tests across its suites; `cargo test -p piperine-lang-server` passes 10;
 > `cargo test --workspace` (whole repo, post `codegen-architecture`) passes
 > 582. These are the floors every task's gate must meet or exceed (net-new
@@ -43,19 +43,19 @@ before it's declared (per design.md's flag-day risk mitigation).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------- | --------------------- | ----------------- | ------------ |
-| Parser/grammar (`extern` forms) | unit | Every `extern` form (type/fn/task/operator/attribute/impl) has a parse-success test + a parse-error (body-on-extern) test — 1:1 to spec ACs | `crates/piperine-lang/src/parse/` `#[cfg(test)]` or `crates/piperine-lang/tests/extern_grammar.rs` (new) | `cargo test -p piperine-lang` |
-| Registry / overload resolution | unit | Every registry gains extern-aware tests; overload resolution has a dedicated fixture test covering 1-candidate, N-candidate-disjoint-types, 0-match, ambiguous-match paths (design.md's isolation requirement) | `crates/piperine-lang/src/elab/registry/` `#[cfg(test)]` or `crates/piperine-lang/tests/overload_resolution.rs` (new) | `cargo test -p piperine-lang` |
-| Fail-loud resolution rule | unit + integration | Every spec Edge Case + P1 AC has a dedicated test (undeclared name, extern-with-missing-binding, duplicate non-overload, shadowing rejection) | `crates/piperine-lang/tests/` (existing pattern: `elab.rs`, `parse_elab.rs`) | `cargo test -p piperine-lang` |
+| Parser/grammar (`extern` forms) | unit | Every `extern` form (type/fn/task/operator/attribute/impl) has a parse-success test + a parse-error (body-on-extern) test — 1:1 to spec ACs | `crates/piperine-language/src/parse/` `#[cfg(test)]` or `crates/piperine-language/tests/extern_grammar.rs` (new) | `cargo test -p piperine-language` |
+| Registry / overload resolution | unit | Every registry gains extern-aware tests; overload resolution has a dedicated fixture test covering 1-candidate, N-candidate-disjoint-types, 0-match, ambiguous-match paths (design.md's isolation requirement) | `crates/piperine-language/src/elab/registry/` `#[cfg(test)]` or `crates/piperine-language/tests/overload_resolution.rs` (new) | `cargo test -p piperine-language` |
+| Fail-loud resolution rule | unit + integration | Every spec Edge Case + P1 AC has a dedicated test (undeclared name, extern-with-missing-binding, duplicate non-overload, shadowing rejection) | `crates/piperine-language/tests/` (existing pattern: `elab.rs`, `parse_elab.rs`) | `cargo test -p piperine-language` |
 | LSP `symbol_index`/`goto_def` | integration | Each of the 6 relocated `extern` forms (+ the cast replacement) has a goto-def resolution test; the "undeclared → no location" regression case has one test | `crates/piperine-lang-server/tests/integration_test.rs` | `cargo test -p piperine-lang-server` |
-| Stdlib headers (per P4 sub-phase) | integration (existing suite) | The pre-existing full suite (`piperine-lang`, `piperine-codegen`, root `tests/`, `piperine-solver`) stays green at ≥ its pre-task count after every sub-phase — this IS the regression test, no new assertions needed per relocated name (spec: "zero behavior change") | whole workspace | `cargo test --workspace` |
-| Regression guard (native table ↔ extern decl) | integration | One test per native table (`MATH_FNS`, `Task` registry, operator match arms, schema registrations) asserting every entry has a matching `extern` declaration | `crates/piperine-lang/tests/extern_coverage_guard.rs` (new) | `cargo test -p piperine-lang extern_coverage_guard` |
+| Stdlib headers (per P4 sub-phase) | integration (existing suite) | The pre-existing full suite (`piperine-language`, `piperine-codegen`, root `tests/`, `piperine-solver`) stays green at ≥ its pre-task count after every sub-phase — this IS the regression test, no new assertions needed per relocated name (spec: "zero behavior change") | whole workspace | `cargo test --workspace` |
+| Regression guard (native table ↔ extern decl) | integration | One test per native table (`MATH_FNS`, `Task` registry, operator match arms, schema registrations) asserting every entry has a matching `extern` declaration | `crates/piperine-language/tests/extern_coverage_guard.rs` (new) | `cargo test -p piperine-language extern_coverage_guard` |
 | Docs (CLAUDE.md, STATE.md, `docs/spec/`) | none | build gate only | `CLAUDE.md`, `.specs/STATE.md`, `docs/spec/` | build gate |
 
 ## Gate Check Commands
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | Task touching only `piperine-lang` internals (grammar, registries, resolution rule) | `cargo test -p piperine-lang` |
+| Quick | Task touching only `piperine-language` internals (grammar, registries, resolution rule) | `cargo test -p piperine-language` |
 | LSP | Task touching `piperine-lang-server` | `cargo test -p piperine-lang-server` |
 | Full | Task touching cross-crate behavior, any P4 migration sub-phase, or anything codegen-facing | `cargo build --workspace` (zero warnings) + `cargo test --workspace` |
 | Build | Docs-only tasks | `cargo build --workspace` (zero warnings) |
@@ -131,7 +131,7 @@ T27 → T28 → T29
 
 **What**: Lexer gains the `extern` keyword; parser gains `extern type Name;`
 producing a body-less type-declaration AST node with `decl_span`.
-**Where**: `crates/piperine-lang/src/parse/lexer.rs`, `crates/piperine-lang/src/parse/parser/*.rs`, `crates/piperine-lang/src/parse/ast.rs`
+**Where**: `crates/piperine-language/src/parse/lexer.rs`, `crates/piperine-language/src/parse/parser/*.rs`, `crates/piperine-language/src/parse/ast.rs`
 **Depends on**: None
 **Reuses**: existing `bundle`/`discipline` declaration parsing shape
 **Requirement**: DLS-08
@@ -150,7 +150,7 @@ producing a body-less type-declaration AST node with `decl_span`.
 
 **What**: `extern fn name(params) -> RetType;` — signature-only function
 declaration, no body.
-**Where**: `crates/piperine-lang/src/parse/parser/*.rs`, `ast.rs`
+**Where**: `crates/piperine-language/src/parse/parser/*.rs`, `ast.rs`
 **Depends on**: T1
 **Reuses**: existing `FnDecl`/`FnParam` shapes (signature portion only)
 **Requirement**: DLS-09
@@ -169,7 +169,7 @@ declaration, no body.
 
 **What**: `extern task $name(params) -> RetType;` — preserves `$`-prefixed
 system-task name form.
-**Where**: `crates/piperine-lang/src/parse/parser/*.rs`, `ast.rs`
+**Where**: `crates/piperine-language/src/parse/parser/*.rs`, `ast.rs`
 **Depends on**: T2
 **Reuses**: T2's signature-only shape; existing `$name` lexing for system tasks
 **Requirement**: DLS-10
@@ -188,7 +188,7 @@ system-task name form.
 
 **What**: `extern operator name(params) -> RetType;` — the runtime-operator
 declaration form (`ddt`, `delay`, …).
-**Where**: `crates/piperine-lang/src/parse/parser/*.rs`, `ast.rs`
+**Where**: `crates/piperine-language/src/parse/parser/*.rs`, `ast.rs`
 **Depends on**: T2
 **Reuses**: T2's signature-only shape
 **Requirement**: DLS-11
@@ -208,7 +208,7 @@ declaration form (`ddt`, `delay`, …).
 **What**: `extern attribute name { field: Type, ... }` — attribute-schema
 declaration, fields shaped like bundle fields, each field carrying its own
 `decl_span`.
-**Where**: `crates/piperine-lang/src/parse/parser/*.rs`, `ast.rs`
+**Where**: `crates/piperine-language/src/parse/parser/*.rs`, `ast.rs`
 **Depends on**: T1
 **Reuses**: existing bundle-field parsing
 **Requirement**: DLS-12
@@ -229,7 +229,7 @@ declaration, fields shaped like bundle fields, each field carrying its own
 (optionally `extern impl Capability for TypeName { ... }`) — each method
 signature-only with its own `decl_span`; the block itself carries a
 `decl_span`.
-**Where**: `crates/piperine-lang/src/parse/parser/*.rs`, `ast.rs`
+**Where**: `crates/piperine-language/src/parse/parser/*.rs`, `ast.rs`
 **Depends on**: T2
 **Reuses**: existing `ImplDecl` shape (`impl [Capability for] TypeRef`)
 **Requirement**: DLS-13, DLS-14
@@ -251,7 +251,7 @@ signature-only with its own `decl_span`; the block itself carries a
 
 **What**: `TypeDefKind::Extern { name, decl_span }`; `Register` pass indexes
 `extern type` items into `TypeRegistry` alongside plain types.
-**Where**: `crates/piperine-lang/src/elab/registry/types.rs`, `elab/lower/register.rs` (or wherever `Register` walks top-level items)
+**Where**: `crates/piperine-language/src/elab/registry/types.rs`, `elab/lower/register.rs` (or wherever `Register` walks top-level items)
 **Depends on**: T1
 **Reuses**: `TypeRegistry::register`/`lookup` (unchanged signature — types are not overloadable)
 **Requirement**: DLS-01 (groundwork)
@@ -271,7 +271,7 @@ signature-only with its own `decl_span`; the block itself carries a
 **What**: `callables: HashMap<String, Vec<Box<dyn CallableDef>>>` — `register`
 appends; `CallableDef::validate_call` gains a real implementation (full
 param-type match, not arity-only, per design.md's resolved Open Item #2).
-**Where**: `crates/piperine-lang/src/elab/registry/callables.rs`
+**Where**: `crates/piperine-language/src/elab/registry/callables.rs`
 **Depends on**: None (independent data-model change, isolated per design.md's
 risk mitigation — lands before any grammar/registry integration depends on it)
 **Reuses**: existing `CallableDef` trait, `FnDecl`'s current registration path
@@ -283,7 +283,7 @@ risk mitigation — lands before any grammar/registry integration depends on it)
       (a `Vec` of length 1 resolves exactly as the old single value did).
 - [x] `validate_call` performs full param-type matching against a candidate's
       declared signature.
-- [x] Quick gate passes; existing `piperine-lang` suite (184 baseline) unchanged.
+- [x] Quick gate passes; existing `piperine-language` suite (184 baseline) unchanged.
 **Tests**: unit · **Gate**: quick
 **Commit**: `refactor(lang): CallableRegistry overload-aware storage (DLS-06)`
 **Status**: ✅ Complete — commit `1a018a9`
@@ -293,7 +293,7 @@ risk mitigation — lands before any grammar/registry integration depends on it)
 ### T9: Overload resolution algorithm + fixture tests
 
 **What**: `CallableRegistry::resolve(name, arg_types) -> Result<&dyn CallableDef, ElabError>` — arity filter → exact param-type filter → 0 match/1 match/ambiguous handling, per design.md's algorithm. Dedicated synthetic-fixture tests prove all four paths **before** any P4 category depends on it (design.md's isolation requirement).
-**Where**: `crates/piperine-lang/src/elab/registry/callables.rs`, new `crates/piperine-lang/tests/overload_resolution.rs`
+**Where**: `crates/piperine-language/src/elab/registry/callables.rs`, new `crates/piperine-language/tests/overload_resolution.rs`
 **Depends on**: T8
 **Reuses**: `ValueType` for structural matching
 **Requirement**: DLS-07
@@ -318,7 +318,7 @@ overload-aware per design.md); new per-`(type_name, method_name)`
 impl-method table, also overload-aware, both living in `ElabContext`.
 `SchemaRegistry::register_declared` gains `decl_span`; `AttrField` gains
 `decl_span` per field.
-**Where**: `crates/piperine-lang/src/elab/registry/mod.rs` (new file for
+**Where**: `crates/piperine-language/src/elab/registry/mod.rs` (new file for
 `OperatorRegistry` + impl-method table), `elab/registry/schemas.rs`
 **Depends on**: T4, T5, T6, T9 (reuses the resolution algorithm)
 **Reuses**: `ComponentRegistry`'s `register`/`lookup` template; T9's resolution helper
@@ -344,7 +344,7 @@ lookup chain for `Expr::Call(Ident/Path, args)`: user `fn`/`impl` method →
 `CallableRegistry`/`OperatorRegistry` (plain or extern, resolved via T9's
 algorithm) → **fail loud**. No branch reaches `math.rs`/`eval/tasks.rs`/
 codegen's operator match without passing through this.
-**Where**: `crates/piperine-lang/src/elab/resolve.rs`
+**Where**: `crates/piperine-language/src/elab/resolve.rs`
 **Depends on**: T9, T10
 **Reuses**: `ElabError`/`ElabErrorKind` fail-loud convention
 **Requirement**: DLS-02, DLS-03, DLS-04
@@ -375,7 +375,7 @@ registration (`elab/lower/register.rs`), a Phase 2 gap this task depended on.
 
 **What**: Type-reference resolution (`resolve_type`) and `@attr(...)`
 resolution go through the same declared-first, fail-loud discipline as T11.
-**Where**: `crates/piperine-lang/src/elab/lower/resolve.rs` (type resolution),
+**Where**: `crates/piperine-language/src/elab/lower/resolve.rs` (type resolution),
 attribute-resolution call sites
 **Depends on**: T7, T10
 **Reuses**: T11's fail-loud pattern
@@ -437,7 +437,7 @@ needs zero changes (confirmed in design.md)
 **Tests**: integration · **Gate**: LSP
 **Commit**: `feat(lang-server): symbol_index resolves extern declarations (DLS-15)`
 **Status**: ✅ Complete — commit `74d504e`. Required plumbing beyond the
-listed file: `SourceFile::elaborate_with_context` (new, `piperine-lang`)
+listed file: `SourceFile::elaborate_with_context` (new, `piperine-language`)
 since `Design` alone carries no registry state; `DocumentState` now keeps
 the returned `ElabContext`; `SchemaRegistry` gained a schema-name-level
 `decl_span` (previously field-level only); `ImplMethodTable` gained
@@ -475,8 +475,8 @@ needs zero changes").
 `Integer`, `Complex`, `Boolean`, `Quad`, `String`) is replaced by parsing
 `extern type` declarations from a stdlib header; **flip fail-loud enforcement
 for the type category** (T12's rule now has real declarations to find).
-**Where**: `crates/piperine-lang/headers/prelude.phdl` (or a new
-`headers/types.phdl`), `crates/piperine-lang/src/elab/registry/mod.rs`
+**Where**: `crates/piperine-language/headers/prelude.phdl` (or a new
+`headers/types.phdl`), `crates/piperine-language/src/elab/registry/mod.rs`
 (`ElabContext::new()`)
 **Depends on**: T7, T12
 **Reuses**: T7's `TypeRegistry::Extern` variant
@@ -504,7 +504,7 @@ resolvable cwd.
 Boolean) -> Real; fn from(x: Quad) -> Real; }`-shaped blocks per target
 primitive in a stdlib header; **delete** `elab/resolve.rs:83-95`'s bare-name
 cast rewrite entirely (not migrated — removed, per spec P4-AC7).
-**Where**: stdlib header (new `extern impl` blocks), `crates/piperine-lang/src/elab/resolve.rs`
+**Where**: stdlib header (new `extern impl` blocks), `crates/piperine-language/src/elab/resolve.rs`
 **Depends on**: T10, T16 (needs `Real`/etc as declared types), T9 (overload)
 **Reuses**: T9's overload resolution — this is its first real consumer
 **Requirement**: DLS-23
@@ -513,7 +513,7 @@ cast rewrite entirely (not migrated — removed, per spec P4-AC7).
 - [x] `real(x)`-shaped rewrite in `resolve.rs` is gone (grep-verified).
 - [x] `Real::from(x)` (and siblings for other primitives) resolves via
       overload by argument type.
-- [x] Quick gate passes on `piperine-lang` alone (call-site migration is T18).
+- [x] Quick gate passes on `piperine-language` alone (call-site migration is T18).
 **Tests**: unit · **Gate**: quick
 **Commit**: `feat(lang): extern impl cast functions; delete bare-cast special case (DLS-23)`
 **Status**: ✅ Complete — commit `374e7ee`. Declared 4 target types (Real,
@@ -524,7 +524,7 @@ other primitives (Natural included). Fixed a real latent gap in
 threading `Behavior::var_types` into overload/signature resolution —
 needed for `Real::from(x)` where `x` is a local var, and for T18/T19's
 real (non-literal) call sites. New tests:
-`crates/piperine-lang/tests/cast_impl_methods.rs` (8 tests). Known finding
+`crates/piperine-language/tests/cast_impl_methods.rs` (8 tests). Known finding
 (not acted on, out of T17's scope): a bare `real(x)`-shaped call no longer
 carries special meaning, but since "real" has zero declared candidates it
 also isn't yet rejected by elaboration (falls into the pre-existing
@@ -540,8 +540,8 @@ enforcement was never assigned to any T16–T21 task.
 ### T18: Migrate the 4 known bare-cast call sites
 
 **What**: Update `crates/piperine-codegen/tests/analog_jit.rs`,
-`digital_fusion.rs`, `crates/piperine-lang/tests/examples/sar_adc.phdl`, and
-`crates/piperine-lang/tests/type_casts.rs` from `real(x)`/`bit(x)`-shaped
+`digital_fusion.rs`, `crates/piperine-language/tests/examples/sar_adc.phdl`, and
+`crates/piperine-language/tests/type_casts.rs` from `real(x)`/`bit(x)`-shaped
 calls to `Real::from(x)`/`Bit::from(x)`-shaped calls (enumerated in
 `context.md`), in the same commit as T17's deletion lands cleanly workspace-wide.
 **Where**: the 4 files above
@@ -573,7 +573,7 @@ left to grep. Only `type_casts.rs` and `sar_adc.phdl` needed edits.
 **What**: `math.rs`'s `MATH_FNS` table (`sin` … `limexp`) gets a matching
 `extern fn` declaration per entry in a stdlib header (e.g. `headers/
 math.phdl`); flip fail-loud enforcement for math-function calls.
-**Where**: new `crates/piperine-lang/headers/math.phdl` (or added to
+**Where**: new `crates/piperine-language/headers/math.phdl` (or added to
 `prelude.phdl`), `math.rs` (implementation table, unchanged logic)
 **Depends on**: T11, T16
 **Reuses**: `MATH_FNS` table verbatim as the implementation backing
@@ -635,7 +635,7 @@ tasks (temperature, simparam, abstime, mfactor). Scope note: only the
 `BehaviorStmt::Diagnostic` statement-form validation was rewired to the
 registry (matching the task's explicit "collapse `valid_diagnostics`"
 instruction); `Expr::SysCall` (the value-returning `$temperature()`-
-shaped expression form) has no existence check anywhere in piperine-lang
+shaped expression form) has no existence check anywhere in piperine-language
 today (confirmed: it dispatches straight to `Host::syscall` at
 const-eval time, or is resolved entirely inside piperine-codegen for
 analog bodies) — wiring that up was not in this task's scope (not listed
@@ -649,7 +649,7 @@ codegen-entangled surface T22 owns).
 **What**: A dedicated test proving the T20 collapse didn't silently drop a
 previously-valid diagnostic name (each of the old `valid_diagnostics` entries
 still resolves post-migration).
-**Where**: `crates/piperine-lang/tests/` (existing pattern)
+**Where**: `crates/piperine-language/tests/` (existing pattern)
 **Depends on**: T20
 **Reuses**: —
 **Requirement**: DLS-19 (completion)
@@ -660,7 +660,7 @@ still resolves post-migration).
 - [x] Quick gate passes.
 **Tests**: unit · **Gate**: quick
 **Commit**: `test(lang): system-task migration completeness fixture (DLS-19)`
-**Status**: ✅ Complete — commit `006021e`. `piperine-lang` gate: 251
+**Status**: ✅ Complete — commit `006021e`. `piperine-language` gate: 251
 passed, 0 failed (239 baseline post-T17/T18 + 12 new: 11 original
 `valid_diagnostics` names + 1 negative control). Deviation: tested 11
 names, not 9 — the actual pre-T20 `valid_diagnostics` array (read
@@ -676,7 +676,7 @@ Tested the real original list, the correctness-relevant number.
 **What**: `ddt`, `delay`, `slew`, `transition`, `idt`, `cross`, `above`,
 `timer`, `white_noise`, `flicker_noise`, `ddx`, `$limit` each get an `extern
 operator` declaration; this is the first time these names have any
-`piperine-lang`-level presence. Codegen's structural handling
+`piperine-language`-level presence. Codegen's structural handling
 (`resolve/pom/analog_ops.rs`, `flatten/analog.rs`) is untouched — only the
 name/arity/type existence check moves upstream to elaboration.
 **Where**: stdlib header (`extern operator` declarations), `elab/resolve.rs`
@@ -699,12 +699,12 @@ codegen)
 **Commit**: `feat(lang): migrate runtime operators to extern operator (DLS-20)`
 **Status**: ✅ Complete — commit `be411e4`. Workspace: 656 passed, 0 failed
 (unchanged from baseline — pure relocation). New header
-`crates/piperine-lang/headers/operators.phdl` declares all 12 listed
+`crates/piperine-language/headers/operators.phdl` declares all 12 listed
 operators. Investigation finding: `cross`/`above`/`timer` are
 `EventSpec::Named` specifiers (a distinct grammar construct resolved
 via `elab/event.rs`'s `EventRegistry`, never `Expr::Call`) and `$limit`
 lexes as `Expr::SysCall` (no existence-check surface anywhere in
-piperine-lang, mirroring T20's identical finding for `$temperature()`)
+piperine-language, mirroring T20's identical finding for `$temperature()`)
 — both declared for textual/LSP visibility but not enforced by this
 pass; enforcing them would require scope beyond this task. Documented
 in `headers/operators.phdl` and `resolve_operator_call`'s doc comment
@@ -739,7 +739,7 @@ replaced by parsing `extern attribute device {...}`/`extern attribute port
 **Commit**: `feat(plugin): migrate @device/@port to extern attribute headers (DLS-21)`
 **Status**: ✅ Complete — commit `535f912`. Workspace: 656 passed, 0
 failed (unchanged from baseline — pure relocation). New header
-`crates/piperine-lang/headers/device_port.phdl`. Fixed a latent bug in
+`crates/piperine-language/headers/device_port.phdl`. Fixed a latent bug in
 `elab/lower/register.rs`'s `extern attribute` registration this task
 depends on: every field was hardcoded `required: true`, which would
 have silently broken `@port`'s existing optional `kind` field the
@@ -908,7 +908,7 @@ table (`MATH_FNS`, `eval/tasks.rs`'s `Task` registry, the operator match
 arms, `SchemaRegistry` entries) has a matching `extern` declaration —
 catches the mechanism silently regressing back into "magic" (design.md's
 Error Handling Strategy, resolved as a permanent test per Open Design Item #3).
-**Where**: new `crates/piperine-lang/tests/extern_coverage_guard.rs`
+**Where**: new `crates/piperine-language/tests/extern_coverage_guard.rs`
 **Depends on**: T16, T18, T19, T21, T22, T23, T25, T26 (all P4 sub-phases complete)
 **Reuses**: each registry's iteration surface
 **Requirement**: DLS-25

@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use piperine::Failure;
-use piperine_lang::msl::Diagnostic;
+use piperine_language::msl::Diagnostic;
 
 use super::model::Ran;
 

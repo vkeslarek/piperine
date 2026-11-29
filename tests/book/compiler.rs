@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 
 use piperine::{TableCell, RequestOverrides, ApiProject, Session};
 use piperine_cli::{Cli, Invocation};
-use piperine_lang::elaboration::Elaborator;
-use piperine_lang::pom::Design;
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::Design;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};

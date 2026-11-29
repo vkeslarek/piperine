@@ -5,8 +5,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use piperine_lang::msl::{Diagnostic, Span};
-use piperine_lang::pom::{CrateGraph, CrateId, GraphError};
+use piperine_language::msl::{Diagnostic, Span};
+use piperine_language::pom::{CrateGraph, CrateId, GraphError};
 
 use crate::error::PackageError;
 use crate::git::{GitCheckout, GitError};

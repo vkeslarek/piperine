@@ -17,7 +17,7 @@ const JUDGED_CRATES: [&str; 15] = [
     "piperine-digital-solver",
     "piperine-interpreter",
     "piperine-ir",
-    "piperine-lang",
+    "piperine-language",
     "piperine-numbers",
     "piperine-parity",
     "piperine-plan",

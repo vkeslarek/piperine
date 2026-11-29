@@ -132,7 +132,7 @@ graph TD
   per-device path.
 
 ### Models
-- **Location**: `piperine-lang/headers/spice/{mos.phdl, passives.phdl,
+- **Location**: `piperine-language/headers/spice/{mos.phdl, passives.phdl,
   tline.phdl(new)}`; ported from ngspice C (`mos2/mos3` load functions,
   `urc` expansion rules); tline in pure PHDL over `delay`.
 

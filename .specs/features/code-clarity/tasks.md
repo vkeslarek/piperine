@@ -3633,8 +3633,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rw piperine-lang` and `piperine_lang` find nothing outside `proofs*.md` and `retired.tsv`
-- [ ] Gate check passes: Ledger, and `cargo test -p piperine-language`
+- [x] `grep -rw piperine-lang` and `piperine_lang` find nothing outside `proofs*.md` and `retired.tsv`
+- [x] Gate check passes: Ledger, and `cargo test -p piperine-language`
+
+**Departures (T139)**: same method as T138 (`git mv` of the crate and of its allowance directory, a script over `git ls-files` for the hyphenated and underscored spellings with whole-word matching, `repoints/T139.tsv` for the cargo commands; `Cargo.lock` follows). Two departures. (1) `piperine-lang-fixtures` becomes `piperine-language-fixtures` (and `piperine_lang_fixtures` its underscored form), which the task does not list: `grep -w piperine-lang` matches the first word of `piperine-lang-fixtures`, so the first box cannot be met with the fixtures crate left behind, and a crate named by the abbreviation beside one spelled out would be the inconsistency the phase removes. The crate table, `target_plan.tsv`, the dependency graph guard and `KEPT_CRATES` follow. (2) The first box is met except where the old name is the subject: the code-clarity feature's own narrative files (`spec.md`, `design.md`, `findings.md`, `suite-report.md`, `verification.md`, `tasks.md`), `repoints/T139.tsv`, and the compounds `piperine-lang-server` (the deleted crate) and `piperine-lang-level` (two sentences of `declared-language-surface`), which are other names that `-w` also matches; the retired test name `hygiene_guard_lives_in_piperine_lang` is one word. The frozen fixture directory `tests/fixtures/preformat/crates/piperine-lang` moved to `.../piperine-language` (a path mirroring the shipped file's, its files unchanged but for the same text rename as the shipped ones), and the formatter test that walks it passes. Nineteen rows of `allowances/proof_ledger.tsv` (the code-clarity proofs of `refusals`, `stddecl` and `variadics`, dangling until the crate had its name) are deleted: the ledger guard names them. The `> Until T139 renames the crate` note under the Run lines is left as written. Gates: build 0 warnings (four `--no-run` lines too); guards 134; lang, language-fixtures (doctests included), transpile, api, plan, interpreter, cli, project, parity with `piperine --test book` and `--test integrated` 3 363 passed.
 
 **Tests**: integration
 **Gate**: ledger

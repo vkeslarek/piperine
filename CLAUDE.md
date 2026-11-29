@@ -8,8 +8,8 @@ workspace, edition 2024. `docs/spec/` is the only grammar and semantics source.
 ## Pipeline
 
 ```
-MSL source (.msl) + embedded std (crates/piperine-lang/std/*.msl)
-  │ piperine-lang   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
+MSL source (.msl) + embedded std (crates/piperine-language/std/*.msl)
+  │ piperine-language   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
   ▼
 Ir                  piperine-ir     arenas + typed ids, check, printer/parser
   │                 piperine-plan   BodyPlan (ABI shape + function table), Netlist::circuit
@@ -34,7 +34,7 @@ Dependency arrows are part of the design — breaking one is a regression:
 
 ## UNBREAKABLE RULE — the POM mirrors the source
 
-The POM (`piperine-lang/src/pom/`) is what the author wrote, every name resolved. Resolution and
+The POM (`piperine-language/src/pom/`) is what the author wrote, every name resolved. Resolution and
 elaboration only *add* links or *validate*; they never rewrite authored structure. The elaborator
 reads the POM and never writes it. Anything collapsed, flattened, hoisted or monomorphized lives
 in the IR or in a separate side table, never in the authored module/instance tree.
@@ -43,7 +43,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 
 | Crate | Role |
 |---|---|
-| `piperine-lang` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
+| `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
 | `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |
@@ -61,7 +61,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 | `piperine-numbers-fixtures` | Test-only: `ExactRational`/`ExactOracle` (the exact oracle) and `ShiftGenerator` (the deterministic operand generator) the number tests of `piperine-numbers` and `piperine-parity` share. Depends on `piperine-numbers` alone. |
 | `piperine-heap-fixtures` | Test-only: `HeapCounter`, the counting allocator the two memory-bound `piperine-api` targets share. No in-tree dependency. |
 | `piperine-ir-fixtures` | Test-only: the hand-built IR bodies the tests of ir, plan, interp, transpile and parity share (`Buck`, `Devices`, the expression builders, `TopDesign`). Depends on `piperine-ir` alone. |
-| `piperine-lang-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-lang` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-lang` and `piperine-ir`. |
+| `piperine-language-fixtures` | Test-only: the source texts, designs and readers the tests of `piperine-language` share (`PomSource`, `CheckedSource`, `LoweringCodes`, `SourceElaboration`, `ElaborationForms`, `IrReading`, `BuckSource`, `GenericSources`, `SpecCorpus`, `SpecTables`). Depends on `piperine-language` and `piperine-ir`. |
 | `piperine-repository-guards` | Test-only: the guards over the repository itself (workspace boundaries, suite hygiene, the proof ledger) and the source scan they share. |
 
 ## Build and test

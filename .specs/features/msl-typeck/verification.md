@@ -4,7 +4,7 @@
 **Proofs**: `proofs.md` at 0f7d03cf (38 pass); HEAD 9a5aadca adds only `.specs/` text
 **Verifier**: independent sub-agent (author != verifier)
 
-Method: read spec.md, design.md, tasks.md `## Checks`, proofs.md, `.specs/features/msl-elab/design.md` and spec.md, `docs/spec/` §8.1 (errors), §11 (errors), §14 (table and errors), §3 errors, Appendix G D11/D14, all of `crates/piperine-lang/src/types/` and the five test targets. Ran 38 adversarial sources at HEAD through `support::build` + `Types::check` from a throwaway target (`tests/zz_verifier_scratch.rs`, removed; a copy is in the session scratchpad `verify-typeck/`). Cargo ran with `-p piperine-lang` only.
+Method: read spec.md, design.md, tasks.md `## Checks`, proofs.md, `.specs/features/msl-elab/design.md` and spec.md, `docs/spec/` §8.1 (errors), §11 (errors), §14 (table and errors), §3 errors, Appendix G D11/D14, all of `crates/piperine-language/src/types/` and the five test targets. Ran 38 adversarial sources at HEAD through `support::build` + `Types::check` from a throwaway target (`tests/zz_verifier_scratch.rs`, removed; a copy is in the session scratchpad `verify-typeck/`). Cargo ran with `-p piperine-language` only.
 
 ## Checks
 

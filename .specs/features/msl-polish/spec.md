@@ -13,19 +13,19 @@ An independent audit of the MSL stack (`.specs/features/msl-audit/report.md`, 46
 - [ ] The parser accepts exactly what the amended grammar prescribes: each form B.3.6 removes gets one targeted diagnostic, each form the decisions take in parses, prints and round-trips.
 - [ ] The POM resolves the language's own names, reports structural errors under the specification's codes, and offers body navigation and validated deserialization.
 - [ ] `docs/pom/` maps the 65 constructs of B.1 and every code the POM reports.
-- [ ] `cargo test -p piperine-lang` is green at every commit, the spec corpus (`msl_corpus`, `pom_corpus`) included.
+- [ ] `cargo test -p piperine-language` is green at every commit, the spec corpus (`msl_corpus`, `pom_corpus`) included.
 
 ## Out of Scope
 
 | Feature | Reason |
 | ------- | ------ |
-| D4 and A-03: a normative standard library `crates/piperine-lang/std/*.msl`, Part VII's fences as excerpts of it, `pub` on its exports, the gate "every gallery of Appendices D, E, F builds with zero diagnostics" | the user scoped it as the next feature, `msl-stdlib`. This feature ships what unblocks it: the core names (D3) and the catalogue names (D2) in the built-in table |
+| D4 and A-03: a normative standard library `crates/piperine-language/std/*.msl`, Part VII's fences as excerpts of it, `pub` on its exports, the gate "every gallery of Appendices D, E, F builds with zero diagnostics" | the user scoped it as the next feature, `msl-stdlib`. This feature ships what unblocks it: the core names (D3) and the catalogue names (D2) in the built-in table |
 | The part of A-42 that needs the standard library: removing the stand-ins `State`, `Logic` and `init` from `tests/fixtures/pom/prelude.msl`, and a test that builds a gallery model clean | they are standard-library items; `msl-stdlib` replaces the fixture prelude by the real one |
 | Type checking and inference: resolving a method of Appendix H on a value, checking `E0102`, `E0904`, `E0906`, the `Fn(P)` bound, argument types | the type checker is a later feature. A value method stays `Deferred(ReceiverTypeUnknown)`; the catalogue (POL-02) is what that checker will be written against |
 | `E0375` (a model item named `m` or `dtemp`), `E0141`, the missing-field half of `E0263`, and every other elaboration code not listed in POL-18 and POL-19 | not in the audit; they need const values or types, or belong to elaboration proper |
 | Elaboration, const evaluation, monomorphization, the flat netlist | unchanged from `msl-pom`: the POM mirrors the authored code |
 | The open items of Appendix G other than G.14 and G.15 | no decision was taken on them |
-| The other workspace crates (`piperine-codegen`, `piperine-api`, the CLI, the LSP) | they do not build against the MSL frontend today; `cargo` runs with `-p piperine-lang` only |
+| The other workspace crates (`piperine-codegen`, `piperine-api`, the CLI, the LSP) | they do not build against the MSL frontend today; `cargo` runs with `-p piperine-language` only |
 
 ---
 
@@ -350,7 +350,7 @@ The decisions D1 to D17 are those of the audit's table "Spec decisions needed". 
 1. WHILE the specification carries this feature's edits, every `rust` fence of `docs/spec/*.md` SHALL parse with no diagnostic and every `rust,fragment` fence SHALL parse in one of its contexts.
 2. WHILE the specification carries this feature's edits, every file-parsable fence SHALL convert back from the POM to its parsed tree.
 
-**Independent Test**: `cargo test -p piperine-lang --test pom_docs`.
+**Independent Test**: `cargo test -p piperine-language --test pom_docs`.
 
 ---
 
@@ -518,6 +518,6 @@ Every finding of `.specs/features/msl-audit/report.md`. A-03 is the one finding 
 ## Success Criteria
 
 - [ ] All 129 checks of `tasks.md` are green at `HEAD` (`check_proofs.py msl-polish`).
-- [ ] `cargo test -p piperine-lang` reports 0 failed, with no test removed and no `#[ignore]`.
+- [ ] `cargo test -p piperine-language` reports 0 failed, with no test removed and no `#[ignore]`.
 - [ ] The seven sources of A-01's evidence, the five of A-02's and the eight of A-04's each give the diagnostics this specification states and no other.
 - [ ] The build line prints no warning.

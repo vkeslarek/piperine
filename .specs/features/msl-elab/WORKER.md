@@ -1,7 +1,7 @@
 # Batch worker brief — msl-elab
 
 You are a BATCH WORKER for feature `msl-elab` of M1 (the first MSL to solver path). The worktree and the
-branch you work in are given in your dispatch message; work only there. Wave 2: `msl-ir` and `msl-typeck` are merged into your worktree before you start; if `crates/piperine-ir` or `crates/piperine-lang/src/types` is missing, stop and report.
+branch you work in are given in your dispatch message; work only there. Wave 2: `msl-ir` and `msl-typeck` are merged into your worktree before you start; if `crates/piperine-ir` or `crates/piperine-language/src/types` is missing, stop and report.
 
 1. Activate the skill `tlc-spec-driven` by name (Skill tool) and follow its Execute flow
    (references/implement.md) as a batch worker: no sub-agents, no Verifier, no push, no merge.
@@ -31,14 +31,14 @@ Rules:
 - ngspice parity is the proof of M1. A numeric assertion or tolerance is never loosened or retuned; a
   number you cannot explain → stop and report.
 - Cargo: never set CARGO_TARGET_DIR (a shared one is configured); never `cargo clean`; never
-  `--workspace`. Only `-p` of the crates your tasks name (piperine-lang, piperine-ir (read and test only; a change to it is reported, see the rules of tasks.md)).
+  `--workspace`. Only `-p` of the crates your tasks name (piperine-language, piperine-ir (read and test only; a change to it is reported, see the rules of tasks.md)).
 - Zero warnings on every crate the `**Build**` line names, at every commit. The crates that do not build
   yet (root shell, project, api, cli, lang-server) are ignored.
 - AGENTS.md idiom rules bind: no loose function, no macro of your own (derives are fine), modules named
   after what they do, no `unwrap()`/`expect()` on a user-input path.
 - Tests: every target opens with a `//!` scope header; no `#[ignore]`; no file-scope `#![allow]`.
   Never weaken or delete an existing test. One you believe wrong → stop and report.
-- Frozen: `crates/piperine-lang/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
+- Frozen: `crates/piperine-language/src/msl/`, `src/pom/`, `std/*.msl`, `tests/ngspice/*.cir` and `*.msl`,
   `tests/fixtures*`. Never touch /home/keslarek/Git/piperine or another worktree.
 - After any `lessons.py` call, run `git status`; restore `.specs/lessons.json` and `.specs/LESSONS.md`
   if they changed.

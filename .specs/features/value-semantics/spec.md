@@ -31,7 +31,7 @@ The specification was amended on 2026-11-20 (Appendix G.71, decisions V1 to V7, 
 
 - [ ] A model written to the amended Part I parses, type-checks and runs wherever the same model ran with the earlier spelling.
 - [ ] Every removed form is refused at parse with the code of its B.3.6 row and a help that names what to write.
-- [ ] `crates/piperine-lang/std/*.msl`, `examples/`, the gallery fixtures, the test corpora and the Part VII fences are in the amended spelling, and no guard lists anything as ahead of the parser.
+- [ ] `crates/piperine-language/std/*.msl`, `examples/`, the gallery fixtures, the test corpora and the Part VII fences are in the amended spelling, and no guard lists anything as ahead of the parser.
 - [ ] The 7 ngspice twins print the same bytes as before; no tolerance and no contract changes.
 
 ## Out of Scope

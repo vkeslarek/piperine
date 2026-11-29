@@ -87,7 +87,7 @@ Closed from code and spec evidence, not by a user answer. Each is argued in the 
 | IR-Q7 (`docs/ir/`) | not in M1; rustdoc only until the node set covers the digital side | `msl-ir/spec.md` |
 | ELAB-Q4 (lowered forms) | follows the node set above | `msl-elab/design.md` |
 | ELAB-Q6 (`extern` modules) | rejected with a diagnostic | `msl-elab/spec.md` |
-| ELAB-Q7 (crate) | `piperine_lang::elab`; `piperine-lang` depends on the IR crate | `msl-elab/design.md` |
+| ELAB-Q7 (crate) | `piperine_language::elab`; `piperine-language` depends on the IR crate | `msl-elab/design.md` |
 | INT-Q2 (debug mode) | not in M1: the printed IR and the solver's trace flags are the debug surface | `ir-interp/spec.md` |
 | INT-Q4 (default backend) | not applicable while one backend exists | `ir-interp/spec.md` |
 | INT-Q5 (ABI fit) | one generic device; the shape is derived from the body, see the mapping table | `ir-interp/design.md` |

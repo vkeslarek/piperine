@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 piperine-abi = { path = "../piperine-abi" }
 piperine-plan = { path = "../piperine-plan" }
-piperine-lang = { path = "../piperine-lang" }
+piperine-language = { path = "../piperine-language" }
 piperine-interpreter = { path = "../piperine-interpreter" }
 piperine-ir = { path = "../piperine-ir" }
 piperine-transpile = { path = "../piperine-transpile" }

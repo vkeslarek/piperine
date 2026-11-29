@@ -88,7 +88,7 @@ module Top(a: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, ReflectedReference, Reflect};
+use piperine_language::pom::{Design, ReflectedReference, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -115,7 +115,7 @@ A crate names another by the dependency name its graph gives it; `std` is a depe
 crate, and its `prelude` namespace is visible everywhere. Only `pub` items cross a crate.
 
 ```rust
-use piperine_lang::pom::{CrateGraph, Design, Reflect};
+use piperine_language::pom::{CrateGraph, Design, Reflect};
 
 let mut graph = CrateGraph::new();
 let app = graph.add_crate("app", "app/lib.msl").unwrap();
@@ -156,7 +156,7 @@ built in: they are declared in the standard library's `std::prelude` (Part VII o
 specification), and a design that does not load them leaves them `Unresolved`. The library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) have no row: they are declared in `std::traits` and resolve through the prelude to their declarations, like any library item; the `Trait` rows are the two bounds of the language. The core functions of §14 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`, `now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an `extern "intrinsic" module`) and the enum `Analysis` have no row either: they are declared in `std::core` and resolve through the prelude; the variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is `is_static()`. `Option` and its variants `Some` and `None` have no row: the enum is declared in `std::option` and the prelude re-exports it and its variants, so `Some(x)` and `None` resolve to the variants' declarations. The `Type` rows are kept equal to the table H.9 of Appendix H but `Option` (plus the §1 types). Methods of the catalogue get no row: a method on a value needs its receiver's type and stays `Deferred(ReceiverTypeUnknown)`. An associated name written through a generic (`A::WIDTH`) resolves through its bounds: an item of a trait it is bounded by (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`, `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace item named `gnd`, `Nature` or `str`, the core names of §14, is `E0457`; one named like a core function or module of `std::core` shadows it like any imported item.
 
 ```rust
-use piperine_lang::pom::{builtin, builtin_method, BuiltinKind, Design, PomResolution};
+use piperine_language::pom::{builtin, builtin_method, BuiltinKind, Design, PomResolution};
 
 assert_eq!(builtin("u8").unwrap().width(), Some(8));
 assert_eq!(builtin("u8").unwrap().name(), "u8");
@@ -170,9 +170,9 @@ assert!(builtin("u0").is_none() && builtin("nothing").is_none());
 let design = Design::builder().source("top.msl", "const K: u12 = 1;").build();
 let k = design.root().children()[0].as_const().unwrap();
 let _ = k;
-let id = design.type_node(piperine_lang::pom::BodyTypeId(0));
+let id = design.type_node(piperine_language::pom::BodyTypeId(0));
 match &id.kind {
-    piperine_lang::pom::BodyTypeKind::Path(p) => {
+    piperine_language::pom::BodyTypeKind::Path(p) => {
         let resolution = design.path_node(*p).segments[0].resolution;
         assert!(matches!(resolution, PomResolution::Builtin(b) if b.name() == "u12"));
     }
@@ -207,7 +207,7 @@ every struct carries `Some(_)`. A named argument of an instance (`n: b`) links t
 names (`BodyArgument::resolution`), and a name in a param block links to the param (`BodyFieldInitializer::resolution`).
 
 ```rust
-use piperine_lang::pom::{CallClass, Design, BodyExpressionKind, Reflect};
+use piperine_language::pom::{CallClass, Design, BodyExpressionKind, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -263,7 +263,7 @@ slot only.
   with no diagnostic: a type checker fills it later.
 
 ```rust
-use piperine_lang::pom::{DeferReason, Design, BodyExpressionKind, Reflect, PomResolution};
+use piperine_language::pom::{DeferReason, Design, BodyExpressionKind, Reflect, PomResolution};
 
 let src = r#"
 nature Bit { value: bool }
@@ -345,7 +345,7 @@ analog for Nowhere { }                           // E0401
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 fn codes(src: &str) -> Vec<String> {
     let design = Design::builder().source("top.msl", src).build();
@@ -370,7 +370,7 @@ assert_eq!(&design.files()[0].text()[span.range()], "Nowhere");
 ### E0343 in practice
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }

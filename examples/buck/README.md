@@ -54,8 +54,8 @@ The Rust tests that drove the converter before the command line existed still ru
 `piperine-parity`'s `Project`:
 
 ```sh
-cargo test -p piperine-lang --test buck_example       # parses and resolves, zero diagnostics
-cargo test -p piperine-lang --test elab_buck          # elaborates; the IR is pinned
+cargo test -p piperine-language --test buck_example       # parses and resolves, zero diagnostics
+cargo test -p piperine-language --test elab_buck          # elaborates; the IR is pinned
 cargo test -p piperine-parity --test buck_whole       # compiles; idles with `en` not driven
 cargo test -p piperine-parity --test buck_closed_loop # starts and regulates at 0.8 V (600 us)
 ```
@@ -134,7 +134,7 @@ failed `never` record (S10).
 ## On demand
 
 `cargo test` skips every target that simulates the buck (each is a `[[test]]` with `test = false`, registered in
-`crates/piperine-lang/tests/suite_hygiene.rs`), so a batch or a task gates on the small integrated suite
+`crates/piperine-language/tests/suite_hygiene.rs`), so a batch or a task gates on the small integrated suite
 (`cargo test -p piperine --test integrated`). The buck is the strongest oracle and runs by name:
 once at a feature's close, before its merge, for a feature that changes the runtime, the printer, the plan, the solvers
 or the lowering of an existing form, and in every task that edits `examples/buck/**`, `tests/e2e/buck/**` or

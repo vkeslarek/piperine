@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/analog-operators/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-language -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run numerics**: `cargo test -p piperine-analog-solver --test numerics noise_numerics::`
 **Run report**: `cargo test -p piperine-solver --test analyses noise_report::`
 **Run abinoise**: `cargo test -p piperine-solver --test abi_devices abi_noise::`
@@ -22,15 +22,15 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run tops**: `cargo test -p piperine-transpile --test analog operators::`
 **Run tgolden**: `cargo test -p piperine-transpile --test golden`
 **Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
-**Run typeops**: `cargo test -p piperine-lang --test types_analog analog_operators::`
-**Run elabops**: `cargo test -p piperine-lang --test elab_analog operators::`
-**Run subset**: `cargo test -p piperine-lang --test types_modules subset::`
+**Run typeops**: `cargo test -p piperine-language --test types_analog analog_operators::`
+**Run elabops**: `cargo test -p piperine-language --test elab_analog operators::`
+**Run subset**: `cargo test -p piperine-language --test types_modules subset::`
 **Run spartial**: `cargo test -p piperine-parity --test source_behavior partial::`
 **Run sdelay**: `cargo test -p piperine-parity --test source_behavior delay::`
 **Run snoise**: `cargo test -p piperine-parity --test source_io noise::`
 **Run ssession**: `cargo test -p piperine-parity --test source_io session::`
 **Run straces**: `cargo test -p piperine-parity --test source_io traces::`
-**Run tevents**: `cargo test -p piperine-lang --test types_analog events::`
+**Run tevents**: `cargo test -p piperine-language --test types_analog events::`
 **Run sslew**: `cargo test -p piperine-parity --test source_behavior slew::`
 **Run partran**: `cargo test -p piperine-parity --test parity tran::`
 **Run parac**: `cargo test -p piperine-parity --test parity ac::`
@@ -54,7 +54,7 @@ Executors: every task is Sonnet (user rule: "Implementação sempre em Sonnet e 
 
 The tasks follow the spec's Q1 to Q6, all their recommended option (user, 2026-11-18: "Sobre as open questions, vou de aceito todas ok?"), and the defaults D1 to D20 of `design.md` "Decisions taken (user AFK)". For the record, another answer would have changed: Q1 (b) drops the totals of T3 and T13 and the `sqrt` of the densities; Q2 (b) adds one column per group to T14; Q3 (b) renames the keys of T11; Q4 (b) or (c) changes the session set of T36; Q5 (b) drops the subscription filter of T38; Q6 (b) changes the `tnom` default of T15.
 
-**Scheduling.** Batches B1, B2 and B3 (phases 1 to 4) touch only the solver crates, `docs/spec/part_v_execution.md`, `piperine-api`, `piperine-cli` and new test targets: no file `composite-values` or `generics` edits. They run now, while those lanes are in flight. Batches B4 to B7 (phases 5 to 8) edit `piperine-ir`, `piperine-lang`, `piperine-plan`, `piperine-transpile` and `piperine-interpreter`, the files both lanes rewrite: they start only after `composite-values` B10 (phase B) and `generics` B8 (phase B) are on `main` (ROADMAP item 9 precedes item 10), and T17 rebases the branch first.
+**Scheduling.** Batches B1, B2 and B3 (phases 1 to 4) touch only the solver crates, `docs/spec/part_v_execution.md`, `piperine-api`, `piperine-cli` and new test targets: no file `composite-values` or `generics` edits. They run now, while those lanes are in flight. Batches B4 to B7 (phases 5 to 8) edit `piperine-ir`, `piperine-language`, `piperine-plan`, `piperine-transpile` and `piperine-interpreter`, the files both lanes rewrite: they start only after `composite-values` B10 (phase B) and `generics` B8 (phase B) are on `main` (ROADMAP item 9 precedes item 10), and T17 rebases the branch first.
 
 Rules every task follows:
 
@@ -81,7 +81,7 @@ Rules every task follows:
 ### T45: Withdraw the run `tnom`; every spice-faithful model reads its own `tnom` param
 
 **What**: Remove the run key `tnom` and the flag `--tnom` (`piperine-api` `request.rs`, `piperine-cli`), `Tolerances::tnom` and its context plumbing (`context_of`), the `tnom` rows of Part V and Appendix C, AO-08, and the Book rows of the key table; each `headers/spice` model that reads the solver's nominal temperature reads its own param `tnom: f64 = 300.15` instead; the ngspice twins keep their numbers (unset is 300.15 K, as ngspice). `tnom_res` (T43) becomes a twin of a per-instance `tnom` param. T15's tests are rewritten or removed with the key, the commit says which and why. Per user decision 2026-11-23.
-**Where**: `crates/piperine-api`, `crates/piperine-cli`, `crates/piperine-analog-solver/src/tolerances.rs`, `crates/piperine-lang/std` and spice models, `docs/spec`, `docs/book`
+**Where**: `crates/piperine-api`, `crates/piperine-cli`, `crates/piperine-analog-solver/src/tolerances.rs`, `crates/piperine-language/std` and spice models, `docs/spec`, `docs/book`
 **Depends on**: T36
 **Requirement**: AO-08 (withdrawn)
 **Executor**: Sonnet
@@ -110,19 +110,19 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-lang/tests/suite_hygiene.rs` (the enforcing guard), `crates/piperine-parity/tests/parity_corpus.rs` (the twin corpus guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits and their guards), MD-72 (the Book's inventory), `.specs/features/code-clarity/spec.md`.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 placement), `crates/piperine-language/tests/suite_hygiene.rs` (the enforcing guard), `crates/piperine-parity/tests/parity_corpus.rs` (the twin corpus guard), `.specs/STATE.md` MD-38 (parity is measured), MD-57 (spec edits and their guards), MD-72 (the Book's inventory), `.specs/features/code-clarity/spec.md`.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | Analog solver (`piperine-analog-solver`) | integration | the power-law integral on closed forms; each new assembly read against a hand-built device | `crates/piperine-analog-solver/tests/noise_numerics.rs` | `Run numerics` |
 | Solver (`piperine-solver`) | integration | the band total, `inoise`, each output form, the per-source series; the jump retake and its bound | `crates/piperine-solver/tests/{noise_report,jump_retake}.rs` | `Run report`, `Run retake` |
-| The spec's text | integration | the rewritten §15.2 rule 4, word for word | `crates/piperine-lang/tests/spec_text.rs` | `Run spectext` |
+| The spec's text | integration | the rewritten §15.2 rule 4, word for word | `crates/piperine-language/tests/spec_text.rs` | `Run spectext` |
 | IR (`piperine-ir`) | integration | each new form built, checked (every new invariant and its violation), printed and round-tripped; the differentiator 1:1 to §14.2.3's table | `crates/piperine-ir/tests/operators.rs` | `Run irops` |
 | Plan (`piperine-plan`) | integration | each new pin, term, input, watch and function in the shape; a body with no new form keeps its shape | `crates/piperine-plan/tests/operators_shape.rs` | `Run planops` |
 | Printer (`piperine-transpile`) | integration | each new form printed, built and evaluated against its hand-derived value; each fault; the goldens byte-identical | `crates/piperine-transpile/tests/operators.rs`, `golden.rs` | `Run tops`, `Run tgolden` |
 | Interpreter (`piperine-interpreter`) | integration | one refusal per new form, by name | `crates/piperine-interpreter/tests/frozen.rs` | `Run frozen` |
-| Type checker (`piperine-lang/src/types`) | integration | 1:1 to the spec's typing ACs; `E0450`, `E0451` named | `crates/piperine-lang/tests/types_analog_operators.rs`, `types_subset.rs` | `Run typeops`, `Run subset` |
-| Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; every refusal and code (`E0452`, `E0603`, `P0001`) by name | `crates/piperine-lang/tests/elab_operators.rs` | `Run elabops` |
+| Type checker (`piperine-language/src/types`) | integration | 1:1 to the spec's typing ACs; `E0450`, `E0451` named | `crates/piperine-language/tests/types_analog_operators.rs`, `types_subset.rs` | `Run typeops`, `Run subset` |
+| Elaborator (`piperine-language/src/elab`) | integration | the IR each form lowers to; every refusal and code (`E0452`, `E0603`, `P0001`) by name | `crates/piperine-language/tests/elab_operators.rs` | `Run elabops` |
 | Runs from source (`piperine-parity` `Project`) | e2e | every runtime AC on the Rust backend, values from the spec's closed forms | `crates/piperine-parity/tests/source_{partial,delay,noise,session,traces,slew}.rs`, fixtures `tests/operators/*.msl` | `Run spartial` and siblings |
 | ngspice twins | e2e | the new twins against ngspice under the contract; the existing twins unchanged | `crates/piperine-parity/tests/parity_*.rs`, `tests/e2e/twins/` | `Run partran`, `Run parac`, `Run parop`, `Run parnoise`, `Run corpus` |
 | Host library (`piperine-api`) | integration | the noise request, its report and groups; `tnom` and `simparam`; session parameters (no `E0456`: `simparam` is an `Option`); traces as records; nature tolerances | `crates/piperine-api/tests/{noise,options,session_parameters,traces,natures}.rs` | `Run apinoise` and siblings |
@@ -682,8 +682,8 @@ T43 → T44
 
 ### T22: The checker's `ddx` row
 
-**What**: `CORE_ROWS` gains `ddx` (`Allowed::Analog`, the placement rule of `ac_stim`), `CoreParam::Probe`: the second argument is a potential or flow probe of a branch of this module, else `E0451` (`p.inflow()` included) (AO-01 AC 7, 8). The elaborator still refuses `ddx` with `P0001` until T32. New target `crates/piperine-lang/tests/types_analog_operators.rs`; the `ddx` row of `types_subset.rs` moves to the elaborator's refusal and the commit says so.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs` (with `types/analog.rs`)
+**What**: `CORE_ROWS` gains `ddx` (`Allowed::Analog`, the placement rule of `ac_stim`), `CoreParam::Probe`: the second argument is a potential or flow probe of a branch of this module, else `E0451` (`p.inflow()` included) (AO-01 AC 7, 8). The elaborator still refuses `ddx` with `P0001` until T32. New target `crates/piperine-language/tests/types_analog_operators.rs`; the `ddx` row of `types_subset.rs` moves to the elaborator's refusal and the commit says so.
+**Where**: `crates/piperine-language/src/types/catalogue.rs` (with `types/analog.rs`)
 **Depends on**: T17
 **Reuses**: `Checker::probe`, the `ac_stim` row
 **Requirement**: AO-01
@@ -704,7 +704,7 @@ T43 → T44
 ### T23: The checker's rows for `delay`, `noise`, `simparam` and `emit!` in `analog`
 
 **What**: `CORE_ROWS` gains `delay` and `noise` (`Allowed::Instances`, as `ddt`), `simparam` (`Allowed::Everywhere`, as `temperature`); `CoreParam::Text` and `CoreParam::OptionText` take a string literal (`simparam`'s name, `noise`'s name); `types/record.rs` no longer refuses an `emit!` in `analog` (`E0603` unchanged). The elaborator refuses each with `P0001` until its lowering task. The rows of `types_subset.rs` move as in T22.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs` (with `types/record.rs`)
+**Where**: `crates/piperine-language/src/types/catalogue.rs` (with `types/record.rs`)
 **Depends on**: T22
 **Reuses**: the `ddt` and `temperature` rows
 **Requirement**: AO-02, AO-03, AO-07, AO-09
@@ -892,8 +892,8 @@ T43 → T44
 
 ### T32: `ddx` from source
 
-**What**: New `elab/partial.rs`: `ddx(e, probe)` lowers `e` standalone and differentiates it (T21); a `NotDifferentiable` is `P0001` naming the form; a `PartialDerivative` is recorded. New target `crates/piperine-lang/tests/elab_operators.rs`; new target `crates/piperine-parity/tests/source_partial.rs` with fixtures under `tests/operators/`, every runtime AC of AO-01 on the Rust backend against its closed form.
-**Where**: `crates/piperine-lang/src/elab/partial.rs`
+**What**: New `elab/partial.rs`: `ddx(e, probe)` lowers `e` standalone and differentiates it (T21); a `NotDifferentiable` is `P0001` naming the form; a `PartialDerivative` is recorded. New target `crates/piperine-language/tests/elab_operators.rs`; new target `crates/piperine-parity/tests/source_partial.rs` with fixtures under `tests/operators/`, every runtime AC of AO-01 on the Rust backend against its closed form.
+**Where**: `crates/piperine-language/src/elab/partial.rs`
 **Depends on**: T21, T22
 **Reuses**: the standalone lowering of `elab/derivatives.rs`
 **Requirement**: AO-01
@@ -914,7 +914,7 @@ T43 → T44
 ### T33: `delay` from source
 
 **What**: New `elab/delays.rs`: one site per `delay` call per frame (`Frame::delays`); `x`, `td`, `max` standalone through `known_in_analog` (`E0150`); `E0452` for a `td` that is not constant during an analysis without `max`, naming the placement; a `max` off the parameter cone is `P0001` (D6). When T1 found the operating point missing from the history, the assembly's `accept` gains it here and the commit says so. New target `source_delay.rs`.
-**Where**: `crates/piperine-lang/src/elab/delays.rs`
+**Where**: `crates/piperine-language/src/elab/delays.rs`
 **Depends on**: T23, T28
 **Reuses**: `Frame::derivatives`, `known_in_analog`
 **Requirement**: AO-02
@@ -935,7 +935,7 @@ T43 → T44
 ### T34: `noise`, `white_noise` and `flicker_noise` from source
 
 **What**: New `elab/noise.rs`: one source per `noise` call per frame (`Frame::noise_sources`); the density standalone through `known_in_analog`; the name a literal after inlining, else `P0001`; the stdlib `white_noise` and `flicker_noise` run; `noise_table` stays refused by name (D17). New target `source_noise.rs` running noise sweeps through `piperine-api` (T13) against `4kT/R` and the other closed forms.
-**Where**: `crates/piperine-lang/src/elab/noise.rs`
+**Where**: `crates/piperine-language/src/elab/noise.rs`
 **Depends on**: T13, T23, T29
 **Reuses**: `Frame::derivatives`, the hoisting of result modules
 **Requirement**: AO-03, AO-04, AO-05
@@ -956,7 +956,7 @@ T43 → T44
 ### T35: `simparam` from source
 
 **What**: New `elab/session.rs`: `simparam("name", default)` lowers to `Expr::SessionParameter`, one `SessionParameter` per name per body; allowed in every run-time position, definitions and selectors included (§14.4.1). Tests in `elab_operators.rs`.
-**Where**: `crates/piperine-lang/src/elab/session.rs`
+**Where**: `crates/piperine-language/src/elab/session.rs`
 **Depends on**: T23, T30
 **Reuses**: the lowering of `temperature()`
 **Requirement**: AO-07
@@ -998,7 +998,7 @@ T43 → T44
 ### T37: `emit!` in `analog` from source
 
 **What**: New `elab/traces.rs`: an `emit!` in the analog block lowers to `Stmt::Trace` where it stands, one `TraceSite` per site; its stream and fields follow §19 rules 11 and 12 as a reaction's; an `emit!` reached from `analog` through a `fn` is `P0001` naming the `fn` (D14). Tests in `elab_operators.rs`.
-**Where**: `crates/piperine-lang/src/elab/traces.rs`
+**Where**: `crates/piperine-language/src/elab/traces.rs`
 **Depends on**: T23, T30
 **Reuses**: `elab/records.rs`
 **Requirement**: AO-09

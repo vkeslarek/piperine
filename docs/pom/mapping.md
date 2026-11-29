@@ -49,7 +49,7 @@ tree one level at a time.
 
 ## Constructs of B.1
 
-The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-lang/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
+The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added to Rust, one row each, numbered as there, with the POM type or method that represents it. A construct that is a name (a core module, a core `fn`, a type or a carrier method) has no storage of its own: it is a row of the built-in table (see [Resolution](resolution.md)), and the call, instance or access that uses it carries a `PomResolution::Builtin`. `crates/piperine-language/tests/pom_docs.rs` (`every_construct_is_mapped`) reads the numbers and spellings of B.1.2 and fails when a construct has no row here.
 
 | # | Construct | POM |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ pub nature Electrical {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, NatureKind, Reflect};
+use piperine_language::pom::{Design, NatureKind, Reflect};
 
 let src = r#"
 pub nature Electrical {
@@ -177,7 +177,7 @@ module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Direction, PortKind, Reflect};
+use piperine_language::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -208,7 +208,7 @@ module Osc() {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -240,7 +240,7 @@ module Top(a: Bit, y: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -275,7 +275,7 @@ module Chain(a: Bit) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -302,7 +302,7 @@ analog for Res { i(p, n) +> v(p, n) / r; }
 ```
 
 ```rust
-use piperine_lang::pom::{BehaviorKind, Design, Reflect};
+use piperine_language::pom::{BehaviorKind, Design, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -327,7 +327,7 @@ digital for Reg { on clk.rise() { q <- d after 1n; } }
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -353,7 +353,7 @@ struct Stream { valid: Bit, in ready: Bit, data: [Bit; 8] }
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Direction, Reflect};
+use piperine_language::pom::{Design, Direction, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -377,7 +377,7 @@ use analog_lib::Cell;
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -401,7 +401,7 @@ extern "osdi" module Nmos(d: Electrical, g: Electrical, s: Electrical, b: Electr
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Reflect};
+use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
 /// A transistor model.

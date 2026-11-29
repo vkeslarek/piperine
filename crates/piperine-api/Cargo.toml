@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-piperine-lang = { path = "../piperine-lang" }
+piperine-language = { path = "../piperine-language" }
 piperine-project = { path = "../piperine-project" }
 piperine-ir = { path = "../piperine-ir" }
 piperine-numbers = { path = "../piperine-numbers" }

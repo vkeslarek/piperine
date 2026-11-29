@@ -356,7 +356,7 @@ gradient descent through an infeasible region is expressible.
 ### 2.6 Keywords: only `constraint` can be reserved
 
 Measured against the corpus, not assumed. Occurrences as identifiers across
-`headers/`, `examples/`, and `crates/piperine-lang/tests/`:
+`headers/`, `examples/`, and `crates/piperine-language/tests/`:
 
 | Word | Hits | Verdict |
 |---|---|---|
@@ -366,7 +366,7 @@ Measured against the corpus, not assumed. Occurrences as identifiers across
 | `in` | 55 | already reserved (`part_i_language.md:233`), used by comprehensions — `a in [l, u]` reuses it in a new position |
 
 `target` is used as an ordinary variable in
-`crates/piperine-lang/tests/examples/ring_oscillator.phdl:5` and
+`crates/piperine-language/tests/examples/ring_oscillator.phdl:5` and
 `oscillator.phdl:16` — `var target : Real = -gain * V(a, gnd);` — and CLAUDE.md
 marks `tests/fixtures*` a **frozen corpus**. Reserving it at the parser level
 breaks two frozen fixtures for a keyword.
@@ -498,7 +498,7 @@ does not.
 
 **Hierarchical reach: instance ports yes, instance internals no.** Reading a
 child instance's *port* net is existing capability, not a new one —
-`crates/piperine-lang/tests/examples/sar_adc.phdl:29` already writes
+`crates/piperine-language/tests/examples/sar_adc.phdl:29` already writes
 `I(dac.out, gnd) <+ cload * ddt(V(dac.out, gnd));`. So `V(m1.d, m1.s)` in a
 parent's constraint block resolves the nets the parent itself connected, and
 `constraint Mos1` reading its own `V(d, s)` is plainer still.

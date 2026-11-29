@@ -30,7 +30,7 @@ D-numbered default of `design.md` "Decisions taken (user AFK)".
 | A1 | Pure value semantics (G.71, `value-semantics` D7, commit `cc3599bf`): there is no slice and no borrow. `resolve` names `fn f<const N: usize>(drives: [T; N]) -> T`, instantiated at elaboration with `N` the number of drives a call receives (§4 rule 8). `value-semantics` rewrites `std/nets.msl` to that spelling; this feature owns the instantiation | RN-02 AC 1 and AC 3, RN-06 AC 2 and the edge cases are written with arrays; RN-05 AC 7 is added: what `resolve` receives in a relaxation pass |
 | A2 | Delivered since: `msl-fixes` (L17, `<` on a `PartialOrd` enum), `analog-structure` (L40, a contribution under an `if`), `host-ii` (L56, a digital-only transient), `unknown-semantics` (`Unknown`, `merge`) | Phase 3 waits on `generics` phase A only; RN-09 AC 1 loses its WHERE (design D18) |
 | A3 | Q1 = B becomes four steps (design D1): phase 1 now, beside and below the language (RN-01, RN-08, `E0224`, the drive presence and the record of a loop that does not settle below the language); phases 2 and 3 wait for `composite-values` A–B and `generics` A on `main`; phase 4 is the Book and the records | Dependencies and Size rewritten |
-| A4 | The spec-code guard of `params-and-io` (`crates/piperine-lang/tests/support/code_owners.tsv`, PI-13, not yet on `main`) assigns `E0203`, `E0224`, `E0242`, `E0413` to this feature and `E0260`, `E0261`, `E0262`, `E0264` to `resolved-nets-bundles` | RN-10 AC 3 is added |
+| A4 | The spec-code guard of `params-and-io` (`crates/piperine-language/tests/support/code_owners.tsv`, PI-13, not yet on `main`) assigns `E0203`, `E0224`, `E0242`, `E0413` to this feature and `E0260`, `E0261`, `E0262`, `E0264` to `resolved-nets-bundles` | RN-10 AC 3 is added |
 | A5 | `resolved-nets` and `resolved-nets-bundles` are planned on one branch, `feature/resolved-nets`, each with its own folder, checks and verification (design D2) | none |
 
 ## Amendment of 2026-11-22 (A6: the explicit-unknowns model, MD-78)
@@ -312,9 +312,9 @@ checker, the elaborator, the IR and the generated Rust.
 
 1. WHEN this feature merges THEN `GAPS.md` SHALL no longer list L21, L22, L23, nor the resolved-net group of L58 except `TribufDelayed`, whose other dependency (`inertial`) is still open.
 2. WHEN this feature merges THEN Appendix C.2.3 and Appendix G.38 SHALL say that `Tran` on nets of a `Resolve<Driven>` nature runs, with a `spec_text` guard (MD-57).
-3. WHEN a task first raises a code that `crates/piperine-lang/tests/support/code_owners.tsv` assigns to `resolved-nets` or that this feature raises first (`E0203`; `E0225`, owned by `explicit-unknowns`) THEN that commit SHALL delete the code's row, so the guard `spec_codes` passes (design D16).
+3. WHEN a task first raises a code that `crates/piperine-language/tests/support/code_owners.tsv` assigns to `resolved-nets` or that this feature raises first (`E0203`; `E0225`, owned by `explicit-unknowns`) THEN that commit SHALL delete the code's row, so the guard `spec_codes` passes (design D16).
 
-**Independent Test**: `cargo test -p piperine-lang --test spec_text` and `cargo test -p piperine-cli --test docs`.
+**Independent Test**: `cargo test -p piperine-language --test spec_text` and `cargo test -p piperine-cli --test docs`.
 
 ---
 
@@ -375,7 +375,7 @@ checker, the elaborator, the IR and the generated Rust.
 - `GAPS.md` §4.2 L21, L22, L23; L58; §11 (the net rows).
 - `docs/spec/part_i_values.md` §3.1.9, §3.7 (traits as capabilities, `E0187`), §3.3.4 (`Default`); `part_ii_carriers.md` §4 (rules 1 to 16, errors), §5.1, §5.2 (§5.2.1 to §5.2.15, `E0220`, `E0225`), §6 (rules 2, 10, errors), §6.1; `part_iii_structure.md` §8.1 (`E0310`), §8.2.3 (`E0511`); `part_iv_behavior.md` §10 rule 6 (`E0403`); `part_vii_stdlib.md` §22.3, §22.4.3; `appendix_c_implementation.md` C.2 and C.2.3; `appendix_e_gallery_digital.md` E.7; `appendix_f_gallery_mixed.md` F.4.
 - `.specs/features/explicit-unknowns/{spec,design,tasks}.md` (MD-78; design "`resolved-nets` (B1, B2 on `main`; B3 onward waiting: T11 to T36)"; tasks Handoff "Rows other features must flip").
-- `.specs/features/device-abi/abi.md` §9 D1, `RELAX`; `crates/piperine-digital-solver/src/dag.rs`, `run.rs`; `crates/piperine-lang/src/types/carrier.rs`; `crates/piperine-lang/std/nets.msl`, `carriers.msl`.
+- `.specs/features/device-abi/abi.md` §9 D1, `RELAX`; `crates/piperine-digital-solver/src/dag.rs`, `run.rs`; `crates/piperine-language/src/types/carrier.rs`; `crates/piperine-language/std/nets.msl`, `carriers.msl`.
 - `docs/book/content.html`, chapters "Natures and carriers", "Digital behavior" ("Many drivers", "Driving with strength") and "Core and standard library".
 - `ROADMAP.md` (the rule "Every Book listing runs before item 13"); `.specs/STATE.md` MD-25, MD-54, MD-56 D4, MD-57, MD-78.
 

@@ -50,7 +50,7 @@ piperine already implements — no new math.
 | Catalogue shape | `Design.random_vars: Vec<RvDecl>` in first-declaration order — `{module, param, dist, scope}` with a stable index | The recorded direction (enumeration, replay, compile-once). | y (context.md) |
 | Draw application | Host driver: per sample, per RV → `Session::set(instance, param, value)` | The ordinary restamp path — compile-once for free, `monte_carlo_compile_once` asserts it. | y |
 | Scope semantics | `global`: one value per RV per sample, applied to every instance; default (mismatch): one value per (RV × instance) | dv-core's original semantics, recorded in context.md. | y |
-| PRNG | The `$rdist_normal`/`$rdist_uniform` implementation extracted to a public `piperine-lang` sampling helper; the driver consumes it | Re-anchoring on the implemented LRM functions — one convention. | y (direction) |
+| PRNG | The `$rdist_normal`/`$rdist_uniform` implementation extracted to a public `piperine-language` sampling helper; the driver consumes it | Re-anchoring on the implemented LRM functions — one convention. | y (direction) |
 | `sigma_rel` | `gauss(sigma_rel = v)` → sigma = |nominal|·v, resolved at draw time against the instance's nominal | dv-core's relative-sigma form (fixtures use it). | y (fixtures) |
 
 **Open questions:** none.

@@ -24,8 +24,8 @@ const DEFAULT_MEMBERS: &[&str] = &[
     "crates/piperine-interpreter",
     "crates/piperine-ir",
     "crates/piperine-ir-fixtures",
-    "crates/piperine-lang",
-    "crates/piperine-lang-fixtures",
+    "crates/piperine-language",
+    "crates/piperine-language-fixtures",
     "crates/piperine-numbers",
     "crates/piperine-numbers-fixtures",
     "crates/piperine-parity",
@@ -43,7 +43,7 @@ fn solver_manifest_has_no_in_tree_development_dependency() {
     let dev = SourceTree::manifest_section(&manifest, "dev-dependencies");
     let into_the_tree: Vec<&str> = dev.lines().filter(|line| line.contains("path =") && !line.contains("piperine-device-fixtures")).collect();
     assert!(into_the_tree.is_empty(), "a dev-dependency points into the tree (only `piperine-device-fixtures` may):\n{dev}");
-    for name in ["piperine-lang", "piperine-codegen", "piperine-ir"] {
+    for name in ["piperine-language", "piperine-codegen", "piperine-ir"] {
         assert!(!dev.contains(name), "dev-dependency {name} remains");
     }
     for name in ["rayon", "rand_distr"] {
@@ -183,12 +183,12 @@ fn default_members_are_the_green_crates() {
 /// The crates the workspace keeps.
 const KEPT_CRATES: &[&str] = &[
     "piperine-abi",
-    "piperine-lang",
+    "piperine-language",
     "piperine-interpreter",
     "piperine-heap-fixtures",
     "piperine-ir",
     "piperine-ir-fixtures",
-    "piperine-lang-fixtures",
+    "piperine-language-fixtures",
     "piperine-numbers",
     "piperine-numbers-fixtures",
     "piperine-project",

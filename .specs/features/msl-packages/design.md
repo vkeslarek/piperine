@@ -7,12 +7,12 @@
 
 ## Architecture Overview
 
-Three layers, in the order the truth flows. The specification says what a crate and a package are. `piperine-lang` builds one `Design` over a crate graph it receives as data. `piperine-project` reads manifests, locates packages and produces that graph.
+Three layers, in the order the truth flows. The specification says what a crate and a package are. `piperine-language` builds one `Design` over a crate graph it receives as data. `piperine-project` reads manifests, locates packages and produces that graph.
 
 ```mermaid
 flowchart LR
     U["U1-U5<br/>context.md"] --> S["docs/spec §3.5 Crates, §3.6 Packages<br/>phase 1"]
-    S --> G["piperine-lang: CrateGraph (plain data)<br/>phase 2"]
+    S --> G["piperine-language: CrateGraph (plain data)<br/>phase 2"]
     E["std/*.msl<br/>include_str!"] --> D
     G --> D["Design over crates<br/>lower per crate, resolve across crates<br/>phases 2-3"]
     S --> M["piperine-project: Manifest<br/>phase 4"]
@@ -30,7 +30,7 @@ sequenceDiagram
     participant H as host
     participant P as piperine-project
     participant F as filesystem / git
-    participant L as piperine-lang
+    participant L as piperine-language
     H->>P: load_project(dir)
     P->>F: read Piperine.toml (root)
     P->>F: read Piperine.lock
@@ -47,7 +47,7 @@ sequenceDiagram
     P-->>H: Ok(Design) or Err(Vec<PackageError>)
 ```
 
-**The dependency direction.** `piperine-project` depends on `piperine-lang`; never the reverse. `piperine-lang` gains no dependency (PKG-03 AC 6): it never sees TOML, a URL or a lockfile, only names, root paths and edges.
+**The dependency direction.** `piperine-project` depends on `piperine-language`; never the reverse. `piperine-language` gains no dependency (PKG-03 AC 6): it never sees TOML, a URL or a lockfile, only names, root paths and edges.
 
 **Approaches considered.** All three deliver the same scope.
 
@@ -55,7 +55,7 @@ sequenceDiagram
 2. *One `Design` per crate, linked by a host.* Each crate keeps today's single-tree design and a `Workspace` object resolves across them. Rejected: every cross-crate link would be a pair (design, id), `Resolution` would need a second variant, and `references()` and `writers()` would stop at the crate boundary.
 3. *Mount each dependency as a `mod` of the root crate.* No new storage. Rejected: it breaks the navigability rule (a crate would appear as a child of another), makes `crate::` wrong inside a dependency, and exposes private items to the root crate.
 
-**Where the rules run.** Name rules run in `piperine-lang` (`pom/resolve/`), reached by `pom_crates`. Manifest, location, version, cycle and lockfile rules run in `piperine-project`, reached by its four integration targets. No rule is left to a CLI.
+**Where the rules run.** Name rules run in `piperine-language` (`pom/resolve/`), reached by `pom_crates`. Manifest, location, version, cycle and lockfile rules run in `piperine-project`, reached by its four integration targets. No rule is left to a CLI.
 
 **Where a spec edit lands (MD-57).**
 
@@ -164,16 +164,16 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
 
 | Component | Location | How to Use |
 | --- | --- | --- |
-| `SourceProvider`, `MemorySources`, `DiskSources`, `mod_candidates` | `crates/piperine-lang/src/pom/source.rs` | unchanged: each crate root is a "root file" for `mod` lookup (`is_root = true` per crate); `std` reads from a `MemorySources` of the embedded texts |
+| `SourceProvider`, `MemorySources`, `DiskSources`, `mod_candidates` | `crates/piperine-language/src/pom/source.rs` | unchanged: each crate root is a "root file" for `mod` lookup (`is_root = true` per crate); `std` reads from a `MemorySources` of the embedded texts |
 | `Design::add_file`, `lower_file`, `Lowerer::load_mod` | `pom/design.rs`, `pom/lower/files.rs` | called once per crate root instead of once; the cycle chain of `load_mod` stays per crate |
 | `Ctx::walk`, `scope_lookup`, `ns_item`, `within` | `pom/resolve/imports.rs` | `walk`'s `"crate"` arm takes the crate of `ns`; `scope_lookup` gains the dependency step and reads the prelude from `std::prelude`. `within` already answers "not inside" across crates, so `pub` across crates needs no new code path |
 | `path_diagnostic` | `pom/resolve/imports.rs` | gains the help line for a first segment that names a crate of the graph that is no dependency |
 | `Design::check` | `pom/check.rs` | extended with the crate invariants (PKG-08) |
 | `first_named`, `authored` | `pom/reflect/mod.rs` | "non-prelude files" becomes "the root crate"; the precedence code is kept |
-| `msl::Diagnostic`, `msl::render` | `crates/piperine-lang/src/msl/diag.rs` | the diagnostic and the renderer of `PackageError` |
-| `msl::lexer::lex` | `crates/piperine-lang/src/msl/lexer.rs` | `pom::is_crate_name`: a name is valid when it lexes to one `Token::Ident` |
+| `msl::Diagnostic`, `msl::render` | `crates/piperine-language/src/msl/diag.rs` | the diagnostic and the renderer of `PackageError` |
+| `msl::lexer::lex` | `crates/piperine-language/src/msl/lexer.rs` | `pom::is_crate_name`: a name is valid when it lexes to one `Token::Ident` |
 | `RemovedForm` table, `removed(row, span)` | `msl/parser/base.rs`, `msl/parser/item.rs` | one more row for `extern crate` |
-| `spec(file)`, `section`, `table_rows`, `codes_in`, `g_entry` | `crates/piperine-lang/tests/spec_text.rs` | every new `spec_text` test |
+| `spec(file)`, `section`, `table_rows`, `codes_in`, `g_entry` | `crates/piperine-language/tests/spec_text.rs` | every new `spec_text` test |
 | `sync_and_checkout` | `crates/piperine-project/src/git.rs` | kept, with the reference resolution fixed (Risks); `GitSource` is deleted |
 | `find_project_root` | `crates/piperine-project/src/lib.rs` | kept as is |
 | `toml::de::DeTable::parse` | `toml` 1.1.2 (already a dependency) | a table whose keys and values carry spans: the manifest and lockfile reader walks it by hand, so every diagnostic has an exact span and unknown keys are found by iteration |
@@ -192,10 +192,10 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
 
 ## Components
 
-### `CrateGraph` (new, `piperine-lang`)
+### `CrateGraph` (new, `piperine-language`)
 
 - **Purpose**: the resolved crate graph, as the data the front end is built from.
-- **Location**: `crates/piperine-lang/src/pom/crates.rs` (`CrateId` in `ids.rs`)
+- **Location**: `crates/piperine-language/src/pom/crates.rs` (`CrateId` in `ids.rs`)
 - **Interfaces**:
   - `CrateGraph::new() -> CrateGraph`
   - `add_crate(&mut self, name: &str, root: impl Into<PathBuf>) -> Result<CrateId, GraphError>` - the first crate added is the root crate
@@ -205,10 +205,10 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
 - **Dependencies**: the lexer.
 - **Reuses**: the storage derives of the POM.
 
-### Crates in the `Design` (`piperine-lang`)
+### Crates in the `Design` (`piperine-language`)
 
 - **Purpose**: hold every crate as authored and say which crate each file belongs to.
-- **Location**: `pom/design.rs`, `pom/lower/`, `pom/stdlib.rs` (new: the embedded texts), `crates/piperine-lang/std/lib.msl`, `std/prelude.msl` (new)
+- **Location**: `pom/design.rs`, `pom/lower/`, `pom/stdlib.rs` (new: the embedded texts), `crates/piperine-language/std/lib.msl`, `std/prelude.msl` (new)
 - **Interfaces**:
   - `DesignBuilder::crates(self, graph: CrateGraph) -> Self` - the crates; their root paths are read from the virtual sources when any `source` was given, else from disk
   - `DesignBuilder::std_source(self, path, text) -> Self` - virtual files of `std`, replacing the embedded ones; the first is its root
@@ -219,7 +219,7 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
 - **Dependencies**: `CrateGraph`.
 - **Reuses**: `add_file`, `lower_file`, `MemorySources`.
 
-### Resolution across crates (`piperine-lang`)
+### Resolution across crates (`piperine-language`)
 
 - **Purpose**: §3.5 rules 4 to 9.
 - **Location**: `pom/resolve/imports.rs`, `pom/resolve/mod.rs`
@@ -232,7 +232,7 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
 - **One new code (`E0163`, U6) and no new `Resolution` variant**: a crate is its root `Namespace` declaration.
 - **Reuses**: `ns_item`, `within`, the glob and cycle guards.
 
-### `Crate` handle (`piperine-lang`)
+### `Crate` handle (`piperine-language`)
 
 - **Purpose**: Java-reflection-style access to a crate.
 - **Location**: `pom/reflect/crates.rs` (new)
@@ -256,7 +256,7 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
   - `load_project(dir: &Path) -> Result<Design, Vec<PackageError>>`
   - `find_project_root(dir: &Path) -> Option<PathBuf>`
   - `PackageError::code()`, `PackageError::render() -> String`
-- **Dependencies**: `piperine-lang`, `toml`, `git2`. Dropped: `ureq`, `sha2`, `serde`, `serde_json`, `thiserror`.
+- **Dependencies**: `piperine-language`, `toml`, `git2`. Dropped: `ureq`, `sha2`, `serde`, `serde_json`, `thiserror`.
 - **Reuses**: `sync_and_checkout`, `find_project_root`, `msl::Diagnostic`, `msl::render`, `pom::is_crate_name`.
 - **Resolver**: a depth-first walk from the root package. A package's identity is its canonical directory (path) or `(url, commit)` (git); a map from identity to `CrateId` makes a shared dependency one crate. The stack of packages being walked is the cycle check: a dependency that locates a package on the stack is `E0174` at that dependency's key, with the chain. `CrateGraph::add_dependency` can therefore not fail on a cycle; an `Err` from it is reported as `E0174` all the same, never unwrapped.
 - **Git layout**: `<root>/target/deps/<sanitized url>/db` is a clone used to resolve references; `<root>/target/deps/<sanitized url>/<commit>` is the checkout of one commit (cloned from `db`). `<sanitized url>` replaces every character outside `[A-Za-z0-9._-]` by `_`. With a lockfile entry and an existing checkout, nothing is fetched.
@@ -265,7 +265,7 @@ Appendix G: G.0 gains "source search paths (`-I`)" (use: a dependency named in t
 
 ## Data Models
 
-### Front end (`piperine_lang::pom`)
+### Front end (`piperine_language::pom`)
 
 ```rust
 pub struct CrateId(pub u32);                       // ids.rs, like FileId
@@ -353,9 +353,9 @@ pub struct LockedPackage { pub name: String, pub version: Version, pub source: S
 
 | Concern | Location (file:line) | Impact | Mitigation |
 | ------- | -------------------- | ------ | ---------- |
-| `crate` is one global root | `crates/piperine-lang/src/pom/resolve/imports.rs:248` (`"crate" => Some(Resolution::Decl(self.root))`) | inside a dependency `crate::x` would name the root crate | T10 makes it per crate; `crate_names_the_root_of_the_containing_crate` |
+| `crate` is one global root | `crates/piperine-language/src/pom/resolve/imports.rs:248` (`"crate" => Some(Resolution::Decl(self.root))`) | inside a dependency `crate::x` would name the root crate | T10 makes it per crate; `crate_names_the_root_of_the_containing_crate` |
 | the prelude is "every prelude root", by a `bool` on the file | `pom/resolve/mod.rs:63`, `pom/resolve/imports.rs:224` | cannot express `std::prelude`; every `pub` item of any prelude source leaks | T7 replaces it by the namespace `prelude` of `std` |
-| existing tests assume `files().len() == 1`, `files().last()`, `prelude_files()` and `is_prelude()` | `crates/piperine-lang/tests/pom_design.rs:70,123,141,187,254`, `pom_body.rs:278`, `pom_corpus.rs:60`, `pom_reflect.rs` (8 sites), `pom_resolve.rs:204`, `pom_classify.rs:18`, five fences of `docs/pom/` | an always-present `std` adds files; the prelude API goes | the root crate's files are numbered first, so `files()[0]` and `FileId(0)` keep their meaning; T7 and T8 name each migration (a count becomes a count of the root crate's files; the expected values do not move) |
+| existing tests assume `files().len() == 1`, `files().last()`, `prelude_files()` and `is_prelude()` | `crates/piperine-language/tests/pom_design.rs:70,123,141,187,254`, `pom_body.rs:278`, `pom_corpus.rs:60`, `pom_reflect.rs` (8 sites), `pom_resolve.rs:204`, `pom_classify.rs:18`, five fences of `docs/pom/` | an always-present `std` adds files; the prelude API goes | the root crate's files are numbered first, so `files()[0]` and `FileId(0)` keep their meaning; T7 and T8 name each migration (a count becomes a count of the root crate's files; the expected values do not move) |
 | every design now parses the embedded library | `pom/design.rs` (`build`) | build time of each test grows when `msl-stdlib` fills the library | the placeholder is two short files; `msl-stdlib` measures and, if needed, caches the parsed tree |
 | a path dependency is resolved against the process's working directory | `crates/piperine-project/src/resolver.rs:208` (`PathBuf::from(path_dep.path)`) | a transitive `path` points at the wrong directory | the resolver is rewritten; PKG-11 AC 1 |
 | a package is identified by its dependency name | `resolver.rs:200` (`visited.contains(&pkg_name)`), `:230` (`Conflict`) | two packages of one name are conflated; two requirements of one name are an error, which Rust's model does not have | identity is the location; PKG-11 AC 3, PKG-12 AC 4 and 5 |
@@ -363,7 +363,7 @@ pub struct LockedPackage { pub name: String, pub version: Version, pub source: S
 | tags are not fetched on a re-fetch | `git.rs:110` (refspec `+refs/heads/*` only) | a tag created after the first clone is not found | T22 adds `+refs/tags/*:refs/tags/*` |
 | `version` maps to a ref `release/v<version>`, "latest" to a ref named `latest` | `resolver.rs:246-249` | conventions of the deleted plugin flow | deleted; §3.6 rules 7 and 9 |
 | the lockfile carries plugin trust fields | `crates/piperine-project/src/lockfile.rs:20-37` | dead with U3 | rewritten in T23 |
-| `piperine-project` does not build today | `crates/piperine-project/src/source_map.rs:9` (`piperine_lang::SourceMap`) | the `**Build**` line of `tasks.md` cannot include it before T15 | the build line covers `piperine-lang`; the project crate's build is C117's lone proof and part of every gate from T15 on |
+| `piperine-project` does not build today | `crates/piperine-project/src/source_map.rs:9` (`piperine_language::SourceMap`) | the `**Build**` line of `tasks.md` cannot include it before T15 | the build line covers `piperine-language`; the project crate's build is C117's lone proof and part of every gate from T15 on |
 | tests of the old resolver write under `std::env::temp_dir()` with fixed names | `resolver.rs:301-344` | collisions between runs | every new test uses `tempfile::tempdir()` |
 | `toml::de::DeTable` spans are byte ranges of the manifest text | `toml` 1.1.2, `src/de/parser/detable.rs:16` | none: verified in the vendored source; it is under the default `parse` feature | used as is |
 | the worktree's `CLAUDE.md` describes the retired Verilog-AMS pipeline | `CLAUDE.md` | a worker could follow it | the tasks header says the facts are in `spec.md` and `design.md` |
@@ -388,5 +388,5 @@ pub struct LockedPackage { pub name: String, pub version: Version, pub source: S
 
 **Project-level decisions** (T1 appends them to `.specs/STATE.md` `## Decisions`, status `Locked (msl-packages spec approved <date>)`):
 
-- **MD-58: packages follow Cargo; the front end takes a crate graph as data.** A crate reaches another only through a dependency named in `Piperine.toml` (user, 2026-11-14: "faremos modelo RUST 100%"); there is no search path. A local name that equals a dependency name wins in an ordinary path and is an ambiguity error (`E0163`) in a `use` path (user, U6). `piperine-lang` takes a `CrateGraph` (names, root files, named edges, acyclic by construction) and never reads a manifest or a repository; `piperine-project` owns `Piperine.toml`, path and git resolution and `Piperine.lock`, and nothing else. One `Design` holds every crate as its own tree (navigability rule); a dependency name resolves to the root namespace of the other crate. Trade-off: no include path, ever, and a `Design` whose serialized form carries crates. Scope: `docs/spec` §3.5 and §3.6, `piperine-lang`, `piperine-project`, and every host.
-- **MD-59: `std` is a crate embedded in `piperine-lang`; the prelude is `std::prelude`.** (user, 2026-11-14: "std fica embutida o binário"). Its sources are `crates/piperine-lang/std/*.msl`, compiled in with `include_str!`; every crate depends on it implicitly; the builder's prelude sources are gone (`std_source` replaces the library in tests). Supersedes the "prelude sources" of MD-54's builder and closes the open half of MD-55 (the extension `.msl` is now in §3.6). Scope: `piperine-lang`, `msl-stdlib`.
+- **MD-58: packages follow Cargo; the front end takes a crate graph as data.** A crate reaches another only through a dependency named in `Piperine.toml` (user, 2026-11-14: "faremos modelo RUST 100%"); there is no search path. A local name that equals a dependency name wins in an ordinary path and is an ambiguity error (`E0163`) in a `use` path (user, U6). `piperine-language` takes a `CrateGraph` (names, root files, named edges, acyclic by construction) and never reads a manifest or a repository; `piperine-project` owns `Piperine.toml`, path and git resolution and `Piperine.lock`, and nothing else. One `Design` holds every crate as its own tree (navigability rule); a dependency name resolves to the root namespace of the other crate. Trade-off: no include path, ever, and a `Design` whose serialized form carries crates. Scope: `docs/spec` §3.5 and §3.6, `piperine-language`, `piperine-project`, and every host.
+- **MD-59: `std` is a crate embedded in `piperine-language`; the prelude is `std::prelude`.** (user, 2026-11-14: "std fica embutida o binário"). Its sources are `crates/piperine-language/std/*.msl`, compiled in with `include_str!`; every crate depends on it implicitly; the builder's prelude sources are gone (`std_source` replaces the library in tests). Supersedes the "prelude sources" of MD-54's builder and closes the open half of MD-55 (the extension `.msl` is now in §3.6). Scope: `piperine-language`, `msl-stdlib`.

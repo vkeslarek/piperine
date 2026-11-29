@@ -13,12 +13,12 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-typeck/design.md`
 **Status**: Done
 **Verdict**: PASS
-**Build**: `cargo build -p piperine-lang --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
-**Run entry**: `cargo test -p piperine-lang --test types_modules entry::`
-**Run values**: `cargo test -p piperine-lang --test types_values values::`
-**Run modules**: `cargo test -p piperine-lang --test types_modules modules::`
-**Run analog**: `cargo test -p piperine-lang --test types_analog analog::`
-**Run subset**: `cargo test -p piperine-lang --test types_modules subset::`
+**Build**: `cargo build -p piperine-language --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+**Run entry**: `cargo test -p piperine-language --test types_modules entry::`
+**Run values**: `cargo test -p piperine-language --test types_values values::`
+**Run modules**: `cargo test -p piperine-language --test types_modules modules::`
+**Run analog**: `cargo test -p piperine-language --test types_analog analog::`
+**Run subset**: `cargo test -p piperine-language --test types_modules subset::`
 
 Executors: Sonnet implements every task; Opus verifies the feature. The worktree and branch are told at dispatch. This feature has no dependency on another M1 feature: it runs in wave 1. `msl-elab` is written against the `Types` interface of `design.md`; keep its names.
 
@@ -42,15 +42,15 @@ Rules every task follows:
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Entry point, reach, determinism, the corpus | unit | each AC of TYP-01 and TYP-06; the six twins check clean | `crates/piperine-lang/tests/types_entry.rs` | `cargo test -p piperine-lang --test types_entry` |
-| Value expressions, functions, closures, catalogue | unit | each AC of TYP-02 and the four edge cases; one positive and one negative source per rule | `crates/piperine-lang/tests/types_values.rs` | `cargo test -p piperine-lang --test types_values` |
-| Modules, params, nodes, placements | unit | each AC of TYP-03, each spec code asserted with its span | `crates/piperine-lang/tests/types_modules.rs` | `cargo test -p piperine-lang --test types_modules` |
-| Probes, contributions, core primitives | unit | each AC of TYP-04, both arities of `limit` and `ac_stim` | `crates/piperine-lang/tests/types_analog.rs` | `cargo test -p piperine-lang --test types_analog` |
-| The subset classifier | unit | each AC of TYP-05; one `P0001` test row per construct of the spec's Out of Scope table | `crates/piperine-lang/tests/types_subset.rs` | `cargo test -p piperine-lang --test types_subset` |
+| Entry point, reach, determinism, the corpus | unit | each AC of TYP-01 and TYP-06; the six twins check clean | `crates/piperine-language/tests/types_entry.rs` | `cargo test -p piperine-language --test types_entry` |
+| Value expressions, functions, closures, catalogue | unit | each AC of TYP-02 and the four edge cases; one positive and one negative source per rule | `crates/piperine-language/tests/types_values.rs` | `cargo test -p piperine-language --test types_values` |
+| Modules, params, nodes, placements | unit | each AC of TYP-03, each spec code asserted with its span | `crates/piperine-language/tests/types_modules.rs` | `cargo test -p piperine-language --test types_modules` |
+| Probes, contributions, core primitives | unit | each AC of TYP-04, both arities of `limit` and `ac_stim` | `crates/piperine-language/tests/types_analog.rs` | `cargo test -p piperine-language --test types_analog` |
+| The subset classifier | unit | each AC of TYP-05; one `P0001` test row per construct of the spec's Out of Scope table | `crates/piperine-language/tests/types_subset.rs` | `cargo test -p piperine-language --test types_subset` |
 
 ## Gate Check Commands
 
@@ -58,9 +58,9 @@ Rules every task follows:
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | while iterating on one target | `cargo test -p piperine-lang --test <the task's target>` |
-| Full | every task | `cargo test -p piperine-lang` |
-| Build | the last task of each phase | `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene` |
+| Quick | while iterating on one target | `cargo test -p piperine-language --test <the task's target>` |
+| Full | every task | `cargo test -p piperine-language` |
+| Build | the last task of each phase | `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 
@@ -92,8 +92,8 @@ T6 → T7 → T8 → T9
 
 ### T1: `Ty`, the `Types` table and the entry point
 
-**What**: `Ty` (design "Ty"), `Types<'d>` with its accessors, and `Types::check(design, top)` returning the design's own diagnostics or one diagnostic for an unknown top; the module `piperine_lang::types` is exported.
-**Where**: `crates/piperine-lang/src/types/mod.rs`
+**What**: `Ty` (design "Ty"), `Types<'d>` with its accessors, and `Types::check(design, top)` returning the design's own diagnostics or one diagnostic for an unknown top; the module `piperine_language::types` is exported.
+**Where**: `crates/piperine-language/src/types/mod.rs`
 **Depends on**: None
 **Reuses**: `msl/diag.rs` (`Diagnostic`), `pom/design.rs` (`DesignDiagnostic`, `Design::module`)
 **Requirement**: TYP-06
@@ -104,8 +104,8 @@ T6 → T7 → T8 → T9
 - [x] `Types::check` on a design with diagnostics returns exactly those and no table
 - [x] An unknown top, or a top outside the root crate, is one diagnostic naming it
 - [x] `ty`, `method`, `callee`, `local`, `reached` exist with the signatures of design "Types" (returning nothing yet for an empty reachable set)
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_entry`: `a_design_with_diagnostics_gives_them_back`, `an_unknown_top_is_one_diagnostic`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_entry`: `a_design_with_diagnostics_gives_them_back`, `an_unknown_top_is_one_diagnostic`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -118,7 +118,7 @@ T6 → T7 → T8 → T9
 ### T2: The declaration worklist
 
 **What**: `Checker` walks from the top: modules through placements, functions through calls, `const` items through paths; each declaration checked once, in first-reach order; recursion typed from the declared signature.
-**Where**: `crates/piperine-lang/src/types/check.rs`
+**Where**: `crates/piperine-language/src/types/check.rs`
 **Depends on**: T1
 **Reuses**: `pom/reflect/` handles (`Module`, `Function`, `Const`), `pom/resolution.rs` (`Resolution::Decl`, `CallClass`)
 **Requirement**: TYP-01
@@ -129,8 +129,8 @@ T6 → T7 → T8 → T9
 - [x] `reached()` lists modules, functions and constants in first-reach order
 - [x] A `const` is typed by its declared type and its initializer checked once however many readers
 - [x] Two calls on the same design give equal tables
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_entry`: `checking_twice_gives_equal_tables`, `a_const_is_typed_once_by_its_declared_type`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_entry`: `checking_twice_gives_equal_tables`, `a_const_is_typed_once_by_its_declared_type`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -143,7 +143,7 @@ T6 → T7 → T8 → T9
 ### T3: Value expressions
 
 **What**: `check(expr, expected)` and `infer(expr)` for literals, operators, `if`/`else`, blocks and `let`; a mismatch is one `P0002` at the expression naming both types, and the expression takes the expected type.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: T2
 **Reuses**: `pom/body.rs` (`ExprKind`, `StmtKind`), `src/stack.rs` (`stack::deep`)
 **Requirement**: TYP-02
@@ -153,8 +153,8 @@ T6 → T7 → T8 → T9
 
 - [x] SI-suffixed and `_f64` literals are `f64`; an unsuffixed integer literal where `f64` is required is `P0002`
 - [x] Diagnostics of one call come ordered by file then span start, at most one per expression
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `literals_are_f64_or_bool`, `operators_type_as_rust_types_them`, `if_and_block_take_their_value_type`, `a_let_takes_its_initializer_type`, `a_mismatch_names_both_types`, `diagnostics_come_in_source_order_one_per_expression`, `a_let_without_type_or_value_is_p0001`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `literals_are_f64_or_bool`, `operators_type_as_rust_types_them`, `if_and_block_take_their_value_type`, `a_let_takes_its_initializer_type`, `a_mismatch_names_both_types`, `diagnostics_come_in_source_order_one_per_expression`, `a_let_without_type_or_value_is_p0001`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -167,7 +167,7 @@ T6 → T7 → T8 → T9
 ### T4: Function calls and closures
 
 **What**: Calls of reached functions (declared result, each argument checked, optional trailing parameters left out per §3.2) and closures typed from the function type of the parameter they are passed to.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T3
 **Reuses**: T2 worklist, T3 checker
 **Requirement**: TYP-02
@@ -178,8 +178,8 @@ T6 → T7 → T8 → T9
 - [x] `callee(expr)` is `Callee::Function(decl)` for a call of a function
 - [x] A closure anywhere but as an argument whose parameter has a function type is `P0001`
 - [x] `pnjlim` and `vt` of the embedded `std` check with no diagnostic (SPEC_DEVIATION: `pnjlim` calls `.abs()`/`.ln()` (T5 catalogue) and `vt` calls `temperature()` (T7 core table), so neither can check clean at T4; `pnjlim` is proven in T5 by `the_std_pnjlim_checks_clean`, `vt` in T7 by `the_std_vt_checks_clean`)
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `a_call_takes_its_declared_result`, `a_closure_takes_its_types_from_the_parameter`, `a_recursive_function_is_typed_from_its_signature`, `a_closure_outside_an_argument_is_p0001`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `a_call_takes_its_declared_result`, `a_closure_takes_its_types_from_the_parameter`, `a_recursive_function_is_typed_from_its_signature`, `a_closure_outside_an_argument_is_p0001`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -192,7 +192,7 @@ T6 → T7 → T8 → T9
 ### T5: The method catalogue
 
 **What**: `Catalogue::method(recv, name)` over the `const` table of `exp`, `ln`, `sqrt`, `abs` on `f64`; a `Deferred` method call records its `Method`; any other method is `P0001`.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs`
+**Where**: `crates/piperine-language/src/types/catalogue.rs`
 **Depends on**: T4
 **Reuses**: `docs/spec/appendix_h_library.md` H.2 (the rows)
 **Requirement**: TYP-01, TYP-02
@@ -202,8 +202,8 @@ T6 → T7 → T8 → T9
 
 - [x] `method(expr)` of `(vd / nvt).exp()` in `tests/ngspice/devices.msl` is `Method::Exp` (SPEC_DEVIATION: the `Diode` of devices.msl also needs `limit`, `v(a, k)`, contributions and params (T6, T7), so the test proves the same expression form `(vd / nvt).exp()` in a function; the devices.msl instance is proven in T9 by `the_reachable_set_of_a_twin_is_typed`)
 - [x] A method outside the table (`powf`) is `P0001` naming it
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `a_deferred_method_is_resolved`, `catalogue_methods_on_f64_are_f64`
-- [x] Gate check passes: `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `a_deferred_method_is_resolved`, `catalogue_methods_on_f64_are_f64`
+- [x] Gate check passes: `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -218,7 +218,7 @@ T6 → T7 → T8 → T9
 ### T6: Modules, params, nodes and placements
 
 **What**: `Checker::module` and `Checker::placement`: params `f64`/`bool` with default and `where`, ports and signals as nodes of a conservative nature, `gnd`, node initial values, placements with node arguments and a param block.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: None
 **Reuses**: `pom/reflect/hardware.rs` (`Module::ports`, `params`, `signals`, `Instance`), `PortKind`, `NatureKind`
 **Requirement**: TYP-03
@@ -228,8 +228,8 @@ T6 → T7 → T8 → T9
 
 - [x] `E0210`, `E0251`, `E0312`, `E0318`, `E0320` each asserted with the span of the offending construct
 - [x] A placement of a user module records `Callee::Module(decl)`; a placement of a core module is routed to T7's table by its `Resolution::Builtin`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_modules`: `params_are_f64_or_bool`, `a_default_of_the_wrong_type_is_rejected`, `a_where_that_is_not_bool_is_e0318`, `ports_and_signals_are_nodes_and_gnd_fits_any`, `a_node_init_that_is_not_f64_is_e0210`, `a_placement_checks_nodes_count_and_params`, `a_node_of_another_nature_is_e0251`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_modules`: `params_are_f64_or_bool`, `a_default_of_the_wrong_type_is_rejected`, `a_where_that_is_not_bool_is_e0318`, `ports_and_signals_are_nodes_and_gnd_fits_any`, `a_node_init_that_is_not_f64_is_e0210`, `a_placement_checks_nodes_count_and_params`, `a_node_of_another_nature_is_e0251`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -242,7 +242,7 @@ T6 → T7 → T8 → T9
 ### T7: Analog forms and the core table
 
 **What**: `Core::signature(BuiltinId)` for `ddt`, `limit`, `ac_stim`, `temperature`, `gmin`, `source_scale`, `potential`; probes through `access` aliases; contributions.
-**Where**: `crates/piperine-lang/src/types/analog.rs`
+**Where**: `crates/piperine-language/src/types/analog.rs`
 **Depends on**: T6
 **Reuses**: `pom/builtin.rs` (`BUILTINS`), `CallClass::Probe`, `StmtKind::Contribution`
 **Requirement**: TYP-04
@@ -253,8 +253,8 @@ T6 → T7 → T8 → T9
 - [x] `limit(x, f)` and `limit(x, f, seed)`, `ac_stim(mag)` and `ac_stim(mag, phase)` all check
 - [x] A core built-in with no row in `Core` (`delay`, `noise`, `ddx`, `cross`, `at`, `now`, `freq`, `analysis`, `simparam`) is `P0001`
 - [x] `E0240`, `E0410`, `E0417`, `E0450` each asserted with its span
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_analog`: `potential_probes_are_f64`, `probe_nodes_of_two_natures_are_e0240`, `a_contribution_target_that_is_no_probe_is_e0410`, `a_contribution_that_is_not_f64_is_e0417`, `ddt_ac_stim_and_environment_are_f64`, `limit_checks_its_input_function_and_seed`, `a_core_primitive_in_a_fn_is_e0450`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_analog`: `potential_probes_are_f64`, `probe_nodes_of_two_natures_are_e0240`, `a_contribution_target_that_is_no_probe_is_e0410`, `a_contribution_that_is_not_f64_is_e0417`, `ddt_ac_stim_and_environment_are_f64`, `limit_checks_its_input_function_and_seed`, `a_core_primitive_in_a_fn_is_e0450`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -267,7 +267,7 @@ T6 → T7 → T8 → T9
 ### T8: The subset classifier
 
 **What**: `Unsupported` with exhaustive `expr`, `stmt`, `pat`, `ty`, `item` functions and no wildcard arm; every construct outside TYP-02 to TYP-04 is one `P0001` that names it as the specification does.
-**Where**: `crates/piperine-lang/src/types/unsupported.rs`
+**Where**: `crates/piperine-language/src/types/unsupported.rs`
 **Depends on**: T7
 **Reuses**: `pom/body.rs`, `pom/decl.rs` enums
 **Requirement**: TYP-05
@@ -277,8 +277,8 @@ T6 → T7 → T8 → T9
 
 - [x] One test row per language construct of the spec's Out of Scope table (integers, `match`, `struct`, loops, `let mut`, generics, `digital`, `Option`, tuples, arrays, references, templates, value inputs, module results, `extern`)
 - [x] An item holding such a construct that the top does not reach raises nothing
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_subset`: `a_construct_outside_the_subset_is_p0001`, `p0001_names_the_construct`, `unreached_items_are_not_reported`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_subset`: `a_construct_outside_the_subset_is_p0001`, `p0001_names_the_construct`, `unreached_items_are_not_reported`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -298,15 +298,15 @@ T6 → T7 → T8 → T9
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-lang/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `CLAUDE.md` and `AGENTS.md` (zero warnings; fail loud; the five Rust idiom rules of MD-13; test placement MD-28; every target opens with a `//!` scope header), `crates/piperine-language/tests/suite_hygiene.rs` (no `#[ignore]`, no file-scope lint suppression), `.specs/features/codegen/context.md` (S1 to S10; ngspice parity is the proof of M1).
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Entry point, reach, determinism, the corpus | unit | each AC of TYP-01 and TYP-06; the six twins check clean | `crates/piperine-lang/tests/types_entry.rs` | `cargo test -p piperine-lang --test types_entry` |
-| Value expressions, functions, closures, catalogue | unit | each AC of TYP-02 and the four edge cases; one positive and one negative source per rule | `crates/piperine-lang/tests/types_values.rs` | `cargo test -p piperine-lang --test types_values` |
-| Modules, params, nodes, placements | unit | each AC of TYP-03, each spec code asserted with its span | `crates/piperine-lang/tests/types_modules.rs` | `cargo test -p piperine-lang --test types_modules` |
-| Probes, contributions, core primitives | unit | each AC of TYP-04, both arities of `limit` and `ac_stim` | `crates/piperine-lang/tests/types_analog.rs` | `cargo test -p piperine-lang --test types_analog` |
-| The subset classifier | unit | each AC of TYP-05; one `P0001` test row per construct of the spec's Out of Scope table | `crates/piperine-lang/tests/types_subset.rs` | `cargo test -p piperine-lang --test types_subset` |
+| Entry point, reach, determinism, the corpus | unit | each AC of TYP-01 and TYP-06; the six twins check clean | `crates/piperine-language/tests/types_entry.rs` | `cargo test -p piperine-language --test types_entry` |
+| Value expressions, functions, closures, catalogue | unit | each AC of TYP-02 and the four edge cases; one positive and one negative source per rule | `crates/piperine-language/tests/types_values.rs` | `cargo test -p piperine-language --test types_values` |
+| Modules, params, nodes, placements | unit | each AC of TYP-03, each spec code asserted with its span | `crates/piperine-language/tests/types_modules.rs` | `cargo test -p piperine-language --test types_modules` |
+| Probes, contributions, core primitives | unit | each AC of TYP-04, both arities of `limit` and `ac_stim` | `crates/piperine-language/tests/types_analog.rs` | `cargo test -p piperine-language --test types_analog` |
+| The subset classifier | unit | each AC of TYP-05; one `P0001` test row per construct of the spec's Out of Scope table | `crates/piperine-language/tests/types_subset.rs` | `cargo test -p piperine-language --test types_subset` |
 
 ## Gate Check Commands
 
@@ -314,9 +314,9 @@ T6 → T7 → T8 → T9
 
 | Gate Level | When to Use | Command |
 | ---------- | ----------- | ------- |
-| Quick | while iterating on one target | `cargo test -p piperine-lang --test <the task's target>` |
-| Full | every task | `cargo test -p piperine-lang` |
-| Build | the last task of each phase | `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene` |
+| Quick | while iterating on one target | `cargo test -p piperine-language --test <the task's target>` |
+| Full | every task | `cargo test -p piperine-language` |
+| Build | the last task of each phase | `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene` |
 
 ---
 
@@ -348,8 +348,8 @@ T6 → T7 → T8 → T9
 
 ### T1: `Ty`, the `Types` table and the entry point
 
-**What**: `Ty` (design "Ty"), `Types<'d>` with its accessors, and `Types::check(design, top)` returning the design's own diagnostics or one diagnostic for an unknown top; the module `piperine_lang::types` is exported.
-**Where**: `crates/piperine-lang/src/types/mod.rs`
+**What**: `Ty` (design "Ty"), `Types<'d>` with its accessors, and `Types::check(design, top)` returning the design's own diagnostics or one diagnostic for an unknown top; the module `piperine_language::types` is exported.
+**Where**: `crates/piperine-language/src/types/mod.rs`
 **Depends on**: None
 **Reuses**: `msl/diag.rs` (`Diagnostic`), `pom/design.rs` (`DesignDiagnostic`, `Design::module`)
 **Requirement**: TYP-06
@@ -360,8 +360,8 @@ T6 → T7 → T8 → T9
 - [x] `Types::check` on a design with diagnostics returns exactly those and no table
 - [x] An unknown top, or a top outside the root crate, is one diagnostic naming it
 - [x] `ty`, `method`, `callee`, `local`, `reached` exist with the signatures of design "Types" (returning nothing yet for an empty reachable set)
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_entry`: `a_design_with_diagnostics_gives_them_back`, `an_unknown_top_is_one_diagnostic`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_entry`: `a_design_with_diagnostics_gives_them_back`, `an_unknown_top_is_one_diagnostic`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -374,7 +374,7 @@ T6 → T7 → T8 → T9
 ### T2: The declaration worklist
 
 **What**: `Checker` walks from the top: modules through placements, functions through calls, `const` items through paths; each declaration checked once, in first-reach order; recursion typed from the declared signature.
-**Where**: `crates/piperine-lang/src/types/check.rs`
+**Where**: `crates/piperine-language/src/types/check.rs`
 **Depends on**: T1
 **Reuses**: `pom/reflect/` handles (`Module`, `Function`, `Const`), `pom/resolution.rs` (`Resolution::Decl`, `CallClass`)
 **Requirement**: TYP-01
@@ -385,8 +385,8 @@ T6 → T7 → T8 → T9
 - [x] `reached()` lists modules, functions and constants in first-reach order
 - [x] A `const` is typed by its declared type and its initializer checked once however many readers
 - [x] Two calls on the same design give equal tables
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_entry`: `checking_twice_gives_equal_tables`, `a_const_is_typed_once_by_its_declared_type`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_entry`: `checking_twice_gives_equal_tables`, `a_const_is_typed_once_by_its_declared_type`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -399,7 +399,7 @@ T6 → T7 → T8 → T9
 ### T3: Value expressions
 
 **What**: `check(expr, expected)` and `infer(expr)` for literals, operators, `if`/`else`, blocks and `let`; a mismatch is one `P0002` at the expression naming both types, and the expression takes the expected type.
-**Where**: `crates/piperine-lang/src/types/expr.rs`
+**Where**: `crates/piperine-language/src/types/expr.rs`
 **Depends on**: T2
 **Reuses**: `pom/body.rs` (`ExprKind`, `StmtKind`), `src/stack.rs` (`stack::deep`)
 **Requirement**: TYP-02
@@ -409,8 +409,8 @@ T6 → T7 → T8 → T9
 
 - [x] SI-suffixed and `_f64` literals are `f64`; an unsuffixed integer literal where `f64` is required is `P0002`
 - [x] Diagnostics of one call come ordered by file then span start, at most one per expression
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `literals_are_f64_or_bool`, `operators_type_as_rust_types_them`, `if_and_block_take_their_value_type`, `a_let_takes_its_initializer_type`, `a_mismatch_names_both_types`, `diagnostics_come_in_source_order_one_per_expression`, `a_let_without_type_or_value_is_p0001`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `literals_are_f64_or_bool`, `operators_type_as_rust_types_them`, `if_and_block_take_their_value_type`, `a_let_takes_its_initializer_type`, `a_mismatch_names_both_types`, `diagnostics_come_in_source_order_one_per_expression`, `a_let_without_type_or_value_is_p0001`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -423,7 +423,7 @@ T6 → T7 → T8 → T9
 ### T4: Function calls and closures
 
 **What**: Calls of reached functions (declared result, each argument checked, optional trailing parameters left out per §3.2) and closures typed from the function type of the parameter they are passed to.
-**Where**: `crates/piperine-lang/src/types/call.rs`
+**Where**: `crates/piperine-language/src/types/call.rs`
 **Depends on**: T3
 **Reuses**: T2 worklist, T3 checker
 **Requirement**: TYP-02
@@ -434,8 +434,8 @@ T6 → T7 → T8 → T9
 - [x] `callee(expr)` is `Callee::Function(decl)` for a call of a function
 - [x] A closure anywhere but as an argument whose parameter has a function type is `P0001`
 - [x] `pnjlim` and `vt` of the embedded `std` check with no diagnostic (SPEC_DEVIATION: `pnjlim` calls `.abs()`/`.ln()` (T5 catalogue) and `vt` calls `temperature()` (T7 core table), so neither can check clean at T4; `pnjlim` is proven in T5 by `the_std_pnjlim_checks_clean`, `vt` in T7 by `the_std_vt_checks_clean`)
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `a_call_takes_its_declared_result`, `a_closure_takes_its_types_from_the_parameter`, `a_recursive_function_is_typed_from_its_signature`, `a_closure_outside_an_argument_is_p0001`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `a_call_takes_its_declared_result`, `a_closure_takes_its_types_from_the_parameter`, `a_recursive_function_is_typed_from_its_signature`, `a_closure_outside_an_argument_is_p0001`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -448,7 +448,7 @@ T6 → T7 → T8 → T9
 ### T5: The method catalogue
 
 **What**: `Catalogue::method(recv, name)` over the `const` table of `exp`, `ln`, `sqrt`, `abs` on `f64`; a `Deferred` method call records its `Method`; any other method is `P0001`.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs`
+**Where**: `crates/piperine-language/src/types/catalogue.rs`
 **Depends on**: T4
 **Reuses**: `docs/spec/appendix_h_library.md` H.2 (the rows)
 **Requirement**: TYP-01, TYP-02
@@ -458,8 +458,8 @@ T6 → T7 → T8 → T9
 
 - [x] `method(expr)` of `(vd / nvt).exp()` in `tests/ngspice/devices.msl` is `Method::Exp` (SPEC_DEVIATION: the `Diode` of devices.msl also needs `limit`, `v(a, k)`, contributions and params (T6, T7), so the test proves the same expression form `(vd / nvt).exp()` in a function; the devices.msl instance is proven in T9 by `the_reachable_set_of_a_twin_is_typed`)
 - [x] A method outside the table (`powf`) is `P0001` naming it
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_values`: `a_deferred_method_is_resolved`, `catalogue_methods_on_f64_are_f64`
-- [x] Gate check passes: `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_values`: `a_deferred_method_is_resolved`, `catalogue_methods_on_f64_are_f64`
+- [x] Gate check passes: `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -474,7 +474,7 @@ T6 → T7 → T8 → T9
 ### T6: Modules, params, nodes and placements
 
 **What**: `Checker::module` and `Checker::placement`: params `f64`/`bool` with default and `where`, ports and signals as nodes of a conservative nature, `gnd`, node initial values, placements with node arguments and a param block.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: None
 **Reuses**: `pom/reflect/hardware.rs` (`Module::ports`, `params`, `signals`, `Instance`), `PortKind`, `NatureKind`
 **Requirement**: TYP-03
@@ -484,8 +484,8 @@ T6 → T7 → T8 → T9
 
 - [x] `E0210`, `E0251`, `E0312`, `E0318`, `E0320` each asserted with the span of the offending construct
 - [x] A placement of a user module records `Callee::Module(decl)`; a placement of a core module is routed to T7's table by its `Resolution::Builtin`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_modules`: `params_are_f64_or_bool`, `a_default_of_the_wrong_type_is_rejected`, `a_where_that_is_not_bool_is_e0318`, `ports_and_signals_are_nodes_and_gnd_fits_any`, `a_node_init_that_is_not_f64_is_e0210`, `a_placement_checks_nodes_count_and_params`, `a_node_of_another_nature_is_e0251`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_modules`: `params_are_f64_or_bool`, `a_default_of_the_wrong_type_is_rejected`, `a_where_that_is_not_bool_is_e0318`, `ports_and_signals_are_nodes_and_gnd_fits_any`, `a_node_init_that_is_not_f64_is_e0210`, `a_placement_checks_nodes_count_and_params`, `a_node_of_another_nature_is_e0251`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -498,7 +498,7 @@ T6 → T7 → T8 → T9
 ### T7: Analog forms and the core table
 
 **What**: `Core::signature(BuiltinId)` for `ddt`, `limit`, `ac_stim`, `temperature`, `gmin`, `source_scale`, `potential`; probes through `access` aliases; contributions.
-**Where**: `crates/piperine-lang/src/types/analog.rs`
+**Where**: `crates/piperine-language/src/types/analog.rs`
 **Depends on**: T6
 **Reuses**: `pom/builtin.rs` (`BUILTINS`), `CallClass::Probe`, `StmtKind::Contribution`
 **Requirement**: TYP-04
@@ -509,8 +509,8 @@ T6 → T7 → T8 → T9
 - [x] `limit(x, f)` and `limit(x, f, seed)`, `ac_stim(mag)` and `ac_stim(mag, phase)` all check
 - [x] A core built-in with no row in `Core` (`delay`, `noise`, `ddx`, `cross`, `at`, `now`, `freq`, `analysis`, `simparam`) is `P0001`
 - [x] `E0240`, `E0410`, `E0417`, `E0450` each asserted with its span
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_analog`: `potential_probes_are_f64`, `probe_nodes_of_two_natures_are_e0240`, `a_contribution_target_that_is_no_probe_is_e0410`, `a_contribution_that_is_not_f64_is_e0417`, `ddt_ac_stim_and_environment_are_f64`, `limit_checks_its_input_function_and_seed`, `a_core_primitive_in_a_fn_is_e0450`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_analog`: `potential_probes_are_f64`, `probe_nodes_of_two_natures_are_e0240`, `a_contribution_target_that_is_no_probe_is_e0410`, `a_contribution_that_is_not_f64_is_e0417`, `ddt_ac_stim_and_environment_are_f64`, `limit_checks_its_input_function_and_seed`, `a_core_primitive_in_a_fn_is_e0450`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -523,7 +523,7 @@ T6 → T7 → T8 → T9
 ### T8: The subset classifier
 
 **What**: `Unsupported` with exhaustive `expr`, `stmt`, `pat`, `ty`, `item` functions and no wildcard arm; every construct outside TYP-02 to TYP-04 is one `P0001` that names it as the specification does.
-**Where**: `crates/piperine-lang/src/types/unsupported.rs`
+**Where**: `crates/piperine-language/src/types/unsupported.rs`
 **Depends on**: T7
 **Reuses**: `pom/body.rs`, `pom/decl.rs` enums
 **Requirement**: TYP-05
@@ -533,8 +533,8 @@ T6 → T7 → T8 → T9
 
 - [x] One test row per language construct of the spec's Out of Scope table (integers, `match`, `struct`, loops, `let mut`, generics, `digital`, `Option`, tuples, arrays, references, templates, value inputs, module results, `extern`)
 - [x] An item holding such a construct that the top does not reach raises nothing
-- [x] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_subset`: `a_construct_outside_the_subset_is_p0001`, `p0001_names_the_construct`, `unreached_items_are_not_reported`
-- [x] Gate check passes: `cargo test -p piperine-lang`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-language --test types_subset`: `a_construct_outside_the_subset_is_p0001`, `p0001_names_the_construct`, `unreached_items_are_not_reported`
+- [x] Gate check passes: `cargo test -p piperine-language`
 - [x] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit
@@ -547,7 +547,7 @@ T6 → T7 → T8 → T9
 ### T9: The M1 corpus checks clean
 
 **What**: The positive corpus: every twin of `tests/ngspice/` checks with no diagnostic, every reachable expression has a type, and the design is unchanged.
-**Where**: `crates/piperine-lang/tests/types_entry.rs`
+**Where**: `crates/piperine-language/tests/types_entry.rs`
 **Depends on**: T8
 **Reuses**: `tests/ngspice/*.msl`; `tests/support/pom.rs`
 **Requirement**: TYP-01, TYP-06
@@ -558,8 +558,8 @@ T6 → T7 → T8 → T9
 - [ ] The six twins (`divider`, `diode_iv`, `diode_series`, `ac_rc`, `tran_rc`, `isrc_r`) each check clean
 - [ ] For `DiodeIv`, `reached()` holds `DiodeIv`, `Vsource`, `Resistor`, `Diode`, `vt`, `pnjlim`, `K_B`, `Q` and nothing generic
 - [ ] `Design::dump()` is byte-identical before and after
-- [ ] Tests with exactly these names pass in `cargo test -p piperine-lang --test types_entry`: `the_reachable_set_of_a_twin_is_typed`, `the_design_is_unchanged_by_the_check`, `every_diagnostic_has_a_span_and_a_code`
-- [ ] Gate check passes: `cargo test -p piperine-lang`; the `**Build**` commands; `cargo test -p piperine-lang --test suite_hygiene`
+- [ ] Tests with exactly these names pass in `cargo test -p piperine-language --test types_entry`: `the_reachable_set_of_a_twin_is_typed`, `the_design_is_unchanged_by_the_check`, `every_diagnostic_has_a_span_and_a_code`
+- [ ] Gate check passes: `cargo test -p piperine-language`; the `**Build**` commands; `cargo test -p piperine-language --test suite_hygiene`
 - [ ] Test count: the tests named above, and no existing test removed
 
 **Tests**: unit

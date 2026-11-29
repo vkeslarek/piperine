@@ -42,7 +42,7 @@ graph TD
 | Component | Location | How to Use |
 |---|---|---|
 | Namespace registration | `crates/piperine-project/src/source_map.rs:57` (`add_namespace("piperine", headers_dir)`) | Add `spice` → `headers_dir/spice` beside it, guarded by "not already claimed" |
-| Dummy map for lang tests | `crates/piperine-lang/src/source_map.rs::dummy` | Add `spice` → `headers/spice` |
+| Dummy map for lang tests | `crates/piperine-language/src/source_map.rs::dummy` | Add `spice` → `headers/spice` |
 | Bench e2e infra | `crates/piperine-bench/tests/bench.rs` (`elab` helper) | Same pattern for validation test: elaborate `.phdl` string/file, run bench, read results |
 | Bench session / results | `piperine-bench/src/{session,objects}.rs` | Read node voltages programmatically (no `$display` parsing) |
 | Existing circuits + harness contract | `~/Git/plugins/piperine-spice/validation/` | Port 8 circuit pairs + tolerance formula `|Δ| ≤ abstol + reltol·max(|a|,|b|)` |
@@ -54,7 +54,7 @@ graph TD
 ### 1. `headers/spice/` (migration)
 
 - **Purpose**: builtin stdlib home of the models.
-- **Location**: `crates/piperine-lang/headers/spice/{lib,constants,passives,sources,controlled,switches,diode,bjt,mos,jfet}.phdl`
+- **Location**: `crates/piperine-language/headers/spice/{lib,constants,passives,sources,controlled,switches,diode,bjt,mos,jfet}.phdl`
 - **Source**: `~/Git/plugins/piperine-spice/src/` verbatim (newer copy; `Real?`
   optionals, `pub` items). `.bak`/`.experiment` files are **not** migrated.
 - **Interfaces**: `use spice::<file>;` from any project; `use spice::constants;`

@@ -11,22 +11,22 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design-d.md`
 **Status**: Draft
 **Approved**: 2026-11-23 - user: "Sim. E aceito os outros"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
-**Run typestempl**: `cargo test -p piperine-lang --test types_generics templates::`
-**Run typesimplicit**: `cargo test -p piperine-lang --test types_modules implicit::`
-**Run typestraits**: `cargo test -p piperine-lang --test types_generics traits::`
-**Run elabtempl**: `cargo test -p piperine-lang --test elab_structure templates::`
-**Run elabimplicit**: `cargo test -p piperine-lang --test elab_values implicit::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Run typestempl**: `cargo test -p piperine-language --test types_generics templates::`
+**Run typesimplicit**: `cargo test -p piperine-language --test types_modules implicit::`
+**Run typestraits**: `cargo test -p piperine-language --test types_generics traits::`
+**Run elabtempl**: `cargo test -p piperine-language --test elab_structure templates::`
+**Run elabimplicit**: `cargo test -p piperine-language --test elab_values implicit::`
 **Run irgen**: `cargo test -p piperine-ir --test model generics::`
 **Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tgen**: `cargo test -p piperine-transpile --test print generics::`
 **Run tcontrol**: `cargo test -p piperine-transpile --test print control::`
-**Run typesgen**: `cargo test -p piperine-lang --test types_generics generics::`
+**Run typesgen**: `cargo test -p piperine-language --test types_generics generics::`
 **Run srctempl**: `cargo test -p piperine-parity --test source_structure templates::`
 **Run srcimplicit**: `cargo test -p piperine-parity --test source_host implicit::`
-**Run elabparams**: `cargo test -p piperine-lang --test elab_values params::`
-**Run typeshandles**: `cargo test -p piperine-lang --test types_carriers handles::`
-**Run elabhandles**: `cargo test -p piperine-lang --test elab_structure handles::`
+**Run elabparams**: `cargo test -p piperine-language --test elab_values params::`
+**Run typeshandles**: `cargo test -p piperine-language --test types_carriers handles::`
+**Run elabhandles**: `cargo test -p piperine-language --test elab_structure handles::`
 **Run twins**: `cargo test -p piperine-cli --test twins`
 **Run bookmodules**: `cargo test -p piperine --test book modules::`
 **Run bookanalog**: `cargo test -p piperine --test book analog::`
@@ -67,16 +67,16 @@ Rules every task follows (the user's rules, repeated so a worker needs no other 
 
 ## Test Coverage Matrix
 
-> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-lang/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-18, MD-38, MD-57, MD-69, MD-71, MD-75, MD-81.
+> Generated from codebase, project guidelines, and spec - confirm before Execute. Guidelines found: `AGENTS.md`, `CLAUDE.md` ("Where the tests are", MD-28 amended by MD-72), `crates/piperine-language/tests/suite_hygiene.rs`, `.specs/STATE.md` MD-18, MD-38, MD-57, MD-69, MD-71, MD-75, MD-81.
 
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
-| Checker (`piperine-lang/src/types`) | integration | every AC the checker decides; each code with its span and the names it gives | `crates/piperine-lang/tests/{types_templates,types_implicit,types_traits}.rs` | `cargo test -p piperine-lang --test types_templates` / `--test types_implicit` |
-| Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC; each code; the POM untouched | `crates/piperine-lang/tests/{elab_templates,elab_implicit}.rs` | `cargo test -p piperine-lang --test elab_templates` / `--test elab_implicit` |
+| Checker (`piperine-language/src/types`) | integration | every AC the checker decides; each code with its span and the names it gives | `crates/piperine-language/tests/{types_templates,types_implicit,types_traits}.rs` | `cargo test -p piperine-language --test types_templates` / `--test types_implicit` |
+| Elaborator (`piperine-language/src/elab`) | integration | every elaboration-time AC; each code; the POM untouched | `crates/piperine-language/tests/{elab_templates,elab_implicit}.rs` | `cargo test -p piperine-language --test elab_templates` / `--test elab_implicit` |
 | IR (`piperine-ir`) | integration | the new field built, checked (valid and refused), printed | `crates/piperine-ir/tests/generics.rs` | `cargo test -p piperine-ir --test generics` |
 | Interpreter refusals | integration | the run-setting reads refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Source-level runs | integration | one test per run-time AC on the Rust backend, expected values computed by Rust in the test | `crates/piperine-parity/tests/{source_templates,source_implicit}.rs` | `cargo test -p piperine-parity --test source_templates` / `--test source_implicit` |
-| Spec text | integration | each amended sentence | `crates/piperine-lang/tests/spec_text.rs` | `cargo test -p piperine-lang --test spec_text` |
+| Spec text | integration | each amended sentence | `crates/piperine-language/tests/spec_text.rs` | `cargo test -p piperine-language --test spec_text` |
 | Book | integration | each owned row flipped or narrowed | `tests/book/*.rs`, `tests/book/inventory.tsv` | `cargo test -p piperine --test book_<chapter>` |
 | Repository records | integration | one assertion per removed `GAPS.md` row | `crates/piperine-cli/tests/docs.rs` | `cargo test -p piperine-cli --test docs` |
 
@@ -142,7 +142,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T84: Template values in the checker
 
 **What**: `types/templates.rs` types `Name { params }` and `Name::<G> { params }` as a value of the module's type wherever a value goes (a `const`, a param value, a function result, a `let` of a const context), replacing the `P0001` of `types/expr.rs`; a required param left unbound is `E0319`; a template-valued expression that is not const is `E0362`; a template as a carried type (`Bit<Bsim4>`, a signal) is `E0112`.
-**Where**: `crates/piperine-lang/src/types/templates.rs`
+**Where**: `crates/piperine-language/src/types/templates.rs`
 **Depends on**: T83
 **Reuses**: `Context::Const`, `Checker::generic_placement`
 **Requirement**: GN-21 (AC 1 to AC 4)
@@ -163,7 +163,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T85: Templates fold from consts and function results
 
 **What**: `TemplateFolder` (`elab/templates.rs`) folds a template from a `const`, a param, a template literal of a generic module (its `Instance` part of the interning key) and the result of a function evaluated in `ConstEval` (a binning function returns a `TemplateValue`); two equal templates are one number; a template passed through two template-typed params folds to the innermost binding.
-**Where**: `crates/piperine-lang/src/elab/templates.rs`
+**Where**: `crates/piperine-language/src/elab/templates.rs`
 **Depends on**: T84
 **Reuses**: `ConstEval`, template interning
 **Requirement**: GN-21 (AC 1), GN-22 (AC 3)
@@ -184,7 +184,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T86: Placement through a template value in the checker
 
 **What**: A call whose callee is a template-valued const expression (`cell(conns)`, `nch(l, w)(d, g, s, b)`, `C1(a, b)`) types as a placement of the template's module, its connections checked against its ports, replacing the `P0001` of `types/call.rs` and `types/module.rs`; a param block on it is `E0361`.
-**Where**: `crates/piperine-lang/src/types/module.rs`
+**Where**: `crates/piperine-language/src/types/module.rs`
 **Depends on**: T85
 **Reuses**: `Checker::placement`, the `E0361` arm
 **Requirement**: GN-22 (AC 1, AC 2)
@@ -205,7 +205,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T87: Placement through any folded template
 
 **What**: `elab/children.rs` places the module of any folded template with its folded params (identical to `Name(conns) { params }`, §8.4.9), replacing the `P0001` "a placement through a template value"; a binning function places the module and params its arguments choose; every param a template-valued expression reads is structural (phase C's `KeyParams`).
-**Where**: `crates/piperine-lang/src/elab/children.rs`
+**Where**: `crates/piperine-language/src/elab/children.rs`
 **Depends on**: T86
 **Reuses**: `template_values`, `KeyParams`
 **Requirement**: GN-22 (AC 1, AC 3), GN-20 (AC 1)
@@ -226,7 +226,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T88: `Fn(P)` bounds on modules
 
 **What**: `types/module_bounds.rs` checks a template bound to `C: Fn(P)`: the module's ports have the types and directions of `P`, in order, names not counting, a module with a result included (§8.4.5), else `E0360` naming the first port that differs; a bound `N: Tr + Fn(P)` also needs `impl Tr for` the module (`E0187` naming the module and the trait). **Amended 2026-11-23 (generics C gap verdicts G2, G7):** a param whose type is a parameter bounded by `Fn(P)` (`cell: C`, §8.4.1) holds a template, replacing the `P0001` naming the template form that T60 leaves and T71 pins on modules#10 and cheatsheet#8; that parameter, written `_` or left out, is inferred from the template the placement binds to the param (`MemoryBank::<_, 64, 32>(wl, bl) { cell: Dram1T1C { cs: 30f } }` infers `C = Dram1T1C`), else `E0181` naming it.
-**Where**: `crates/piperine-lang/src/types/module_bounds.rs`
+**Where**: `crates/piperine-language/src/types/module_bounds.rs`
 **Depends on**: T87
 **Reuses**: `Bound::Callable`, `BoundCheck`
 **Requirement**: GN-23 (AC 1, AC 2)
@@ -248,7 +248,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T89: Trait and inherent impls on a module type
 
 **What**: `Coherence` accepts `impl Mosfet for Bsim4 { .. }` and `impl Bsim4 { .. }`: `self` is the template, functions may read the template's params and return values or templates; a function that probes, reads a quantity or time is `E0122` naming it (DD3); the `E0130` arm leaves the classifier; `an_impl_on_a_module_is_e0130` is replaced by `an_impl_on_a_module_type_is_accepted` (design-d.md pins). A module bound by `N: Mosfet + Fn(..)` without the impl is `E0187` (T88) proven here with a real trait.
-**Where**: `crates/piperine-lang/src/types/coherence.rs`
+**Where**: `crates/piperine-language/src/types/coherence.rs`
 **Depends on**: None (its phase follows the previous one)
 **Reuses**: `ImplTable`, `FunctionClasses`
 **Requirement**: GN-23 (the decision of 2026-11-22), GN-03 (AC 2 as amended)
@@ -269,7 +269,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T90: Module `impl` functions run at elaboration
 
 **What**: `TemplateFolder` and `ConstEval` call a module `impl` function on a template (`nmos.vth()` in a param default or a body `let`, a method returning another template for binning), with `self` bound to the folded template and its params readable as fields; static dispatch through a `N: Mosfet` bound picks the bound module's impl.
-**Where**: `crates/piperine-lang/src/elab/templates.rs`
+**Where**: `crates/piperine-language/src/elab/templates.rs`
 **Depends on**: T89
 **Reuses**: `ImplTable::implementation`, `ConstEval`
 **Requirement**: GN-23 (the decision of 2026-11-22)
@@ -290,7 +290,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T91: `inst.name` through a template-typed param
 
 **What**: `inst.name` on an instance placed through a template-typed param (`bank.cells[3][5].sn` in shape) resolves at elaboration against the concrete module the template names (§8.4.8); a missing or non-`pub` item is `E0343`.
-**Where**: `crates/piperine-lang/src/elab/reach_through_templates.rs`
+**Where**: `crates/piperine-language/src/elab/reach_through_templates.rs`
 **Depends on**: T90
 **Reuses**: `analog-structure`'s `inst.name` resolution, `TemplateFolder`
 **Requirement**: GN-23 (AC 3)
@@ -418,8 +418,8 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 
 ### T97: The checker and the elaborator: `temperature()` an option, every caller migrated
 
-**What**: `temperature()` is typed `Option<f64>` (`CORE_ROWS`), environment class "constant during an analysis" (allowed in `analog`, reactions, body `let`s and value inputs; a const context stays `E0188`), lowered per T95; no `multiplicity()` row is added (it is a stdlib function, T99); the POM's `BuiltinKind::ImplicitParam` rows `m` and `dtemp` leave, so the names are ordinary and binding `m` at a placement is `E0320` like any unknown param. `std/constants.msl` gains `pub const AMBIENT_TEMPERATURE: f64 = 300.15;` with its doc comment (27 °C, ngspice's default, the recommended fallback of `temperature()`), and every in-tree caller of `temperature()` outside the Book and `docs/spec` (`std/analog.msl`'s `vt()` and models (user decision 2026-11-23, "Sim. E aceito os outros": `vt()` becomes `vt(t: f64) -> f64` and a model passes the temperature it chose, `vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))`; the spice-faithful models, the Book, the tests and the spec's `vt()` entry follow, and the twins keep their numbers), the spice-faithful models under `std/`, `tests/e2e/twins/temp_res.msl`, examples, the `piperine-lang`, `piperine-api` and `piperine-parity` test sources) reads `temperature().unwrap_or(AMBIENT_TEMPERATURE)`; every twin prints the same bytes and every parity target passes with `ToleranceContract` unedited.
-**Where**: `crates/piperine-lang/src/types/catalogue.rs`
+**What**: `temperature()` is typed `Option<f64>` (`CORE_ROWS`), environment class "constant during an analysis" (allowed in `analog`, reactions, body `let`s and value inputs; a const context stays `E0188`), lowered per T95; no `multiplicity()` row is added (it is a stdlib function, T99); the POM's `BuiltinKind::ImplicitParam` rows `m` and `dtemp` leave, so the names are ordinary and binding `m` at a placement is `E0320` like any unknown param. `std/constants.msl` gains `pub const AMBIENT_TEMPERATURE: f64 = 300.15;` with its doc comment (27 °C, ngspice's default, the recommended fallback of `temperature()`), and every in-tree caller of `temperature()` outside the Book and `docs/spec` (`std/analog.msl`'s `vt()` and models (user decision 2026-11-23, "Sim. E aceito os outros": `vt()` becomes `vt(t: f64) -> f64` and a model passes the temperature it chose, `vt(temperature().unwrap_or(AMBIENT_TEMPERATURE))`; the spice-faithful models, the Book, the tests and the spec's `vt()` entry follow, and the twins keep their numbers), the spice-faithful models under `std/`, `tests/e2e/twins/temp_res.msl`, examples, the `piperine-language`, `piperine-api` and `piperine-parity` test sources) reads `temperature().unwrap_or(AMBIENT_TEMPERATURE)`; every twin prints the same bytes and every parity target passes with `ToleranceContract` unedited.
+**Where**: `crates/piperine-language/src/types/catalogue.rs`
 **Depends on**: T96
 **Reuses**: `CoreSig`, `elab/analog.rs`
 **Requirement**: GN-24 (AC 2), GN-25 (AC 1, AC 2, AC 3)
@@ -464,7 +464,7 @@ T94 → T95 → T96 → T97 → T98 → T99 → T100 → T101 → T102
 ### T99: The stdlib `multiplicity()` over `simparam`
 
 **What**: First check that `analog-operators`' `simparam(name) -> Option<f64>` (no default argument) and the `simparam` table and `--simparam` flag are on `main`; if not, stop the batch and report. Then (user decision 2026-11-23, "É, melhor voltar Option", refined the same day: a stdlib function, nothing in the core) `std/analog.msl` gains `pub fn multiplicity() -> Option<f64> { simparam("multiplicity") }` beside `vt()`, and `std/constants.msl` gains `pub const DEFAULT_MULTIPLICITY: f64 = 1.0;` beside `AMBIENT_TEMPERATURE`, each with its doc comment (ngspice's default `m`; the recommended fallback `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)`). No `CORE_ROWS` row, no `Env` read, no ABI field, no `Request` field, no `--multiplicity` flag, no `E0802`: the run sets it as any `simparam` entry (`simparam = { multiplicity = 4.0 }`, `--simparam multiplicity=4.0`).
-**Where**: `crates/piperine-lang/std/analog.msl`
+**Where**: `crates/piperine-language/std/analog.msl`
 **Depends on**: T98
 **Reuses**: `simparam` (`analog-operators`), `std/constants.msl`
 **Requirement**: GN-24 (AC 1, AC 3, AC 6)
@@ -773,7 +773,7 @@ Proof: run elabtempl | test a_template_param_value_over_the_placing_modules_para
 Proof: run srctempl | test a_template_param_value_over_the_parents_params_places_per_instance ... ok
 
 **C109** - The build gives no warning on the crates this phase touches, and the hygiene guard passes. (GN-30, AC 2; every batch)
-Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-language -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 ---
 
@@ -830,7 +830,7 @@ Remaining `P0001`s in the template/callee paths (grep of `unsupported(` in `type
 - **Finding 36, done** (f6661fe60): a template value handed to a param of module type makes every param it reads structural, through the same read the head of a placement through a template uses (`elab/structural.rs::params_that_feed_key_params` -> `collect_choice_params`). It folds per instance, in the top module and in a placed one. C164 covers it at the checker, elaboration and source levels (`RigParamTemplates` in `callees.msl`: binning by the parent's length, with values computed in Rust).
 - **Finding 38, `GAPS.md` row L88**, owner `generics` phase E. Running an array of templates needs three things: the classifier must name the module through an element, the const evaluator must fold the array and its index, and generation must carry it. That is a feature, not a fix. `docs.rs` is re-pinned to 21 loud rows, L1 to L88.
 - **§8.4.1 amendment:** approved by the user ("ACeito os dois"), marker replaced. The §1.4.7 sentence carried no pending marker; its paragraph already holds the user's approval line.
-- **The sweep: NOT STARTED, handed off at this commit boundary** because the context is large. The inventory to classify is every `unsupported(` / `ConstFault::Unsupported` site in `crates/piperine-lang/src/{types,elab}`: 492 sites in 80 files (`grep -rn "unsupported(\|Unsupported {" crates/piperine-lang/src/types crates/piperine-lang/src/elab`).
+- **The sweep: NOT STARTED, handed off at this commit boundary** because the context is large. The inventory to classify is every `unsupported(` / `ConstFault::Unsupported` site in `crates/piperine-language/src/{types,elab}`: 492 sites in 80 files (`grep -rn "unsupported(\|Unsupported {" crates/piperine-language/src/types crates/piperine-language/src/elab`).
   - For each site, record three things: the message; whether source reaches it, probed with `piperine check <file>.msl` (binary at `$CARGO_TARGET_DIR/debug/piperine` after `cargo build -p piperine-cli --bin piperine`); and its disposition (fixed, a `GAPS.md` row, or an internal guard with the reason it cannot be reached).
   - A reachable site inside phase D's scope (templates, module impls, run settings, callables, generics) is fixed; one outside it gets a row.
   - The callee and template paths are already classified (fix round 14 above: L83 to L87 and the guards).
