@@ -3435,3 +3435,91 @@ Accepted. MSL can no longer write `finish: false`, but the field is still a valu
 
 - **R17-1**: `a_false_finish_field_does_not_end_the_run` (`crates/piperine-api/tests/records/records.rs:374`) proves only `Record::holds("finish")` on hand-built records, not a run that goes on past a false `finish`. It spells `"sim"`/`"finish"` instead of `ReservedStream`/`ReservedField`, which is allowed in test code. A stronger proof would feed a `sim` observation with `finish = false` through `Streams::finish_of`.
 - **R17-2**: the verdict code still compares `"kind"`, `"name"` and `"target"` as texts (`verdict.rs:95-96`). These are fields of `check` that only the host's target tally reads, outside A5's scope and `ReservedField`'s four. Left for spec-closure if wanted.
+
+## Phase 16 (B7 II with B8 (b), (c): `Range`, `Iterator`, `Option`, the method catalogue, T110 to T114)
+
+**Verdict**: FAIL (three Medium findings, five Low). Every gate is green, and no golden, twin, record or Book output moved.
+**Head**: 975c6a92b on `feature/code-clarity-p16`. Phase diff: `7bf4eb280..975c6a92b` (the second parent of the merge f3bc36055, so P17's work is excluded; the merge base 986e3233f is its ancestor). Commits e8809366d, 7e10a960b, fc2c44827 (post-merge fix), e53411a79, 05b4861d7, 975c6a92b.
+**Verifier**: independent sub-agent (Opus; author != verifier). I reran the gates myself, one cargo command at a time, with `CARGO_TARGET_DIR=/var/tmp/piperine-target-a`, `TMPDIR=/var/tmp/piperine-tmp-a`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, after touching `crates/piperine-repository-guards/src/*.rs`. I also probed the built `piperine` binary with small `.msl` files.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` (Build line) | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards --test suite` / whole crate | 29 passed / 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 49 result lines, 1 476 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-transpile` | 168 passed, 0 failed (the `mutated.rs` panics are the expected mutation cases) |
+| `cargo test -p piperine-cli` | 144 passed, 0 failed |
+| `cargo test -p piperine --test book --test integrated` | 400 passed, 0 failed |
+| `cargo test -p piperine-parity` (whole, `source_values` included) | 15 result lines, 658 passed, 0 failed (the `rt.rs:335` panics are the expected-panic cases) |
+| `cargo test -p piperine-api -p piperine-plan -p piperine-ir -p piperine-interp` | 19 result lines, 613 passed, 0 failed |
+
+### Checks
+
+| Check | Evidence | Holds |
+| --- | --- | --- |
+| Done-when boxes T110 to T113 | named tests exist and pass (`option_range_and_iterator_are_std_declarations`, `every_method_of_the_appendix_catalogue_is_declared_in_std`, `a_generic_method_with_an_fn_bound_checks_and_elaborates`, `an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_binding`); probes: `Range { }` is `E0186`, `extern "intrinsic" struct` outside std is `E0125`, `fn f(r: Range<u8>)` and `let i: Iterator<f64> = ..` are `P0001` | yes |
+| T114 boxes | builtins allowance 4 (carrier rows), spelling 97 in 30: departure annotated; `the_revision_note_names_every_special_case_removed` exists and passes; P17's two unticked boxes re-ticked | partly (P16-3) |
+| Approved text intact | tasks.md diff removes only `- [ ]` lines and P17's two `>` unticks; departures and notes added under each box; design.md has "Decisions of T110" to "T114" | yes |
+| Valid programs unchanged | no golden, `.stdout`, twin or record file in the diff; transpile goldens, twins, Book, parity green. Probes: `Option::Some`, a model's own `Option`, `enum Mode { None, .. }` with `use Mode::*`, `map`/`sum`/`unwrap_or_else`, `Float<N>`/`UInt<N>` generic functions, `rev().sum()` on a range, a user trait impl on `f64` all check | yes |
+| Refused-program changes declared | `Range<T>`/`Iterator<T>` written by a model `P0001` (H.9, §1.5.11); intrinsic struct expression `E0186` (`E0186` row); `.rise()`/`.fall()` and removed names `E0161` on every receiver (Appendix H rule 1, Appendix G removed-names row; design T114 2, 3) | yes |
+| No test lost or weakened | removed: `an_extern_intrinsic_method_is_refused_p0001` and `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180`, both inverted on purpose (the form now exists), renamed in design.md T112 9 / tasks T113 note. No repoint ledger needed (the claims inverted). The T100 contract table still cites the old names (P16-4) | yes, citation stale |
+| Ratchets only shrank | builtins 7 → 4, Appendix H 75 → 0, spelling 172 in 44 → 97 in 30, `free_functions` −2, `repeated_type_names` −2, `undeclared_words` −6, `undocumented_items` −5. Added: `long_functions` +2 (`IntrinsicBinding::method`, one arm per variant; `Inference::unify`, one arm per type form: both acceptable), `uncited_tests` +1 (P16-4), glossary `revision` (used by the §0.11 test) | yes, one row avoidable |
+| Spec Part VII | §22.10 to §22.12 follow §22.9 Records; each fence equals its `std` file (library tests green); Sources, Index and engine rows present; §0.11 rows S4 to S6, two broken anchors fixed | yes |
+| Spec consistency | Part I §3 rule 10 says an intrinsic method is "typed from its declared signature" (`part_i_values.md:974`); 17 are not (P16-2). Appendix G D2 (`appendix_g_scope.md:434`) still says the catalogue's names "exist without a declaration" (P16-8) | no |
+| Book | library chapter gains `std::sequences`, `std::option`, `std::numbers`, engine rows (39), cheat sheet; Book tests green | yes |
+| Code rules | no free functions, macros, `#[allow]` or abbreviations added; `IntrinsicBinding`, `RemovedNames`, `NumberFamily`, `CarrierMethod` are types with methods. Row-index constants (P16-7) | mostly |
+| Commit subjects and trailer | the five task subjects plus the post-merge `fix(lang)`; trailer on all six | yes |
+
+### Judgements on the coordinator's decisions
+
+- **T110: a model writing `Range<T>`/`Iterator<T>` is `P0001`, `let` annotations included.** Accepted as declared (H.9, §1.5.11), with the cost stated: S5 is only half removed, since the types are now nameable by `std` alone, and an unannotated `let` accepts what an annotated one refuses. The wording is wrong for the `let` case (P16-5). The reason (a written `Iterator<T>` loses reversibility) is sound.
+- **T111: `Option::Some(x)` accepted; a model's `Option` is just an enum.** Accepted. It is what an ordinary enum gives, and probes confirm that a model's own `Option` and `None` variant shadow cleanly.
+- **T112: the four carrier methods stay `BUILTINS`.** Accepted on merit. `changed`/`prev` belong to a declaration kind (carrier, param, array element), not a value type; a local `f64` must not gain them, and no bound of the language ranges over declaration kinds. A `Carrier` bound would be a new language form (S10's family), which is the user's call at T155. The carrier rows are now read by row (`Builtin::of`), not by spelling.
+- **T112: `Float<N>` const-generic impl target.** Accepted. It is general (a user `fn f<const N: usize>(x: Float<N>)` checks, §1 rule 5).
+- **T112: `numbers.msl` writes `Float<N>` instead of `Self`.** This is a defect to fix, not an acceptable state (P16-1).
+- **T112/T113: 17 methods typed by contract.** Partly accepted. Reversibility (`iter`, `enumerate`, `rev`, and `map`/`filter`/`zip` keeping it) and the inlined in-place closure are real engine contracts that `Iterator<T>` cannot carry, and §22.10 states them. `expect` and `contains` need no contract, though: `msg: str` is already a §3 type, and `T: PartialEq` can be a bound on a separate `impl<T: PartialEq, const N: usize> [T; N]` (today it is a doc comment, the S15 pattern). Part I §3 rule 10 also does not say that any method is typed by contract (P16-2).
+- **T113: array methods in `sequences.msl`.** Accepted.
+- **T114: `RemovedNames` table.** Accepted. It words a refusal only after the resolver or lookup has already missed (`imports.rs`, `call.rs:method_not_found`), and decides nothing.
+- **T114: removed methods `E0161` on every receiver; `.rise()`/`.fall()` on a non-carrier `E0161`.** Accepted. This aligns with Appendix H rule 1 and Appendix G. It leaves `x.changed()` on a local `P0001` (P16-6).
+- **T114: spelling allowance 97 in 30, not empty.** Partly accepted (P16-3). Most of what remains is lexer, parser, printer and keyword (`crate`/`self`/`super`/`Self`) text, which the guard should not measure at all. About 25 of the rows are item lookups by spelling that T114's "the remaining string comparisons go" covers.
+- **Glossary `revision`, the revision-note test.** Accepted. The test checks every link of each removed case and found the two broken S3/S15 anchors.
+
+### P16-1 (Medium): `Self` in a generic `impl` has no arguments; the workaround in `std` leaves a user-visible bug unowned
+
+`Frame::SelfTy` (`crates/piperine-lang/src/pom/resolve/names.rs:371`) resolves `Self` to the last segment's resolution of the self type, without its generic arguments. T112 met this and wrote `Float<N>`/`UInt<N>`/`Int<N>` (and T113 wrote `Option<T>`) where Appendix H writes `Self` (design.md "Decisions of T112" 6). The bug is not `std`-only. Probe: `enum Maybe<T> { No, Yes(T) } impl<T> Maybe<T> { fn same(self) -> Self { self } }` gives `E0187` "`Maybe` takes 1 generic arguments, found 0". That contradicts §1.2.13 and §3.7.2 ("`Self` is the type the trait is implemented for"). The bug predates the phase (names.rs is unchanged except one line), but the phase found it and left no owner: no task, no ROADMAP row, no test. Under "code follows spec" this is a defect. **Fix**: make `Self` in an `impl` the full self type, with the impl's generic parameters as arguments; add a test with a user generic `impl` returning `Self`; then let `std` write `Self` as Appendix H does. Or, at minimum, add an owning task and a test that pins the current refusal.
+
+### P16-2 (Medium): Part I §3 rule 10 says intrinsic methods are typed from their signatures; 17 are not, two of them needlessly
+
+`part_i_values.md:974` says an `extern "intrinsic"` method is "typed from its declared signature". `Method::is_typed_by_contract` (`crates/piperine-lang/src/types/callee.rs:129`) bypasses the declaration for 17 rows (`call.rs` `method_on_value` sends them to `payload_row`). So the declared signature is not what the checker uses, which is S14's "the source says one thing, the compiler another" for those rows. Probes: `Some(1.0).expect(3)` gives `P0001` "a message that is not a string literal" although the declaration says `msg: str`. `a.iter().map(g)` with a named `fn g` or a closure variable gives `P0001`, although `F: Fn(T) -> U` admits both, and a user generic method with the same bound accepts them (T113 5). No test checks that each contract row's result agrees with its declared signature. **Fix**: (a) type `expect` from its signature (every `str` is a text at elaboration). (b) Declare `contains` in `impl<T: PartialEq, const N: usize> [T; N]` and type it from its signature. (c) Amend §3 rule 10 to name the contract-typed rows and point at §22.10 and H.7 rule 3. (d) Add a test asserting that each contract row's result fits its declared signature.
+
+### P16-3 (Medium): T114 left item lookups by spelling that its task names
+
+T114 "What": "`types::Method`'s name table and the remaining string comparisons go". The departure keeps 97 comparisons in 30 files. Most are not item lookups (lexer 13, parser, printer, path keywords), and they belong outside the guard's measure, not in its allowance. Others are item lookups by spelling that T114 could delete:
+- The S17 primitive rows matched by `id.info().name` spelling in three duplicate tables: `types/carrier/carrier.rs:258-264`, `types/value/lowering.rs:42-51` and `types/traits/impl_table.rs:344-350` (`"fN"`, `"bool"`, `"str"`, `"uN"`, `"iN"`, `"usize"`, `"isize"`, `"Event"`). This is the same pattern `NumberFamily` replaced for `UInt`/`Int`/`Float` in this very phase.
+- `pom/resolve/context.rs:396` `name == "default"`: the member of the `std` trait `Default` (T103), found by spelling. It is `LanguageItem::DefaultFunction`.
+- `pom/resolve/classify.rs:109` `t.info().name == "Nature"` and `:423` `== "Fn"`: S10 rows found by spelling.
+
+**Fix**: add a `BuiltinId` primitive classification, as `NumberFamily` does, used by the three tables; read `Default::default`, `Nature` and `Fn` by item or row. Narrow `no_std_item_is_found_by_its_spelling` to exclude the lexer, parser and printer (token text is not an item), so the allowance can reach empty as T114's box requires. Anything still left is listed for T155 by name.
+
+### P16-4 (Low): the T100 contract table cites two deleted tests; an uncited row was added instead
+
+`tasks.md:4110` and `:4113` still name `an_extern_intrinsic_method_is_refused_p0001` and `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180`. T103 updated its own row ("T103; was …"); T112 and T113 did not. Because the new name went uncited, T112 added an `uncited_tests.tsv` row. **Fix**: update both rows to the new names, with "T112: checks" / "T113: checks", and drop the `uncited_tests.tsv` row.
+
+### P16-5 (Low): the `P0001` for a written iterator or range type contradicts the program
+
+`let i: Iterator<f64> = a.iter();` reports "an iterator that is not a chain written where it is used or bound by a `let` is not supported yet". The iterator *is* bound by a `let`; what is refused is the written type. The same holds for `RangeThatIsNotWrittenWhereIt` (`refusal/forms.rs:197`, `:335`). **Fix**: a form that names the written type ("`Iterator<T>` written in a model"), declared in H.9 beside the rule.
+
+### P16-6 (Low): `x.changed()` on a local is `P0001`, `x.rise()` is `E0161`
+
+`call.rs:481` exempts a carrier-method name from `E0161` on a closed receiver, so `let x = 1.0; x.changed()` says "not supported yet". The language will never support it (design T112 7), and `x.rise()` on the same receiver is now `E0161`. **Fix**: drop the exemption so it is `E0161` (Appendix H rule 1, B.1), and declare the change.
+
+### P16-7 (Low): builtin row indices are bare constants
+
+`pom/builtin.rs:40-60` (`UINT_FAMILY_ROW = 6` … `INFLOW_ROW = 17`) must match the order of `BUILTINS`, and no test checks this. T111 already shifted every index by removing three rows. The post-merge fix fc2c44827 cured the same fragility for language items with a table column. **Fix**: give `BuiltinInfo` a role column (family or carrier method), or add a test that each constant's row has the expected name.
+
+### P16-8 (Low): Appendix G D2 is stale
+
+`docs/spec/appendix_g_scope.md:434` still decides that "library names exist without a declaration: a closed catalogue …". After T112 and T113, every one is a `std` declaration. **Fix**: amend the decision text, or add a "superseded by S4 (§0.11)" note as D7 does.
