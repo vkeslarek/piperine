@@ -1,8 +1,8 @@
 //! The naming guards (CC-05, CC-10 AC 4): every declared name is made of words of the dictionary or
-//! terms of the domain glossary, and no bare type name is declared twice in product code. Ratchets
-//! over `allowances/<crate>/<guard>.tsv`.
+//! terms of the domain glossary, and no bare type name is declared twice in product code. No
+//! allowance holds a finding of either: a name that fails is renamed.
 
-use piperine_repository_guards::{Allowance, Dictionary, Glossary, ItemScan, NamingRules, RenameMap, SourceTree};
+use piperine_repository_guards::{Dictionary, Glossary, ItemScan, NamingRules, RenameMap, SourceTree};
 
 #[test]
 fn every_declared_name_is_words_or_glossary() {
@@ -28,12 +28,4 @@ fn the_rename_map_is_complete_and_collision_free() {
     assert!(map.collisions().is_empty(), "renames.tsv gives one new name to one place twice:\n{}", map.collisions().join("\n"));
     let declared = map.collisions_with_declared(&ItemScan::of(&SourceTree::of_workspace()));
     assert!(declared.is_empty(), "renames.tsv gives a type or trait the name another file declares today:\n{}", declared.join("\n"));
-    let keys = map.allowance_keys();
-    let mut unanswered = Vec::new();
-    for crate_name in SourceTree::crate_names() {
-        for guard in ["undeclared_words", "repeated_type_names"] {
-            unanswered.extend(Allowance::read(&crate_name, guard).keys().filter(|key| !keys.contains(*key)).map(|key| format!("{crate_name}/{guard}: {key}")));
-        }
-    }
-    assert!(unanswered.is_empty(), "naming allowance rows with no row in renames.tsv (give the name a new one, or a glossary term):\n{}", unanswered.join("\n"));
 }
