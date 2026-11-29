@@ -68,7 +68,7 @@ Nothing is imported from `piperine-lang`: the patterns are copied, the crate sta
 | System | Integration Method |
 | ------ | ------------------ |
 | `piperine-lang` (`msl-elab`) | depends on this crate; writes through `IrBuilder` |
-| `piperine-interp` | depends on this crate; reads through handles and `Body::dependencies` |
+| `piperine-interpreter` | depends on this crate; reads through handles and `Body::dependencies` |
 | `crates/piperine-solver/tests/workspace_shape.rs` | `RETIRED_CRATES` drops `piperine-ir` and `DEFAULT_MEMBERS` gains the new crate, in the task that creates it (Q6) |
 
 ---

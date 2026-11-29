@@ -227,7 +227,7 @@
 | piperine-analog-solver | 109 | 0 |
 | piperine-api | 295 | 0 |
 | piperine-digital-solver | 160 | 0 |
-| piperine-interp | 71 | 0 |
+| piperine-interpreter | 71 | 0 |
 | piperine-ir | 157 | 0 |
 | piperine-plan | 64 | 0 |
 | piperine-solver | 401 | 0 |

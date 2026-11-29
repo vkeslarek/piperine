@@ -182,7 +182,7 @@ spells `P0002`.
 | `piperine-cli` | `--param` text by type (B5); `E0810` for a top with a node port |
 | `piperine-api` | `NodeSource`, `Session::source`, `Session::source_at`; `E0105`/`E0705` on a run fault |
 | `piperine-transpile` | `rt::TableModel`, the printer arm of `Expr::Table`/`TableSlope` (B6) |
-| `piperine-interp` | refuses `Expr::Table`/`TableSlope` and non-`f64`/`bool` params by name |
+| `piperine-interpreter` | refuses `Expr::Table`/`TableSlope` and non-`f64`/`bool` params by name |
 | The Book (`tests/book/`, `inventory.tsv`) | rows printing `P0002`, the L28 and L57 rows, the top-port rows |
 
 ---

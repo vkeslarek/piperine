@@ -11,14 +11,14 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/resolved-nets/design.md`
 **Status**: In Progress - B1 and B2 (T1 to T10) done and on `main`; B3 onward (T11 to T39) re-planned 2026-11-22 for the explicit-unknowns model (MD-78) and waiting for the user's approval of this plan and of spec Q2 to Q4
 **Approved**: 2026-11-21 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12" and, 2026-11-21, "pode ir tocando como previsto, parando só depois da revisão no item 13" (B1 and B2 as planned then; the re-plan of B3 onward has no approval yet)
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run typesnatures**: `cargo test -p piperine-lang --test types_analog natures::`
 **Run elabnatures**: `cargo test -p piperine-lang --test elab_analog natures::`
 **Run sourcenatures**: `cargo test -p piperine-parity --test source_carriers natures::`
 **Run relax**: `cargo test -p piperine-digital-solver --test engine relax::`
 **Run prototran**: `cargo test -p piperine-solver --test protocol protocol_transient::`
 **Run irresolved**: `cargo test -p piperine-ir --test model resolved::`
-**Run interp**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run transresolve**: `cargo test -p piperine-transpile --test digital resolve::`
 **Run sourceresolved**: `cargo test -p piperine-parity --test source_carriers resolved::`
@@ -83,7 +83,7 @@ Rules every task follows:
 | Checker (`piperine-lang/src/types`) | integration | every static AC; each code with its span and the names it cites | `crates/piperine-lang/tests/types_natures.rs` | `cargo test -p piperine-lang --test types_natures` |
 | Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; `E0225`, `E0242`, `E0339` across instances, `E0187` of a drive; the instances of `resolve` | `crates/piperine-lang/tests/elab_natures.rs` | `cargo test -p piperine-lang --test elab_natures` |
 | IR (`piperine-ir`) | integration | the new forms built, checked, printed | `crates/piperine-ir/tests/resolved.rs` | `cargo test -p piperine-ir --test resolved` |
-| Interpreter refusals | integration | each new IR form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new IR form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the value, drive and others pins; the drive layout; the resolver's binding | `crates/piperine-plan/tests/digital_shape.rs` | `cargo test -p piperine-plan --test digital_shape` |
 | Printer (`piperine-transpile`) | integration | `Expr::Resolve` compiled and called per count | `crates/piperine-transpile/tests/resolve.rs` | `cargo test -p piperine-transpile --test resolve` |
 | Digital solver | integration | relaxation with absent and present drives, the pass bound, no latch | `crates/piperine-digital-solver/tests/relax.rs` | `cargo test -p piperine-digital-solver --test relax` |

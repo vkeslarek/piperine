@@ -37,7 +37,7 @@ Rows marked `y` are settled by a recorded decision, by code or by a run made whi
 | --------------------- | -------------- | --------- | ---------- |
 | Parity is its own small feature: a twin per fixture, one contract per domain, one test per fixture | as stated | S9, user: "Concordo e pode disparar" | y |
 | The five fixtures | `divider`, `diode_iv`, `diode_series`, `ac_rc`, and `tran_rc` as the RC transient | S1; `tests/ngspice/tran_rc.cir` exists and ngspice-47 runs all five (checked 2026-11-15) | y |
-| Hosting crate | a new crate `crates/piperine-parity` (`publish = false`): the harness is its library, the fixture tests its integration targets | the root package does not compile; MD-28 puts a target in the crate it exercises, and this is the only crate that exercises the whole chain; keeping process spawning out of `piperine-interp` | y |
+| Hosting crate | a new crate `crates/piperine-parity` (`publish = false`): the harness is its library, the fixture tests its integration targets | the root package does not compile; MD-28 puts a target in the crate it exercises, and this is the only crate that exercises the whole chain; keeping process spawning out of `piperine-interpreter` | y |
 | Where the twins live | `tests/ngspice/<name>.msl` beside `<name>.cir`, with the shared `devices.msl` | one directory per corpus; `mod devices;` in a twin finds the file by MD-55's on-disk rule | y |
 | The MSL models | `tests/ngspice/*.msl`, moved unchanged | they build on today's POM with zero diagnostics | y |
 | No `uic` in MSL | the transient twin declares `out` as a held node (`= 0.0`) | §16 H6: "There is no `uic`"; H1 gives the same start as ngspice's `uic` with a discharged capacitor | y |

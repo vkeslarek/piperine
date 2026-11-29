@@ -20,7 +20,7 @@ flowchart TD
     TR --> SO[solver, through piperine_abi_1]
     PJ[piperine-parity Project: crate graph → circuit] --> SRC
     PJ --> SO
-    INT[piperine-interp, frozen] -. refuses every new form .- IR
+    INT[piperine-interpreter, frozen] -. refuses every new form .- IR
 ```
 
 Three ideas carry the design.
@@ -47,7 +47,7 @@ Three ideas carry the design.
 | `Child(...) { r: r_top }` | `Child::params: Vec<(u32, ChildValue)>`, `ChildValue::{Const(Constant), Expr(ExprId)}` | **new A6** |
 | `c.prev()`, and inside `rise()` and `fall()` | `Expr::Previous(u32)`: the carrier's value before its most recent change, of type `Flagged` | **new A7** |
 
-Each amendment follows the rule of `ir-rust` T24 to T27: model, builder method, `check()` rule, printer form written only when present, dependency set, and a refusal arm in `piperine-interp` and, until its own task lands, in `piperine-transpile`. Every earlier golden print stays byte-identical.
+Each amendment follows the rule of `ir-rust` T24 to T27: model, builder method, `check()` rule, printer form written only when present, dependency set, and a refusal arm in `piperine-interpreter` and, until its own task lands, in `piperine-transpile`. Every earlier golden print stays byte-identical.
 
 ### From a source form to IR nodes the contract already has
 
@@ -166,7 +166,7 @@ Literal typing is bidirectional and local, in the order the spec lists: an expec
 | ------ | ------------------ |
 | `piperine-lang` | new modules under `types/` and `elab/`; the two public entry points keep their signatures |
 | `piperine-ir`, `piperine-plan`, `piperine-transpile` | additive: new variants, new plan entries, new printer arms |
-| `piperine-interp` | one refusal arm per new variant and one test; nothing else (R1) |
+| `piperine-interpreter` | one refusal arm per new variant and one test; nothing else (R1) |
 | `piperine-parity` | `Project`, eight test targets, MSL bench sources under `tests/buck/` |
 | `piperine-abi`, the three solver crates | unchanged |
 | `examples/buck` | sources unchanged; `README.md` and `GAPS.md` updated at the end |

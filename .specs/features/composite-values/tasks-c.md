@@ -11,13 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/composite-values/design-c.md`
 **Status**: Draft (executing on the launching agent's instruction)
 **Approved**: 2026-11-23 - user: "Aprovo o plano da fase C"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run abi**: `cargo test -p piperine-abi --test contract array_pins::`
 **Run dsarr**: `cargo test -p piperine-digital-solver --test plan array_nets::`
 **Run bind**: `cargo test -p piperine-solver --test transient array_windows::`
 **Run rt**: `cargo test -p piperine-transpile --lib rt::array`
 **Run irarr**: `cargo test -p piperine-ir --test model carrier_arrays::`
-**Run interp**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planarr**: `cargo test -p piperine-plan --test shape carrier_arrays::`
 **Run tarr**: `cargo test -p piperine-transpile --test digital carrier_arrays::`
 **Run typesarr**: `cargo test -p piperine-lang --test types_carriers carrier_arrays::`
@@ -46,7 +46,7 @@ Rules every task follows:
 - **The code follows the spec.** `docs/spec/` is the grammar and semantics authority (DC1: §5.1.8 and MD-78 over the older CV-24 wording). A divergence a task cannot fix in its scope stops the task and is reported.
 - **Tests state the spec, not the code.** Expected values are the spec's own value or the same expression evaluated by Rust in the test; each assertion cites its rule. Test functions have exactly the names `## Checks` cites. No test is removed, weakened or skipped beyond the table above.
 - **Code clarity (the user's rules, `.specs/features/code-clarity/spec.md`).** Readable at a glance; the module tree says where each thing is; each crate one purpose; **no free function, tests included** (every function has an owner type; a test's helpers are methods of a fixture type); one purpose per type; **no abbreviated name** (`element`, not `elem`; `index`, not `idx`; OO names); no god method and no needless abstraction; the data path evident. **Every new type, method, field and variant carries a `///` doc comment**; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches. New concerns go to the files design-c.md "Components" names, never into `print/value.rs` or `types/expr.rs` beyond a dispatch arm.
-- **Conventions.** New IR `Expr`/`Stmt`/`EventSource` variants are appended last; new IR and ABI fields carry `#[serde(default)]` or are appended at the end of their `#[repr(C)]` struct. The interpreter refuses every new IR form by name (R1) in the same task that adds the form, and `crates/piperine-interp/tests/frozen.rs::each_composite_values_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models live in `crates/piperine-parity/tests/carrier_arrays/*.msl`.
+- **Conventions.** New IR `Expr`/`Stmt`/`EventSource` variants are appended last; new IR and ABI fields carry `#[serde(default)]` or are appended at the end of their `#[repr(C)]` struct. The interpreter refuses every new IR form by name (R1) in the same task that adds the form, and `crates/piperine-interpreter/tests/frozen.rs::each_composite_values_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level models live in `crates/piperine-parity/tests/carrier_arrays/*.msl`.
 - **Cross-lane files**: `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering; `tests/book/inventory.tsv` changes only in the rows T89 names.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no merge.
 - **`lessons.py` is not run** during this feature (its `list` rewrites `.specs/lessons.json` and `.specs/LESSONS.md`).
@@ -64,7 +64,7 @@ Rules every task follows:
 | Binding (`piperine-solver`) | integration | a window binding an element and a sub-array; a count mismatch refused | `crates/piperine-solver/tests/array_windows.rs` | `cargo test -p piperine-solver --test array_windows` |
 | Runtime (`piperine-transpile/src/rt`) | unit | all branches, the index bound at and past the end | inline `#[cfg(test)] mod tests` of `rt/array.rs` | `cargo test -p piperine-transpile --lib rt::array` |
 | IR (`piperine-ir`) | integration | each new form built, typed, checked (valid and refused), printed, serialized | `crates/piperine-ir/tests/carrier_arrays.rs` | `cargo test -p piperine-ir --test carrier_arrays` |
-| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the array pin's count, init form, element cells and statements; node arrays; windows | `crates/piperine-plan/tests/carrier_arrays.rs` | `cargo test -p piperine-plan --test carrier_arrays` |
 | Printer (`piperine-transpile/src/print`) | integration | each form compiled by `rustc` from hand-built IR and run | `crates/piperine-transpile/tests/carrier_arrays.rs` | `cargo test -p piperine-transpile --test carrier_arrays` |
 | Checker (`piperine-lang/src/types`) | integration | every checker-decided AC with its code, span and name | `crates/piperine-lang/tests/types_carrier_arrays.rs` | `cargo test -p piperine-lang --test types_carrier_arrays` |
@@ -285,7 +285,7 @@ T86 → T87 → T88 → T89 → T90
 
 - [x] `element_forms_are_checked_against_the_array` passes under `**Run irarr**`
 - [x] `each_composite_values_form_is_refused_by_name` passes under `**Run interp**` with the three expressions and the event source added
-- [x] Gate check passes: Task (`piperine-ir`, `piperine-interp`)
+- [x] Gate check passes: Task (`piperine-ir`, `piperine-interpreter`)
 
 **Tests**: integration
 **Gate**: task
@@ -307,7 +307,7 @@ T86 → T87 → T88 → T89 → T90
 
 - [x] `commit_targets_and_windows_are_checked` and `an_element_commit_in_a_loop_is_one_statement` pass under `**Run irarr**`
 - [x] `each_composite_values_form_is_refused_by_name` passes under `**Run interp**`
-- [x] Gate check passes: Task (`piperine-ir`, `piperine-interp`)
+- [x] Gate check passes: Task (`piperine-ir`, `piperine-interpreter`)
 
 **Tests**: integration
 **Gate**: task
@@ -823,7 +823,7 @@ Proof: run book | test the_memory_bank_is_refused_for_its_generic_module ... ok
 Proof: `cargo test -p piperine-cli --test twins`
 
 **C145** - The build has no warning. (CV-35, AC 2; T90)
-Proof: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
+Proof: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 
 **C146** - An array of carriers of length 0 (§1.2.3) elaborates as an empty array: no carrier, the whole read is `[]`, every element is `E0104`, it connects to an empty array port, and an array of no node names no node. (CV-23, AC 1; fix round, finding 3)
 Proof: run elabarr | test an_array_of_length_zero_is_an_empty_array ... ok

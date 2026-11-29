@@ -485,7 +485,7 @@ impl<const N: usize> Neg for RealDual<N> {
 #[cfg(test)]
 mod tests {
     use super::{RealDual, RuntimeReal};
-    use piperine_interp::InterpreterDual as Reference;
+    use piperine_interpreter::InterpreterDual as Reference;
 
     /// The fixed points the dual numbers are checked at.
     struct SamplePoints;

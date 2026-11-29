@@ -1197,7 +1197,7 @@ dependencies = [
  "piperine-abi",
  "piperine-digital-solver",
  "piperine-heap-fixtures",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-lang",
  "piperine-numbers",
@@ -1248,7 +1248,7 @@ name = "piperine-heap-fixtures"
 version = "0.2.0"
 
 [[package]]
-name = "piperine-interp"
+name = "piperine-interpreter"
 version = "0.2.0"
 dependencies = [
  "piperine-abi",
@@ -1326,7 +1326,7 @@ dependencies = [
  "num-bigint",
  "piperine-abi",
  "piperine-api",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-lang",
@@ -1345,7 +1345,7 @@ dependencies = [
  "piperine-abi",
  "piperine-device-fixtures",
  "piperine-digital-solver",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-solver",
@@ -1398,7 +1398,7 @@ dependencies = [
  "libloading",
  "piperine-abi",
  "piperine-digital-solver",
- "piperine-interp",
+ "piperine-interpreter",
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-parity",

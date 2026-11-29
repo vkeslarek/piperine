@@ -11,9 +11,9 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/unknown-semantics-events/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run irdigital**: `cargo test -p piperine-ir --test model digital::`
-**Run interp**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run planshape**: `cargo test -p piperine-plan --test shape digital_shape::`
 **Run reaction**: `cargo test -p piperine-transpile --test digital reaction::`
 **Run instant**: `cargo test -p piperine-digital-solver --test engine instant::`
@@ -64,7 +64,7 @@ Rules every task follows:
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | IR (`piperine-ir`) | integration | the new source built, checked, printed | `crates/piperine-ir/tests/digital.rs` | `cargo test -p piperine-ir --test digital` |
-| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the `SETTLE` pin and its read; the order of an event function reading another event | `crates/piperine-plan/tests/digital_shape.rs` | `cargo test -p piperine-plan --test digital_shape` |
 | Printer (`piperine-transpile`) | integration | the event function compiles and fires as abi.md §4.1 says | `crates/piperine-transpile/tests/reaction.rs` | `cargo test -p piperine-transpile --test reaction` |
 | Digital solver | integration | every settle-phase rule and every held-commit transition (hold, land, drop, restore) | `crates/piperine-digital-solver/tests/{instant,checkpoint}.rs` | `cargo test -p piperine-digital-solver --test instant` / `--test checkpoint` |
@@ -156,7 +156,7 @@ T27 → T28 → T29 → T30 → T31
 **What**: `EventSource::Settle` appended last (the event `settle` of a body, §13 rule 17); `Ir::check` accepts it with or without a guard; the structural printer prints `settle`; the interpreter refuses it by name (R1).
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: None
-**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interp/src/walk.rs`
+**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interpreter/src/walk.rs`
 **Requirement**: UE-03
 **Executor**: Sonnet
 
@@ -841,7 +841,7 @@ T27 → T28 → T29 → T30 → T31
 | Code Layer | Required Test Type | Coverage Expectation | Location Pattern | Run Command |
 | ---------- | ------------------ | -------------------- | ---------------- | ----------- |
 | IR (`piperine-ir`) | integration | the new source built, checked, printed | `crates/piperine-ir/tests/digital.rs` | `cargo test -p piperine-ir --test digital` |
-| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | the new source refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan (`piperine-plan`) | integration | the `SETTLE` pin and its read; the order of an event function reading another event | `crates/piperine-plan/tests/digital_shape.rs` | `cargo test -p piperine-plan --test digital_shape` |
 | Printer (`piperine-transpile`) | integration | the event function compiles and fires as abi.md §4.1 says | `crates/piperine-transpile/tests/reaction.rs` | `cargo test -p piperine-transpile --test reaction` |
 | Digital solver | integration | every settle-phase rule and every held-commit transition (hold, land, drop, restore) | `crates/piperine-digital-solver/tests/{instant,checkpoint}.rs` | `cargo test -p piperine-digital-solver --test instant` / `--test checkpoint` |
@@ -933,7 +933,7 @@ T27 → T28 → T29 → T30 → T31
 **What**: `EventSource::Settle` appended last (the event `settle` of a body, §13 rule 17); `Ir::check` accepts it with or without a guard; the structural printer prints `settle`; the interpreter refuses it by name (R1).
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: None
-**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interp/src/walk.rs`
+**Reuses**: the `Changed` arms of `check.rs`, `print.rs`; the refusal pattern of `piperine-interpreter/src/walk.rs`
 **Requirement**: UE-03
 **Executor**: Sonnet
 

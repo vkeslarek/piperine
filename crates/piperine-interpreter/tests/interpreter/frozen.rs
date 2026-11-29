@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{
     Addend, ValueAnalysisKind, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, EmitField, ValueEnvironment, Event, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted,
     Inflow, InstanceSpec, Ir, IrBuilder, Local, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, Place, QuantityRole, Reach, ReachedItem, AnalogSite, Statement, Stream,

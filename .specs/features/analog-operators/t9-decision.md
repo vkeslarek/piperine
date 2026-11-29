@@ -128,7 +128,7 @@ Lane B env first:
 
 ```sh
 export CARGO_TARGET_DIR=/var/tmp/piperine-target-b TMPDIR=/var/tmp/piperine-tmp-b CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interp -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')
+cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')
 cargo test -p piperine-parity --test source_slew --test source_derivative --test parity_tran --test parity_op --test parity_dc --test parity_ac --test parity_corpus --test twins
 cargo test -p piperine-analog-solver --test assembly_ddt --test assembly_delay --test assembly_noise --test boundary --lib
 cargo test -p piperine-solver --test jump_retake --test transient_reentry

@@ -1,5 +1,5 @@
 [package]
-name = "piperine-interp"
+name = "piperine-interpreter"
 version.workspace = true
 edition.workspace = true
 description = "The reference interpreter: runs a Piperine IR through the solver by walking its bodies over dual numbers"

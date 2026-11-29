@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{BranchKind, Ir};
 use piperine_lang::elaboration::{Elaborator, StructuralOverrides};
 use piperine_lang::types::Types;

@@ -41,7 +41,7 @@ flowchart LR
     chk --> elab["elab/: templates.rs (fold consts, results, methods),<br/>children.rs (placement through any template),<br/>analog.rs (lowered to the run reads)"]
     elab --> ir["piperine-ir: Env::TemperatureGiven"]
     ir --> api["piperine-api: the run's temp (given or not)"]
-    ir --> interp["piperine-interp: refuses Env::TemperatureGiven"]
+    ir --> interp["piperine-interpreter: refuses Env::TemperatureGiven"]
 ```
 
 ### Templates (GN-21, GN-22)

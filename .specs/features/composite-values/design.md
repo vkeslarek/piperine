@@ -28,7 +28,7 @@ planned here.
 | Generated values | `rt::Carried` (bytes and levels; `to_levels -> u64`, so at most 64 levels), `rt::Flagged<T>` (one flag per value), `rt::Merge` | `crates/piperine-transpile/src/rt/flag.rs` |
 | Carrier layouts | static layouts per scalar (`CarrierLayout::of`); records laid out field after field (`RecordLayout`) | `crates/piperine-plan/src/digital.rs` |
 | Host | reads the IR for metadata (`Metadata::of(ir, ..)`); `Cell` is a scalar; `--param` takes a param path and a scalar | `crates/piperine-api/src/metadata.rs`, `table.rs`, `host.rs` |
-| Interpreter | frozen at the M1 analog subset (R1); `walk.rs` names a refused form (`form`, `form_name`) | `crates/piperine-interp/src/walk.rs` |
+| Interpreter | frozen at the M1 analog subset (R1); `walk.rs` names a refused form (`form`, `form_name`) | `crates/piperine-interpreter/src/walk.rs` |
 
 ---
 
@@ -44,7 +44,7 @@ flowchart LR
     ir --> plan["piperine-plan: composite layouts<br/>(dotted fields, arrays as count)"]
     plan --> print["piperine-transpile print/: Rust items for the arena,<br/>plain control under known decisions,<br/>rt::Unrolled + written-local tuples under unknown ones"]
     print --> rt["rt: Trips (2^24), Depth (1024),<br/>Unrolled (64, exit by exit),<br/>Merge for tuples, Carried for composites"]
-    ir --> interp["piperine-interp: refuses each new form by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses each new form by name (R1)"]
     rt --> api["piperine-api: composite Cell, enum names from the IR arena"]
     api --> cli["piperine-cli: literal syntax in text and JSON Lines,<br/>dotted leaves in CSV and plot"]
 ```
@@ -151,7 +151,7 @@ without a contribution or placement stays a loop in the IR.
 | `RecordLayout`, `CarrierLayout` | `crates/piperine-plan/src/digital.rs` | composite layouts built field by field, packed (alignment 1), one known byte per composite |
 | `ShapeBuf` (owned layouts) | `crates/piperine-abi/src/shape.rs` | owned composite layouts; no ABI change |
 | `Metadata::of(ir, ..)`, `Cell`, `Streams` | `crates/piperine-api/src/{metadata,table,record}.rs` | composite cells decoded with the IR arena |
-| Interpreter refusal by name | `crates/piperine-interp/src/walk.rs` (`form`, `form_name`) | one arm per new form; `tests/frozen.rs` pins each |
+| Interpreter refusal by name | `crates/piperine-interpreter/src/walk.rs` (`form`, `form_name`) | one arm per new form; `tests/frozen.rs` pins each |
 
 ### Integration Points
 

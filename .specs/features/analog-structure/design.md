@@ -45,7 +45,7 @@ flowchart LR
     B --> C["piperine-ir: Switch branches, nested Contribute,<br/>Derivative sites, guarded sites, Own,<br/>Hoisted, Merge, Reach, Inflow, param events"]
     C --> D["piperine-plan: switch Eq term, derivative pins and terms,<br/>abstol pins, limit enable, cap when, param pins"]
     D --> E["piperine-transpile: structured terms block,<br/>E0418, derivative states, guarded site functions"]
-    D --> F["piperine-interp: refuses each form by name"]
+    D --> F["piperine-interpreter: refuses each form by name"]
     E --> G["solver: unchanged but one condition<br/>(a CAP watch of +inf caps nothing)"]
     B -. "before-run bindings of key params" .- H["piperine-api Session::open"]
 ```
@@ -181,7 +181,7 @@ Appendix C.1.1: value inputs, results and named expressions are inlined at each 
 | `Mode::Ttol`/`Etol` and their pins | `crates/piperine-plan/src/plan.rs`, `digital.rs` | Pattern for the derivative `abstol` pins and functions |
 | `Expr::Flow` and the potential branch's private pin | `elab/analog.rs:75`, `plan.rs` | Switch branches and the `inflow()` ammeter read the same pin |
 | `ValuePrinter` block and `if` printing | `crates/piperine-transpile/src/print/value.rs:985` | Prints the structured analog block; gains the contribution sums |
-| `Interpreter::amended_forms` | `crates/piperine-interp/src/lib.rs:96` | One row per new form (R1) |
+| `Interpreter::amended_forms` | `crates/piperine-interpreter/src/lib.rs:96` | One row per new form (R1) |
 | `Bench::load_file_on`, `Ngspice::run`, `Project` | `crates/piperine-parity/src/bench.rs`, `ngspice.rs`, `project.rs` | Run the rewritten capacitor against the `tran_rc` and `ac_rc` references; run every fixture from source on the Rust backend |
 
 ### Integration Points
@@ -248,10 +248,10 @@ Appendix C.1.1: value inputs, results and named expressions are inlined at each 
 - **Dependencies**: C1.
 - **Reuses**: everything listed under Code Reuse.
 
-### C5. Interpreter (`piperine-interp`)
+### C5. Interpreter (`piperine-interpreter`)
 
 - **Purpose**: refuse every new form by name (R1, AS-17).
-- **Location**: `crates/piperine-interp/src/lib.rs` (`amended_forms`).
+- **Location**: `crates/piperine-interpreter/src/lib.rs` (`amended_forms`).
 - **Rows**: "a contribution under a selector", "a switch branch", "a module placed in an expression with a node or an analog block" (`hoisted`), "a ddt off a whole addend or with abstol" (`derivatives`), "a reached node or carrier (inst.name)" (`reaches`), "inflow()" (`inflows`), "changed() or prev() on a param", "a guarded limit" and "a bound_step under a selector".
 
 ### C6. Host and solver touches (cross-lane)
@@ -377,7 +377,7 @@ struct BodyKey { module: DeclId, keys: Vec<Constant> }
 | `piperine-ir` | `model.rs`, `check.rs`, `deps.rs`, `print.rs`, `build.rs`, `handle.rs`; new target `tests/structure.rs` |
 | `piperine-plan` | `plan.rs`, `digital.rs`; new target `tests/structure_shape.rs` |
 | `piperine-transpile` | `print/analog.rs`, `print/value.rs`, `print/limit.rs`, `print/site.rs`, `print/digital.rs`, new `print/contribution.rs`, `print/derivative.rs`; new target `tests/structure.rs` |
-| `piperine-interp` | refusal rows; `tests/frozen.rs` gains tests |
+| `piperine-interpreter` | refusal rows; `tests/frozen.rs` gains tests |
 | `piperine-lang` | `types/`: `result.rs`, `module.rs`, `carrier.rs`, `call.rs`, `definition.rs`, new `reach.rs`; `elab/`: new `selectors.rs`, `structural.rs`, `derivatives.rs`, `reach.rs`, `inflow.rs`, and `analog.rs`, `contribute.rs`, `lower.rs`, `compound.rs`, `hoist.rs`, `carriers.rs`, `body.rs`, `children.rs`, `place.rs`, `consts.rs`, `events.rs`, `elaborator.rs`, `unlowered.rs`; new targets `tests/types_structure.rs`, `tests/elab_structure.rs`; rewritten rows of `elab_unlowered.rs`, `types_subset.rs` |
 | `piperine-parity` | new twins `tests/ngspice/uic_rc.msl`, `diode_rs.msl` and `diode_rs.cir`; new targets `tests/source_switch.rs`, `source_derivative.rs`, `source_modules.rs`, `source_reach.rs`, `source_params.rs` with fixtures under `tests/structure/`; `parity_tran.rs`, `parity_op.rs`, `parity_ac.rs` gain the new functions; `parity_corpus.rs` and `contract.rs` unedited |
 | `piperine-api` (cross-lane) | `session.rs`: before-run bindings to the elaborator; new target `tests/bindings.rs` |

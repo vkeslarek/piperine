@@ -274,7 +274,7 @@ cargo test                 # the test suite
 Running a model needs a Rust toolchain on the machine: the compiled backend
 builds each design with `rustc`. Crates: `piperine-lang` (front end),
 `piperine-ir` and `piperine-plan` (the elaborated design), `piperine-transpile`
-and `piperine-interp` (the two backends), `piperine-abi`,
+and `piperine-interpreter` (the two backends), `piperine-abi`,
 `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver` (the
 engines and analyses), `piperine-api` and `piperine-cli` (the host),
 `piperine-project` (packages), `piperine-parity` (the ngspice harness).

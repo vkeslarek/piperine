@@ -38,7 +38,7 @@ Executors: Sonnet implements; Opus implements the delicate tasks directly, those
 
 Rules every task follows:
 
-- **The solver's default does not move.** With no step observer and `Keep::Every`, a transient gives the result and the sink stream it gave at `a5f23ea4`. No existing target of `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-transpile`, `piperine-interp` or `piperine-parity` is edited; a task that needs to edit one stops and reports.
+- **The solver's default does not move.** With no step observer and `Keep::Every`, a transient gives the result and the sink stream it gave at `a5f23ea4`. No existing target of `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver`, `piperine-transpile`, `piperine-interpreter` or `piperine-parity` is edited; a task that needs to edit one stops and reports.
 - **Parity is untouched.** `crates/piperine-parity/src/contract.rs`, `tests/ngspice/` and the five `parity_*` targets are not edited. No tolerance is written outside `ToleranceContract`, and none is changed.
 - **The command line is a shell** (MD-65). Every rule of what a row holds is in `piperine-api` with a Rust test. No flag and no run key is added (Q3).
 - **No MSL changes.** `crates/piperine-lang`, `docs/spec/` and `examples/buck/src` are not edited. `piperine-project` is not edited.

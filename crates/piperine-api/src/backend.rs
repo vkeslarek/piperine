@@ -7,7 +7,7 @@ use crate::failure::Failure;
 /// A backend a design runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
-    /// The reference interpreter (`piperine-interp`): the M1 analog subset.
+    /// The reference interpreter (`piperine-interpreter`): the M1 analog subset.
     Interpreter,
     /// The generated Rust compiled by `rustc` (`piperine-transpile`): everything.
     Rust,

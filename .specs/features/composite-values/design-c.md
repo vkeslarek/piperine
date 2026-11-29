@@ -51,7 +51,7 @@ flowchart LR
     plan --> bind["piperine-solver: Port::Window binding"]
     eng --> api["piperine-api: element probes, whole array as CompositeCell"]
     api --> cli["piperine-cli: literal syntax / one column per element"]
-    ir --> interp["piperine-interp: refuses each new form by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses each new form by name (R1)"]
 ```
 
 ### The array pin (ABI, edited in place, `MINOR` stays 0 — QC1)
@@ -154,7 +154,7 @@ node array prints `Top.bl[2]` and, whole, one column per node.
 | `Statement { offset, len }`, C2/C3 overlap order | `piperine-abi`, `crates/piperine-digital-solver/src/queue.rs` | field commits with no ABI change; per-element ordering extends the same comparison |
 | `Journal` | `crates/piperine-digital-solver/src/journal.rs` | undo of element writes |
 | `CellShape`, `CompositeCell`, leaf paths | `crates/piperine-api/src/{composite,table}.rs` | whole-array and element cells |
-| `CompositeForms` (interpreter refusals) | `crates/piperine-interp/src/composite.rs` | one arm per new form |
+| `CompositeForms` (interpreter refusals) | `crates/piperine-interpreter/src/composite.rs` | one arm per new form |
 | `ElementsBench` (explicit-unknowns C13) | `crates/piperine-parity/tests/explicit/` | becomes the real `[Bit<Option<u8>>; 1 << 20]` |
 
 ### Integration Points
@@ -198,7 +198,7 @@ sibling file under an `impl` block of that owner.
   `elab/children.rs` (windows), `elab/unroll.rs` (node-array indices after unrolling).
 - **`piperine-api`**: `array_probe.rs` (`ArrayProbe`: element and whole-array cells of an array
   net or a node array).
-- **`piperine-interp`**: `composite.rs` (one refusal arm per new IR form).
+- **`piperine-interpreter`**: `composite.rs` (one refusal arm per new IR form).
 
 ---
 

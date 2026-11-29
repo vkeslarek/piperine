@@ -25,7 +25,7 @@ Rules every task follows:
 
 - **The crate is a leaf.** `piperine-ir` depends on `serde` (workspace) only; `serde_json` is a dev-dependency. Nothing is imported from `piperine-lang`: its patterns are copied (`pom/ids.rs`, `pom/reflect/mod.rs`, `pom/check.rs`).
 - **The data model of `design.md` is the contract.** Field and variant names are those of its Data Models section; `msl-elab` and `ir-interp` are written against them in parallel. A change you believe necessary: stop and report.
-- **The hand-built fixtures are shared.** `crates/piperine-ir/tests/support/devices.rs` is `#[path]`-included by `piperine-interp`'s tests, and the golden texts of T6, in the structural form of IR-11 (`tests/golden/*.txt`), are what `msl-elab` must reproduce; the full text is pinned under `tests/golden/full/`. Build each body exactly as `tests/ngspice/devices.msl` reads, in source order.
+- **The hand-built fixtures are shared.** `crates/piperine-ir/tests/support/devices.rs` is `#[path]`-included by `piperine-interpreter`'s tests, and the golden texts of T6, in the structural form of IR-11 (`tests/golden/*.txt`), are what `msl-elab` must reproduce; the full text is pinned under `tests/golden/full/`. Build each body exactly as `tests/ngspice/devices.msl` reads, in source order.
 - Ids are `u32` newtypes written out by hand, one per arena. Reals are stored and compared by bit pattern.
 - **Fail loud.** A form the code does not handle is a diagnostic, a `Fault` or an entry of `check()`, never a silent default.
 - **AGENTS.md idiom rules bind**: no loose function (every `fn` is a method of a struct or a trait), no macro of your own (`macro_rules!`, proc-macros; derives are fine), modules named after what they do, no `unwrap()`/`expect()` on a user-input path.

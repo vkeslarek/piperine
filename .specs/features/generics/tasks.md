@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/generics/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run typesmodel**: `cargo test -p piperine-lang --test types_modules model::`
 **Run typesgen**: `cargo test -p piperine-lang --test types_generics generics::`
 **Run typestraits**: `cargo test -p piperine-lang --test types_generics traits::`
@@ -19,7 +19,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run elabgen**: `cargo test -p piperine-lang --test elab_structure generics::`
 **Run elabhandles**: `cargo test -p piperine-lang --test elab_structure handles::`
 **Run irgen**: `cargo test -p piperine-ir --test model generics::`
-**Run interp**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tgen**: `cargo test -p piperine-transpile --test print generics::`
 **Run plancomp**: `cargo test -p piperine-plan --test shape composite_shape::`
 **Run srcgen**: `cargo test -p piperine-parity --test source_structure generics::`
@@ -47,7 +47,7 @@ Rules every task follows:
 - **The code follows the spec.** `docs/spec/` is the grammar and semantics authority; where today's behaviour contradicts it for a construct this feature touches, the task fixes it (design.md "Divergences found"). A divergence a task cannot fix in its scope stops the task and is reported.
 - **Tests state the spec, not the code.** Expected values are the same expression evaluated by Rust in the test, or the spec's own value; each assertion cites its rule. Test functions have exactly the names `## Checks` cites. No test is removed, weakened or skipped beyond the table above.
 - **Code clarity (user rules, `.specs/features/code-clarity/spec.md`).** Readable at a glance; the module tree says where each thing is; each crate one purpose; no free function (every function has an owner type); one purpose per type; no abbreviated name; no god method and no needless abstraction; the data path evident. Every new type, method, field and variant carries a `///` doc comment; a non-evident block cites its spec rule. AGENTS.md idiom rules bind (MD-13): no macro, no `unwrap()`/`expect()` on a path user input reaches. New concerns go to the files design.md "Components" names, never into `types/expr.rs`, `types/call.rs` or `print/value.rs` beyond a dispatch arm.
-- **Conventions.** No new IR `Expr`/`Stmt` variant; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR marker by name (R1) in the task that adds it, and `crates/piperine-interp/tests/frozen.rs::each_generics_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level tests put their models in `crates/piperine-parity/tests/generics/*.msl` and `tests/handles/*.msl`.
+- **Conventions.** No new IR `Expr`/`Stmt` variant; new IR fields carry `#[serde(default)]`. The interpreter refuses every new IR marker by name (R1) in the task that adds it, and `crates/piperine-interpreter/tests/frozen.rs::each_generics_form_is_refused_by_name` grows with it. Every new test target opens with a `//!` scope header, has no `#[ignore]` and no file-scope `#![allow]`. Source-level tests put their models in `crates/piperine-parity/tests/generics/*.msl` and `tests/handles/*.msl`.
 - **Cross-lane files** (design.md "Scheduling against the other lanes"): `spec_text.rs` and `docs.rs` are appended to, never edited above; `GAPS.md` keeps its section numbering.
 - Zero warnings on every crate the `**Build**` line names. In a worktree sharing a target directory, `touch crates/<crate>/src/lib.rs` before a gate.
 - One atomic commit per task, message as given, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push, no merge.
@@ -65,7 +65,7 @@ Rules every task follows:
 | Checker, generics (`piperine-lang/src/types`) | integration | every AC the checker decides; each error code with its span and the names it gives; definition vs instantiation split | `crates/piperine-lang/tests/{types_generics,types_traits,types_handles}.rs` | `cargo test -p piperine-lang --test types_generics` / `--test types_traits` / `--test types_handles` |
 | Elaborator (`piperine-lang/src/elab`) | integration | every elaboration-time AC; instance identity and names; each code; the POM untouched | `crates/piperine-lang/tests/{elab_generics,elab_handles}.rs` | `cargo test -p piperine-lang --test elab_generics` / `--test elab_handles` |
 | IR (`piperine-ir`) | integration | each new field built, checked (valid and refused), printed | `crates/piperine-ir/tests/generics.rs` | `cargo test -p piperine-ir --test generics` |
-| Interpreter refusals (`piperine-interp`) | integration | each new marker refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals (`piperine-interpreter`) | integration | each new marker refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Printer (`piperine-transpile/src/print`) | integration | instance names compile and do not collide; a hand-written `Repr` round-trips through `rustc` | `crates/piperine-transpile/tests/generics.rs` | `cargo test -p piperine-transpile --test generics` |
 | Plan (`piperine-plan`) | integration | a hand-written `Repr` layout of `WIDTH` levels | `crates/piperine-plan/tests/composite_shape.rs` | `cargo test -p piperine-plan --test composite_shape` |
 | Source-level runs (end to end) | integration | one test per run-time AC, from MSL source on the Rust backend, expected values computed by Rust in the test | `crates/piperine-parity/tests/{source_generics,source_handles,project}.rs`, models in `tests/generics/`, `tests/handles/` | `cargo test -p piperine-parity --test source_generics` / `--test source_handles` / `--test project` |
@@ -1411,7 +1411,7 @@ Proof: run typesgen | test phase_c_d_and_e_forms_stay_p0001_by_name ... ok
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
 
 **C41** - The build gives no warning on the crates this feature touches, and the hygiene guard passes. (GN-30, AC 2; every phase)
-Proof: `cargo build -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+Proof: `cargo build -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | (! grep -qE '^(warning|error)') && cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 
 **C42** - `GAPS.md` narrows S3, then no longer lists L7, the generic-enum part of L4, S3, X6 and L8, and §9 is updated. (GN-31, AC 1; T6, T43, T52) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

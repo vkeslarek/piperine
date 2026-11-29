@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, Handle};
 use piperine_abi::raw::CallModule;
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{Ir, IrBuilder};
 use piperine_plan::Modules;
 use piperine_transpile::{Compiled, Settings, Transpiler};

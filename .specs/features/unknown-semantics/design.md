@@ -274,7 +274,7 @@ outside those two modules knows they are special.
 
 ### C9. IR nodes (appended last, msl-digital convention)
 
-- **Location**: `crates/piperine-ir/src/model.rs` and the exhaustive matches it forces (`typing.rs`, `check.rs`, `deps.rs`, `print.rs`, `statements.rs`, `piperine-interp/src/walk.rs`)
+- **Location**: `crates/piperine-ir/src/model.rs` and the exhaustive matches it forces (`typing.rs`, `check.rs`, `deps.rs`, `print.rs`, `statements.rs`, `piperine-interpreter/src/walk.rs`)
 - `Expr::Level { value, index, part: LevelPart }`, `Expr::Merge { a, b }`, `Expr::Same { a, b }`, `Expr::LevelCast { expr, to, tags: Option<Vec<i128>> }`; `LevelPart::{Is, Value}`. Typing: `Math` and `KnownOr` accept a flagged operand and are flagged when it is. The doc of `Expr::If` states the merge.
 
 ### C10. Printer

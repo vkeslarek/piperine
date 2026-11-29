@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use piperine_abi::caller::Handle;
 use piperine_abi::raw::CallModule;
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, Modules, PlanNetlist};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
@@ -21,7 +21,7 @@ use piperine_device_fixtures::shapes::View;
 #[test]
 fn the_interpreter_and_the_plan_crate_share_one_body_plan() {
     // one type: the interpreter re-exports this crate's plan, it does not keep a second one
-    assert_eq!(TypeId::of::<piperine_interp::BodyPlan>(), TypeId::of::<BodyPlan>());
+    assert_eq!(TypeId::of::<piperine_interpreter::BodyPlan>(), TypeId::of::<BodyPlan>());
 
     // and that plan is what the interpreter serves: for each of the five M1 bodies, the shape
     // planned here equals the module's shape entry by entry

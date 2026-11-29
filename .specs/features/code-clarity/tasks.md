@@ -3609,8 +3609,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `grep -rw piperine-interp` and `piperine_interp` find nothing outside `proofs*.md` and `retired.tsv`
-- [ ] Gate check passes: Ledger, and `cargo test -p piperine-interpreter -p piperine-cli --test twins`
+- [x] `grep -rw piperine-interp` and `piperine_interp` find nothing outside `proofs*.md` and `retired.tsv`
+- [x] Gate check passes: Ledger, and `cargo test -p piperine-interpreter -p piperine-cli --test twins`
+
+**Departures (T138)**: the crate moved with `git mv` (`crates/piperine-interp` to `crates/piperine-interpreter`, and its allowance directory), and every `Cargo.toml`, `use`, path, doc and data file of the tree names the new name (a script over `git ls-files`, hyphenated and underscored spellings, whole words only; `Cargo.lock` follows); `repoints/T138.tsv` (`rename-crate`) rewrote the `-p` flags and prefixes of the features' cargo commands and the inventory. The first box is met except in the code-clarity feature's own narrative files (`spec.md`, `design.md`, `findings.md`, `suite-report.md`, `verification.md`, `tasks.md`) and the map `repoints/T138.tsv`: they name the old crate as the subject of the rename (the T138 heading, spec Assumption 15, the measurements of earlier phases and the old paths of tasks already done), and rewriting them would erase what the rename was; 39 lines. The Book's organization chapter (the crate graph) and `CLAUDE.md`, `AGENTS.md`, `README.md`, `GAPS.md`, `ROADMAP.md` name `piperine-interpreter`; no Book block fingerprint moved. Gates: build 0 warnings (four `--no-run` lines too); guards 134 (the proof ledger included); `piperine-interpreter` and `piperine-cli` 216 (`twins` among them); `piperine --test book` 358.
 
 **Tests**: integration
 **Gate**: ledger

@@ -26,7 +26,7 @@
 | parity (op 3, dc 2, ac 1, tran 2) | 8 passed |
 | backends | 1 passed |
 | contract | 15 passed |
-| gate extras: `parity_corpus`, `suite_hygiene`, `workspace_shape` + `crate_boundaries`, `piperine-interp`, `piperine-plan` | all passed |
+| gate extras: `parity_corpus`, `suite_hygiene`, `workspace_shape` + `crate_boundaries`, `piperine-interpreter`, `piperine-plan` | all passed |
 
 ## Mutation runs (each reverted; tree clean afterwards)
 
@@ -200,7 +200,7 @@ Each finding closed by its own commit (F2 and F3 together), named in `Closed`. T
 | parity (op 3, dc 2, ac 1, tran 2) | 8 passed |
 | backends | 1 passed |
 | contract | 15 passed |
-| gate extras: `parity_corpus` 4, `suite_hygiene` 12, `workspace_shape` 8 + `crate_boundaries` 12, `piperine-interp` (all targets), `piperine-plan` (all targets) | all passed |
+| gate extras: `parity_corpus` 4, `suite_hygiene` 12, `workspace_shape` 8 + `crate_boundaries` 12, `piperine-interpreter` (all targets), `piperine-plan` (all targets) | all passed |
 
 Mutations re-run against the fixed tests (each reverted): the affine value printed `c + 0.0 + g0*x0 + g1*x1` turns C33 red (F4); the compiled `exp` value times 1.01 turns C39 red (F9); the environment variable printed `temperature` again turns C104 red (F3). The old unconditional `remove` stayed green under C19's `Transpiler::compile` race in three runs: the window is the microseconds between the lookup and the remove, so F5 is closed by construction and the race pins RS-04 AC 4 on the real path.
 

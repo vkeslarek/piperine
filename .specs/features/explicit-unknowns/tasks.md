@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/explicit-unknowns/design.md`
 **Status**: In Progress
 **Approved**: 2026-11-21 - user: "Aceito os recomendados" (Q4: no separate strength trait, `impl Resolve<Driven>` carries it; Q5: Strength set B, five levels HighZ < Weak < Pull < Strong < Supply), after R1–R10, Q1–Q3 and the ABI (major 1, edited in place) the same day; D1–D21 stand.
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-analog-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run bookvalues**: `cargo test -p piperine --test book values::`
 **Run booklang**: `cargo test -p piperine --test book language::`
 **Run booknatures**: `cargo test -p piperine --test book natures::`
@@ -855,7 +855,7 @@ T41 → T42 → T43 → T44 → T45 → T46 → T47 → T48
 
 ### T32: IR: `ValueType::Flagged` is removed
 
-**What**: Remove `ValueType::Flagged` and its rules from `model.rs`, `typing.rs`, `check.rs`, `deps.rs`, `print.rs`, and the flag forms from `piperine-interp`'s refusal list. Regenerate `crates/piperine-ir/tests/golden/buck/**` and `fixtures/elab/buck.txt` once: the only diff allowed is a flagged type becoming its plain type.
+**What**: Remove `ValueType::Flagged` and its rules from `model.rs`, `typing.rs`, `check.rs`, `deps.rs`, `print.rs`, and the flag forms from `piperine-interpreter`'s refusal list. Regenerate `crates/piperine-ir/tests/golden/buck/**` and `fixtures/elab/buck.txt` once: the only diff allowed is a flagged type becoming its plain type.
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: T31
 **Reuses**: `value-semantics` T12 as the form of an IR removal

@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/analog-operators/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interp -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run numerics**: `cargo test -p piperine-analog-solver --test numerics noise_numerics::`
 **Run report**: `cargo test -p piperine-solver --test analyses noise_report::`
 **Run abinoise**: `cargo test -p piperine-solver --test abi_devices abi_noise::`
@@ -21,7 +21,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run planops**: `cargo test -p piperine-plan --test shape operators_shape::`
 **Run tops**: `cargo test -p piperine-transpile --test analog operators::`
 **Run tgolden**: `cargo test -p piperine-transpile --test golden`
-**Run frozen**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run typeops**: `cargo test -p piperine-lang --test types_analog analog_operators::`
 **Run elabops**: `cargo test -p piperine-lang --test elab_analog operators::`
 **Run subset**: `cargo test -p piperine-lang --test types_modules subset::`
@@ -54,13 +54,13 @@ Executors: every task is Sonnet (user rule: "Implementação sempre em Sonnet e 
 
 The tasks follow the spec's Q1 to Q6, all their recommended option (user, 2026-11-18: "Sobre as open questions, vou de aceito todas ok?"), and the defaults D1 to D20 of `design.md` "Decisions taken (user AFK)". For the record, another answer would have changed: Q1 (b) drops the totals of T3 and T13 and the `sqrt` of the densities; Q2 (b) adds one column per group to T14; Q3 (b) renames the keys of T11; Q4 (b) or (c) changes the session set of T36; Q5 (b) drops the subscription filter of T38; Q6 (b) changes the `tnom` default of T15.
 
-**Scheduling.** Batches B1, B2 and B3 (phases 1 to 4) touch only the solver crates, `docs/spec/part_v_execution.md`, `piperine-api`, `piperine-cli` and new test targets: no file `composite-values` or `generics` edits. They run now, while those lanes are in flight. Batches B4 to B7 (phases 5 to 8) edit `piperine-ir`, `piperine-lang`, `piperine-plan`, `piperine-transpile` and `piperine-interp`, the files both lanes rewrite: they start only after `composite-values` B10 (phase B) and `generics` B8 (phase B) are on `main` (ROADMAP item 9 precedes item 10), and T17 rebases the branch first.
+**Scheduling.** Batches B1, B2 and B3 (phases 1 to 4) touch only the solver crates, `docs/spec/part_v_execution.md`, `piperine-api`, `piperine-cli` and new test targets: no file `composite-values` or `generics` edits. They run now, while those lanes are in flight. Batches B4 to B7 (phases 5 to 8) edit `piperine-ir`, `piperine-lang`, `piperine-plan`, `piperine-transpile` and `piperine-interpreter`, the files both lanes rewrite: they start only after `composite-values` B10 (phase B) and `generics` B8 (phase B) are on `main` (ROADMAP item 9 precedes item 10), and T17 rebases the branch first.
 
 Rules every task follows:
 
 - **Parity is untouched.** The existing constants of `crates/piperine-parity/src/contract.rs`, the existing files of `tests/e2e/twins/` (`devices.msl`, `noise_rc.cir` and `noise_switch.cir` included), the existing functions of the `parity_*` targets, `crates/piperine-cli/tests/goldens/` and `crates/piperine-transpile/tests/golden/` are not edited. New twins, new contract constants (T40 only) and new test functions are appended. No tolerance is written outside `ToleranceContract`, and none is changed. A task whose change moves a twin's bytes or a generated golden stops and reports. One generated golden line moved, by T10 (761db13e), and is kept: see design.md D18.
 - **Cross-lane touches are only those `design.md` names**: `piperine-analog-solver` (`math/integration.rs`, `device/assembly.rs`), `piperine-solver` (`analyses/noise.rs`, `protocol/transient.rs`, the one literal of `tests/abi_noise.rs`), `docs/spec/part_v_execution.md` §15.2. No other file of the solver crates or `piperine-abi` is edited.
-- **The interpreter is frozen (R1).** `piperine-interp` gains refusal rows only (T31); none of its existing targets is edited except `frozen.rs`, which gains tests.
+- **The interpreter is frozen (R1).** `piperine-interpreter` gains refusal rows only (T31); none of its existing targets is edited except `frozen.rs`, which gains tests.
 - **Fail loud.** A form this feature does not run is `P0001` naming it, or the spec's code; never a default, a skipped statement or a value of 0.
 - **Tests state what the spec says, not what the code does.** Expected values come from `docs/spec/`, the criterion's closed form or ngspice, with the derivation written beside the assertion. Test functions have exactly the names `
 
@@ -120,7 +120,7 @@ Rules every task follows:
 | IR (`piperine-ir`) | integration | each new form built, checked (every new invariant and its violation), printed and round-tripped; the differentiator 1:1 to §14.2.3's table | `crates/piperine-ir/tests/operators.rs` | `Run irops` |
 | Plan (`piperine-plan`) | integration | each new pin, term, input, watch and function in the shape; a body with no new form keeps its shape | `crates/piperine-plan/tests/operators_shape.rs` | `Run planops` |
 | Printer (`piperine-transpile`) | integration | each new form printed, built and evaluated against its hand-derived value; each fault; the goldens byte-identical | `crates/piperine-transpile/tests/operators.rs`, `golden.rs` | `Run tops`, `Run tgolden` |
-| Interpreter (`piperine-interp`) | integration | one refusal per new form, by name | `crates/piperine-interp/tests/frozen.rs` | `Run frozen` |
+| Interpreter (`piperine-interpreter`) | integration | one refusal per new form, by name | `crates/piperine-interpreter/tests/frozen.rs` | `Run frozen` |
 | Type checker (`piperine-lang/src/types`) | integration | 1:1 to the spec's typing ACs; `E0450`, `E0451` named | `crates/piperine-lang/tests/types_analog_operators.rs`, `types_subset.rs` | `Run typeops`, `Run subset` |
 | Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; every refusal and code (`E0452`, `E0603`, `P0001`) by name | `crates/piperine-lang/tests/elab_operators.rs` | `Run elabops` |
 | Runs from source (`piperine-parity` `Project`) | e2e | every runtime AC on the Rust backend, values from the spec's closed forms | `crates/piperine-parity/tests/source_{partial,delay,noise,session,traces,slew}.rs`, fixtures `tests/operators/*.msl` | `Run spartial` and siblings |
@@ -871,8 +871,8 @@ T43 → T44
 
 ### T31: The interpreter refuses every new form by name
 
-**What**: New `crates/piperine-interp/src/operators.rs`, `OperatorForms`: rows `ddx` (`partial_derivatives`), `delay`, `noise`, `simparam`, `emit! in analog`; chained into `Interpreter::new` beside `amended_forms` and `structure_forms`. Tests appended to `frozen.rs`.
-**Where**: `crates/piperine-interp/src/operators.rs`
+**What**: New `crates/piperine-interpreter/src/operators.rs`, `OperatorForms`: rows `ddx` (`partial_derivatives`), `delay`, `noise`, `simparam`, `emit! in analog`; chained into `Interpreter::new` beside `amended_forms` and `structure_forms`. Tests appended to `frozen.rs`.
+**Where**: `crates/piperine-interpreter/src/operators.rs`
 **Depends on**: T21
 **Reuses**: `Interpreter::structure_forms`
 **Requirement**: AO-11

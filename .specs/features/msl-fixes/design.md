@@ -40,7 +40,7 @@ flowchart LR
     B --> C[piperine-ir: new Method rows, Env reads, BoundStep, Fired, Unwrap, cross tolerances]
     C --> D[piperine-plan: FREQ ambient, analysis globals, CAP watch, tolerance pins, fired reads]
     D --> E[piperine-transpile: rt rows with Dual partials, printer]
-    D --> F[piperine-interp: refuses each new form by name]
+    D --> F[piperine-interpreter: refuses each new form by name]
     E --> G[solver: unchanged, except the two named touches]
     G --> H[piperine-api / cli: S1 only]
 ```
@@ -151,7 +151,7 @@ The split branch of `lower_reaction` becomes one reaction on every disjunct's ev
 
 ### C13. The interpreter (FIX-14)
 
-Every exhaustive match of `piperine-interp` over the IR gains arms for the new forms, each refusing with the form's name (`Method` rows by their MSL name, `Env::Freq` as `freq`, `Env::Analysis(k)` as `analysis(k)`, `BoundStep`, `Fired`, `Unwrap`, cross tolerances). The interpreter's own targets stay unedited except `frozen.rs`, which gains the refusal tests.
+Every exhaustive match of `piperine-interpreter` over the IR gains arms for the new forms, each refusing with the form's name (`Method` rows by their MSL name, `Env::Freq` as `freq`, `Env::Analysis(k)` as `analysis(k)`, `BoundStep`, `Fired`, `Unwrap`, cross tolerances). The interpreter's own targets stay unedited except `frozen.rs`, which gains the refusal tests.
 
 ---
 
@@ -229,7 +229,7 @@ pub enum EventSource { /* … */ Cross { e: ExprId, ttol: Option<ExprId>, etol: 
 | `piperine-ir` | `model.rs`, `typing.rs`, `print.rs`, `check.rs`; `tests/amendments.rs` |
 | `piperine-plan` | `plan.rs` (`FREQ`, analysis globals, `CAP` watches, tolerance pins, fired reads); `tests/amended_shape.rs` |
 | `piperine-transpile` | `rt/real.rs`, `rt/int.rs`, `rt/flag.rs` (`unwrap`), `print/value.rs`, `print/analog.rs`, `print/cross.rs`, `print/reaction.rs` |
-| `piperine-interp` | refusal arms; `tests/frozen.rs` |
+| `piperine-interpreter` | refusal arms; `tests/frozen.rs` |
 | `piperine-parity` | new targets `tests/source_fixes.rs`, `tests/source_catalogue.rs`, `tests/source_environment.rs`; nothing else |
 | `piperine-solver` (cross-lane) | `analyses/dc.rs` (`DcSolver::under`), and its calls in `ac.rs`, `noise.rs`, `transient.rs`: the operating point's flag (Q3) |
 | `piperine-analog-solver` (cross-lane) | `device/watch.rs`: NaN in a `CROSS` watch (Q2) |

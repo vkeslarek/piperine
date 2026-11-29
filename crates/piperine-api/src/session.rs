@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_lang::elaboration::Elaborator;
 use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};

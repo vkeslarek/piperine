@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, Handle};
 use piperine_abi::raw::CallModule;
-use piperine_interp::Interpreter;
+use piperine_interpreter::Interpreter;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, IrOrigin,
     QuantityRole, AnalogSite, Statement, Terminal, ValueType,

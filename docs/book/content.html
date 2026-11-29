@@ -9784,7 +9784,7 @@ flowchart TD
   API --> PROJ["piperine-project<br/>manifest, dependencies, lockfile"]
   LANG --> IR["piperine-ir<br/>the elaborated design"]
   IR --> PLAN["piperine-plan<br/>one plan per body"]
-  PLAN --> INTERP["piperine-interp<br/>reference interpreter"]
+  PLAN --> INTERP["piperine-interpreter<br/>reference interpreter"]
   PLAN --> RUST["piperine-transpile<br/>generated Rust"]
   INTERP --> ABI["piperine-abi<br/>the device interface"]
   RUST --> ABI
@@ -9804,7 +9804,7 @@ flowchart TD
 <tr><td><code>piperine-lang</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
 <tr><td><code>piperine-ir</code></td><td>The elaborated design as an object model of its own: the bodies, the flat table of instances, the nets. It knows neither the language nor the solver, and prints in a stable form for reading.</td></tr>
 <tr><td><code>piperine-plan</code></td><td>Turns each body into the shape the solver expects: its pins, terms, functions and the order of their reads. Both backends use the same plan, so they cannot disagree on it.</td></tr>
-<tr><td><code>piperine-interp</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>
+<tr><td><code>piperine-interpreter</code></td><td>The reference backend. It walks a body at every call and computes values with their derivatives. It needs no compiler, and every other backend is checked against it.</td></tr>
 <tr><td><code>piperine-transpile</code></td><td>The compiled backend. It prints the design as Rust, compiles it once with <code>rustc</code>, keeps the result in a cache and loads it. The generated source stays on disk for you to read.</td></tr>
 <tr><td><code>piperine-abi</code></td><td>The device interface of chapter 18: what a device is, how the solver calls it and what it may read and write. It depends on nothing else, so any device, compiled from MSL or not, plugs in the same way.</td></tr>
 <tr><td><code>piperine-solver</code></td><td>Owns time and events, runs the analyses of chapter 19 and alternates between the two sides below.</td></tr>

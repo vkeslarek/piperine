@@ -14,7 +14,7 @@ re-reads its anchors. Phases A and B are `design.md`; phase D is `design-d.md`, 
 | Area | Today | Where |
 | ---- | ----- | ----- |
 | `encode`/`decode` under `T: Repr` | written out per instance for `bool`, integers up to 64 bits (`decode` unsigned only) and hand-written `Repr` types; `f64`, derived struct, enum, tuple, array layouts and a signed `decode` are `P0001` naming the call (GAPS L70) | `crates/piperine-lang/src/elab/levels.rs:67,134` |
-| `cast` | `Expr::LevelCast { expr, to, tags }` reinterprets the levels of any laid-out type under another of the same level count (`Typing::level_cast`), printed as `<T as rt::Carried>::try_from_levels(&levels)`; the interpreter refuses it by name | `crates/piperine-ir/src/typing.rs:135`, `crates/piperine-transpile/src/print/value.rs:816`, `crates/piperine-interp/src/walk.rs:284` |
+| `cast` | `Expr::LevelCast { expr, to, tags }` reinterprets the levels of any laid-out type under another of the same level count (`Typing::level_cast`), printed as `<T as rt::Carried>::try_from_levels(&levels)`; the interpreter refuses it by name | `crates/piperine-ir/src/typing.rs:135`, `crates/piperine-transpile/src/print/value.rs:816`, `crates/piperine-interpreter/src/walk.rs:284` |
 | Hand-written `Repr` on a generic type; a carrier of a hand-written type with a `Default` and no initial value | `P0001` naming each (GAPS L69, GN-32) | `crates/piperine-lang/src/elab/carriers.rs:148`, `types/repr.rs` |
 | Generic module | `P0001` "generic module" at its definition (`Checker::module`) and at a placement (`Checker::placement`); the whole-model check skips it (GAPS S3) | `crates/piperine-lang/src/types/check.rs:690`, `types/module.rs:200`, `types/model.rs:54` |
 | Behavior block generic names | the POM resolver checks the block's names against the module's (`E0403`); nothing binds them | `crates/piperine-lang/src/pom/resolve/behaviors.rs:65` |
@@ -44,7 +44,7 @@ flowchart LR
     table --> elab["elab/: BodyVariants keyed by (Instance, key values),<br/>generation unrolled (arrays, arms, recursion),<br/>E0304, E0341, E0342"]
     elab --> ir["piperine-ir: BodyData::instance"]
     ir --> print["piperine-transpile: body instance spellings"]
-    ir --> interp["piperine-interp: refuses a body instance by name"]
+    ir --> interp["piperine-interpreter: refuses a body instance by name"]
     elab --> api["piperine-api: structural params, E0803"]
 ```
 
@@ -206,7 +206,7 @@ exact refusals it now gives, each with its gap id and owner in `GAPS.md` §11; a
 - **`elab/reactions.rs`** (existing): generated reactions (T79).
 - **`piperine-ir/src/model.rs`**: `BodyData::instance`; `Ir::check` holds the body's name to it (T66).
 - **`piperine-transpile/src/print/text.rs`**: body instance spellings (T67).
-- **`piperine-interp/src/walk.rs`**: refuses a body with an `instance` by name (T66).
+- **`piperine-interpreter/src/walk.rs`**: refuses a body with an `instance` by name (T66).
 
 ---
 

@@ -351,7 +351,7 @@ place `Diode` must stay byte-identical, which the CLI twins test checks.
 | `GAPS.md`, `ROADMAP.md`, `.specs/STATE.md` | shared | Removes V1 to V11, V14, V15 and the §4.8 first bullet; the ROADMAP lines for N1 to N3 and the non-zero start; `MD-67` |
 | `crates/piperine-api` | B | Not edited. `Session` builds `TransientAnalysisOptions` with the default `Reentry` and `Keep::Last`, so it sees no change |
 
-If the root cause of HYG-05 lies in `piperine-plan`, `piperine-interp` or `piperine-transpile`
+If the root cause of HYG-05 lies in `piperine-plan`, `piperine-interpreter` or `piperine-transpile`
 (lane A), the task stops and hands lane A the failing twin.
 
 ---

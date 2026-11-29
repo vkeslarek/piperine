@@ -52,7 +52,7 @@ Every continuous signal of every instance becomes one row of the node table, nam
 | System | Integration Method |
 | ------ | ------------------ |
 | `piperine-ir` | new dependency of `piperine-lang` (path) |
-| `piperine-interp`, `piperine-parity` | call `Elaborator::new(&design).run("Top")` |
+| `piperine-interpreter`, `piperine-parity` | call `Elaborator::new(&design).run("Top")` |
 | `tests/suite_hygiene.rs` | the new targets open with a `//!` scope header |
 
 ---

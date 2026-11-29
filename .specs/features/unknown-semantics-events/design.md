@@ -138,7 +138,7 @@ guard or body read (D14).
 | System | Integration Method |
 | ------ | ------------------ |
 | `piperine-ir` | `EventSource::Settle` appended last (msl-digital convention); `Ir::check` and the printer take it |
-| `piperine-interp` | refuses `EventSource::Settle` by name (codegen context R1) |
+| `piperine-interpreter` | refuses `EventSource::Settle` by name (codegen context R1) |
 | `piperine-plan` | `Digital::settle_pin`, `Source::Settle` |
 | `piperine-transpile` | `print/digital.rs` event function |
 | `piperine-digital-solver` | `instant.rs` settle phase; new `settle.rs` (`SettleCommits`); `run.rs` drops the refusal |

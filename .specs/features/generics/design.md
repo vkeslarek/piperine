@@ -34,7 +34,7 @@ moved is mapped there and on the Handoff before any later task uses it.
 | Probes in functions | `E0450` "a probe is allowed in an `analog` block and a module body only" in a `fn` or a const context | `types/analog.rs:56` |
 | Function classes | not inferred; `E0122` is raised nowhere (composite-values T16 adds it for closures) | — |
 | Rust names | `Text::spelled` maps the front end's marks `~`, `.`, `$` to `_v`, `_d`, `_s`; two names of one owner spelling alike are refused where printed | `crates/piperine-transpile/src/print/text.rs:142` |
-| Interpreter | frozen at the M1 analog subset (R1); refuses a form by name | `crates/piperine-interp/src/walk.rs` |
+| Interpreter | frozen at the M1 analog subset (R1); refuses a form by name | `crates/piperine-interpreter/src/walk.rs` |
 
 ---
 
@@ -57,7 +57,7 @@ flowchart LR
     elab --> ir["piperine-ir: FunctionData::instance,<br/>TypeData::instance, TypeData::repr"]
     ir --> plan["piperine-plan: hand-written Repr layout"]
     ir --> print["piperine-transpile: instance names,<br/>Carried via encode/decode"]
-    ir --> interp["piperine-interp: refuses an instance by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses an instance by name (R1)"]
     model --> api["piperine-api: Project::check, Session::elaborate"]
     api --> cli["piperine-cli: check, build, run"]
 ```
@@ -159,7 +159,7 @@ that inference rather than adding a second.
 | `TypeArena`, `TypeData`, `CompositeLayout`, `TypeItems` | composite-values `elab/types.rs`, `piperine-ir`, `piperine-plan/src/composite.rs`, `piperine-transpile/src/print/types.rs` | one arena entry per generic type instance; a hand-written `Repr` adds a layout form and a `Carried` impl |
 | `Unrolling` | composite-values `elab/unroll.rs` | a recursion through a handle function reached from `analog` |
 | `Text::spelled` and its collision refusal | `crates/piperine-transpile/src/print/text.rs` | instance spellings |
-| Interpreter refusal by name | `crates/piperine-interp/src/walk.rs`, `tests/frozen.rs` | one arm per new IR marker |
+| Interpreter refusal by name | `crates/piperine-interpreter/src/walk.rs`, `tests/frozen.rs` | one arm per new IR marker |
 
 ### Integration Points
 
@@ -212,7 +212,7 @@ Each new file has one purpose and an owner type; methods of an existing owner (`
 - **`piperine-plan/src/composite.rs`** (composite-values `CompositeLayout`): a hand-written `Repr` type is one leaf of `width` levels.
 - **`piperine-transpile/src/print/text.rs`**: the instance spellings of `Text::spelled`.
 - **`piperine-transpile/src/print/types.rs`** (composite-values `TypeItems`): the `Carried` impl of a hand-written `Repr` type calls its `encode` and `decode`; a `None` reads as unknown (§2 rule 9).
-- **`piperine-interp/src/walk.rs`**: refuses a function with an `instance` and a type with a hand-written `repr`, by name.
+- **`piperine-interpreter/src/walk.rs`**: refuses a function with an `instance` and a type with a hand-written `repr`, by name.
 
 ### Hosts
 

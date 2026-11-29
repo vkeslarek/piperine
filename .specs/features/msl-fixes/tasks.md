@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/msl-fixes/design.md`
 **Status**: Approved
 **Approved**: 2026-11-17 - user: "Pode fazer com Opus por agora, com Sonnet implementando e Opus verificando"
-**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interp -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run tmod**: `cargo test -p piperine-lang --test types_modules modules::`
 **Run tvalues**: `cargo test -p piperine-lang --test types_values values::`
 **Run tint**: `cargo test -p piperine-lang --test types_values integers::`
@@ -23,7 +23,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run edig**: `cargo test -p piperine-lang --test elab_digital digital::`
 **Run iramend**: `cargo test -p piperine-ir --test model amendments::`
 **Run plan**: `cargo test -p piperine-plan --test shape amended_shape::`
-**Run frozen**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run tlib**: `cargo test -p piperine-transpile --lib`
 **Run watch**: `cargo test -p piperine-analog-solver --test assembly assembly_watch::`
 **Run env**: `cargo test -p piperine-solver --test transient environment::`
@@ -46,7 +46,7 @@ Rules every task follows:
 
 - **Parity is untouched.** `crates/piperine-parity/src/contract.rs`, `tests/ngspice/`, the `parity_*` targets, `crates/piperine-cli/tests/goldens/` and `crates/piperine-transpile/tests/golden/` are not edited. No tolerance is written outside `ToleranceContract`, and none is changed. A task whose change moves a twin's bytes or a generated golden stops and reports.
 - **Cross-lane touches are only those `design.md` names**: `piperine-analog-solver/src/device/watch.rs` (T23), `piperine-solver/src/analyses/{dc,ac,noise,transient}.rs` (T35, the operating point's flag only), `piperine-api/src/{session,recorder,verdict}.rs` (T30, T31), `piperine-cli/src/commands/{run,test}.rs` (T32). Before T30, `git fetch` and rebase on `main` if `host-ii` has merged. No other file of `piperine-api`, `piperine-cli`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver` or `piperine-abi` is edited.
-- **The interpreter is frozen (R1).** `piperine-interp` gains refusal arms only (T12); none of its existing targets is edited except `frozen.rs`, which gains tests.
+- **The interpreter is frozen (R1).** `piperine-interpreter` gains refusal arms only (T12); none of its existing targets is edited except `frozen.rs`, which gains tests.
 - **Fail loud.** A form this feature does not run is `P0001` naming it, or the spec's code; never a default, a skipped statement or a value of 0.
 - **Tests state what the spec says, not what the code does.** Expected values come from `docs/spec/` (Appendix H rows with Rust's own `f64`/integer methods as the oracle, H rule 3), the spec's criteria, or a hand derivation written beside the assertion. Test functions have exactly the names `## Checks` cites.
 - **No existing test is removed, weakened or skipped.** A test that asserts a refusal this feature lifts (for example a `P0001` for `sin` or for a second `analog` block) is rewritten to assert the new behavior, and its commit says which test and why.
@@ -68,7 +68,7 @@ Rules every task follows:
 | IR (`piperine-ir`) | integration | each new form typed, checked and printed | `crates/piperine-ir/tests/amendments.rs` | `cargo test -p piperine-ir --test amendments` |
 | Plan (`piperine-plan`) | integration | each new pin, watch and read in the shape | `crates/piperine-plan/tests/amended_shape.rs` | `cargo test -p piperine-plan --test amended_shape` |
 | Runtime and printer (`piperine-transpile/src/rt`, `print`) | unit | every row's value against Rust's method; every derivative against finite differences | inline `#[cfg(test)] mod tests` | `cargo test -p piperine-transpile --lib` |
-| Interpreter (`piperine-interp`) | integration | one refusal per new form | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter (`piperine-interpreter`) | integration | one refusal per new form | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Solver touches | integration | the one behavior each touch adds; `parity_baseline` unedited | `crates/piperine-analog-solver/tests/assembly_watch.rs`, `crates/piperine-solver/tests/environment.rs` | the `Run watch` and `Run env` lines |
 | Runs from source (`piperine-parity` `Project`) | e2e | every runtime AC on the Rust backend, values from the spec | `crates/piperine-parity/tests/source_*.rs` | `cargo test -p piperine-parity --test <target>` |
 | Host library (`piperine-api`) | integration | FIX-02 AC 1 and 5 | `crates/piperine-api/tests/records.rs`, inline | the `Run records` and `Run apilib` lines |
@@ -420,8 +420,8 @@ T37 → T38 → T39
 
 ### T12: The interpreter refuses each new form by name
 
-**What**: Every exhaustive match of `piperine-interp` over the IR gets an arm for each form of T8 and T9 that refuses naming it (design C13); nothing else of the interpreter changes.
-**Where**: `crates/piperine-interp/src/walk.rs`
+**What**: Every exhaustive match of `piperine-interpreter` over the IR gets an arm for each form of T8 and T9 that refuses naming it (design C13); nothing else of the interpreter changes.
+**Where**: `crates/piperine-interpreter/src/walk.rs`
 **Depends on**: T9
 **Reuses**: the walk's present refusal ("the IR form .. is not executed by this walk")
 **Requirement**: FIX-14
@@ -429,9 +429,9 @@ T37 → T38 → T39
 
 **Done when**:
 
-- [x] `the_interpreter_refuses_each_new_form_by_name` passes in `cargo test -p piperine-interp --test frozen`, one case per form, each message naming it
-- [x] Every other target of `piperine-interp` passes unedited
-- [x] Gate check passes: Quick (`Run frozen`), then `cargo test -p piperine-interp`
+- [x] `the_interpreter_refuses_each_new_form_by_name` passes in `cargo test -p piperine-interpreter --test frozen`, one case per form, each message naming it
+- [x] Every other target of `piperine-interpreter` passes unedited
+- [x] Gate check passes: Quick (`Run frozen`), then `cargo test -p piperine-interpreter`
 - [x] Test count: the 1 test named above
 
 **Tests**: integration

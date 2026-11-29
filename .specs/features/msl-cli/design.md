@@ -27,7 +27,7 @@ flowchart TD
     G --> D["piperine-lang: Design::load_crates"]
     D --> S["Session::open: Types::check, Elaborator::run -> Ir"]
     S --> B{"Backend"}
-    B -->|interp| I["piperine-interp: Interpreter::circuit"]
+    B -->|interp| I["piperine-interpreter: Interpreter::circuit"]
     B -->|rust| T["piperine-transpile: Transpiler::compile -> Compiled::circuit"]
     I --> SV["piperine-solver: Solver (dc, ac, tran) + Sink"]
     T --> SV
@@ -76,7 +76,7 @@ sequenceDiagram
 | `Design::load_crates`, `CrateGraph::{add_crate, add_dependency}` | `crates/piperine-lang/src/pom/{design,crates}.rs` | the bench crate is added to the resolved graph as its root |
 | `Types::check`, `Elaborator::run` | `crates/piperine-lang/src/{types,elab}/` | called by `Session::open`, in the order `Bench::load_file_on` uses |
 | `Diagnostic`, the `miette` impl and the graphical renderer | `crates/piperine-lang/src/msl/diag.rs` | the CLI renders every `DesignDiagnostic` and `PackageError` through it |
-| `Interpreter::new`, `Interpreter::circuit` | `crates/piperine-interp/src/lib.rs` | the `interp` backend |
+| `Interpreter::new`, `Interpreter::circuit` | `crates/piperine-interpreter/src/lib.rs` | the `interp` backend |
 | `Transpiler::{new, compile}`, `Compiled::{circuit, report, source_path}`, `Settings` | `crates/piperine-transpile/src/` | the `rust` backend; `Report::cache_hit` gives `compiled` or `cached` (contract D5); `Settings::from_environment` gives the cache directory `clean --cache` removes |
 | `Solver::{with_sink, with_tran_opts, dc, ac, tran}`, `CircuitInstance::set`, the result types | `crates/piperine-solver/src/{analyses/solver.rs,core/}` via `prelude` | every analysis; the DC sweep is the `set` and solve loop of `parity_dc` |
 | `protocol::Sink`, `Observation`, `ObservationKind::Record` | `crates/piperine-solver/src/protocol/` | the record path |
@@ -159,7 +159,7 @@ sequenceDiagram
   - `Session::top(&self) -> &str`, `Session::backend(&self) -> Backend`, `Session::ir(&self) -> &Ir`.
   - `Session::built(&self) -> Built` - `Compiled`, `Cached` or `Interpreted`, and the generated source path when there is one.
   - `Session::run(&mut self, sink: &mut dyn RecordSink) -> Result<Table, Failure>` - the analysis of the request; records reach `sink` as the solver accepts them.
-- **Dependencies**: `piperine-lang`, `piperine-ir`, `piperine-interp`, `piperine-transpile`, `piperine-solver`.
+- **Dependencies**: `piperine-lang`, `piperine-ir`, `piperine-interpreter`, `piperine-transpile`, `piperine-solver`.
 - **Reuses**: the stage order of `Bench::load_file_on`; `Solver`.
 - **Field order**: the circuit drops before the compiled library, as in `Bench`.
 

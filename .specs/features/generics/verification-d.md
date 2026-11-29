@@ -146,7 +146,7 @@
     - piperine-analog-solver 110/0
     - piperine-api 305/0
     - piperine-digital-solver 160/0
-    - piperine-interp 72/0
+    - piperine-interpreter 72/0
     - piperine-ir 162/0
     - piperine-plan 67/0
     - piperine-solver 401/0

@@ -102,7 +102,7 @@ now requires; `buck.txt` `gnd` -> `own:<name>` is exactly S4/AS-16. No new free 
 | C72 | `elab_structure.rs` `a_childs_own_signal_is_bound_to_own_in_the_authored_child` | yes (for `Signal` nodes; see F4 for reached nodes) |
 | C73 | `piperine-ir/tests/structure.rs` `an_own_terminal_prints_and_round_trips` | yes |
 | C74 | `elab_structure.rs` `a_design_with_own_terminals_passes_check` | yes |
-| C75 | `piperine-interp/tests/frozen.rs` `the_interpreter_refuses_each_analog_structure_form_by_name` | yes |
+| C75 | `piperine-interpreter/tests/frozen.rs` `the_interpreter_refuses_each_analog_structure_form_by_name` | yes |
 | C76 | `piperine-cli/tests/twins.rs` `every_twin_prints_the_bytes_it_printed_before_the_long_run`, `the_two_backends_print_the_same_bytes`; `piperine-transpile/tests/golden.rs` `the_five_m1_bodies_print_as_the_golden_files` | yes |
 | C77 | `parity_tran.rs` `tran_rc`, `parity_ac.rs` `ac_rc`, `parity_op.rs` `divider`, `parity_dc.rs` `diode_iv`, `parity_corpus.rs` `every_twin_has_a_cir_and_a_test`; `git diff --exit-code origin/main -- contract.rs` | yes |
 | C78 | `parity_tran.rs` `uic_rc_runs_and_prints_the_skip_line_without_ngspice`; `parity_op.rs` `diode_rs_runs_and_prints_the_skip_line_without_ngspice` | yes |

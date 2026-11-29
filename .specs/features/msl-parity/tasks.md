@@ -202,13 +202,13 @@ T5 → T6 → T7 → T8 → T9 → T10
 **What**: `Bench::load(fixture)`: `Design` from `tests/ngspice/<fixture>.msl`, `Elaborator` on its one module without ports, `Interpreter::circuit`; `node(name)`, `source(name)`, `path(instance)`; a failing stage panics with its name and every diagnostic rendered.
 **Where**: `crates/piperine-parity/src/bench.rs`
 **Depends on**: None (and, outside this feature: `msl-typeck`, `msl-ir`, `msl-elab` and `ir-interp` merged)
-**Reuses**: `piperine_lang::pom::Design`, `piperine_lang::elab::Elaborator`, `piperine_interp::Interpreter`, `piperine_solver::prelude`
+**Reuses**: `piperine_lang::pom::Design`, `piperine_lang::elab::Elaborator`, `piperine_interpreter::Interpreter`, `piperine_solver::prelude`
 **Requirement**: PAR-02, PAR-04
 **Executor**: Sonnet
 
 **Done when**:
 
-- [x] `Cargo.toml` gains `piperine-interp`, `piperine-ir` and `piperine-solver`
+- [x] `Cargo.toml` gains `piperine-interpreter`, `piperine-ir` and `piperine-solver`
 - [x] `Bench::load("divider")`, `dc()`, `node("mid")` reads 7.5 V within 1e-9
 - [x] `source("v1")` is the `BranchIdentifier` of the private flow pin of `<Top>.v1`
 - [x] A twin text with a type error (written in the test to a temporary directory) panics naming the stage `typeck` and the diagnostic's code

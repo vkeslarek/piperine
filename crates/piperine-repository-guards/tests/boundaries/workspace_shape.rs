@@ -21,7 +21,7 @@ const DEFAULT_MEMBERS: &[&str] = &[
     "crates/piperine-device-fixtures",
     "crates/piperine-digital-solver",
     "crates/piperine-heap-fixtures",
-    "crates/piperine-interp",
+    "crates/piperine-interpreter",
     "crates/piperine-ir",
     "crates/piperine-ir-fixtures",
     "crates/piperine-lang",
@@ -184,7 +184,7 @@ fn default_members_are_the_green_crates() {
 const KEPT_CRATES: &[&str] = &[
     "piperine-abi",
     "piperine-lang",
-    "piperine-interp",
+    "piperine-interpreter",
     "piperine-heap-fixtures",
     "piperine-ir",
     "piperine-ir-fixtures",

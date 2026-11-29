@@ -11,13 +11,13 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/analog-structure/design.md`
 **Status**: Approved
 **Approved**: 2026-11-18 - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interp -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
+**Build**: `cargo build -p piperine-lang -p piperine-ir -p piperine-plan -p piperine-transpile -p piperine-interpreter -p piperine-parity -p piperine-solver -p piperine-analog-solver -p piperine-api -p piperine -p piperine-cli --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`; `cargo test -p piperine-repository-guards --test boundaries`
 **Run irstruct**: `cargo test -p piperine-ir --test model structure::`
 **Run plan**: `cargo test -p piperine-plan --test shape structure_shape::`
 **Run tstruct**: `cargo test -p piperine-transpile --test analog structure::`
 **Run tgolden**: `cargo test -p piperine-transpile --test golden`
 **Run watch**: `cargo test -p piperine-analog-solver --test assembly assembly_watch::`
-**Run frozen**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run frozen**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run typestruct**: `cargo test -p piperine-lang --test types_modules structure::`
 **Run elabstruct**: `cargo test -p piperine-lang --test elab_structure structure::`
 **Run sswitch**: `cargo test -p piperine-parity --test source_behavior switch::`
@@ -43,7 +43,7 @@ Rules every task follows:
 
 - **Parity is untouched.** `crates/piperine-parity/src/contract.rs`, the existing files of `tests/ngspice/`, the existing functions of the `parity_*` targets, `crates/piperine-cli/tests/goldens/` and `crates/piperine-transpile/tests/golden/` are not edited. New twins (`uic_rc.msl`, `diode_rs.msl`, `diode_rs.cir`) and new test functions are appended. No tolerance is written outside `ToleranceContract`, and none is changed. A task whose change moves a twin's bytes or a generated golden stops and reports.
 - **Cross-lane touches are only those `design.md` names**: `piperine-analog-solver/src/device/watch.rs` and the `CAP` row of `.specs/features/device-abi/abi.md` (T14); `piperine-api/src/session.rs` (T22); the new target `crates/piperine-api/tests/bindings.rs` (T22, T32, T33, T34). No other file of `piperine-api`, `piperine-cli`, `piperine-solver`, `piperine-analog-solver`, `piperine-digital-solver` or `piperine-abi` is edited, except `crates/piperine-cli/tests/docs.rs` (T36).
-- **The interpreter is frozen (R1).** `piperine-interp` gains refusal rows only (T15) and one arm per new `Terminal` (T2); none of its existing targets is edited except `frozen.rs`, which gains tests.
+- **The interpreter is frozen (R1).** `piperine-interpreter` gains refusal rows only (T15) and one arm per new `Terminal` (T2); none of its existing targets is edited except `frozen.rs`, which gains tests.
 - **Fail loud.** A form this feature does not run is `P0001` naming it, or the spec's code; never a default, a skipped statement or a value of 0.
 - **Tests state what the spec says, not what the code does.** Expected values come from `docs/spec/`, the criterion's closed form or ngspice, with the derivation written beside the assertion. Test functions have exactly the names `## Checks` cites.
 - **No existing test is removed, weakened or skipped.** A test that asserts a refusal this feature lifts (a row of `elab_unlowered.rs` or `types_subset.rs`, the `S4` line of `docs.rs`) is rewritten to assert the new behavior, and its commit says which test and why.
@@ -64,7 +64,7 @@ Rules every task follows:
 | Plan (`piperine-plan`) | integration | each new pin, term, function and read in the shape; a body with no new form keeps its shape | `crates/piperine-plan/tests/structure_shape.rs` | `Run plan` |
 | Printer (`piperine-transpile`) | integration | each new form printed, built and evaluated against its hand-derived value; the goldens byte-identical | `crates/piperine-transpile/tests/structure.rs`, `golden.rs` | `Run tstruct`, `Run tgolden` |
 | Solver touch | integration | the one behavior the touch adds; `parity_baseline` unedited | `crates/piperine-analog-solver/tests/assembly_watch.rs` | `Run watch` |
-| Interpreter (`piperine-interp`) | integration | one refusal per new form, by name | `crates/piperine-interp/tests/frozen.rs` | `Run frozen` |
+| Interpreter (`piperine-interpreter`) | integration | one refusal per new form, by name | `crates/piperine-interpreter/tests/frozen.rs` | `Run frozen` |
 | Type checker (`piperine-lang/src/types`) | integration | 1:1 to the spec's typing ACs; each code (`E0210`, `E0222`, `E0243`, `E0336`, `E0343`, `E0353`, `E0410`) named | `crates/piperine-lang/tests/types_structure.rs` | `Run typestruct` |
 | Elaborator (`piperine-lang/src/elab`) | integration | the IR each form lowers to; every refusal and code (`E0321`, `E0350`, `E0414`, `E0415`) by name | `crates/piperine-lang/tests/elab_structure.rs` | `Run elabstruct` |
 | Runs from source (`piperine-parity` `Project`, `Bench`) | e2e | every runtime AC on the Rust backend, values from the spec's closed forms | `crates/piperine-parity/tests/source_{switch,derivative,modules,reach,params}.rs`, fixtures `tests/structure/*.msl` | `Run sswitch` and siblings |
@@ -192,8 +192,8 @@ T35 → T36
 
 ### T2: `Terminal::Own` in the IR
 
-**What**: `Terminal::Own(u32)`: valid only in a `Child::nodes` slot of an own signal of the child's body (`Ir::check` names any other use and an index that is no signal of the child), printed `own:<name>` in the tree and `own<k>` in the arenas, serialized by serde; every exhaustive match over `Terminal` in `piperine-plan`, `piperine-transpile` and `piperine-interp` gains an arm that panics naming the `Ir::check` invariant (Q1, design C1).
-**Where**: `crates/piperine-ir/src/model.rs` (with `check.rs`, `print.rs`, and the one arm per match in `piperine-plan/src/plan.rs`, `piperine-transpile/src/print/*.rs`, `piperine-interp/src/*.rs`)
+**What**: `Terminal::Own(u32)`: valid only in a `Child::nodes` slot of an own signal of the child's body (`Ir::check` names any other use and an index that is no signal of the child), printed `own:<name>` in the tree and `own<k>` in the arenas, serialized by serde; every exhaustive match over `Terminal` in `piperine-plan`, `piperine-transpile` and `piperine-interpreter` gains an arm that panics naming the `Ir::check` invariant (Q1, design C1).
+**Where**: `crates/piperine-ir/src/model.rs` (with `check.rs`, `print.rs`, and the one arm per match in `piperine-plan/src/plan.rs`, `piperine-transpile/src/print/*.rs`, `piperine-interpreter/src/*.rs`)
 **Depends on**: T1
 **Reuses**: `Terminal::Ground` printing; `tests/serde.rs` round trip
 **Requirement**: AS-16
@@ -484,7 +484,7 @@ T35 → T36
 ### T15: The interpreter refuses every new form by name
 
 **What**: `Interpreter::amended_forms` gains one row per form (design C5): a contribution under a selector, a switch branch, a module placed in an expression with a node or an analog block, a `ddt` off a whole addend or with `abstol`, a reached node or carrier, `inflow()`, `changed()` or `prev()` on a param, a guarded `limit`, a `bound_step` under a selector (R1, AS-17).
-**Where**: `crates/piperine-interp/src/lib.rs`
+**Where**: `crates/piperine-interpreter/src/lib.rs`
 **Depends on**: T7
 **Reuses**: the rows of msl-fixes T12
 **Requirement**: AS-17

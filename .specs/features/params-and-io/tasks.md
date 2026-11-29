@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/params-and-io/design.md`
 **Status**: Approved
 **Approved**: 2026-11-20 - under the user's standing AFK rule - user: "Eu gostaria que engatilhasse até o 12"
-**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-analog-solver -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-project -p piperine-api -p piperine-cli -p piperine-parity -p piperine --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run speccodes**: `cargo test -p piperine-lang --test spec_structure codes::`
 **Run typesvalues**: `cargo test -p piperine-lang --test types_values values::`
 **Run typesmodules**: `cargo test -p piperine-lang --test types_modules modules::`
@@ -28,7 +28,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run msformat**: `cargo test -p piperine-lang --test msl format::`
 **Run stdgalleries**: `cargo test -p piperine-lang --test std galleries::`
 **Run irchecks**: `cargo test -p piperine-ir --test model check::`
-**Run interp**: `cargo test -p piperine-interp --test interpreter frozen::`
+**Run interp**: `cargo test -p piperine-interpreter --test interpreter frozen::`
 **Run apisources**: `cargo test -p piperine-api --test host host_sources::`
 **Run apisession**: `cargo test -p piperine-api --test session session::`
 **Run runerrors**: `cargo test -p piperine-parity --test boundary run_errors::`
@@ -80,7 +80,7 @@ Rules every task follows:
 | The guard of codes | integration | every code raised or owned; stale entries; no `P0002` | `crates/piperine-lang/tests/spec_codes.rs` | `cargo test -p piperine-lang --test spec_codes` |
 | Formatter output of shipped sources | integration | each file a fixed point; printed tree unchanged | `crates/piperine-lang/tests/{msl_format,std_galleries}.rs` | `cargo test -p piperine-lang --test msl_format` / `--test std_galleries` |
 | IR (`piperine-ir`) | integration | the new expressions built, checked, printed | `crates/piperine-ir/tests/check.rs` | `cargo test -p piperine-ir --test check` |
-| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interp/tests/frozen.rs` | `cargo test -p piperine-interp --test frozen` |
+| Interpreter refusals | integration | each new form refused by name | `crates/piperine-interpreter/tests/frozen.rs` | `cargo test -p piperine-interpreter --test frozen` |
 | Plan and printer | integration | from source on the Rust backend, values from the rule | `crates/piperine-parity/tests/{source_params,source_tables}.rs` | `cargo test -p piperine-parity --test source_params` / `--test source_tables` |
 | Host library (`piperine-api`) | integration | each host action, its refusal and its code | `crates/piperine-api/tests/{host_sources,session}.rs` | `cargo test -p piperine-api --test host_sources` / `--test session` |
 | ngspice parity | integration | each comparison under an existing contract | `crates/piperine-parity/tests/source_host.rs`, `tests/e2e/twins/` | `cargo test -p piperine-parity --test source_host` |
@@ -946,7 +946,7 @@ T44
 ### T34: Interpreter: params of other types are refused
 
 **What**: The interpreter refuses a design with a param that is not `f64` or `bool`, naming the param and the transpiled backend (R1).
-**Where**: `crates/piperine-interp/src/walk.rs`
+**Where**: `crates/piperine-interpreter/src/walk.rs`
 **Depends on**: T33
 **Reuses**: the interpreter's refusal pattern
 **Requirement**: PI-05

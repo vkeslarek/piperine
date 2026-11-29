@@ -72,7 +72,7 @@ Own examples (throwaway test in `piperine-parity`, not committed), run at HEAD:
 | C54 | `crates/piperine-abi/tests/layouts.rs` `merge_keeps_equal_known_fields_and_clears_the_rest` | yes |
 | C55 | `crates/piperine-abi/tests/caller.rs` `a_host_without_commit_with_is_a_named_fault` | yes |
 | C56 | `crates/piperine-ir/tests/digital.rs` `the_unknown_nodes_type_print_and_check` | yes |
-| C57 | `crates/piperine-interp/tests/frozen.rs` `the_unknown_nodes_are_refused_by_name` | yes |
+| C57 | `crates/piperine-interpreter/tests/frozen.rs` `the_unknown_nodes_are_refused_by_name` | yes |
 | C58 | `crates/piperine-plan/tests/digital_shape.rs` `every_record_layout_ends_with_maybe` | yes |
 | C59 | `crates/piperine-api/tests/records.rs` `maybe_is_decoded_beside_the_fields` | yes |
 | C60 | `crates/piperine-api/src/verdict.rs` `verdict::tests::a_maybe_fatal_is_not_fatal` | yes |

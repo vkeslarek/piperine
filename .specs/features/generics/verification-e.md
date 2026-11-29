@@ -139,7 +139,7 @@ origin/main 26ee4ed25 (the code-clarity findings inventory, one `.specs` file) m
 | `piperine-analog-solver` | 110 passed, 0 failed |
 | `piperine-api` | 307 passed, 0 failed |
 | `piperine-digital-solver` | 166 passed, 0 failed |
-| `piperine-interp` | 72 passed, 0 failed |
+| `piperine-interpreter` | 72 passed, 0 failed |
 | `piperine-ir` | 162 passed, 0 failed |
 | `piperine-plan` | 67 passed, 0 failed |
 | `piperine-solver` | 405 passed, 0 failed, 3 ignored (registered doc fences) |

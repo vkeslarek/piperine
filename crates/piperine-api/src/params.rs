@@ -7,7 +7,7 @@
 //! and writes every changed param through the caller's writer, in instance order. A writer that
 //! refuses one write undoes the writes already made: the set changes nothing.
 
-use piperine_interp::{InterpreterDual, WalkValue as Walked, InterpreterWalk};
+use piperine_interpreter::{InterpreterDual, WalkValue as Walked, InterpreterWalk};
 use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::abi::IntrospectValue;

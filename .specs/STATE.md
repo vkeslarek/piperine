@@ -1336,7 +1336,7 @@ backends give the solver the same pins, read order, partial order and affine fla
    analysis or a `set` (C7, MD-18). A missing compiler fails the build and leaves the
    interpreter usable.
 
-**Scope:** `crates/piperine-plan`, `crates/piperine-transpile`, `crates/piperine-interp`,
+**Scope:** `crates/piperine-plan`, `crates/piperine-transpile`, `crates/piperine-interpreter`,
 `CLAUDE.md`, `AGENTS.md`.
 **Status:** Accepted (2026-11-15), under the user's standing delegation "Pode ir rodando os
 grandes passos" (`.specs/features/codegen/context.md`, R4) and the approved
@@ -1451,7 +1451,7 @@ It extends MD-65 item 1 and supersedes nothing.
 It supersedes nothing and extends MD-64 (the IR's value forms).
 
 **Scope:** `crates/piperine-lang` (`types/`, `elab/`), `crates/piperine-ir`, `crates/piperine-plan`,
-`crates/piperine-transpile` (`rt/`, `print/`), `crates/piperine-interp` (refusals only),
+`crates/piperine-transpile` (`rt/`, `print/`), `crates/piperine-interpreter` (refusals only),
 `crates/piperine-analog-solver` (`device/watch.rs`), `crates/piperine-solver` (`analyses/dc.rs`,
 `ac.rs`, `noise.rs`), `crates/piperine-api` and `crates/piperine-cli` (the run's end and
 `fatal`), `crates/piperine-parity` (`source_*`), `docs/book`.
@@ -1722,7 +1722,7 @@ number follows MD-74 (`unknown-semantics-events`, merged first).
 5. **The IR has no slice** (`Expr::SliceOf`, `ValueType::Slice` deleted); `Local::mutable` says the body assigns the local.
 6. **Defaults taken while the user was away:** the parser reports a removed form and reads on as the plain form (one use, one diagnostic); a slice type `[T]` is E0900 at the type; the lifetime after a `&` is one `E0905` and no token; the per-task Full gate was replaced by one full root run at the end of the batch (user, 2026-11-21).
 
-**Scope:** `crates/piperine-lang`, `piperine-ir`, `piperine-interp`, `piperine-transpile`, `std`, `examples`, the Book, `GAPS.md` S7 (closed).
+**Scope:** `crates/piperine-lang`, `piperine-ir`, `piperine-interpreter`, `piperine-transpile`, `std`, `examples`, the Book, `GAPS.md` S7 (closed).
 **Status:** Delivered (2026-11-21).
 
 ### MD-77: the buck runs on demand; the integrated suite is the gate

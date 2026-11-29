@@ -25,7 +25,7 @@ checks it and stops the batch if not.
 | Runtime | `rt::UInt<N>`/`rt::Int<N>` assert 1..=64; `Real`/`Dual` are `f64`-based; the runtime is embedded text (`rt.rs`, `Runtime::files`); generated code links `piperine-abi` only (MD-63 item 1) | `crates/piperine-transpile/src/rt.rs`, `rt/int.rs`, `rt/real.rs` |
 | Printer | `rust_type` refuses a width outside 1..=64 (`Error::Unsupported`); a cast of an `f64` to an integer in `analog` drops the tangent (`.value()`) | `crates/piperine-transpile/src/print/value.rs:605-640, 810` |
 | Host | `Cell::{Real(f64), Bool, Int(i128), Text, Composite, Absent}` | `crates/piperine-api/src/table.rs:19` |
-| Interpreter | frozen at the M1 analog subset (R1); refuses composite forms by name (`CompositeForms`) | `crates/piperine-interp/src/composite.rs` |
+| Interpreter | frozen at the M1 analog subset (R1); refuses composite forms by name (`CompositeForms`) | `crates/piperine-interpreter/src/composite.rs` |
 | Book | language chapter's status box: "not run yet: … floats other than `f64`, and integers wider than 64 bits", proven by `a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it` | `docs/book/content.html:697`, `tests/book/language.rs:197` |
 | Records | `GAPS.md` L13 (§4.1) and the §9 row "I §1–§2 values" ("floats other than `f64`, widths over 64") | `GAPS.md:101, 301` |
 
@@ -62,7 +62,7 @@ flowchart LR
     plan --> print["piperine-transpile print/: f32, rt::Float16,<br/>rt::Float128, rt::WideUInt&lt;N, L&gt;"]
     num -->|"embedded text"| rt["rt/numbers/*.rs + rt/widths.rs<br/>(panics, Carried)"]
     print --> rt
-    ir --> interp["piperine-interp: refuses each width by name (R1)"]
+    ir --> interp["piperine-interpreter: refuses each width by name (R1)"]
     num --> api["piperine-api: Cell::Float, Cell::Wide,<br/>exact text, --param parse"]
     api --> cli["piperine-cli: every format"]
 ```
@@ -143,7 +143,7 @@ otherwise it is neither representable nor a midpoint and the loop is safe.
   (`DecimalText`), JSON as a number; CSV the same text; the plot the nearest `f64`. `--param x=…`
   reads decimal (and `0x`/`0o`/`0b` for integers) into the type, correctly rounded (A.8 rule 8).
   `Cell::Real(f64)` and `Cell::Int(i128)` keep every existing width, so no golden moves.
-- **Interpreter (R1).** `crates/piperine-interp/src/widths.rs` (`NumberWidths`) refuses a body any
+- **Interpreter (R1).** `crates/piperine-interpreter/src/widths.rs` (`NumberWidths`) refuses a body any
   of whose types is `f16`, `f32`, `f128` or an integer over 64 bits, naming the type
   (`a value of type f32`), checked before `CompositeForms`.
 
@@ -165,7 +165,7 @@ otherwise it is neither representable nor a midpoint and the loop is safe.
 | `rt::Panic`, `rt::Carried`, `rt::LevelWords` | `crates/piperine-transpile/src/rt/{control,pin}.rs` | `rt/widths.rs` raises and carries through them; `LevelWords` already holds more than 64 levels |
 | `rust_type`, `integer_path` | `crates/piperine-transpile/src/print/value.rs` | one dispatch arm each to `print/widths.rs` (`impl ValuePrinter`) |
 | `Cell`, `CompositeCell`, `param_text.rs` | `crates/piperine-api/src/{table,composite,param_text}.rs` | the two new cells; the param text reader per type |
-| `CompositeForms` | `crates/piperine-interp/src/composite.rs` | `NumberWidths` sits beside it, same refusal path |
+| `CompositeForms` | `crates/piperine-interpreter/src/composite.rs` | `NumberWidths` sits beside it, same refusal path |
 | `ValueFile`, `Chapter`, `inventory.tsv` | `tests/book/` | the Book's status box sentence changes, its claims follow |
 
 ### Integration Points
@@ -202,7 +202,7 @@ otherwise it is neither representable nor a midpoint and the loop is safe.
   evaluator's values of the new widths).
 - **`piperine-api`**: `number_cell.rs` (`FloatCell`, `WideCell`: decode from bytes by IR type,
   text, JSON, plot value), `param_text.rs` gains the new types.
-- **`piperine-interp`**: `widths.rs` (`NumberWidths`).
+- **`piperine-interpreter`**: `widths.rs` (`NumberWidths`).
 
 ---
 

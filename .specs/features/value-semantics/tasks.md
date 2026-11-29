@@ -12,7 +12,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/value-semantics/design.md`
 **Status**: Approved
-**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interp -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
+**Build**: `cargo build -p piperine-abi -p piperine-digital-solver -p piperine-solver -p piperine-ir -p piperine-interpreter -p piperine-plan -p piperine-transpile -p piperine-lang -p piperine-api -p piperine-cli -p piperine-parity --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite suite_hygiene::`
 **Run errors**: `cargo test -p piperine-lang --test msl errors::`
 **Run typesvs**: `cargo test -p piperine-lang --test types_values value_semantics::`
 **Run srcvs**: `cargo test -p piperine-parity --test source_values value_semantics::`
@@ -360,7 +360,7 @@ T14 → T15
 
 ### T12: The checker and the IR lose borrows and slices
 
-**What**: Delete `Ty::Ref`, the borrow, dereference and slice rules of `types/aggregate.rs` (whatever `composite-values` T42 and T43 left, per the Handoff of T1) and `Checker::mutable`'s remains. Delete `Expr::SliceOf` and `ValueType::Slice` from `piperine-ir` (`model.rs`, `build.rs`, `check/aggregates.rs`, `print.rs`, `deps.rs`), their rows in `piperine-interp`'s refusal list and `frozen.rs`, and their arms in `piperine-transpile/src/print/aggregate.rs`.
+**What**: Delete `Ty::Ref`, the borrow, dereference and slice rules of `types/aggregate.rs` (whatever `composite-values` T42 and T43 left, per the Handoff of T1) and `Checker::mutable`'s remains. Delete `Expr::SliceOf` and `ValueType::Slice` from `piperine-ir` (`model.rs`, `build.rs`, `check/aggregates.rs`, `print.rs`, `deps.rs`), their rows in `piperine-interpreter`'s refusal list and `frozen.rs`, and their arms in `piperine-transpile/src/print/aggregate.rs`.
 **Where**: `crates/piperine-ir/src/model.rs`
 **Depends on**: T11
 **Reuses**: `crates/piperine-ir/tests/aggregates.rs`
@@ -370,7 +370,7 @@ T14 → T15
 **Done when**:
 
 - [x] `the_ir_holds_no_slice` passes under `**Run iragg**`
-- [x] `cargo test -p piperine-ir -p piperine-interp -p piperine-transpile -p piperine-lang` passes
+- [x] `cargo test -p piperine-ir -p piperine-interpreter -p piperine-transpile -p piperine-lang` passes
 - [x] Gate check passes: Full
 
 **Tests**: integration

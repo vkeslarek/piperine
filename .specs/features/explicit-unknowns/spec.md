@@ -70,7 +70,7 @@ The user's decision removes the idea instead of finishing it. What a type can ho
 | `Pfd3` and functions that return `Event` | `unknown-semantics-events` B5 |
 | A nine-state logic type (IEEE 1164 `U`, `W`, `L`, `H`, `-`) | not asked; a strength is a field of the driven type (Q4, Q5) |
 | Arithmetic on `Logic` (`+`, `-`, `<`) | not asked: a `Logic` is converted first (`to_bits()`), which gives an `Option` |
-| The interpreter (`piperine-interp`) | frozen at the M1 analog subset; it loses the flag forms it lists as refused, nothing more |
+| The interpreter (`piperine-interpreter`) | frozen at the M1 analog subset; it loses the flag forms it lists as refused, nothing more |
 | The language server | deferred by the user |
 
 **Implicit-requirement dimensions.** Input validation: EU-02, EU-03, EU-04 (every removed name and every missing initial value has a diagnostic). Failure states: EU-11 AC 4 (a loop that does not settle), EU-04 AC 4 to 6. State-transition integrity: EU-13 (what a change is, what `prev()` holds before the first one). Data lifecycle: EU-04 (a carrier's value exists from `(0, 0)`). Observability: EU-15 (records and host cells). Migration: EU-20 (every source in the tree moves in the feature that refuses the earlier form). Idempotency, auth, rate limits, external dependencies: N/A because a compiler and a deterministic simulator have none. Concurrency and ordering: N/A because this feature changes no rule of §15; the order of commits and microsteps is untouched.
@@ -424,7 +424,7 @@ S6 and G6 (closed by redesign); the stdlib line of §1 (`known`, `known_or`, `is
 | ABI | `crates/piperine-abi/src/layout.rs`, `raw.rs`, `validate.rs`, `caller.rs`, `device.rs`, `thunk.rs`, `shape.rs`, `verify.rs` | `Field.known`, `HAS_KNOWN`, `layout::Merge`, `commit_with`, `commit_flag`; `MINOR` 0, major unchanged |
 | Engines | `crates/piperine-digital-solver/src/queue.rs`, `run.rs`, `settle.rs`, `store.rs`; `crates/piperine-solver/src/core/bind.rs`, `protocol/transient.rs` | the `MERGE` and `MAYBE` commits, relaxation's zeroing of a known byte, layout equality |
 | Host and CLI | `crates/piperine-api/src/request.rs`, `verdict.rs`, `recorder.rs`, `record.rs`, `table.rs`, `probe.rs`, `plot.rs`, `backend.rs`; `crates/piperine-cli/src/cli.rs`, `render/json.rs`, `render/record.rs`, `commands/run.rs` | unknown cells, the unknown verdict, `maybe`; `Logic` and `None` cells |
-| Interpreter | `crates/piperine-interp/src/walk.rs` | the flag forms it lists as refused |
+| Interpreter | `crates/piperine-interpreter/src/walk.rs` | the flag forms it lists as refused |
 | Standard library | `crates/piperine-lang/std/values.msl`, `carriers.msl`, `nets.msl`, `convert.msl`, `monitor.msl`, `analog.msl`, `prelude.msl`; new `logic.msl` (phase B) | `Known`, `merge`, `level`; `rise`, `fall`, `high`; `nets.msl` without `Wire`, `Tri`, `SumNet` (D20); `Logic` |
 
 ### Tests and goldens that pin unknown behavior (rewritten, never silently deleted)
