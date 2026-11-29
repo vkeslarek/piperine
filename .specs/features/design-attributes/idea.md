@@ -41,7 +41,59 @@ Uses named so far:
   1. **Trait implementation as the attachment.** An attribute's data is a trait the library declares (`trait Footprint { const FOOTPRINT: …; }`) and the library writes `impl Footprint for std::spice::Resistor { … }` — reuses coherence rules (who may implement what for whom, §3.7.7), no new syntax; `#[schematic_symbol(…)]` on the item would then be sugar for an impl of a std trait.
   2. **Out-of-line attribute blocks.** A form like `#[schematic_port("P")] for Resistor::p;` that a library writes elsewhere; needs its own coherence rule (one owner per attribute and item).
   3. **Attribute overlays in the package manifest or a side file** — data, not MSL; simplest for tools, weakest for type checking.
-  **Chosen direction (user, 2026-11-29: "Gostei, pode registrar"): option 1.** An attribute's data is a trait; attaching it to an item — owned or foreign, `std` or native — is an `impl` of that trait, under the ordinary coherence rules (§3.7.7). An attribute written on an item (`#[schematic_symbol(SchematicSymbol::Resistor)]`) is sugar for the impl of the corresponding `std` trait; no special case in the compiler. The spec still states the coherence rule for two libraries attaching the same trait to the same item (today's rules would refuse it as a conflicting impl — confirm that is the wanted behaviour) and how port-level attributes (`#[schematic_port("P")]` on a port) map onto traits (e.g. an associated constant indexed by port, or a trait on the port's path).
+  **Superseded the same day by "Chosen design" below.** Port- and field-level attributes cannot be traits (one impl per type), and the user wants no new keywords. The text that follows is kept as history: **Earlier direction (user, 2026-11-29: "Gostei, pode registrar"): option 1.** An attribute's data is a trait; attaching it to an item — owned or foreign, `std` or native — is an `impl` of that trait, under the ordinary coherence rules (§3.7.7). An attribute written on an item (`#[schematic_symbol(SchematicSymbol::Resistor)]`) is sugar for the impl of the corresponding `std` trait; no special case in the compiler. The spec still states the coherence rule for two libraries attaching the same trait to the same item (today's rules would refuse it as a conflicting impl — confirm that is the wanted behaviour) and how port-level attributes (`#[schematic_port("P")]` on a port) map onto traits (e.g. an associated constant indexed by port, or a trait on the port's path).
+
+## Chosen design (user, 2026-11-29: "Amei!")
+
+**An attribute is an ordinary type, and writing it constructs a value of that type.** No new keyword and no new declaration form.
+
+```rust
+// std/schematic.msl — only structs and enums
+pub enum SymbolKind { Resistor, Capacitor, Diode, Npn, Nmos, OpAmp, Box }
+
+/// A module that stands for one physical part, simulated by a SPICE model.
+#[applies_to(Target::Module)]
+pub struct Spice;
+
+/// The symbol of a device module.
+#[applies_to(Target::Module)]
+pub struct SchematicSymbol(pub SymbolKind);
+
+/// The pin of the symbol a port connects to.
+#[applies_to(Target::Port)]
+pub struct SchematicPort(pub str);
+```
+
+```rust
+#[Spice]
+#[SchematicSymbol(SymbolKind::Resistor)]
+pub module Resistor(
+    #[SchematicPort("1")] p: Electrical,
+    #[SchematicPort("2")] n: Electrical,
+) { r: f64 = 1k; }
+
+// a library's attribute with named fields
+#[applies_to(Target::Module)]
+pub struct Layout { pub package: Package, pub rotation: f64 = 0.0 }
+#[Layout { package: Package::Axial { pitch: 10.16m } }]
+
+// attaching to an item of another package: the attribute goes on a `use` of it
+#[Layout { package: Package::Axial { pitch: 10.16m } }]
+use std::spice::passive::Resistor;
+#[Pad(1)] use std::spice::passive::Resistor::p;
+```
+
+Rules:
+
+1. An attribute whose name resolves to a type is **typed**: its argument must construct that type (tuple-struct call or struct literal, constant-evaluated at elaboration); a wrong value is a compile error. Its name is imported with `use` like any type.
+2. An attribute whose name resolves to nothing (`#[abc(...)]`, lower case by convention) is **free**: kept as raw tokens in the POM, never interpreted. A free name that looks like a typed one in scope gets a warning ("did you mean `SchematicSymbol`?") — fail loud on typos without forbidding free tags.
+3. `#[applies_to(…)]` restricts where a typed attribute may be written (module, port, field, instance, struct, enum, fn, …); it is itself an ordinary `std` struct. Without it the attribute may go anywhere.
+4. An attribute written on a `use` attaches to the imported item (module, port, field…). When two libraries attach the same attribute to the same item, the project chooses the winner in `Piperine.toml` (user's point 1), e.g. `[attributes] Layout = "kicad-layout"`.
+5. In the POM every item carries its list of attribute values: the resolved type (or none, for a free one), the evaluated value (or tokens), and where it came from (written on the item, or attached by which package). The host API, CLI and plugins read them typed.
+6. The only language changes: a type expression is allowed inside `#[…]`; attributes are allowed on ports, fields, params and `use` items (today `E0900` on parameters). The three existing attributes (`derive`, `derivative`, `link`) stay; whether they become ordinary std types under this scheme is a spec question.
+7. Price accepted: typed attributes are CamelCase (`#[SchematicPort("1")]`), not lower case as in Rust — which also makes typed vs free visible at a glance.
+
+`std` declares only `Spice`, `SchematicSymbol` (+ `SymbolKind`) and `SchematicPort`; `Layout`, `Pad`, footprints and the rest come from libraries.
 
 ## Why it is a language matter
 
