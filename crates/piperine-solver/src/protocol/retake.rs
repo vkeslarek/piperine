@@ -15,7 +15,7 @@
 //! ran are not run again, and a crossing only the new solution makes fires at the next microstep of
 //! the instant (its numbering goes on) and may read again, up to the round bound (`E0504`).
 
-use piperine_analog_solver::error::{Error, Result, RunCode, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
 use super::sides::{Accepted, AnalogSide, AnalysisKind, Attempt, Boundary, DiscreteSide, Horizon, InstantMode, Outcome, Restart, Tick};
 use super::statistics::ZeroWidthCause;
@@ -214,8 +214,8 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The `E0504` of an instant whose crossings or passing values retake the step more often than the round bound.
-    fn too_many_retakes(&self, time: f64, delivered: &[Boundary]) -> Error {
-        Error::run(
+    fn too_many_retakes(&self, time: f64, delivered: &[Boundary]) -> AnalogError {
+        AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
             format!(
@@ -228,8 +228,8 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The `E0504` of a zero-width solve that does not converge.
-    fn zero_width_failed(&self, time: f64, read: &[Boundary]) -> Error {
-        Error::run(
+    fn zero_width_failed(&self, time: f64, read: &[Boundary]) -> AnalogError {
+        AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
             format!("the zero-width solve at t = {time:e} s, reading {}, does not converge", self.changed_nets(read)),
@@ -238,8 +238,8 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// The `E0504` of a retaken step that does not converge.
-    fn retake_failed(&self, time: f64, delivered: &[Boundary]) -> Error {
-        Error::run(
+    fn retake_failed(&self, time: f64, delivered: &[Boundary]) -> AnalogError {
+        AnalogError::run(
             RunCode::E0504,
             SolverDomain::Transient,
             format!(

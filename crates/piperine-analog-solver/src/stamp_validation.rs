@@ -10,7 +10,7 @@
 //! *solved* vector after a full Newton iteration) can only report the
 //! singular system, not a named branch.
 
-use crate::error::{Error, RunCode, SolverDomain};
+use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
@@ -21,15 +21,15 @@ impl StampValidation {
     /// Returns `None` when every stamp is finite (the common case, checked
     /// with zero allocation); otherwise an `E0507` of `SolverDomain::Device`
     /// naming `device_name` and the row (and column) of the first stamp found.
-    pub fn non_finite_error(device_name: &str, stamps: &[Stamp<AnalogReference, f64>]) -> Option<Error> {
+    pub fn non_finite_error(device_name: &str, stamps: &[Stamp<AnalogReference, f64>]) -> Option<AnalogError> {
         let at = stamps.iter().find_map(|s| match s {
             Stamp::Matrix(r, c, v) if !v.is_finite() => {
-                Some(format!("row {}, column {}: {v}", r.idx()?, c.idx()?))
+                Some(format!("row {}, column {}: {v}", r.index()?, c.index()?))
             }
-            Stamp::Rhs(r, v) if !v.is_finite() => Some(format!("row {} of the right-hand side: {v}", r.idx()?)),
+            Stamp::RightHandSide(r, v) if !v.is_finite() => Some(format!("row {} of the right-hand side: {v}", r.index()?)),
             _ => None,
         })?;
-        Some(Error::run(
+        Some(AnalogError::run(
             RunCode::E0507,
             SolverDomain::Device,
             format!(
@@ -61,7 +61,7 @@ mod tests {
         let stamps = vec![
             Stamp::Matrix(a.clone(), a.clone(), 1.0),
             Stamp::Matrix(b.clone(), a.clone(), f64::NAN),
-            Stamp::Rhs(b.clone(), 2.0),
+            Stamp::RightHandSide(b.clone(), 2.0),
         ];
         let err = StampValidation::non_finite_error("r1", &stamps).expect("a NaN stamp");
         assert_eq!(err.code(), Some(RunCode::E0507));
@@ -70,7 +70,7 @@ mod tests {
         assert!(text.contains("row 5, column 3"), "the NaN is at row 5, column 3: {text}");
         assert!(!text.contains("LRM"), "{text}");
 
-        let rhs = vec![Stamp::Rhs(b, f64::INFINITY)];
+        let rhs = vec![Stamp::RightHandSide(b, f64::INFINITY)];
         let text = StampValidation::non_finite_error("r1", &rhs).expect("an infinite right side").to_string();
         assert!(text.contains("row 5 of the right-hand side"), "{text}");
 

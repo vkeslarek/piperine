@@ -1,7 +1,7 @@
 //! The nonlinear system of one transient stage: the device assembly, the solver's shunts and the UIC hold clamps.
 
 use ndarray::ArrayView1;
-use piperine_analog_solver::device::{Ambient, Stage};
+use piperine_analog_solver::device::{AssemblyAmbient, DdtStage};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::linear::Stamp;
@@ -36,12 +36,12 @@ impl UicClamp {
     /// offset current that pins the branch voltage to `ic`.
     pub fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         stamps.push(Stamp::Matrix(self.plus.clone(), self.plus.clone(), Self::G));
-        stamps.push(Stamp::Rhs(self.plus.clone(), Self::G * self.ic));
+        stamps.push(Stamp::RightHandSide(self.plus.clone(), Self::G * self.ic));
         if let Some(minus) = &self.minus {
             stamps.push(Stamp::Matrix(minus.clone(), minus.clone(), Self::G));
             stamps.push(Stamp::Matrix(self.plus.clone(), minus.clone(), -Self::G));
             stamps.push(Stamp::Matrix(minus.clone(), self.plus.clone(), -Self::G));
-            stamps.push(Stamp::Rhs(minus.clone(), -Self::G * self.ic));
+            stamps.push(Stamp::RightHandSide(minus.clone(), -Self::G * self.ic));
         }
     }
 }
@@ -74,7 +74,7 @@ pub struct TransientSystem<'a> {
     pub uic_hold: bool,
     /// An error a Newton callback met (they return nothing): the driver
     /// takes it after the solve that raised it.
-    pub(super) callback_error: Option<piperine_analog_solver::error::Error>,
+    pub(super) callback_error: Option<piperine_analog_solver::error::AnalogError>,
 }
 
 impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
@@ -95,7 +95,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         self.assemble_device(state, out)
     }
 
-    fn netlist(&self) -> &piperine_analog_solver::netlist::Netlist {
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
 
@@ -130,10 +130,10 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
 
 impl TransientSystem<'_> {
     /// The coordinates of the stage being solved (abi.md §4.2).
-    pub(super) fn ambient(&self) -> Ambient {
-        Ambient {
+    pub(super) fn ambient(&self) -> AssemblyAmbient {
+        AssemblyAmbient {
             time: self.time,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
@@ -156,7 +156,7 @@ impl TransientSystem<'_> {
                 &owned
             }
         };
-        let stage = Stage { phase: self.phase, h: self.h, prev_h: self.prev_h, jump: self.jump };
+        let stage = DdtStage { phase: self.phase, time_step: self.h, prev_time_step: self.prev_h, jump: self.jump };
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_tran_into(x, amb, stage, out)?;

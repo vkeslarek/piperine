@@ -153,7 +153,7 @@ impl TruncationRuns {
     }
 
     /// The source across a 1 nF capacitor, run to `stop` with the step cap at 100 ns.
-    fn run_corner(at: f64, width: f64, dt_min: f64, stop: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::Error> {
+    fn run_corner(at: f64, width: f64, dt_min: f64, stop: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::AnalogError> {
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();
         let top = b.node("top");
@@ -169,7 +169,7 @@ impl TruncationRuns {
 
     /// A 1 kHz sine across 1 nF and the once-faulting conductance, run to 1 us at steps of 100 ns
     /// (the cap and the first step) with the floor at `dt_min`.
-    fn run_once_faulting(dt_min: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::Error> {
+    fn run_once_faulting(dt_min: f64) -> Result<piperine_solver::prelude::TransientAnalysisResult, piperine_solver::abi::AnalogError> {
         FAULTED.with(|faulted| faulted.set(false));
         let mut b = CircuitBuilder::new("Top");
         let gnd = b.ground();

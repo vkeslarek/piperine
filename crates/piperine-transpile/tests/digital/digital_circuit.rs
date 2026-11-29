@@ -253,8 +253,8 @@ fn a_parent_signal_reaches_its_childrens_ports() {
 
 #[test]
 fn a_net_starts_at_its_own_init() {
-    use piperine_digital_solver::engine::{Horizon, Mode};
-    use piperine_digital_solver::tick::Tick;
+    use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+    use piperine_digital_solver::tick::DigitalTick;
     // part II §5: a net's `init` is its value before any write. At (0, 0) the parent's
     // reaction has only scheduled its first toggle (2.5 ns later): the net holds its init
     let clk_at_start = |init: Option<bool>| {
@@ -266,7 +266,7 @@ fn a_net_starts_at_its_own_init() {
         let bound = circuit.bound_mut();
         let net = *bound.names.nets.get("net:Top.clk").unwrap_or_else(|| panic!("no net `Top.clk`"));
         bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
-        bound.digital.run_instant(Tick(0), &[], Horizon::uniform(Tick(0)), Mode::default()).unwrap_or_else(|e| panic!("{e:?}"));
+        bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
         bound.digital.read(net).to_vec()
     };
     assert_eq!(clk_at_start(Some(false)), LOW, "the net's init, false");

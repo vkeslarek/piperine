@@ -6,33 +6,33 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use crate::net::{NetId, NetSpec};
+use crate::net::{DigitalNetId, DigitalNetSpec};
 use crate::plan::FnNode;
 use crate::error::DigitalError;
 
 /// One step of the order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
+pub enum DagStep {
     /// A function with no cycle through it: index into `Dag::function`.
     Run(usize),
     /// A cycle through `RELAX` nets: its functions in (instance, function)
     /// order and the `RELAX` nets its edges pass through.
-    Relax { fns: Vec<usize>, nets: Vec<NetId> },
+    Relax { functions: Vec<usize>, nets: Vec<DigitalNetId> },
 }
 
 #[derive(Clone, Debug)]
 pub struct Dag {
     functions: Vec<FnNode>,
-    order: Vec<Step>,
+    order: Vec<DagStep>,
     readers: Vec<Vec<usize>>,
 }
 
 impl Dag {
     /// Orders `functions`; the result does not depend on the order they are given in.
-    pub fn build(functions: &[FnNode], nets: &[NetSpec]) -> Result<Dag, DigitalError> {
+    pub fn build(functions: &[FnNode], nets: &[DigitalNetSpec]) -> Result<Dag, DigitalError> {
         // a stable numbering: (instance, function), ties by input position
         let mut functions: Vec<FnNode> = functions.to_vec();
-        functions.sort_by_key(|f| (f.instance, f.k));
+        functions.sort_by_key(|f| (f.instance, f.function_index));
 
         let mut readers: Vec<Vec<usize>> = vec![Vec::new(); nets.len()];
         for (i, f) in functions.iter().enumerate() {
@@ -54,7 +54,7 @@ impl Dag {
 
     /// abi.md §9 D1: every directed cycle passes through a RELAX net. Takes the edges through RELAX nets away; what
     /// remains must have no cycle, else the `cycle` bind error naming its functions.
-    fn refuse_cycles_outside_relax(functions: &[FnNode], readers: &[Vec<usize>], nets: &[NetSpec]) -> Result<(), DigitalError> {
+    fn refuse_cycles_outside_relax(functions: &[FnNode], readers: &[Vec<usize>], nets: &[DigitalNetSpec]) -> Result<(), DigitalError> {
         let strict: Vec<Vec<usize>> = functions.iter().map(|f| Self::successors(functions, readers, f, |net| !nets[net.0 as usize].relax)).collect();
         for members in Self::components(&strict) {
             if members.len() > 1 || strict[members[0]].contains(&members[0]) {
@@ -67,15 +67,15 @@ impl Dag {
 
     /// The step of each group of `comps`: a function that feeds nothing of its own group runs; a group of several
     /// functions, or one that feeds itself, is a cycle and relaxes the RELAX nets it writes and reads (none: the `cycle` error).
-    fn group_steps(functions: &[FnNode], readers: &[Vec<usize>], nets: &[NetSpec], comps: &[Vec<usize>], edges: &[Vec<usize>]) -> Result<Vec<Option<Step>>, DigitalError> {
-        let mut steps: Vec<Option<Step>> = Vec::with_capacity(comps.len());
+    fn group_steps(functions: &[FnNode], readers: &[Vec<usize>], nets: &[DigitalNetSpec], comps: &[Vec<usize>], edges: &[Vec<usize>]) -> Result<Vec<Option<DagStep>>, DigitalError> {
+        let mut steps: Vec<Option<DagStep>> = Vec::with_capacity(comps.len());
         for members in comps {
             let cyclic = members.len() > 1 || edges[members[0]].contains(&members[0]);
             if !cyclic {
-                steps.push(Some(Step::Run(members[0])));
+                steps.push(Some(DagStep::Run(members[0])));
                 continue;
             }
-            let mut relaxed: Vec<NetId> = Vec::new();
+            let mut relaxed: Vec<DigitalNetId> = Vec::new();
             let mut internal = false;
             for m in members {
                 for w in &functions[*m].writes {
@@ -93,13 +93,13 @@ impl Dag {
                 return Err(DigitalError::Bind { rule: "cycle", what });
             }
             relaxed.sort();
-            steps.push(Some(Step::Relax { fns: members.clone(), nets: relaxed }));
+            steps.push(Some(DagStep::Relax { functions: members.clone(), nets: relaxed }));
         }
         Ok(steps)
     }
 
     /// The topological order of the groups, ties broken by the smallest member.
-    fn order_groups(comps: &[Vec<usize>], edges: &[Vec<usize>], mut steps: Vec<Option<Step>>) -> Vec<Step> {
+    fn order_groups(comps: &[Vec<usize>], edges: &[Vec<usize>], mut steps: Vec<Option<DagStep>>) -> Vec<DagStep> {
         let mut comp_of = vec![0usize; edges.len()];
         for (c, members) in comps.iter().enumerate() {
             for m in members {
@@ -133,7 +133,7 @@ impl Dag {
     }
 
     /// The functions that read a part of a net `f` writes, through the nets `through` admits, in increasing order.
-    fn successors(functions: &[FnNode], readers: &[Vec<usize>], f: &FnNode, through: impl Fn(NetId) -> bool) -> Vec<usize> {
+    fn successors(functions: &[FnNode], readers: &[Vec<usize>], f: &FnNode, through: impl Fn(DigitalNetId) -> bool) -> Vec<usize> {
         let mut to: Vec<usize> = f
             .write_parts
             .iter()
@@ -146,7 +146,7 @@ impl Dag {
     }
 
     /// The steps in the order they run.
-    pub fn order(&self) -> &[Step] {
+    pub fn order(&self) -> &[DagStep] {
         &self.order
     }
 
@@ -165,7 +165,7 @@ impl Dag {
     }
 
     /// The functions that read `net`, in order.
-    pub fn readers(&self, net: NetId) -> &[usize] {
+    pub fn readers(&self, net: DigitalNetId) -> &[usize] {
         self.readers.get(net.0 as usize).map(Vec::as_slice).unwrap_or(&[])
     }
 

@@ -7,10 +7,10 @@ use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, CallCounts, Counter, DataFlipFlop, Inverter, Odd, PulseGenerator, Sampler, Setter, SettleEvent, SettleRecorder, Settler, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{BIT, HIGH, LOW};
-use piperine_digital_solver::engine::{Digital, Horizon, Mode};
-use piperine_digital_solver::net::{NetId, NetSpec};
-use piperine_digital_solver::observe::Observation;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
@@ -18,32 +18,32 @@ use piperine_digital_solver::limits::DigitalLimits;
 const NS: i64 = 1_000_000;
 
 #[test]
-fn start_commits_inits_and_fires_start() {
+fn start_commits_initializers_and_fires_start() {
     // C28
     let mut d = EngineBinding::engine(vec![
         ("clock", Timer::handle(), vec![("out", "clk")]),
         ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
     ]);
     // garbage before the start is dropped by it
-    d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, Tick(3)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, DigitalTick(3)).unwrap();
     d.start().unwrap();
     assert_eq!(d.read(EngineBinding::net(&d, "q")), [0], "the store is zeroed until the first instant applies the inits");
-    assert_eq!(d.next_due(), Some(Tick(0)), "inits and START are due at (0, 0); d's commit was dropped");
-    let out = EngineBinding::instant(&mut d, Tick(0));
+    assert_eq!(d.next_due(), Some(DigitalTick(0)), "inits and START are due at (0, 0); d's commit was dropped");
+    let out = EngineBinding::instant(&mut d, DigitalTick(0));
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "q's init");
     assert_eq!(d.read(EngineBinding::net(&d, "clk")), LOW, "the timer's out init");
     assert_eq!(d.read(EngineBinding::net(&d, "clock.half")), 1e-8f64.to_le_bytes(), "the param's default");
     assert!(out.fired.contains(&EngineBinding::net(&d, "global:7")), "START fired");
     assert_eq!(d.read(EngineBinding::net(&d, "d")), [0], "the dropped commit never applied");
     // the timer reacted to START: its edge and its tick are due at 10 ns
-    assert_eq!(d.next_due(), Some(Tick(10 * NS)));
+    assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)));
 }
 
 #[test]
-fn start_at_commits_init_at_its_tick() {
+fn start_at_commits_initial_value_at_its_tick() {
     // HYG-12 AC 2: the inits and START are due at the start tick, not at 0; the timer's reaction
     // (half = 10 ns) lands at the start plus its delay.
-    let start = Tick(5 * NS);
+    let start = DigitalTick(5 * NS);
     let mut d = EngineBinding::engine(vec![
         ("clock", Timer::handle(), vec![("out", "clk")]),
         ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
@@ -53,24 +53,24 @@ fn start_at_commits_init_at_its_tick() {
     let out = EngineBinding::instant(&mut d, start);
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "q's init");
     assert!(out.fired.contains(&EngineBinding::net(&d, "global:7")), "START fired");
-    assert_eq!(d.next_due(), Some(Tick(15 * NS)), "the timer commits at start plus its half period");
+    assert_eq!(d.next_due(), Some(DigitalTick(15 * NS)), "the timer commits at start plus its half period");
 }
 
 #[test]
 fn a_plan_with_no_code_applies_host_commits_only() {
     let plan = piperine_digital_solver::plan::DigitalPlan::bind(
-        vec![NetSpec::discrete("n", 1, 1)],
+        vec![DigitalNetSpec::discrete("n", 1, 1)],
         vec![],
-        Resolution::default(),
+        TickResolution::default(),
     )
     .unwrap();
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
     assert_eq!(d.next_due(), None, "nothing to run");
-    d.host_commit(NetId(0), 0, &HIGH, Tick(7)).unwrap();
-    assert_eq!(d.next_due(), Some(Tick(7)));
-    let out = EngineBinding::instant(&mut d, Tick(7));
-    assert_eq!(d.read(NetId(0)), HIGH);
+    d.host_commit(DigitalNetId(0), 0, &HIGH, DigitalTick(7)).unwrap();
+    assert_eq!(d.next_due(), Some(DigitalTick(7)));
+    let out = EngineBinding::instant(&mut d, DigitalTick(7));
+    assert_eq!(d.read(DigitalNetId(0)), HIGH);
     assert_eq!(out.microsteps, 1);
     assert_eq!(d.next_due(), None);
 }
@@ -85,65 +85,65 @@ fn the_traced_instant_of_section_15_1() {
         ("cmp", Setter::handle(), vec![("up", "cross"), ("out", "above")]),
     ]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
+    EngineBinding::instant(&mut d, DigitalTick(0));
     d.drain_observations();
-    d.fire(EngineBinding::net(&d, "cross"), Tick(10 * NS)).unwrap(); // the located crossing
-    assert_eq!(d.next_due(), Some(Tick(10 * NS)));
-    let out = EngineBinding::instant(&mut d, Tick(10 * NS));
+    d.fire(EngineBinding::net(&d, "cross"), DigitalTick(10 * NS)).unwrap(); // the located crossing
+    assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)));
+    let out = EngineBinding::instant(&mut d, DigitalTick(10 * NS));
 
-    let t = Tick(10 * NS);
+    let t = DigitalTick(10 * NS);
     let seen = d.drain_observations();
     let at = |n: u32| (t, n);
     // microstep 0: applied, events fired, commits made
-    let step0: Vec<&Observation> = seen
+    let step0: Vec<&ObserveObservation> = seen
         .iter()
         .filter(|o| match o {
-            Observation::Change { at: a, .. } | Observation::Fire { at: a, .. } => *a == at(0),
-            Observation::Commit { made, .. } => *made == at(0),
+            ObserveObservation::Change { at: a, .. } | ObserveObservation::Fire { at: a, .. } => *a == at(0),
+            ObserveObservation::Commit { made, .. } => *made == at(0),
             _ => false,
         })
         .collect();
     assert_eq!(
         step0,
         [
-            &Observation::Change { net: "clk".into(), at: at(0), bytes: HIGH.to_vec() },
-            &Observation::Fire { net: "clock.tick".into(), at: at(0) },
-            &Observation::Fire { net: "cross".into(), at: at(0) },
-            &Observation::Fire { net: "ff.rise".into(), at: at(0) },
-            &Observation::Commit { instance: "clock".into(), reaction: 0, statement: 0, made: at(0), due: Some((Tick(20 * NS), 0)) },
-            &Observation::Commit { instance: "clock".into(), reaction: 0, statement: 1, made: at(0), due: Some((Tick(20 * NS), 0)) },
-            &Observation::Commit { instance: "cmp".into(), reaction: 0, statement: 0, made: at(0), due: Some(at(1)) },
-            &Observation::Commit { instance: "ff".into(), reaction: 0, statement: 0, made: at(0), due: Some(at(1)) },
+            &ObserveObservation::Change { net: "clk".into(), at: at(0), bytes: HIGH.to_vec() },
+            &ObserveObservation::Fire { net: "clock.tick".into(), at: at(0) },
+            &ObserveObservation::Fire { net: "cross".into(), at: at(0) },
+            &ObserveObservation::Fire { net: "ff.rise".into(), at: at(0) },
+            &ObserveObservation::Commit { instance: "clock".into(), reaction: 0, statement: 0, made: at(0), due: Some((DigitalTick(20 * NS), 0)) },
+            &ObserveObservation::Commit { instance: "clock".into(), reaction: 0, statement: 1, made: at(0), due: Some((DigitalTick(20 * NS), 0)) },
+            &ObserveObservation::Commit { instance: "cmp".into(), reaction: 0, statement: 0, made: at(0), due: Some(at(1)) },
+            &ObserveObservation::Commit { instance: "ff".into(), reaction: 0, statement: 0, made: at(0), due: Some(at(1)) },
         ]
     );
     // microstep 1: q and above applied, then d defined; no event; nothing listens to d
-    let step1: Vec<&Observation> = seen
+    let step1: Vec<&ObserveObservation> = seen
         .iter()
-        .filter(|o| matches!(o, Observation::Change { at: a, .. } | Observation::Fire { at: a, .. } if *a == at(1)))
+        .filter(|o| matches!(o, ObserveObservation::Change { at: a, .. } | ObserveObservation::Fire { at: a, .. } if *a == at(1)))
         .collect();
     assert_eq!(
         step1,
         [
-            &Observation::Change { net: "above".into(), at: at(1), bytes: HIGH.to_vec() },
-            &Observation::Change { net: "d".into(), at: at(1), bytes: HIGH.to_vec() },
+            &ObserveObservation::Change { net: "above".into(), at: at(1), bytes: HIGH.to_vec() },
+            &ObserveObservation::Change { net: "d".into(), at: at(1), bytes: HIGH.to_vec() },
         ],
         "q took d from before the edge (still zero): no change; above and d changed after it"
     );
-    assert!(seen.iter().all(|o| !matches!(o, Observation::Change { at: a, .. } | Observation::Fire { at: a, .. } if a.1 >= 2)));
+    assert!(seen.iter().all(|o| !matches!(o, ObserveObservation::Change { at: a, .. } | ObserveObservation::Fire { at: a, .. } if a.1 >= 2)));
     assert_eq!(out.microsteps, 2, "(10 ns, 2) has nothing pending: the loop exits");
 }
 
 #[test]
 fn an_instant_that_never_goes_quiet_is_e0501_naming_the_nets() {
     // C24: a timer with a half period of zero toggles its own trigger forever
-    let plan = PlanBinding::bind_by_name_with(vec![("t", Timer::handle(), vec![("out", "clk")])], Resolution::default(), |nets| {
+    let plan = PlanBinding::bind_by_name_with(vec![("t", Timer::handle(), vec![("out", "clk")])], TickResolution::default(), |nets| {
         let half = nets.iter_mut().find(|n| n.name == "t.half").unwrap();
-        half.init = 0.0f64.to_le_bytes().to_vec();
+        half.initial_value = 0.0f64.to_le_bytes().to_vec();
     })
     .unwrap();
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
-    match d.run_instant(Tick(0), &[], Horizon::uniform(Tick(1000)), Mode::default()) {
+    match d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(1000)), EngineMode::default()) {
         Err(DigitalError::NotQuiet { code, tick, nets }) => {
             assert_eq!((code, tick), ("E0501", 0));
             assert_eq!(nets, ["clk", "t.tick"]);
@@ -159,24 +159,24 @@ fn a_quiet_commit_does_not_start_a_microstep() {
         ("c", Counter::handle(), vec![("clk", "clk"), ("n", "n")]),
         ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
     ]);
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(1)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, Tick(2)).unwrap();
-    let first = EngineBinding::instant(&mut d, Tick(1));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    let first = EngineBinding::instant(&mut d, DigitalTick(1));
     assert_eq!(first.microsteps, 1, "a low clock: no edge, nothing pending");
-    let out = EngineBinding::instant(&mut d, Tick(2));
+    let out = EngineBinding::instant(&mut d, DigitalTick(2));
     assert_eq!(d.read(EngineBinding::net(&d, "n")), 1u32.to_le_bytes(), "the count applied as the instant exited");
     assert_eq!(out.microsteps, 2, "the flip-flop's q is a commit to a live net: microstep 1 ran, and the quiet n rode along");
     // the counter alone
     let mut d = EngineBinding::engine(vec![("c", Counter::handle(), vec![("clk", "clk"), ("n", "n")])]);
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(1)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, Tick(2)).unwrap();
-    EngineBinding::instant(&mut d, Tick(1));
-    let out = EngineBinding::instant(&mut d, Tick(2));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(1));
+    let out = EngineBinding::instant(&mut d, DigitalTick(2));
     assert_eq!(d.read(EngineBinding::net(&d, "n")), 1u32.to_le_bytes());
     assert_eq!(out.microsteps, 1, "a quiet commit starts no microstep");
 }
 
-const SETTLING: Mode = Mode { is_static: false, settle: true };
+const SETTLING: EngineMode = EngineMode { is_static: false, settle: true };
 
 #[test]
 fn a_settle_commit_is_held_until_it_is_landed() {
@@ -184,7 +184,7 @@ fn a_settle_commit_is_held_until_it_is_landed() {
     // refused; the instant reports what the analog side will read (S2)
     let mut d = SettlerRuns::settler_engine(0.0);
     d.start().unwrap();
-    let out = d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), SETTLING).expect("a settle commit is held");
+    let out = d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), SETTLING).expect("a settle commit is held");
     assert!(d.holds_settle_commits(), "held");
     assert_eq!(d.next_due(), None, "it is due at no instant until it lands");
     assert_eq!(d.read(EngineBinding::net(&d, "out")), [0], "the net keeps its unset value (S4)");
@@ -192,7 +192,7 @@ fn a_settle_commit_is_held_until_it_is_landed() {
     // without a settle phase no reaction runs and nothing is held
     let mut d = SettlerRuns::settler_engine(0.0);
     d.start().unwrap();
-    d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), Mode::default()).expect("SETTLE never fired");
+    d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).expect("SETTLE never fired");
     assert!(!d.holds_settle_commits());
 }
 
@@ -201,15 +201,15 @@ fn a_landed_settle_commit_fires_changed_at_microstep_0() {
     // §15 S1: landed at the next time point the commit is due at (t_next, 0), where it changes the net
     let mut d = SettlerRuns::settler_engine(0.0);
     d.start().unwrap();
-    d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), SETTLING).unwrap();
-    d.land_settle_commits(Tick(5));
+    d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), SETTLING).unwrap();
+    d.land_settle_commits(DigitalTick(5));
     assert!(!d.holds_settle_commits(), "landed commits are no longer held");
-    assert_eq!(d.next_due(), Some(Tick(5)), "due at the time point");
+    assert_eq!(d.next_due(), Some(DigitalTick(5)), "due at the time point");
     d.drain_observations();
-    d.run_instant(Tick(5), &[], Horizon::uniform(Tick(10)), Mode::default()).unwrap();
+    d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).unwrap();
     assert_eq!(d.read(EngineBinding::net(&d, "out")), HIGH, "the commit applied");
     let seen = d.drain_observations();
-    assert!(seen.contains(&Observation::Change { net: "out".into(), at: (Tick(5), 0), bytes: HIGH.to_vec() }), "changed at (t_next, 0): {seen:?}");
+    assert!(seen.contains(&ObserveObservation::Change { net: "out".into(), at: (DigitalTick(5), 0), bytes: HIGH.to_vec() }), "changed at (t_next, 0): {seen:?}");
 }
 
 #[test]
@@ -217,10 +217,10 @@ fn a_dropped_settle_commit_never_applies() {
     // §15 S6: at the stop time the held commits are dropped
     let mut d = SettlerRuns::settler_engine(0.0);
     d.start().unwrap();
-    d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), SETTLING).unwrap();
+    d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), SETTLING).unwrap();
     d.drop_settle_commits();
     assert!(!d.holds_settle_commits());
-    d.land_settle_commits(Tick(5));
+    d.land_settle_commits(DigitalTick(5));
     assert_eq!(d.next_due(), None, "nothing to land");
     assert_eq!(d.read(EngineBinding::net(&d, "out")), [0], "it never applied");
 }
@@ -230,10 +230,10 @@ fn a_settle_commit_with_an_advancing_delay_is_an_ordinary_commit() {
     // §15 S7: a delay that advances time is queued at its time, never held
     let mut d = SettlerRuns::settler_engine(1e-9);
     d.start().unwrap();
-    let out = d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), SETTLING).expect("a delayed settle commit");
+    let out = d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), SETTLING).expect("a delayed settle commit");
     assert!(!d.holds_settle_commits());
     assert!(out.settle_boundary.is_empty());
-    assert_eq!(d.next_due(), Some(Tick(NS)));
+    assert_eq!(d.next_due(), Some(DigitalTick(NS)));
 }
 
 #[test]
@@ -241,20 +241,20 @@ fn a_guarded_settle_event_fires_in_the_settle_phase() {
     // §15 step 4 and §13 rules 1, 14, 17: the settle phase fires `SETTLE`, runs the discrete
     // functions of its cone (V2), so `settle && en.high()` fires its event pin, and its reaction
     // runs; the guard decides
-    let settle = Mode { is_static: false, settle: true };
-    let run = |en: &[u8], mode: Mode| {
+    let settle = EngineMode { is_static: false, settle: true };
+    let run = |en: &[u8], mode: EngineMode| {
         let mut d = SettlerRuns::settle_event_engine(1e-9, vec![]);
         d.start().unwrap();
-        d.host_commit(EngineBinding::net(&d, "en"), 0, en, Tick(0)).unwrap();
-        d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10 * NS)), mode).expect("the instant runs");
+        d.host_commit(EngineBinding::net(&d, "en"), 0, en, DigitalTick(0)).unwrap();
+        d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), mode).expect("the instant runs");
         (d.next_due(), CallCounts::of("settle_event").1)
     };
     CallCounts::reset();
-    assert_eq!(run(&HIGH, settle), (Some(Tick(NS)), 1), "the guard holds: the event fired and its commit is due 1 ns on");
+    assert_eq!(run(&HIGH, settle), (Some(DigitalTick(NS)), 1), "the guard holds: the event fired and its commit is due 1 ns on");
     CallCounts::reset();
     assert_eq!(run(&LOW, settle), (None, 0), "the guard is false: the event did not fire");
     CallCounts::reset();
-    assert_eq!(run(&HIGH, Mode::default()), (None, 0), "no settle phase: SETTLE never fired");
+    assert_eq!(run(&HIGH, EngineMode::default()), (None, 0), "no settle phase: SETTLE never fired");
 }
 
 #[test]
@@ -263,8 +263,8 @@ fn a_reaction_in_the_settle_phase_is_on_settle_whatever_its_head() {
     // runs in the settle phase, so a commit with no advancing delay is a settle commit (S1): held
     let mut d = SettlerRuns::settle_event_engine(0.0, vec![]);
     d.start().unwrap();
-    d.host_commit(EngineBinding::net(&d, "en"), 0, &HIGH, Tick(0)).unwrap();
-    d.run_instant(Tick(0), &[], Horizon::uniform(Tick(10)), SETTLING).expect("the commit is held");
+    d.host_commit(EngineBinding::net(&d, "en"), 0, &HIGH, DigitalTick(0)).unwrap();
+    d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), SETTLING).expect("the commit is held");
     assert!(d.holds_settle_commits(), "held, not applied and not refused");
     assert_eq!(d.next_due(), None);
 }
@@ -275,23 +275,23 @@ fn settle_records_carry_the_last_microstep_index() {
     // instant ran. A rising clock makes the flip-flop commit `q` into microstep 1, so n = 1
     let mut d = SettlerRuns::settle_event_engine(1e-9, vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0)); // the inits, `delay` included, apply at (0, 0)
-    d.host_commit(EngineBinding::net(&d, "en"), 0, &HIGH, Tick(1)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(1)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, Tick(2)).unwrap();
-    EngineBinding::instant(&mut d, Tick(1));
+    EngineBinding::instant(&mut d, DigitalTick(0)); // the inits, `delay` included, apply at (0, 0)
+    d.host_commit(EngineBinding::net(&d, "en"), 0, &HIGH, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(1));
     d.drain_observations();
-    let out = d.run_instant(Tick(2), &[], Horizon::uniform(Tick(10 * NS)), Mode { is_static: false, settle: true }).expect("runs");
+    let out = d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: false, settle: true }).expect("runs");
     assert_eq!(out.microsteps, 2, "the loop ran microsteps 0 and 1");
     let seen = d.drain_observations();
-    let at = (Tick(2), 1);
-    assert!(seen.contains(&Observation::Fire { net: "global:8".into(), at }), "SETTLE fires at (t, n): {seen:?}");
-    assert!(seen.contains(&Observation::Fire { net: "s.seen".into(), at }), "the settle event fires at (t, n): {seen:?}");
+    let at = (DigitalTick(2), 1);
+    assert!(seen.contains(&ObserveObservation::Fire { net: "global:8".into(), at }), "SETTLE fires at (t, n): {seen:?}");
+    assert!(seen.contains(&ObserveObservation::Fire { net: "s.seen".into(), at }), "the settle event fires at (t, n): {seen:?}");
     assert!(
-        seen.iter().any(|o| matches!(o, Observation::Commit { instance, made, .. } if instance == "s" && *made == at)),
+        seen.iter().any(|o| matches!(o, ObserveObservation::Commit { instance, made, .. } if instance == "s" && *made == at)),
         "its commit is made at (t, n): {seen:?}"
     );
-    assert!(seen.iter().all(|o| !matches!(o, Observation::Fire { at: (_, n), .. } if *n > 1)), "nothing is stamped past n: {seen:?}");
+    assert!(seen.iter().all(|o| !matches!(o, ObserveObservation::Fire { at: (_, n), .. } if *n > 1)), "nothing is stamped past n: {seen:?}");
 }
 
 #[test]
@@ -305,15 +305,15 @@ fn a_record_from_the_settle_phase_is_stamped_with_the_last_microstep() {
         ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
     ]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(1)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, Tick(2)).unwrap();
-    EngineBinding::instant(&mut d, Tick(1));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(1));
     d.drain_observations();
-    d.run_instant(Tick(2), &[], Horizon::uniform(Tick(10 * NS)), Mode { is_static: false, settle: true }).expect("a record is no settle commit");
+    d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: false, settle: true }).expect("a record is no settle commit");
     let seen = d.drain_observations();
-    let records: Vec<&Observation> = seen.iter().filter(|o| matches!(o, Observation::Record { .. })).collect();
-    assert_eq!(records, [&Observation::Record { stream: "sr.log".into(), reaction: 0, statement: 0, at: (Tick(2), 1), bytes: vec![7] }], "{seen:?}");
+    let records: Vec<&ObserveObservation> = seen.iter().filter(|o| matches!(o, ObserveObservation::Record { .. })).collect();
+    assert_eq!(records, [&ObserveObservation::Record { stream: "sr.log".into(), reaction: 0, statement: 0, at: (DigitalTick(2), 1), bytes: vec![7] }], "{seen:?}");
     assert_eq!(d.next_due(), None, "the record applied as the instant exited: nothing stays due at this tick");
 }
 
@@ -325,15 +325,15 @@ fn an_instant_reports_boundary_fired_and_final() {
             ("sm", Sampler::handle(), vec![("v", "node"), ("go", "g"), ("s", "out")]),
             ("o", Odd::handle(), vec![("e1", "fin")]),
         ],
-        Resolution::default(),
+        TickResolution::default(),
         |nets| nets.iter_mut().find(|n| n.name == "out").unwrap().analog_reads = true,
     )
     .unwrap();
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
-    d.fire(EngineBinding::net(&d, "g"), Tick(7)).unwrap();
-    d.fire(EngineBinding::net(&d, "fin"), Tick(7)).unwrap();
-    let out = d.run_instant(Tick(7), &[2.5], Horizon::uniform(Tick(100)), Mode::default()).unwrap();
+    d.fire(EngineBinding::net(&d, "g"), DigitalTick(7)).unwrap();
+    d.fire(EngineBinding::net(&d, "fin"), DigitalTick(7)).unwrap();
+    let out = d.run_instant(DigitalTick(7), &[2.5], EngineHorizon::uniform(DigitalTick(100)), EngineMode::default()).unwrap();
     assert_eq!(out.boundary, [(EngineBinding::net(&d, "out"), MicrostepReading::real(2.5).to_vec())], "the sample went through the reaction");
     let mut want = vec![EngineBinding::net(&d, "g"), EngineBinding::net(&d, "fin")];
     want.sort();
@@ -342,8 +342,8 @@ fn an_instant_reports_boundary_fired_and_final() {
     assert!(!out.host_param_write);
     // a host write to a PARAM net is reported
     let mut d = EngineBinding::engine(vec![("s", Settler::handle(), vec![("out", "out")])]);
-    d.host_commit(EngineBinding::net(&d, "s.delay"), 0, &2e-9f64.to_le_bytes(), Tick(3)).unwrap();
-    assert!(EngineBinding::instant(&mut d, Tick(3)).host_param_write);
+    d.host_commit(EngineBinding::net(&d, "s.delay"), 0, &2e-9f64.to_le_bytes(), DigitalTick(3)).unwrap();
+    assert!(EngineBinding::instant(&mut d, DigitalTick(3)).host_param_write);
 }
 
 #[test]
@@ -353,10 +353,10 @@ fn two_commits_to_one_net_settle_to_one_write() {
     // write, one change
     let mut d = EngineBinding::engine(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
+    EngineBinding::instant(&mut d, DigitalTick(0));
     assert_eq!(d.read(EngineBinding::net(&d, "d")), [0]);
     d.drain_observations();
-    let t = Tick(5 * NS);
+    let t = DigitalTick(5 * NS);
     d.host_commit(EngineBinding::net(&d, "d"), 0, &LOW, t).unwrap();
     d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, t).unwrap();
     EngineBinding::instant(&mut d, t);
@@ -373,20 +373,20 @@ fn a_commit_undone_in_its_microstep_is_no_change() {
     CallCounts::reset();
     let mut d = EngineBinding::engine(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    d.host_commit(EngineBinding::net(&d, "d"), 0, &LOW, Tick(NS)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(NS)).unwrap();
-    EngineBinding::instant(&mut d, Tick(NS));
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, Tick(2 * NS)).unwrap();
-    EngineBinding::instant(&mut d, Tick(2 * NS));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.host_commit(EngineBinding::net(&d, "d"), 0, &LOW, DigitalTick(NS)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(NS)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(NS));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2 * NS)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(2 * NS));
     assert_eq!(d.read(EngineBinding::net(&d, "q")), LOW, "the edge at 2 ns sampled d = LOW");
     let sampled = CallCounts::of("dff").1;
     assert_eq!(sampled, 1, "one rising edge so far");
-    d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, Tick(3 * NS)).unwrap();
-    EngineBinding::instant(&mut d, Tick(3 * NS));
+    d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, DigitalTick(3 * NS)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(3 * NS));
     d.drain_observations();
 
-    let t = Tick(4 * NS);
+    let t = DigitalTick(4 * NS);
     d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, t).unwrap();
     d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, t).unwrap();
     EngineBinding::instant(&mut d, t);
@@ -394,7 +394,7 @@ fn a_commit_undone_in_its_microstep_is_no_change() {
     assert_eq!(d.read(EngineBinding::net(&d, "clk")), HIGH);
     assert!(MicrostepReading::changes(&seen, "clk", t, 0).is_empty(), "the settled clk is the one before: no change: {seen:?}");
     assert!(
-        !seen.iter().any(|o| matches!(o, Observation::Fire { net, .. } if net == "ff.rise")),
+        !seen.iter().any(|o| matches!(o, ObserveObservation::Fire { net, .. } if net == "ff.rise")),
         "no edge fired: {seen:?}"
     );
     assert_eq!(CallCounts::of("dff").1, sampled, "the flip-flop did not sample again");
@@ -409,20 +409,20 @@ fn a_settled_change_is_one_observation() {
     CallCounts::reset();
     let mut d = EngineBinding::engine(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, Tick(NS)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(NS)).unwrap();
-    EngineBinding::instant(&mut d, Tick(NS));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.host_commit(EngineBinding::net(&d, "d"), 0, &HIGH, DigitalTick(NS)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(NS)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(NS));
     d.drain_observations();
 
-    let t = Tick(2 * NS);
+    let t = DigitalTick(2 * NS);
     for bytes in [HIGH, LOW, HIGH] {
         d.host_commit(EngineBinding::net(&d, "clk"), 0, &bytes, t).unwrap();
     }
     EngineBinding::instant(&mut d, t);
     let seen = d.drain_observations();
     assert_eq!(MicrostepReading::changes(&seen, "clk", t, 0), vec![HIGH.to_vec()], "one change, to HIGH: {seen:?}");
-    let rises = seen.iter().filter(|o| matches!(o, Observation::Fire { net, .. } if net == "ff.rise")).count();
+    let rises = seen.iter().filter(|o| matches!(o, ObserveObservation::Fire { net, .. } if net == "ff.rise")).count();
     assert_eq!(rises, 1, "PREVIOUS is LOW, VALUE HIGH: one rising edge");
     assert_eq!(CallCounts::of("dff").1, 1);
     assert_eq!(d.read(EngineBinding::net(&d, "q")), HIGH, "q sampled d");
@@ -468,13 +468,13 @@ fn previous_is_the_value_before_the_microstep() {
     .expect("creates");
     let mut d = EngineBinding::engine(vec![("pv", handle, vec![("x", "x"), ("p", "p")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    let f = |d: &Digital, name: &str| f64::from_le_bytes(d.read(EngineBinding::net(d, name)).try_into().expect("an F64"));
-    d.host_commit(EngineBinding::net(&d, "x"), 0, &1.0f64.to_le_bytes(), Tick(NS)).unwrap();
-    EngineBinding::instant(&mut d, Tick(NS));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    let f = |d: &EngineDigital, name: &str| f64::from_le_bytes(d.read(EngineBinding::net(d, name)).try_into().expect("an F64"));
+    d.host_commit(EngineBinding::net(&d, "x"), 0, &1.0f64.to_le_bytes(), DigitalTick(NS)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(NS));
     assert_eq!(f(&d, "p"), 0.0, "x went from 0.0 to 1.0");
     d.drain_observations();
-    let t = Tick(2 * NS);
+    let t = DigitalTick(2 * NS);
     for v in [2.0f64, 3.0] {
         d.host_commit(EngineBinding::net(&d, "x"), 0, &v.to_le_bytes(), t).unwrap();
     }
@@ -552,10 +552,10 @@ fn a_commit_equal_to_the_value_fires_no_change() {
     // change is observed; one that differs is one change
     let (value, seen) = MicrostepReading::driven(HIGH, &[HIGH]);
     assert_eq!(value, HIGH);
-    assert!(MicrostepReading::changes(&seen, "q", Tick(2 * NS), 1).is_empty(), "no change observed: {seen:?}");
+    assert!(MicrostepReading::changes(&seen, "q", DigitalTick(2 * NS), 1).is_empty(), "no change observed: {seen:?}");
     let (value, seen) = MicrostepReading::driven(HIGH, &[LOW]);
     assert_eq!(value, LOW);
-    assert_eq!(MicrostepReading::changes(&seen, "q", Tick(2 * NS), 1), vec![LOW.to_vec()], "{seen:?}");
+    assert_eq!(MicrostepReading::changes(&seen, "q", DigitalTick(2 * NS), 1), vec![LOW.to_vec()], "{seen:?}");
 }
 
 #[test]
@@ -566,8 +566,8 @@ fn a_plain_commit_to_a_layout_without_a_known_byte_writes_its_bytes() {
     let handle = Driver::on(&piperine_abi::layout::F64, vec![value.clone()]);
     let mut d = EngineBinding::engine(vec![("d", handle, vec![("go", "go"), ("out", "q")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    let t = Tick(NS);
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    let t = DigitalTick(NS);
     d.host_commit(EngineBinding::net(&d, "go"), 0, &[], t).unwrap();
     EngineBinding::instant(&mut d, t);
     assert_eq!(d.read(EngineBinding::net(&d, "q")).to_vec(), value);
@@ -583,18 +583,18 @@ fn a_reopened_instant_settles_at_its_last_microstep() {
         ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
     ]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, Tick(1)).unwrap();
-    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, Tick(2)).unwrap();
-    EngineBinding::instant(&mut d, Tick(1));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(1));
     d.drain_observations();
-    let quiet = d.run_instant(Tick(2), &[], Horizon::uniform(Tick(10 * NS)), Mode { is_static: false, settle: false }).expect("runs");
+    let quiet = d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: false, settle: false }).expect("runs");
     assert_eq!(quiet.microsteps, 2, "microsteps 0 and 1");
-    d.reopen(Tick(2), false);
-    d.run_instant(Tick(2), &[], Horizon::uniform(Tick(10 * NS)), Mode { is_static: false, settle: true }).expect("the settle phase");
+    d.reopen(DigitalTick(2), false);
+    d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: false, settle: true }).expect("the settle phase");
     let seen = d.drain_observations();
-    let records: Vec<&Observation> = seen.iter().filter(|o| matches!(o, Observation::Record { .. })).collect();
-    assert_eq!(records, [&Observation::Record { stream: "sr.log".into(), reaction: 0, statement: 0, at: (Tick(2), 1), bytes: vec![7] }], "{seen:?}");
+    let records: Vec<&ObserveObservation> = seen.iter().filter(|o| matches!(o, ObserveObservation::Record { .. })).collect();
+    assert_eq!(records, [&ObserveObservation::Record { stream: "sr.log".into(), reaction: 0, statement: 0, at: (DigitalTick(2), 1), bytes: vec![7] }], "{seen:?}");
 }
 
 #[test]
@@ -603,17 +603,17 @@ fn a_firing_after_a_reopened_instant_is_due_at_the_next_microstep() {
     // first crossing fires at (t, 0) and its commit applies at (t, 1), so the next one fires at (t, 2).
     let mut d = EngineBinding::engine(vec![("cmp", Setter::handle(), vec![("up", "cross"), ("out", "above")])]);
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    d.fire(EngineBinding::net(&d, "cross"), Tick(2)).unwrap();
-    let first = EngineBinding::instant(&mut d, Tick(2));
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.fire(EngineBinding::net(&d, "cross"), DigitalTick(2)).unwrap();
+    let first = EngineBinding::instant(&mut d, DigitalTick(2));
     assert_eq!(first.microsteps, 2, "microsteps 0 and 1");
     d.drain_observations();
-    d.reopen(Tick(2), true);
-    d.fire(EngineBinding::net(&d, "cross"), Tick(2)).unwrap();
-    d.run_instant(Tick(2), &[], Horizon::uniform(Tick(10 * NS)), Mode { is_static: false, settle: false }).expect("the next round");
+    d.reopen(DigitalTick(2), true);
+    d.fire(EngineBinding::net(&d, "cross"), DigitalTick(2)).unwrap();
+    d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: false, settle: false }).expect("the next round");
     let seen = d.drain_observations();
-    assert!(seen.contains(&Observation::Fire { net: "cross".into(), at: (Tick(2), 2) }), "{seen:?}");
-    assert!(!seen.iter().any(|o| matches!(o, Observation::Fire { at: (_, 0), .. })), "nothing restarts at microstep 0: {seen:?}");
+    assert!(seen.contains(&ObserveObservation::Fire { net: "cross".into(), at: (DigitalTick(2), 2) }), "{seen:?}");
+    assert!(!seen.iter().any(|o| matches!(o, ObserveObservation::Fire { at: (_, 0), .. })), "nothing restarts at microstep 0: {seen:?}");
 }
 
 /// A pulser on `seat` (read by the analog side) and a settler on `late`, for the passing values of
@@ -622,17 +622,17 @@ struct PulseBench;
 
 impl PulseBench {
     /// The engine, started and past its first instant; `go` fires the pulse at tick 7.
-    fn engine() -> Digital {
+    fn engine() -> EngineDigital {
         let plan = PlanBinding::bind_by_name_with(
             vec![("p", PulseGenerator::handle(), vec![("up", "go"), ("out", "seat")]), ("s", Settler::handle(), vec![("out", "late")])],
-            Resolution::default(),
+            TickResolution::default(),
             |nets| nets.iter_mut().find(|n| n.name == "seat").unwrap().analog_reads = true,
         )
         .expect("binds");
-        let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+        let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         d.start().unwrap();
-        EngineBinding::instant(&mut d, Tick(0));
-        d.fire(EngineBinding::net(&d, "go"), Tick(7)).unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(7)).unwrap();
         d
     }
 }
@@ -643,7 +643,7 @@ fn a_pulse_of_a_net_the_analog_side_reads_is_reported_as_passing() {
     // 2. The instant leaves it where it began, so the high it passed through is reported for the
     // owner to retake the step on, and the settle phase is left to follow that retake
     let mut d = PulseBench::engine();
-    let out = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), SETTLING).expect("the pulse runs");
+    let out = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), SETTLING).expect("the pulse runs");
     let seat = EngineBinding::net(&d, "seat");
     assert_eq!(d.read(seat), LOW, "the pulse ends where it began");
     assert_eq!(out.microsteps, 3, "fire, high, low");
@@ -652,7 +652,7 @@ fn a_pulse_of_a_net_the_analog_side_reads_is_reported_as_passing() {
     assert!(!d.holds_settle_commits(), "the settle phase has not run");
     // in an equilibrium nothing is retaken: nothing passes and the settle phase runs
     let mut d = PulseBench::engine();
-    let out = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), Mode { is_static: true, settle: true }).unwrap();
+    let out = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), EngineMode { is_static: true, settle: true }).unwrap();
     assert!(out.passing.is_empty(), "{:?}", out.passing);
     assert!(d.holds_settle_commits(), "the settle phase ran");
 }
@@ -663,20 +663,20 @@ fn a_pulse_of_an_element_of_an_array_net_is_passing_as_its_windows() {
     // net as its windows, so the value passed through is those windows with element 1 high, and an element outside
     // every window passes nothing the analog side sees.
     let run = |windows: Vec<(u64, u64)>| {
-        let lines = NetSpec { analog_reads: true, analog_windows: windows, ..NetSpec::array("lines", 1, 1, 4) };
-        let nets = vec![lines, NetSpec::event("go"), NetSpec::event("p.rise")];
-        let (lines, go, rise) = (NetId(0), NetId(1), NetId(2));
-        let pulser = piperine_digital_solver::plan::InstancePlan {
+        let lines = DigitalNetSpec { analog_reads: true, analog_windows: windows, ..DigitalNetSpec::array("lines", 1, 1, 4) };
+        let nets = vec![lines, DigitalNetSpec::event("go"), DigitalNetSpec::event("p.rise")];
+        let (lines, go, rise) = (DigitalNetId(0), DigitalNetId(1), DigitalNetId(2));
+        let pulser = piperine_digital_solver::plan::DigitalInstancePlan {
             path: "p".into(),
             handle: PulseGenerator::handle(),
-            pins: vec![piperine_digital_solver::plan::Binding::Net(go), piperine_digital_solver::plan::Binding::ArrayElement { net: lines, element: 1 }, piperine_digital_solver::plan::Binding::Net(rise)],
+            pins: vec![piperine_digital_solver::plan::DigitalBinding::Net(go), piperine_digital_solver::plan::DigitalBinding::ArrayElement { net: lines, element: 1 }, piperine_digital_solver::plan::DigitalBinding::Net(rise)],
         };
-        let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![pulser], Resolution::default()).expect("binds");
-        let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+        let plan = piperine_digital_solver::plan::DigitalPlan::bind(nets, vec![pulser], TickResolution::default()).expect("binds");
+        let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         d.start().unwrap();
-        EngineBinding::instant(&mut d, Tick(0));
-        d.fire(go, Tick(7)).unwrap();
-        let out = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), SETTLING).expect("the pulse runs");
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.fire(go, DigitalTick(7)).unwrap();
+        let out = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), SETTLING).expect("the pulse runs");
         assert_eq!(d.read_element(lines, 1), LOW, "the pulse ends where it began");
         (lines, out)
     };
@@ -699,15 +699,15 @@ fn a_net_that_changes_once_passes_through_nothing() {
     // only that step; the settle phase runs in the instant
     let plan = PlanBinding::bind_by_name_with(
         vec![("u", Setter::handle(), vec![("up", "go"), ("out", "seat")]), ("s", Settler::handle(), vec![("out", "late")])],
-        Resolution::default(),
+        TickResolution::default(),
         |nets| nets.iter_mut().find(|n| n.name == "seat").unwrap().analog_reads = true,
     )
     .expect("binds");
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
-    d.fire(EngineBinding::net(&d, "go"), Tick(7)).unwrap();
-    let out = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), SETTLING).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.fire(EngineBinding::net(&d, "go"), DigitalTick(7)).unwrap();
+    let out = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), SETTLING).unwrap();
     assert_eq!(out.boundary, [(EngineBinding::net(&d, "seat"), HIGH.to_vec())]);
     assert!(out.passing.is_empty(), "{:?}", out.passing);
     assert!(d.holds_settle_commits(), "the settle phase ran");
@@ -719,26 +719,26 @@ struct SuspendedPulse;
 impl SuspendedPulse {
     /// `p` pulses `seat` (read by the analog side) from `go`, `q` pulses `seat2` from `go2`, and a
     /// settler holds a commit when the settle phase runs. `q_up` is the net `q` rises from.
-    fn engine(q_up: &str) -> Digital {
+    fn engine(q_up: &str) -> EngineDigital {
         let plan = PlanBinding::bind_by_name_with(
             vec![
                 ("p", PulseGenerator::handle(), vec![("up", "go"), ("out", "seat")]),
                 ("q", PulseGenerator::handle(), vec![("up", q_up), ("out", "seat2")]),
                 ("s", Settler::handle(), vec![("out", "late")]),
             ],
-            Resolution::default(),
+            TickResolution::default(),
             |nets| nets.iter_mut().find(|n| n.name == "seat").unwrap().analog_reads = true,
         )
         .expect("binds");
-        let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+        let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         d.start().unwrap();
-        EngineBinding::instant(&mut d, Tick(0));
+        EngineBinding::instant(&mut d, DigitalTick(0));
         d
     }
 
     /// Runs one part of the instant at tick 7.
-    fn part(d: &mut Digital) -> piperine_digital_solver::engine::Outcome {
-        d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), SETTLING).expect("the part runs")
+    fn part(d: &mut EngineDigital) -> piperine_digital_solver::engine::EngineOutcome {
+        d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), SETTLING).expect("the part runs")
     }
 }
 
@@ -752,10 +752,10 @@ fn a_pulse_split_by_a_host_suspension_is_still_passing() {
     let (go, go2, seat) = (EngineBinding::net(&d, "go"), EngineBinding::net(&d, "go2"), EngineBinding::net(&d, "seat"));
     d.wait(go);
     d.wait(go2);
-    d.fire(go, Tick(7)).unwrap();
+    d.fire(go, DigitalTick(7)).unwrap();
     let first = SuspendedPulse::part(&mut d);
     assert_eq!((first.host_events.clone(), first.passing.clone()), (vec![go], vec![]), "suspended after go");
-    d.fire(go2, Tick(7)).unwrap();
+    d.fire(go2, DigitalTick(7)).unwrap();
     let second = SuspendedPulse::part(&mut d);
     assert_eq!(second.host_events, [go2], "suspended after go2");
     assert_eq!(second.boundary, [(seat, HIGH.to_vec())], "seat is high at the end of microstep 1");
@@ -775,7 +775,7 @@ fn a_part_after_the_pulse_leaves_the_settle_phase_to_the_owner() {
     let mut d = SuspendedPulse::engine("p.rise");
     let (go, seat) = (EngineBinding::net(&d, "go"), EngineBinding::net(&d, "seat"));
     d.wait(EngineBinding::net(&d, "q.rise"));
-    d.fire(go, Tick(7)).unwrap();
+    d.fire(go, DigitalTick(7)).unwrap();
     let first = SuspendedPulse::part(&mut d);
     assert_eq!(first.host_events, [EngineBinding::net(&d, "q.rise")], "suspended after microstep 2");
     assert_eq!(first.passing, [(seat, HIGH.to_vec())], "seat rose and fell in the first part");
@@ -798,7 +798,7 @@ fn a_reopened_instant_reports_only_what_passes_after_the_reading() {
             ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
             ("i", Inverter::handle(), vec![("a", "q"), ("y", "d")]),
         ],
-        Resolution::default(),
+        TickResolution::default(),
         |nets| {
             for name in ["clk", "q"] {
                 nets.iter_mut().find(|n| n.name == name).unwrap().analog_reads = true;
@@ -806,23 +806,23 @@ fn a_reopened_instant_reports_only_what_passes_after_the_reading() {
         },
     )
     .expect("binds");
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
-    EngineBinding::instant(&mut d, Tick(0));
+    EngineBinding::instant(&mut d, DigitalTick(0));
     let (go, clk, q) = (EngineBinding::net(&d, "go"), EngineBinding::net(&d, "clk"), EngineBinding::net(&d, "q"));
-    d.fire(go, Tick(7)).unwrap();
-    let first = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), Mode::default()).unwrap();
+    d.fire(go, DigitalTick(7)).unwrap();
+    let first = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), EngineMode::default()).unwrap();
     assert_eq!(d.read(q), HIGH, "q toggled to 1");
     assert_eq!(first.passing, [(clk, HIGH.to_vec()), (q, HIGH.to_vec())], "round 1: clk passed high, q at 1");
-    d.reopen(Tick(7), true);
-    d.fire(go, Tick(7)).unwrap();
-    let second = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), Mode::default()).unwrap();
+    d.reopen(DigitalTick(7), true);
+    d.fire(go, DigitalTick(7)).unwrap();
+    let second = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), EngineMode::default()).unwrap();
     assert_eq!(d.read(q), LOW, "q toggled back to 0");
     assert_eq!(second.passing, [(clk, HIGH.to_vec()), (q, LOW.to_vec())], "round 2: clk passed high again, q read at 0");
     // without the second pulse, round 2's single change of q passes through nothing
-    d.reopen(Tick(7), true);
-    d.host_commit(q, 0, &HIGH, Tick(7)).unwrap();
-    let third = d.run_instant(Tick(7), &[], Horizon::uniform(Tick(100)), Mode::default()).unwrap();
+    d.reopen(DigitalTick(7), true);
+    d.host_commit(q, 0, &HIGH, DigitalTick(7)).unwrap();
+    let third = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), EngineMode::default()).unwrap();
     assert!(third.passing.is_empty(), "a single change after a reading: {:?}", third.passing);
 }
 
@@ -831,24 +831,24 @@ struct SettlerRuns;
 
 impl SettlerRuns {
     /// A `settler` design whose `out` the analog side reads, with its `delay` set to `delay` seconds.
-    fn settler_engine(delay: f64) -> Digital {
-        let plan = PlanBinding::bind_by_name_with(vec![("s", Settler::handle(), vec![("out", "out")])], Resolution::default(), |nets| {
-            nets.iter_mut().find(|n| n.name == "s.delay").unwrap().init = delay.to_le_bytes().to_vec();
+    fn settler_engine(delay: f64) -> EngineDigital {
+        let plan = PlanBinding::bind_by_name_with(vec![("s", Settler::handle(), vec![("out", "out")])], TickResolution::default(), |nets| {
+            nets.iter_mut().find(|n| n.name == "s.delay").unwrap().initial_value = delay.to_le_bytes().to_vec();
             nets.iter_mut().find(|n| n.name == "out").unwrap().analog_reads = true;
         })
         .expect("binds");
-        Digital::new(plan, DigitalLimits::default(), TimePointRule::default())
+        EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default())
     }
 
     /// The nets of a settle-event design whose delay is `delay` seconds (the shape's default is 0).
-    fn settle_event_engine(delay: f64, extra: Vec<Placed<'_>>) -> Digital {
+    fn settle_event_engine(delay: f64, extra: Vec<Placed<'_>>) -> EngineDigital {
         let mut devices = vec![("s", SettleEvent::handle(), vec![("en", "en"), ("out", "out")])];
         devices.extend(extra);
-        let plan = PlanBinding::bind_by_name_with(devices, Resolution::default(), |nets| {
-            nets.iter_mut().find(|n| n.name == "s.delay").expect("the delay net").init = delay.to_le_bytes().to_vec();
+        let plan = PlanBinding::bind_by_name_with(devices, TickResolution::default(), |nets| {
+            nets.iter_mut().find(|n| n.name == "s.delay").expect("the delay net").initial_value = delay.to_le_bytes().to_vec();
         })
         .expect("binds");
-        Digital::new(plan, DigitalLimits::default(), TimePointRule::default())
+        EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default())
     }
 }
 
@@ -862,10 +862,10 @@ impl MicrostepReading {
     }
 
     /// The `Change` observations of net `name` at instant `(t, n)`.
-    fn changes(seen: &[Observation], name: &str, t: Tick, n: u32) -> Vec<Vec<u8>> {
+    fn changes(seen: &[ObserveObservation], name: &str, t: DigitalTick, n: u32) -> Vec<Vec<u8>> {
         seen.iter()
             .filter_map(|o| match o {
-                Observation::Change { net, at, bytes } if net == name && *at == (t, n) => Some(bytes.clone()),
+                ObserveObservation::Change { net, at, bytes } if net == name && *at == (t, n) => Some(bytes.clone()),
                 _ => None,
             })
             .collect()
@@ -891,14 +891,14 @@ impl MicrostepReading {
 
     /// The value of net `q` after one reaction made `commits` to it, in statement order, in one
     /// microstep, when `q` held `held` before; and what the run observed.
-    fn driven(held: [u8; 1], commits: &[[u8; 1]]) -> (Vec<u8>, Vec<Observation>) {
+    fn driven(held: [u8; 1], commits: &[[u8; 1]]) -> (Vec<u8>, Vec<ObserveObservation>) {
         let mut d = EngineBinding::engine(vec![("d", Driver::handle(commits), vec![("go", "go"), ("out", "q")])]);
         d.start().unwrap();
-        EngineBinding::instant(&mut d, Tick(0));
-        d.host_commit(EngineBinding::net(&d, "q"), 0, &held, Tick(NS)).unwrap();
-        EngineBinding::instant(&mut d, Tick(NS));
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.host_commit(EngineBinding::net(&d, "q"), 0, &held, DigitalTick(NS)).unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(NS));
         d.drain_observations();
-        let t = Tick(2 * NS);
+        let t = DigitalTick(2 * NS);
         d.host_commit(EngineBinding::net(&d, "go"), 0, &[], t).unwrap();
         EngineBinding::instant(&mut d, t);
         (d.read(EngineBinding::net(&d, "q")).to_vec(), d.drain_observations())

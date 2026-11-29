@@ -103,7 +103,7 @@ fn a_stimulus_column_carries_its_partials_and_phase() {
     assert_eq!(columns.len(), 1, "one column per STIM input");
     assert_eq!(columns[0].name, "top.v1.ac");
     assert!((columns[0].phase - std::f64::consts::FRAC_PI_4).abs() < 1e-15, "phase {}", columns[0].phase);
-    let rows: Vec<(usize, Complex64)> = columns[0].rows.iter().map(|(r, v)| (r.idx().expect("row"), *v)).collect();
+    let rows: Vec<(usize, Complex64)> = columns[0].rows.iter().map(|(r, v)| (r.index().expect("row"), *v)).collect();
     assert_eq!(rows, vec![(1, Complex64::new(-1.0, 0.0))]);
 
     // An unknown instance is named.
@@ -124,7 +124,7 @@ fn a_term_linearization_carries_its_unknown_and_noise_partials() {
     assembly.set_discrete(0, &Circuits::real_bytes(r));
     let linearization = assembly.term_linearization(&[0.3, 0.1], AssemblySolves::at_frequency(1.0e3), "r1", "i").expect("linearization");
     let unknowns: Vec<(usize, Complex64)> =
-        linearization.unknowns.iter().map(|(c, g)| (c.idx().expect("unknown"), *g)).collect();
+        linearization.unknowns.iter().map(|(c, g)| (c.index().expect("unknown"), *g)).collect();
     assert_eq!(unknowns, vec![(0, Complex64::new(1.0 / r, 0.0)), (1, Complex64::new(-1.0 / r, 0.0))]);
     assert_eq!(linearization.noise, vec![(0, Complex64::new(1.0, 0.0))]);
     let message = assembly.term_linearization(&[0.3, 0.1], AssemblySolves::at_frequency(1.0e3), "r1", "nope").expect_err("no such term").to_string();
@@ -140,7 +140,7 @@ fn a_term_linearization_carries_its_unknown_and_noise_partials() {
     let omega = 2.0 * std::f64::consts::PI * 1.0e5;
     let linearization = assembly.term_linearization(&[0.0, 0.0], AssemblySolves::at_frequency(1.0e5), "t1", "q").expect("linearization");
     assert_eq!(linearization.unknowns.len(), 1);
-    assert_eq!(linearization.unknowns[0].0.idx(), Some(1));
+    assert_eq!(linearization.unknowns[0].0.index(), Some(1));
     Closeness::assert(linearization.unknowns[0].1.im, 3.0 * omega, 1e-12, "jω·b");
     assert_eq!(linearization.unknowns[0].1.re, 0.0);
     assert!(linearization.noise.is_empty(), "no noise input on the term");

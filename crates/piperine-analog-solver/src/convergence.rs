@@ -15,7 +15,7 @@
 
 use ndarray::Array1;
 use ndarray::{ArrayView1, ArrayViewMut1};
-use crate::netlist::Netlist;
+use crate::netlist::AnalogNetlist;
 use crate::math::circular_array::CircularArrayBuffer2;
 use crate::config::{Schedules, StepperGains, TraceFlags};
 use crate::tolerances::{Policy, Tolerances};
@@ -42,8 +42,8 @@ impl Default for PlanLimits {
 /// analysis options.
 #[derive(Debug, Clone, Copy)]
 pub struct StepLimits {
-    pub dt_min: f64,
-    pub dt_max: f64,
+    pub min_time_step: f64,
+    pub max_time_step: f64,
 }
 
 // ── NewtonStrategy ─────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@ pub trait NewtonStrategy: Send + Sync {
         guess: &ArrayView1<f64>,
         residual: &[f64],
         scale: &[f64],
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         tolerances: &Tolerances,
     ) -> bool;
 
@@ -106,7 +106,7 @@ impl NewtonStrategy for NoDamping {
         guess: &ArrayView1<f64>,
         residual: &[f64],
         scale: &[f64],
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         tolerances: &Tolerances,
     ) -> bool {
         // Voltage-step test AND current-residual test (ngspice NIconvTest) —
@@ -154,7 +154,7 @@ impl NewtonStrategy for NodeDamping {
         guess: &ArrayView1<f64>,
         residual: &[f64],
         scale: &[f64],
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         tolerances: &Tolerances,
     ) -> bool {
         NoDamping.is_converged(state, guess, residual, scale, netlist, tolerances)
@@ -183,7 +183,7 @@ pub trait StepperStrategy: Send + Sync {
     /// Propose the next timestep after an accepted step. `lte` is the
     /// normalized global error from `TrBdf2::state_lte` (~1.0 = at tolerance);
     /// `dt_actual` is the dt this step used.
-    fn propose_dt(
+    fn propose_time_step(
         &mut self,
         lte: f64,
         dt_actual: f64,
@@ -191,7 +191,7 @@ pub trait StepperStrategy: Send + Sync {
     ) -> f64;
 
     /// Reduced timestep after a failed (rejected) step.
-    fn reject_dt(
+    fn reject_time_step(
         &mut self,
         failed_dt: f64,
         limits: &StepLimits,
@@ -231,14 +231,14 @@ impl PiController {
     /// [`StepperGains`] defaults.
     pub fn new(kp: f64, ki: f64) -> Self {
         Self {
-            gains: StepperGains { kp, ki, ..StepperGains::default() },
+            gains: StepperGains { proportional_gain: kp, integral_gain: ki, ..StepperGains::default() },
             prev_error: None,
         }
     }
 }
 
 impl StepperStrategy for PiController {
-    fn propose_dt(
+    fn propose_time_step(
         &mut self,
         lte: f64,
         dt_actual: f64,
@@ -248,7 +248,7 @@ impl StepperStrategy for PiController {
         // toward dt_max without biasing the PI memory.
         if !lte.is_finite() || lte <= 0.0 {
             self.prev_error = None;
-            return (dt_actual * self.gains.grow_factor).clamp(limits.dt_min, limits.dt_max);
+            return (dt_actual * self.gains.grow_factor).clamp(limits.min_time_step, limits.max_time_step);
         }
         // Exponent: proportional gain + integral correction on error history.
         //
@@ -271,18 +271,18 @@ impl StepperStrategy for PiController {
         let p = match self.prev_error {
             Some(prev) => {
                 let de = ((lte - prev) / lte.max(1e-30)).clamp(-1.0, 1.0);
-                (self.gains.kp + self.gains.ki * de).max(0.0)
+                (self.gains.proportional_gain + self.gains.integral_gain * de).max(0.0)
             }
-            None => self.gains.kp, // first accepted step: proportional only
+            None => self.gains.proportional_gain, // first accepted step: proportional only
         };
         self.prev_error = Some(lte);
         // (target/lte)^p: error above tolerance (lte > 1) shrinks dt.
         let (lo, hi) = self.gains.factor_clamp;
         let factor = lte.powf(-p).clamp(lo, hi);
-        (dt_actual * factor).clamp(limits.dt_min, limits.dt_max)
+        (dt_actual * factor).clamp(limits.min_time_step, limits.max_time_step)
     }
 
-    fn reject_dt(
+    fn reject_time_step(
         &mut self,
         failed_dt: f64,
         limits: &StepLimits,
@@ -293,7 +293,7 @@ impl StepperStrategy for PiController {
         // default reaches a workable dt in one retry instead of the timid ÷2
         // cascade.
         self.prev_error = None;
-        (failed_dt / self.gains.reject_divisor).max(limits.dt_min)
+        (failed_dt / self.gains.reject_divisor).max(limits.min_time_step)
     }
 
     /// The previous error, or nothing before the first accepted step.
@@ -318,7 +318,7 @@ pub trait HomotopyDriver {
     fn set_gmin_extra(&mut self, g: f64);
 
     /// Set the forced-source scale (source stepping). `1.0` is full strength.
-    fn set_src_scale(&mut self, s: f64);
+    fn set_source_scale(&mut self, s: f64);
 
     /// The smallest meaningful extra conductance — the real device gmin,
     /// floored — below which gmin stepping has effectively reached zero.
@@ -516,7 +516,7 @@ impl HomotopyStrategy for GminStepping {
         // adaptive back-off: a step that won't converge raises the conductance
         // again (smaller decrements) instead of giving up. Bounded so a truly
         // non-convergent circuit still terminates.
-        let mut g = schedule.start_g;
+        let mut g = schedule.start_conductance;
         let mut factor = schedule.decade_factor;
         let mut converged_any = false;
         for _ in 0..schedule.max_steps {
@@ -581,7 +581,7 @@ impl HomotopyStrategy for SourceStepping {
         let mut scale = 0.0_f64;
         let mut step = schedule.start_step;
         let mut last_ok = 0.0_f64;
-        driver.set_src_scale(0.0);
+        driver.set_source_scale(0.0);
         driver.set_gmin_extra(knee_gmin);
         // Solve the fully-off circuit first (trivial).
         let mut sol = driver.newton();
@@ -597,13 +597,13 @@ impl HomotopyStrategy for SourceStepping {
                 // Back off toward the last converged scale.
                 step *= schedule.backoff_factor;
                 if step < schedule.min_step {
-                    driver.set_src_scale(1.0);
+                    driver.set_source_scale(1.0);
                     driver.set_gmin_extra(0.0);
                     return sol; // give up with the failure
                 }
                 scale = last_ok + step;
             }
-            driver.set_src_scale(scale);
+            driver.set_source_scale(scale);
             if trace.source {
                 trace.sink.write(format!("SRC step scale={scale:.4} step={step:.4}"));
             }
@@ -612,7 +612,7 @@ impl HomotopyStrategy for SourceStepping {
         // Full source strength reached with the knee shunt still in. Ramp the
         // shunt out (a nested gmin step, warm-started) so the final answer is
         // exact.
-        driver.set_src_scale(1.0);
+        driver.set_source_scale(1.0);
         let mut g = knee_gmin;
         while g > driver.gmin_floor() * schedule.floor_margin {
             g *= schedule.knee_decay;
@@ -629,31 +629,31 @@ impl HomotopyStrategy for SourceStepping {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::{Error, SolverDomain};
+    use crate::error::{AnalogError, SolverDomain};
 
     /// A controller resumed from another's memory proposes what that one proposes next, bit for bit,
     /// after one accept (`prev_error` set) and after several.
     #[test]
     fn the_pi_controller_resumes_its_memory() {
-        let limits = StepLimits { dt_min: 1e-15, dt_max: 1e-3 };
+        let limits = StepLimits { min_time_step: 1e-15, max_time_step: 1e-3 };
         let errors = [0.3, 2.5, 0.7, 1.4, 0.05, 0.9];
         let mut fresh_resumed = PiController::default();
         fresh_resumed.resume(&PiController::default().memory());
         assert_eq!(fresh_resumed.memory(), StepperMemory::default(), "no accept yet: nothing to resume");
         let mut original = PiController::default();
         for (i, lte) in errors.iter().enumerate() {
-            original.propose_dt(*lte, 1e-6 * (i as f64 + 1.0), &limits);
+            original.propose_time_step(*lte, 1e-6 * (i as f64 + 1.0), &limits);
             let mut resumed = PiController::default();
             resumed.resume(&original.memory());
             let (next_lte, dt) = (errors[(i + 1) % errors.len()] * 1.37, 2.3e-6);
-            let (a, b) = (original.propose_dt(next_lte, dt, &limits), resumed.propose_dt(next_lte, dt, &limits));
+            let (a, b) = (original.propose_time_step(next_lte, dt, &limits), resumed.propose_time_step(next_lte, dt, &limits));
             assert_eq!(a.to_bits(), b.to_bits(), "after {} accepts", i + 1);
         }
         // A controller that had accepted once differs from a fresh one: the memory is not a no-op.
         let mut warm = PiController::default();
-        warm.propose_dt(0.3, 1e-6, &limits);
+        warm.propose_time_step(0.3, 1e-6, &limits);
         let mut cold = PiController::default();
-        assert_ne!(warm.propose_dt(2.0, 1e-6, &limits).to_bits(), cold.propose_dt(2.0, 1e-6, &limits).to_bits());
+        assert_ne!(warm.propose_time_step(2.0, 1e-6, &limits).to_bits(), cold.propose_time_step(2.0, 1e-6, &limits).to_bits());
     }
 
     /// A call of the damping strategy.
@@ -709,7 +709,7 @@ mod tests {
     /// `(src_scale, gmin_extra)` it ran under — the warm-start chain — and
     /// fails when the scripted predicate says so.
     struct ScriptedDriver {
-        src_scale: f64,
+        source_scale: f64,
         gmin_extra: f64,
         calls: Vec<(f64, f64)>,
         fail: Box<dyn Fn(f64, usize) -> bool>,
@@ -717,16 +717,16 @@ mod tests {
 
     impl ScriptedDriver {
         fn new(fail: impl Fn(f64, usize) -> bool + 'static) -> Self {
-            Self { src_scale: 1.0, gmin_extra: 0.0, calls: Vec::new(), fail: Box::new(fail) }
+            Self { source_scale: 1.0, gmin_extra: 0.0, calls: Vec::new(), fail: Box::new(fail) }
         }
     }
 
     impl HomotopyDriver for ScriptedDriver {
         fn newton(&mut self) -> Result<Array1<f64>> {
             let n = self.calls.len();
-            self.calls.push((self.src_scale, self.gmin_extra));
-            if (self.fail)(self.src_scale, n) {
-                Err(Error::simple(SolverDomain::Dc, "scripted non-convergence"))
+            self.calls.push((self.source_scale, self.gmin_extra));
+            if (self.fail)(self.source_scale, n) {
+                Err(AnalogError::simple(SolverDomain::Dc, "scripted non-convergence"))
             } else {
                 Ok(Array1::zeros(1))
             }
@@ -734,8 +734,8 @@ mod tests {
         fn set_gmin_extra(&mut self, g: f64) {
             self.gmin_extra = g;
         }
-        fn set_src_scale(&mut self, s: f64) {
-            self.src_scale = s;
+        fn set_source_scale(&mut self, s: f64) {
+            self.source_scale = s;
         }
         fn gmin_floor(&self) -> f64 {
             1e-12
@@ -809,7 +809,7 @@ mod tests {
         let mut driver = ScriptedDriver::new(|scale, _| scale > 0.5);
         let result = SourceStepping.converge(&mut driver, &Schedules::default(), TraceFlags::default());
         assert!(result.is_err(), "impassable ramp must report non-convergence");
-        assert_eq!(driver.src_scale, 1.0, "source scale restored");
+        assert_eq!(driver.source_scale, 1.0, "source scale restored");
         assert_eq!(driver.gmin_extra, 0.0, "shunt removed");
     }
 

@@ -1013,11 +1013,11 @@ Tick	DigitalTick	type	piperine-digital-solver	crates/piperine-digital-solver/src
 crate_dir	crate_directory	method	piperine-digital-solver	crates/piperine-digital-solver/tests/boundary/boundary.rs	CrateSources	T133
 run_to_60ns	run_to_60nanoseconds	method	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/checkpoint.rs	DividerEngine	T133
 obs	observation	field	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/functions.rs	Env	T133
-Env	DeviceEnvironment	type	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/functions.rs		T133
+Env	FunctionEnvironment	type	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/functions.rs		T133
 start_at_commits_init_at_its_tick	start_at_commits_initial_value_at_its_tick	function	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/instant.rs		T133
 start_commits_inits_and_fires_start	start_commits_initializers_and_fires_start	function	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/instant.rs		T133
 obs	observation	field	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/reactions.rs	Env	T133
-Env	DeviceEnvironment	type	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/reactions.rs		T133
+Env	ReactionEnvironment	type	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/reactions.rs		T133
 obs	observation	field	piperine-digital-solver	crates/piperine-digital-solver/tests/engine/relax.rs	Loop	T133
 element_func	element_function	method	piperine-digital-solver	crates/piperine-digital-solver/tests/plan/dag.rs	DagDesigns	T133
 func	function	method	piperine-digital-solver	crates/piperine-digital-solver/tests/plan/dag.rs	DagDesigns	T133

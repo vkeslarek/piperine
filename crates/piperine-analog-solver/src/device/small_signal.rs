@@ -14,7 +14,7 @@ use crate::netlist::AnalogReference;
 
 use super::assembly::InstanceState;
 use super::limit::Limits;
-use super::plan::{InputPlan, InstancePlan, TermPlan};
+use super::plan::{InputPlan, DeviceInstancePlan, TermPlan};
 
 /// A complex stamp list.
 pub type ComplexStamps = Vec<Stamp<AnalogReference, Complex64>>;
@@ -65,7 +65,7 @@ pub struct TermLinearization {
 /// quantities of its inputs and terms are there.
 pub(crate) struct SmallSignal<'a> {
     /// The instance's plan.
-    instance: &'a InstancePlan,
+    instance: &'a DeviceInstancePlan,
     /// The instance's evaluated state.
     state: &'a InstanceState,
     /// The angular frequency, radians per second.
@@ -74,7 +74,7 @@ pub(crate) struct SmallSignal<'a> {
 
 impl<'a> SmallSignal<'a> {
     /// The instance `instance` in `state`, read at `omega`.
-    pub(crate) fn new(instance: &'a InstancePlan, state: &'a InstanceState, omega: f64) -> SmallSignal<'a> {
+    pub(crate) fn new(instance: &'a DeviceInstancePlan, state: &'a InstanceState, omega: f64) -> SmallSignal<'a> {
         SmallSignal { instance, state, omega }
     }
 
@@ -83,7 +83,7 @@ impl<'a> SmallSignal<'a> {
         match t.op {
             op::DDT => Complex64::new(0.0, self.omega),
             op::DELAY => {
-                let td = t.td.map_or(0.0, |(f, w)| self.state.fns[f].f64(w));
+                let td = t.delay.map_or(0.0, |(f, w)| self.state.functions[f].f64(w));
                 Complex64::from_polar(1.0, -self.omega * td)
             }
             _ => Complex64::new(1.0, 0.0),
@@ -115,10 +115,10 @@ impl<'a> SmallSignal<'a> {
     /// Adds `s` to the right side of `plus` and `−s` to that of `minus`.
     fn stamp_source(t: &TermPlan, s: Complex64, out: &mut ComplexStamps) {
         if let Some(p) = &t.plus {
-            out.push(Stamp::Rhs(p.clone(), s));
+            out.push(Stamp::RightHandSide(p.clone(), s));
         }
         if let Some(m) = &t.minus {
-            out.push(Stamp::Rhs(m.clone(), -s));
+            out.push(Stamp::RightHandSide(m.clone(), -s));
         }
     }
 
@@ -128,7 +128,7 @@ impl<'a> SmallSignal<'a> {
         for (p, i) in &t.via {
             let x = &self.instance.inputs[*i];
             if x.kind == input::STIM {
-                let g = self.state.fns[fi].jac[*p];
+                let g = self.state.functions[fi].jacobian[*p];
                 Self::stamp_source(t, -(w * g * self.phasor(x)), out);
             }
         }
@@ -136,12 +136,12 @@ impl<'a> SmallSignal<'a> {
 
     /// The `F64` a strength cell holds, 0 when no function writes it.
     fn strength(&self, at: Option<(usize, usize)>) -> f64 {
-        at.map_or(0.0, |(f, w)| self.state.fns[f].f64(w))
+        at.map_or(0.0, |(f, w)| self.state.functions[f].f64(w))
     }
 
     /// The phasor `RE + j·IM` of a `STIM` input.
     fn phasor(&self, x: &InputPlan) -> Complex64 {
-        Complex64::new(self.strength(x.re), self.strength(x.im))
+        Complex64::new(self.strength(x.real), self.strength(x.imaginary))
     }
 
     /// The injection of input `input`: per row, the sum over the terms that read it of `±w·g`,
@@ -150,7 +150,7 @@ impl<'a> SmallSignal<'a> {
         let mut rows: Vec<(AnalogReference, Complex64)> = Vec::new();
         let mut add = |row: &Option<AnalogReference>, value: Complex64| {
             let Some(row) = row else { return };
-            match rows.iter_mut().find(|(known, _)| known.idx() == row.idx()) {
+            match rows.iter_mut().find(|(known, _)| known.index() == row.index()) {
                 Some((_, sum)) => *sum += value,
                 None => rows.push((row.clone(), value)),
             }
@@ -159,7 +159,7 @@ impl<'a> SmallSignal<'a> {
             let Some((function, _)) = term.value else { continue };
             let response = self.response(term);
             for (partial, _) in term.via.iter().filter(|(_, read)| *read == input) {
-                let value = response * self.state.fns[function].jac[*partial];
+                let value = response * self.state.functions[function].jacobian[*partial];
                 add(&term.plus, value);
                 add(&term.minus, -value);
             }
@@ -201,7 +201,7 @@ impl<'a> SmallSignal<'a> {
                 .via
                 .iter()
                 .filter(|(_, read)| self.instance.inputs[*read].kind == input::NOISE)
-                .map(|(partial, read)| (*read, response * self.state.fns[function].jac[*partial]))
+                .map(|(partial, read)| (*read, response * self.state.functions[function].jacobian[*partial]))
                 .collect(),
             None => Vec::new(),
         };

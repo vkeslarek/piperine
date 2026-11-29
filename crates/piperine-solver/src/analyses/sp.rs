@@ -31,7 +31,7 @@ use crate::analyses::Context;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::DcSolver;
 use crate::core::circuit::CircuitInstance;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
@@ -90,9 +90,9 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
     ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let mut stamps = Vec::new();
         let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
-        let amb = piperine_analog_solver::device::Ambient {
+        let amb = piperine_analog_solver::device::AssemblyAmbient {
             time: 0.0,
-            freq: self.frequency,
+            frequency: self.frequency,
             is_static: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
@@ -105,13 +105,13 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
             let g0 = Complex::new(1.0 / self.z0[i], 0.0);
             stamps.push(Stamp::Matrix(reference.clone(), reference.clone(), g0));
             if i == self.driven {
-                stamps.push(Stamp::Rhs(reference.clone(), g0));
+                stamps.push(Stamp::RightHandSide(reference.clone(), g0));
             }
         }
         Ok(stamps)
     }
 
-    fn netlist(&self) -> &piperine_analog_solver::netlist::Netlist {
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
 }
@@ -141,7 +141,7 @@ impl<'a> SpSolver<'a> {
         circuit.setup_all(&context)?;
 
         if options.ports.is_empty() {
-            return Err(Error::simple(SolverDomain::Sp, "`.sp` requires at least one port"));
+            return Err(AnalogError::simple(SolverDomain::Sp, "`.sp` requires at least one port"));
         }
 
         Self::validate_ports(&options.ports)?;
@@ -171,22 +171,22 @@ impl<'a> SpSolver<'a> {
         let mut seen_nodes = std::collections::HashSet::new();
         for port in ports {
             if port.z0 <= 0.0 {
-                return Err(Error::simple(
+                return Err(AnalogError::simple(
                     SolverDomain::Sp,
                     format!("port {} has non-positive z0 = {}", port.num, port.z0),
                 ));
             }
             if port.node.is_ground() {
-                return Err(Error::simple(
+                return Err(AnalogError::simple(
                     SolverDomain::Sp,
                     format!("port {} sits on ground — a degenerate zero-length port", port.num),
                 ));
             }
             if !seen_nums.insert(port.num) {
-                return Err(Error::simple(SolverDomain::Sp, format!("duplicate port num {}", port.num)));
+                return Err(AnalogError::simple(SolverDomain::Sp, format!("duplicate port num {}", port.num)));
             }
             if !seen_nodes.insert(port.node.clone()) {
-                return Err(Error::simple(
+                return Err(AnalogError::simple(
                     SolverDomain::Sp,
                     format!("port {} coincides with another port's node '{}' — a degenerate zero-length port", port.num, port.node),
                 ));
@@ -203,7 +203,7 @@ impl<'a> SpSolver<'a> {
                 .netlist()
                 .reference_for(&AnalogVariable::Node(spec.node.clone()))
                 .ok_or_else(|| {
-                    Error::simple(SolverDomain::Sp, format!("port {}: unknown node '{}'", spec.num, spec.node))
+                    AnalogError::simple(SolverDomain::Sp, format!("port {}: unknown node '{}'", spec.num, spec.node))
                 })?
                 .clone();
             resolved.push(ResolvedPort { spec: spec.clone(), reference });
@@ -228,8 +228,8 @@ impl<'a> SpSolver<'a> {
                 let z0_j = self.ports[j].spec.z0;
                 let a_j = Complex::new(1.0 / (2.0 * z0_j.sqrt()), 0.0);
                 for i in 0..n_ports {
-                    let idx = self.ports[i].reference.idx().ok_or_else(|| {
-                        Error::simple(SolverDomain::Sp, format!("port {} has no MNA index", self.ports[i].spec.num))
+                    let idx = self.ports[i].reference.index().ok_or_else(|| {
+                        AnalogError::simple(SolverDomain::Sp, format!("port {} has no MNA index", self.ports[i].spec.num))
                     })?;
                     let v_i = solution[idx];
                     let e_i = if i == j { Complex::new(1.0, 0.0) } else { Complex::new(0.0, 0.0) };

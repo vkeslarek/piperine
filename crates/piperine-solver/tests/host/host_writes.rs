@@ -5,7 +5,7 @@
 
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
-use piperine_digital_solver::net::NetId;
+use piperine_digital_solver::net::DigitalNetId;
 use piperine_solver::abi::{ParamValue, Port};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions};
 
@@ -62,7 +62,7 @@ impl InverterCircuit {
     fn read(circuit: &CircuitInstance, name: &str) -> Vec<u8> {
         let bound = circuit.bound();
         let at = bound.digital.plan().nets.iter().position(|n| n.name == name).expect("the net is in the plan");
-        bound.digital.read(NetId(at as u32)).to_vec()
+        bound.digital.read(DigitalNetId(at as u32)).to_vec()
     }
 
     /// A rising-edge counter on `clk`, held low by the host from the start; `n` counts the edges.

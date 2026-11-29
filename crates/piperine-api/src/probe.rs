@@ -305,7 +305,7 @@ impl Probe {
     }
 
     fn unknown(circuit: &CircuitInstance, variable: AnalogVariable) -> Option<Column> {
-        circuit.netlist().reference_for(&variable)?.idx().map(|index| Column::Unknown { index })
+        circuit.netlist().reference_for(&variable)?.index().map(|index| Column::Unknown { index })
     }
 
     fn nothing(entry: &str, why: &str) -> Failure {

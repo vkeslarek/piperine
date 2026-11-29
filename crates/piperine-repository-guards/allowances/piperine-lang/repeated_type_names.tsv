@@ -8,7 +8,6 @@ crates/piperine-lang/src/elab/consts/evaluator/places.rs::Step	1
 crates/piperine-lang/src/elab/consts/faults.rs::Exit	1
 crates/piperine-lang/src/elab/digital/carriers.rs::Frame	1
 crates/piperine-lang/src/elab/digital/element_commits.rs::Step	1
-crates/piperine-lang/src/elab/digital/elements.rs::ElementPart	1
 crates/piperine-lang/src/elab/digital/elements.rs::Lookup	1
 crates/piperine-lang/src/elab/functions/instances.rs::Instance	1
 crates/piperine-lang/src/elab/structure/structural.rs::Given	1
@@ -18,7 +17,6 @@ crates/piperine-lang/src/elab/value/aggregate.rs::Built	1
 crates/piperine-lang/src/elab/value/control.rs::LoopFrame	1
 crates/piperine-lang/src/elab/value/iterators.rs::Bound	1
 crates/piperine-lang/src/elab/value/iterators.rs::Source	1
-crates/piperine-lang/src/elab/value/iterators.rs::Stage	1
 crates/piperine-lang/src/elab/value/patterns.rs::Subject	1
 crates/piperine-lang/src/msl/ast.rs::Arg	1
 crates/piperine-lang/src/msl/ast.rs::Arm	1
@@ -69,7 +67,6 @@ crates/piperine-lang/src/pom/reflect/body.rs::Path	1
 crates/piperine-lang/src/pom/reflect/body.rs::Stmt	1
 crates/piperine-lang/src/pom/reflect/body.rs::Type	1
 crates/piperine-lang/src/pom/reflect/index.rs::Reference	1
-crates/piperine-lang/src/pom/reflect/index.rs::Writer	1
 crates/piperine-lang/src/pom/reflect/instance.rs::Instance	1
 crates/piperine-lang/src/pom/reflect/items.rs::Field	1
 crates/piperine-lang/src/pom/reflect/items.rs::FnParam	1
@@ -78,7 +75,6 @@ crates/piperine-lang/src/pom/reflect/items.rs::Variant	1
 crates/piperine-lang/src/pom/reflect/module.rs::Binding	1
 crates/piperine-lang/src/pom/reflect/module.rs::Port	1
 crates/piperine-lang/src/pom/reflect/nature.rs::Quantity	1
-crates/piperine-lang/src/pom/resolution.rs::Resolution	1
 crates/piperine-lang/src/pom/resolve/context.rs::Ctx	1
 crates/piperine-lang/src/pom/resolve/names.rs::Frame	1
 crates/piperine-lang/src/types/analog/continuity.rs::Continuity	1

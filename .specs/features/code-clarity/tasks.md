@@ -3472,8 +3472,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] Both crates have no row in the naming allowance
-- [ ] Gate check passes: Quick, and `cargo test -p piperine-solver`
+- [x] Both crates have no row in the naming allowance
+- [x] Gate check passes: Quick, and `cargo test -p piperine-solver`
+
+**Departures (T133)**: the 122 rows owned by T133 (41 types, 1 trait, 43 fields, 25 methods, 10 test functions, 2 variants) were executed with rust-analyzer\'s rename over the workspace, as in T132; three method rows (`set_src_scale`, `propose_dt`, `reject_dt` on `ScriptedDriver` and `StepperStrategy`) were closed by the renames of the trait\'s other implementors, and two fields of enum variants (`DagStep::Relax.fns`, `NetWriter::Function.k`) were renamed by a scope that names the variant. Two rows of the map changed: the two test types `Env` of `piperine-digital-solver/tests/engine/{functions,reactions}.rs` were both mapped to `DeviceEnvironment`, which `collisions_with_declared` refuses once both are executed, so they are `FunctionEnvironment` and `ReactionEnvironment`. Five tests were renamed (`repoints/T133.tsv`) and seven renamed tests (five unit tests of `math/integration.rs`, two of `assembly`) that closed features\' proofs cited are unnamed now: `uncited_tests.tsv` holds seven new verdict rows. Allowances only fell (the sub-solvers\' `undeclared_words` and `repeated_type_names` rows are gone, with the rows of other crates whose twin was the only repeat; abi-style re-keys of `undocumented_items` and worklists net-zero).
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: quick

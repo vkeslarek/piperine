@@ -161,7 +161,7 @@ fn each_observed_step_holds_the_values_of_the_kept_step() {
         }
         distinct_code.insert(seen.nets[i][names.iter().position(|n| n == "code").unwrap()].clone());
         let v_c = step.get_node(&CircuitBuilding::node_id(&c)).expect("v(c)");
-        assert_eq!(seen.solutions[i][c.idx().expect("an unknown")], v_c, "v(c) at {:e} s", step.time());
+        assert_eq!(seen.solutions[i][c.index().expect("an unknown")], v_c, "v(c) at {:e} s", step.time());
         // every reference with an index holds the kept step's value
         for reference in ObservedRun::result_references(&step) {
             assert_eq!(seen.solutions[i][reference.0], reference.1, "unknown {} at {:e} s", reference.0, step.time());
@@ -185,7 +185,7 @@ fn a_resumed_transient_observes_its_start() {
     let (result, seen) = ObservedRun::run_observed(circuit, opts, Some(&captured), count);
     assert_eq!(seen.times.len(), result.stats.steps_accepted as usize + 1);
     assert_eq!(seen.times[0], captured.time());
-    assert_eq!(seen.solutions[0][c.idx().expect("an unknown")], captured.get_node(&CircuitBuilding::node_id(&c)).expect("v(c)"));
+    assert_eq!(seen.solutions[0][c.index().expect("an unknown")], captured.get_node(&CircuitBuilding::node_id(&c)).expect("v(c)"));
     for id in 0..count as usize {
         assert_eq!(seen.nets[0][id], captured.digital(id).expect("net bytes"), "net {id} at the re-entry");
     }
@@ -376,7 +376,7 @@ impl ObservedRun {
             .netlist()
             .all_references()
             .into_iter()
-            .filter_map(|r| Some((r.idx()?, step.get(r.variable().clone())?)))
+            .filter_map(|r| Some((r.index()?, step.get(r.variable().clone())?)))
             .collect()
     }
 

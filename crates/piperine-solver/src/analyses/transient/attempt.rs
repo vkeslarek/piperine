@@ -1,6 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
-use piperine_analog_solver::device::{Ambient, AssemblySnapshot, JumpPosition};
+use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot, JumpPosition};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -34,7 +34,7 @@ pub(crate) struct DeviceRun {
     pub(super) op: Option<ndarray::Array1<f64>>,
     /// A Newton failure at the step floor: reported by the next attempt, after
     /// the protocol restored its checkpoint for the rejection.
-    pub(super) failed: Option<piperine_analog_solver::error::Error>,
+    pub(super) failed: Option<piperine_analog_solver::error::AnalogError>,
     /// The nets whose values the last delivery changed under a restart, until
     /// the step that reads them is accepted: what an `E0504` names.
     pub(super) delivered: Vec<String>,
@@ -140,7 +140,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_op_round(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::core::result::Result<(ndarray::Array1<f64>, Ambient)> {
+    ) -> crate::core::result::Result<(ndarray::Array1<f64>, AssemblyAmbient)> {
         let uic_clamps: Vec<UicClamp> = self
             .initial_seeds()
             .into_iter()
@@ -171,7 +171,7 @@ impl TransientSolver<'_> {
         };
         self.system.uic_clamps = uic_clamps;
         run.op = Some(x.clone());
-        let amb = Ambient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         Ok((x, amb))
     }
 
@@ -179,7 +179,7 @@ impl TransientSolver<'_> {
     pub(super) fn values_of(&self, x: &ndarray::Array1<f64>) -> HashMap<std::sync::Arc<piperine_analog_solver::netlist::AnalogVariable>, f64> {
         let mut values = HashMap::new();
         for reference in self.system.circuit.netlist().all_references() {
-            if let Some(i) = reference.idx() {
+            if let Some(i) = reference.index() {
                 values.insert(reference.variable().clone(), x[i]);
             }
         }
@@ -236,7 +236,7 @@ impl TransientSolver<'_> {
         // from its solution as a restart, its histories rewritten to it.
         let analog = &state.analog;
         let own = self.system.circuit.netlist().all_references().iter().all(|reference| {
-            let Some(i) = reference.idx() else { return true };
+            let Some(i) = reference.index() else { return true };
             step.get(reference.variable().clone()).is_none_or(|value| {
                 analog.newton().latest().is_some_and(|row| row[i].to_bits() == value.to_bits())
             })
@@ -271,7 +271,7 @@ impl TransientSolver<'_> {
     }
 
     /// The re-entry state of this run's first recorded step, at the start.
-    pub(crate) fn device_mark_start(&mut self, run: &mut DeviceRun, digital: piperine_digital_solver::engine::Checkpoint, nets: Vec<Vec<u8>>) {
+    pub(crate) fn device_mark_start(&mut self, run: &mut DeviceRun, digital: piperine_digital_solver::engine::EngineCheckpoint, nets: Vec<Vec<u8>>) {
         if !self.options.reenters_every_step() || run.steps.len() != 1 {
             return;
         }
@@ -283,7 +283,7 @@ impl TransientSolver<'_> {
     /// next step (its instant ran and its boundary was delivered, nothing has
     /// moved since): the discrete side's settled state, the assembly's and the
     /// step bound. A step already carrying one, or a time not recorded, is left.
-    pub(crate) fn device_capture(&mut self, run: &mut DeviceRun, digital: piperine_digital_solver::engine::Checkpoint, nets: Vec<Vec<u8>>) {
+    pub(crate) fn device_capture(&mut self, run: &mut DeviceRun, digital: piperine_digital_solver::engine::EngineCheckpoint, nets: Vec<Vec<u8>>) {
         let due = self.options.reenters_every_step() && run.steps.last().is_some_and(|s| s.reentry().is_none() && s.time() == run.st.origin + run.st.current_time);
         if due {
             let state = self.device_reentry_state(run, digital, nets);
@@ -296,7 +296,7 @@ impl TransientSolver<'_> {
     pub(super) fn device_reentry_state(
         &mut self,
         run: &DeviceRun,
-        digital: piperine_digital_solver::engine::Checkpoint,
+        digital: piperine_digital_solver::engine::EngineCheckpoint,
         nets: Vec<Vec<u8>>,
     ) -> std::sync::Arc<crate::core::result::ReentryState> {
         let assembly = self.device_bound().analog.snapshot();
@@ -378,7 +378,7 @@ impl TransientSolver<'_> {
         if t_next <= st.current_time {
             // A zero-length step integrates nothing (a `DDT` stamps no companion
             // at `h <= 0`): never attempted, never accepted.
-            return Err(piperine_analog_solver::error::Error::simple(
+            return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
                 format!("a step to t = {:e} s does not advance from t = {:e} s", st.origin + t_next, st.origin + st.current_time),
             ));
@@ -405,7 +405,7 @@ impl TransientSolver<'_> {
             let st = &run.st;
             let progress = (st.origin + st.current_time - self.options.start_time)
                 / (self.options.stop_time - self.options.start_time).max(f64::MIN_POSITIVE);
-            return Err(piperine_analog_solver::error::Error::simple(
+            return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
                 format!(
                     "exceeded the {} step budget at t = {:.6e} s of {:.6e} s \
@@ -480,7 +480,7 @@ impl TransientSolver<'_> {
         st.dt_min_seen = st.dt_min_seen.min(dt_actual);
         st.dt_max_seen = st.dt_max_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = Ambient { time: run.st.origin + t_next, ..self.system.ambient() };
+        let amb = AssemblyAmbient { time: run.st.origin + t_next, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         let st = &mut run.st;
@@ -555,7 +555,7 @@ impl TransientSolver<'_> {
         let snapshot = self.snapshot(time);
         self.record_step(&mut run.steps, time, snapshot);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = Ambient { time, ..self.system.ambient() };
+        let amb = AssemblyAmbient { time, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         run.st.sets_just_applied = true;
@@ -628,12 +628,12 @@ impl DeviceRun {
     /// A failure with a code of its own (singular, non-finite) keeps it.
     pub(super) fn floor_error(
         &self,
-        error: piperine_analog_solver::error::Error,
+        error: piperine_analog_solver::error::AnalogError,
         time: f64,
         reads_a_jump: bool,
-    ) -> piperine_analog_solver::error::Error {
-        use piperine_analog_solver::error::{Error, RunCode, SolverDomain};
-        let Error::Run(run) = &error else { return error };
+    ) -> piperine_analog_solver::error::AnalogError {
+        use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
+        let AnalogError::Run(run) = &error else { return error };
         if run.code != RunCode::E0505 {
             return error.with_time(time);
         }
@@ -648,7 +648,7 @@ impl DeviceRun {
         } else {
             (RunCode::E0508, "the step fails at the smallest step".to_string())
         };
-        Error::run(code, SolverDomain::Transient, format!("{what} ({})", run.detail))
+        AnalogError::run(code, SolverDomain::Transient, format!("{what} ({})", run.detail))
             .with_time(time)
             .with_unknowns(run.unknowns.clone())
     }

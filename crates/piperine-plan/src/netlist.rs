@@ -3,7 +3,7 @@
 
 use piperine_abi::raw::CallModule;
 use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
-use piperine_solver::abi::{Error, SolverDomain};
+use piperine_solver::abi::{AnalogError, SolverDomain};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, Port, Result, TimePointRule};
 
 use crate::BodyPlan;
@@ -147,7 +147,7 @@ impl<'a> Netlist<'a> {
                     // A composite, a float of a width other than `f64` and an integer wider than 64
                     // bits are exactly the pin's bytes (`PinLayout::bytes_in`).
                     TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => ParamValue::Bytes(PinLayout::bytes_in(ir, &param.value_type, *given).ok_or_else(|| {
-                        Error::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a composite constant that is no value of {}", instance.path(), param.name, param.value_type))
+                        AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a composite constant that is no value of {}", instance.path(), param.name, param.value_type))
                     })?),
                 };
                 values.push((param.name.as_str(), value));
@@ -211,7 +211,7 @@ impl<'a> Netlist<'a> {
                 carrier.initial_value == Some(init) && declarer.net(c).is_some_and(|n| n.path() == net.path())
             });
             if !carried {
-                return Err(Error::simple(
+                return Err(AnalogError::simple(
                     SolverDomain::Digital,
                     format!(
                         "{}: the net `{}` has an initial value that no carrier of `{}` bound to it holds; \
@@ -231,7 +231,7 @@ impl<'a> Netlist<'a> {
                 }
                 let Some(net) = instance.net(c) else { continue };
                 if let Some(other) = net.instances().into_iter().find(|i| i.path() != instance.path()) {
-                    return Err(Error::simple(
+                    return Err(AnalogError::simple(
                         SolverDomain::Digital,
                         format!(
                             "{}: the signal `{}` of `{}` is the net `{}` that `{}` meets it on, but body `{}` binds it \

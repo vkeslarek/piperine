@@ -1170,7 +1170,7 @@ Proof: run boundary | test a_carrier_change_is_a_time_point_and_starts_the_respo
 Proof: run hostset | test a_scheduled_host_write_lands_and_restarts_small ... ok
 
 **C54** - The engine starts at a given tick. (HYG-12, AC 2; T30)
-Proof: run instant | test start_at_commits_init_at_its_tick ... ok
+Proof: run digital | test instant::start_at_commits_initial_value_at_its_tick ... ok
 
 **C55** - A late start solves the operating point at its start and records it there. (HYG-12, AC 1; T31)
 Proof: run reentry | test a_late_start_solves_the_operating_point_at_its_start ... ok

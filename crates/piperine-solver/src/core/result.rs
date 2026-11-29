@@ -153,7 +153,7 @@ impl TransientAnalysisResult {
     /// transient, not a panic.
     pub fn final_step(&self) -> Result<&TransientStep> {
         self.values.last().ok_or_else(|| {
-            piperine_analog_solver::error::Error::simple(
+            piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
                 "the run recorded no step, so it has no final state",
             )
@@ -240,7 +240,7 @@ impl DigitalNets {
 /// step bound of the accepted solution.
 #[derive(Debug, Clone)]
 pub(crate) struct ReentryState {
-    pub(crate) digital: piperine_digital_solver::engine::Checkpoint,
+    pub(crate) digital: piperine_digital_solver::engine::EngineCheckpoint,
     /// Every net's bytes, by net id.
     pub(crate) nets: Arc<DigitalNets>,
     pub(crate) assembly: piperine_analog_solver::device::AssemblySnapshot,

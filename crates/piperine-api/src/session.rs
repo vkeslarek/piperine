@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_digital_solver::net::NetId;
+use piperine_digital_solver::net::DigitalNetId;
 use piperine_interp::Interpreter;
 use piperine_ir::{BranchKind, CarrierRole, ChildValue, Ir};
 use piperine_lang::elab::Elaborator;
@@ -820,10 +820,10 @@ impl Session {
         let at = b.digital.plan().nets.iter().position(|n| n.name == path)?;
         let spec = &b.digital.plan().nets[at];
         if spec.count == 0 {
-            return Some(b.digital.read(NetId(at as u32)).to_vec());
+            return Some(b.digital.read(DigitalNetId(at as u32)).to_vec());
         }
         // an array net holds its elements apart: every element in order, one never committed at its initial value
-        Some((0..spec.count).flat_map(|element| b.digital.read_element(NetId(at as u32), element).iter().copied()).collect())
+        Some((0..spec.count).flat_map(|element| b.digital.read_element(DigitalNetId(at as u32), element).iter().copied()).collect())
     }
 
     /// What the design declares (HII-10): every param with its value as the run uses it (the

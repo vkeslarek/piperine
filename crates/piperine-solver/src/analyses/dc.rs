@@ -1,7 +1,7 @@
 //! DC operating point (`.op`): the Newton driver (`DcSystem`/`DcSolver`) over
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
-use piperine_analog_solver::device::{Ambient, AssemblySnapshot};
+use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::Context;
@@ -53,7 +53,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         self.assemble_device(state)
     }
 
-    fn netlist(&self) -> &piperine_analog_solver::netlist::Netlist {
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
 
@@ -111,10 +111,10 @@ impl DcSystem<'_> {
 
     /// The coordinates of an equilibrium solve (abi.md §4.2): `STATIC`, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
-    pub(crate) fn ambient(&self) -> Ambient {
-        Ambient {
+    pub(crate) fn ambient(&self) -> AssemblyAmbient {
+        AssemblyAmbient {
             time: self.time,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: true,
             gmin: self.context.tolerances.gmin + self.gmin_extra,
             source_scale: self.src_scale,
@@ -318,7 +318,7 @@ impl<'a> DcSolver<'a> {
         let mut values = HashMap::new();
         if let Some(solution) = solution {
             for reference in self.system.circuit.netlist().all_references() {
-                if let Some(i) = reference.idx() {
+                if let Some(i) = reference.index() {
                     values.insert(reference.variable().clone(), solution[i]);
                 }
             }
@@ -328,8 +328,8 @@ impl<'a> DcSolver<'a> {
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);
         result.stats.homotopy_levels = self.newton_calls.saturating_sub(1);
-        result.stats.assembly_time_ns = self.solver.assembly_time_ns();
-        result.stats.solve_time_ns = self.solver.solve_time_ns();
+        result.stats.assembly_time_ns = self.solver.assembly_time_nanoseconds();
+        result.stats.solve_time_ns = self.solver.solve_time_nanoseconds();
         Ok(result)
     }
 
@@ -352,7 +352,7 @@ impl HomotopyDriver for DcSolver<'_> {
         self.system.gmin_extra = g;
     }
 
-    fn set_src_scale(&mut self, s: f64) {
+    fn set_source_scale(&mut self, s: f64) {
         self.system.src_scale = s;
     }
 

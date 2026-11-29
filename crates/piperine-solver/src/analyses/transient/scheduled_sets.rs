@@ -1,6 +1,6 @@
 //! The host's scheduled writes of a transient: live parameter sets and discrete-net writes at given times.
 
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
 use crate::core::bind::ParamValue;
 use crate::core::introspect::Value;
@@ -64,7 +64,7 @@ impl TransientSolver<'_> {
                 Value::Boolean(v) => ParamValue::Bool(v),
                 Value::Bytes(bytes) => ParamValue::Bytes(bytes),
                 Value::Text(_) => {
-                    return Err(Error::simple(SolverDomain::Transient, format!("`{}.{}`: a text value has no byte layout", set.label, set.param)));
+                    return Err(AnalogError::simple(SolverDomain::Transient, format!("`{}.{}`: a text value has no byte layout", set.label, set.param)));
                 }
             };
             if set.t <= self.options.start_time {
@@ -119,10 +119,10 @@ impl HostCommits {
             match protocol.set(*net, 0, bytes, Some(*t))? {
                 SetOutcome::Committed => {}
                 SetOutcome::Refused { reason } => {
-                    return Err(Error::simple(SolverDomain::Transient, format!("the write of `{what}` at {t:e} s is refused: {reason}")));
+                    return Err(AnalogError::simple(SolverDomain::Transient, format!("the write of `{what}` at {t:e} s is refused: {reason}")));
                 }
                 SetOutcome::Reshape { instance } => {
-                    return Err(Error::simple(
+                    return Err(AnalogError::simple(
                         SolverDomain::Transient,
                         format!(
                             "the write of `{what}` at {t:e} s is refused: instance {instance} would need \

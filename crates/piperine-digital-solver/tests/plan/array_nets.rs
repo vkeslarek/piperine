@@ -3,7 +3,7 @@
 //! `PREVIOUS` is that value, and a rewind restores the map. T67 adds windows and element commits to this target.
 
 use piperine_device_fixtures::solver_devices::array_windows::Poker;
-use piperine_digital_solver::net::{NetId, NetSpec};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::store::Store;
 
 /// The arrays this target builds: one net of one-byte elements, `count` of them.
@@ -11,9 +11,9 @@ struct Arrays;
 
 impl Arrays {
     /// A store holding one array net `lines` of `count` one-byte elements whose initial bytes are `init`.
-    fn store(count: u64, init: &[u8]) -> (Store, NetId) {
-        let spec = NetSpec { init: init.to_vec(), ..NetSpec::array("lines", 1, 1, count) };
-        (Store::new(&[spec]), NetId(0))
+    fn store(count: u64, init: &[u8]) -> (Store, DigitalNetId) {
+        let spec = DigitalNetSpec { initial_value: init.to_vec(), ..DigitalNetSpec::array("lines", 1, 1, count) };
+        (Store::new(&[spec]), DigitalNetId(0))
     }
 }
 
@@ -89,12 +89,12 @@ use piperine_abi::layout::{BIT, BYTE};
 use piperine_abi::raw::{ShapeCell, CallModule, RawShape, ShapeStatement, WHOLE, cell, part, role};
 use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 use piperine_abi::thunk::module;
-use piperine_digital_solver::engine::{Digital, Horizon, Mode};
+use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
-use piperine_digital_solver::observe::Observation;
-use piperine_digital_solver::plan::{Binding, DigitalPlan, InstancePlan};
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 
 /// What the devices and engines of this target share.
 struct Kit;
@@ -106,27 +106,27 @@ impl Kit {
     }
 
     /// An instance of `D` named `path` whose pins are bound as `pins`.
-    fn instance<D: Device>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, pins: Vec<Binding>) -> InstancePlan {
+    fn instance<D: Device>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, pins: Vec<DigitalBinding>) -> DigitalInstancePlan {
         let module = library.get_or_init(|| module::<D>(name));
-        InstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
+        DigitalInstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
     /// An instance named `path` of the compiled `module` whose pins are bound as `pins`.
-    fn placed(path: &str, module: &'static CallModule, pins: Vec<Binding>) -> InstancePlan {
-        InstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
+    fn placed(path: &str, module: &'static CallModule, pins: Vec<DigitalBinding>) -> DigitalInstancePlan {
+        DigitalInstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
     /// An engine over `nets` and `instances`, started.
-    fn engine(nets: Vec<NetSpec>, instances: Vec<InstancePlan>) -> Digital {
-        let plan = DigitalPlan::bind(nets, instances, Resolution::default()).expect("the fixture plan binds");
-        let mut engine = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    fn engine(nets: Vec<DigitalNetSpec>, instances: Vec<DigitalInstancePlan>) -> EngineDigital {
+        let plan = DigitalPlan::bind(nets, instances, TickResolution::default()).expect("the fixture plan binds");
+        let mut engine = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         engine.start().expect("the engine starts");
         engine
     }
 
     /// Runs the instant at `at` to its end.
-    fn instant(engine: &mut Digital, at: Tick) {
-        engine.run_instant(at, &[], Horizon::uniform(Tick(i64::MAX)), Mode::default()).expect("the instant runs");
+    fn instant(engine: &mut EngineDigital, at: DigitalTick) {
+        engine.run_instant(at, &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect("the instant runs");
     }
 }
 
@@ -214,66 +214,66 @@ fn an_element_window_reads_and_writes_one_element() {
     // CV-23: a scalar pin on one element writes and reads that element only; an array pin on a window reads its run
     // of elements whole. Nets: 0 `lines` (16 elements), 1 `go_poke`, 2 `go_all`, 3 `go_high`, 4 `all`, 5 `high`.
     let nets = vec![
-        NetSpec::array("lines", 1, 1, 16),
-        NetSpec::event("go_poke"),
-        NetSpec::event("go_all"),
-        NetSpec::event("go_high"),
-        NetSpec::discrete("all", 1, 1),
-        NetSpec::discrete("high", 1, 1),
+        DigitalNetSpec::array("lines", 1, 1, 16),
+        DigitalNetSpec::event("go_poke"),
+        DigitalNetSpec::event("go_all"),
+        DigitalNetSpec::event("go_high"),
+        DigitalNetSpec::discrete("all", 1, 1),
+        DigitalNetSpec::discrete("high", 1, 1),
     ];
-    let lines = NetId(0);
+    let lines = DigitalNetId(0);
     let instances = vec![
-        Kit::placed("poker", Poker::module(), vec![Binding::ArrayElement { net: lines, element: 5 }, Binding::Net(NetId(1))]),
+        Kit::placed("poker", Poker::module(), vec![DigitalBinding::ArrayElement { net: lines, element: 5 }, DigitalBinding::Net(DigitalNetId(1))]),
         // `Summer` declares 8 elements: `all` sums elements 0..8 of the net, `high` elements 6..14
-        Kit::instance::<Summer>("all", &SUMMER, "summer", vec![Binding::ArrayWindow { net: lines, first: 0, length: 8 }, Binding::Net(NetId(2)), Binding::Net(NetId(4))]),
-        Kit::instance::<Summer>("high", &SUMMER, "summer", vec![Binding::ArrayWindow { net: lines, first: 6, length: 8 }, Binding::Net(NetId(3)), Binding::Net(NetId(5))]),
+        Kit::instance::<Summer>("all", &SUMMER, "summer", vec![DigitalBinding::ArrayWindow { net: lines, first: 0, length: 8 }, DigitalBinding::Net(DigitalNetId(2)), DigitalBinding::Net(DigitalNetId(4))]),
+        Kit::instance::<Summer>("high", &SUMMER, "summer", vec![DigitalBinding::ArrayWindow { net: lines, first: 6, length: 8 }, DigitalBinding::Net(DigitalNetId(3)), DigitalBinding::Net(DigitalNetId(5))]),
     ];
     let mut engine = Kit::engine(nets, instances);
-    Kit::instant(&mut engine, Tick(0));
+    Kit::instant(&mut engine, DigitalTick(0));
     assert_eq!(engine.read_element(lines, 5), [0], "element 5 starts at its initial value");
-    engine.fire(NetId(1), Tick(1)).expect("go_poke is an event net");
-    Kit::instant(&mut engine, Tick(1));
+    engine.fire(DigitalNetId(1), DigitalTick(1)).expect("go_poke is an event net");
+    Kit::instant(&mut engine, DigitalTick(1));
     for element in 0..16u64 {
         let expected = u8::from(element == 5);
         assert_eq!(engine.read_element(lines, element), [expected], "only element 5 was written (element {element})");
     }
-    engine.fire(NetId(2), Tick(2)).expect("go_all is an event net");
-    Kit::instant(&mut engine, Tick(2));
-    assert_eq!(engine.read(NetId(4)), [1], "the whole-array read of window 0..8 saw exactly one element at 1");
-    engine.fire(NetId(3), Tick(2)).expect("go_high is an event net");
-    Kit::instant(&mut engine, Tick(2));
-    assert_eq!(engine.read(NetId(5)), [0], "window 6..14 does not hold element 5");
+    engine.fire(DigitalNetId(2), DigitalTick(2)).expect("go_all is an event net");
+    Kit::instant(&mut engine, DigitalTick(2));
+    assert_eq!(engine.read(DigitalNetId(4)), [1], "the whole-array read of window 0..8 saw exactly one element at 1");
+    engine.fire(DigitalNetId(3), DigitalTick(2)).expect("go_high is an event net");
+    Kit::instant(&mut engine, DigitalTick(2));
+    assert_eq!(engine.read(DigitalNetId(5)), [0], "window 6..14 does not hold element 5");
     // a host commit to another element is seen by the next whole read
-    engine.host_commit_element(lines, 0, 0, &[1], Tick(3)).expect("element 0 is below the count");
-    engine.fire(NetId(2), Tick(3)).expect("go_all");
-    Kit::instant(&mut engine, Tick(3));
-    assert_eq!(engine.read(NetId(4)), [2], "the whole-array read follows the elements");
-    assert!(engine.host_commit_element(lines, 16, 0, &[1], Tick(4)).is_err(), "element 16 of 16 is past the end");
-    engine.host_commit_element(lines, 6, 0, &[1], Tick(4)).expect("element 6");
-    engine.fire(NetId(3), Tick(4)).expect("go_high");
-    Kit::instant(&mut engine, Tick(4));
-    assert_eq!(engine.read(NetId(5)), [1], "element 6 is element 0 of window 6..14");
+    engine.host_commit_element(lines, 0, 0, &[1], DigitalTick(3)).expect("element 0 is below the count");
+    engine.fire(DigitalNetId(2), DigitalTick(3)).expect("go_all");
+    Kit::instant(&mut engine, DigitalTick(3));
+    assert_eq!(engine.read(DigitalNetId(4)), [2], "the whole-array read follows the elements");
+    assert!(engine.host_commit_element(lines, 16, 0, &[1], DigitalTick(4)).is_err(), "element 16 of 16 is past the end");
+    engine.host_commit_element(lines, 6, 0, &[1], DigitalTick(4)).expect("element 6");
+    engine.fire(DigitalNetId(3), DigitalTick(4)).expect("go_high");
+    Kit::instant(&mut engine, DigitalTick(4));
+    assert_eq!(engine.read(DigitalNetId(5)), [1], "element 6 is element 0 of window 6..14");
 }
 
 #[test]
 fn element_commits_keep_the_last_write_per_level_and_transport_per_element() {
     // abi.md §6 C2 per element: two commits of one microstep to element 2 keep the last; C3 per element: a commit
     // to element 0 does not remove the pending commit of the same statement to element 1.
-    let nets = vec![NetSpec::array("mem", 1, 1, 4), NetSpec::event("go")];
-    let mem = NetId(0);
-    let instances = vec![Kit::instance::<Banker>("bank", &BANKER, "banker", vec![Binding::Net(mem), Binding::Net(NetId(1))])];
+    let nets = vec![DigitalNetSpec::array("mem", 1, 1, 4), DigitalNetSpec::event("go")];
+    let mem = DigitalNetId(0);
+    let instances = vec![Kit::instance::<Banker>("bank", &BANKER, "banker", vec![DigitalBinding::Net(mem), DigitalBinding::Net(DigitalNetId(1))])];
     let mut engine = Kit::engine(nets, instances);
-    Kit::instant(&mut engine, Tick(0));
-    engine.fire(NetId(1), Tick(1)).expect("go is an event net");
+    Kit::instant(&mut engine, DigitalTick(0));
+    engine.fire(DigitalNetId(1), DigitalTick(1)).expect("go is an event net");
     engine.drain_observations();
-    Kit::instant(&mut engine, Tick(1));
+    Kit::instant(&mut engine, DigitalTick(1));
     assert_eq!(engine.read_element(mem, 2), [0], "C2: the last write to element 2 wins");
     assert_eq!(engine.read_element(mem, 3), [1], "element 3 was committed once");
     let changed: Vec<String> = engine
         .drain_observations()
         .into_iter()
         .filter_map(|o| match o {
-            Observation::Change { net, .. } => Some(net),
+            ObserveObservation::Change { net, .. } => Some(net),
             _ => None,
         })
         .collect();
@@ -321,26 +321,26 @@ fn a_reaction_committing_an_element_a_function_writes_is_a_fault() {
     // elements 0 to 3 of the same array net. The bind rules cannot tell which element a statement names, so the
     // engine faults the commit that lands in the function's window instead of letting the later write win.
     let build = |held: u64| {
-        let nets = vec![NetSpec::array("lines", 1, 1, 8), NetSpec::event("go")];
+        let nets = vec![DigitalNetSpec::array("lines", 1, 1, 8), DigitalNetSpec::event("go")];
         let instances = vec![
-            Kit::instance::<Holder>("holder", &HOLDER, "holder", vec![Binding::ArrayElement { net: NetId(0), element: held }]),
-            Kit::instance::<Banker>("bank", &BANKER, "banker", vec![Binding::ArrayWindow { net: NetId(0), first: 0, length: 4 }, Binding::Net(NetId(1))]),
+            Kit::instance::<Holder>("holder", &HOLDER, "holder", vec![DigitalBinding::ArrayElement { net: DigitalNetId(0), element: held }]),
+            Kit::instance::<Banker>("bank", &BANKER, "banker", vec![DigitalBinding::ArrayWindow { net: DigitalNetId(0), first: 0, length: 4 }, DigitalBinding::Net(DigitalNetId(1))]),
         ];
-        let plan = DigitalPlan::bind(nets, instances, Resolution::default()).expect("the pair binds: no static rule proves the element");
-        let mut engine = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+        let plan = DigitalPlan::bind(nets, instances, TickResolution::default()).expect("the pair binds: no static rule proves the element");
+        let mut engine = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         engine.start().expect("the engine starts");
-        Kit::instant(&mut engine, Tick(0));
-        engine.fire(NetId(1), Tick(1)).expect("go is an event net");
+        Kit::instant(&mut engine, DigitalTick(0));
+        engine.fire(DigitalNetId(1), DigitalTick(1)).expect("go is an event net");
         engine
     };
     // control: the function holds element 6, outside what the reaction commits, so the run goes through
     let mut apart = build(6);
-    Kit::instant(&mut apart, Tick(1));
-    assert_eq!(apart.read_element(NetId(0), 6), [1], "the function's element holds 1");
-    assert_eq!(apart.read_element(NetId(0), 3), [1], "and the reaction's commits landed");
+    Kit::instant(&mut apart, DigitalTick(1));
+    assert_eq!(apart.read_element(DigitalNetId(0), 6), [1], "the function's element holds 1");
+    assert_eq!(apart.read_element(DigitalNetId(0), 3), [1], "and the reaction's commits landed");
     // the function holds element 2, which the reaction commits: a fault naming the net and the element
     let mut clash = build(2);
-    let fault = clash.run_instant(Tick(1), &[], Horizon::uniform(Tick(i64::MAX)), Mode::default()).expect_err("a second writer of element 2");
+    let fault = clash.run_instant(DigitalTick(1), &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect_err("a second writer of element 2");
     let text = fault.to_string();
     assert!(text.contains("element 2") && text.contains("`lines`") && text.contains("P1"), "{text}");
 }

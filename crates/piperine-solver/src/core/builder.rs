@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 
-use piperine_analog_solver::netlist::{AnalogReference, Netlist, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 use crate::core::bind::{ArrayDecl, Bind, BindInput, DeviceSpec, ParamValue, Port};
 use crate::core::circuit::CircuitInstance;
 use crate::core::ground::GroundName;
 use crate::core::result::Result;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_digital_solver::landing::TimePointRule;
 
 // ── CircuitBuilder ────────────────────────────────────────────────────────────
@@ -34,7 +34,7 @@ use piperine_digital_solver::landing::TimePointRule;
 /// ```
 pub struct CircuitBuilder {
     title: String,
-    netlist: Netlist,
+    netlist: AnalogNetlist,
     /// name → reference cache (includes "gnd" → ground)
     nodes: HashMap<String, AnalogReference>,
     /// The device instances, bound in [`build`](Self::build).
@@ -59,13 +59,13 @@ impl CircuitBuilder {
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
-            netlist: Netlist::new(),
+            netlist: AnalogNetlist::new(),
             nodes: HashMap::new(),
             devices: Vec::new(),
             arrays: Vec::new(),
             shared_params: Vec::new(),
             session_params: Vec::new(),
-            resolution: piperine_digital_solver::tick::Resolution::default().seconds_per_tick,
+            resolution: piperine_digital_solver::tick::TickResolution::default().seconds_per_tick,
             microsteps: piperine_digital_solver::limits::DigitalLimits::default().max_delta_cycles,
             time_point_rule: TimePointRule::default(),
             next_anon: 0,
@@ -171,7 +171,7 @@ impl CircuitBuilder {
     /// Freeze: bind the device instances (abi.md §9) into a circuit.
     pub fn build(mut self) -> Result<CircuitInstance> {
         if let Some(refusal) = self.refused_names.first() {
-            return Err(Error::simple(SolverDomain::Device, refusal.clone()));
+            return Err(AnalogError::simple(SolverDomain::Device, refusal.clone()));
         }
         let temperature = piperine_analog_solver::tolerances::Tolerances::default().temperature;
         let recipe = crate::core::bind::Recipe {

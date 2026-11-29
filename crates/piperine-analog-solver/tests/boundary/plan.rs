@@ -29,7 +29,7 @@ fn the_pattern_is_terms_times_partials() {
         vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Circuits::at(&n[1]), Discrete(3)],
     );
     let plan = AnalogPlan::bind(vec![diode], &net).expect("bind");
-    let (a, k) = (PlanCircuits::idx(&n[0]), PlanCircuits::idx(&n[1]));
+    let (a, k) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let want = HashSet::from([(a, a), (a, k), (k, a), (k, k)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
     let mut assembly = Assembly::new(plan);
@@ -46,7 +46,7 @@ fn the_pattern_is_terms_times_partials() {
     // and an equilibrium solve stamps every one of them at any bias.
     let cubic = Circuits::instance("c1", m.cubic, vec![Discrete(0), Circuits::at(&n[2]), Circuits::at(&n[3])]);
     let plan = AnalogPlan::bind(vec![cubic], &net).expect("bind");
-    let (p, q) = (PlanCircuits::idx(&n[2]), PlanCircuits::idx(&n[3]));
+    let (p, q) = (PlanCircuits::index(&n[2]), PlanCircuits::index(&n[3]));
     let want = HashSet::from([(p, p), (p, q), (q, p), (q, q)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
     let mut assembly = Assembly::new(plan);
@@ -72,14 +72,14 @@ fn a_discrete_function_is_not_taken() {
     assert!(plan.analog_functions(0).is_empty(), "the flip-flop's edge function writes an event pin");
     assert_eq!(plan.analog_functions(1), vec![0], "the comparator's function writes watches");
     assert_eq!(plan.analog_functions(2), vec![0, 1, 2, 3, 4]);
-    assert!(plan.pattern().iter().all(|(r, _)| r.idx() == n[0].idx()), "only the diode's anode row");
+    assert!(plan.pattern().iter().all(|(r, _)| r.index() == n[0].index()), "only the diode's anode row");
 }
 
 #[test]
 fn a_term_to_ground_has_one_row() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &["dac.f"]);
-    let (out, f) = (PlanCircuits::idx(&n[0]), PlanCircuits::idx(&n[1]));
+    let (out, f) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let dac = Circuits::instance("dac", m.digital_to_analog, vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1])]);
     let plan = AnalogPlan::bind(vec![dac], &net).expect("bind");
     // T0 FLOW {out, GROUND} ← f;  T1 FLOW {f, GROUND} ← out (and ← vref, a param).
@@ -173,14 +173,14 @@ impl PlanCircuits {
     /// The pattern as a set of `(row, column)` unknown indices.
     fn positions(plan: &AnalogPlan) -> HashSet<(usize, usize)> {
         let p = plan.pattern();
-        let set: HashSet<_> = p.iter().map(|(r, c)| (r.idx().expect("row"), c.idx().expect("column"))).collect();
+        let set: HashSet<_> = p.iter().map(|(r, c)| (r.index().expect("row"), c.index().expect("column"))).collect();
         assert_eq!(set.len(), p.len(), "the pattern lists each position once");
         set
     }
 
     /// The idx helper `idx`.
-    fn idx(r: &AnalogReference) -> usize {
-        r.idx().expect("an unknown")
+    fn index(r: &AnalogReference) -> usize {
+        r.index().expect("an unknown")
     }
 
     /// The fixtures that must pass every rule (all but `bad_limit`).

@@ -13,7 +13,7 @@ use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
-use piperine_digital_solver::tick::Tick;
+use piperine_digital_solver::tick::DigitalTick;
 use piperine_solver::abi::{AnalogReference, Bound, ParamValue, Port};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions, TransientAnalysisResult};
 
@@ -135,7 +135,7 @@ fn a_commit_due_after_the_stop_time_stays_pending() {
     let bound = circuit.bound();
     assert_eq!(RealCircuit::bytes_of(bound, "clk"), HIGH.to_vec(), "the edge at 0.3 ms applied");
     let spt = bound.digital.plan().resolution.seconds_per_tick;
-    assert_eq!(bound.digital.next_due(), Some(Tick((6.0e-4 / spt).round() as i64)), "the edge at 0.6 ms waits");
+    assert_eq!(bound.digital.next_due(), Some(DigitalTick((6.0e-4 / spt).round() as i64)), "the edge at 0.6 ms waits");
 }
 
 #[test]

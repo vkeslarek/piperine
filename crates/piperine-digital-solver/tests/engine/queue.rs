@@ -2,12 +2,12 @@
 //! abi.md §6 C2 and C3): pending commits by due instant, the order commits to
 //! one instant apply in, and transport removal.
 
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::queue::{Pending, Queue, Writer};
-use piperine_digital_solver::tick::Tick;
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::queue::{Pending, Queue, QueueWriter};
+use piperine_digital_solver::tick::DigitalTick;
 
-const N: NetId = NetId(0);
-const M: NetId = NetId(1);
+const N: DigitalNetId = DigitalNetId(0);
+const M: DigitalNetId = DigitalNetId(1);
 
 #[test]
 fn commits_apply_in_made_statement_call_order() {
@@ -24,7 +24,7 @@ fn commits_apply_in_made_statement_call_order() {
     q.push(mk(1, 1, 0, 2, 0), false); // made 2, statement 0, call 0 (another reaction)
     q.push(mk(3, 0, 2, 2, 0), false); // made 2, statement 2
     q.push(mk(4, 0, 1, 2, 0), false); // made 2, statement 1
-    let due = q.take_due((Tick(10), 0));
+    let due = q.take_due((DigitalTick(10), 0));
     assert_eq!(QueueEntries::values(&due), [1, 2, 4, 3, 5], "made, then statement, then call; the last (5) is the value");
     assert!(q.is_empty());
 }
@@ -88,7 +88,7 @@ fn a_commit_of_another_net_is_not_transported() {
 #[test]
 fn a_host_commit_is_never_transported() {
     let mut q = Queue::new();
-    let host = |v, due| Pending { writer: Writer::Host, ..QueueEntries::commit(0, 0, v, 0, due) };
+    let host = |v, due| Pending { writer: QueueWriter::Host, ..QueueEntries::commit(0, 0, v, 0, due) };
     q.push(host(1, 20), false);
     q.push(host(2, 10), false);
     assert_eq!(q.len(), 2);
@@ -99,12 +99,12 @@ fn next_due_is_the_earliest_instant() {
     let mut q = Queue::new();
     assert_eq!(q.next_due(), None);
     q.push(QueueEntries::commit(0, 0, 1, 0, 30), false);
-    q.push(Pending { statement: 1, due: (Tick(10), 2), ..QueueEntries::commit(1, 0, 2, 0, 10) }, false);
-    q.push(Pending { statement: 2, due: (Tick(10), 1), ..QueueEntries::commit(2, 0, 3, 0, 10) }, false);
-    assert_eq!(q.next_due(), Some((Tick(10), 1)), "by tick, then microstep");
-    assert_eq!(QueueEntries::values(&q.take_due((Tick(10), 1))), [3]);
-    assert_eq!(q.next_due(), Some((Tick(10), 2)));
-    assert_eq!(q.take_due((Tick(11), 0)), [], "nothing due there");
+    q.push(Pending { statement: 1, due: (DigitalTick(10), 2), ..QueueEntries::commit(1, 0, 2, 0, 10) }, false);
+    q.push(Pending { statement: 2, due: (DigitalTick(10), 1), ..QueueEntries::commit(2, 0, 3, 0, 10) }, false);
+    assert_eq!(q.next_due(), Some((DigitalTick(10), 1)), "by tick, then microstep");
+    assert_eq!(QueueEntries::values(&q.take_due((DigitalTick(10), 1))), [3]);
+    assert_eq!(q.next_due(), Some((DigitalTick(10), 2)));
+    assert_eq!(q.take_due((DigitalTick(11), 0)), [], "nothing due there");
     let c = q.clone();
     assert_eq!(c, q, "a queue clones for the checkpoint");
 }
@@ -123,11 +123,11 @@ fn a_queue_rewind_restores_its_pending_commits() {
     assert_eq!(q.journal_len(), 0);
     // a push that transports away the later commits of its statement (C3), and inserts
     q.push(QueueEntries::commit(0, 0, 9, 1, 10), false);
-    assert_eq!(QueueEntries::values(&q.due_at((Tick(20), 0)).cloned().collect::<Vec<_>>()), [3, 4], "the statement-0 commit at 20 went");
+    assert_eq!(QueueEntries::values(&q.due_at((DigitalTick(20), 0)).cloned().collect::<Vec<_>>()), [3, 4], "the statement-0 commit at 20 went");
     let inner_copy = q.clone();
     let inner = q.mark();
     // a take, a cancel and a REPLACE push inside the inner mark
-    let taken = q.take_due((Tick(5), 0));
+    let taken = q.take_due((DigitalTick(5), 0));
     assert_eq!(QueueEntries::values(&taken), [1]);
     q.cancel(&QueueEntries::commit(1, 0, 0, 0, 0));
     q.push(QueueEntries::commit(0, 0, 7, 2, 30), true);
@@ -180,8 +180,8 @@ struct QueueEntries;
 
 impl QueueEntries {
     /// The by helper `by`.
-    fn by(instance: u32, reaction: u32) -> Writer {
-        Writer::Reaction { instance, reaction }
+    fn by(instance: u32, reaction: u32) -> QueueWriter {
+        QueueWriter::Reaction { instance, reaction }
     }
 
     /// A commit of one byte `v` at `offset` of net `N`, written by statement
@@ -194,9 +194,9 @@ impl QueueEntries {
             bytes: vec![v],
             writer: QueueEntries::by(0, 0),
             statement,
-            made: (Tick(made), 0),
+            made: (DigitalTick(made), 0),
             call: 0,
-            due: (Tick(due), 0),
+            due: (DigitalTick(due), 0),
         }
     }
 
@@ -207,6 +207,6 @@ impl QueueEntries {
 
     /// The value of every commit due at `instant`, in C2 order.
     fn due_at(q: &mut Queue, instant: i64) -> Vec<u8> {
-        QueueEntries::values(&q.take_due((Tick(instant), 0)))
+        QueueEntries::values(&q.take_due((DigitalTick(instant), 0)))
     }
 }

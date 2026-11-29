@@ -313,14 +313,14 @@ impl ClockedRuns {
     /// The microsteps of each instant the digital side runs through `stop` ticks, from the start of
     /// an analysis, as `(tick, microsteps)`.
     fn microsteps(built: &BuiltDesign, stop: i64) -> Vec<(i64, u32)> {
-        use piperine_digital_solver::engine::{Horizon, Mode};
-        use piperine_digital_solver::tick::Tick;
+        use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+        use piperine_digital_solver::tick::DigitalTick;
         let mut circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let digital = &mut circuit.bound_mut().digital;
         digital.start().unwrap_or_else(|e| panic!("{e:?}"));
         let mut ran = Vec::new();
         while let Some(at) = digital.next_due().filter(|t| t.0 <= stop) {
-            let out = digital.run_instant(at, &[], Horizon::uniform(Tick(stop)), Mode::default()).unwrap_or_else(|e| panic!("{e:?}"));
+            let out = digital.run_instant(at, &[], EngineHorizon::uniform(DigitalTick(stop)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
             ran.push((at.0, out.microsteps));
         }
         ran

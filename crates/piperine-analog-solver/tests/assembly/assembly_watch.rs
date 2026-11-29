@@ -198,16 +198,16 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
 /// pins: ttol=0, etol=1 (PARAM F64); inp=2, inn=3 (PORT continuous); up=4 (PRIVATE event)
 /// watches: W0 CROSS "rise" → up, ttol and etol from pins 0 and 1
 /// fn 0: reads [inp, inn] writes [W0] partials (0←0) (0←1)
-struct TolComparator;
+struct ToleranceWatchComparator;
 static TOL_COMPARATOR: OnceLock<ShapeRef> = OnceLock::new();
 static TOL_MODULE: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for TolComparator {
+impl Device for ToleranceWatchComparator {
     fn prototype() -> &'static RawShape<'static> {
-        TOL_COMPARATOR.get_or_init(WatchCircuits::tol_comparator_shape).shape()
+        TOL_COMPARATOR.get_or_init(WatchCircuits::tolerance_comparator_shape).shape()
     }
     fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((TolComparator, Arc::clone(TOL_COMPARATOR.get_or_init(WatchCircuits::tol_comparator_shape))))
+        Ok((ToleranceWatchComparator, Arc::clone(TOL_COMPARATOR.get_or_init(WatchCircuits::tolerance_comparator_shape))))
     }
     fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let e = cx.f64(0) - cx.f64(1);
@@ -227,7 +227,7 @@ fn accept_fails_with_e0510_on_an_invalid_tolerance() {
     let (net, n) = Circuits::netlist(2, &[]);
     for (which, slot) in [("ttol", 0), ("etol", 1)] {
         for bad in [0.0, -1e-12, f64::NAN, f64::INFINITY] {
-            let c = Circuits::instance("top.cmp", WatchCircuits::tol_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+            let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
             let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
             assembly.set_discrete(0, &Circuits::real_bytes(1e-12));
             assembly.set_discrete(1, &Circuits::real_bytes(1e-6));
@@ -240,7 +240,7 @@ fn accept_fails_with_e0510_on_an_invalid_tolerance() {
         }
     }
     // positive and finite tolerances accept
-    let c = Circuits::instance("top.cmp", WatchCircuits::tol_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-12));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-6));
@@ -267,7 +267,7 @@ fn rising_reports_a_sign_change_without_accepting() {
     assert_eq!(assembly.accept(&[0.2, 0.0], AssemblySolves::at_time(1e-6)).expect("accept").fired, vec![(0, 3)], "the accept still fires up");
 
     // a watch's own tolerances come with it
-    let c = Circuits::instance("top.cmp", WatchCircuits::tol_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(1e-12));
     assembly.set_discrete(1, &Circuits::real_bytes(1e-6));
@@ -323,7 +323,7 @@ fn a_tolerance_the_discrete_side_has_not_written_is_the_default() {
     // they are unknown, not zero: no E0510 and the default tolerances. A pin written with 0 is
     // still E0510 (`accept_fails_with_e0510_on_an_invalid_tolerance`).
     let (net, n) = Circuits::netlist(2, &[]);
-    let c = Circuits::instance("top.cmp", WatchCircuits::tol_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
+    let c = Circuits::instance("top.cmp", WatchCircuits::tolerance_comparator(), vec![Discrete(0), Discrete(1), Circuits::at(&n[0]), Circuits::at(&n[1]), Absent]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
     assembly.accept(&[0.0, 0.1], AssemblySolves::at_rest()).expect("unwritten tolerances are unknown, not invalid");
     let got = assembly.rising(&[0.3, 0.1], AssemblySolves::at_time(1e-6)).expect("rising");
@@ -336,7 +336,7 @@ pub struct WatchCircuits;
 
 impl WatchCircuits {
     /// The tol comparator shape helper `tol_comparator_shape`.
-    fn tol_comparator_shape() -> ShapeRef {
+    fn tolerance_comparator_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let ttol = s.pin(PinSpec::discrete("ttol", role::PARAM, &F64));
         let etol = s.pin(PinSpec::discrete("etol", role::PARAM, &F64));
@@ -355,7 +355,7 @@ impl WatchCircuits {
     }
 
     /// The tol comparator helper `tol_comparator`.
-    fn tol_comparator() -> &'static CallModule {
-        TOL_MODULE.get_or_init(|| module::<TolComparator>("TolComparator"))
+    fn tolerance_comparator() -> &'static CallModule {
+        TOL_MODULE.get_or_init(|| module::<ToleranceWatchComparator>("TolComparator"))
     }
 }

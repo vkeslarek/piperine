@@ -38,7 +38,7 @@ fn small_signal_weights_each_operator() {
 }
 
 #[test]
-fn a_stim_input_is_the_right_side() {
+fn a_stimulus_input_is_the_right_side() {
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(1, &["v1.f"]);
     let v = Circuits::instance("v1", m.ac_voltage_source, vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground, Circuits::at(&n[1])]);
@@ -71,7 +71,7 @@ fn an_rc_low_pass_has_its_corner() {
     let corner = 1.0 / (2.0 * PI * r * c);
     let (matrix, rhs) = assembly.assemble_ac(&vec![0.0; AssemblySolves::size(&net)], AssemblySolves::at_frequency(corner)).expect("assemble");
     let x = AssemblySolves::solve_complex(AssemblySolves::size(&net), matrix, rhs);
-    let h = x[out.idx().expect("out")];
+    let h = x[out.index().expect("out")];
     let want = 1.0 / 2.0_f64.sqrt();
     assert!((h.norm() - want).abs() <= 1e-9, "|H| = {} vs 1/√2", h.norm());
     assert!((h.arg() + PI / 4.0).abs() <= 1e-9, "arg H = {} vs −π/4", h.arg());

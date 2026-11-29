@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use crate::analyses::transient::{TransientAnalysisOptions, TransientSolver};
 use crate::core::circuit::CircuitInstance;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::core::result::TransientAnalysisResult;
 use crate::core::result::TransientStep;
 use piperine_analog_solver::tolerances::Policy;
@@ -186,13 +186,13 @@ impl<'a> PssSolver<'a> {
         context: Context,
     ) -> crate::core::result::Result<Self> {
         if options.period <= 0.0 {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Pss,
                 format!("period must be positive (got {})", options.period),
             ));
         }
         if options.tstab < 0.0 {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Pss,
                 format!("tstab must be non-negative (got {})", options.tstab),
             ));
@@ -296,7 +296,7 @@ impl<'a> PssSolver<'a> {
             last_g = g;
         }
 
-        Err(Error::simple(
+        Err(AnalogError::simple(
             SolverDomain::Pss,
             format!(
                 "shooting did not converge in {} iterations (final residual {residual:.3e}, \
@@ -332,7 +332,7 @@ impl<'a> PssSolver<'a> {
     /// Solves `J·dx = −g` (dense Gaussian elimination, partial pivot); a singular Jacobian is the solver's error.
     fn solve_update(j: &[Vec<f64>], g: &[f64], iter: usize, residual: f64) -> crate::core::result::Result<Vec<f64>> {
         Self::solve_dense(j, &g.iter().map(|v| -v).collect::<Vec<_>>()).ok_or_else(|| {
-            Error::simple(
+            AnalogError::simple(
                 SolverDomain::Pss,
                 format!(
                     "shooting Jacobian is singular after {iter} iteration(s) \
@@ -375,7 +375,7 @@ impl<'a> PssSolver<'a> {
             let r = solver.solve()?;
             Ok(r.iter()
                 .next()
-                .ok_or_else(|| Error::simple(SolverDomain::Pss, "the transient recorded no step at t=0"))?
+                .ok_or_else(|| AnalogError::simple(SolverDomain::Pss, "the transient recorded no step at t=0"))?
                 .clone())
         }
     }
@@ -396,7 +396,7 @@ impl<'a> PssSolver<'a> {
         for (i, (a, b)) in x_t.iter().zip(&x_2t).enumerate() {
             let tol = 1.0e-9 + 1.0e-3 * a.abs().max(b.abs());
             if (a - b).abs() > tol {
-                return Err(Error::simple(
+                return Err(AnalogError::simple(
                     SolverDomain::Pss,
                     format!(
                         "shooting found a fixed point, but the orbit does not repeat: \
@@ -486,7 +486,7 @@ impl<'a> PssSolver<'a> {
             let arr = self.shoot(&state, t0 + (k as f64 - 1.0) * period, period)?;
             let next = arr.final_step()?.clone();
             if matches(start, &next) {
-                return Err(Error::simple(
+                return Err(AnalogError::simple(
                     SolverDomain::Pss,
                     format!(
                         "digital state is not periodic at T — circuit period appears to be \
@@ -497,7 +497,7 @@ impl<'a> PssSolver<'a> {
             }
             state = next;
         }
-        Err(Error::simple(
+        Err(AnalogError::simple(
             SolverDomain::Pss,
             "digital state is not periodic at T (and does not close within 4·T)".to_string(),
         ))

@@ -10,8 +10,8 @@ use piperine_abi::raw::{ShapeCell, ShapeLayout, Pin, RawShape, cell, global, kin
 use piperine_ir::{
     BodyId, BodySpec, CarrierRole, TypeConstant, Event, EventSource, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, Stream, StreamField, ValueType,
 };
-use piperine_digital_solver::dag::{Dag, Step};
-use piperine_digital_solver::net::{NetId, NetSpec};
+use piperine_digital_solver::dag::{Dag, DagStep};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::plan::FnNode;
 use piperine_plan::{BodyPlan, Mode, RecordLayout, Source, Target};
 
@@ -951,14 +951,14 @@ struct Levelized;
 impl Levelized {
     /// The names of the functions of `shape` in the order the dag runs them.
     fn order(shape: &RawShape<'_>) -> Vec<String> {
-        let nets: Vec<NetSpec> = shape.pins.iter().map(|p| NetSpec::discrete(p.name.as_str(), 1, 1)).collect();
+        let nets: Vec<DigitalNetSpec> = shape.pins.iter().map(|p| DigitalNetSpec::discrete(p.name.as_str(), 1, 1)).collect();
         let nodes: Vec<FnNode> = shape
             .functions
             .iter()
             .enumerate()
             .map(|(k, f)| {
-                let reads = f.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| NetId(c.index)).collect();
-                let writes = f.writes.iter().filter(|c| c.kind == cell::PIN).map(|c| NetId(c.index)).collect();
+                let reads = f.reads.iter().filter(|c| c.kind == cell::PIN).map(|c| DigitalNetId(c.index)).collect();
+                let writes = f.writes.iter().filter(|c| c.kind == cell::PIN).map(|c| DigitalNetId(c.index)).collect();
                 FnNode::over_whole_nets(f.name.as_str(), 0, k as u32, reads, writes)
             })
             .collect();
@@ -966,8 +966,8 @@ impl Levelized {
         dag.order()
             .iter()
             .map(|step| match step {
-                Step::Run(f) => dag.function(*f).name.clone(),
-                Step::Relax { .. } => panic!("no relaxation in this body"),
+                DagStep::Run(f) => dag.function(*f).name.clone(),
+                DagStep::Relax { .. } => panic!("no relaxation in this body"),
             })
             .collect()
     }

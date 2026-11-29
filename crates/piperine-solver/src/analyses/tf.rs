@@ -117,7 +117,7 @@ impl<'a> TransferFunctionSolver<'a> {
             .netlist()
             .reference_for(&input_branch_var)
             .ok_or_else(|| {
-                piperine_analog_solver::error::Error::simple(
+                piperine_analog_solver::error::AnalogError::simple(
                     piperine_analog_solver::error::SolverDomain::Tf,
                     format!(
                         "Input source branch '{}' not found",
@@ -132,7 +132,7 @@ impl<'a> TransferFunctionSolver<'a> {
             .netlist()
             .reference_for(&options.output)
             .ok_or_else(|| {
-                piperine_analog_solver::error::Error::simple(
+                piperine_analog_solver::error::AnalogError::simple(
                     piperine_analog_solver::error::SolverDomain::Tf,
                     "Output variable not found in circuit",
                 )
@@ -147,7 +147,7 @@ impl<'a> TransferFunctionSolver<'a> {
                     .netlist()
                     .reference_for(&ref_var)
                     .ok_or_else(|| {
-                        piperine_analog_solver::error::Error::simple(
+                        piperine_analog_solver::error::AnalogError::simple(
                             piperine_analog_solver::error::SolverDomain::Tf,
                             "Output reference node not found in circuit",
                         )
@@ -220,15 +220,15 @@ impl<'a> TransferFunctionSolver<'a> {
         let dc_values_iv = netlist.initial_values(dc_point.values());
         let mut dc_state_array = ndarray::Array1::zeros(size);
         for iv in dc_values_iv {
-            if let Some(idx) = iv.reference.idx() {
+            if let Some(idx) = iv.reference.index() {
                 dc_state_array[idx] = iv.value;
             }
         }
 
         let bound = &mut circuit.abi;
-        let amb = piperine_analog_solver::device::Ambient {
+        let amb = piperine_analog_solver::device::AssemblyAmbient {
             time: 0.0,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: true,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
@@ -279,7 +279,7 @@ impl<'a> TransferFunctionSolver<'a> {
         let all_stamps = Self::assemble_dc_stamps(self.circuit, &self.dc_point, &self.context)?;
         let matrix_only_stamps: Vec<_> = all_stamps
             .into_iter()
-            .filter(|stamp| !matches!(stamp, Stamp::Rhs(_, _)))
+            .filter(|stamp| !matches!(stamp, Stamp::RightHandSide(_, _)))
             .collect();
 
         let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
@@ -290,9 +290,9 @@ impl<'a> TransferFunctionSolver<'a> {
 
         if input_is_voltage {
             // Voltage source: apply 1V by setting RHS[branch] = 1.0
-            system.apply_stamps(vec![Stamp::Rhs(self.input_branch_ref.clone(), 1.0)]);
+            system.apply_stamps(vec![Stamp::RightHandSide(self.input_branch_ref.clone(), 1.0)]);
         } else {
-            return Err(piperine_analog_solver::error::Error::simple(
+            return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Tf,
                 "TF: current-source input is not supported (D5)",
             ));
@@ -304,14 +304,14 @@ impl<'a> TransferFunctionSolver<'a> {
         // Extract output from solution
         let output_value = if self.options.output.is_node() {
             // Output is voltage V(node) or V(n1, n2)
-            let v_pos = if let Some(idx) = self.output_ref.idx() {
+            let v_pos = if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
             };
 
             let v_neg = if let Some(ref_node) = &self.output_ref_node {
-                if let Some(idx) = ref_node.idx() {
+                if let Some(idx) = ref_node.index() {
                     solution[idx]
                 } else {
                     0.0
@@ -323,7 +323,7 @@ impl<'a> TransferFunctionSolver<'a> {
             v_pos - v_neg
         } else {
             // Output is current I(branch)
-            if let Some(idx) = self.output_ref.idx() {
+            if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
@@ -359,7 +359,7 @@ impl<'a> TransferFunctionSolver<'a> {
         );
         // Voltage source: R_in = -1.0 / I_branch. The current through the
         // voltage-source branch tells us the input current.
-        let Some(idx) = self.input_branch_ref.idx() else {
+        let Some(idx) = self.input_branch_ref.index() else {
             return Ok(1e20); // No valid index — open circuit.
         };
         let i_source = solution[idx];
@@ -384,7 +384,7 @@ impl<'a> TransferFunctionSolver<'a> {
         // and would add the DC solution to the test response.
         let stamps = Self::assemble_dc_stamps(self.circuit, &self.dc_point, &self.context)?;
         let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
-        system.apply_stamps(stamps.into_iter().filter(|stamp| !matches!(stamp, Stamp::Rhs(_, _))).collect());
+        system.apply_stamps(stamps.into_iter().filter(|stamp| !matches!(stamp, Stamp::RightHandSide(_, _))).collect());
 
         // Apply unit excitation at OUTPUT
         if self.options.output.is_node() {
@@ -392,12 +392,12 @@ impl<'a> TransferFunctionSolver<'a> {
             let out_stamps = if let Some(ref_node) = &self.output_ref_node {
                 // Differential: I flows from output to ref
                 vec![
-                    Stamp::Rhs(self.output_ref.clone(), -1.0),
-                    Stamp::Rhs(ref_node.clone(), 1.0),
+                    Stamp::RightHandSide(self.output_ref.clone(), -1.0),
+                    Stamp::RightHandSide(ref_node.clone(), 1.0),
                 ]
             } else {
                 // Single-ended: I flows from output to GND
-                vec![Stamp::Rhs(self.output_ref.clone(), -1.0)]
+                vec![Stamp::RightHandSide(self.output_ref.clone(), -1.0)]
             };
 
             system.apply_stamps(out_stamps);
@@ -406,14 +406,14 @@ impl<'a> TransferFunctionSolver<'a> {
             let solution = system.solve_with_backend(&self.symbolic_matrix)?;
 
             // Measure voltage response
-            let v_pos = if let Some(idx) = self.output_ref.idx() {
+            let v_pos = if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0
             };
 
             let v_neg = if let Some(ref_node) = &self.output_ref_node {
-                if let Some(idx) = ref_node.idx() {
+                if let Some(idx) = ref_node.index() {
                     solution[idx]
                 } else {
                     0.0
@@ -429,13 +429,13 @@ impl<'a> TransferFunctionSolver<'a> {
             Ok(-v_response / 1.0)
         } else {
             // Current output: apply 1V test voltage at branch
-            system.apply_stamps(vec![Stamp::Rhs(self.output_ref.clone(), 1.0)]);
+            system.apply_stamps(vec![Stamp::RightHandSide(self.output_ref.clone(), 1.0)]);
 
             // Solve
             let solution = system.solve_with_backend(&self.symbolic_matrix)?;
 
             // Measure current response
-            let i_response = if let Some(idx) = self.output_ref.idx() {
+            let i_response = if let Some(idx) = self.output_ref.index() {
                 solution[idx]
             } else {
                 0.0

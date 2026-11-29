@@ -3,7 +3,7 @@
 //! value the analog side reads, deliver it and solve again (a round, bounded:
 //! `E0506` names the nets still changing); then fire `SETTLE` once.
 
-use piperine_analog_solver::error::{Error, Result, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use super::sides::{AnalogSide, AnalysisKind, DiscreteSide, Horizon, InstantMode, Restart, Tick};
 use super::transient::{Ended, Protocol};
@@ -12,8 +12,8 @@ use super::transient::{Ended, Protocol};
 impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// The `E0506` error: the rounds of an operating point exceeded `max`;
     /// `nets` names the nets still changing.
-    fn too_many_rounds(max: u32, nets: &[String]) -> Error {
-        Error::simple(
+    fn too_many_rounds(max: u32, nets: &[String]) -> AnalogError {
+        AnalogError::simple(
             SolverDomain::Dc,
             format!("E0506: the operating point did not settle in {max} rounds; nets still changing: {}", nets.join(", ")),
         )

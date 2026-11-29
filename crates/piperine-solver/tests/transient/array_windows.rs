@@ -4,9 +4,9 @@
 
 use piperine_device_fixtures::solver_devices::array_windows::{Poker, Summer};
 
-use piperine_digital_solver::engine::{Horizon, Mode};
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::tick::Tick;
+use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::tick::DigitalTick;
 use piperine_solver::abi::{Port, Site};
 use piperine_solver::prelude::CircuitBuilder;
 
@@ -35,23 +35,23 @@ fn a_window_binds_a_pin_to_elements_of_an_array_net() {
     assert_eq!(bound.names.pins[0][0], Site::ArrayElement { net: lines, element: 5 }, "a scalar pin on one element");
     assert_eq!(bound.names.pins[1][0], Site::ArrayWindow { net: lines, first: 4, length: 4 }, "an array pin on a run");
     let net = |bound: &piperine_solver::abi::Bound, name: &str| {
-        NetId(bound.digital.plan().nets.iter().position(|n| n.name == name).unwrap_or_else(|| panic!("no net {name}")) as u32)
+        DigitalNetId(bound.digital.plan().nets.iter().position(|n| n.name == name).unwrap_or_else(|| panic!("no net {name}")) as u32)
     };
     let (go_poker, go_high, go_low) = (net(bound, "poker.go"), net(bound, "high.go"), net(bound, "low.go"));
     let (high, low) = (bound.names.nets["net:high"], bound.names.nets["net:low"]);
 
     bound.digital.start().expect("start");
     let run = |bound: &mut piperine_solver::abi::Bound, at: i64| {
-        bound.digital.run_instant(Tick(at), &[], Horizon::uniform(Tick(i64::MAX)), Mode::default()).expect("the instant runs");
+        bound.digital.run_instant(DigitalTick(at), &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect("the instant runs");
     };
     run(bound, 0);
-    bound.digital.fire(go_poker, Tick(1)).expect("go is an event net");
+    bound.digital.fire(go_poker, DigitalTick(1)).expect("go is an event net");
     run(bound, 1);
     for element in 0..8u64 {
         assert_eq!(bound.digital.read_element(lines, element), [u8::from(element == 5)], "element {element}");
     }
-    bound.digital.fire(go_high, Tick(2)).expect("event");
-    bound.digital.fire(go_low, Tick(2)).expect("event");
+    bound.digital.fire(go_high, DigitalTick(2)).expect("event");
+    bound.digital.fire(go_low, DigitalTick(2)).expect("event");
     run(bound, 2);
     assert_eq!(bound.digital.read(high), [1], "window 4..8 holds element 5");
     assert_eq!(bound.digital.read(low), [0], "window 0..4 holds none");

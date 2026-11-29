@@ -14,9 +14,9 @@ mod small_signal;
 mod watch;
 pub mod plan;
 
-pub use assembly::{Ambient, Assembly, AssemblySnapshot, Rising};
-pub use ddt::{JumpPosition, Stage};
+pub use assembly::{AssemblyAmbient, Assembly, AssemblySnapshot, Rising};
+pub use ddt::{JumpPosition, DdtStage};
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};
-pub use watch::{Accepted, TraceRecord};
+pub use watch::{WatchAccepted, TraceRecord};
 pub use plan::{AnalogBinding, AnalogInstance, AnalogPlan};

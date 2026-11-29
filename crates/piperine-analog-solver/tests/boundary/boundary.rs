@@ -11,14 +11,14 @@ use piperine_device_fixtures::assembly::{Solver, AssemblySolves, Tran};
 use std::path::{Path, PathBuf};
 
 use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
-use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, Stage};
+use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::iv::InitialValue;
-use piperine_analog_solver::netlist::Netlist;
+use piperine_analog_solver::netlist::AnalogNetlist;
 
 #[test]
 fn the_crate_depends_on_the_abi_crate_only() {
-    let text = std::fs::read_to_string(BoundaryCircuits::crate_dir().join("Cargo.toml")).expect("read the manifest");
+    let text = std::fs::read_to_string(BoundaryCircuits::crate_directory().join("Cargo.toml")).expect("read the manifest");
     assert_eq!(BoundaryCircuits::workspace_dependencies(&text), vec!["piperine-abi".to_string()]);
     let planted = "[dependencies]\npiperine-abi = { path = \"../piperine-abi\" }\npiperine-solver = { path = \"../x\" }\n";
     assert_eq!(BoundaryCircuits::workspace_dependencies(planted), vec!["piperine-abi".to_string(), "piperine-solver".to_string()]);
@@ -27,7 +27,7 @@ fn the_crate_depends_on_the_abi_crate_only() {
 #[test]
 fn device_modules_name_no_digital_or_owner_item() {
     let names = BoundaryCircuits::foreign();
-    for (path, code) in BoundaryCircuits::code_of(&BoundaryCircuits::crate_dir().join("src/device")) {
+    for (path, code) in BoundaryCircuits::code_of(&BoundaryCircuits::crate_directory().join("src/device")) {
         assert!(BoundaryCircuits::found(&code, &names).is_empty(), "{} names {:?}", path.display(), BoundaryCircuits::found(&code, &names));
     }
     let plant = format!("use {}::protocol; let v: {};", names[1], names[2]);
@@ -36,7 +36,7 @@ fn device_modules_name_no_digital_or_owner_item() {
 
 #[test]
 fn device_modules_hold_no_unsafe() {
-    for (path, code) in BoundaryCircuits::code_of(&BoundaryCircuits::crate_dir().join("src/device")) {
+    for (path, code) in BoundaryCircuits::code_of(&BoundaryCircuits::crate_directory().join("src/device")) {
         assert!(!code.contains("unsafe"), "{} holds unsafe code", path.display());
     }
     assert!(BoundaryCircuits::strip_comments("let x = unsafe { y };").contains("unsafe"), "the scan catches a plant");
@@ -58,7 +58,7 @@ pub struct BoundaryCircuits;
 
 impl BoundaryCircuits {
     /// The crate dir helper `crate_dir`.
-    fn crate_dir() -> PathBuf {
+    fn crate_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }
 
@@ -108,10 +108,10 @@ impl BoundaryCircuits {
     /// One TR-BDF2 step of `dt` from `t`: both stages, each recorded as a
     /// history row (`assemble_tran` through the Newton loop, `end_iteration`
     /// between iterations, `push_stage` after each stage).
-    fn step(solver: &mut Solver, assembly: &mut Assembly, net: &Netlist, t: f64, dt: f64, prev_h: f64) -> Vec<f64> {
-        let trap = Stage { phase: TrBdf2Phase::Trapezoidal, h: dt, prev_h, jump: JumpPosition::None };
+    fn step(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, t: f64, dt: f64, prev_h: f64) -> Vec<f64> {
+        let trap = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: dt, prev_time_step: prev_h, jump: JumpPosition::None };
         AssemblySolves::solve_stage(solver, assembly, net, AssemblySolves::at_time(t + TrBdf2::GAMMA * dt), trap);
-        let bdf2 = Stage { phase: TrBdf2Phase::Bdf2, h: dt, prev_h, jump: JumpPosition::None };
+        let bdf2 = DdtStage { phase: TrBdf2Phase::Bdf2, time_step: dt, prev_time_step: prev_h, jump: JumpPosition::None };
         AssemblySolves::solve_stage(solver, assembly, net, AssemblySolves::at_time(t + dt), bdf2).to_vec()
     }
 
@@ -140,7 +140,7 @@ impl BoundaryCircuits {
         // A boundary event: the code goes to full scale.
         assembly.set_discrete(1, &[255]);
         let dt = r * c / 50.0;
-        let first = Stage { phase: TrBdf2Phase::Trapezoidal, h: dt, prev_h: 0.0, jump: JumpPosition::None };
+        let first = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: dt, prev_time_step: 0.0, jump: JumpPosition::None };
         let mut solver = Solver::new(&mut Tran { assembly: &mut assembly, net: &net, ambient: AssemblySolves::at_time(0.0), stage: first }, AssemblySolves::size(&net), 4)
             .expect("dry run");
         let ivs = n.iter().zip(&op).map(|(r, v)| InitialValue { reference: r.clone(), value: *v }).collect();
@@ -162,7 +162,7 @@ impl BoundaryCircuits {
             t += dt;
             prev_h = dt;
         }
-        let v = x[rc.idx().expect("rc")];
+        let v = x[rc.index().expect("rc")];
         assert_eq!(assembly.samples(&x), vec![v], "the sample-and-hold reads v(rc)");
         assert!(assembly.drain_traces().is_empty(), "no TRACE watch in this circuit");
         (t, v)

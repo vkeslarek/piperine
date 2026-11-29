@@ -113,7 +113,7 @@ impl FallbackCircuit {
             .netlist()
             .all_references()
             .iter()
-            .filter_map(|r| Some((r.idx()?, dc.get(r.variable().clone())?)))
+            .filter_map(|r| Some((r.index()?, dc.get(r.variable().clone())?)))
             .collect();
         let n = pairs.iter().map(|(i, _)| i + 1).max().unwrap_or(0);
         let mut op = vec![0.0; n];
@@ -127,7 +127,7 @@ impl FallbackCircuit {
     fn rhs_at(stamps: &[Stamp<AnalogReference, f64>], node: &AnalogReference) -> f64 {
         stamps
             .iter()
-            .filter_map(|s| match s { Stamp::Rhs(r, v) if r.idx() == node.idx() => Some(*v), _ => None })
+            .filter_map(|s| match s { Stamp::RightHandSide(r, v) if r.index() == node.index() => Some(*v), _ => None })
             .sum()
     }
 }

@@ -28,7 +28,7 @@ pub enum Failure {
     /// The backend refused or could not build the design; the message is the backend's.
     Backend(String),
     /// The solver failed an analysis.
-    Solver { analysis: &'static str, error: piperine_solver::prelude::Error },
+    Solver { analysis: &'static str, error: piperine_solver::prelude::AnalogError },
     /// A file could not be read or written.
     Io { path: PathBuf, error: std::io::Error },
 }
@@ -114,7 +114,7 @@ impl<'ir> LoopDrives<'ir> {
 
     /// The host failure `error` stands for when it is an unsettled loop (the engine's fault carries the drive nets as
     /// data), `None` for any other fault. The message is the engine's own, with the holders in place of the drive nets.
-    fn failure(&self, error: &piperine_solver::prelude::Error) -> Option<Failure> {
+    fn failure(&self, error: &piperine_solver::prelude::AnalogError) -> Option<Failure> {
         let (tick, named) = error.unsettled()?;
         let mut holders: Vec<((String, usize), String)> = named.iter().enumerate().map(|(place, drive)| self.holder(drive, place)).collect();
         holders.sort();
@@ -142,7 +142,7 @@ impl Failure {
     /// simulated time the run had reached, when the analysis has one; a digital fault gives its
     /// own tick. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). Any other
     /// error is the solver's, as it was.
-    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::Error, time: Option<f64>, ir: &Ir) -> Failure {
+    pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir) -> Failure {
         if let Some(unsettled) = LoopDrives::of(ir).failure(&error) {
             return unsettled;
         }

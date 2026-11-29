@@ -18,15 +18,15 @@ use std::collections::{HashMap, HashSet};
 
 use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, cell, leaf, part, pin_flag, role};
-use piperine_analog_solver::device::Ambient;
-use piperine_digital_solver::net::NetId;
+use piperine_analog_solver::device::AssemblyAmbient;
+use piperine_digital_solver::net::DigitalNetId;
 use crate::core::bind::{Bound, Site};
 
 use crate::analyses::context::Context;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::core::circuit::CircuitInstance;
 use crate::core::result::Result;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 
 /// One parameter-derivative request: differentiate element `label`'s residual
@@ -95,7 +95,7 @@ impl<'a> ParamStampCollector<'a> {
     fn index_refs(refs: Vec<&AnalogReference>) -> HashMap<usize, AnalogReference> {
         let mut map = HashMap::new();
         for r in refs {
-            if let Some(i) = r.idx() {
+            if let Some(i) = r.index() {
                 map.entry(i).or_insert_with(|| r.clone());
             }
         }
@@ -123,7 +123,7 @@ impl<'a> ParamStampCollector<'a> {
             if v != 0.0
                 && let Some(r) = ref_map.get(&i)
             {
-                out.push(Stamp::Rhs(r.clone(), v));
+                out.push(Stamp::RightHandSide(r.clone(), v));
             }
         }
         out
@@ -134,13 +134,13 @@ impl<'a> ParamStampCollector<'a> {
         let mut into: HashMap<StampPosition, f64> = HashMap::new();
         for s in stamps {
             match s {
-                Stamp::Rhs(r, v) => {
-                    if let Some(i) = r.idx() {
+                Stamp::RightHandSide(r, v) => {
+                    if let Some(i) = r.index() {
                         *into.entry(StampPosition::Rhs(i)).or_default() += *v;
                     }
                 }
                 Stamp::Matrix(r, c, v) => {
-                    if let (Some(ri), Some(ci)) = (r.idx(), c.idx()) {
+                    if let (Some(ri), Some(ci)) = (r.index(), c.index()) {
                         *into.entry(StampPosition::Matrix(ri, ci)).or_default() += *v;
                     }
                 }
@@ -180,8 +180,8 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The net of the parameter `req` names, refusing what a sensitivity is not defined for: an unknown instance or
     /// parameter, a `STRUCTURAL` one, one that is not Real-typed.
-    fn requested_net(bound: &Bound, req: &ParamRequest) -> Result<NetId> {
-        let sens = |detail: String| Error::simple(SolverDomain::Sens, detail);
+    fn requested_net(bound: &Bound, req: &ParamRequest) -> Result<DigitalNetId> {
+        let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
         let Some(inst) = bound.names.instances.iter().position(|p| *p == req.label) else {
             return Err(sens(format!("no instance `{}`", req.label)));
         };
@@ -211,7 +211,7 @@ impl<'a> ParamStampCollector<'a> {
 
     /// The analytic derivative: the declared partials chained from the param's net to every pin it reaches, handed to
     /// each instance's `param_stamps`. Empty when no declared path reaches a term.
-    fn analytic_stamps(bound: &mut Bound, net: NetId, op: &[f64], amb: Ambient) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+    fn analytic_stamps(bound: &mut Bound, net: DigitalNetId, op: &[f64], amb: AssemblyAmbient) -> Result<Vec<Stamp<AnalogReference, f64>>> {
         let derivs = Self::net_derivatives(bound, net)?;
         let mut stamps = Vec::new();
         for j in 0..bound.names.instances.len() {
@@ -234,13 +234,13 @@ impl<'a> ParamStampCollector<'a> {
     /// param's own net, and across each discrete function the sum over its declared
     /// partials (read net derivative times the partial), evaluated at the engine's
     /// present net values.
-    fn net_derivatives(bound: &Bound, net: NetId) -> Result<HashMap<NetId, f64>> {
+    fn net_derivatives(bound: &Bound, net: DigitalNetId) -> Result<HashMap<DigitalNetId, f64>> {
         let plan = bound.digital.plan();
-        let mut edges: Vec<(NetId, NetId, f64)> = Vec::new();
+        let mut edges: Vec<(DigitalNetId, DigitalNetId, f64)> = Vec::new();
         for node in plan.analysis().functions() {
             let inst = &plan.instances[node.instance as usize];
             let shape = inst.handle.shape();
-            let f = shape.functions.get(node.k as usize).expect("an analyzed function");
+            let f = shape.functions.get(node.function_index as usize).expect("an analyzed function");
             if f.partials.is_empty() {
                 continue;
             }
@@ -248,7 +248,7 @@ impl<'a> ParamStampCollector<'a> {
                 Some(Some(Site::Net(n))) => Some(*n),
                 _ => None,
             };
-            let sens = |detail: String| Error::simple(SolverDomain::Sens, detail);
+            let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
             let reads = shape.cell_lens(&f.reads, Access::FunctionRead).ok_or_else(|| sens(format!("{}: bad read cells", inst.path)))?;
             let writes = shape.cell_lens(&f.writes, Access::FunctionWrite).ok_or_else(|| sens(format!("{}: bad write cells", inst.path)))?;
             let inputs: Vec<Vec<u8>> = f
@@ -270,7 +270,7 @@ impl<'a> ParamStampCollector<'a> {
             let mut jac = vec![0.0; f.partials.len()];
             let seed = vec![1u8; f.partials.len()];
             inst.handle
-                .eval(node.k, &input, &mut output, &seed, &mut jac)
+                .eval(node.function_index, &input, &mut output, &seed, &mut jac)
                 .map_err(|e| sens(format!("instance `{}`: function `{}`: {e}", inst.path, f.name.as_str())))?;
             for (pi, p) in f.partials.iter().enumerate() {
                 let (Some(r), Some(w)) = (f.reads.get(p.read as usize), f.writes.get(p.write as usize)) else { continue };
@@ -279,9 +279,9 @@ impl<'a> ParamStampCollector<'a> {
                 }
             }
         }
-        let mut derivs: HashMap<NetId, f64> = HashMap::from([(net, 1.0)]);
+        let mut derivs: HashMap<DigitalNetId, f64> = HashMap::from([(net, 1.0)]);
         for _ in 0..=edges.len() {
-            let mut next: HashMap<NetId, f64> = HashMap::from([(net, 1.0)]);
+            let mut next: HashMap<DigitalNetId, f64> = HashMap::from([(net, 1.0)]);
             for (rn, wn, g) in &edges {
                 if let Some(d) = derivs.get(rn) {
                     *next.entry(*wn).or_default() += g * d;
@@ -328,7 +328,7 @@ impl<'a> ParamStampCollector<'a> {
         let ref_map = Self::index_refs(self.circuit.netlist().all_references());
         let bound = &mut self.circuit.abi;
         let net = Self::requested_net(bound, req)?;
-        let amb = Ambient { time: 0.0, freq: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
+        let amb = AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         if !self.force_fallback {
             let stamps = Self::analytic_stamps(bound, net, op, amb)?;
@@ -360,7 +360,7 @@ impl<'a> ParamStampCollector<'a> {
             .rev()
             .find(|(n, _)| *n == net)
             .map(|(_, b)| b.clone())
-            .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].init.clone());
+            .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].initial_value.clone());
         let value = init.get(..8).and_then(|b| b.try_into().ok()).map_or(0.0, f64::from_le_bytes);
         let dp = Self::step(value);
         // Central difference: the same iterate, the param moved by `±dp`.

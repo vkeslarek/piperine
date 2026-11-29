@@ -8,19 +8,19 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use piperine_digital_solver::advance::Advance;
-use piperine_digital_solver::engine::{Checkpoint, Digital, Horizon, Mode, Outcome, Shadow};
-use piperine_digital_solver::net::{NetId, NetSpec};
-use piperine_digital_solver::observe::Observation;
+use piperine_digital_solver::advance::DigitalAdvance;
+use piperine_digital_solver::engine::{EngineCheckpoint, EngineDigital, EngineHorizon, EngineMode, EngineOutcome, EngineShadow};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
 
 #[test]
 fn the_crate_depends_on_the_abi_crate_only() {
-    let manifest = fs::read_to_string(CrateSources::crate_dir().join("Cargo.toml")).expect("the manifest");
+    let manifest = fs::read_to_string(CrateSources::crate_directory().join("Cargo.toml")).expect("the manifest");
     let mut in_dependencies = false;
     let mut deps = Vec::new();
     for line in manifest.lines() {
@@ -46,7 +46,7 @@ fn abi_modules_name_no_analog_or_owner_item() {
         ["Analog", "Reference"].concat(),
     ];
     let mut found = Vec::new();
-    for (path, text) in CrateSources::sources(&CrateSources::crate_dir().join("src")) {
+    for (path, text) in CrateSources::sources(&CrateSources::crate_directory().join("src")) {
         for (n, line) in text.lines().enumerate() {
             for word in &banned {
                 if CrateSources::code(line).contains(word.as_str()) {
@@ -61,7 +61,7 @@ fn abi_modules_name_no_analog_or_owner_item() {
 #[test]
 fn abi_modules_hold_no_unsafe() {
     let mut found = Vec::new();
-    for (path, text) in CrateSources::sources(&CrateSources::crate_dir().join("src")) {
+    for (path, text) in CrateSources::sources(&CrateSources::crate_directory().join("src")) {
         for (n, line) in text.lines().enumerate() {
             if CrateSources::code(line).contains("unsafe") {
                 found.push(format!("{}:{}", path.display(), n + 1));
@@ -75,36 +75,36 @@ fn abi_modules_hold_no_unsafe() {
 /// it: it compiles only if `Digital` has the method with these argument and result types.
 #[test]
 fn the_facade_offers_every_operation_of_the_discrete_side() {
-    let _start: fn(&mut Digital) -> Result<(), DigitalError> = Digital::start;
-    let _next_due: fn(&Digital) -> Option<Tick> = Digital::next_due;
-    let _advance: fn(&mut Digital, Tick) -> Result<Advance, DigitalError> = Digital::advance;
-    let _fire: fn(&mut Digital, NetId, Tick) -> Result<(), DigitalError> = Digital::fire;
-    let _run: fn(&mut Digital, Tick, &[f64], Horizon, Mode) -> Result<Outcome, DigitalError> = Digital::run_instant;
-    let _checkpoint: fn(&Digital) -> Checkpoint = Digital::checkpoint;
-    let _restore: fn(&mut Digital, &Checkpoint) = Digital::restore;
-    let _shadow: fn(&Digital, NetId, u32, &[u8]) -> Result<Shadow, DigitalError> = Digital::shadow;
-    let _commit: fn(&mut Digital, NetId, u32, &[u8], Tick) -> Result<(), DigitalError> = Digital::host_commit;
-    let _name: fn(&Digital, NetId) -> String = Digital::net_name;
-    let _drain: fn(&mut Digital) -> Vec<Observation> = Digital::drain_observations;
+    let _start: fn(&mut EngineDigital) -> Result<(), DigitalError> = EngineDigital::start;
+    let _next_due: fn(&EngineDigital) -> Option<DigitalTick> = EngineDigital::next_due;
+    let _advance: fn(&mut EngineDigital, DigitalTick) -> Result<DigitalAdvance, DigitalError> = EngineDigital::advance;
+    let _fire: fn(&mut EngineDigital, DigitalNetId, DigitalTick) -> Result<(), DigitalError> = EngineDigital::fire;
+    let _run: fn(&mut EngineDigital, DigitalTick, &[f64], EngineHorizon, EngineMode) -> Result<EngineOutcome, DigitalError> = EngineDigital::run_instant;
+    let _checkpoint: fn(&EngineDigital) -> EngineCheckpoint = EngineDigital::checkpoint;
+    let _restore: fn(&mut EngineDigital, &EngineCheckpoint) = EngineDigital::restore;
+    let _shadow: fn(&EngineDigital, DigitalNetId, u32, &[u8]) -> Result<EngineShadow, DigitalError> = EngineDigital::shadow;
+    let _commit: fn(&mut EngineDigital, DigitalNetId, u32, &[u8], DigitalTick) -> Result<(), DigitalError> = EngineDigital::host_commit;
+    let _name: fn(&EngineDigital, DigitalNetId) -> String = EngineDigital::net_name;
+    let _drain: fn(&mut EngineDigital) -> Vec<ObserveObservation> = EngineDigital::drain_observations;
 
     // and each once, on a small plan: one host-driven net
-    let plan = DigitalPlan::bind(vec![NetSpec::discrete("n", 1, 1)], vec![], Resolution::default()).unwrap();
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
-    let n = NetId(0);
+    let plan = DigitalPlan::bind(vec![DigitalNetSpec::discrete("n", 1, 1)], vec![], TickResolution::default()).unwrap();
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let n = DigitalNetId(0);
     d.start().unwrap();
     assert_eq!(d.next_due(), None);
-    d.host_commit(n, 0, &[1], Tick(4)).unwrap();
-    assert_eq!(d.next_due(), Some(Tick(4)));
+    d.host_commit(n, 0, &[1], DigitalTick(4)).unwrap();
+    assert_eq!(d.next_due(), Some(DigitalTick(4)));
     let cp = d.checkpoint();
-    assert_eq!(d.advance(Tick(10)).unwrap(), Advance::Reached);
+    assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Reached);
     assert_eq!(d.read(n), [1]);
     d.restore(&cp);
     assert_eq!(d.read(n), [0]);
-    assert_eq!(d.shadow(n, 0, &[1]).unwrap(), Shadow::Accept);
+    assert_eq!(d.shadow(n, 0, &[1]).unwrap(), EngineShadow::Accept);
     assert_eq!(d.net_name(n), "n");
-    let out = d.run_instant(Tick(4), &[], Horizon::uniform(Tick(10)), Mode::default()).unwrap();
+    let out = d.run_instant(DigitalTick(4), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).unwrap();
     assert!(!out.finish);
-    assert!(d.drain_observations().iter().any(|o| matches!(o, Observation::Change { net, .. } if net == "n")));
+    assert!(d.drain_observations().iter().any(|o| matches!(o, ObserveObservation::Change { net, .. } if net == "n")));
 }
 
 /// The crate's source files and their code.
@@ -112,7 +112,7 @@ struct CrateSources;
 
 impl CrateSources {
     /// The crate dir helper `crate_dir`.
-    fn crate_dir() -> PathBuf {
+    fn crate_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }
 

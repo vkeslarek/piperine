@@ -13,7 +13,7 @@
 //! ```
 
 // ── Building blocks ────────────────────────────────────────────────────────
-pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, Netlist, NodeIdentifier};
+pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 pub use crate::core::bind::{ParamValue, Port};
 pub use crate::core::builder::CircuitBuilder;
 pub use crate::core::circuit::CircuitInstance;
@@ -54,6 +54,6 @@ pub use crate::core::result::{
 };
 
 // ── Errors ─────────────────────────────────────────────────────────────────
-pub use piperine_analog_solver::error::Error;
+pub use piperine_analog_solver::error::AnalogError;
 pub use crate::core::result::Result;
 pub use crate::core::result::SolverStats;

@@ -51,7 +51,7 @@ impl piperine_analog_solver::convergence::NewtonStrategy for Counting {
         guess: &ndarray::ArrayView1<f64>,
         residual: &[f64],
         scale: &[f64],
-        netlist: &piperine_analog_solver::netlist::Netlist,
+        netlist: &piperine_analog_solver::netlist::AnalogNetlist,
         tolerances: &piperine_analog_solver::tolerances::Tolerances,
     ) -> bool {
         piperine_analog_solver::convergence::NoDamping.is_converged(state, guess, residual, scale, netlist, tolerances)

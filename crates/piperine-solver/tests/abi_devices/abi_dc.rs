@@ -48,16 +48,16 @@ fn diode_satisfies_its_own_equation_on_devices() {
 fn source_stepping_scales_sources_through_the_ambient_input() {
     let (vin, r1, r2) = (8.0, 1.0e3, 3.0e3);
     let (mut circuit, mid) = DividerOperatingPoint::divider(vin, r1, r2);
-    let at = mid.idx().expect("mid is solved");
+    let at = mid.index().expect("mid is solved");
     let full = vin * r2 / (r1 + r2);
 
     let mut dc = circuit.dc(Context::default()).expect("dc");
-    dc.set_src_scale(0.25);
+    dc.set_source_scale(0.25);
     let scaled = dc.newton().expect("a solve at a quarter of every source");
     assert!((scaled[at] - 0.25 * full).abs() < 1.0e-9, "v(mid) = {} at scale 0.25", scaled[at]);
 
     // At rest the source is whole again: the scale is an input of each solve, not a state.
-    dc.set_src_scale(1.0);
+    dc.set_source_scale(1.0);
     let whole = dc.newton().expect("a solve at rest");
     assert!((whole[at] - full).abs() < 1.0e-9, "v(mid) = {} at scale 1", whole[at]);
 }
@@ -72,7 +72,7 @@ fn gmin_stepping_reaches_a_device_through_the_ambient_input() {
     b.device(GminProbe::module(), "probe", &[], &[Port::Node(a.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0, &a, &gnd);
     let mut circuit = b.build().expect("build");
-    let at = a.idx().expect("a is solved");
+    let at = a.index().expect("a is solved");
     let gmin = Context::default().tolerances.gmin;
 
     let mut dc = circuit.dc(Context::default()).expect("dc");

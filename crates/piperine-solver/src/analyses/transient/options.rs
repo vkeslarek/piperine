@@ -102,7 +102,7 @@ pub struct TransientAnalysisOptions {
 impl TransientAnalysisOptions {
     /// The `dt` bounds the stepper strategy clamps into.
     pub fn step_limits(&self) -> piperine_analog_solver::convergence::StepLimits {
-        piperine_analog_solver::convergence::StepLimits { dt_min: self.dt_min, dt_max: self.dt_max }
+        piperine_analog_solver::convergence::StepLimits { min_time_step: self.dt_min, max_time_step: self.dt_max }
     }
 
     /// Create transient options. The integrator is always adaptive (PI

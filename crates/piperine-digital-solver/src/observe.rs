@@ -8,7 +8,7 @@ use crate::queue::Instant;
 
 /// One thing the sink sees.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Observation {
+pub enum ObserveObservation {
     /// A net's bytes changed (an applied commit or a function's write).
     Change { net: String, at: Instant, bytes: Vec<u8> },
     /// An event net fired.
@@ -21,34 +21,34 @@ pub enum Observation {
     Record { stream: String, reaction: u32, statement: u32, at: Instant, bytes: Vec<u8> },
 }
 
-impl Observation {
+impl ObserveObservation {
     /// The order inside one microstep: by kind, then by name, then by statement.
     fn key(&self) -> (u8, &str, u32) {
         match self {
-            Observation::Change { net, .. } => (0, net, 0),
-            Observation::Fire { net, .. } => (1, net, 0),
-            Observation::Commit { instance, statement, .. } => (2, instance, *statement),
-            Observation::Record { stream, .. } => (3, stream, 0),
+            ObserveObservation::Change { net, .. } => (0, net, 0),
+            ObserveObservation::Fire { net, .. } => (1, net, 0),
+            ObserveObservation::Commit { instance, statement, .. } => (2, instance, *statement),
+            ObserveObservation::Record { stream, .. } => (3, stream, 0),
         }
     }
 }
 
 /// The buffer: what the microstep in progress has seen, and what earlier ones sent on.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Obs {
-    pending: Vec<Observation>,
-    done: Vec<Observation>,
+pub struct ObservationBuffer {
+    pending: Vec<ObserveObservation>,
+    done: Vec<ObserveObservation>,
     /// How many observations `drain` has handed out.
     drained: usize,
 }
 
-impl Obs {
-    pub fn new() -> Obs {
-        Obs::default()
+impl ObservationBuffer {
+    pub fn new() -> ObservationBuffer {
+        ObservationBuffer::default()
     }
 
     /// Records one observation of the current microstep.
-    pub fn push(&mut self, o: Observation) {
+    pub fn push(&mut self, o: ObserveObservation) {
         self.pending.push(o);
     }
 
@@ -59,7 +59,7 @@ impl Obs {
     }
 
     /// The observations of finished microsteps not yet drained.
-    pub fn list(&self) -> &[Observation] {
+    pub fn list(&self) -> &[ObserveObservation] {
         &self.done
     }
 
@@ -76,7 +76,7 @@ impl Obs {
     }
 
     /// Hands out every finished observation.
-    pub fn drain(&mut self) -> Vec<Observation> {
+    pub fn drain(&mut self) -> Vec<ObserveObservation> {
         self.drained += self.done.len();
         std::mem::take(&mut self.done)
     }

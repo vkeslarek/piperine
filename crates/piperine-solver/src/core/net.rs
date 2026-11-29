@@ -11,7 +11,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, Netlist};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, AnalogNetlist};
 
 use crate::core::ground::GroundName;
 
@@ -142,7 +142,7 @@ impl fmt::Display for Net {
 impl From<&AnalogReference> for Net {
     fn from(reference: &AnalogReference) -> Self {
         let label = Net::analog_label(reference.variable());
-        let dense = reference.idx().unwrap_or(Net::NONE);
+        let dense = reference.index().unwrap_or(Net::NONE);
         let variable: Arc<AnalogVariable> = reference.variable().clone();
         let kind = match reference.variable().as_ref() {
             AnalogVariable::Node(node) if node.is_ground() => return Net::ground(),
@@ -162,7 +162,7 @@ impl Net {
     /// Every analog variable of a netlist as a unified [`Net`] — the public naming
     /// layer for result mapping, queries, and diagnostics. A digital net is named
     /// with [`Net::digital`].
-    pub fn analog_nets(netlist: &Netlist) -> Vec<Net> {
+    pub fn analog_nets(netlist: &AnalogNetlist) -> Vec<Net> {
         netlist.all_references().into_iter().map(Into::into).collect()
     }
 }

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use crate::core::circuit::CircuitInstance;
 use crate::core::net::Net;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::tolerances::Policy;
 use crate::Context;
@@ -81,7 +81,7 @@ impl<'a> SensSolver<'a> {
     /// sensitivity).
     fn param_value(&self, label: &str, param: &str) -> crate::core::result::Result<f64> {
         use piperine_abi::raw::{leaf, pin_flag, role};
-        let sens = |detail: String| Error::simple(SolverDomain::Sens, detail);
+        let sens = |detail: String| AnalogError::simple(SolverDomain::Sensitivity, detail);
         let bound = &self.circuit.abi;
         let Some(inst) = bound.names.instances.iter().position(|p| p == label) else {
             return Err(sens(format!("no instance labeled `{label}`")));
@@ -111,7 +111,7 @@ impl<'a> SensSolver<'a> {
             .rev()
             .find(|(n, _)| *n == net)
             .map(|(_, b)| b.clone())
-            .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].init.clone());
+            .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].initial_value.clone());
         let value = bytes.get(..8).and_then(|b| b.try_into().ok()).map(f64::from_le_bytes);
         value.ok_or_else(|| sens(format!("`{label}.{param}` holds no value")))
     }
@@ -135,8 +135,8 @@ impl<'a> SensSolver<'a> {
         }
         for out in &self.options.outputs {
             if out.analog_variable().is_none() {
-                return Err(Error::simple(
-                    SolverDomain::Sens,
+                return Err(AnalogError::simple(
+                    SolverDomain::Sensitivity,
                     format!("output `{}` is not a solved analog net", out.label()),
                 ));
             }
@@ -156,8 +156,8 @@ impl<'a> SensSolver<'a> {
 
             for out in &outputs {
                 let a = plus.get_net(out).ok_or_else(|| {
-                    Error::simple(
-                        SolverDomain::Sens,
+                    AnalogError::simple(
+                        SolverDomain::Sensitivity,
                         format!("output `{}` is not in the solved result", out.label()),
                     )
                 })?;

@@ -14,7 +14,7 @@ pub use crate::core::introspect::{ProbeSelection, Value, ValueKind};
 pub use piperine_analog_solver::math::linear::{AsIndex, Stamp};
 pub use piperine_analog_solver::math::iv::InitialValue;
 pub use piperine_analog_solver::netlist::{
-    AnalogReference, AnalogVariable, BranchIdentifier, Netlist, NodeIdentifier, GND,
+    AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier, GND,
 };
 // Solution history + per-analysis options
 pub use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -27,4 +27,4 @@ pub use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 pub use crate::analyses::{AnalysisKind, Context};
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::core::result::{NoiseContribution, Result, SolverStats};
-pub use piperine_analog_solver::error::{Error, SolverDomain};
+pub use piperine_analog_solver::error::{AnalogError, SolverDomain};

@@ -17,12 +17,12 @@ use piperine_abi::raw::{ShapeCell, ShapeField, ShapeLayout, List, CallModule, Ra
 use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef};
 use piperine_abi::thunk::module;
 use piperine_digital_solver::error::DigitalError;
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::observe::Obs;
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::observe::ObservationBuffer;
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{Ambient, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{RunAmbient, DirtySet, FunctionRun};
 use piperine_digital_solver::store::Store;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 
 /// The value field of a drive: a `BIT`'s value.
 const VALUE: Str = Str::from_static("v");
@@ -284,7 +284,7 @@ struct Loop {
     /// The functions to run in the current microstep.
     dirty: DirtySet,
     /// What the run observed, flushed after each `run`.
-    obs: Obs,
+    observation: ObservationBuffer,
     /// The microstep of the instant the loop is at.
     step: u32,
 }
@@ -311,28 +311,28 @@ impl Loop {
 
     /// The loop of `devices`, bound by net name.
     fn of(devices: Vec<Placed<'_>>) -> Loop {
-        let plan = PlanBinding::bind_by_name(devices, Resolution::default()).expect("the loop binds");
+        let plan = PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the loop binds");
         let store = Store::new(&plan.nets);
         let dirty = DirtySet::none(&plan);
-        Loop { plan, store, dirty, obs: Obs::new(), step: 0 }
+        Loop { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
     }
 
     /// The id of the net called `name`.
-    fn net(&self, name: &str) -> NetId {
+    fn net(&self, name: &str) -> DigitalNetId {
         PlanBinding::net_named(&self.plan, name)
     }
 
     /// The host writes `bytes` to the net called `name` in the current microstep.
     fn write(&mut self, name: &str, bytes: &[u8]) {
         let id = self.net(name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs).write_net(id, 0, bytes, (Tick(5), self.step));
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).write_net(id, 0, bytes, (DigitalTick(5), self.step));
     }
 
     /// Runs the dirty functions of the current microstep.
     fn run(&mut self) -> Result<(), DigitalError> {
-        let ambient = Ambient::at(Tick(5), 1e-15);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs).run((Tick(5), self.step), &ambient)?;
-        self.obs.flush();
+        let ambient = RunAmbient::at(DigitalTick(5), 1e-15);
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run((DigitalTick(5), self.step), &ambient)?;
+        self.observation.flush();
         Ok(())
     }
 
@@ -349,13 +349,13 @@ impl Loop {
 
     /// How many `RELAX` nets the one relaxing cycle of the plan passes through (its drive count).
     fn drive_count(&self) -> usize {
-        use piperine_digital_solver::dag::Step;
+        use piperine_digital_solver::dag::DagStep;
         self.plan
             .dag()
             .order()
             .iter()
             .find_map(|step| match step {
-                Step::Relax { nets, .. } => Some(nets.len()),
+                DagStep::Relax { nets, .. } => Some(nets.len()),
                 _ => None,
             })
             .expect("the loop has one relaxing cycle")

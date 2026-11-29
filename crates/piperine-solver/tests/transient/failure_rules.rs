@@ -14,7 +14,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::failure_rules::{JumpOscillator, LateOscillator, LateSource, NanSource, OpenAboveDc, Oscillator};
 use piperine_device_fixtures::digital;
 
-use piperine_solver::abi::{Error, Port, SolverDomain};
+use piperine_solver::abi::{AnalogError, Port, SolverDomain};
 use piperine_analog_solver::error::RunCode;
 use piperine_solver::prelude::*;
 
@@ -168,7 +168,7 @@ fn an_equilibrium_that_never_converges_is_e0505_with_its_unknowns() {
 
     let err = FailureCircuit::dc_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0505), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     assert_eq!(run.names, vec!["node of r.p, osc.p".to_string()], "the one unknown that never settles: {err}");
 }
 
@@ -185,7 +185,7 @@ fn a_singular_solve_names_the_pins_of_its_node() {
 
     let err = FailureCircuit::dc_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     assert_eq!(run.names, vec!["node of c1.p, c2.p".to_string()], "{err}");
 }
 
@@ -202,7 +202,7 @@ fn a_loop_of_sources_names_both_instances() {
 
     let err = FailureCircuit::dc_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     assert_eq!(
         run.names,
         vec!["flow of v1 (f)".to_string(), "flow of v2 (f)".to_string()],
@@ -222,7 +222,7 @@ fn an_instance_is_named_once_in_a_singular_report() {
     let mut circuit = b.build().expect("build");
 
     let err = FailureCircuit::dc_error(&mut circuit);
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     assert_eq!(run.names, vec!["node of c1.p, c2.p+n".to_string()], "{err}");
     assert_eq!(err.to_string().matches("c2").count(), 1, "{err}");
 }
@@ -241,7 +241,7 @@ fn a_step_that_fails_newton_at_the_floor_is_e0508_with_its_time() {
 
     let err = FailureCircuit::tran_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0508), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     let t = run.time.expect("the time of the failing step");
     assert!(t > 2.0e-7 && t <= 1.0e-6, "the failing step lies after the trip time: {t:e}");
     assert_eq!(run.names, vec!["node of r.p, late.p".to_string()], "{err}");
@@ -261,7 +261,7 @@ fn a_singular_transient_step_is_e0503_naming_both_sources() {
 
     let err = FailureCircuit::tran_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     let t = run.time.expect("the time of the singular step");
     assert!(t > LATE_SOURCE_AT && t <= 1.0e-6, "the singular step lies after the second source appears: {t:e}");
     assert_eq!(run.names, vec!["flow of v1 (f)".to_string(), "flow of late (f)".to_string()], "both sources, each once: {err}");
@@ -283,7 +283,7 @@ fn a_singular_ac_point_is_e0503_naming_the_node() {
         .map(|_| ())
         .expect_err("a node with no small-signal path must be singular");
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     assert_eq!(run.names, vec!["node of g1.p".to_string()], "{err}");
 }
 
@@ -306,7 +306,7 @@ fn a_jump_step_that_fails_at_the_floor_is_e0504_naming_the_carrier() {
 
     let err = FailureCircuit::tran_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0504), "{err}");
-    let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+    let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     assert!(run.detail.contains("go"), "the carrier is named: {err}");
     let t = run.time.expect("the time of the failing step");
     assert!(t > 5.0e-7 && t <= 1.0e-6, "the failing step lies after the delivery at 500 ns: {t:e}");
@@ -351,12 +351,12 @@ impl FailureCircuit {
     }
 
     /// Assert an error carries `domain` and mentions `fragment`.
-    fn assert_rule(err: &Error, domain: SolverDomain, fragment: &str) {
+    fn assert_rule(err: &AnalogError, domain: SolverDomain, fragment: &str) {
         let (actual, text) = match err {
-            Error::Run(run) => (run.domain, run.to_string()),
-            Error::Simple { domain, detail } => (*domain, detail.clone()),
-            Error::Unsettled { domain, .. } => (*domain, err.to_string()),
-            Error::WithCause { domain, detail, cause } => {
+            AnalogError::Run(run) => (run.domain, run.to_string()),
+            AnalogError::Simple { domain, detail } => (*domain, detail.clone()),
+            AnalogError::Unsettled { domain, .. } => (*domain, err.to_string()),
+            AnalogError::WithCause { domain, detail, cause } => {
                 (*domain, format!("{detail}: {cause}"))
             }
         };
@@ -377,7 +377,7 @@ impl FailureCircuit {
     // ─── §17.1 E0503 — a singular solve names the unknowns of the singular part ───
 
     /// The error of the operating point of `circuit`.
-    fn dc_error(circuit: &mut CircuitInstance) -> Error {
+    fn dc_error(circuit: &mut CircuitInstance) -> AnalogError {
         circuit
             .dc(Context::default())
             .and_then(|mut dc| dc.solve())
@@ -386,7 +386,7 @@ impl FailureCircuit {
     }
 
     /// The error of a transient to 1 µs that starts at 100 ns and may shrink to 10 ns.
-    fn tran_error(circuit: &mut CircuitInstance) -> Error {
+    fn tran_error(circuit: &mut CircuitInstance) -> AnalogError {
         let options = TransientAnalysisOptions::new(1.0e-6, 1.0e-7).with_dt_min(1.0e-8);
         circuit
             .transient(options, Context::default())

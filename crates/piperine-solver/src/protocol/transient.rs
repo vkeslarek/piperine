@@ -24,7 +24,7 @@
 //!
 //! What a restore replays is discrete work only; one analog solve per landing.
 
-use piperine_analog_solver::error::{Error, Result, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use super::host::Waiter;
 use super::retake::JumpRetake;
@@ -421,7 +421,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         if stop > self.now && stop_tick <= self.now_tick {
             // Every step ends on a later tick, past this stop: a run that took
             // no step would end short of it with no error.
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
                     "the stop {stop:e} s lies after t = {:e} s but inside its tick {}: no step reaches it",
@@ -433,10 +433,10 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// `error` of the step to `time`: a run error carries its own code and time, so it is stamped, never wrapped.
-    fn at(time: f64, error: Error) -> Error {
+    fn at(time: f64, error: AnalogError) -> AnalogError {
         match error {
-            Error::Run(_) => error.with_time(time),
-            other => Error::wrap(SolverDomain::Transient, format!("at t = {time:e} s"), other),
+            AnalogError::Run(_) => error.with_time(time),
+            other => AnalogError::wrap(SolverDomain::Transient, format!("at t = {time:e} s"), other),
         }
     }
 
@@ -471,7 +471,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
             }
         }
         if tick_c <= now_tick {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({:e} s)", self.now),
             ));
@@ -482,7 +482,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// The failure of a step retaken `rejections` times in a row from the accepted time, last toward `t_c`.
     fn refuse_rejections(&self, rejections: u32, t_c: f64) -> Result<()> {
         if rejections >= self.options.max_rejections {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
                     "{rejections} consecutive rejected attempts from t = {:e} s (last toward {t_c:e} s): \

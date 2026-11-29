@@ -15,9 +15,9 @@ use piperine_abi::layout::F64;
 use piperine_abi::raw::{ShapeCell, Created, DEFAULT, CallEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact, Str, CallValue, cell, op, part, role, status};
 use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Unknown};
-use piperine_analog_solver::device::{Ambient, AnalogInstance, AnalogPlan, Assembly, JumpPosition, Stage};
+use piperine_analog_solver::device::{AssemblyAmbient, AnalogInstance, AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::TrBdf2Phase;
-use piperine_analog_solver::netlist::{Netlist, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogNetlist, NodeIdentifier};
 
 thread_local! {
     static ALLOCATIONS: StdCell<usize> = const { StdCell::new(0) };
@@ -113,7 +113,7 @@ impl Terms {
 
     /// An assembly of one instance of the module on three nodes.
     fn assembly() -> Assembly {
-        let mut netlist = Netlist::new();
+        let mut netlist = AnalogNetlist::new();
         let nodes: Vec<_> = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index))).collect();
         let handle = Handle::create(Terms::module(), &[]).expect("create terms");
         let pins = [Discrete(0), Discrete(1)].into_iter().chain(nodes.into_iter().map(Unknown)).collect();
@@ -127,8 +127,8 @@ struct Probe;
 
 impl Probe {
     /// The ambient of every evaluation.
-    fn ambient() -> Ambient {
-        Ambient { time: 0.0, freq: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    fn ambient() -> AssemblyAmbient {
+        AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The allocations the calling thread makes while `work` runs.
@@ -155,9 +155,9 @@ fn the_second_evaluation_at_a_changed_iterate_allocates_nothing() {
 fn the_second_stamping_of_each_stage_into_a_kept_buffer_allocates_nothing() {
     for phase in [TrBdf2Phase::Trapezoidal, TrBdf2Phase::Bdf2] {
         let mut assembly = Terms::assembly();
-        assembly.push_stage(&[0.25; 3], Ambient { time: 0.0, ..Probe::ambient() }).expect("a row of history");
-        let stage = Stage { phase, h: 1e-6, prev_h: 1e-6, jump: JumpPosition::None };
-        let ambient = Ambient { time: 1e-6, ..Probe::ambient() };
+        assembly.push_stage(&[0.25; 3], AssemblyAmbient { time: 0.0, ..Probe::ambient() }).expect("a row of history");
+        let stage = DdtStage { phase, time_step: 1e-6, prev_time_step: 1e-6, jump: JumpPosition::None };
+        let ambient = AssemblyAmbient { time: 1e-6, ..Probe::ambient() };
         let mut stamps = Vec::new();
         assembly.assemble_tran_into(&[0.5; 3], ambient, stage, &mut stamps).expect("the first stamping");
         let first = stamps.len();

@@ -93,7 +93,7 @@ fn digital_divider_reports_k_times_period() {
 fn a_result_with_no_step_has_no_final_step_error() {
     let empty = piperine_solver::prelude::TransientAnalysisResult::new(Vec::new());
     match empty.final_step() {
-        Err(piperine_solver::abi::Error::Simple { domain: piperine_solver::abi::SolverDomain::Transient, detail }) => {
+        Err(piperine_solver::abi::AnalogError::Simple { domain: piperine_solver::abi::SolverDomain::Transient, detail }) => {
             assert!(detail.contains("no step"), "{detail}")
         }
         other => panic!("no step is the transient's error: {other:?}"),

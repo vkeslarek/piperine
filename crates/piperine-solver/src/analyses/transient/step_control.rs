@@ -1,7 +1,7 @@
 //! The step controller of a transient: the TR-BDF2 step, its truncation test, the next step's size, the cut after a failure and the crossing locator.
 
-use piperine_analog_solver::crossing::{CrossDir, Prediction};
-use piperine_analog_solver::device::Ambient;
+use piperine_analog_solver::crossing::{CrossDirection, Prediction};
+use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
@@ -234,7 +234,7 @@ impl TransientSolver<'_> {
             // Normalising `milne` by `trtol` here (tried, reverted) closes the
             // safety band and coarsens the grid enough to break `tran_rc`'s
             // ngspice parity at the steep part of the charging curve.
-            self.plan.stepper_mut().propose_dt(milne, dt_actual, &self.options.step_limits())
+            self.plan.stepper_mut().propose_time_step(milne, dt_actual, &self.options.step_limits())
         };
         if sets_just_applied {
             dt = (Self::HOST_RESTART_FRACTION * dt_actual).max(self.options.dt_min);
@@ -261,7 +261,7 @@ impl TransientSolver<'_> {
             halvings = n.min(1000);
         }
         let e0 = e0 * 0.5f64.powi(halvings as i32);
-        Prediction::from_samples(CrossDir::Rising, t0, e0, t1, e1).map_or(t0, |p| p.t_cross)
+        Prediction::from_samples(CrossDirection::Rising, t0, e0, t1, e1).map_or(t0, |p| p.crossing_time)
     }
 
     /// The end of the next step: the controller's proposal, at most the stop
@@ -324,7 +324,7 @@ impl TransientSolver<'_> {
         // The step that reads a jump is clamped below the controller's proposal (§15.2 rule 6), so
         // its retake is an eighth of the step that failed, or it would be retaken at the same size.
         let failed_from = if prediction.kind.reads_jump() { prediction.dt_actual } else { prediction.dt_proposed };
-        st.dt = self.plan.stepper_mut().reject_dt(failed_from, &self.options.step_limits());
+        st.dt = self.plan.stepper_mut().reject_time_step(failed_from, &self.options.step_limits());
         let falls_to_floor = st.dt <= self.options.dt_min;
         if falls_to_floor && !at_floor {
             st.dt = self.options.dt_min;
@@ -346,7 +346,7 @@ impl TransientSolver<'_> {
             run.located = None;
         }
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = Ambient { time: run.st.origin + t1, ..self.system.ambient() };
+        let amb = AssemblyAmbient { time: run.st.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
         let rising = self.device_bound().analog.rising(&x, amb)?;
         let mut earliest = f64::INFINITY;

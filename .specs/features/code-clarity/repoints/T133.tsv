@@ -1,0 +1,6 @@
+# T133: the tests of the two sub-solvers whose names carried an abbreviation take it spelled out (the rename map, `renames.tsv`).
+replace piperine-analog-solver/assembly::assembly_delay::a_delay_term_reads_its_history_at_t_minus_td piperine-analog-solver/assembly::assembly_delay::a_delay_term_reads_its_history_at_time_minus_delay
+replace piperine-analog-solver/assembly::assembly_noise::a_psd_that_reads_freq_is_evaluated_per_frequency piperine-analog-solver/assembly::assembly_noise::a_psd_that_reads_frequency_is_evaluated_per_frequency
+replace piperine-analog-solver/assembly::assembly_small_signal::a_stim_input_is_the_right_side piperine-analog-solver/assembly::assembly_small_signal::a_stimulus_input_is_the_right_side
+replace piperine-digital-solver/engine::instant::start_at_commits_init_at_its_tick piperine-digital-solver/engine::instant::start_at_commits_initial_value_at_its_tick
+replace piperine-digital-solver/engine::instant::start_commits_inits_and_fires_start piperine-digital-solver/engine::instant::start_commits_initializers_and_fires_start

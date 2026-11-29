@@ -5,7 +5,7 @@ use std::fmt;
 
 use piperine_abi::caller::CallError;
 
-use crate::tick::Tick;
+use crate::tick::DigitalTick;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DigitalError {
@@ -36,7 +36,7 @@ pub enum DigitalError {
 
 impl DigitalError {
     /// The `Fault` of a device call that failed with `error` at `tick`, in the instance at path `instance`.
-    pub(crate) fn device_fault(error: CallError, tick: Tick, instance: &str) -> DigitalError {
+    pub(crate) fn device_fault(error: CallError, tick: DigitalTick, instance: &str) -> DigitalError {
         DigitalError::Fault { code: error.code, message: error.message, tick: tick.0, instance: instance.to_string() }
     }
 }

@@ -46,17 +46,17 @@ fn pins_bind_by_role() {
     assert_eq!(circuit.given("x3"), None);
 
     // A PARAM binds by name to a net seeded with the value given, else the prototype's default.
-    let seed = |path: &str| BoundProbe::real(&plan.nets[names.params[&(path.to_string(), "r".to_string())].0 as usize].init);
+    let seed = |path: &str| BoundProbe::real(&plan.nets[names.params[&(path.to_string(), "r".to_string())].0 as usize].initial_value);
     assert_eq!(seed("x1"), 2.0e3);
     assert_eq!(seed("x2"), 1.0e3);
 
     // A GLOBAL binds by constant to one design-wide net, a NAMED one by name.
     assert_eq!(names.pins[0][5], names.pins[1][5]);
     let Site::Net(temp) = names.pins[0][5] else { panic!("temp is a net") };
-    assert_eq!(BoundProbe::real(&plan.nets[temp.0 as usize].init), Tolerances::default().temperature);
+    assert_eq!(BoundProbe::real(&plan.nets[temp.0 as usize].initial_value), Tolerances::default().temperature);
     let Site::Net(k) = names.pins[0][6] else { panic!("k is a net") };
     assert_eq!(names.pins[1][6], Site::Net(k));
-    assert_eq!(BoundProbe::real(&plan.nets[k.0 as usize].init), 7.0);
+    assert_eq!(BoundProbe::real(&plan.nets[k.0 as usize].initial_value), 7.0);
 
     // A PRIVATE pin is allocated: a branch unknown of its own per instance.
     let (Site::Unknown(i1), Site::Unknown(i2)) = (&names.pins[0][7], &names.pins[1][7]) else {
@@ -116,8 +116,8 @@ fn ports_on_one_net_share_one_unknown() {
     let (p1, p2) = (unknown(0, 7), unknown(1, 7));
     assert!(p1.is_branch() && p2.is_branch());
     assert_ne!(p1, p2);
-    assert!(p1.idx() < p2.idx());
-    assert!(p1.idx() > unknown(0, 2).idx(), "private pins come after the nodes");
+    assert!(p1.index() < p2.index());
+    assert!(p1.index() > unknown(0, 2).index(), "private pins come after the nodes");
 }
 
 #[test]
@@ -201,8 +201,8 @@ fn a_shared_param_net_feeds_every_instance_bound_to_it() {
     assert_eq!(net("x1"), net("x2"), "one net for the model card");
     assert_ne!(net("x1"), net("x3"));
     let nets = &bound.digital.plan().nets;
-    assert_eq!(BoundProbe::real(&nets[net("x1").0 as usize].init), 5.0e3);
-    assert_eq!(BoundProbe::real(&nets[net("x3").0 as usize].init), 9.0e3);
+    assert_eq!(BoundProbe::real(&nets[net("x1").0 as usize].initial_value), 5.0e3);
+    assert_eq!(BoundProbe::real(&nets[net("x3").0 as usize].initial_value), 9.0e3);
     assert_eq!(bound.names.slots[&net("x1")], bound.names.slots[&net("x2")], "one analog slot for both");
 }
 

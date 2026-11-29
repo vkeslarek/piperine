@@ -9,8 +9,8 @@ use piperine_device_fixtures::solver_devices::abi_sensitivity::{Gd};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_abi::raw::CallModule;
-use piperine_digital_solver::engine::{Horizon, Mode};
-use piperine_digital_solver::tick::Tick;
+use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+use piperine_digital_solver::tick::DigitalTick;
 use piperine_solver::abi::{AnalogReference, ParamValue, Port};
 use piperine_solver::prelude::{AdjointOptions, CircuitBuilder, CircuitInstance, Context, Net};
 
@@ -82,7 +82,7 @@ fn a_derivative_chains_through_a_discrete_function() {
         bound.digital.start().expect("start");
         let outcome = bound
             .digital
-            .run_instant(Tick(0), &[], Horizon::uniform(Tick(0)), Mode { is_static: true, settle: false })
+            .run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode { is_static: true, settle: false })
             .expect("instant");
         for (net, bytes) in outcome.boundary {
             let slot = bound.names.slots[&net];
