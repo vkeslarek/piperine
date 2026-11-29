@@ -122,9 +122,10 @@ pub enum Method {
 
 impl Method {
     /// Whether the row is typed by its contract rather than by the signature its declaration writes: the rows that take a
-    /// closure or a value of the payload's type (Appendix H.3 to H.7), whose rules no signature of §3 writes: the closure is
-    /// written in place, since its body is inlined; `expect`'s message is a text; `sum` takes an integer or a float element;
-    /// and an adaptor keeps or loses H.7 rule 3's reversibility.
+    /// closure or a value of the payload's type (Appendix H.3 to H.7), and the three that make, keep or need an iterator's
+    /// reversibility (`iter`, `enumerate`, `rev`), whose rules no signature of §3 writes: the closure is written in place,
+    /// since its body is inlined; `expect`'s message is a text; `sum` takes an integer or a float element; and whether `rev`
+    /// applies is H.7 rule 3, which `Iterator<T>` does not carry (H.9 names one type).
     pub fn is_typed_by_contract(self) -> bool {
         matches!(
             self,
@@ -142,6 +143,9 @@ impl Method {
                 | Method::IteratorZip
                 | Method::IteratorAny
                 | Method::IteratorAll
+                | Method::ArrayIter
+                | Method::IteratorEnumerate
+                | Method::IteratorRev
         )
     }
 
@@ -223,6 +227,34 @@ impl IntrinsicBinding {
             LanguageItem::SignedSaturatingMul => Some(Method::SaturatingMul),
             LanguageItem::BoolThen => Some(Method::Then),
             LanguageItem::BoolThenSome => Some(Method::ThenSome),
+            LanguageItem::OptionIsSome => Some(Method::IsSome),
+            LanguageItem::OptionIsNone => Some(Method::IsNone),
+            LanguageItem::OptionUnwrap => Some(Method::Unwrap),
+            LanguageItem::OptionExpect => Some(Method::Expect),
+            LanguageItem::OptionUnwrapOr => Some(Method::UnwrapOr),
+            LanguageItem::OptionUnwrapOrElse => Some(Method::UnwrapOrElse),
+            LanguageItem::OptionMap => Some(Method::Map),
+            LanguageItem::OptionAndThen => Some(Method::AndThen),
+            LanguageItem::OptionOr => Some(Method::Or),
+            LanguageItem::ArrayLen => Some(Method::ArrayLen),
+            LanguageItem::ArrayIsEmpty => Some(Method::ArrayIsEmpty),
+            LanguageItem::ArrayIter => Some(Method::ArrayIter),
+            LanguageItem::ArrayContains => Some(Method::ArrayContains),
+            LanguageItem::ArrayFirst => Some(Method::ArrayFirst),
+            LanguageItem::ArrayLast => Some(Method::ArrayLast),
+            LanguageItem::ArrayGet => Some(Method::ArrayGet),
+            LanguageItem::RangeContains => Some(Method::RangeContains),
+            LanguageItem::RangeIsEmpty => Some(Method::RangeIsEmpty),
+            LanguageItem::IteratorMap => Some(Method::IteratorMap),
+            LanguageItem::IteratorFilter => Some(Method::IteratorFilter),
+            LanguageItem::IteratorFold => Some(Method::IteratorFold),
+            LanguageItem::IteratorSum => Some(Method::IteratorSum),
+            LanguageItem::IteratorCount => Some(Method::IteratorCount),
+            LanguageItem::IteratorZip => Some(Method::IteratorZip),
+            LanguageItem::IteratorEnumerate => Some(Method::IteratorEnumerate),
+            LanguageItem::IteratorRev => Some(Method::IteratorRev),
+            LanguageItem::IteratorAny => Some(Method::IteratorAny),
+            LanguageItem::IteratorAll => Some(Method::IteratorAll),
             _ => None,
         }
     }

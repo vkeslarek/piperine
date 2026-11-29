@@ -119,20 +119,29 @@ fn a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_i
 }
 
 #[test]
-fn a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180() {
-    // checks today: a free function `fn apply<F: Fn(f64) -> f64>`, called with a closure. missing: the same bound on a
-    // method of an inherent `impl` is `E0180` ("expected `F`, found `fn(f64) -> f64`") and the closure's parameter is
-    // `E0181` on a user type's method; a generic method with no bound at all is `E0180` too, so the gap is the method's
-    // own generics. T113 declares the 14 methods typed from a closure (`map`, `filter`, `fold`, ...) this way.
+fn a_generic_method_with_an_fn_bound_checks_and_elaborates() {
+    // T100 found a generic method `E0180` (any, bound or not) and the closure of a user type's method `E0181`. T113 makes
+    // it general (§3.8.1): a method's own parameters are inferred at the call from its arguments, after the `impl`'s from
+    // the receiver, a closure or a function passed for an `Fn` bound is the instance's argument (D9), and the method runs
+    // for both lists. T113 declares the methods of Appendix H.4 to H.7 that take a closure this way.
     let free = StdCrate::declaring("pub fn apply<F: Fn(f64) -> f64>(x: f64, f: F) -> f64 { f(x) }", &format!("{TOP}analog for Top {{ let x = apply(1.0, |y| y + 1.0); }}"));
     assert_eq!(free.findings(), Vec::<(String, String)>::new());
     let method = StdCrate::declaring("impl f64 { pub fn apply<F: Fn(f64) -> f64>(self, f: F) -> f64 { f(self) } }", &format!("{TOP}analog for Top {{ let g = |y: f64| y + 1.0; let x = 1.0.apply(g); }}"));
-    assert_eq!(method.codes(), ["E0180"]);
-    assert!(method.findings()[0].1.contains("expected `F`"), "{:?}", method.findings());
+    assert_eq!(method.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&method), Vec::<String>::new());
     let on_a_struct = StdCrate::declaring("pub struct Cell { a: f64 }\nimpl Cell { pub fn apply<F: Fn(f64) -> f64>(self, f: F) -> f64 { f(self.a) } }", &format!("{TOP}analog for Top {{ let c = Cell {{ a: 1.0 }}; let x = c.apply(|y| y + 1.0); }}"));
-    assert_eq!(on_a_struct.codes(), ["E0181"]);
+    assert_eq!(on_a_struct.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&on_a_struct), Vec::<String>::new());
     let unbounded = StdCrate::declaring("impl f64 { pub fn pick<T>(self, t: T) -> T { t } }", &format!("{TOP}analog for Top {{ let x = 1.0.pick(2u8); }}"));
-    assert_eq!(unbounded.codes(), ["E0180"]);
+    assert_eq!(unbounded.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&unbounded), Vec::<String>::new());
+    // a generic method of a generic `impl`: the `impl`'s parameter from the receiver, the method's from the closure
+    let both = StdCrate::declaring("pub struct Pair<T> { a: T, b: T }\nimpl<T> Pair<T> { pub fn fold_with<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A { f(f(init, self.a), self.b) } }", &format!("{TOP}analog for Top {{ let p = Pair {{ a: 1.0, b: 2.0 }}; let x: f64 = p.fold_with(0.5, |s, v| s + v); }}"));
+    assert_eq!(both.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&both), Vec::<String>::new());
+    // a parameter nothing gives is `E0181`, an argument that breaks the bound `E0187`, as for a generic function
+    let open = StdCrate::declaring("impl f64 { pub fn make<T: Default>(self) -> T { T::default() } }", &format!("{TOP}analog for Top {{ let x = 1.0.make(); }}")).with_traits();
+    assert_eq!(open.codes(), ["E0181"]);
 }
 
 #[test]
@@ -714,8 +723,8 @@ fn no_std_item_is_found_by_its_spelling() {
 
 #[test]
 fn every_method_of_the_appendix_catalogue_is_declared_in_std() {
-    // CC-11 AC 1: each of the 75 rows of H.1 to H.7 is a method of an inherent `impl` in `std`; today none is, and the
-    // allowance lists the rows T112 and T113 declare.
+    // CC-11 AC 1: each of the 75 rows of H.1 to H.7 is a method of an inherent `impl` in `std` (T112 and T113 declared
+    // them all, so the allowance is empty).
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
     assert_eq!(rows.len(), 75, "Appendix H holds 75 method rows: {rows:?}");
     LangAllowance::assert_clean(GuardName::METHODS, &CatalogueRows::undeclared(&Design::builder().source("top.msl", "").build(), &rows));
@@ -784,7 +793,8 @@ fn a_new_string_comparison_fails_the_guard() {
 fn a_stale_allowance_row_fails_each_guard() {
     // A listed row that is no longer found is stale: closing a finding deletes its row. With nothing found, every row of
     // each real allowance is stale; with one unlisted finding, that finding is the only unlisted row.
-    for guard in [GuardName::BUILTINS, GuardName::SPELLINGS, GuardName::METHODS] {
+    // the allowance of Appendix H is empty since T113, so its guard has no listed row to go stale
+    for guard in [GuardName::BUILTINS, GuardName::SPELLINGS] {
         let rows = Allowance::read("piperine-lang", guard);
         let nothing_found = rows.judge(&[]);
         assert!(!nothing_found.stale.is_empty(), "{guard}: today's allowance lists rows");

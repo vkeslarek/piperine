@@ -2975,8 +2975,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_method_of_appendix_h_is_declared_in_std` passes with no allowance row
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+- [x] `every_method_of_appendix_h_is_declared_in_std` passes with no allowance row
+  - Note (departures, design.md "Decisions of T113"): the test is named `every_method_of_the_appendix_catalogue_is_declared_in_std` in the tree. The array methods are in `std/sequences.msl` beside the range and iterator methods (the design table put them in `numbers.msl`). Reversibility (H.7 rule 3) is not carried by a declared signature: `iter`, `enumerate` and `rev` join the 14 rows typed by their contract (17), the other 13 rows of H.4 to H.7 are typed from their signatures. Generic methods with an `Fn` bound are general (`a_generic_method_with_an_fn_bound_checks_and_elaborates`, checker and elaborator), the form the 12 closure rows are declared in. Ratchets: Appendix H 28 to 0, spelling 139 in 34 files to 111 in 33, builtins 4.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
 
 **Tests**: integration
 **Gate**: golden

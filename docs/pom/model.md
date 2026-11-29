@@ -1342,6 +1342,7 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
 | `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
 | `FloatAbs` … `BoolThenSome` | — | The intrinsic methods of `std/numbers.msl`, one variant per declaration (`FloatSqrt` is `std::numbers::Float::sqrt`, `SignedAbs` is `std::numbers::Int::abs`): the methods of Appendix H.1 to H.3, each lowered through `IntrinsicBinding` (`types/callee.rs`). |
+| `OptionIsSome` … `IteratorAll` | — | The intrinsic methods of `std/option.msl` and `std/sequences.msl`, one variant per declaration (`OptionMap` is `std::option::Option::map`, `ArrayLen` is `std::sequences::[T; N]::len`): the methods of Appendix H.4 to H.7, each lowered through `IntrinsicBinding`. |
 | `Iterator` | — | `std::sequences::Iterator`, the type of an iterator (H.7). |
 
 ### `LanguageItems`

@@ -11,6 +11,7 @@ use crate::msl::Span;
 use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
+use crate::types::catalogue::Lookup;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::{Method, Ty};
 
@@ -93,13 +94,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// A row of H.5 to H.7 that takes a closure, a value, another sequence, or has a condition on
-    /// the element type: `contains` of an array, `map`, `filter`, `fold`, `sum`, `zip`, `any`, `all`.
+    /// A row of H.5 to H.7 typed by its contract: one that takes a closure, a value or another sequence, has a condition on the
+    /// element type, or makes, keeps or needs an iterator's reversibility: `contains` and `iter` of an array, `map`, `filter`,
+    /// `fold`, `sum`, `zip`, `enumerate`, `rev`, `any`, `all`.
     pub(super) fn sequence_row(&mut self, expr: ExprId, row: Method, recv: &Ty, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         let result = match (row, recv) {
             (Method::ArrayContains, Ty::Array(element, _)) => self.array_contains(expr, element, args)?,
+            // `iter()` of an array is reversible (H.7 rule 3)
+            (Method::ArrayIter, Ty::Array(element, _)) => {
+                self.apply(expr, &[], args)?;
+                Ty::Iterator { element: element.clone(), reversible: true }
+            }
             (_, receiver) => {
                 let (element, reversible) = Self::sequence_of(receiver)?;
                 let (element, reversible) = (element.clone(), reversible);
@@ -146,6 +153,19 @@ impl ExpressionTyping<'_, '_> {
             }
             Method::IteratorFold => self.fold(expr, element, args),
             Method::IteratorZip => self.zip(expr, element, reversible, args),
+            Method::IteratorEnumerate => {
+                self.apply(expr, &[], args)?;
+                Some(iterator(Ty::Tuple(vec![Ty::UInt(64), element.clone()]), reversible))
+            }
+            Method::IteratorRev if reversible => {
+                self.apply(expr, &[], args)?;
+                Some(iterator(element.clone(), true))
+            }
+            // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
+            Method::IteratorRev => {
+                let node = self.state.design.expr_node(expr).clone();
+                self.method_not_found(&node, &iterator(element.clone(), false), Lookup::Absent, file)
+            }
             _ => None,
         }
     }

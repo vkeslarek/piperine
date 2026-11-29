@@ -20,7 +20,6 @@ crates/piperine-lang/src/types/analog/analog.rs	1
 crates/piperine-lang/src/types/analog/continuity.rs	1
 crates/piperine-lang/src/types/analog/nature.rs	1
 crates/piperine-lang/src/types/carrier/carrier.rs	8
-crates/piperine-lang/src/types/catalogue.rs	28
 crates/piperine-lang/src/types/generics/bounds.rs	1
 crates/piperine-lang/src/types/generics/generics.rs	4
 crates/piperine-lang/src/types/module/template_items.rs	1

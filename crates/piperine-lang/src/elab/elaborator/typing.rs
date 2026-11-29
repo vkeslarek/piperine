@@ -118,16 +118,17 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// type for a type parameter and a value for a const one; a closure or a function has no type to give yet (T37).
     pub(in crate::elab) fn instance_substitution(&self, function: DeclId, arguments: &[ConcreteValue]) -> Substitution {
         let mut substitution = Substitution::new();
-        // a method of a generic `impl` takes the parameters of the `impl`
-        let owner = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some()).unwrap_or(function);
-        let signature = GenericSignature::of(self.state.design, owner);
+        // a method of a generic `impl` takes the parameters of the `impl`, then its own (§3.8.5)
+        let generic_impl = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some());
+        let mut parameters = generic_impl.map(|owner| GenericSignature::of(self.state.design, owner).parameters().to_vec()).unwrap_or_default();
+        parameters.extend(GenericSignature::of(self.state.design, function).parameters().iter().cloned());
         // a function a trait declares runs for one type, which is `Self`: its one argument
         if let (true, Some(ConcreteValue::Type(ty))) = (self.is_trait_function(function), arguments.first())
             && let Some(owner) = self.state.design.decl_data(function).parent
         {
             substitution.bind(owner, GenericValue::Type(ty.clone()));
         }
-        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+        for (parameter, argument) in parameters.iter().zip(arguments) {
             match argument {
                 ConcreteValue::Type(ty) => substitution.bind(parameter.decl, GenericValue::Type(ty.clone())),
                 ConcreteValue::Const(value) => substitution.bind(parameter.decl, GenericValue::Const(ConstTerm::Value(*value))),

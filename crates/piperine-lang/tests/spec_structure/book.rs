@@ -264,7 +264,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     };
     let mut intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(engine_name).collect();
     intrinsics.dedup();
-    assert_eq!(intrinsics.len(), 35, "{intrinsics:?}");
+    assert_eq!(intrinsics.len(), 39, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)

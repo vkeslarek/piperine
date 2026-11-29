@@ -25,6 +25,8 @@ pub enum ImplTarget {
     Integer { signed: bool },
     /// `Float<N>` of any of the four widths: `impl<const N: usize> Float<N>`.
     Float,
+    /// An array of any element type and length: `impl<T, const N: usize> [T; N]`.
+    Array,
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<Bound>),
     /// A type the table does not index (a tuple, an array, an unresolved name).
@@ -216,7 +218,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Declared(first), ImplTarget::Declared(second)) => first == second,
             (ImplTarget::Primitive(first), ImplTarget::Primitive(second)) => first == second,
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
-            (ImplTarget::Float, ImplTarget::Float) => true,
+            (ImplTarget::Float, ImplTarget::Float) | (ImplTarget::Array, ImplTarget::Array) => true,
             _ => false,
         }
     }
@@ -233,7 +235,7 @@ impl<'d> ImplTable<'d> {
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { Ty::Int(1) } else { Ty::UInt(1) }),
             ImplTarget::Float => Some(Ty::F64),
-            ImplTarget::Blanket(_) | ImplTarget::Other => None,
+            ImplTarget::Array | ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
 
@@ -258,6 +260,11 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Integer { signed: false }, Ty::UInt(_) | Ty::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, Ty::Int(_) | Ty::GenericInteger { signed: true, .. }) => true,
             (ImplTarget::Float, Ty::F16 | Ty::F32 | Ty::F64 | Ty::F128 | Ty::GenericFloat { .. }) => true,
+            (ImplTarget::Array, Ty::Array(..)) => true,
+            // `Option`, `Range` and `Iterator` are declarations of `std` the checker holds as its own types
+            (ImplTarget::Declared(decl), Ty::Option(_)) => self.design.language_items().item(*decl) == Some(LanguageItem::Option),
+            (ImplTarget::Declared(decl), Ty::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
+            (ImplTarget::Declared(decl), Ty::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
             (ImplTarget::Blanket(_), _) => true,
             _ => false,
         }
@@ -317,7 +324,11 @@ impl<'d> ImplTable<'d> {
 
     /// What the self type of the `impl` `decl` names.
     fn target(design: &Design, decl: DeclId, self_ty: TypeId) -> ImplTarget {
-        let TypeKind::Path(path) = &design.type_node(self_ty).kind else { return ImplTarget::Other };
+        let path = match &design.type_node(self_ty).kind {
+            TypeKind::Path(path) => path,
+            TypeKind::Array { .. } => return ImplTarget::Array,
+            _ => return ImplTarget::Other,
+        };
         match design.path_node(*path).segments.last().map(|segment| segment.res) {
             Some(Resolution::Decl(target)) => match &design.decl_data(target).kind {
                 DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) if design.decl_data(target).parent == Some(decl) => ImplTarget::Blanket(bounds.iter().filter_map(|bound| GenericSignature::bound(design, *bound)).collect()),

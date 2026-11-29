@@ -168,6 +168,24 @@ impl Ty {
         }
     }
 
+    /// Whether a value of this type is a receiver of a method whose `self` has the type `own`: [`Ty::fits`], except that a
+    /// range or an iterator is the receiver of the methods of its type whatever its iterability or its reversibility, the
+    /// two flags the contracts of those methods read (H.6 rule 3, H.7 rule 3).
+    pub fn is_receiver_of(&self, own: &Ty) -> bool {
+        match (self, own) {
+            (Ty::Range { element: found, .. }, Ty::Range { element: wanted, .. }) | (Ty::Iterator { element: found, .. }, Ty::Iterator { element: wanted, .. }) => found.fits(wanted),
+            _ => self.fits(own),
+        }
+    }
+
+    /// The iterator an integer range with both bounds is (H.6 rule 3), reversible (H.7 rule 3); `None` for any other type.
+    pub fn range_iterator(&self) -> Option<Ty> {
+        match self {
+            Ty::Range { element, iterable: true } => Some(Ty::Iterator { element: element.clone(), reversible: true }),
+            _ => None,
+        }
+    }
+
     /// The pairs of lengths [`Ty::fits`] accepted without deciding them: where `self` and `expected`
     /// have arrays whose lengths are not the same number and not the same parameter, because one is
     /// built from const parameters. The instantiation compares each pair by value.

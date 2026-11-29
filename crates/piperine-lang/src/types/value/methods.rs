@@ -124,11 +124,22 @@ impl ExpressionTyping<'_, '_> {
             let implementations = self.state.traits.implementations_of(function);
             implementations.into_iter().for_each(|item| self.reach(item));
         }
-        let (rest, ret, instantiation) = self.method_signature(expr, recv, recv_ty, function, args)?;
+        let called = self.method_signature(expr, recv, recv_ty, function, args)?;
         // the call is an instantiation of the `impl`: the elaborator instantiates the method with its arguments (T35)
-        if let Some(instantiation) = instantiation {
+        if let Some(instantiation) = called.instantiation {
             self.state.result.instantiations.insert(expr, instantiation);
         }
+        // a generic method: the arguments its own parameters take at this call, after the `impl`'s (§3.8.5)
+        let (rest, ret) = match self.state.design.decl_data(function).generics_span {
+            Some(_) => {
+                let file = self.file_of_expr(expr);
+                let span = self.state.design.expr_node(expr).span;
+                let (own, arguments) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
+                self.state.result.method_arguments.insert(expr, arguments);
+                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result))
+            }
+            None => (called.params, called.result),
+        };
         let callee = if matches!(recv_ty, Ty::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
         self.state.result.callees.insert(expr, callee);
         self.apply(expr, &rest, args)?;
@@ -139,17 +150,18 @@ impl ExpressionTyping<'_, '_> {
     /// §3 rule 10), whose lowering is `row`: typed from its declared signature as any method is, the call records the row
     /// the elaborator lowers. `None` after a refusal.
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, row: Method, args: &[Arg]) -> Option<Ty> {
-        let (rest, ret, _) = self.method_signature(expr, recv, recv_ty, function, args)?;
-        self.apply(expr, &rest, args)?;
+        let called = self.method_signature(expr, recv, recv_ty, function, args)?;
+        self.apply(expr, &called.params, args)?;
         self.state.result.methods.insert(expr, row);
-        Some(ret)
+        Some(called.result)
     }
 
-    /// The parameters after `self` and the result of the method `function` called on a receiver of type `recv_ty`, the
-    /// generic parameters of its `impl` replaced by what the receiver gives, with the instantiation of the `impl` that is.
+    /// The signature of the method `function` called on a receiver of type `recv_ty`: the parameters after `self` and the
+    /// result, the generic parameters of its `impl` replaced by what the receiver gives, with the instantiation of the `impl`
+    /// that is.
     /// A function with no `self` is `E0161`, a receiver that does not fit the `self` a mismatch. `None` after a refusal, the
     /// arguments inferred.
-    fn method_signature(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, args: &[Arg]) -> Option<(Vec<Ty>, Ty, Option<Instantiation>)> {
+    fn method_signature(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, args: &[Arg]) -> Option<CalledSignature> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -178,10 +190,23 @@ impl ExpressionTyping<'_, '_> {
             && matches!(self.state.design.decl_data(*owner).kind, DeclKind::Trait(_))
         {
             substitution.bind(*owner, GenericValue::Type(recv_ty.clone()));
-        } else if !recv_ty.fits(&substitution.apply(own)) {
+        } else if !recv_ty.is_receiver_of(&substitution.apply(own)) {
             self.checker.mismatch(file, self.checker.state.design.expr_node(recv).span, own, recv_ty);
         }
-        let rest: Vec<Ty> = rest.iter().map(|param| substitution.apply(param)).collect();
-        Some((rest, substitution.apply(&ret), instantiation))
+        let params: Vec<Ty> = rest.iter().map(|param| substitution.apply(param)).collect();
+        let result = substitution.apply(&ret);
+        Some(CalledSignature { params, result, instantiation, substitution })
     }
+}
+
+/// The signature of a method at one call, its `impl`'s generic parameters replaced by what the receiver gives.
+struct CalledSignature {
+    /// The types of the parameters after `self`.
+    params: Vec<Ty>,
+    /// The type of the result.
+    result: Ty,
+    /// The instantiation of the `impl` the call is, for a method of a generic `impl`.
+    instantiation: Option<Instantiation>,
+    /// What the `impl`'s parameters are replaced by.
+    substitution: Substitution,
 }

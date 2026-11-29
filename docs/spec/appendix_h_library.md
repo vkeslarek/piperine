@@ -5,7 +5,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 1. A method, trait or type that this appendix does not list, and that neither the model nor the standard library (§22) declares, does not resolve (`E0161`). The catalogue is closed.
 2. The carrier and value methods of B.1 (`changed`, `prev`, `others`, `inflow`) and the functions a model declares are not in this appendix.
 3. A method listed here has the behavior its section states, in every analysis and at elaboration alike (§3.9.7). A panic is a panic of §1 rule 11.
-4. The signatures use the notation of §3 with two spellings that are not source syntax. `impl Fn(A) -> R` stands for any function or closure that satisfies the bound `Fn(A) -> R` (§3.8.6). `Iterator<T>` stands for an iterator of elements of type `T` (H.7). Every receiver, argument and result is a value: a method reads a copy of its receiver, and the receiver stays as it was (§1.4.6).
+4. The signatures use the notation of §3 with two shorthands. `impl Fn(A) -> R` stands for any function or closure that satisfies the bound `Fn(A) -> R` (§3.8.6): the declaration in the standard library writes it as a type parameter with that bound (`fn map<U, F: Fn(T) -> U>(self, f: F)`). `Iterator<T>` stands for an iterator of elements of type `T` (H.7), the `extern "intrinsic"` struct of §22.10 that only a declaration of the standard library writes (H.9). Every receiver, argument and result is a value: a method reads a copy of its receiver, and the receiver stays as it was (§1.4.6).
 
 > **Resolution.** Without a list, the library of a language has no edge. A method a fence of this specification calls is a row below; the type checker is written against these rows.
 
@@ -110,7 +110,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.4 `Option`
 
-`Option` is declared in the standard library (§22.11): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration.
+`Option` is declared in the standard library (§22.11): `pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. `?` (§1.8.14), a left-out trailing parameter (§3.2.2) and the implicit `Some` (§3.2.3) name this declaration. Its methods are declared there too, as `extern "intrinsic"` methods of `impl<T> Option<T>`; one that takes a closure is generic with an `Fn` bound, which `impl Fn(A) -> R` below stands for (rule 4).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.5 Arrays
 
-`[T; N]`, for every `N`.
+`[T; N]`, for every `N`. The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T, const N: usize> [T; N]`.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.6 Ranges
 
-`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7).
+`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7). The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Range<T>`; an integer range with both bounds also has those of `Iterator<T>` (rule 3).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.7 Iterator adaptors
 
-The ten adaptors and consumers below, on an array's `iter()` and on a range.
+The ten adaptors and consumers below, on an array's `iter()` and on a range. They are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Iterator<T>`; one that takes a closure is generic with an `Fn` bound. Whether `rev` applies (rule 3) is the engine's to know: `Iterator<T>` names one type.
 
 | Name | Signature | Note |
 | --- | --- | --- |

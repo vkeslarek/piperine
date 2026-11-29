@@ -285,6 +285,62 @@ pub enum LanguageItem {
     BoolThen,
     /// `std::numbers::bool::then_some`, `Some(v)` when true, `None` otherwise (H.3).
     BoolThenSome,
+    /// `std::option::Option::is_some`, whether the value is a `Some` (H.4).
+    OptionIsSome,
+    /// `std::option::Option::is_none`, whether the value is `None` (H.4).
+    OptionIsNone,
+    /// `std::option::Option::unwrap`, the payload of a `Some`; panics on `None` (§1 rule 11) (H.4).
+    OptionUnwrap,
+    /// `std::option::Option::expect`, the payload of a `Some`; panics on `None` with `msg` (H.4).
+    OptionExpect,
+    /// `std::option::Option::unwrap_or`, the payload of a `Some`, `d` on `None`; `d` is always evaluated (H.4).
+    OptionUnwrapOr,
+    /// `std::option::Option::unwrap_or_else`, the payload of a `Some`, `f()` on `None`; `f` is called only then (H.4).
+    OptionUnwrapOrElse,
+    /// `std::option::Option::map`, `Some(f(v))` for `Some(v)`, `None` for `None` (H.4).
+    OptionMap,
+    /// `std::option::Option::and_then`, `f(v)` for `Some(v)`, `None` for `None` (H.4).
+    OptionAndThen,
+    /// `std::option::Option::or`, the value when it is a `Some`, `o` otherwise (H.4).
+    OptionOr,
+    /// `std::sequences::[T; N]::len`, the number of elements, `N` (H.5).
+    ArrayLen,
+    /// `std::sequences::[T; N]::is_empty`, whether the array has no element (H.5).
+    ArrayIsEmpty,
+    /// `std::sequences::[T; N]::iter`, the elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3) (H.5).
+    ArrayIter,
+    /// `std::sequences::[T; N]::contains`, whether some element equals `x` under `==`; `T` implements `PartialEq` (H.5).
+    ArrayContains,
+    /// `std::sequences::[T; N]::first`, `Some` of element 0, `None` for an empty array (H.5).
+    ArrayFirst,
+    /// `std::sequences::[T; N]::last`, `Some` of the last element, `None` for an empty array (H.5).
+    ArrayLast,
+    /// `std::sequences::[T; N]::get`, `Some` of element `i`, `None` past the end; it never panics (H.5).
+    ArrayGet,
+    /// `std::sequences::Range::contains`, whether `x` lies between the bounds the range has (H.6).
+    RangeContains,
+    /// `std::sequences::Range::is_empty`, whether no value lies between the bounds (H.6).
+    RangeIsEmpty,
+    /// `std::sequences::Iterator::map`, `f(x)` for each element `x` (H.7).
+    IteratorMap,
+    /// `std::sequences::Iterator::filter`, the elements for which `f` is true (H.7).
+    IteratorFilter,
+    /// `std::sequences::Iterator::fold`, `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
+    IteratorFold,
+    /// `std::sequences::Iterator::sum`, the elements added with `+` from zero; `T` is an integer or a float type (H.7).
+    IteratorSum,
+    /// `std::sequences::Iterator::count`, the number of elements (H.7).
+    IteratorCount,
+    /// `std::sequences::Iterator::zip`, the pairs of the elements at the same position, ending when either ends (H.7).
+    IteratorZip,
+    /// `std::sequences::Iterator::enumerate`, `(k, x)` with `k` counting from 0 (H.7).
+    IteratorEnumerate,
+    /// `std::sequences::Iterator::rev`, the same elements from the last to the first, on an iterator H.7 rule 3 allows (H.7).
+    IteratorRev,
+    /// `std::sequences::Iterator::any`, whether `f` is true for some element, stopping at the first (H.7).
+    IteratorAny,
+    /// `std::sequences::Iterator::all`, whether `f` is true for every element, stopping at the first for which it is false (H.7).
+    IteratorAll,
     /// `std::sequences::Iterator`, the type of an iterator (H.7).
     Iterator,
 }
@@ -292,7 +348,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 135] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 163] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -427,6 +483,34 @@ impl LanguageItem {
         (LanguageItem::SignedSaturatingMul, "numbers::Int::saturating_mul", ItemShape::Method),
         (LanguageItem::BoolThen, "numbers::bool::then", ItemShape::Method),
         (LanguageItem::BoolThenSome, "numbers::bool::then_some", ItemShape::Method),
+        (LanguageItem::OptionIsSome, "option::Option::is_some", ItemShape::Method),
+        (LanguageItem::OptionIsNone, "option::Option::is_none", ItemShape::Method),
+        (LanguageItem::OptionUnwrap, "option::Option::unwrap", ItemShape::Method),
+        (LanguageItem::OptionExpect, "option::Option::expect", ItemShape::Method),
+        (LanguageItem::OptionUnwrapOr, "option::Option::unwrap_or", ItemShape::Method),
+        (LanguageItem::OptionUnwrapOrElse, "option::Option::unwrap_or_else", ItemShape::Method),
+        (LanguageItem::OptionMap, "option::Option::map", ItemShape::Method),
+        (LanguageItem::OptionAndThen, "option::Option::and_then", ItemShape::Method),
+        (LanguageItem::OptionOr, "option::Option::or", ItemShape::Method),
+        (LanguageItem::ArrayLen, "sequences::[T; N]::len", ItemShape::Method),
+        (LanguageItem::ArrayIsEmpty, "sequences::[T; N]::is_empty", ItemShape::Method),
+        (LanguageItem::ArrayIter, "sequences::[T; N]::iter", ItemShape::Method),
+        (LanguageItem::ArrayContains, "sequences::[T; N]::contains", ItemShape::Method),
+        (LanguageItem::ArrayFirst, "sequences::[T; N]::first", ItemShape::Method),
+        (LanguageItem::ArrayLast, "sequences::[T; N]::last", ItemShape::Method),
+        (LanguageItem::ArrayGet, "sequences::[T; N]::get", ItemShape::Method),
+        (LanguageItem::RangeContains, "sequences::Range::contains", ItemShape::Method),
+        (LanguageItem::RangeIsEmpty, "sequences::Range::is_empty", ItemShape::Method),
+        (LanguageItem::IteratorMap, "sequences::Iterator::map", ItemShape::Method),
+        (LanguageItem::IteratorFilter, "sequences::Iterator::filter", ItemShape::Method),
+        (LanguageItem::IteratorFold, "sequences::Iterator::fold", ItemShape::Method),
+        (LanguageItem::IteratorSum, "sequences::Iterator::sum", ItemShape::Method),
+        (LanguageItem::IteratorCount, "sequences::Iterator::count", ItemShape::Method),
+        (LanguageItem::IteratorZip, "sequences::Iterator::zip", ItemShape::Method),
+        (LanguageItem::IteratorEnumerate, "sequences::Iterator::enumerate", ItemShape::Method),
+        (LanguageItem::IteratorRev, "sequences::Iterator::rev", ItemShape::Method),
+        (LanguageItem::IteratorAny, "sequences::Iterator::any", ItemShape::Method),
+        (LanguageItem::IteratorAll, "sequences::Iterator::all", ItemShape::Method),
         (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
     ];
 

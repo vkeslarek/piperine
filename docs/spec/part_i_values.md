@@ -510,7 +510,7 @@ The table gives the operators from the tightest binding to the loosest.
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
   `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a
   value of the type `Range<T>`, declared in the standard library
-  ([§22.10](part_vii_stdlib.md#2210-ranges-and-iterators)); a model writes the type nowhere (H.9). Its methods are those of
+  ([§22.10](part_vii_stdlib.md#2210-arrays-ranges-and-iterators)); a model writes the type nowhere (H.9). Its methods are those of
   [Appendix H](appendix_h_library.md), H.6, and `a..b` and `a..=b` over an integer type are
   iterators (H.7).
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
@@ -1704,7 +1704,9 @@ generic_arg    ::= type | literal | '-' literal | block
 
 - **§3.8.1** A `fn`, a `struct`, an `enum`, a `trait`, an `impl`, a `nature` and a `module` may
   have a generic parameter list. A parameter is a type parameter, `T`, or a const parameter,
-  `const N: u32`. There are no lifetime parameters.
+  `const N: u32`. There are no lifetime parameters. A method is a `fn` and may have a list of its
+  own beside its `impl`'s: a call takes the `impl`'s arguments from the receiver and the method's
+  from its arguments (§3.8.7), and the method runs for both lists.
 - **§3.8.2** A type parameter may have bounds, `T: Repr + PartialEq`, and a default, `T = bool`. It
   stands for a value type, or for a nature when it is bound by `Nature`
   ([§4](part_ii_carriers.md#4-natures) rule 11), or for a module when it is bound by `Fn(P)`

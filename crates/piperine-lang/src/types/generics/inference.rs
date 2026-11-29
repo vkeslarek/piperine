@@ -154,7 +154,7 @@ impl GenericsSolver<'_, '_> {
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
         self.argument_types(&mut inference, &params, args);
-        self.callable_arguments(&mut inference, &params, args);
+        self.callable_arguments(&mut inference, &params, args, &Substitution::new());
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
             inference.unify(&ret, &expected);
         }
@@ -166,6 +166,25 @@ impl GenericsSolver<'_, '_> {
         let ret = self.substitute(&substitution, &ret);
         self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), Box::new(ret.clone())));
         self.expressions().finish_call(expr, callee, function, params, ret, args, false)
+    }
+
+    /// The arguments a call of the generic method `function` gives its own parameters (§3.8.5): learnt from the arguments
+    /// `args` of the parameters `params` after `self` (the `impl`'s parameters already replaced, by `outer`) and from the type
+    /// the call is expected to have, as for a generic function; a closure or a function passed for a parameter bounded by
+    /// `Fn(A) -> R` is recorded as itself (D9). Gives the substitution of the parameters and the arguments in their order.
+    /// `None` when one cannot be found (`E0181`) or one does not satisfy its bound (`E0187`).
+    pub(in crate::types) fn method_arguments(&mut self, expr: ExprId, function: DeclId, (params, ret): (&[Ty], &Ty), outer: &Substitution, args: &[Arg], (file, span): (FileId, Span)) -> Option<(Substitution, Vec<GenericValue>)> {
+        let signature = self.generic_signature(function);
+        let mut inference = Inference::new(&signature);
+        self.argument_types(&mut inference, params, args);
+        self.callable_arguments(&mut inference, params, args, outer);
+        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            inference.unify(ret, &expected);
+        }
+        let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, params, args, &substitution)).collect();
+        self.arguments_satisfy_bounds(&signature, &arguments, function, file, span)?;
+        Some((substitution, arguments))
     }
 
     /// The argument the instantiation records for `parameter`: the closure or the function a call
@@ -240,12 +259,13 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Types the arguments passed for parameters bounded by `Fn(A) -> R` last, against the function
-    /// type the bound writes with what is known substituted (§3.8.6): a closure with parameters of
-    /// no written type takes them from it, a `fn` name or a typed closure gives its own, and what
-    /// it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
-    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg]) {
+    /// type the bound writes with what is known substituted (§3.8.6), and the parameters of an enclosing item by `outer` (the
+    /// `impl` of a generic method): a closure with parameters of no written type takes them from it, a `fn` name or a typed
+    /// closure gives its own, and what it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
+    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg], outer: &Substitution) {
         for (arg, declared) in args.iter().zip(params) {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
+            let wanted = outer.apply(&wanted);
             let expected = inference.found().apply(&wanted);
             let ty = if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);

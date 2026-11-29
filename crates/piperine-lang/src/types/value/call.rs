@@ -414,8 +414,8 @@ impl ExpressionTyping<'_, '_> {
         self.method_on_value(expr, &node, recv_ty, file)
     }
 
-    /// A method call on a value whose type is `recv_ty`: the methods the bounds of a type parameter give, those of an `impl`
-    /// for the type (the project's, and `std`'s intrinsic ones), then the rows of the Appendix H catalogue.
+    /// A method call on a value whose type is `recv_ty`: the methods the bounds of a type parameter give, then those of an
+    /// `impl` for the type (the project's, and `std`'s intrinsic ones of Appendix H).
     fn method_on_value(&mut self, expr: ExprId, node: &ExprNode, recv_ty: Ty, file: FileId) -> Option<Ty> {
         let ExprKind::MethodCall { recv, method, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
@@ -424,23 +424,18 @@ impl ExpressionTyping<'_, '_> {
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
-        // enum, and the intrinsic methods `std` declares for the numbers and `bool` (Appendix H.1 to H.3)
-        if let Some(function) = self.method_of(&recv_ty, name) {
-            return match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
-                Some(row) if row.is_typed_by_contract() => self.payload_row(expr, row, &recv_ty, args),
-                Some(row) => self.intrinsic_method_call(expr, *recv, &recv_ty, function, row, args),
-                None => self.method_call_of(expr, *recv, &recv_ty, function, args),
-            };
-        }
-        let (row, params, result) = match Catalogue::method(&recv_ty, name) {
-            Lookup::Row(row, params, result) => (row, params, result),
-            Lookup::Payload(row) => return self.payload_row(expr, row, &recv_ty, args),
-            miss => return self.method_not_found(node, &recv_ty, miss, file),
+        // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
+        // of the iterator it is (H.6 rule 3)
+        let found = match self.method_of(&recv_ty, name) {
+            Some(function) => Some((function, recv_ty.clone())),
+            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(&iterator, name).map(|function| (function, iterator))),
         };
-        // An argument of the receiver's type takes it when it is a literal (DIG-01 AC 2).
-        self.apply(expr, &params, args)?;
-        self.state.result.methods.insert(expr, row);
-        Some(result)
+        let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, Catalogue::method(&recv_ty), file) };
+        match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
+            Some(row) if row.is_typed_by_contract() => self.payload_row(expr, row, &receiver, args),
+            Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
+            None => self.method_call_of(expr, *recv, &receiver, function, args),
+        }
     }
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
@@ -474,9 +469,9 @@ impl ExpressionTyping<'_, '_> {
         ControlFlow::Continue(builtin)
     }
 
-    /// A method that neither an `impl` nor a row of the catalogue gives the type of its receiver: `E0161` (or `P0001` for
-    /// one the catalogue may still gain) naming it, with the arguments typed all the same.
-    fn method_not_found(&mut self, node: &ExprNode, recv_ty: &Ty, miss: Lookup, file: FileId) -> Option<Ty> {
+    /// A method no `impl` gives the type of its receiver: `E0161` naming it (Appendix H rule 1), or `P0001` on a type whose
+    /// methods the subset does not close yet, with the arguments typed all the same.
+    pub(super) fn method_not_found(&mut self, node: &ExprNode, recv_ty: &Ty, miss: Lookup, file: FileId) -> Option<Ty> {
         let ExprKind::MethodCall { method, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         let type_name = recv_ty.name(self.state.design);

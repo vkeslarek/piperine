@@ -19,7 +19,14 @@ impl ValueLowering<'_, '_, '_> {
     /// in order, a `Call` of the method's variant (for a function of a trait, the instance for the type
     /// of the receiver). `None` after a diagnostic.
     pub(super) fn lower_method_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId, receiver: ExprId, arguments: &[ExprId], origin: piperine_ir::Origin) -> Option<LoweredExpr> {
-        let impl_arguments = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, receiver)? } else { Vec::new() };
+        let mut impl_arguments = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, receiver)? } else { Vec::new() };
+        // a generic method runs for its own arguments too, after its `impl`'s (§3.8.5)
+        if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
+            let span = self.state.design.expr_node(expr).span;
+            for value in &own {
+                impl_arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
+            }
+        }
         // a method called in a value that is differentiated is expanded where it stands (`expansion.rs`)
         if scope.analog.differentiated {
             let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };

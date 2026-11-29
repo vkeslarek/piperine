@@ -83,6 +83,8 @@ pub struct Types<'d> {
     /// The arguments of the trait bound each call through a bound names (`bounds.rs`).
     pub(super) bound_arguments: BTreeMap<ExprId, Vec<Ty>>,
     pub(super) instantiations: BTreeMap<ExprId, Instantiation>,
+    /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
+    pub(super) method_arguments: BTreeMap<ExprId, Vec<GenericValue>>,
     /// The field arguments of each call of a function that declares a named variadic (§3.2.12).
     pub(super) record_arguments: BTreeMap<ExprId, Vec<RecordArgument>>,
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
@@ -129,6 +131,7 @@ impl<'d> Types<'d> {
             resolve_tables: BTreeMap::new(),
             bound_arguments: BTreeMap::new(),
             instantiations: BTreeMap::new(),
+            method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
             access_roles: BTreeMap::new(),
@@ -189,6 +192,12 @@ impl<'d> Types<'d> {
     /// `Some` of it (§3.2.3).
     pub fn implicit_some(&self, expr: ExprId) -> bool {
         self.somes.contains(&expr)
+    }
+
+    /// The arguments the call `call` of a generic method gives the method's own parameters, in their order; `None` for a call
+    /// of a method that has none.
+    pub fn method_arguments(&self, call: ExprId) -> Option<&[GenericValue]> {
+        self.method_arguments.get(&call).map(Vec::as_slice)
     }
 
     /// The catalogue row a `Deferred` method call resolved to.

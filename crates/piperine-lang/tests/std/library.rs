@@ -795,11 +795,12 @@ fn every_item_but_the_intrinsics_has_a_body() {
 fn intrinsics_are_exactly_the_engine_table() {
     let design = StdDesign::embedded();
     // the intrinsic functions, modules (the core modules, code-clarity T107), structs (`Range`, `Iterator`, T110) and the
-    // `impl`s whose methods are intrinsic (the numbers and `bool`, T112), one row each
+    // `impl`s whose methods are intrinsic (the numbers and `bool`, T112; `Option`, arrays, ranges and iterators, T113), one
+    // row each
     let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 35);
+    assert_eq!(intrinsics.len(), 39);
 }
 
 #[test]
