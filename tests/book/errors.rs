@@ -390,6 +390,14 @@ fn e0180_is_an_emit_without_a_string_stream() {
 }
 
 #[test]
+fn e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
+    // errors~64ee8a1d: "E0602: `emit` whose stream is a string only known when the model runs"
+    let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
+    let faulty = Faulty::elaborating("errors~64ee8a1d", source, "Top");
+    assert_eq!(faulty.first("E0602").message, "the stream of an `emit` is not a text known at elaboration (§19)");
+}
+
+#[test]
 fn e0603_is_a_check_reached_from_analog() {
     // errors~64ee8b1d: "E0603: A check or `finish` reached from `analog`"
     let faulty = Faulty::elaborating("errors~64ee8b1d", "module Top() { signal p: Electrical; }\nanalog for Top { v(p) +> 1.0; require(\"x\", true); }\n", "Top");

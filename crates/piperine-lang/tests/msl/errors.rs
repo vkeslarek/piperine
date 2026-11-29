@@ -275,6 +275,16 @@ fn every_macro_reports_e0901() {
         let found = ParsedFaults::codes(src);
         assert!(found.contains(&("E0901", Span::new(at, at + len))), "{src:?}: {found:?}");
     }
+    // The same in the two item positions, whatever the name: a file's top and a module body.
+    for src in [
+        "foo!(\"a\", x: 1);",
+        "emit!(\"a\", x: 1);",
+        "module M() { foo!(\"a\", x: 1); }",
+        "module M() { emit!(\"a\", x: 1); }",
+    ] {
+        let found = ParsedFaults::codes(src);
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| *code == "E0901"), "{src:?}: {found:?}");
+    }
     let r = SourceParser::parse("fn f() { emit(\"sim\", finish: true); } const A: str = include_str(\"a.txt\");");
     assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
 }

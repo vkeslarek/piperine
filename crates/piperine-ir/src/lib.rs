@@ -33,4 +33,4 @@ pub use model::{
     ValueType, Extrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, EmptyArray, NodeArray,
 };
 pub use real::Real;
-pub use reserved::ReservedStream;
+pub use reserved::{ReservedField, ReservedStream};

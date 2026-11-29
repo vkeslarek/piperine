@@ -131,7 +131,7 @@ impl GenericsSolver<'_, '_> {
         let mut inference = Inference::new(&signature);
         // §3.2.12: the fields of a named variadic form the record type its parameter takes; the other arguments bind the
         // other parameters
-        let record_call = match self.expressions().named_variadic(function) {
+        let record_call = match self.state.design.named_variadic(function) {
             Some(variadic) => {
                 let record_call = self.expressions().record_call(expr, function, variadic, args)?;
                 if let Some(declared) = params.pop() {

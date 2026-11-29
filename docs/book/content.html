@@ -6769,7 +6769,7 @@ analog for SampleHold {
 <thead><tr><th>Code</th><th>What happened</th><th>Usual fix</th></tr></thead>
 <tbody>
 <tr><td>E0900</td><td>A syntax error.</td><td>Read the token the message names.</td></tr>
-<tr><td>E0901</td><td>A macro, <code>emit!</code> and <code>include_str</code> included.</td><td>A function, or a typed <code>emit</code> record.</td></tr>
+<tr><td>E0901</td><td>A macro, <code>emit!</code> and <code>include_str!</code> included.</td><td>A function, or a typed <code>emit</code> record.</td></tr>
 <tr><td>E0161</td><td>A path, <code>use</code> or <code>mod</code> that does not resolve, or a private item.</td><td>Check spelling, <code>pub</code>, and the dependency name.</td></tr>
 <tr><td>E0162</td><td>A name declared twice in one namespace.</td><td>Rename one.</td></tr>
 <tr><td>E0163</td><td>A <code>use</code> whose first segment is both a dependency and a local item.</td><td><code>package = …</code> rename, or <code>crate::</code>.</td></tr>
@@ -6797,6 +6797,7 @@ analog for SampleHold {
 <tr><td>E0432</td><td>A commit of the wrong type.</td><td>Commit a value of the carrier's type.</td></tr>
 <tr><td>E0601</td><td><code>emit</code> outside a reaction, <code>analog</code> or a <code>fn</code>.</td><td>Move it into behavior.</td></tr>
 <tr><td>E0180</td><td><code>emit</code> whose stream is not a string.</td><td>Name the stream with a string: <code>emit("name", field: value)</code>.</td></tr>
+<tr><td>E0602</td><td><code>emit</code> whose stream is a string only known when the model runs.</td><td>Name the stream with a literal or a <code>const</code>: <code>emit("name", field: value)</code>.</td></tr>
 <tr><td>E0603</td><td>A check or <code>finish</code> reached from <code>analog</code>.</td><td>Call it from a reaction.</td></tr>
 </tbody></table></div>
 

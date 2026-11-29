@@ -32,11 +32,6 @@ pub(in crate::types) struct RecordCall {
 }
 
 impl ExpressionTyping<'_, '_> {
-    /// The named variadic parameter `function` declares, `None` for a function that declares none.
-    pub(in crate::types) fn named_variadic(&self, function: DeclId) -> Option<DeclId> {
-        self.state.design.decl_data(function).children.iter().copied().find(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::FnParam(FnParamData::Variadic { .. })))
-    }
-
     /// The type of the named variadic `param` of `function`, written `written` (§3.2.11): the last parameter, the only
     /// one, and of a type parameter of `function` bounded by `RecordFields`. Anything else is `E0144` and `None`.
     pub(in crate::types) fn named_variadic_type(&mut self, function: DeclId, param: DeclId, written: Option<Ty>) -> Option<Ty> {
@@ -180,7 +175,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0145` for every argument written `..name` of a call whose callee, named by the expression `callee`, declares no
     /// named variadic (§3.2.15): whether there was one.
     pub(in crate::types) fn refuse_forward(&mut self, file: FileId, callee: ExprId, args: &[Arg]) -> bool {
-        if matches!(self.callee_resolution(callee), Some(Resolution::Decl(decl)) if self.named_variadic(decl).is_some()) {
+        if matches!(self.callee_resolution(callee), Some(Resolution::Decl(decl)) if self.state.design.named_variadic(decl).is_some()) {
             return false;
         }
         let forwards: Vec<Span> = args.iter().filter(|arg| arg.forward).map(|arg| arg.span).collect();

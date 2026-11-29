@@ -291,9 +291,11 @@ fn fatal_ends_the_transient_at_its_instant() {
 }
 
 #[test]
-fn a_finish_field_false_or_unknown_runs_to_stop() {
-    // FIX-01 AC 3: a `sim` record with `finish` false (at 1 ns) or unknown (at 2 ns) leaves the
-    // run to its `stop` (4 ns), and the reaction at 3 ns still writes `k`.
+fn a_run_that_never_calls_finish_runs_to_stop() {
+    // A model that never calls `finish` leaves the run to its `stop` (4 ns), and the reaction at 3 ns
+    // still writes `k`. (FIX-01 AC 3's `finish` false case is no longer writable in MSL, `finish` always
+    // raising the field since code-clarity T119; the host's reading of a false `finish` is proved by
+    // `a_false_finish_field_does_not_end_the_run` in `piperine-api`.)
     let (seen, last) = FixesReadings::last_step("IdleBench");
     assert!((last - 4e-9).abs() <= 1e-15, "last step at {last}, wanted 4 ns");
     assert!(NetChanges::transient(&seen, "IdleBench.k").iter().any(|(_, b)| b[..8] == 9f64.to_le_bytes()), "k reaches 9");

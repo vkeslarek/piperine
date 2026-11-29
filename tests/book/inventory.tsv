@@ -517,6 +517,7 @@ claim	errors~54e53c1d	54e53c1dcbcb3f55	holds	piperine/book::errors::e0410_is_a_l
 claim	errors~54ec4a1d	54ec4a1dcbd175cd	holds	piperine/book::errors::e0432_is_a_commit_of_the_wrong_type	-	E0432
 claim	errors~64ee8d1d	64ee8d1dd4832bd5	holds	piperine/book::errors::e0601_is_an_emit_outside_a_reaction_analog_or_fn	-	E0601
 claim	errors~39ba351d	39ba351dbc1213b3	holds	piperine/book::errors::e0180_is_an_emit_without_a_string_stream	-	E0180
+claim	errors~64ee8a1d	64ee8a1dd48326bc	holds	piperine/book::errors::e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration	-	E0602
 claim	errors~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::errors::e0603_is_a_check_reached_from_analog	-	E0603
 claim	errors~5c44f01d	5c44f01dcf9af364	holds	piperine/book::errors::e0501_is_microsteps_that_never_go_quiet	-	E0501
 claim	errors~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503

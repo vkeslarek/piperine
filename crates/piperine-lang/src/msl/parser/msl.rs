@@ -308,13 +308,13 @@ impl ModuleGrammar {
             any().filter(|t: &Token| matches!(t, Token::Kw(Kw::On))).rewind().ignored().boxed(),
             ModuleGrammar::statement_with_arrow().boxed(),
             select! { Token::Ident(s) if s == "bound_step" => () }.then(TokenInput::punctuation(Punct::LParen)).rewind().ignored().boxed(),
-            select! { Token::Ident(s) if s == "emit" => () }.then(TokenInput::punctuation(Punct::Not)).rewind().ignored().boxed(),
+            TokenInput::macro_head().boxed(),
         ]);
         let stray = starts_behavior
             .ignore_then(ExpressionGrammar::statement(h))
             .validate(|s, e, emitter| {
                 if matches!(&s.kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Error)) {
-                    // an `emit!(..)` parsed as the statement it is: its `E0901` is already reported
+                    // a `name!(..)` parsed as the statement it is: its `E0901` is already reported
                     return ModuleItem { meta: Meta::default(), public: false, kind: ModuleItemKind::Error, span: Loc(e.span()) };
                 }
                 let what = match &s.kind {

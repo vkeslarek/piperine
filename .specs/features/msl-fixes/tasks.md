@@ -1057,7 +1057,7 @@ Proof: run sfix | test finish_ends_the_transient_at_its_instant ... ok
 Proof: run sfix | test fatal_ends_the_transient_at_its_instant ... ok
 
 **C3** - A `finish` field false or unknown lets the run go to `stop`. (FIX-01, AC 3; T29)
-Proof: run sfix | test a_finish_field_false_or_unknown_runs_to_stop ... ok
+Proof: run sfix | test fixes::a_run_that_never_calls_finish_runs_to_stop ... ok
 
 **C4** - A `finish` record ends an operating point. (FIX-01, AC 4; T29)
 Proof: run sfix | test finish_ends_an_operating_point ... ok

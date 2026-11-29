@@ -168,7 +168,7 @@ OSDI or another simulator by cosimulation.
 
 ## Output and checks
 
-`emit!` writes a typed record to a named stream, and checks are library functions
+`emit("stream", field: value)` writes a typed record to a named stream, and checks are library functions
 built on it. Printing never changes a result.
 
 ```rust
@@ -177,7 +177,7 @@ module Monitor(a: Electrical) {
 }
 digital for Monitor {
     on cross(v(a) - level) {
-        emit!("trip", v = v(a));
+        emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
 }
@@ -249,7 +249,7 @@ a subset that grows feature by feature; [`GAPS.md`](GAPS.md) is the full list.
 
 - **Runs today:** analog contributions, `ddt`, switch branches, `limit`,
   `ac_stim`, `transition`; reactions, commits, definitions, `after`, unknown
-  values; every event above; mixed-signal modules; `emit!` and the checks;
+  values; every event above; mixed-signal modules; `emit` and the checks;
   `f64`/`bool` params with `where`, hierarchy and packages; the eight analyses.
 - **Specified, refused by name until implemented:** generic modules and
   generation, templates and `extern` modules; bundles and

@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use piperine_ir::{Body, CommitTarget, EmitField, ExprId, ReservedStream, StmtId, Stream, ValueType};
+use piperine_ir::{Body, CommitTarget, EmitField, ExprId, ReservedField, ReservedStream, StmtId, Stream, ValueType};
 use piperine_plan::{RecordLayout, StatementPlan, Target};
 
 use crate::Error;
@@ -219,7 +219,7 @@ impl RecordPrinter {
                         value = name;
                     }
                     writes.push(format!("rt::Carried::write_pin({value}, &mut record_[{offset}..]); // {}", declared.name));
-                    if declared.name == "finish" && ReservedStream::Simulation.is(stream_name) {
+                    if ReservedField::Finish.is(&declared.name) && ReservedStream::Simulation.is(stream_name) {
                         writes.push(format!("commits_.finish({value});"));
                         self.finishes.set(true);
                     }

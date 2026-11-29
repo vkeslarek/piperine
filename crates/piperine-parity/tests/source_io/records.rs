@@ -65,6 +65,8 @@ fn emit_writes_the_records_it_wrote_before() {
         assert_eq!(record.fields[0].1, Field::Text("rise".into()));
         assert_eq!(record.fields[1].1, Field::Int(index as i128));
         assert_eq!(record.fields[2].1, Field::Bool(index % 2 == 1));
+        let half = if index > 1 { format!("Composite(Option(Some(Scalar(Int({})))))", index / 2) } else { "Composite(Option(None))".to_string() };
+        assert_eq!(format!("{:?}", record.fields[3].1), half, "half at edge {index}");
     }
     assert!(records.iter().any(|record| record.stream == "log"), "`log` writes its records: {records:?}");
     // the generated Rust names the site of each record by its stream and its source position

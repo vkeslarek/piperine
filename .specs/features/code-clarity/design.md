@@ -583,7 +583,7 @@ The spelling is the one the language already has for a named argument (§3.2.4) 
 
 `piperine-lang` implements this for every `fn`, not for `emit` alone: T116's acceptance tests declare user functions with a named variadic and call them; T117's run one end to end.
 
-**Departures of T116 (as built).** `()` is refused as a field (`E0606`) rather than given a width-0 `Repr`: `RecordValue` is exactly the `Repr` types and `str`, and `()` carries nothing. `E0144` and `E0145` are the two new codes; `E0145` also covers `..name` misused (a name that is no named variadic, an argument after it, a callee that declares none) and a read of a named variadic other than `..name`. The record is `Ty::Record` (the fields in order, and the type parameter of a forwarded named variadic, which an instantiation's substitution replaces by its fields); `RecordValue` and `RecordFields` are language items, satisfied by the core in `BoundCheck`, never by an `impl` table entry. `std::records` is a new namespace of `std` with its own file, as the sketch above gives.
+**Departures of T116 (as built).** `()` is refused as a field (`E0606`) rather than given a width-0 `Repr`: `RecordValue` is exactly the `Repr` types and `str` (superseded by T118's departure below, which widens it to the composites of them), and `()` carries nothing. `E0144` and `E0145` are the two new codes; `E0145` also covers `..name` misused (a name that is no named variadic, an argument after it, a callee that declares none) and a read of a named variadic other than `..name`. The record is `Ty::Record` (the fields in order, and the type parameter of a forwarded named variadic, which an instantiation's substitution replaces by its fields); `RecordValue` and `RecordFields` are language items, satisfied by the core in `BoundCheck`, never by an `impl` table entry. `std::records` is a new namespace of `std` with its own file, as the sketch above gives.
 
 **Departure of T118 (as built).** `RecordValue` is implemented for the `Repr` types, `str`, and a struct, tuple, array or `Option` made of them (the set `emit!` accepted before, a plain struct without `Repr` among them), `()` alone refused: the T116 rule of the `Repr` types and `str` alone would have refused records models write today. `emit` is the `std` function of the sketch above, a `LanguageItem`, typed as a named-variadic call and checked as a site by the code `emit!` shares; a function's streams are `WrittenStream`, `Given` for an `emit` whose stream is a `str` parameter.
 
@@ -628,6 +628,16 @@ Appendix B loses the row "built-in `!` forms | `emit!`, `include_str!` | 2", con
 A source that still writes `emit!(` gets rule 4's parse error with the help "write `emit(…)`".
 
 Rewrite of the corpora (T120, T121): 171 lines in 65 `.msl` files, 322 lines of Rust test strings, 98 Book lines, 57 spec lines. Each site changes twice: `emit!(` becomes `emit(`, and each field's `name = value` becomes `name: value` (the `=` at the top nesting level of the argument list; a field written `x = x` may stay `x: x`). T120 does it with the old production's own spans, so no `=` inside a value is touched, lists the reserved-stream sites it rewrote by hand, and proves the result by parsing every corpus and comparing every record.
+
+**Departures of T120–T123 (as built).**
+
+- `E0611` (an `include_str` path that is no literal) moved from parse to elaboration, with `E0610`; the parse-time fixture is deleted.
+- `emit("…");` written in a module body, where only items go, is `E0900` (it was `E0601` as `emit!(…);`). The `E0601` Book row is now `let x = emit("hello");`.
+- A stream that is not a `str` is `E0180` (an ordinary argument type mismatch), not `E0602`; `E0602` is left to a `str` that is no text known at elaboration (a `fn` returning `str`, say). A format-string field is `E0145`.
+- Appendix A.1 was renumbered: rules 4 and 5 became one, and the later rules moved up one.
+- Appendix B.3.2's constraint 7 was deleted with the `!` forms row, and the constraints that followed were renumbered (the list runs 1 to 6, then 7 to 13), with the sentence that cites them.
+- A macro in an item position (a file's top, a module body) is recovered by shape, any `IDENT '!'` followed by a delimiter, and is `E0901` whatever its name; the parser has no test of the spelling `emit`.
+- The reserved field names a host reads (`finish`, `failed`, `pass`, `margin`) have one home with the stream names, `piperine_ir::ReservedField`.
 
 #### `Option`, `Range`, `Iterator` (T110, T111)
 

@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | C1 | `run sfix / test finish_ends_the_transient_at_its_instant ... ok` | pass |
 | C2 | `run sfix / test fatal_ends_the_transient_at_its_instant ... ok` | pass |
-| C3 | `run sfix / test a_finish_field_false_or_unknown_runs_to_stop ... ok` | pass |
+| C3 | `run sfix / test a_finish_field_false_or_unknown_runs_to_stop ... ok` | pass (since code-clarity T119 the test is `a_run_that_never_calls_finish_runs_to_stop`: `finish: false` is no longer writable in MSL, and the host's reading of it is proved by `a_false_finish_field_does_not_end_the_run`) |
 | C4 | `run sfix / test finish_ends_an_operating_point ... ok` | pass |
 | C5 | `run records / test a_run_ended_by_finish_gives_its_rows_to_the_instant ... ok` | pass |
 | C6 | `run clirun / test run_prints_the_fatal_line_and_exits_1 ... ok` | pass |

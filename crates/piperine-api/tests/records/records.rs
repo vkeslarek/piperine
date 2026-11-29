@@ -369,3 +369,13 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
     let values: Vec<(&Field, &Field)> = seen.iter().map(|r| (&r.fields[0].1, &r.fields[1].1)).collect();
     assert_eq!(values, [(&Field::Int(7), &Field::Bool(false)), (&Field::Int(42), &Field::Bool(true))], "None at the start, then Some(42)");
 }
+
+#[test]
+fn a_false_finish_field_does_not_end_the_run() {
+    // FIX-01 AC 3 at the host (§19 rule 4): `finish` is the field a host reads to end the run, and only a true one does;
+    // the language writes it true alone (code-clarity T119), but a record may carry it false
+    let simulation = |fields: Vec<(String, Field)>| Record { time: 1e-9, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
+    assert!(simulation(vec![("finish".into(), Field::Bool(true))]).holds("finish"));
+    assert!(!simulation(vec![("finish".into(), Field::Bool(false))]).holds("finish"), "false does not end the run");
+    assert!(!simulation(vec![("msg".into(), Field::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
+}

@@ -139,7 +139,7 @@ struct ValueKind {
 }
 
 impl ValueKind {
-    /// Every kind a field expression of `emit!` may have (§19 rule 11): the five rows of the §1 table, the composites one by one.
+    /// Every kind a field expression of `emit` may have (§19 rule 11): the five rows of the §1 table, the composites one by one.
     fn all() -> Vec<ValueKind> {
         vec![
             ValueKind { name: "boolean", type_text: "bool", value_text: "true", carried: true },

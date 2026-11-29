@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::body::{Arg, ExprKind, ExprNode, Lit, LitKind, PatNode, PathNode, StmtNode, TypeNode};
-use super::decl::{DeclData, DeclKind, NamespaceData, NamespaceOrigin};
+use super::decl::{DeclData, DeclKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
 use super::language_items::{LanguageItem, LanguageItems};
@@ -446,6 +446,11 @@ impl Design {
     /// The declaration with this id. Ids come from this design.
     pub fn decl_data(&self, id: DeclId) -> &DeclData {
         &self.decls[id.index()]
+    }
+
+    /// The named variadic parameter `function` declares (§3.2.11), `None` for a function that declares none.
+    pub fn named_variadic(&self, function: DeclId) -> Option<DeclId> {
+        self.decl_data(function).children.iter().copied().find(|child| matches!(self.decl_data(*child).kind, DeclKind::FnParam(FnParamData::Variadic { .. })))
     }
 
     pub fn decl_count(&self) -> usize {

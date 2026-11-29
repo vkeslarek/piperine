@@ -686,7 +686,7 @@ fn the_interpreter_refuses_each_analog_structure_form_by_name() {
 
 #[test]
 fn the_interpreter_refuses_each_analog_operator_by_name() {
-    // AO-11: a body that holds a `ddx`, a `delay`, a `noise`, a `simparam` or an `emit!` in `analog`
+    // AO-11: a body that holds a `ddx`, a `delay`, a `noise`, a `simparam` or an `emit` in `analog`
     // is rejected, one entry naming the form; the compiled backend runs each (R1).
     let held = |ir: Ir, form: &str| {
         let Err(rejected) = Interpreter::new(Arc::new(ir)) else { panic!("{form}: the design was accepted") };

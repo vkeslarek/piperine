@@ -391,15 +391,17 @@ fn emit_is_typed_in_a_reaction() {
 }
 
 #[test]
-fn a_repeated_or_reserved_field_is_e0604() {
+fn a_repeated_field_is_e0604_and_an_event_field_is_a_bool() {
     // DIG-05 AC 12 (§19 rule 11): a field name is distinct within one `emit`. The error is at the
-    // field.
+    // field. An `Event` in a field position is read as a `bool` (§13), so it is no field of another kind.
     for (fields, at) in [("a: 1.0, a: 2.0", "a: 2.0"), ("a: 1.0, b: 2.0, a: true", "a: true")] {
         let src = format!("module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ emit(\"s\", {fields}); }} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0604"], "{fields}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{fields}");
     }
+    let event = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"s\", e: clk.rise()); } }";
+    CheckedSource::assert_standard_top_clean(event, "Top");
 }
 
 #[test]
@@ -676,8 +678,8 @@ fn a_function_returning_event_outside_an_event_position_is_e0441() {
 
 #[test]
 fn an_emit_to_a_reserved_stream_is_e0603() {
-    // §19 rule 4 (code-clarity T119): `sim` and `checks` are written by `finish` and `check` alone; `emit`, in either
-    // form, is `E0603` wherever it is written.
+    // §19 rule 4 (code-clarity T119): `sim` and `checks` are written by `finish` and `check` alone; `emit` is `E0603`
+    // wherever it is written.
     for src in [
         "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"sim\", finish: true); } }",
         "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"checks\", pass: true); } }",

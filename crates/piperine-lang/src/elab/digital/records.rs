@@ -9,13 +9,13 @@
 //! reaction holding the arguments. A `str` that is no text after inlining is `P0001`.
 
 use super::DigitalLowering;
-use piperine_ir::{ReservedStream, EmitField, Expr, ExprId as LoweredExpr, Origin, Stmt, Stream, StreamField, StmtId as LoweredStmt, TraceSite, ValueType};
+use piperine_ir::{ReservedField, ReservedStream, EmitField, Expr, ExprId as LoweredExpr, Origin, Stmt, Stream, StreamField, StmtId as LoweredStmt, TraceSite, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
-use crate::msl::Diagnostic;
-use crate::pom::{BinOp, BlockNode, DeclId, DeclKind, ExprId, ExprKind, FnParamData, LanguageItem, Resolution};
+use crate::msl::{Diagnostic, Span};
+use crate::pom::{BinOp, BlockNode, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution};
 use crate::types::{Callee, RecordArgument, Ty};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
@@ -52,13 +52,14 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elab) fn lower_record_statement(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: ExprId) -> Option<bool> {
         let expr = self.peel_parens(expr);
         let node = self.state.design.expr_node(expr).clone();
+        let writer = self.reserved_writer(expr);
         match &node.kind {
-            // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
-            // is lowered where its value is read, a tail included
             // a call of `emit` is one site of the body's stream (§19)
             ExprKind::Call { .. } if self.calls_emit(expr) => Some(self.lower_emit_call(scope, out, expr)),
             // a call of `finish` or `check` is one site of the reserved stream it writes (§19 rule 4)
-            ExprKind::Call { .. } if self.reserved_writer(expr).is_some() => self.reserved_writer(expr).map(|item| self.lower_reserved_call(scope, out, expr, item)),
+            ExprKind::Call { .. } if writer.is_some() => writer.map(|(item, function)| self.lower_reserved_call(scope, out, expr, item, function)),
+            // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
+            // is lowered where its value is read, a tail included
             ExprKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(Ty::Unit)).then(|| self.inline_variadic(scope, out, expr)),
             ExprKind::Call { args, .. } => match self.state.types.callee(expr) {
                 Some(Callee::Function(function)) if self.is_inlined(function) => {
@@ -78,12 +79,7 @@ impl DigitalLowering<'_, '_, '_> {
         let takes_text = self.state.design.decl_data(function).children.iter().any(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::FnParam(_)) && matches!(self.typed_local(*c), Some(Ty::Str)));
         let is_extern = matches!(&self.state.design.decl_data(function).kind, DeclKind::Fn(f) if f.abi.is_some());
         // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
-        !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.named_variadic(function).is_some())
-    }
-
-    /// The named variadic parameter `function` declares (§3.2.11), `None` for a function that declares none.
-    pub(in crate::elab) fn named_variadic(&self, function: DeclId) -> Option<DeclId> {
-        self.state.design.decl_data(function).children.iter().copied().find(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::FnParam(FnParamData::Variadic { .. })))
+        !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.state.design.named_variadic(function).is_some())
     }
 
     /// Whether `function` reads a session parameter: its body calls `simparam`, or calls a function that does, however deep.
@@ -115,10 +111,10 @@ impl DigitalLowering<'_, '_, '_> {
         matches!(self.state.types.callee(call), Some(Callee::Function(function)) if self.state.design.language_items().item(function) == Some(LanguageItem::Emit))
     }
 
-    /// The language item `call` calls when it writes a reserved stream: `finish` or `check`.
-    fn reserved_writer(&self, call: ExprId) -> Option<LanguageItem> {
+    /// The language item `call` calls when it writes a reserved stream, `finish` or `check`, and the function it is.
+    fn reserved_writer(&self, call: ExprId) -> Option<(LanguageItem, DeclId)> {
         match self.state.types.callee(call) {
-            Some(Callee::Function(function)) => self.state.design.language_items().item(function).filter(|item| item.reserved_stream().is_some()),
+            Some(Callee::Function(function)) => self.state.design.language_items().item(function).filter(|item| item.reserved_stream().is_some()).map(|item| (item, function)),
             _ => None,
         }
     }
@@ -126,9 +122,8 @@ impl DigitalLowering<'_, '_, '_> {
     /// `finish(failed, msg)` and `check(kind, name, pass, margin)`: one site of the stream the item writes, with the
     /// arguments given in the order of the parameters; a parameter left out writes no field (§19 rule 4). `finish`
     /// also writes `finish: true`, the field a host reads to end the run.
-    fn lower_reserved_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: ExprId, item: LanguageItem) -> bool {
+    fn lower_reserved_call(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, call: ExprId, item: LanguageItem, function: DeclId) -> bool {
         let Some(stream) = item.reserved_stream() else { return false };
-        let Some(function) = self.reserved_callee(call) else { return false };
         let names: Vec<String> = self
             .state
             .design
@@ -141,7 +136,7 @@ impl DigitalLowering<'_, '_, '_> {
         let slots = self.state.types.binding(call).map(<[_]>::to_vec).unwrap_or_default();
         let mut fields = Vec::new();
         if item == LanguageItem::Finish {
-            fields.push(SiteField::Raised("finish".to_string()));
+            fields.push(SiteField::Raised(ReservedField::Finish.name().to_string()));
         }
         for (name, slot) in names.into_iter().zip(slots) {
             if let Some(value) = slot {
@@ -149,14 +144,6 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         self.lower_site(scope, out, call, stream.name().to_string(), fields)
-    }
-
-    /// The declaration `call` calls, when it is a call of a function.
-    fn reserved_callee(&self, call: ExprId) -> Option<DeclId> {
-        match self.state.types.callee(call) {
-            Some(Callee::Function(function)) => Some(function),
-            _ => None,
-        }
     }
 
     /// `emit(stream, fields)` (§19): one site of the body's stream whose name is the text of `stream`, known at
@@ -192,14 +179,14 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// `P0004` at `span`: a forwarded named variadic is bound to no fields, which no checked model reaches.
-    fn unbound_forward(&mut self, scope: &Scope, span: crate::msl::Span) {
+    fn unbound_forward(&mut self, scope: &Scope, span: Span) {
         let message = "internal error: a forwarded named variadic is bound to no fields".to_string();
         self.report(scope.values.file, Diagnostic::new("P0004", message, span, "this is a bug in the elaborator, not in the model"));
     }
 
     /// `E0604` for each name of `names` written twice once the forwarded fields are in (§3.2.15): whether every name
     /// is distinct.
-    fn distinct_fields(&mut self, scope: &Scope, span: crate::msl::Span, names: &[String]) -> bool {
+    fn distinct_fields(&mut self, scope: &Scope, span: Span, names: &[String]) -> bool {
         let mut seen = std::collections::BTreeSet::new();
         let mut distinct = true;
         for name in names {
@@ -483,7 +470,7 @@ impl DigitalLowering<'_, '_, '_> {
             self.refuse(scope.values.file, data.span, ValueForm::CallOfFunctionWithNoBodyExtern);
             return None;
         };
-        let variadic = self.named_variadic(function)?;
+        let variadic = self.state.design.named_variadic(function)?;
         let Some(slots) = self.state.types.binding(call).map(<[_]>::to_vec) else {
             let span = self.state.design.expr_node(call).span;
             self.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);

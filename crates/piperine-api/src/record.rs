@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_ir::{EmitField, Ir, ReservedStream, Stmt, Stream};
+use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Stmt, Stream};
 use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
 
@@ -194,7 +194,7 @@ impl Streams {
             return None;
         }
         let record = self.record(o, *site, bytes).ok()?;
-        record.holds("finish").then_some(record.time)
+        record.holds(ReservedField::Finish.name()).then_some(record.time)
     }
 
     fn record(&self, o: &Observation, site: Option<(u32, u32)>, bytes: &[u8]) -> Result<Record, Failure> {
@@ -238,7 +238,7 @@ impl Record {
     /// Whether this is a passing check: a record of the reserved `checks` stream whose `pass`
     /// is true. A failing check and a `target` (which has no `pass`) are not.
     pub fn is_passing_check(&self) -> bool {
-        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| name == "pass" && *field == Field::Bool(true))
+        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == Field::Bool(true))
     }
 }
 

@@ -2101,6 +2101,7 @@ pub fn target(name: str, margin: f64) {
 #### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
 ```rust
+/// The text of the file at `path`, read at elaboration (§20).
 pub const extern "intrinsic" fn include_str(path: str) -> str;
 
 pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64

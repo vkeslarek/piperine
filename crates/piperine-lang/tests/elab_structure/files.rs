@@ -40,7 +40,7 @@ struct IncludedSource;
 
 impl IncludedSource {
     /// A top whose child reads the `const` `name`, `include_str(file)`, in a reaction: the only
-    /// place the subset takes a `str` (the `msg` of a `sim` record), so the `const` is reached.
+    /// place the subset takes a `str` (the `msg` of a `notes` record), so the `const` is reached.
     fn reading(name: &str, file: &str) -> String {
         format!(
             "const {name}: str = include_str(\"{file}\");\nmodule Cell(in clk: Bit) {{ }}\ndigital for Cell {{ on clk.rise() {{ emit(\"notes\", msg: {name}); }} }}\nmodule Top() {{ signal clk: Bit = false; let c = Cell(clk); }}\n"

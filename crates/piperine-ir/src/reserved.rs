@@ -33,3 +33,33 @@ impl ReservedStream {
         self.name() == name
     }
 }
+
+/// A field of a reserved stream a host or a backend reads by meaning: the one place the field names are spelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ReservedField {
+    /// `finish` of the `sim` stream: the analysis ends at this record.
+    Finish,
+    /// `failed` of the `sim` stream: the run ended in failure.
+    Failed,
+    /// `pass` of the `checks` stream: whether the check held.
+    Pass,
+    /// `margin` of the `checks` stream: how far a `target` is above its limit.
+    Margin,
+}
+
+impl ReservedField {
+    /// The name the field carries on a record.
+    pub fn name(self) -> &'static str {
+        match self {
+            ReservedField::Finish => "finish",
+            ReservedField::Failed => "failed",
+            ReservedField::Pass => "pass",
+            ReservedField::Margin => "margin",
+        }
+    }
+
+    /// Whether `name` is this field's name.
+    pub fn is(self, name: &str) -> bool {
+        self.name() == name
+    }
+}
