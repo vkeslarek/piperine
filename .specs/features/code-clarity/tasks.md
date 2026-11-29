@@ -3641,6 +3641,8 @@ T152 → T153 → T154 → T155
 
 ### T140: The naming guard is strict
 
+> **Note (coordinator, from the Phase 19 re-verification 2):** strengthen `every_rust_looking_name_of_the_docs_is_declared` (crates/piperine-lang/tests/pom/docs.rs) before or with the strict guard: (N1) split composite backticked spans (signatures, generics like `Option<ReflectedBinding<'d>>`, struct-like cells) into their identifiers and `A::b` pairs and judge each; (N2) judge a variant list against the enum it follows, so a stale type name spelled like some variant (`Index`, `Path`, `Field`) no longer passes.
+
 **What**: Delete the naming allowances (every crate is empty); add `no_renamed_name_survives_in_a_comment` over `renames.tsv`'s old names in comments, doc comments and diagnostics' prose.
 **Where**: `crates/piperine-repository-guards/tests/naming.rs`
 **Depends on**: T139
