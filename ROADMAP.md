@@ -77,12 +77,13 @@ code (user, 2026-11-18 and 2026-11-21).
 5. `spice-models` phase 0 (the `alias` amendment) and phase 9 (`convolve`) — the parts that touch the language, ABI and solver
 6. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed
 7. `spice-models`, the rest (library MSL and parity only, no core change)
-8. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
-9. `foreign-models`
-10. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-11. `python-host`
-12. `lang-server`
-13. `arduino-simulator`, then `esp32-simulator`
+8. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
+9. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
+10. `foreign-models`
+11. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
+12. `python-host`
+13. `lang-server`
+14. `arduino-simulator`, then `esp32-simulator`
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
