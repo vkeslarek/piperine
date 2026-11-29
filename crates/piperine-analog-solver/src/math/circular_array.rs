@@ -1,9 +1,9 @@
 //! `CircularArrayBuffer2` — a fixed-capacity circular history of solution
 //! rows: the integration scheme's time window with zero hot-path
 //! allocation.
-use crate::math::iv::InitialValue;
+use crate::math::initial_value::InitialValue;
 use crate::math::linear::AsIndex;
-use crate::math::num::NumberScalar;
+use crate::math::number::NumberScalar;
 use ndarray::{Array1, Array2, ArrayView1, ArrayViewMut1};
 use num_traits::Zero;
 

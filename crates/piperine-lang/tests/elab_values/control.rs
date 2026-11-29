@@ -1,4 +1,4 @@
-//! Scope: mutation, loops, exits, patterns and function values lowered by `piperine_lang::elab`
+//! Scope: mutation, loops, exits, patterns and function values lowered by `piperine_lang::elaboration`
 //! (feature `composite-values`, CV-01 to CV-07; docs/spec Part I §1.5 to §1.8, §3). Each test
 //! elaborates a design of `Top` and reads the IR it gives: the locals, the statements and the
 //! codes of what is refused. Run-time values are proven from source in `piperine-parity`'s

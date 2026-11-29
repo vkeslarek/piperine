@@ -14,7 +14,7 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// How far the solver may move a value it was given as a current into 1 ohm: its `gmin` and
 /// round-off, not a tolerance of the rows (the rows' values are bit for bit in a reaction).

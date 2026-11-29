@@ -4,7 +4,7 @@
 //! shared immutable bundle handed to every analysis, and the owner of the
 //! one-time process init, MD-06).
 
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::Tolerances;
 use faer::{Par, set_global_parallelism};

@@ -2,7 +2,7 @@
 
 use super::{Declaration, ReflectedExpression, Reflect, ReflectedType};
 use crate::pom::body::QuantityRole;
-use crate::pom::decl::{
+use crate::pom::declaration::{
     DeclarationKind, DeclaredNatureData, NatureFieldNode, QuantityData,
 };
 use crate::pom::resolution::NatureKind;

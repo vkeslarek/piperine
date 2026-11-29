@@ -11,8 +11,8 @@ use super::super::builtin::BuiltinKind;
 use std::collections::BTreeSet;
 
 use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::decl::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData, NatureFieldNode};
-use super::super::decl::BehaviorData;
+use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData, NatureFieldNode};
+use super::super::declaration::BehaviorData;
 use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
 use super::behaviors::BehaviorBinding;

@@ -31,12 +31,12 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 /// prints with a trailing `_`, so it never shadows one of them.
 const RESERVED: &[&str] = &[
     // crates, the runtime module, the export and the two thunks
-    "std", "core", "alloc", "piperine_abi", "rt", "piperine_abi_1", "piperine_derive_3", "library", "module",
+    "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "library", "module",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
     // rt
-    "Real", "Dual",
+    "RuntimeReal", "RealDual",
     // piperine_abi::device
     "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues",
     // piperine_abi::layout
@@ -325,8 +325,8 @@ mod tests {
             ("arg_4", "arg_4"),
             ("Ok", "Ok_"),
             ("f64", "f64_"),
-            ("Real", "Real_"),
-            ("rt", "rt_"),
+            ("RuntimeReal", "RuntimeReal_"),
+            ("runtime", "runtime_"),
             ("module", "module_"),
             ("library", "library_"),
             ("_new", "_new"),
@@ -361,7 +361,7 @@ mod tests {
         t.indented(|t| {
             t.line("use super::*;");
             t.line("");
-            t.line("fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {");
+            t.line("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {");
             t.indented(|t| {
                 t.comment("b0.flow", &at);
                 t.line("let b0_flow = (p - n) / r;");
@@ -375,7 +375,7 @@ mod tests {
 pub mod resistor {
     use super::*;
 
-    fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {
+    fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
         // b0.flow @ tests/e2e/twins/devices.msl:8:23
         let b0_flow = (p - n) / r;
         [b0_flow]

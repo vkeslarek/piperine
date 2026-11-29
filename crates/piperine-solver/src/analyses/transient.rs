@@ -27,9 +27,9 @@ pub use system::{TransientSystem, UicClamp};
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::circuit::CircuitInstance;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::AsIndex;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::device::AssemblyAmbient;
@@ -39,7 +39,7 @@ use std::collections::HashMap;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
 use crate::analyses::adapters::{DigitalSide, Settled, TransientSide};
-use crate::core::result::{ReentryState, Result};
+use crate::circuit::result::{ReentryState, Result};
 use crate::protocol::{Ended, Protocol, ProtocolOptions, StepStatistics};
 
 use scheduled_sets::{HostCommits, ScheduledWrite};
@@ -48,7 +48,7 @@ use step_control::TimeLoop;
 #[cfg(test)]
 mod step_tests {
     use super::*;
-    use crate::core::net::CoreNet;
+    use crate::circuit::net::CoreNet;
     use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
     use std::sync::Arc;
 
@@ -58,7 +58,7 @@ mod step_tests {
         let mut values = HashMap::new();
         values.insert(var.clone(), 1.25);
         let names: Arc<[String]> = vec!["d0".to_string(), "top.clk".to_string()].into();
-        let digital = crate::core::result::DigitalNets::new(names, vec![vec![1, 1], vec![0, 1]]);
+        let digital = crate::circuit::result::DigitalNets::new(names, vec![vec![1, 1], vec![0, 1]]);
         let step = TransientStep::new(0.0, values).with_digital(digital);
 
         let analog_net: CoreNet = (&AnalogReference::new(var.clone(), 0)).into();
@@ -117,7 +117,7 @@ impl<'a> TransientSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         Self::with_plan(circuit, options, context, piperine_analog_solver::convergence::ConvergencePlan::default())
     }
 
@@ -129,7 +129,7 @@ impl<'a> TransientSolver<'a> {
         options: TransientAnalysisOptions,
         context: AnalysisContext,
         plan: piperine_analog_solver::convergence::ConvergencePlan,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
         if options.keep == Keep::Last && (options.record_device_state || !options.probe_selection.requests.is_empty()) {
@@ -195,8 +195,8 @@ impl<'a> TransientSolver<'a> {
     /// silently record nothing.
     fn validate_probe_selection(
         circuit: &CircuitInstance,
-        selection: &crate::core::introspect::ProbeSelection,
-    ) -> crate::core::result::Result<()> {
+        selection: &crate::circuit::introspect::ProbeSelection,
+    ) -> crate::circuit::result::Result<()> {
         let bound = &circuit.abi;
         for (label, observable) in &selection.requests {
             let Some((terms, vars)) = bound.analog.observable_names(label) else {
@@ -241,7 +241,7 @@ impl<'a> TransientSolver<'a> {
     /// Pushes one row of initial values onto the Newton history and, for a
     /// circuit of devices, the same row onto every `DDT` term's history, so
     /// the two stay aligned (the equilibrium rows count as `STATIC`).
-    fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::core::result::Result<()> {
+    fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::circuit::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
@@ -361,8 +361,8 @@ impl<'a> TransientSolver<'a> {
     /// values and the `VAR` watches' accepted values, all of them when the
     /// selection is empty (`record_device_state`), else the requested ones.
     fn collect_instance_banks(
-        bound: &crate::core::bind::BindBound,
-        selection: &crate::core::introspect::ProbeSelection,
+        bound: &crate::circuit::bind::BindBound,
+        selection: &crate::circuit::introspect::ProbeSelection,
     ) -> HashMap<String, (Vec<f64>, Vec<f64>)> {
         let mut device_state = HashMap::new();
         let selective = !selection.requests.is_empty();
@@ -567,7 +567,7 @@ impl TransientSolver<'_> {
             .collect();
         let state = ReentryState {
             digital: bound.digital.checkpoint(),
-            nets: std::sync::Arc::new(crate::core::result::DigitalNets::new(run.net_names.clone(), nets)),
+            nets: std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets)),
             assembly: bound.analog.snapshot(),
             cap: run.cap,
             analog: self.analog_resume(&run),

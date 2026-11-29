@@ -1,4 +1,4 @@
-//! Scope: files read at elaboration (`piperine_lang::elab::IncludedFiles`, PI-08 AC 1, 3 to 5,
+//! Scope: files read at elaboration (`piperine_lang::elaboration::IncludedFiles`, PI-08 AC 1, 3 to 5,
 //! spec part VI §20): `include_str` in a `const` gives the file's text, the path resolved beside
 //! the source file, each resolved path read once; an unreadable file is `E0612` naming the
 //! resolved path, a file that is not UTF-8 is `E0613` with the byte offset of the first invalid
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_ir::{TypeConstant, IrReal};
-use piperine_lang::elab::{CompositeKind, ConstEval, ConstFault, ConstTree, Elaborator, FileFault};
+use piperine_lang::elaboration::{CompositeKind, ConstEval, ConstFault, ConstTree, Elaborator, FileFault};
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, Reflect};
 use piperine_lang::types::Types;
 use piperine_lang_fixtures::elaboration::SourceElaboration;

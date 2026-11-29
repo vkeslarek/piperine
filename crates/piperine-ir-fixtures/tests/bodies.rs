@@ -5,7 +5,7 @@
 use piperine_ir::{BodyId, IrBuilder};
 use piperine_ir_fixtures::devices::Devices;
 use piperine_ir_fixtures::digital::Buck;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 /// One body builder of the crate, by the name its tests know it by.
 struct BodyBuilder {

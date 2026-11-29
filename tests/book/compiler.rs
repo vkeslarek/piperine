@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use piperine::{TableCell, RequestOverrides, ApiProject, Session};
 use piperine_cli::{Cli, Invocation};
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use piperine_lang::pom::Design;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::corpus::{Corpus, Twin};
@@ -151,9 +151,9 @@ fn the_rust_backend_prints_one_source_file_and_loads_the_library_it_builds() {
     assert!(source.contains("use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};"), "the library is loaded through the device ABI");
     assert!(source.contains("// Resistor.analog @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
     assert!(source.contains("// contribution to i(p, n), branch b0 @ devices.msl:8:34"), "and the position of the contribution inside it");
-    assert!(source.contains("fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");
+    assert!(source.contains("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");
     assert!(source.contains("let b0_flow_ = (p - n) / r;"), "the current of the resistor, over any number type");
-    assert!(source.contains("Self::terms_block(Dual::<2>::seeded(") && source.contains("Dual::<2>::constant(r)"), "run with dual numbers it also gives the derivatives");
+    assert!(source.contains("Self::terms_block(RealDual::<2>::seeded(") && source.contains("RealDual::<2>::constant(r)"), "run with dual numbers it also gives the derivatives");
 }
 
 #[test]

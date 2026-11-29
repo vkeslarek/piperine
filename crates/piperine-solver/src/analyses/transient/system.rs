@@ -10,7 +10,7 @@ use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
 
 use crate::analyses::AnalysisContext;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::circuit::CircuitInstance;
 
 // UIC hold clamps (ngspice `CKTsetIC` analog): an `@initial` branch seed
 // is enforced during the t=0 solve and held through the first accepted
@@ -81,7 +81,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
     fn assemble(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
         let mut stamps = Vec::new();
         self.assemble_device(state, &mut stamps)?;
         Ok(stamps)
@@ -91,7 +91,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         &mut self,
         state: &CircularArrayBuffer2<f64>,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
-    ) -> crate::core::result::Result<()> {
+    ) -> crate::circuit::result::Result<()> {
         self.assemble_device(state, out)
     }
 
@@ -147,7 +147,7 @@ impl TransientSystem<'_> {
         &mut self,
         state: &CircularArrayBuffer2<f64>,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
-    ) -> crate::core::result::Result<()> {
+    ) -> crate::circuit::result::Result<()> {
         let owned;
         let x: &[f64] = match state.latest().and_then(|row| row.to_slice()) {
             Some(row) => row,
@@ -180,7 +180,7 @@ impl TransientSystem<'_> {
     }
 
     /// The error a callback met during the solve just run, if any.
-    pub(super) fn take_callback_error(&mut self) -> crate::core::result::Result<()> {
+    pub(super) fn take_callback_error(&mut self) -> crate::circuit::result::Result<()> {
         self.callback_error.take().map_or(Ok(()), Err)
     }
 }

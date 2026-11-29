@@ -474,7 +474,7 @@ impl ExpressionTyping<'_, '_> {
         let name = method.text.as_str();
         let type_name = recv_ty.name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type
-        let removed_help = if self.project_defines(name) { None } else { crate::msl::diag::RemovedNames::method_help(name) };
+        let removed_help = if self.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
         // a struct or an enum has the project's methods and no others (§3.1.7), so a miss is absent
         let own_only = matches!(recv_ty, CheckedType::Struct(_) | CheckedType::Enum(_));
         // a carrier method (`changed`, `prev`, ..) is no method of a value's type either (Appendix H rule 1)

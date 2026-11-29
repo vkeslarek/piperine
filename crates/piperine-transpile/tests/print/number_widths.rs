@@ -4,21 +4,21 @@
 //! Rust's own `f32` arithmetic evaluated in the test and `piperine-numbers` called in the test.
 
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 
 use std::ops::{Add, BitAnd, BitOr, BitXor, Div, Mul, Neg, Not, Rem, Shl, Shr, Sub};
 use std::process::Command;
 
-use alone::Alone;
+use single_body::Alone;
 use digital::DigitalExpressionBuilder;
 use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
 use piperine_transpile::print::ExpressionPrinter;
-use piperine_transpile::rt::int::{Int, UInt};
-use piperine_transpile::rt::numbers::half::Float16;
-use piperine_transpile::rt::numbers::quad::Float128;
-use piperine_transpile::rt::numbers::wide::{WideInteger, WideUnsignedInteger};
-use piperine_transpile::rt::widths::{Convert, FloatRepr};
-use piperine_transpile::rt::{NUMBER_FILES, Runtime, RuntimeForms};
+use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
+use piperine_transpile::runtime::numbers::half::Float16;
+use piperine_transpile::runtime::numbers::quad::Float128;
+use piperine_transpile::runtime::numbers::wide::{WideInteger, WideUnsignedInteger};
+use piperine_transpile::runtime::widths::{Convert, FloatRepr};
+use piperine_transpile::runtime::{NUMBER_FILES, Runtime, RuntimeForms};
 use piperine_transpile::Rustc;
 
 /// The paths of the files a runtime is made of.
@@ -35,22 +35,22 @@ impl EmbeddedPaths {
 fn a_design_without_number_widths_gets_todays_runtime_files() {
     // MD-63 item 1 and the cache keys: a design that uses none of the new types gets exactly the files it had,
     // whatever the switch `numbers: false` says, so no existing cache entry or golden moves
-    assert_eq!(EmbeddedPaths::paths(Runtime::files(false)), ["rt.rs"], "an analog-only design has `real.rs` alone as `rt.rs`");
+    assert_eq!(EmbeddedPaths::paths(Runtime::files(false)), ["runtime.rs"], "an analog-only design has `real.rs` alone as `runtime.rs`");
     assert_eq!(
         EmbeddedPaths::paths(Runtime::files(true)),
-        ["rt.rs", "rt/real.rs", "rt/int.rs", "rt/pin.rs", "rt/control.rs", "rt/commits.rs", "rt/array.rs", "rt/table.rs"],
-        "a digital design gets the files of `rt`"
+        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs"],
+        "a digital design gets the files of `runtime`"
     );
     for digital in [false, true] {
         assert_eq!(Runtime::files_for(RuntimeForms { digital, numbers: false }), Runtime::files(digital), "digital: {digital}");
     }
 
-    // a design that uses a number width gets those files, then `rt/numbers.rs`, every library file and `rt/widths.rs`,
+    // a design that uses a number width gets those files, then `runtime/numbers.rs`, every library file and `runtime/widths.rs`,
     // and a root that re-exports the types the printer spells
     let with = Runtime::files_for(RuntimeForms { digital: false, numbers: true });
     let with_paths = EmbeddedPaths::paths(with.clone());
     assert_eq!(with_paths[1..8], EmbeddedPaths::paths(Runtime::files(true))[1..], "the digital files follow the root unchanged");
-    assert!(with_paths.contains(&"rt/numbers.rs") && with_paths.contains(&"rt/widths.rs"));
+    assert!(with_paths.contains(&"runtime/numbers.rs") && with_paths.contains(&"runtime/widths.rs"));
     for (path, text) in NUMBER_FILES {
         assert!(with.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
@@ -61,7 +61,7 @@ fn a_design_without_number_widths_gets_todays_runtime_files() {
     // the library's own files are what the leaf crate holds on disk: verbatim, not a copy that can drift
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-numbers/src");
     for (path, text) in NUMBER_FILES {
-        let name = path.trim_start_matches("rt/numbers/");
+        let name = path.trim_start_matches("runtime/numbers/");
         assert_eq!(std::fs::read_to_string(directory.join(name)).expect("a library file"), text, "{name}");
     }
 }
@@ -71,20 +71,20 @@ fn a_design_without_number_widths_gets_todays_runtime_files() {
 /// The root of the probe's runtime: the files that need no ABI crate, and the numeric library.
 const PROBE_ROOT: &str = "\
 pub mod control;
-pub mod int;
+pub mod integer;
 pub mod pin;
 pub mod real;
 pub mod numbers;
 pub mod widths;
 
 #[allow(unused_imports)]
-pub use control::{Depth, Index, Panic, Trips};
+pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 #[allow(unused_imports)]
 pub use pin::{Carried, LevelWords};
 #[allow(unused_imports)]
-pub use int::{Int, UInt, Unwrap};
+pub use integer::{Integer, UnsignedInteger, Unwrap};
 #[allow(unused_imports)]
-pub use real::{Dual, Real};
+pub use real::{RealDual, RuntimeReal};
 #[allow(unused_imports)]
 pub use numbers::half::Float16;
 #[allow(unused_imports)]
@@ -103,14 +103,14 @@ impl NumberProbe {
     fn run(functions: &[String], main: &str) -> String {
         let dir = tempfile::tempdir().expect("a temp dir");
         let root = dir.path();
-        std::fs::create_dir_all(root.join("rt/numbers")).expect("rt dirs");
-        std::fs::write(root.join("rt.rs"), PROBE_ROOT).expect("rt.rs");
+        std::fs::create_dir_all(root.join("runtime/numbers")).expect("rt dirs");
+        std::fs::write(root.join("runtime.rs"), PROBE_ROOT).expect("runtime.rs");
         for (path, text) in Runtime::files_for(RuntimeForms { digital: false, numbers: true }) {
-            if !matches!(path, "rt.rs" | "rt/commits.rs" | "rt/array.rs" | "rt/table.rs") {
+            if !matches!(path, "runtime.rs" | "runtime/commits.rs" | "runtime/array.rs" | "runtime/table.rs") {
                 std::fs::write(root.join(path), text).expect("a runtime file");
             }
         }
-        let program = format!("mod rt;\n#[allow(unused_imports)]\nuse rt::Real;\n\n{}\n\n{main}\n", functions.join("\n\n"));
+        let program = format!("mod runtime;\n#[allow(unused_imports)]\nuse runtime::RuntimeReal;\n\n{}\n\n{main}\n", functions.join("\n\n"));
         std::fs::write(root.join("main.rs"), &program).expect("main.rs");
         let compiler = std::env::var_os("PIPERINE_RUSTC").unwrap_or_else(|| "rustc".into());
         let built = Command::new(compiler)
@@ -192,7 +192,7 @@ impl Sample for f32 {
 impl Sample for Float16 {
     const BITS: u32 = 16;
     fn ir_type() -> ValueType { ValueType::F16 }
-    fn spelled() -> &'static str { "rt::Float16" }
+    fn spelled() -> &'static str { "runtime::Float16" }
     fn bits(self) -> u128 { u128::from(self.to_bits()) }
     fn minimum(self, other: Self) -> Self { self.min(other) }
     fn maximum(self, other: Self) -> Self { self.max(other) }
@@ -211,7 +211,7 @@ impl Sample for Float16 {
 impl Sample for Float128 {
     const BITS: u32 = 128;
     fn ir_type() -> ValueType { ValueType::F128 }
-    fn spelled() -> &'static str { "rt::Float128" }
+    fn spelled() -> &'static str { "runtime::Float128" }
     fn bits(self) -> u128 { self.to_bits() }
     fn minimum(self, other: Self) -> Self { self.min(other) }
     fn maximum(self, other: Self) -> Self { self.max(other) }
@@ -229,7 +229,7 @@ impl Sample for Float128 {
 
 /// An integer type wider than 64 bits, and the oracle of what its printed code computes: the
 /// library called directly in the test.
-trait WideSample: Copy + Ord + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + BitAnd<Output = Self> + BitOr<Output = Self> + BitXor<Output = Self> + Neg<Output = Self> + Not<Output = Self> + Shl<UInt<8>, Output = Self> + Shr<UInt<8>, Output = Self> + piperine_transpile::rt::widths::IntegerRepr {
+trait WideSample: Copy + Ord + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + BitAnd<Output = Self> + BitOr<Output = Self> + BitXor<Output = Self> + Neg<Output = Self> + Not<Output = Self> + Shl<UnsignedInteger<8>, Output = Self> + Shr<UnsignedInteger<8>, Output = Self> + piperine_transpile::runtime::widths::IntegerRepr {
     /// The IR type.
     fn ir_type() -> ValueType;
     /// The Rust spelling of the type in generated code.
@@ -254,7 +254,7 @@ trait WideSample: Copy + Ord + Add<Output = Self> + Sub<Output = Self> + Mul<Out
 
 impl WideSample for WideUnsignedInteger<200, 4> {
     fn ir_type() -> ValueType { ValueType::UnsignedInteger(200) }
-    fn spelled() -> &'static str { "rt::WideUnsignedInteger::<200, 4>" }
+    fn spelled() -> &'static str { "runtime::WideUnsignedInteger::<200, 4>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0x1234_5678_9abc_def0 ^ seed, 0xfedc_ba98_7654_3210, 0x0f0f_0f0f_0f0f_0f0f, seed & 0xff] }
     fn of(limbs: &[u64]) -> Self { WideUnsignedInteger::from_limbs(limbs) }
     fn decimal(self) -> String { self.to_decimal_string() }
@@ -267,7 +267,7 @@ impl WideSample for WideUnsignedInteger<200, 4> {
 
 impl WideSample for WideInteger<100, 2> {
     fn ir_type() -> ValueType { ValueType::Integer(100) }
-    fn spelled() -> &'static str { "rt::WideInteger::<100, 2>" }
+    fn spelled() -> &'static str { "runtime::WideInteger::<100, 2>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0xdead_beef_0bad_f00d ^ seed, 0x0000_0007_bcde_f012] }
     fn of(limbs: &[u64]) -> Self { WideInteger::from_limbs(limbs) }
     fn decimal(self) -> String { self.to_decimal_string() }
@@ -280,7 +280,7 @@ impl WideSample for WideInteger<100, 2> {
 
 impl WideSample for WideUnsignedInteger<65, 2> {
     fn ir_type() -> ValueType { ValueType::UnsignedInteger(65) }
-    fn spelled() -> &'static str { "rt::WideUnsignedInteger::<65, 2>" }
+    fn spelled() -> &'static str { "runtime::WideUnsignedInteger::<65, 2>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0xffff_ffff_ffff_fff0 ^ seed, 1] }
     fn of(limbs: &[u64]) -> Self { WideUnsignedInteger::from_limbs(limbs) }
     fn decimal(self) -> String { self.to_decimal_string() }
@@ -393,14 +393,14 @@ impl Library {
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.unary(op, p[0], ty_a));
             self.expect(&format!("{prefix}_{name}({at})"), &ty, want.decimal());
         }
-        // shifts: by an `rt::UInt<8>`, and by a wide integer (§1.4.3)
-        for (name, op, want) in [("shl", BinaryOp::Shl, a << UInt::<8>::new(70)), ("shr", BinaryOp::Shr, a >> UInt::<8>::new(70))] {
+        // shifts: by an `runtime::UnsignedInteger<8>`, and by a wide integer (§1.4.3)
+        for (name, op, want) in [("shl", BinaryOp::Shl, a << UnsignedInteger::<8>::new(70)), ("shr", BinaryOp::Shr, a >> UnsignedInteger::<8>::new(70))] {
             let ty_a = ty.clone();
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ValueType::UnsignedInteger(8)], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
-            self.expect(&format!("{prefix}_{name}({at}, rt::UInt::<8>::new(70))"), &ty, want.decimal());
+            self.expect(&format!("{prefix}_{name}({at}, runtime::UnsignedInteger::<8>::new(70))"), &ty, want.decimal());
             let (ty_a, amount) = (ty.clone(), ValueType::UnsignedInteger(70));
             self.function(&format!("{prefix}_{name}_wide"), &[ty_a.clone(), amount], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
-            self.expect(&format!("{prefix}_{name}_wide({at}, rt::WideUnsignedInteger::<70, 2>::from_u64(70))"), &ty, want.decimal());
+            self.expect(&format!("{prefix}_{name}_wide({at}, runtime::WideUnsignedInteger::<70, 2>::from_u64(70))"), &ty, want.decimal());
         }
         for (name, method, want) in [("min", ValueMethod::Min, a.min(b)), ("max", ValueMethod::Max, a.max(b)), ("rem_euclid", ValueMethod::RemEuclid, a.euclid(divisor)), ("saturating_add", ValueMethod::SaturatingAdd, a.saturated(b))] {
             let ty_a = ty.clone();
@@ -413,7 +413,7 @@ impl Library {
         self.expect(&format!("{prefix}_add_overflows({at}, {bt})"), &ValueType::Bool, a.overflows(b).to_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_pow"), &[ty_a.clone(), ValueType::UnsignedInteger(32)], ty_a.clone(), |x, p| x.method(ValueMethod::Pow, p[0], vec![p[1]], ty_a));
-        self.expect(&format!("{prefix}_pow({at}, rt::UInt::<32>::new(3))"), &ty, a.power(3).decimal());
+        self.expect(&format!("{prefix}_pow({at}, runtime::UnsignedInteger::<32>::new(3))"), &ty, a.power(3).decimal());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_clamp"), &[ty_a.clone(), ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(ValueMethod::Clamp, p[0], vec![p[1], p[2]], ty_a));
         self.expect(&format!("{prefix}_clamp({at}, {dt}, {bt})"), &ty, if divisor <= b { a.clamped(divisor, b) } else { a.clamped(b, divisor) }.decimal());
@@ -436,13 +436,13 @@ impl Library {
     /// Every `as` of a wide integer type: to and from narrow integers, `bool`, other wide integers and floats.
     fn wide_casts<T: WideSample>(&mut self, prefix: &str, at: &str) {
         let (ty, a) = (T::ir_type(), T::of(&T::limbs(0x55)));
-        let to_u8 = (ValueType::UnsignedInteger(8), Convert::integer_to_integer::<T, UInt<8>>(a).get().to_string());
+        let to_u8 = (ValueType::UnsignedInteger(8), Convert::integer_to_integer::<T, UnsignedInteger<8>>(a).get().to_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_to_u8"), &[ty_a.clone()], to_u8.0.clone(), |x, p| x.cast(p[0], ValueType::UnsignedInteger(8), ValueType::UnsignedInteger(8)));
         self.expect(&format!("{prefix}_to_u8({at})"), &to_u8.0, to_u8.1);
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_from_i8"), &[ValueType::Integer(8)], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
-        self.expect(&format!("{prefix}_from_i8(rt::Int::<8>::new(-3))"), &ty, Convert::integer_to_integer::<Int<8>, T>(Int::new(-3)).decimal());
+        self.expect(&format!("{prefix}_from_i8(runtime::Integer::<8>::new(-3))"), &ty, Convert::integer_to_integer::<Integer<8>, T>(Integer::new(-3)).decimal());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_from_bool"), &[ValueType::Bool], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
         self.expect(&format!("{prefix}_from_bool(true)"), &ty, T::of(&[1, 0, 0, 0]).decimal());
@@ -474,7 +474,7 @@ impl Library {
         let (ty, rust) = (T::ir_type(), T::spelled());
         let (a, b, c) = (T::of(2.5), T::of(0.1), T::of(-3.75));
         let text = |v: T| format!("{rust}::from_bits({}_u{})", v.bits(), T::BITS);
-        let prefix = rust.replace("rt::", "").to_lowercase();
+        let prefix = rust.replace("runtime::", "").to_lowercase();
         let (at, bt, ct) = (text(a), text(b), text(c));
         for (name, op, want) in [("add", BinaryOp::Add, a + b), ("sub", BinaryOp::Sub, a - b), ("mul", BinaryOp::Mul, a * b), ("div", BinaryOp::Div, a / b)] {
             let (ty_a, ty_b) = (ty.clone(), ty.clone());
@@ -507,7 +507,7 @@ impl Library {
         }
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_powi"), &[ty_a.clone(), ValueType::Integer(32)], ty_a.clone(), |x, p| x.method(ValueMethod::Powi, p[0], vec![p[1]], ty_a));
-        self.expect(&format!("{prefix}_powi({at}, rt::Int::<32>::new(3))"), &ty, a.powi(3).bits().to_string());
+        self.expect(&format!("{prefix}_powi({at}, runtime::Integer::<32>::new(3))"), &ty, a.powi(3).bits().to_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_clamp"), &[ty_a.clone(), ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(ValueMethod::Clamp, p[0], vec![p[1], p[2]], ty_a));
         self.expect(&format!("{prefix}_clamp({ct}, {bt}, {at})"), &ty, c.clamp(b, a).bits().to_string());
@@ -533,17 +533,17 @@ impl Library {
         self.expect(&format!("{prefix}_from_f64(0.1_f64)"), &ty, T::of(0.1).bits().to_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_to_u8"), &[ty_a.clone()], ValueType::UnsignedInteger(8), |x, p| x.cast(p[0], ValueType::UnsignedInteger(8), ValueType::UnsignedInteger(8)));
-        self.expect(&format!("{prefix}_to_u8({at})"), &ValueType::UnsignedInteger(8), Convert::float_to_integer::<T, UInt<8>>(a).get().to_string());
-        self.expect(&format!("{prefix}_to_u8({ct})"), &ValueType::UnsignedInteger(8), Convert::float_to_integer::<T, UInt<8>>(c).get().to_string());
+        self.expect(&format!("{prefix}_to_u8({at})"), &ValueType::UnsignedInteger(8), Convert::float_to_integer::<T, UnsignedInteger<8>>(a).get().to_string());
+        self.expect(&format!("{prefix}_to_u8({ct})"), &ValueType::UnsignedInteger(8), Convert::float_to_integer::<T, UnsignedInteger<8>>(c).get().to_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_from_i32"), &[ValueType::Integer(32)], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
-        self.expect(&format!("{prefix}_from_i32(rt::Int::<32>::new(-7))"), &ty, Convert::integer_to_float::<Int<32>, T>(Int::new(-7)).bits().to_string());
+        self.expect(&format!("{prefix}_from_i32(runtime::Integer::<32>::new(-7))"), &ty, Convert::integer_to_float::<Integer<32>, T>(Integer::new(-7)).bits().to_string());
         let (wide_ty, ty_a) = (ValueType::UnsignedInteger(200), ty.clone());
         self.function(&format!("{prefix}_to_u200"), &[ty_a.clone()], wide_ty.clone(), |x, p| x.cast(p[0], wide_ty.clone(), wide_ty));
         self.expect(&format!("{prefix}_to_u200({at})"), &ValueType::UnsignedInteger(200), Convert::float_to_integer::<T, WideUnsignedInteger<200, 4>>(a).to_decimal_string());
         let (wide_ty, ty_a) = (ValueType::Integer(100), ty.clone());
         self.function(&format!("{prefix}_from_i100"), &[wide_ty.clone()], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
-        self.expect(&format!("{prefix}_from_i100(rt::WideInteger::<100, 2>::from_i128(-123456789012345678))"), &ty, Convert::integer_to_float::<WideInteger<100, 2>, T>(WideInteger::from_i128(-123456789012345678)).bits().to_string());
+        self.expect(&format!("{prefix}_from_i100(runtime::WideInteger::<100, 2>::from_i128(-123456789012345678))"), &ty, Convert::integer_to_float::<WideInteger<100, 2>, T>(WideInteger::from_i128(-123456789012345678)).bits().to_string());
         self.float_pair::<T, f32>(prefix, at, a);
         self.float_pair::<T, Float16>(prefix, at, a);
         self.float_pair::<T, Float128>(prefix, at, a);
@@ -555,7 +555,7 @@ impl Library {
             return;
         }
         let (from, to) = (T::ir_type(), U::ir_type());
-        let name = format!("{prefix}_to_{}", U::spelled().replace("rt::", "").to_lowercase());
+        let name = format!("{prefix}_to_{}", U::spelled().replace("runtime::", "").to_lowercase());
         let to_a = to.clone();
         self.function(&name, &[from], to.clone(), |x, p| x.cast(p[0], to_a.clone(), to_a));
         self.expect(&format!("{name}({at})"), &to, Convert::float_to_float::<T, U>(a).bits().to_string());

@@ -11,7 +11,7 @@
 
 use logos::Logos;
 
-use super::diag::Diagnostic;
+use super::diagnostic::Diagnostic;
 use super::span::Span;
 
 /// Reserved words, spelled as in the source.

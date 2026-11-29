@@ -8,7 +8,7 @@
 
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -67,7 +67,7 @@ impl JumpCircuit {
         let source = builder.node("source");
         let output = builder.node("output");
         builder.device(
-            mixed::BitDigitalToAnalog::module(),
+            mixed_design::BitDigitalToAnalog::module(),
             "dac",
             &[("vref", ParamValue::Real(1.0))],
             &[JumpCircuit::net("code"), BindPort::Node(source.clone())],
@@ -92,7 +92,7 @@ impl JumpRun {
     fn run_with_a_landing_in_the_first_step() -> (TransientAnalysisResult, Vec<Vec<u8>>) {
         let mut builder = CircuitBuilder::new("landing inside the first step");
         let out = JumpCircuit::sine_rc(&mut builder);
-        builder.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(LANDING))], &[JumpCircuit::net("go")]);
+        builder.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(LANDING))], &[JumpCircuit::net("go")]);
         builder.device(digital::Sampler::module(), "sample", &[], &[BindPort::Node(out), JumpCircuit::net("go"), JumpCircuit::net("sampled")]);
         builder.device(digital::MultiRecorder::module(), "rec", &[], &[JumpCircuit::net("go"), JumpCircuit::net("log")]);
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -143,7 +143,7 @@ fn a_landing_step_over_the_tolerance_is_rejected_and_retaken_smaller() {
 fn the_instants_run_ahead_of_a_rejected_step_leave_no_record() {
     let (result, records) = JumpRun::run_with_a_landing_in_the_first_step();
     assert!(result.stats.rejected_truncation >= 1);
-    assert!(mixed::ReactionCounts::of("recorder") >= 2, "the instant ran again after the rejection ({})", mixed::ReactionCounts::of("recorder"));
+    assert!(mixed_design::ReactionCounts::of("recorder") >= 2, "the instant ran again after the rejection ({})", mixed_design::ReactionCounts::of("recorder"));
     let expected: Vec<Vec<u8>> = (1..=8u8).map(|i| vec![i]).collect();
     assert_eq!(records, expected, "each record reaches the sink once");
 }

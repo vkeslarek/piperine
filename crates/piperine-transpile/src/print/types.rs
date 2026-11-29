@@ -248,7 +248,7 @@ impl TypeItems<'_> {
         if self.holds_real(&Self::as_value(self.ir, id)) { format!("{}<f64>", self.name(id)) } else { self.name(id).to_string() }
     }
 
-    /// `impl rt::pin::Carried` for type `id` (a struct concatenates its fields, first lowest; an
+    /// `impl runtime::pin::Carried` for type `id` (a struct concatenates its fields, first lowest; an
     /// enum lays out its tag, then the widest payload, padded with false levels, §2), and a
     /// `Default` unless the source derives one (a pin whose tag names no variant decodes as the default; `try_from_levels` is `None`).
     fn carried_impls(&self, id: IrTypeId) -> Result<String, TranspileError> {
@@ -262,7 +262,7 @@ impl TypeItems<'_> {
         let mut t = Text::new();
         t.line(&format!("/// MSL `{}` as a carried value: its bytes and levels follow section 2 of the language.", data.path));
         t.line("#[allow(dead_code)]");
-        t.line(&format!("impl rt::pin::Carried for {head} {{"));
+        t.line(&format!("impl runtime::pin::Carried for {head} {{"));
         let mut written = Ok(());
         t.indented(|t| {
             written = match (&data.repr, &data.kind) {
@@ -304,9 +304,9 @@ impl TypeItems<'_> {
         if name.chars().all(|c| c.is_ascii_digit()) { name.to_string() } else { Text::identifier(name) }
     }
 
-    /// `<ty as rt::pin::Carried>::<what>` summed over `types`, `0` for none.
+    /// `<ty as runtime::pin::Carried>::<what>` summed over `types`, `0` for none.
     fn sum(types: &[String], what: &str) -> String {
-        if types.is_empty() { "0".to_string() } else { types.iter().map(|ty| format!("<{ty} as rt::pin::Carried>::{what}")).collect::<Vec<_>>().join(" + ") }
+        if types.is_empty() { "0".to_string() } else { types.iter().map(|ty| format!("<{ty} as runtime::pin::Carried>::{what}")).collect::<Vec<_>>().join(" + ") }
     }
 
     /// The associated items of the `Carried` of a type whose `Repr` the author wrote (§2, GN-05):
@@ -336,7 +336,7 @@ impl TypeItems<'_> {
         t.line(&format!("const LEVELS: u32 = {width};"));
         t.line("fn encode(self, out: &mut [u8]) {");
         t.indented(|t| {
-            t.line("let word = rt::pin::Carried::to_levels(self).low();");
+            t.line("let word = runtime::pin::Carried::to_levels(self).low();");
             t.line(&format!("out[..{bytes}].copy_from_slice(&word.to_le_bytes()[..{bytes}]);"));
         });
         t.line("}");
@@ -344,23 +344,23 @@ impl TypeItems<'_> {
         t.indented(|t| {
             t.line("let mut raw = [0u8; 8];");
             t.line(&format!("raw[..{bytes}].copy_from_slice(&bytes[..{bytes}]);"));
-            t.line(&format!("rt::pin::Carried::from_levels(&rt::pin::LevelWords::of(u64::from_le_bytes(raw), {width}))"));
+            t.line(&format!("runtime::pin::Carried::from_levels(&runtime::pin::LevelWords::of(u64::from_le_bytes(raw), {width}))"));
         });
         t.line("}");
-        t.line("fn to_levels(self) -> rt::pin::LevelWords {");
+        t.line("fn to_levels(self) -> runtime::pin::LevelWords {");
         t.indented(|t| {
             t.line(&format!("let levels = {encoded};"));
             t.line("let mut word = 0u64;");
             t.line("for (k, level) in levels.iter().enumerate() {");
             t.indented(|t| t.line("word |= u64::from(*level) << k;"));
             t.line("}");
-            t.line(&format!("rt::pin::LevelWords::of(word, {width})"));
+            t.line(&format!("runtime::pin::LevelWords::of(word, {width})"));
         });
         t.line("}");
-        t.line(&format!("fn from_levels(words: &rt::pin::LevelWords) -> {head} {{"));
-        t.indented(|t| t.line("rt::pin::Carried::try_from_levels(words).unwrap_or_default()"));
+        t.line(&format!("fn from_levels(words: &runtime::pin::LevelWords) -> {head} {{"));
+        t.indented(|t| t.line("runtime::pin::Carried::try_from_levels(words).unwrap_or_default()"));
         t.line("}");
-        t.line(&format!("fn try_from_levels(words: &rt::pin::LevelWords) -> Option<{head}> {{"));
+        t.line(&format!("fn try_from_levels(words: &runtime::pin::LevelWords) -> Option<{head}> {{"));
         t.indented(|t| {
             t.line(&format!("let mut levels = [false; {width}];"));
             t.line("for (k, level) in levels.iter_mut().enumerate() {");
@@ -383,28 +383,28 @@ impl TypeItems<'_> {
         t.line("fn encode(self, out: &mut [u8]) {");
         t.indented(|t| {
             t.line("let mut at = 0;");
-            accessors.iter().for_each(|field| t.line(&format!("rt::pin::Field::write({field}, out, &mut at);")));
+            accessors.iter().for_each(|field| t.line(&format!("runtime::pin::PinField::write({field}, out, &mut at);")));
         });
         t.line("}");
-        let reads: Vec<String> = fields.iter().map(|_| "rt::pin::Field::read(bytes, &mut at)".to_string()).collect();
+        let reads: Vec<String> = fields.iter().map(|_| "runtime::pin::PinField::read(bytes, &mut at)".to_string()).collect();
         t.line(&format!("fn decode(bytes: &[u8]) -> {head} {{"));
         t.indented(|t| {
             t.line("let mut at = 0;");
             t.line(&(shape.build)(&reads));
         });
         t.line("}");
-        t.line("fn to_levels(self) -> rt::pin::LevelWords {");
-        t.indented(|t| t.line(&format!("rt::pin::LevelWords::concat::<{}>([{}])", fields.len(), accessors.iter().map(|field| format!("rt::pin::Carried::to_levels({field})")).collect::<Vec<_>>().join(", "))));
+        t.line("fn to_levels(self) -> runtime::pin::LevelWords {");
+        t.indented(|t| t.line(&format!("runtime::pin::LevelWords::concatenate::<{}>([{}])", fields.len(), accessors.iter().map(|field| format!("runtime::pin::Carried::to_levels({field})")).collect::<Vec<_>>().join(", "))));
         t.line("}");
-        let levels: Vec<String> = fields.iter().map(|_| "rt::pin::Field::levels(words, &mut at)".to_string()).collect();
-        t.line(&format!("fn from_levels(words: &rt::pin::LevelWords) -> {head} {{"));
+        let levels: Vec<String> = fields.iter().map(|_| "runtime::pin::PinField::levels(words, &mut at)".to_string()).collect();
+        t.line(&format!("fn from_levels(words: &runtime::pin::LevelWords) -> {head} {{"));
         t.indented(|t| {
             t.line("let mut at = 0;");
             t.line(&(shape.build)(&levels));
         });
         t.line("}");
-        let tried: Vec<String> = fields.iter().map(|_| "rt::pin::Field::try_levels(words, &mut at)?".to_string()).collect();
-        t.line(&format!("fn try_from_levels(words: &rt::pin::LevelWords) -> Option<{head}> {{"));
+        let tried: Vec<String> = fields.iter().map(|_| "runtime::pin::PinField::try_levels(words, &mut at)?".to_string()).collect();
+        t.line(&format!("fn try_from_levels(words: &runtime::pin::LevelWords) -> Option<{head}> {{"));
         t.indented(|t| {
             t.line("let mut at = 0;");
             t.line(&format!("Some({})", (shape.build)(&tried)));
@@ -425,17 +425,17 @@ impl TypeItems<'_> {
         }
         let widths: Vec<String> = shapes.iter().map(|(_, shape)| Self::sum(&shape.types, "WIDTH")).collect();
         let levels: Vec<String> = shapes.iter().map(|(_, shape)| format!("({}) as usize", Self::sum(&shape.types, "LEVELS"))).collect();
-        t.line(&format!("const WIDTH: usize = {tag_bytes} + rt::pin::Tag::widest(&[{}]);", widths.join(", ")));
-        t.line(&format!("const LEVELS: u32 = {tag_levels} + rt::pin::Tag::widest(&[{}]) as u32;", levels.join(", ")));
+        t.line(&format!("const WIDTH: usize = {tag_bytes} + runtime::pin::PinTag::widest(&[{}]);", widths.join(", ")));
+        t.line(&format!("const LEVELS: u32 = {tag_levels} + runtime::pin::PinTag::widest(&[{}]) as u32;", levels.join(", ")));
         t.line("fn encode(self, out: &mut [u8]) {");
         t.indented(|t| {
             t.line("out[..Self::WIDTH].fill(0);");
             t.line("match self {");
             t.indented(|t| {
                 for (variant, shape) in &shapes {
-                    let writes: Vec<String> = (0..variant.fields.len()).map(|k| format!("rt::pin::Field::write({}, out, &mut at);", Text::generated(&format!("field{k}")))).collect();
+                    let writes: Vec<String> = (0..variant.fields.len()).map(|k| format!("runtime::pin::PinField::write({}, out, &mut at);", Text::generated(&format!("field{k}")))).collect();
                     let at = if writes.is_empty() { String::new() } else { format!(" let mut at = {tag_bytes}; {}", writes.join(" ")) };
-                    t.line(&format!("{} => {{ rt::pin::Tag::put({}, out, {tag_bytes});{at} }}", shape.pattern, variant.discriminant));
+                    t.line(&format!("{} => {{ runtime::pin::PinTag::put({}, out, {tag_bytes});{at} }}", shape.pattern, variant.discriminant));
                 }
             });
             t.line("}");
@@ -443,10 +443,10 @@ impl TypeItems<'_> {
         t.line("}");
         t.line(&format!("fn decode(bytes: &[u8]) -> {head} {{"));
         t.indented(|t| {
-            t.line(&format!("match rt::pin::Tag::get(bytes, {tag_bytes}) {{"));
+            t.line(&format!("match runtime::pin::PinTag::get(bytes, {tag_bytes}) {{"));
             t.indented(|t| {
                 for (variant, shape) in &shapes {
-                    let reads: Vec<String> = variant.fields.iter().map(|_| "rt::pin::Field::read(bytes, &mut at)".to_string()).collect();
+                    let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::read(bytes, &mut at)".to_string()).collect();
                     let built = (shape.build)(&reads);
                     let at = if reads.is_empty() { String::new() } else { format!("let mut at = {tag_bytes}; ") };
                     t.line(&format!("{} => {{ {at}{built} }}", variant.discriminant));
@@ -456,20 +456,20 @@ impl TypeItems<'_> {
             t.line("}");
         });
         t.line("}");
-        t.line("fn to_levels(self) -> rt::pin::LevelWords {");
+        t.line("fn to_levels(self) -> runtime::pin::LevelWords {");
         t.indented(|t| {
             t.line("let (tag, payload) = match self {");
             t.indented(|t| {
                 for (variant, shape) in &shapes {
-                    let parts: Vec<String> = (0..variant.fields.len()).map(|k| format!("rt::pin::Carried::to_levels({})", Text::generated(&format!("field{k}")))).collect();
-                    t.line(&format!("{} => ({}u64, rt::pin::LevelWords::concat::<{}>([{}])),", shape.pattern, variant.discriminant, parts.len(), parts.join(", ")));
+                    let parts: Vec<String> = (0..variant.fields.len()).map(|k| format!("runtime::pin::Carried::to_levels({})", Text::generated(&format!("field{k}")))).collect();
+                    t.line(&format!("{} => ({}u64, runtime::pin::LevelWords::concatenate::<{}>([{}])),", shape.pattern, variant.discriminant, parts.len(), parts.join(", ")));
                 }
             });
             t.line("};");
-            t.line(&format!("rt::pin::LevelWords::concat([rt::pin::LevelWords::of(tag, {tag_levels}), payload.padded(Self::LEVELS - {tag_levels})])"));
+            t.line(&format!("runtime::pin::LevelWords::concatenate([runtime::pin::LevelWords::of(tag, {tag_levels}), payload.padded(Self::LEVELS - {tag_levels})])"));
         });
         t.line("}");
-        t.line(&format!("fn from_levels(words: &rt::pin::LevelWords) -> {head} {{"));
+        t.line(&format!("fn from_levels(words: &runtime::pin::LevelWords) -> {head} {{"));
         t.indented(|t| {
             // an enum whose variants have no fields has no payload to read
             if shapes.iter().any(|(variant, _)| !variant.fields.is_empty()) {
@@ -478,7 +478,7 @@ impl TypeItems<'_> {
             t.line(&format!("match words.slice(0, {tag_levels}).low() {{"));
             t.indented(|t| {
                 for (variant, shape) in &shapes {
-                    let reads: Vec<String> = variant.fields.iter().map(|_| "rt::pin::Field::levels(&payload, &mut at)".to_string()).collect();
+                    let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::levels(&payload, &mut at)".to_string()).collect();
                     let built = (shape.build)(&reads);
                     let at = if reads.is_empty() { String::new() } else { "let mut at = 0; ".to_string() };
                     t.line(&format!("{} => {{ {at}{built} }}", variant.discriminant));
@@ -488,7 +488,7 @@ impl TypeItems<'_> {
             t.line("}");
         });
         t.line("}");
-        t.line(&format!("fn try_from_levels(words: &rt::pin::LevelWords) -> Option<{head}> {{"));
+        t.line(&format!("fn try_from_levels(words: &runtime::pin::LevelWords) -> Option<{head}> {{"));
         t.indented(|t| {
             if shapes.iter().any(|(variant, _)| !variant.fields.is_empty()) {
                 t.line(&format!("let payload = words.slice({tag_levels}, Self::LEVELS - {tag_levels});"));
@@ -496,7 +496,7 @@ impl TypeItems<'_> {
             t.line(&format!("match words.slice(0, {tag_levels}).low() {{"));
             t.indented(|t| {
                 for (variant, shape) in &shapes {
-                    let reads: Vec<String> = variant.fields.iter().map(|_| "rt::pin::Field::try_levels(&payload, &mut at)?".to_string()).collect();
+                    let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::try_levels(&payload, &mut at)?".to_string()).collect();
                     let built = (shape.build)(&reads);
                     let at = if reads.is_empty() { String::new() } else { "let mut at = 0; ".to_string() };
                     t.line(&format!("{} => {{ {at}Some({built}) }}", variant.discriminant));
@@ -510,7 +510,7 @@ impl TypeItems<'_> {
     }
 
     /// How many bytes the tag of `levels` levels takes in the byte form: none for no levels, else the
-    /// narrowest of 1, 2, 4 and 8 (the width of an integer of that many bits, `rt::pin`).
+    /// narrowest of 1, 2, 4 and 8 (the width of an integer of that many bits, `runtime::pin`).
     fn tag_bytes(levels: u32) -> usize {
         match levels {
             0 => 0,

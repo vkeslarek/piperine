@@ -2,7 +2,7 @@
 
 
 mod buck;
-mod entry;
+mod entry_points;
 mod implicit;
 mod model;
 mod modules;

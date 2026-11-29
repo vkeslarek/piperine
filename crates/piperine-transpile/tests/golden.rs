@@ -190,7 +190,7 @@ fn each_function_is_a_generic_fn_and_each_body_a_device_mod() {
     let fns: Vec<&str> = text.lines().filter(|l| l.starts_with("fn ")).collect();
     assert_eq!(fns.len(), diode.functions().count(), "{fns:?}");
     for f in diode.functions() {
-        let prefix = format!("fn {}<R: Real>(", f.name());
+        let prefix = format!("fn {}<R: RuntimeReal>(", f.name());
         assert!(fns.iter().any(|l| l.starts_with(&prefix)), "no `{prefix}…` in {fns:?}");
     }
     // one module per running body, each with its type and its Device impl
@@ -213,7 +213,7 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     let text = PrintedSource::source(GoldenDesigns::keywords());
     // in Rust: raw identifiers (RS-02 AC 2)
     assert!(text.contains("pub mod r#loop {"), "{text}");
-    assert!(text.contains("fn terms_block<R: Real>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
+    assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
     assert!(text.contains("PinSpec::discrete(\"type\", role::PARAM, &F64)"), "{text}");
@@ -251,7 +251,7 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let ir = b.finish(top);
     let text = PrintedSource::source(ir.clone());
     let mods: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("pub mod ")).collect();
-    assert_eq!(mods, ["pub mod rt;"], "{text}");
+    assert_eq!(mods, ["pub mod runtime;"], "{text}");
     assert!(!text.contains("impl Device"), "{text}");
     assert!(text.contains("static MODULES: OnceLock<[CallModule; 0]> = OnceLock::new();"), "{text}");
     assert!(text.contains("let modules = MODULES.get_or_init(|| []);"), "{text}");

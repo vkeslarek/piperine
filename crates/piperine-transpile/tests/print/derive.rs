@@ -78,8 +78,8 @@ fn the_source_holds_one_derive_function_per_binding() {
     // export routes `k` to them
     let text = DerivedSource::source(ChainDesign::chain(true));
     assert_eq!(text.matches("fn derive_").count(), 2, "{text}");
-    assert!(text.contains("fn derive_0_(params_: &[u8]) -> Vec<u8> {\n    let t = <f64 as rt::Carried>::from_pin(&params_[0..8]);\n    <f64 as rt::Carried>::pin(t * 3.0)\n}"), "{text}");
-    assert!(text.contains("fn derive_1_(params_: &[u8]) -> Vec<u8> {\n    let rr = <f64 as rt::Carried>::from_pin(&params_[0..8]);\n    <f64 as rt::Carried>::pin(rr * 2.0)\n}"), "{text}");
+    assert!(text.contains("fn derive_0_(params_: &[u8]) -> Vec<u8> {\n    let t = <f64 as runtime::Carried>::from_pin(&params_[0..8]);\n    <f64 as runtime::Carried>::pin(t * 3.0)\n}"), "{text}");
+    assert!(text.contains("fn derive_1_(params_: &[u8]) -> Vec<u8> {\n    let rr = <f64 as runtime::Carried>::from_pin(&params_[0..8]);\n    <f64 as runtime::Carried>::pin(rr * 2.0)\n}"), "{text}");
     assert!(text.contains("pub extern \"C\" fn piperine_derive_3(k: u32, params: List<'_, u8>, mut out: BytesMut<'_>) -> u32"), "{text}");
     assert!(text.contains("0 if params.len() == 8 => Some(derive_0_(&params)),") && text.contains("1 if params.len() == 8 => Some(derive_1_(&params)),"), "{text}");
     // a design that derives nothing prints none of it (the sources of every other design are unchanged)

@@ -1,9 +1,9 @@
 //! `DigitalPrinter::cross`: the function of a `cross` event's `CROSS` watch (design "From an IR
 //! function to a Rust function", `cross:<event>`; spec RS-12 AC 6; abi.md §11.5).
 //!
-//! The function is two Rust functions, as `terms` is. `cross<e>_block<R: Real>` is the crossed
+//! The function is two Rust functions, as `terms` is. `cross<e>_block<R: RuntimeReal>` is the crossed
 //! expression over the reads it uses, in the plan's order; `cross<e>` binds those reads, runs
-//! the block over `Dual<N>` at the iterate (`N` the function's differentiable reads, the
+//! the block over `RealDual<N>` at the iterate (`N` the function's differentiable reads, the
 //! continuous pins), writes the watch's value, and writes each partial the plan declares from
 //! the dual's tangent. A param is a constant of the dual and a carrier read is passed as it is
 //! (a plain `T`, not differentiable, like every read of `terms` that is no pin).
@@ -53,18 +53,18 @@ impl<'a> DigitalPrinter<'a> {
             .iter()
             .map(|(i, s)| {
                 if *i < f.slots {
-                    format!("Dual::<{}>::seeded({}, {i})", f.slots, names[*i])
+                    format!("RealDual::<{}>::seeded({}, {i})", f.slots, names[*i])
                 } else if self.names.is_plain(*s) {
                     names[*i].clone()
                 } else {
-                    format!("Dual::<{}>::constant({})", f.slots, names[*i])
+                    format!("RealDual::<{}>::constant({})", f.slots, names[*i])
                 }
             })
             .collect();
 
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", self.body.name()), &event.origin);
-                t.line(&format!("fn {name}_block<R: Real>({}) -> R {{", params.join(", ")));
+                t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", params.join(", ")));
         t.indented(|t| t.line(&expr));
         t.line("}");
         t.line("");
@@ -78,11 +78,11 @@ impl<'a> DigitalPrinter<'a> {
             t.line(&format!("let at_iterate_ = Self::{name}_block({});", args.join(", ")));
             t.line(&format!("// the watch `{write}`: its value"));
             t.line("// a NaN computed from known values is a defect: an infinity, which fails the solve (abi.md A4)");
-            t.line("cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });");
+            t.line("cx_.set(0, if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value });");
             for (p, (_, slot)) in f.partials.iter().enumerate() {
                 t.line(&format!("// partial {p}: d {write} / d {}", names[*slot]));
                 t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = at_iterate_.d[{slot}];")));
+                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = at_iterate_.derivatives[{slot}];")));
                 t.line("}");
             }
             t.line("Ok(())");
@@ -99,7 +99,7 @@ mod tests {
     use piperine_plan::{BodyPlan, PlanMode};
 
     use super::*;
-    use piperine_ir_fixtures::alone::Alone;
+    use piperine_ir_fixtures::single_body::Alone;
     use piperine_ir_fixtures::digital::Buck;
     use crate::print::AnalogPrinter;
 
@@ -115,11 +115,11 @@ mod tests {
         };
         // convert.msl:11 `on cross(v(a) - vth - hyst / 2.0)`: abi.md §11.5's comparator function
         // writes the watch `W0` and one partial against each continuous read: here the one node
-        // `a` (slot 0, a `Dual` seeded with its value), the params constants of the dual; the
+        // `a` (slot 0, a `RealDual` seeded with its value), the params constants of the dual; the
         // watch takes the value at the iterate, the partial the tangent of slot 0
         let up = "\
 // A2D.cross 0: the value the watch crosses zero on @ convert.msl:11:8
-fn cross0_block<R: Real>(a: R, vth: R, hyst: R) -> R {
+fn cross0_block<R: RuntimeReal>(a: R, vth: R, hyst: R) -> R {
     a - vth - hyst / R::constant(2.0)
 }
 
@@ -129,13 +129,13 @@ fn cross0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let vth = cx_.f64(1);
     let hyst = cx_.f64(2);
     // the evaluation at the iterate
-    let at_iterate_ = Self::cross0_block(Dual::<1>::seeded(a, 0), Dual::<1>::constant(vth), Dual::<1>::constant(hyst));
+    let at_iterate_ = Self::cross0_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:0`: its value
     // a NaN computed from known values is a defect: an infinity, which fails the solve (abi.md A4)
-    cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });
+    cx_.set(0, if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value });
     // partial 0: d cross:0 / d a
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_iterate_.d[0];
+        cx_.jacobian()[0] = at_iterate_.derivatives[0];
     }
     Ok(())
 }";
@@ -144,7 +144,7 @@ fn cross0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // with its own value (`W1` of §11.5 is `-e`)
         let down = "\
 // A2D.cross 1: the value the watch crosses zero on @ convert.msl:12:8
-fn cross1_block<R: Real>(a: R, vth: R, hyst: R) -> R {
+fn cross1_block<R: RuntimeReal>(a: R, vth: R, hyst: R) -> R {
     vth - hyst / R::constant(2.0) - a
 }
 
@@ -154,13 +154,13 @@ fn cross1(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let vth = cx_.f64(1);
     let hyst = cx_.f64(2);
     // the evaluation at the iterate
-    let at_iterate_ = Self::cross1_block(Dual::<1>::seeded(a, 0), Dual::<1>::constant(vth), Dual::<1>::constant(hyst));
+    let at_iterate_ = Self::cross1_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:1`: its value
     // a NaN computed from known values is a defect: an infinity, which fails the solve (abi.md A4)
-    cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });
+    cx_.set(0, if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value });
     // partial 0: d cross:1 / d a
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_iterate_.d[0];
+        cx_.jacobian()[0] = at_iterate_.derivatives[0];
     }
     Ok(())
 }";
@@ -170,7 +170,7 @@ fn cross1(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     #[test]
     fn terms_reads_a_carrier_as_a_plain_value() {
         // switch.msl:5 `i(p, n) +> v(p, n) * if g { 1.0 / ron } else { 1.0 / roff }`: the carrier
-        // `g` is decoded once from its pin and passed to `terms_block` as it is: no `Dual`, no
+        // `g` is decoded once from its pin and passed to `terms_block` as it is: no `RealDual`, no
         // partial (RS-12 AC 7). Both partials are the node pins', and the term stays affine in
         // them (a carrier is constant in the node potentials)
         let (ir, body) = Alone::design(Buck::switch);
@@ -179,7 +179,7 @@ fn cross1(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let text = AnalogPrinter::new(ir.body(body), &plan).terms(k).unwrap_or_else(|e| panic!("{e}"));
         let expected = "\
 // Switch.analog @ switch.msl:1:1
-fn terms_block<R: Real>(p: R, n: R, ron: R, roff: R, g: bool) -> [R; 1] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, ron: R, roff: R, g: bool) -> [R; 1] {
     // contribution to i(p, n), branch b0 @ switch.msl:5:21
     let b0_flow_ = (p - n) * (if g {
         R::constant(1.0) / ron
@@ -195,18 +195,18 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let n = cx_.f64(1);
     let ron = cx_.f64(2);
     let roff = cx_.f64(3);
-    let g = <bool as rt::Carried>::from_pin(cx_.bytes(4));
+    let g = <bool as runtime::Carried>::from_pin(cx_.bytes(4));
     // the evaluation with every continuous pin read as 0 (the affine rule)
-    let at_zero_ = Self::terms_block(Dual::<2>::seeded(0.0, 0), Dual::<2>::seeded(0.0, 1), Dual::<2>::constant(ron), Dual::<2>::constant(roff), g);
+    let at_zero_ = Self::terms_block(RealDual::<2>::seeded(0.0, 0), RealDual::<2>::seeded(0.0, 1), RealDual::<2>::constant(ron), RealDual::<2>::constant(roff), g);
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
+    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[0] * p + at_zero_[0].derivatives[1] * n));
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_zero_[0].d[0];
+        cx_.jacobian()[0] = at_zero_[0].derivatives[0];
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_zero_[0].d[1];
+        cx_.jacobian()[1] = at_zero_[0].derivatives[1];
     }
     Ok(())
 }";

@@ -15,7 +15,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run irctl**: `cargo test -p piperine-ir --test model control::`
 **Run iragg**: `cargo test -p piperine-ir --test model aggregates::`
 **Run interp**: `cargo test -p piperine-interp --test interpreter frozen::`
-**Run rt**: `cargo test -p piperine-transpile --lib rt::`
+**Run rt**: `cargo test -p piperine-transpile --lib runtime::`
 **Run tctl**: `cargo test -p piperine-transpile --test print control::`
 **Run tagg**: `cargo test -p piperine-transpile --test print aggregates::`
 **Run typesctl**: `cargo test -p piperine-lang --test types_patterns control::`
@@ -1611,10 +1611,10 @@ Proof: run elabctl | test an_unfoldable_recursion_from_analog_is_e0126 ... ok
 Proof: run srcctl | test runaway_loops_and_recursions_fail_the_analysis_by_name ... ok
 
 **C31** - `Trips` panics on the iteration past 2^24 and not before. (CV-07, AC 4; T6)
-Proof: run rt | test rt::control::tests::trips_panic_past_two_to_the_twenty_four ... ok
+Proof: run rt | test runtime::control::tests::trips_panic_past_two_to_the_twenty_four ... ok
 
 **C32** - `Depth` panics past 1 024 and not before. (CV-07, AC 4; T6)
-Proof: run rt | test rt::control::tests::depth_panics_past_one_thousand_twenty_four ... ok
+Proof: run rt | test runtime::control::tests::depth_panics_past_one_thousand_twenty_four ... ok
 
 **C33** - §1 rule 11 states the loop and call-depth bounds. (CV-07, AC 4; T28) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

@@ -9,7 +9,7 @@
 //! that lacks one the compiler needs (`P0004`). One is T106's (S7): a kind of analysis is written with the enum `Analysis` of
 //! `std/core.msl` (`Analysis::Dc`), a bare `Dc` names nothing, and `is_static()` tells an equilibrium solve.
 
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use std::path::{Path, PathBuf};
 
 use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, BuiltinRole, Design, LanguageItem, Reflect, StandardLibrary};
@@ -822,7 +822,7 @@ fn a_new_string_comparison_fails_the_guard() {
         ("crates/piperine-lang/src/pom/language_items.rs", &text),
         ("crates/piperine-ir/src/other_crate.rs", &text),
         ("crates/piperine-lang/src/msl/lexer.rs", &text),
-        ("crates/piperine-lang/src/msl/parser/pat.rs", &text),
+        ("crates/piperine-lang/src/msl/parser/pattern.rs", &text),
     ]);
     let found = SpellingComparisons::in_files(tree.files());
     assert_eq!(found, ["crates/piperine-lang/src/planted.rs"; 16]);

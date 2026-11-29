@@ -8,9 +8,9 @@
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, Expression, BuildFunctionSpec, IrBuilder, Local, ValueType};
 
 use piperine_ir_fixtures::digital;
-use piperine_ir_fixtures::alone;
+use piperine_ir_fixtures::single_body;
 
-use alone::Alone;
+use single_body::Alone;
 use piperine_parity::compiled::{FedBytes, CompiledDevice};
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 

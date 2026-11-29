@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind};
-use super::decl::DeclarationKind;
+use super::declaration::DeclarationKind;
 use super::design::Design;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId};
 use super::resolution::{CallClass, PomResolution};

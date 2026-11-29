@@ -9,7 +9,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::jump_retake::{Gate, SettleMirror, SettleSetter};
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -69,7 +69,7 @@ impl Scenario {
         let out = builder.node("o");
         match trigger {
             Trigger::At(code_at) => {
-                builder.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(code_at))], &[Nets::port("go")]);
+                builder.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(code_at))], &[Nets::port("go")]);
                 builder.device(digital::Setter::module(), "set", &[], &[Nets::port("go"), Nets::port("code")]);
             }
             Trigger::Settle => {
@@ -78,7 +78,7 @@ impl Scenario {
         }
         if mirrored {
             builder.device(SettleMirror::module(), "mirror", &[], &[Nets::port("m2"), Nets::port("m3")]);
-            builder.device(mixed::SettleTime::module(), "stamp", &[], &[]);
+            builder.device(mixed_design::SettleTime::module(), "stamp", &[], &[]);
         }
         builder.device(Gate::module(), "gate", &[], &[Nets::port("code"), Nets::port("m1"), Nets::port("m2"), Nets::port("m3"), BindPort::Node(out.clone())]);
         let ramp = builder.node("a");
@@ -91,7 +91,7 @@ impl Scenario {
             let reference = builder.node(&format!("r{index}"));
             CircuitBuilding::add_voltage_source(&mut builder, &format!("vr{index}"), *level, &reference, &gnd);
             let mode = format!("m{}", index + 1);
-            builder.device(mixed::Comparator::module(), &format!("cmp{index}"), &[], &[BindPort::Node(watch.clone()), BindPort::Node(reference), Nets::port(&mode)]);
+            builder.device(mixed_design::Comparator::module(), &format!("cmp{index}"), &[], &[BindPort::Node(watch.clone()), BindPort::Node(reference), Nets::port(&mode)]);
         }
         (builder, out)
     }
@@ -149,7 +149,7 @@ fn a_crossing_made_by_a_jump_retakes_the_step() {
         assert!((value - 2.0).abs() < 1e-9, "o = {value} at {time:e}: a step after the jump holds the stale 1 V");
     }
     assert_eq!(steps.iter().filter(|(time, _)| *time == first.0).count(), 1, "the retaken solution replaces the first");
-    assert_eq!(mixed::ReactionCounts::of("comparator"), 1, "the reaction that ran is not run again");
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 1, "the reaction that ran is not run again");
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn a_crossing_made_by_a_step_that_reads_a_settle_commit_retakes_it() {
         assert!((value - 2.0).abs() < 1e-9, "o = {value} at {time:e}: the step that read the settle commit holds the stale 1 V");
     }
     assert_eq!(steps.iter().filter(|(time, _)| *time == crossings[0]).count(), 1, "the retaken solution replaces the first");
-    assert_eq!(mixed::ReactionCounts::of("comparator"), 1, "the reaction that ran is not run again");
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 1, "the reaction that ran is not run again");
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn a_second_round_retake_runs_settle_once_and_delivers_its_settle_commits() {
     // round, and its settle commit (m3 <- m2, the final state) reaches the step that follows: o = 4 V
     // there (code, m1, m2 and m3), not 3 V from the state the first round left.
     let (steps, _) = Scenario::run(&[0.5, 1.5], Watched::Output, Trigger::At(JUMP_AT), true, 3.0e-6, AnalysisContext::default()).expect("tran");
-    let times = mixed::SettleTime::times();
+    let times = mixed_design::SettleTime::times();
     for pair in times.windows(2) {
         assert!(pair[1] > pair[0], "a settle phase ran twice at t = {:e}: {times:?}", pair[0]);
     }

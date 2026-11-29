@@ -8,9 +8,9 @@
 
 use piperine_abi::raw::{RawShape, ambient};
 
-use crate::both;
+use crate::backend_pair;
 
-use both::{Both, RandomNumberGenerator, Written};
+use backend_pair::{Both, RandomNumberGenerator, Written};
 
 /// The bytes of real pins.
 struct RealPins;

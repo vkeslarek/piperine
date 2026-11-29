@@ -11,12 +11,12 @@
 
 use piperine_parity::project::ParityProject;
 
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
-use mixed::Seen;
+use mixed_design::Seen;
 use piperine_parity::buck_fixture::{BuckProject, ByteInteger, NetChanges};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The samples: one per rising edge of the oscillator.
 const SAMPLES: i64 = 200;

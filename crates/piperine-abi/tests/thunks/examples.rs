@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use piperine_device_fixtures::circuit::{Capacitor, Resistor};
 use piperine_device_fixtures::digital::DataFlipFlop;
 use piperine_device_fixtures::examples::{DigitalToAnalog, LimitingDiode, ShapeParts};
-use piperine_device_fixtures::mixed::Comparator;
+use piperine_device_fixtures::mixed_design::Comparator;
 use piperine_abi::caller::{CallerCommit, Handle};
 use piperine_abi::device::{Access, DeviceFlow};
 use piperine_abi::layout::{HIGH, LOW};

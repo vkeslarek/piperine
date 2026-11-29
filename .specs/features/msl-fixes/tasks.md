@@ -1210,10 +1210,10 @@ Proof: run tint | test values::every_value_method_row_types_with_its_signature .
 Proof: run scat | test f64_rows_equal_rusts_bit_for_bit_in_analog_and_in_a_reaction ... ok
 
 **C54** - The differentiable rows' partials agree with finite differences. (CAT-01, AC 3; T13)
-Proof: run tlib | test rt::real::tests::the_differentiable_rows_agree_with_finite_differences ... ok
+Proof: run tlib | test runtime::real::tests::the_differentiable_rows_agree_with_finite_differences ... ok
 
 **C55** - The piecewise rows have derivative 0, `fract` and `rem_euclid` 1. (CAT-01, AC 4; T13)
-Proof: run tlib | test rt::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok
+Proof: run tlib | test runtime::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok
 
 **C56** - A row over an unknown value is unknown exactly when an operand is. (CAT-01, AC 5; T21)
 Proof: run scat | test a_row_over_an_unknown_value_is_unknown ... ok

@@ -1,4 +1,4 @@
-//! Scope: the analog block of `piperine_lang::elab` (ELAB-04): value code and functions lowered
+//! Scope: the analog block of `piperine_lang::elaboration` (ELAB-04): value code and functions lowered
 //! to the IR node of the same form (each function once), probes and environment reads, sites
 //! numbered in source order, and, with T7, branches and the split of a contribution.
 
@@ -291,7 +291,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
     let top = "mod devices;\nuse devices::*;\nmodule Top() {\n    signal a: Electrical;\n    let r = Resistor { r: 1k }(a, gnd);\n    let c = Capacitor { c: 1e-12 }(a, gnd);\n    let v = Vsource { dc: 1.0 }(a, gnd);\n    let i = Isource { }(a, gnd);\n    let d = Diode { }(a, gnd);\n}\n";
     let design = piperine_lang::pom::Design::builder().source("top.msl", top).source("devices.msl", devices).build();
     assert!(design.diagnostics().is_empty(), "{:?}", SourceElaboration::codes(design.diagnostics()));
-    let ir = piperine_lang::elab::Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
+    let ir = piperine_lang::elaboration::Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let text = ir.print_structural();
     for (file, heads) in [

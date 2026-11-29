@@ -8,31 +8,31 @@
 use chumsky::prelude::*;
 
 use super::ast::*;
-use super::diag::Diagnostic;
+use super::diagnostic::Diagnostic;
 use super::lexer::{Keyword, Lexer, Punctuation, Token};
 use super::span::Span;
 
-mod base;
+mod tokens;
 mod check;
 mod diagnostics;
-mod entry;
-pub mod expr;
+mod parse;
+pub mod expression;
 pub mod item;
 pub mod msl;
-pub mod pat;
-pub mod ty;
+pub mod pattern;
+pub mod checked_type;
 mod input;
 mod recovery;
 
-pub(crate) use base::*;
+pub(crate) use tokens::*;
 pub(crate) use diagnostics::ParseDiagnostics;
 pub(crate) use input::TokenInput;
 pub(crate) use recovery::Recovery;
-pub use base::Custom;
-pub use expr::ExpressionGrammar;
+pub use tokens::Custom;
+pub use expression::ExpressionGrammar;
 pub use msl::ModuleGrammar;
 pub(crate) use check::ParseCheck;
 pub(crate) use item::ItemGrammar;
-pub use pat::PatternGrammar;
-pub use ty::{GenericsGrammar, TypeGrammar};
-pub use entry::{MAX_CHAIN, MAX_DEPTH, ParseResult, SourceParser};
+pub use pattern::PatternGrammar;
+pub use checked_type::{GenericsGrammar, TypeGrammar};
+pub use parse::{MAX_CHAIN, MAX_DEPTH, ParseResult, SourceParser};

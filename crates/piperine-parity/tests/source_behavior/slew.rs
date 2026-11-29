@@ -11,7 +11,7 @@ use piperine_parity::project::ParityProject;
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::NodeIdentifier;
 
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The bench of `operators/slew_step.msl`: an ideal step into `slew`.
 struct SlewStepBench;

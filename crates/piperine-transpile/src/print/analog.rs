@@ -1,7 +1,7 @@
 //! `AnalogPrinter`: the functions of a body's shape that run its `analog` block (design "From an
 //! IR function to a Rust function").
 //!
-//! The `terms` function is two Rust functions. `terms_block<R: Real>` is the backward slice of the
+//! The `terms` function is two Rust functions. `terms_block<R: RuntimeReal>` is the backward slice of the
 //! block over its contributions: the top-level `let`s the contributions reach, in source order,
 //! each contribution added to its branch's sums, and the terms as an array, in the plan's write
 //! order. It takes the function's reads that the slice uses, in the plan's read order. `terms`
@@ -384,17 +384,17 @@ impl<'a> AnalogPrinter<'a> {
         })
     }
 
-    /// The read `s` named `name` at the real `Dual<slots>`, when it is a composite param that holds
+    /// The read `s` named `name` at the real `RealDual<slots>`, when it is a composite param that holds
     /// a real: it decodes at `f64` and the block takes it at its own real (`lift.rs`).
     fn lifted(&self, s: PlanSource, name: &str, slots: usize) -> Option<String> {
         let (PlanSource::Param(p) | PlanSource::ParamPrevious(p)) = s else { return None };
         let ty = &self.body.params().get(p as usize)?.value_type;
         let items = TypeItems::new(self.body.ir());
-        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expression(ty, name, &format!("Dual<{slots}>"), 0))
+        (self.body.ir().is_composite_value(ty) && items.holds_real(ty)).then(|| RealLift::new(self.body.ir(), &items).expression(ty, name, &format!("RealDual<{slots}>"), 0))
     }
 
-    /// Whether a generic block takes read `s` as it is rather than as a `Real` (so it is no
-    /// `Dual`): a bool or integer param, a carrier, `is_static()`.
+    /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no
+    /// `RealDual`): a bool or integer param, a carrier, `is_static()`.
     pub(crate) fn is_plain(&self, s: PlanSource) -> bool {
         match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.value_type != ValueType::F64),
@@ -541,7 +541,7 @@ impl<'a> AnalogPrinter<'a> {
         }
         t.comment(&format!("{}.analog", self.body.name()), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
-        t.line(&format!("fn terms_block<R: Real>({}) -> {returns} {{", params.join(", ")));
+        t.line(&format!("fn terms_block<R: RuntimeReal>({}) -> {returns} {{", params.join(", ")));
         // the states of the derivative sites come first, outside every condition (§14 rule 9)
         let mut lines = states.lines.clone();
         // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
@@ -703,17 +703,17 @@ impl<'a> AnalogPrinter<'a> {
                         let name = &names[*i];
                         if *i < f.slots {
                             let v = if zero && s.is_pin() { "0.0" } else { name.as_str() };
-                            format!("Dual::<{}>::seeded({v}, {i})", f.slots)
+                            format!("RealDual::<{}>::seeded({v}, {i})", f.slots)
                         } else if let Some(lifted) = self.lifted(*s, name, f.slots) {
                             lifted
                         } else if self.is_plain(*s) {
                             name.clone()
                         } else {
-                            format!("Dual::<{}>::constant({name})", f.slots)
+                            format!("RealDual::<{}>::constant({name})", f.slots)
                         }
                     })
                     .collect();
-                let named = !args.iter().any(|a| a.starts_with("Dual::"));
+                let named = !args.iter().any(|a| a.starts_with("RealDual::"));
                 // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
                 let fallible = self.block_faults();
                 if fallible {
@@ -726,7 +726,7 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 let call = if named {
                     // no argument carries the block's number type: name it
-                    format!("Self::terms_block::<Dual<{}>>({})", f.slots, args.join(", "))
+                    format!("Self::terms_block::<RealDual<{}>>({})", f.slots, args.join(", "))
                 } else {
                     format!("Self::terms_block({})", args.join(", "))
                 };
@@ -749,17 +749,17 @@ impl<'a> AnalogPrinter<'a> {
                         .partials
                         .iter()
                         .filter(|(pw, slot)| *pw == w && pin(*slot))
-                        .map(|(_, slot)| format!(" + at_zero_[{w}].d[{slot}] * {}", names[*slot]))
+                        .map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", names[*slot]))
                         .collect();
                     t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
                     if fold.is_empty() {
-                        t.line(&format!("cx_.set({w}, at_zero_[{w}].v + 0.0);"));
+                        t.line(&format!("cx_.set({w}, at_zero_[{w}].value + 0.0);"));
                     } else {
-                        t.line(&format!("cx_.set({w}, at_zero_[{w}].v + (0.0{}));", fold.concat()));
+                        t.line(&format!("cx_.set({w}, at_zero_[{w}].value + (0.0{}));", fold.concat()));
                     }
                 } else {
                     t.line(&format!("// term {w} `{name}`: its value at the iterate"));
-                    t.line(&format!("cx_.set({w}, at_iterate_[{w}].v);"));
+                    t.line(&format!("cx_.set({w}, at_iterate_[{w}].value);"));
                     if let PlanTarget::DelayTime(k) = f.writes[w] {
                         t.line(&DelayPrinter::new(self).time_fault(w, k));
                     }
@@ -773,7 +773,7 @@ impl<'a> AnalogPrinter<'a> {
                 let from = if affine(*w) && pin(*slot) { "at_zero_" } else { "at_iterate_" };
                 t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
                 t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = {from}[{w}].d[{slot}];")));
+                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = {from}[{w}].derivatives[{slot}];")));
                 t.line("}");
             }
             t.line("Ok(())");
@@ -844,7 +844,7 @@ mod tests {
         // written as c + (0.0 + g0 * p + g1 * n)
         let resistor = "\
 // Resistor.analog @ devices.msl:5:1
-fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
     // contribution to i(p, n), branch b0 @ devices.msl:8:32
     let b0_flow_ = (p - n) / r;
     [b0_flow_]
@@ -856,16 +856,16 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let n = cx_.f64(1);
     let r = cx_.f64(2);
     // the evaluation with every continuous pin read as 0 (the affine rule)
-    let at_zero_ = Self::terms_block(Dual::<2>::seeded(0.0, 0), Dual::<2>::seeded(0.0, 1), Dual::<2>::constant(r));
+    let at_zero_ = Self::terms_block(RealDual::<2>::seeded(0.0, 0), RealDual::<2>::seeded(0.0, 1), RealDual::<2>::constant(r));
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
+    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[0] * p + at_zero_[0].derivatives[1] * n));
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_zero_[0].d[0];
+        cx_.jacobian()[0] = at_zero_[0].derivatives[0];
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_zero_[0].d[1];
+        cx_.jacobian()[1] = at_zero_[0].derivatives[1];
     }
     Ok(())
 }";
@@ -875,7 +875,7 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // written as its value at the iterate
         let capacitor = "\
 // Capacitor.analog @ devices.msl:11:1
-fn terms_block<R: Real>(p: R, n: R, c: R) -> [R; 1] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, c: R) -> [R; 1] {
     // contribution to i(p, n), branch b0 @ devices.msl:14:40
     let b0_charge_ = c * (p - n);
     [b0_charge_]
@@ -887,16 +887,16 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let n = cx_.f64(1);
     let c = cx_.f64(2);
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(Dual::<2>::seeded(p, 0), Dual::<2>::seeded(n, 1), Dual::<2>::constant(c));
+    let at_iterate_ = Self::terms_block(RealDual::<2>::seeded(p, 0), RealDual::<2>::seeded(n, 1), RealDual::<2>::constant(c));
     // term 0 `b0.charge`: its value at the iterate
-    cx_.set(0, at_iterate_[0].v);
+    cx_.set(0, at_iterate_[0].value);
     // partial 0: d b0.charge / d p
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_iterate_[0].d[0];
+        cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
     }
     // partial 1: d b0.charge / d n
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_iterate_[0].d[1];
+        cx_.jacobian()[1] = at_iterate_[0].derivatives[1];
     }
     Ok(())
 }";
@@ -913,7 +913,7 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // gmin_. Neither term is affine (`exp` of the limited value; a charge).
         let diode = "\
 // Diode.analog @ devices.msl:31:1
-fn terms_block<R: Real>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
+fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
     let nvt = n * vt(if temperature_given_ {
         temperature_
     } else {
@@ -937,18 +937,18 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let temperature_given_ = cx_.bool(5);
     let gmin_ = cx_.f64(6);
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(Dual::<1>::seeded(vd_limit_, 0), Dual::<1>::constant(is), Dual::<1>::constant(n), Dual::<1>::constant(cj0), Dual::<1>::constant(temperature_), temperature_given_, Dual::<1>::constant(gmin_));
+    let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(n), RealDual::<1>::constant(cj0), RealDual::<1>::constant(temperature_), temperature_given_, RealDual::<1>::constant(gmin_));
     // term 0 `b0.flow`: its value at the iterate
-    cx_.set(0, at_iterate_[0].v);
+    cx_.set(0, at_iterate_[0].value);
     // term 1 `b0.charge`: its value at the iterate
-    cx_.set(1, at_iterate_[1].v);
+    cx_.set(1, at_iterate_[1].value);
     // partial 0: d b0.flow / d vd_limit_
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_iterate_[0].d[0];
+        cx_.jacobian()[0] = at_iterate_[0].derivatives[0];
     }
     // partial 1: d b0.charge / d vd_limit_
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_iterate_[1].d[0];
+        cx_.jacobian()[1] = at_iterate_[1].derivatives[0];
     }
     Ok(())
 }";
@@ -967,7 +967,7 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // are affine; the partial of `b0.eq` against the stimulus comes from the iterate.
         let vsource = "\
 // Vsource.analog @ devices.msl:17:1
-fn terms_block<R: Real>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scale_: R) -> [R; 2] {
+fn terms_block<R: RuntimeReal>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scale_: R) -> [R; 2] {
     // contribution to v(p, n), branch b0 @ devices.msl:21:30
     let b0_potential_ = dc * source_scale_ + ac_stim_;
     [b0_flow_, p - n - b0_potential_]
@@ -982,28 +982,28 @@ fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let dc = cx_.f64(4);
     let source_scale_ = cx_.f64(6);
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(Dual::<4>::seeded(p, 0), Dual::<4>::seeded(n, 1), Dual::<4>::seeded(b0_flow_, 2), Dual::<4>::seeded(ac_stim_, 3), Dual::<4>::constant(dc), Dual::<4>::constant(source_scale_));
+    let at_iterate_ = Self::terms_block(RealDual::<4>::seeded(p, 0), RealDual::<4>::seeded(n, 1), RealDual::<4>::seeded(b0_flow_, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
     // the evaluation with every continuous pin read as 0 (the affine rule)
-    let at_zero_ = Self::terms_block(Dual::<4>::seeded(0.0, 0), Dual::<4>::seeded(0.0, 1), Dual::<4>::seeded(0.0, 2), Dual::<4>::seeded(ac_stim_, 3), Dual::<4>::constant(dc), Dual::<4>::constant(source_scale_));
+    let at_zero_ = Self::terms_block(RealDual::<4>::seeded(0.0, 0), RealDual::<4>::seeded(0.0, 1), RealDual::<4>::seeded(0.0, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
     // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[2] * b0_flow_));
+    cx_.set(0, at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_));
     // term 1 `b0.eq`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-    cx_.set(1, at_zero_[1].v + (0.0 + at_zero_[1].d[0] * p + at_zero_[1].d[1] * n));
+    cx_.set(1, at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n));
     // partial 0: d b0.flow / d b0_flow_
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = at_zero_[0].d[2];
+        cx_.jacobian()[0] = at_zero_[0].derivatives[2];
     }
     // partial 1: d b0.eq / d p
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = at_zero_[1].d[0];
+        cx_.jacobian()[1] = at_zero_[1].derivatives[0];
     }
     // partial 2: d b0.eq / d n
     if cx_.wanted(2) {
-        cx_.jacobian()[2] = at_zero_[1].d[1];
+        cx_.jacobian()[2] = at_zero_[1].derivatives[1];
     }
     // partial 3: d b0.eq / d ac_stim_
     if cx_.wanted(3) {
-        cx_.jacobian()[3] = at_iterate_[1].d[3];
+        cx_.jacobian()[3] = at_iterate_[1].derivatives[3];
     }
     Ok(())
 }";

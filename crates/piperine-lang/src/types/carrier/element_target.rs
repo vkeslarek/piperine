@@ -9,7 +9,7 @@ use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
-use crate::types::ty::Length;
+use crate::types::checked_type::Length;
 use crate::types::CheckedType;
 
 /// The element of a carrier a drive reaches, for the rule that a carrier has one drive (§5.2.4).

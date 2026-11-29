@@ -84,7 +84,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
     /// The fault 453 line of `terms` for the `TIME` write `w` of site `k`: the written time is
     /// `min(td, max)`, so it is negative exactly when `td` is (`max` is positive).
     pub fn time_fault(&self, w: usize, k: u32) -> String {
-        format!("if at_iterate_[{w}].v < 0.0 {{ return Err(Fault::new(453, \"E0453: delay site {k} reads a negative td\")); }}")
+        format!("if at_iterate_[{w}].value < 0.0 {{ return Err(Fault::new(453, \"E0453: delay site {k} reads a negative td\")); }}")
     }
 
     /// `delay<k>_maximum_block` and `delay<k>_maximum`, for function `k` of the plan, which runs
@@ -107,7 +107,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.delay {site}: its maximum", printer.body.name()), &delay.origin);
-        t.line(&format!("fn {name}_block<R: Real>({}) -> R {{", printer.block_params(&reads)?));
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");

@@ -4,7 +4,7 @@
 
 
 use piperine_ir::Ir;
-use piperine_lang::elab::{Elaborator, StructuralOverrides};
+use piperine_lang::elaboration::{Elaborator, StructuralOverrides};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::nested_reach::{MIXED_LETS, MODELS, READS};
 

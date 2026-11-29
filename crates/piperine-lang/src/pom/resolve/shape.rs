@@ -5,7 +5,7 @@
 //! a port the classifier made one.
 
 use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
-use super::super::decl::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
+use super::super::declaration::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};

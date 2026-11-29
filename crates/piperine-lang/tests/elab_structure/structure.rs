@@ -372,7 +372,7 @@ fn an_override_of_a_key_param_lowers_its_variant() {
     // param `short` selects the variant of that value at that instance, whatever its default: the body
     // is `Sw~short=0.0` with a flow branch and the instance holds 0. A binding of a param that is no key
     // is ignored by the elaborator, and a relative path names the same instance.
-    use piperine_lang::elab::{Elaborator, StructuralOverrides};
+    use piperine_lang::elaboration::{Elaborator, StructuralOverrides};
     let src = format!("{SWITCH}module Top() {{ signal s: Electrical; let m = Sw {{ }}(s, gnd); }}");
     let design = SourceElaboration::design(&src);
     for entry in ["Top.m.short", "m.short"] {

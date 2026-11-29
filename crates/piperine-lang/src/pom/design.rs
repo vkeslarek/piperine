@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, LiteralKind, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
-use super::decl::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
+use super::declaration::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
@@ -654,7 +654,7 @@ impl Design {
     /// embedded tree. Its own provider keeps its `mod` lookups apart from the project's.
     fn add_std(&mut self, given: &[(String, String)]) {
         let files: Vec<(&str, &str)> =
-            if given.is_empty() { super::stdlib::EMBEDDED.to_vec() } else { given.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect() };
+            if given.is_empty() { super::standard_library::EMBEDDED.to_vec() } else { given.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect() };
         let mut memory = MemorySources::new();
         for (path, text) in &files {
             memory.insert(path, *text);

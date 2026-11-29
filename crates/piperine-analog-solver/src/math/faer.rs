@@ -2,7 +2,7 @@
 //! factorization.
 use crate::error::AnalogError;
 use crate::math::linear::{AsIndex, Stamp};
-use crate::math::num::NumberScalar;
+use crate::math::number::NumberScalar;
 use faer::prelude::{Solve, SparseColMat};
 use faer::sparse::Triplet;
 use faer::sparse::linalg::solvers::SymbolicLu;

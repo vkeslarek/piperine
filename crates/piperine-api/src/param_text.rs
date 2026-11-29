@@ -6,7 +6,7 @@
 //! Anything else is `E0802` naming the param and the value, and for an enum listing its variants.
 
 use piperine_ir::{Ir, ValueType};
-use piperine_lang::elab::LiteralText;
+use piperine_lang::elaboration::LiteralText;
 use piperine_lang::types::LogicPattern;
 
 use crate::composite::CellShape;

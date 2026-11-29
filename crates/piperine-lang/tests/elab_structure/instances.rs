@@ -1,4 +1,4 @@
-//! Scope: modules, nodes and placements of `piperine_lang::elab` (ELAB-03): the body of a
+//! Scope: modules, nodes and placements of `piperine_lang::elaboration` (ELAB-03): the body of a
 //! module (its params and nodes, ports first, natures lowered once with their tolerances), the
 //! node table and the instance tree. Placement of children joins in T4.
 
@@ -207,7 +207,7 @@ fn the_pom_keeps_the_placement_through_the_param_and_the_ir_the_module() {
     let src = format!("{CELL}module Top() {{ cell: Cell = Cell {{ cs: 30.0 }}; signal x: Electrical; let c1 = cell(x); }}");
     let design = SourceElaboration::design(&src);
     let before = design.dump();
-    let ir = piperine_lang::elab::Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
+    let ir = piperine_lang::elaboration::Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
     assert_eq!(design.dump(), before, "elaboration leaves the POM as it was");
     assert!(before.contains("Param cell") && before.contains("Binding c1"), "{before}");
     let instance = ir.instance_at("Top.c1").expect("the concrete instance");

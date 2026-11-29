@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
-use super::super::decl::{BehaviorData, DeclarationKind};
+use super::super::declaration::{BehaviorData, DeclarationKind};
 use super::super::ids::DeclarationId;
 use super::super::resolution::PomResolution;
 use super::imports::{Prefer, WalkError};

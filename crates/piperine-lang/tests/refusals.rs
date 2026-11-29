@@ -54,7 +54,7 @@ fn p0001_does_not_name_a_milestone() {
 fn the_catch_all_refusal_files_are_gone() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     assert!(!source.join("types/unsupported.rs").exists(), "types/unsupported.rs is gone: its names live in refusal/syntax.rs");
-    assert!(!source.join("elab/unlowered.rs").exists(), "elab/unlowered.rs is gone: its forms are rows of the refusal table");
+    assert!(!source.join("elaboration/unlowered.rs").exists(), "elaboration/unlowered.rs is gone: its forms are rows of the refusal table");
 }
 
 /// The refusal table, read as one list of rows.

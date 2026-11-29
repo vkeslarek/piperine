@@ -13,7 +13,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_solver::abi::{AnalogReference, InitialValue, ParamValue, BindPort};
@@ -155,7 +155,7 @@ fn a_late_start_runs_no_instant_before_it() {
         assert!(step.time() >= start, "a step at {:e} s precedes the start", step.time());
         let (clk, n) = ClockedReentry::expected_at(step.time() - start);
         assert_eq!(step.digital_named("code"), Some(&clk[..]), "code at {:e} s (S + {:e})", step.time(), step.time() - start);
-        assert_eq!(mixed::MixedParts::count_of(step.digital_named("n").expect("n")), n, "edges counted by {:e} s", step.time());
+        assert_eq!(mixed_design::MixedParts::count_of(step.digital_named("n").expect("n")), n, "edges counted by {:e} s", step.time());
         edges = edges.max(n);
     }
     assert!(edges >= 4, "the clock toggled from S + HALF on: {edges} edges");
@@ -227,7 +227,7 @@ fn every_step_carries_the_digital_net_values() {
         let nets = step.digital_nets().unwrap_or_else(|| panic!("the step at {:e} s carries no digital values", step.time()));
         assert!(nets.names().iter().any(|name| name == "code"), "{:?}", nets.names());
         assert_eq!(step.digital_named("code"), Some(&clk[..]), "code at {:e} s", step.time());
-        assert_eq!(mixed::MixedParts::count_of(step.digital_named("n").expect("n")), n, "edges counted by {:e} s", step.time());
+        assert_eq!(mixed_design::MixedParts::count_of(step.digital_named("n").expect("n")), n, "edges counted by {:e} s", step.time());
         highs += usize::from(clk == HIGH);
     }
     assert!(highs > 0 && highs < result.len(), "the clock toggles over the run");
@@ -239,7 +239,7 @@ fn reentry_from_any_captured_step_matches_the_continuous_run() {
     let full = ClockedReentry::run_clocked(&mut circuit, None);
     let last = full.last().expect("steps");
     let v_full = last.get_node(&CircuitBuilding::node_id(&c)).expect("v(c)");
-    let n_full = mixed::MixedParts::count_of(last.digital_named("n").expect("n"));
+    let n_full = mixed_design::MixedParts::count_of(last.digital_named("n").expect("n"));
     assert_eq!(n_full, 5, "rising edges at 1, 3, 5, 7 and 9 x 100 µs");
 
     // Middle steps, on both clock phases, and the first and the last.
@@ -255,7 +255,7 @@ fn reentry_from_any_captured_step_matches_the_continuous_run() {
         let end = leg.last().expect("steps");
         assert_eq!(end.time(), last.time());
         assert_eq!(end.digital_named("code"), last.digital_named("code"), "re-entered at step {i} ({:e} s)", captured.time());
-        assert_eq!(mixed::MixedParts::count_of(end.digital_named("n").expect("n")), n_full, "re-entered at step {i} ({:e} s)", captured.time());
+        assert_eq!(mixed_design::MixedParts::count_of(end.digital_named("n").expect("n")), n_full, "re-entered at step {i} ({:e} s)", captured.time());
         let v = end.get_node(&CircuitBuilding::node_id(&c)).expect("v(c)");
         let tol = 1e-9 + 1e-3 * v_full.abs();
         assert!((v - v_full).abs() <= tol, "re-entered at step {i} ({:e} s): v(c) = {v} vs {v_full} (tol {tol})", captured.time());
@@ -467,7 +467,7 @@ impl ClockedReentry {
         let c = b.node("c");
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[ResumedCircuit::net("code")]);
         b.device(digital::Counter::module(), "cnt", &[], &[ResumedCircuit::net("code"), ResumedCircuit::net("n")]);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ResumedCircuit::net("code"), BindPort::Node(o.clone())]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ResumedCircuit::net("code"), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
         (b.build().expect("build"), c)

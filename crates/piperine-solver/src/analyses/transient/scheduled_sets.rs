@@ -2,9 +2,9 @@
 
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
-use crate::core::bind::ParamValue;
-use crate::core::introspect::IntrospectValue;
-use crate::core::result::Result;
+use crate::circuit::bind::ParamValue;
+use crate::circuit::introspect::IntrospectValue;
+use crate::circuit::result::Result;
 use crate::protocol::SetOutcome;
 
 use super::{TransientProtocol, TransientSolver};
@@ -16,7 +16,7 @@ pub struct ScheduledSet {
     pub time: f64,
     pub label: String,
     pub param: String,
-    pub value: crate::core::introspect::IntrospectValue,
+    pub value: crate::circuit::introspect::IntrospectValue,
 }
 
 /// One host-scheduled write of a value to a discrete net at simulation time `t`.
@@ -24,7 +24,7 @@ pub struct ScheduledSet {
 pub(super) struct ScheduledWrite {
     pub(super) time: f64,
     pub(super) net: String,
-    pub(super) value: crate::core::bind::ParamValue,
+    pub(super) value: crate::circuit::bind::ParamValue,
 }
 
 impl TransientSolver<'_> {
@@ -39,7 +39,7 @@ impl TransientSolver<'_> {
         t: f64,
         label: impl Into<String>,
         param: impl Into<String>,
-        value: crate::core::introspect::IntrospectValue,
+        value: crate::circuit::introspect::IntrospectValue,
     ) {
         self.sets.push(ScheduledSet { time: t, label: label.into(), param: param.into(), value });
     }
@@ -48,7 +48,7 @@ impl TransientSolver<'_> {
     /// for simulation time `t` (HII-12): a write at or before the start is one made before the
     /// run (`CircuitInstance::write_net`); a later one is a host commit the protocol enters at
     /// microstep 0 of `t`, so a reaction on the net's change fires at that instant.
-    pub fn schedule_write(&mut self, t: f64, net: impl Into<String>, value: crate::core::bind::ParamValue) {
+    pub fn schedule_write(&mut self, t: f64, net: impl Into<String>, value: crate::circuit::bind::ParamValue) {
         self.net_writes.push(ScheduledWrite { time: t, net: net.into(), value });
     }
 

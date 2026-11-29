@@ -16,9 +16,9 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_transpile::Settings;
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use mixed::{BuiltDesign, Seen};
+use mixed_design::{BuiltDesign, Seen};
 
 /// What a `Line` holds: a level and a strength, in the numbers of `tests/nets/line.msl`.
 #[derive(Debug, Clone, Copy, PartialEq)]

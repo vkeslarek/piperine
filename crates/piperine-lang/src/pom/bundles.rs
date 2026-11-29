@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::body::{BodyExpressionKind, BodyTypeKind};
-use super::decl::{DeclarationKind, Direction};
+use super::declaration::{DeclarationKind, Direction};
 use super::design::Design;
 use super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
 use super::resolution::PomResolution;

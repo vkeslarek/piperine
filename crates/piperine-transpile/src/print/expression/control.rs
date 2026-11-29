@@ -3,7 +3,7 @@
 //! (`print/statement.rs`).
 //!
 //! Where every decision is known the text is plain Rust: `loop`, `while`, `for`, `break`,
-//! `continue`, `return`, each loop counted by an `rt::Trips` so that a loop of more than 2^24
+//! `continue`, `return`, each loop counted by an `runtime::Trips` so that a loop of more than 2^24
 //! iterations is a panic, not a hang (Q5 (b), §1 rule 11). The methods are
 //! `ExpressionPrinter`'s: `print/expression.rs` only dispatches to them.
 
@@ -14,7 +14,7 @@ use crate::print::expression::{ExpressionPrinter, ExpressionPiece, Precedence};
 use crate::print::Text;
 
 impl<'a> ExpressionPrinter<'a> {
-    /// A loop, `loop`, `while` or `for`: plain Rust counted by an `rt::Trips`.
+    /// A loop, `loop`, `while` or `for`: plain Rust counted by an `runtime::Trips`.
     pub(super) fn loop_expression(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         match self.ir.expression(e) {
             Expression::Loop { body } => self.counted_loop(e, "loop", body),
@@ -24,20 +24,20 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// `loop { .. }` counted by an `rt::Trips`.
+    /// `loop { .. }` counted by an `runtime::Trips`.
     fn counted_loop(&self, e: ExpressionId, word: &str, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let lines = self.loop_body(body)?;
         Ok(self.counted(e, word, &format!("loop {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
-    /// `while cond { .. }` counted by an `rt::Trips`.
+    /// `while cond { .. }` counted by an `runtime::Trips`.
     fn counted_while(&self, e: ExpressionId, cond: ExpressionId, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
         let lines = self.loop_body(body)?;
         let condition = self.piece(cond)?.at(Precedence::Or);
         Ok(self.counted(e, "while", &format!("while {condition} {}", Self::braced(&format!("trips_.tick();{}", Self::after(&lines))))))
     }
 
-    /// `for local in low..high { .. }` counted by an `rt::Trips`. A range over the `rt` integers
+    /// `for local in low..high { .. }` counted by an `runtime::Trips`. A range over the `runtime` integers
     /// is not iterable, so Rust counts the raw values and the body binds the loop's local from
     /// each (`.rev()` walks the range from the top down).
     fn counted_for(&self, e: ExpressionId, local: u32, low: ExpressionId, high: ExpressionId, inclusive: bool, reverse: bool, body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
@@ -59,12 +59,12 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(self.counted(e, "for", &format!("for {raw} in {range} {}", Self::braced(&format!("trips_.tick();\n{bound}{}", Self::after(&lines))))))
     }
 
-    /// `text`, a loop, as a block that makes its `rt::Trips` first: `form` and the loop's origin
+    /// `text`, a loop, as a block that makes its `runtime::Trips` first: `form` and the loop's origin
     /// name the loop when it runs past the bound.
     fn counted(&self, e: ExpressionId, form: &str, text: &str) -> ExpressionPiece {
         let origin = self.ir.expression_origin(e);
         let named = format!("{form} @ {}:{}:{}", origin.file, origin.line, origin.column);
-        let inside = format!("let mut trips_ = rt::Trips::new({named:?});\n{text}");
+        let inside = format!("let mut trips_ = runtime::Trips::new({named:?});\n{text}");
         ExpressionPiece::new(Self::braced(&inside), Precedence::Low)
     }
 
@@ -211,15 +211,15 @@ impl<'a> ExpressionPrinter<'a> {
         false
     }
 
-    /// The trailing `rt::Depth` argument of a call to `callee`: `depth_.deeper("callee")` from
-    /// a function on a call cycle with it, `rt::Depth::root()` from anywhere else; nothing when
+    /// The trailing `runtime::ControlDepth` argument of a call to `callee`: `depth_.deeper("callee")` from
+    /// a function on a call cycle with it, `runtime::ControlDepth::root()` from anywhere else; nothing when
     /// `callee` is on no cycle.
     pub(super) fn depth_argument(&self, callee: FunctionId) -> Option<String> {
         if !Self::is_recursive(self.ir, callee) {
             return None;
         }
         let same_cycle = self.function.is_some_and(|caller| Self::reaches(self.ir, callee, caller) && Self::reaches(self.ir, caller, callee));
-        Some(if same_cycle { format!("depth_.deeper({:?})", self.ir.function(callee).name()) } else { "rt::Depth::root()".to_string() })
+        Some(if same_cycle { format!("depth_.deeper({:?})", self.ir.function(callee).name()) } else { "runtime::ControlDepth::root()".to_string() })
     }
 
     /// A function used as a value: its path in an `Rc`, or a closure over the trailing arguments it

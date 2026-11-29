@@ -12,11 +12,11 @@ use piperine_solver::prelude::AnalysisContext;
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
 use digital::Buck;
-use mixed::BuiltDesign;
-use piperine_ir_fixtures::mixed::TopDesign;
+use mixed_design::BuiltDesign;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 const A: &str = "env.msl";
 /// The host's temperature and the session's `gmin`, neither a default.

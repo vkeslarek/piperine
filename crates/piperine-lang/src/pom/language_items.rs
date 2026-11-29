@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use super::decl::DeclarationKind;
+use super::declaration::DeclarationKind;
 use super::design::Design;
 use super::ids::DeclarationId;
 use super::resolution::PomResolution;

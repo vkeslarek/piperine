@@ -13,7 +13,7 @@ use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, Rec
 use piperine_solver::protocol::ObservationKind;
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 
 /// A sink that keeps nothing: these tests read the report.

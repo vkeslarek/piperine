@@ -228,11 +228,11 @@ impl AnalogNetlist {
     pub fn initial_values(
         &self,
         values: &std::collections::HashMap<std::sync::Arc<AnalogVariable>, f64>,
-    ) -> Vec<crate::math::iv::InitialValue<AnalogReference, f64>> {
+    ) -> Vec<crate::math::initial_value::InitialValue<AnalogReference, f64>> {
         let mut initial_values = Vec::with_capacity(values.len());
         for (var, value) in values {
             if let Some(reference) = self.reference_for(var).cloned() {
-                initial_values.push(crate::math::iv::InitialValue {
+                initial_values.push(crate::math::initial_value::InitialValue {
                     reference,
                     value: *value,
                 });

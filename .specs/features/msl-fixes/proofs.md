@@ -60,8 +60,8 @@
 | C51 | `run frozen / test the_interpreter_refuses_each_new_form_by_name ... ok` | pass |
 | C52 | `run tvalues / test every_h2_row_types_with_its_signature ... ok` | pass |
 | C53 | `run scat / test f64_rows_equal_rusts_bit_for_bit_in_analog_and_in_a_reaction ... ok` | pass |
-| C54 | `run tlib / test rt::real::tests::the_differentiable_rows_agree_with_finite_differences ... ok` | pass |
-| C55 | `run tlib / test rt::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok` | pass |
+| C54 | `run tlib / test runtime::real::tests::the_differentiable_rows_agree_with_finite_differences ... ok` | pass |
+| C55 | `run tlib / test runtime::real::tests::the_piecewise_rows_have_derivative_zero_or_one ... ok` | pass |
 | C56 | `run scat / test a_row_over_an_unknown_value_is_unknown ... ok` | pass |
 | C57 | `run tvalues / test a_method_outside_h2_on_f64_is_e0161 ... ok` | pass |
 | C58 | `run tint / test every_h1_row_types_with_its_signature ... ok` | pass |
@@ -398,12 +398,12 @@ test shape_check::tests::equal_shapes_have_no_difference_and_a_changed_entry_is_
 test print::site::tests::stim_and_check_print_plain_values ... ok
 test print::value::tests::integer_and_flagged_expressions_print ... ok
 test print::text::tests::reals_round_trip_in_the_shortest_form ... ok
-test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
 test print::value::tests::each_new_row_prints_plain_and_flagged ... ok
-test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
+test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
 test rt::int::tests::integer_rows_wrap_saturate_and_test_overflow ... ok
 test rt::real::tests::each_row_has_the_value_of_rusts_method ... ok
-test rt::int::tests::arithmetic_wraps_at_every_width ... ok
+test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
 
 test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 

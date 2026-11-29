@@ -1,4 +1,4 @@
-//! Scope: structure of `piperine_lang::elab` for msl-digital (DIG-09): discrete carriers as the
+//! Scope: structure of `piperine_lang::elaboration` for msl-digital (DIG-09): discrete carriers as the
 //! carriers of their body, the design's nets and the carrier bindings of each placement, drives,
 //! events and heads, reactions and commits, child params over the parent's params, and the
 //! invariants of elaboration over the buck. Expected values are read off the `.msl` and
@@ -659,13 +659,13 @@ fn elaborating_twice_gives_the_same_print() {
     // DIG-09 AC 12, C87: two elaborations of one design, and of the design loaded twice, print
     // equal, origins included.
     for (case, design, top) in InvariantCases::invariant_cases() {
-        let run = |d: &piperine_lang::pom::Design| piperine_lang::elab::Elaborator::new(d).run(&top).unwrap_or_else(|e| panic!("{case}: {:?}", SourceElaboration::codes(&e)));
+        let run = |d: &piperine_lang::pom::Design| piperine_lang::elaboration::Elaborator::new(d).run(&top).unwrap_or_else(|e| panic!("{case}: {:?}", SourceElaboration::codes(&e)));
         let (first, second) = (run(&design), run(&design));
         assert_eq!(first.print_structural(), second.print_structural(), "{case}");
         assert_eq!(first.to_string(), second.to_string(), "{case}");
     }
     let (a, b) = (BuckSource::library_design(), BuckSource::library_design());
-    let run = |d: &piperine_lang::pom::Design| piperine_lang::elab::Elaborator::new(d).run("Buck").unwrap_or_else(|e| panic!("{:?}", SourceElaboration::codes(&e)));
+    let run = |d: &piperine_lang::pom::Design| piperine_lang::elaboration::Elaborator::new(d).run("Buck").unwrap_or_else(|e| panic!("{:?}", SourceElaboration::codes(&e)));
     assert_eq!(run(&a).to_string(), run(&b).to_string(), "the buck loaded twice");
 }
 
@@ -676,7 +676,7 @@ fn the_design_is_not_written() {
     for (case, design, top) in InvariantCases::invariant_cases() {
         let before = design.dump();
         let diagnostics = design.diagnostics().to_vec();
-        piperine_lang::elab::Elaborator::new(&design).run(&top).unwrap_or_else(|e| panic!("{case}: {:?}", SourceElaboration::codes(&e)));
+        piperine_lang::elaboration::Elaborator::new(&design).run(&top).unwrap_or_else(|e| panic!("{case}: {:?}", SourceElaboration::codes(&e)));
         assert_eq!(design.dump(), before, "{case}");
         assert_eq!(design.diagnostics(), diagnostics.as_slice(), "{case}");
     }
@@ -686,7 +686,7 @@ fn the_design_is_not_written() {
 fn every_ir_passes_check() {
     // DIG-09 AC 14, C89: every `Ir` returned has an empty `check()`.
     for (case, design, top) in InvariantCases::invariant_cases() {
-        let ir = piperine_lang::elab::Elaborator::new(&design).run(&top).unwrap_or_else(|e| panic!("{case}: {:?}", SourceElaboration::codes(&e)));
+        let ir = piperine_lang::elaboration::Elaborator::new(&design).run(&top).unwrap_or_else(|e| panic!("{case}: {:?}", SourceElaboration::codes(&e)));
         assert!(ir.check().is_empty(), "{case}: {:?}", ir.check());
     }
 }
@@ -705,7 +705,7 @@ fn the_core_goldens_are_unchanged() {
         piperine_lang::pom::Design::builder().root_file(path).build()
     };
     for (file, top) in twins {
-        let ir = piperine_lang::elab::Elaborator::new(&twin(file)).run(top).unwrap_or_else(|e| panic!("{file}: {:?}", SourceElaboration::codes(&e)));
+        let ir = piperine_lang::elaboration::Elaborator::new(&twin(file)).run(top).unwrap_or_else(|e| panic!("{file}: {:?}", SourceElaboration::codes(&e)));
         let golden = std::fs::read_to_string(format!("{}/tests/fixtures/elab/{file}.txt", env!("CARGO_MANIFEST_DIR"))).expect("the fixture");
         assert_eq!(ir.print_structural(), golden, "{file}");
         assert!(ir.check().is_empty(), "{file}");

@@ -256,7 +256,7 @@ fn the_source_is_kept_beside_the_library_and_reported() {
     assert_eq!(std::fs::read_to_string(&source).unwrap(), t.source().unwrap());
     assert_eq!(source.parent(), compiled.entry().library().parent(), "beside the library");
     assert!(compiled.entry().library().is_file());
-    assert!(source.parent().unwrap().join("rt.rs").is_file(), "with the runtime source it declares");
+    assert!(source.parent().unwrap().join("runtime.rs").is_file(), "with the runtime source it declares");
     assert!(source.starts_with(cache.path()));
 }
 

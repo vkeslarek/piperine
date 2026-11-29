@@ -1,11 +1,11 @@
-//! Scope: value code of `piperine_lang::elab` for msl-digital (DIG-08): integer types, literals,
+//! Scope: value code of `piperine_lang::elaboration` for msl-digital (DIG-08): integer types, literals,
 //! operators, casts and methods lowered to the IR's own nodes, and integer constant expressions
 //! folded at elaboration by the rules the compiled code follows (§1 rule 6, ROADMAP G4 and G5),
-//! compared with the compiled code's own integers (`piperine_transpile::rt`).
+//! compared with the compiled code's own integers (`piperine_transpile::runtime`).
 
 
 use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType};
-use piperine_transpile::rt::int::{Int, UInt};
+use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::elaboration_forms::ElaborationForms;
 
@@ -199,34 +199,34 @@ struct Fold {
 fn folded_casts_shifts_and_sums_wrap_as_compiled_code_does() {
     let cases = [
         // G4: `as` from `f64` saturates to the target's range.
-        Fold { function: "fn f0() -> u8 { 300.0 as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 255, compiled: i128::from(UInt::<8>::from_f64(300.0).get()) },
+        Fold { function: "fn f0() -> u8 { 300.0 as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 255, compiled: i128::from(UnsignedInteger::<8>::from_f64(300.0).get()) },
         // G4: NaN gives 0.
-        Fold { function: "fn f1() -> u8 { (0.0 / 0.0) as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from(UInt::<8>::from_f64(f64::NAN).get()) },
+        Fold { function: "fn f1() -> u8 { (0.0 / 0.0) as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from(UnsignedInteger::<8>::from_f64(f64::NAN).get()) },
         // G5: `<<` by the width or more gives 0.
-        Fold { function: "fn f2() -> u8 { 1u8 << 9 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from((UInt::<8>::new(1) << Int::<32>::new(9)).get()) },
+        Fold { function: "fn f2() -> u8 { 1u8 << 9 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from((UnsignedInteger::<8>::new(1) << Integer::<32>::new(9)).get()) },
         // G5: a signed `>>` by the width or more gives the sign.
-        Fold { function: "fn f3() -> i8 { -1i8 >> 9 }", value_type: ValueType::Integer(8), spec: -1, compiled: i128::from((Int::<8>::new(-1) >> Int::<32>::new(9)).get()) },
+        Fold { function: "fn f3() -> i8 { -1i8 >> 9 }", value_type: ValueType::Integer(8), spec: -1, compiled: i128::from((Integer::<8>::new(-1) >> Integer::<32>::new(9)).get()) },
         // §1 rule 6: arithmetic wraps modulo 2^N.
-        Fold { function: "fn f4() -> u9 { 511u9 + 1 }", value_type: ValueType::UnsignedInteger(9), spec: 0, compiled: i128::from((UInt::<9>::new(511) + UInt::<9>::new(1)).get()) },
+        Fold { function: "fn f4() -> u9 { 511u9 + 1 }", value_type: ValueType::UnsignedInteger(9), spec: 0, compiled: i128::from((UnsignedInteger::<9>::new(511) + UnsignedInteger::<9>::new(1)).get()) },
         // G4 on a signed target, both ends, and truncation toward zero.
-        Fold { function: "fn f5() -> i8 { -200.7 as i8 }", value_type: ValueType::Integer(8), spec: -128, compiled: i128::from(Int::<8>::from_f64(-200.7).get()) },
-        Fold { function: "fn f6() -> i8 { 126.9 as i8 }", value_type: ValueType::Integer(8), spec: 126, compiled: i128::from(Int::<8>::from_f64(126.9).get()) },
-        Fold { function: "fn f7() -> u8 { -3.9 as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from(UInt::<8>::from_f64(-3.9).get()) },
+        Fold { function: "fn f5() -> i8 { -200.7 as i8 }", value_type: ValueType::Integer(8), spec: -128, compiled: i128::from(Integer::<8>::from_f64(-200.7).get()) },
+        Fold { function: "fn f6() -> i8 { 126.9 as i8 }", value_type: ValueType::Integer(8), spec: 126, compiled: i128::from(Integer::<8>::from_f64(126.9).get()) },
+        Fold { function: "fn f7() -> u8 { -3.9 as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from(UnsignedInteger::<8>::from_f64(-3.9).get()) },
         // §1 rule 1: among integer types `as` truncates (300 mod 256) and extends by the sign.
-        Fold { function: "fn f8() -> u8 { 300 as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 44, compiled: i128::from(Int::<32>::new(300).to_uint::<8>().get()) },
-        Fold { function: "fn f9() -> u16 { -1i8 as u16 }", value_type: ValueType::UnsignedInteger(16), spec: 65535, compiled: i128::from(Int::<8>::new(-1).to_uint::<16>().get()) },
+        Fold { function: "fn f8() -> u8 { 300 as u8 }", value_type: ValueType::UnsignedInteger(8), spec: 44, compiled: i128::from(Integer::<32>::new(300).to_unsigned_integer::<8>().get()) },
+        Fold { function: "fn f9() -> u16 { -1i8 as u16 }", value_type: ValueType::UnsignedInteger(16), spec: 65535, compiled: i128::from(Integer::<8>::new(-1).to_unsigned_integer::<16>().get()) },
         // §1 rule 6 in two's complement: -128 / -1 wraps to -128; `*` wraps.
-        Fold { function: "fn f10() -> i8 { -128i8 / -1 }", value_type: ValueType::Integer(8), spec: -128, compiled: i128::from((Int::<8>::new(-128) / Int::<8>::new(-1)).get()) },
-        Fold { function: "fn f11() -> u8 { 255u8 * 2 }", value_type: ValueType::UnsignedInteger(8), spec: 254, compiled: i128::from((UInt::<8>::new(255) * UInt::<8>::new(2)).get()) },
+        Fold { function: "fn f10() -> i8 { -128i8 / -1 }", value_type: ValueType::Integer(8), spec: -128, compiled: i128::from((Integer::<8>::new(-128) / Integer::<8>::new(-1)).get()) },
+        Fold { function: "fn f11() -> u8 { 255u8 * 2 }", value_type: ValueType::UnsignedInteger(8), spec: 254, compiled: i128::from((UnsignedInteger::<8>::new(255) * UnsignedInteger::<8>::new(2)).get()) },
         // `%` keeps the dividend's sign, as in Rust; `!` and unary `-` wrap.
-        Fold { function: "fn f12() -> i8 { -7i8 % 3 }", value_type: ValueType::Integer(8), spec: -1, compiled: i128::from((Int::<8>::new(-7) % Int::<8>::new(3)).get()) },
-        Fold { function: "fn f13() -> u4 { !0u4 }", value_type: ValueType::UnsignedInteger(4), spec: 15, compiled: i128::from((!UInt::<4>::new(0)).get()) },
-        Fold { function: "fn f14() -> u4 { -1u4 }", value_type: ValueType::UnsignedInteger(4), spec: 15, compiled: i128::from((-UInt::<4>::new(1)).get()) },
+        Fold { function: "fn f12() -> i8 { -7i8 % 3 }", value_type: ValueType::Integer(8), spec: -1, compiled: i128::from((Integer::<8>::new(-7) % Integer::<8>::new(3)).get()) },
+        Fold { function: "fn f13() -> u4 { !0u4 }", value_type: ValueType::UnsignedInteger(4), spec: 15, compiled: i128::from((!UnsignedInteger::<4>::new(0)).get()) },
+        Fold { function: "fn f14() -> u4 { -1u4 }", value_type: ValueType::UnsignedInteger(4), spec: 15, compiled: i128::from((-UnsignedInteger::<4>::new(1)).get()) },
         // An unsigned `>>` by the width or more is 0; within the width it is logical.
-        Fold { function: "fn f15() -> u8 { 128u8 >> 8 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from((UInt::<8>::new(128) >> Int::<32>::new(8)).get()) },
-        Fold { function: "fn f16() -> i8 { -128i8 >> 7 }", value_type: ValueType::Integer(8), spec: -1, compiled: i128::from((Int::<8>::new(-128) >> Int::<32>::new(7)).get()) },
+        Fold { function: "fn f15() -> u8 { 128u8 >> 8 }", value_type: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from((UnsignedInteger::<8>::new(128) >> Integer::<32>::new(8)).get()) },
+        Fold { function: "fn f16() -> i8 { -128i8 >> 7 }", value_type: ValueType::Integer(8), spec: -1, compiled: i128::from((Integer::<8>::new(-128) >> Integer::<32>::new(7)).get()) },
         // `clamp`, `min`, `max` of constants.
-        Fold { function: "fn f17() -> i16 { 300i16.clamp(-256, 255) }", value_type: ValueType::Integer(16), spec: 255, compiled: i128::from(Int::<16>::new(300).clamp(Int::<16>::new(-256), Int::<16>::new(255)).get()) },
+        Fold { function: "fn f17() -> i16 { 300i16.clamp(-256, 255) }", value_type: ValueType::Integer(16), spec: 255, compiled: i128::from(Integer::<16>::new(300).clamp(Integer::<16>::new(-256), Integer::<16>::new(255)).get()) },
     ];
     let items: Vec<&str> = cases.iter().map(|c| c.function).collect();
     let calls: Vec<String> = (0..cases.len()).map(|k| format!("f{k}()")).collect();

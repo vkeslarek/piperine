@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::super::body::PathSegment;
-use super::super::decl::DeclarationKind;
+use super::super::declaration::DeclarationKind;
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, PathId};
 use super::super::resolution::PomResolution;
@@ -118,7 +118,7 @@ impl WalkError {
                     return diagnostic.with_help("name it under [dependencies] in Piperine.toml");
                 }
                 // The names value semantics and the explicit model of unknowns took out (§1.4.6, §3.3).
-                if let Some(help) = crate::msl::diag::RemovedNames::path_help(name) {
+                if let Some(help) = crate::msl::diagnostic::RemovedNames::path_help(name) {
                     return diagnostic.with_help(help);
                 }
                 diagnostic

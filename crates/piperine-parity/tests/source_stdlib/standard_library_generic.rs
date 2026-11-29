@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use piperine_api::{ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::project::ParityProject;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The models of `tests/stdlib_generic/` and what they record.
 struct StdModels;

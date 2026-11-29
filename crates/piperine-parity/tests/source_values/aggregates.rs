@@ -5,16 +5,16 @@
 //! and tuples, never read back from the model.
 #![cfg(unix)]
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 use piperine_parity::source::bytes;
 use piperine_parity::source::run;
 
-use mixed::Seen;
+use mixed_design::Seen;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 use bytes::CarrierBytes;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;

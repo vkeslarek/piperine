@@ -3,7 +3,7 @@
 use crate::pom::BodyWalk;
 use super::{ReflectedBlock, ReflectedCommit, ReflectedContribution, Declaration, ReflectedExpression, Generation, ReflectedModule, ReflectedPath, Reflect};
 use crate::pom::body::{BehaviorKind, BodyStatementKind};
-use crate::pom::decl::{
+use crate::pom::declaration::{
     BehaviorData, DeclarationKind, ReactionData,
 };
 

@@ -18,7 +18,7 @@ use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::tolerances::Tolerances;
 use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 
 const C: f64 = 1e-6;
 

@@ -7,7 +7,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::crossing_rules::{Riser, ToleranceWatch};
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -39,7 +39,7 @@ fn a_crossing_between_operating_point_rounds_fires_in_the_later_round() {
     let r = b.node("r");
     b.device(RiserCircuit::riser(), "src", &[], &[BindPort::Node(a.clone())]);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a), BindPort::Node(r), RiserCircuit::net("out")]);
+    b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a), BindPort::Node(r), RiserCircuit::net("out")]);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let mut solver = Solver::new(b.build().expect("build")).with_sink(Box::new(Collect(Rc::clone(&seen)))).build();
     solver.dc().expect("dc").solve().expect("the operating point");
@@ -47,7 +47,7 @@ fn a_crossing_between_operating_point_rounds_fires_in_the_later_round() {
         seen.borrow().iter().filter(|o| o.kind == ObservationKind::Crossing && o.path == "cmp.up").cloned().collect();
     assert_eq!(fired.len(), 1, "{fired:?}");
     assert_eq!(fired[0].analysis, SideAnalysisKind::OperatingPoint);
-    assert_eq!(mixed::ReactionCounts::of("comparator"), 1);
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 1);
     let bound = solver.circuit().bound();
     assert_eq!(bound.digital.read(bound.names.nets["net:out"]), HIGH);
 }
@@ -63,18 +63,18 @@ fn a_crossing_between_two_operating_points_fires_at_the_later() {
     let r = b.node("r");
     CircuitBuilding::add_voltage_source(&mut b, "va", 0.3, &a, &gnd);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(a), BindPort::Node(r), RiserCircuit::net("out")]);
+    b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a), BindPort::Node(r), RiserCircuit::net("out")]);
     let mut circuit = b.build().expect("build");
     circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("point 1");
     let out = |c: &piperine_solver::prelude::CircuitInstance| {
         let bound = c.bound();
         bound.digital.read(bound.names.nets["net:out"]).to_vec()
     };
-    assert_eq!(mixed::ReactionCounts::of("comparator"), 0, "0.3 V: nothing fires");
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 0, "0.3 V: nothing fires");
     assert_eq!(out(&circuit), LOW);
     circuit.set("va", "dc", ParamValue::Real(0.7)).expect("set");
     circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("point 2");
-    assert_eq!(mixed::ReactionCounts::of("comparator"), 1, "0.3 V then 0.7 V: it fires at the later point");
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 1, "0.3 V then 0.7 V: it fires at the later point");
     assert_eq!(out(&circuit), HIGH);
 }
 
@@ -113,16 +113,16 @@ fn an_invalid_step_cap_fails_the_analysis_with_e0509() {
     // (`source_environment::a_non_positive_bound_step_is_e0509`).
     for bad in [0.0, -1.0e-9, f64::NAN, f64::NEG_INFINITY] {
         let err = RiserCircuit::failing(|b, top| {
-            b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(bad))], &[BindPort::Node(top)]);
+            b.device(mixed_design::Capped::module(), "cc", &[("cap", ParamValue::Real(bad))], &[BindPort::Node(top)]);
         });
         assert!(err.contains("E0509") && err.contains("`cc`") && err.contains("watch `cap`"), "cap {bad}: {err:?}");
     }
     let ok = RiserCircuit::failing(|b, top| {
-        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(1.0e-6))], &[BindPort::Node(top)]);
+        b.device(mixed_design::Capped::module(), "cc", &[("cap", ParamValue::Real(1.0e-6))], &[BindPort::Node(top)]);
     });
     assert_eq!(ok, "", "1 µs is valid");
     let infinite = RiserCircuit::failing(|b, top| {
-        b.device(mixed::Capped::module(), "cc", &[("cap", ParamValue::Real(f64::INFINITY))], &[BindPort::Node(top)]);
+        b.device(mixed_design::Capped::module(), "cc", &[("cap", ParamValue::Real(f64::INFINITY))], &[BindPort::Node(top)]);
     });
     assert_eq!(infinite, "", "the watch encodes `not executed` as +∞: it caps nothing");
 }

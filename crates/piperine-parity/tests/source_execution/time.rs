@@ -8,11 +8,11 @@ use piperine_parity::source::bytes::CarrierBytes;
 use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 use std::path::Path;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One nanosecond and one microsecond in ticks.
 const NS: i64 = 1_000_000;

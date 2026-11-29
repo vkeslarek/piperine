@@ -13,7 +13,7 @@ use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_solver::protocol::ZeroWidthCause;
 
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// One sawtooth of `wraps/idtmod_ramp.msl`: the closed form of an `idtmod` of a constant.
 struct Sawtooth {

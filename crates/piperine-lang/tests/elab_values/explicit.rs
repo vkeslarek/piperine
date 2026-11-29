@@ -6,7 +6,7 @@
 
 
 use piperine_ir::TypeConstant;
-use piperine_lang::elab::{ConstEval, ConstFault};
+use piperine_lang::elaboration::{ConstEval, ConstFault};
 use piperine_lang::pom::{Design, Reflect};
 use piperine_lang::types::Types;
 use piperine_lang_fixtures::elaboration::SourceElaboration;

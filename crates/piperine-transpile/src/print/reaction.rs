@@ -3,7 +3,7 @@
 //!
 //! The function binds the reads its statements use (a carrier's pin decoded into its `T`, a
 //! param, a probed node as a plain `f64`), collects every commit in an
-//! `rt::Commits` and hands them to the lens only after the last statement has run. So a fault
+//! `runtime::Commits` and hands them to the lens only after the last statement has run. So a fault
 //! halfway makes no commit, and the commits go out in the order their statements were
 //! made.
 //!
@@ -80,7 +80,7 @@ impl<'a> DigitalPrinter<'a> {
             t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, self.body.name()), &origin);
             // every use of `Commits` but a bare `flush` takes `&mut self`
             let mutable = !committed.is_empty() || values.records().finishes();
-            t.line(&format!("let {}commits_ = rt::Commits::new();", if mutable { "mut " } else { "" }));
+            t.line(&format!("let {}commits_ = runtime::Commits::new();", if mutable { "mut " } else { "" }));
             for line in &lines {
                 t.line(line);
             }

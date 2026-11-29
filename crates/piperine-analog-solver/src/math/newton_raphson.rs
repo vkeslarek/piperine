@@ -5,10 +5,10 @@ use crate::device::LimitState;
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::singular::SingularityReport;
 use crate::math::circular_array::CircularArrayBuffer2;
-use crate::math::iv::InitialValue;
+use crate::math::initial_value::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use crate::math::linear::{AsIndex, Stamp};
-use crate::math::num::NumberScalar;
+use crate::math::number::NumberScalar;
 use crate::convergence::{DampContext, NewtonStrategy};
 use crate::tolerances::{Policy, Tolerances};
 use ndarray::{Array1, ArrayView1};
@@ -671,7 +671,7 @@ mod tests {
             let mut system = Diagonal::new(vec![1.0], |_, _| 1.0);
             let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
             let policy = Policy {
-                trace: crate::config::TraceFlags { timing, ..Default::default() },
+                trace: crate::configuration::TraceFlags { timing, ..Default::default() },
                 ..Policy::default()
             };
             solver

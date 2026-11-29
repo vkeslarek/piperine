@@ -3,7 +3,7 @@
 
 mod aggregates;
 mod control;
-mod entry;
+mod entry_points;
 mod explicit;
 mod implicit;
 mod number_widths;

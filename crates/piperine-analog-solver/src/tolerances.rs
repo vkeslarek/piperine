@@ -5,7 +5,7 @@
 //! Distinct from `config.rs`, which is pure data — the tunable
 //! schedule/gain/trace literals with no logic beyond construction.
 
-use crate::config::TraceFlags;
+use crate::configuration::TraceFlags;
 use crate::netlist::AnalogNetlist;
 use ndarray::ArrayView1;
 

@@ -33,7 +33,7 @@
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::circuit::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
@@ -94,7 +94,7 @@ impl<'a> PoleZeroSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: PoleZeroOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
@@ -159,7 +159,7 @@ impl<'a> PoleZeroSolver<'a> {
     /// dynamic states than nodes), real/conjugate-paired (PZ-03). A circuit
     /// with no reactive elements has no finite poles at all — that is a
     /// fail-loud condition (PZ-05), not an empty success.
-    pub fn poles(&self) -> crate::core::result::Result<Vec<Complex<f64>>> {
+    pub fn poles(&self) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
         let neg_g = self.conductance_matrix.mapv(|v| -v);
         let roots = Self::finite_generalized_eigenvalues(&neg_g, &self.capacitance_matrix, self.size)?;
         if roots.is_empty() {
@@ -185,7 +185,7 @@ impl<'a> PoleZeroSolver<'a> {
     /// reference's row, when one is given). Unlike [`Self::poles`], an empty
     /// zero set is a legitimate answer (e.g. a plain RC low-pass has no
     /// transmission zero) — not a fail-loud condition.
-    pub fn zeros(&self) -> crate::core::result::Result<Vec<Complex<f64>>> {
+    pub fn zeros(&self) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
         let n = self.size;
         let bordered = n + 1;
         let mut a = Array2::<f64>::zeros((bordered, bordered));
@@ -220,7 +220,7 @@ impl<'a> PoleZeroSolver<'a> {
         a: &Array2<f64>,
         b: &Array2<f64>,
         size: usize,
-    ) -> crate::core::result::Result<Vec<Complex<f64>>> {
+    ) -> crate::circuit::result::Result<Vec<Complex<f64>>> {
         if size == 0 {
             return Ok(Vec::new());
         }
@@ -265,7 +265,7 @@ impl<'a> PoleZeroSolver<'a> {
         dc_point: &DcAnalysisResult,
         context: &AnalysisContext,
         size: usize,
-    ) -> crate::core::result::Result<Array2<f64>> {
+    ) -> crate::circuit::result::Result<Array2<f64>> {
         let netlist = circuit.netlist();
         let dc_values_iv = netlist.initial_values(dc_point.values());
         let mut dc_state_array = ndarray::Array1::zeros(size);
@@ -302,7 +302,7 @@ impl<'a> PoleZeroSolver<'a> {
         omega: f64,
         context: &AnalysisContext,
         size: usize,
-    ) -> crate::core::result::Result<Array2<Complex<f64>>> {
+    ) -> crate::circuit::result::Result<Array2<Complex<f64>>> {
         let mut y = Array2::<Complex<f64>>::zeros((size, size));
         let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
         let amb = piperine_analog_solver::device::AssemblyAmbient {
@@ -332,7 +332,7 @@ impl<'a> PoleZeroSolver<'a> {
         dc_point: &DcAnalysisResult,
         context: &AnalysisContext,
         size: usize,
-    ) -> crate::core::result::Result<Array2<f64>> {
+    ) -> crate::circuit::result::Result<Array2<f64>> {
         let omega0 = 1.0;
         let omega1 = 2.0;
         let y0 = Self::assemble_admittance_matrix(circuit, dc_point, omega0, context, size)?;
@@ -379,8 +379,8 @@ mod tests {
     use super::*;
     use piperine_analog_solver::netlist::NodeIdentifier;
     use crate::analyses::test_devices::AnalysisDevices;
-    use crate::core::builder::CircuitBuilder;
-    use crate::core::circuit::CircuitInstance;
+    use crate::circuit::builder::CircuitBuilder;
+    use crate::circuit::circuit::CircuitInstance;
 
     
 

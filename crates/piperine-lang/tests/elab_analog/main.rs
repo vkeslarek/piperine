@@ -2,6 +2,6 @@
 
 
 mod analog;
-mod mixed;
+mod mixed_design;
 mod natures;
 mod operators;

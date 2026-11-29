@@ -22,8 +22,8 @@ crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder ho
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
 crates/piperine-ir/src/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
 crates/piperine-ir/src/print.rs::Ir::print_structural	kept: an IR printing host
-crates/piperine-lang/src/elab/consts/evaluator.rs::ConstEval::files_read	-
-crates/piperine-lang/src/msl/parser/expr.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
+crates/piperine-lang/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
+crates/piperine-lang/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
 crates/piperine-lang/src/pom/design.rs::Design::dump	-
 crates/piperine-lang/src/pom/design.rs::Design::from_json	-
 crates/piperine-lang/src/pom/design.rs::Design::type_count	-
@@ -86,16 +86,16 @@ crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptio
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_probe_selection	kept: a host selecting probes
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
-crates/piperine-solver/src/core/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
-crates/piperine-solver/src/core/circuit.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
-crates/piperine-solver/src/core/introspect.rs::IntrospectValue::as_real	kept: the parity host
-crates/piperine-solver/src/core/result.rs::TransientStep::device_state_keys	kept: a host reading device state
-crates/piperine-solver/src/core/result.rs::TransientStep::digital_net	kept: a host reading discrete nets
-crates/piperine-solver/src/core/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
-crates/piperine-solver/src/core/result.rs::TransientStep::with_digital	kept: a host re-entering a transient
+crates/piperine-solver/src/circuit/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
+crates/piperine-solver/src/circuit/circuit.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
+crates/piperine-solver/src/circuit/introspect.rs::IntrospectValue::as_real	kept: the parity host
+crates/piperine-solver/src/circuit/result.rs::TransientStep::device_state_keys	kept: a host reading device state
+crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a host reading discrete nets
+crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
+crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: a host re-entering a transient
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::instants_run	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_share	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_solves	kept: the Rust host of `piperine-api`
-crates/piperine-transpile/src/rt/commits.rs::Commits::commit_range	kept: the generated runtime
+crates/piperine-transpile/src/runtime/commits.rs::Commits::commit_range	kept: the generated runtime

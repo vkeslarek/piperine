@@ -4,7 +4,7 @@
 use super::Lowerer;
 use crate::msl::ast;
 use crate::pom::body::QuantityRole;
-use crate::pom::decl::{
+use crate::pom::declaration::{
     BehaviorData, DeclarationKind, DefinitionData, GenerationElseNode, GenerationData, LetData, ModuleData, DeclaredNatureData,
     NatureFieldNode, ParamData, PortData, QuantityData, SignalData,
 };
@@ -105,7 +105,7 @@ impl Lowerer<'_> {
                 DeclarationKind::Signal(SignalData { value_type: self.value_type(ty), initial_value: init.as_ref().map(|e| self.expression(e)) })
             }
             ast::ModuleItemKind::Let { pattern: pat, value } => {
-                let pat = self.pattern(pat, crate::pom::decl::BindingOrigin::BodyLet);
+                let pat = self.pattern(pat, crate::pom::declaration::BindingOrigin::BodyLet);
                 DeclarationKind::Let(LetData { pattern: pat, value: self.expression(value) })
             }
             ast::ModuleItemKind::Definition { place, value, after } => DeclarationKind::Definition(DefinitionData {
@@ -123,7 +123,7 @@ impl Lowerer<'_> {
     fn generation_kind<X>(&mut self, g: &ast::SyntaxGeneration<X>, item: fn(&mut Self, &X) -> DeclarationId) -> DeclarationKind {
         let data = match &g.kind {
             ast::GenerationKind::For { pattern: pat, iter, body } => {
-                let pat = self.pattern(pat, crate::pom::decl::BindingOrigin::GenerationFor);
+                let pat = self.pattern(pat, crate::pom::declaration::BindingOrigin::GenerationFor);
                 let iter = self.expression(iter);
                 GenerationData::For { pattern: pat, iter, body: body.iter().map(|x| item(self, x)).collect() }
             }

@@ -6,9 +6,9 @@ use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
 use piperine_analog_solver::tolerances::Policy;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::circuit::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
@@ -49,7 +49,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
     fn assemble(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
         self.assemble_device(state)
     }
 
@@ -94,7 +94,7 @@ impl DcSystem<'_> {
     fn assemble_device(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
         let x: Vec<f64> = match state.latest() {
             Some(row) => row.to_vec(),
             None => vec![0.0; state.size()],
@@ -176,7 +176,7 @@ pub struct DcSolver<'a> {
 }
 
 impl<'a> DcSolver<'a> {
-    pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::core::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         let bound = &circuit.abi;
         bound.tighten(&mut context.tolerances);
@@ -233,7 +233,7 @@ impl<'a> DcSolver<'a> {
 
     /// The operating point of another analysis (`global::AC` or `global::NOISE`): the same solve,
     /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1, FIX-11).
-    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: u32) -> crate::core::result::Result<Self> {
+    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: u32) -> crate::circuit::result::Result<Self> {
         let mut dc = Self::new(circuit, context)?;
         dc.analysis = analysis;
         Ok(dc)
@@ -271,7 +271,7 @@ impl<'a> DcSolver<'a> {
     /// One equilibrium solve of a circuit of devices: the first runs the
     /// convergence plan (plain Newton, then the homotopies), a later round
     /// re-solves from the last solution with the plan's Newton strategy.
-    pub(crate) fn equilibrium(&mut self, first: bool) -> crate::core::result::Result<ndarray::Array1<f64>> {
+    pub(crate) fn equilibrium(&mut self, first: bool) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         if first {
             let plan = std::sync::Arc::clone(&self.plan);
             let trace = self.policy.trace.clone();
@@ -287,7 +287,7 @@ impl<'a> DcSolver<'a> {
     /// The operating point of a circuit of devices, through the protocol
     /// (abi.md §10): the digital engine leaves the circuit for the run and
     /// comes back after it, whatever the outcome.
-    pub fn solve(&mut self) -> crate::core::result::Result<DcAnalysisResult> {
+    pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSide, EquilibriumSide};
         use crate::protocol::{Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
@@ -336,7 +336,7 @@ impl<'a> DcSolver<'a> {
 }
 
 impl HomotopyDriver for DcSolver<'_> {
-    fn newton(&mut self) -> crate::core::result::Result<ndarray::Array1<f64>> {
+    fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         self.newton_calls += 1;
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();

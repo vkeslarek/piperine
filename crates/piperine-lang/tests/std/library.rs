@@ -1087,7 +1087,7 @@ fn no_generics_group_item_is_refused_because_generic() {
     for (item, source) in GenericsGroup::sources() {
         let design = SourceElaboration::design(&source);
         assert!(design.diagnostics().is_empty(), "{item}: the source must be clean: {:?}", design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
-        if let Err(found) = piperine_lang::elab::Elaborator::new(&design).run("Top") {
+        if let Err(found) = piperine_lang::elaboration::Elaborator::new(&design).run("Top") {
             let messages: Vec<String> = found.iter().map(|d| d.diagnostic.message.clone()).collect();
             assert!(messages.iter().all(|message| !message.to_lowercase().contains("generic")), "{item} is refused because it is generic: {messages:?}");
             panic!("{item} does not elaborate: {messages:?}");
@@ -1101,7 +1101,7 @@ fn a_blocked_item_is_refused_naming_its_form() {
     // "generic": the refusal names the form that blocks the item
     let source = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module Foreign(a: Electrical) { }\nmodule Wrap<N: Nature>(a: N) { let f = Foreign(a); }\nmodule Top() { signal a: Electrical; let w = Wrap::<Electrical>(a); }\n";
     let design = SourceElaboration::design(source);
-    let refused = match piperine_lang::elab::Elaborator::new(&design).run("Top") {
+    let refused = match piperine_lang::elaboration::Elaborator::new(&design).run("Top") {
         Ok(_) => panic!("an extern module is not placed yet (L33)"),
         Err(found) => found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>(),
     };

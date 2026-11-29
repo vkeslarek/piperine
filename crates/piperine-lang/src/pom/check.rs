@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, PathNode, BodyStatementKind, BodyTypeKind};
 use super::body::BlockNode;
-use super::decl::{
+use super::declaration::{
     DeclarationKind, GenerationElseNode, GenerationData, GenericParamData, NamespaceOrigin, NatureFieldNode,
 };
 use super::design::Design;
@@ -258,7 +258,7 @@ impl Refs {
                 }
             }
             DeclarationKind::FnParam(p) => {
-                if let super::decl::FnParamData::Named { value_type: ty } | super::decl::FnParamData::Variadic { value_type: ty } = p {
+                if let super::declaration::FnParamData::Named { value_type: ty } | super::declaration::FnParamData::Variadic { value_type: ty } = p {
                     self.types.push(*ty);
                 }
             }

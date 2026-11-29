@@ -1,7 +1,7 @@
 //! The state of one lowering walk and the declaration spine.
 
 use super::Lowerer;
-use crate::pom::decl::{ConstData, DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin};
+use crate::pom::declaration::{ConstData, DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin};
 use crate::pom::design::Design;
 use crate::pom::meta::PomMetadata;
 use crate::pom::source::SourceProvider;
@@ -21,7 +21,7 @@ impl Lowerer<'_> {
     ) -> DeclarationId {
         let data = DeclarationData {
             kind,
-            name: name.map(|n| crate::pom::decl::Name { text: n.name.clone(), raw: n.raw, span: n.span.0 }),
+            name: name.map(|n| crate::pom::declaration::Name { text: n.name.clone(), raw: n.raw, span: n.span.0 }),
             parent: Some(self.owner),
             children: Vec::new(),
             file: self.file,

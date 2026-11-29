@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use super::super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 use super::super::builtin::builtin_method;
-use super::super::decl::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
+use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, NatureFieldNode};
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;

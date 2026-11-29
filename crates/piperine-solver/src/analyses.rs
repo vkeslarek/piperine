@@ -17,7 +17,7 @@ pub mod dc;
 pub mod noise;
 pub mod pss;
 pub mod pz;
-pub mod sens;
+pub mod finite_difference_sensitivity;
 pub mod sensitivity;
 pub mod solver;
 pub mod sp;

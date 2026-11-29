@@ -12,11 +12,11 @@ use piperine_ir::{BinaryOp, BodyId, CarrierRole, TypeConstant, Event, EventSourc
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::buck_fixture::ByteInteger;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
-use mixed::{BuiltDesign, Seen};
-use piperine_ir_fixtures::mixed::TopDesign;
+use mixed_design::{BuiltDesign, Seen};
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 const BIT: ValueType = ValueType::Bool;
 const F: &str = "script.msl";

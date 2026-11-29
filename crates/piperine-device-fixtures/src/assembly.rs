@@ -11,7 +11,7 @@ use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, AssemblyAmbi
 use piperine_analog_solver::error::Result;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use piperine_analog_solver::netlist::{AnalogReference, BranchIdentifier, AnalogNetlist, NodeIdentifier};

@@ -7,7 +7,7 @@ use crate::pom::body::{
     BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, ExpressionNode, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode,
     GenericArgumentsNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode,
 };
-use crate::pom::decl::{BindingData, BindingOrigin, DeclarationKind, Name, ReactionData, SignalData};
+use crate::pom::declaration::{BindingData, BindingOrigin, DeclarationKind, Name, ReactionData, SignalData};
 use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use crate::pom::resolution::{CallClass, PomResolution, StructClass};
 

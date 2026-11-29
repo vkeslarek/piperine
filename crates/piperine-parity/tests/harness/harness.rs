@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 
-use piperine_ir_fixtures::alone::Alone;
+use piperine_ir_fixtures::single_body::Alone;
 use piperine_ir_fixtures::devices::Devices;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::golden::Golden;

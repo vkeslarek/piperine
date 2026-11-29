@@ -10,7 +10,7 @@ use crate::pom::{DeclarationId, ElementNaming};
 
 use super::CarrierTyping;
 use super::element_target::Element;
-use crate::types::ty::Length;
+use crate::types::checked_type::Length;
 use crate::types::CheckedType;
 
 /// The carriers whose element coverage or drive overlaps the checker cannot judge, because a length is generic or a

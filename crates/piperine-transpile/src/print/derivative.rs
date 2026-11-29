@@ -59,7 +59,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
     }
 
     /// `derivative<k>_abstol_block` and `derivative<k>_abstol`, for function `k` of the plan, which
-    /// runs `Mode::DerivativeAbstol`: the site's `abstol`, a block generic over `Real` run over
+    /// runs `Mode::DerivativeAbstol`: the site's `abstol`, a block generic over `RuntimeReal` run over
     /// `f64`, written to the site's `abstol` pin.
     pub fn abstol(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
@@ -77,7 +77,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.derivative {site}: its abstol", printer.body.name()), &derivative.origin);
-        t.line(&format!("fn {name}_block<R: Real>({}) -> R {{", printer.block_params(&reads)?));
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
         let expression = printer.values.expression(value)?;
         t.indented(|t| t.line(&expression));
         t.line("}");

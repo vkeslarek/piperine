@@ -9,7 +9,7 @@ workspace, edition 2024. `docs/spec/` is the only grammar and semantics source.
 
 ```
 MSL source (.msl) + embedded std (crates/piperine-lang/std/*.msl)
-  │ piperine-lang   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elab/ elaborate
+  │ piperine-lang   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
   ▼
 Ir                  piperine-ir     arenas + typed ids, check, printer/parser
   │                 piperine-plan   BodyPlan (ABI shape + function table), Netlist::circuit
@@ -29,7 +29,7 @@ Dependency arrows are part of the design — breaking one is a regression:
 - `piperine-abi`, `piperine-ir` and `piperine-numbers` are leaf crates (no in-tree dependency).
 - The sub-solvers depend only on `piperine-abi` and never on each other or on the owner; analog
   and digital meet only through events at an instant, run by the owner protocol.
-- Generated device code links only `piperine-abi` and the embedded runtime (`rt/`, which embeds
+- Generated device code links only `piperine-abi` and the embedded runtime (`runtime/`, which embeds
   `piperine-numbers` as source).
 
 ## UNBREAKABLE RULE — the POM mirrors the source
@@ -43,7 +43,7 @@ in the IR or in a separate side table, never in the authored module/instance tre
 
 | Crate | Role |
 |---|---|
-| `piperine-lang` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elab/` (POM → `Ir`), `std/` (the standard library, in MSL). |
+| `piperine-lang` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL). |
 | `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
 | `piperine-plan` | What both backends share: a body's ABI shape and function table; the design's circuit. |
 | `piperine-transpile` | Compiled backend: IR printed as Rust, built by `rustc`, cached by hash, loaded. |

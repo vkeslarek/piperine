@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::msl::ast::{BehaviorKind, BinaryOperator, Direction, Literal, LiteralKind, SyntaxUnaryOperator};
 pub use crate::msl::ast::SyntaxQuantity as QuantityRole;
 
-use super::decl::Name;
+use super::declaration::Name;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::meta::PomMetadata;
 use super::resolution::{CallClass, PomResolution, StructClass};

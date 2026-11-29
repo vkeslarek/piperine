@@ -2,7 +2,7 @@
 //!
 //! A read of a **constant** element (`mem[2]`, `mem[2].prev()`, `mem[2].changed()`) is a cell naming the element
 //! (`Source::Element`), bound like a scalar pin's read: a `T`, or a `bool` for `changed`. Any other read (a run-time
-//! index, the whole array) is the one `WHOLE` cell of the pin (`Source::Whole`), bound as an `rt::CarrierArray<T>` over
+//! index, the whole array) is the one `WHOLE` cell of the pin (`Source::Whole`), bound as an `runtime::CarrierArray<T>` over
 //! the pin's `ArrayView`: `get`, `previous`, `changed` and `whole`, each checking its index. A commit of an element
 //! goes through `Commits::commit_element`, which checks the index against the count and names the carrier (R3); a
 //! commit of a field of a scalar carrier, or of a field inside an element, goes through the statement `piperine-plan`

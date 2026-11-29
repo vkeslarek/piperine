@@ -5,7 +5,7 @@ use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
-use piperine_analog_solver::math::iv::InitialValue;
+use piperine_analog_solver::math::initial_value::InitialValue;
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
@@ -140,7 +140,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_op_round(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::core::result::Result<(ndarray::Array1<f64>, AssemblyAmbient)> {
+    ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, AssemblyAmbient)> {
         let uic_clamps: Vec<UicClamp> = self
             .initial_seeds()
             .into_iter()
@@ -188,7 +188,7 @@ impl TransientSolver<'_> {
 
     /// After the operating point: its solution seeds the history rows as
     /// `compute_initial_conditions` does, and the start is recorded.
-    pub(crate) fn device_begin(&mut self, run: &mut DeviceRun) -> crate::core::result::Result<()> {
+    pub(crate) fn device_begin(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<()> {
         self.system.uic_hold = false;
         if let Some(x) = run.op.take() {
             let iv_dc = self.system.circuit.netlist().initial_values(&self.values_of(&x));
@@ -226,8 +226,8 @@ impl TransientSolver<'_> {
         &mut self,
         run: &mut DeviceRun,
         step: &TransientStep,
-        state: &crate::core::result::ReentryState,
-    ) -> crate::core::result::Result<Vec<f64>> {
+        state: &crate::circuit::result::ReentryState,
+    ) -> crate::circuit::result::Result<Vec<f64>> {
         self.system.uic_hold = false;
         self.device_bound().analog.restore(&state.assembly);
         // The captured step's own solution: the Newton history, the time loop and the step
@@ -298,16 +298,16 @@ impl TransientSolver<'_> {
         run: &DeviceRun,
         digital: piperine_digital_solver::engine::EngineCheckpoint,
         nets: Vec<Vec<u8>>,
-    ) -> std::sync::Arc<crate::core::result::ReentryState> {
+    ) -> std::sync::Arc<crate::circuit::result::ReentryState> {
         let assembly = self.device_bound().analog.snapshot();
-        let nets = std::sync::Arc::new(crate::core::result::DigitalNets::new(run.net_names.clone(), nets));
+        let nets = std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets));
         let analog = self.analog_resume(run);
-        std::sync::Arc::new(crate::core::result::ReentryState { digital, nets, assembly, cap: run.cap, analog })
+        std::sync::Arc::new(crate::circuit::result::ReentryState { digital, nets, assembly, cap: run.cap, analog })
     }
 
     /// The analog time loop as it stands between two steps.
-    pub(super) fn analog_resume(&self, run: &DeviceRun) -> crate::core::result::AnalogResume {
-        crate::core::result::AnalogResume::new(
+    pub(super) fn analog_resume(&self, run: &DeviceRun) -> crate::circuit::result::AnalogResume {
+        crate::circuit::result::AnalogResume::new(
             self.solver.state_snapshot(),
             run.time_loop.time_step,
             self.system.prev_time_step,
@@ -329,7 +329,7 @@ impl TransientSolver<'_> {
         run: &mut DeviceRun,
         to: f64,
         landing: bool,
-    ) -> crate::core::result::Result<crate::protocol::Attempt> {
+    ) -> crate::circuit::result::Result<crate::protocol::Attempt> {
         use crate::protocol::Attempt;
         if let Some(e) = run.failed.take() {
             return Err(e);
@@ -372,7 +372,7 @@ impl TransientSolver<'_> {
 
     /// What the step to `t_next` is expected to be, and the jump position the system reads it from. A step that does not
     /// advance is the solver's error.
-    fn predict(&mut self, run: &mut DeviceRun, t_next: f64) -> crate::core::result::Result<StepPrediction> {
+    fn predict(&mut self, run: &mut DeviceRun, t_next: f64) -> crate::circuit::result::Result<StepPrediction> {
         run.attempted = t_next;
         let st = &mut run.time_loop;
         if t_next <= st.current_time {
@@ -400,7 +400,7 @@ impl TransientSolver<'_> {
     }
 
     /// The failure of a run whose attempts passed `max_steps`: the timestep has collapsed, and the report says where.
-    fn refuse_exhausted_budget(&self, run: &DeviceRun) -> crate::core::result::Result<()> {
+    fn refuse_exhausted_budget(&self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
         if run.attempts > self.options.max_steps {
             let st = &run.time_loop;
             let progress = (st.origin + st.current_time - self.options.start_time)
@@ -453,7 +453,7 @@ impl TransientSolver<'_> {
 
     /// Accepts the converged attempt: `accept_step`'s bookkeeping without the
     /// old discrete engine; the restart comes with `device_deliver`.
-    pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::core::result::Result<crate::protocol::SideAccepted> {
+    pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::SideAccepted> {
         let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
@@ -537,7 +537,7 @@ impl TransientSolver<'_> {
     pub(crate) fn device_zero_width(
         &mut self,
         run: &mut DeviceRun,
-    ) -> crate::core::result::Result<Option<crate::protocol::SideAccepted>> {
+    ) -> crate::circuit::result::Result<Option<crate::protocol::SideAccepted>> {
         let time = run.time_loop.origin + run.time_loop.current_time;
         self.system.phase = TrBdf2Phase::Trapezoidal;
         self.system.time_step = Self::ZERO_WIDTH_TICKS * run.sample_point / TrBdf2::GAMMA;
@@ -616,7 +616,7 @@ impl TransientSolver<'_> {
     }
 
     /// The bound circuit the analog side stamps.
-    pub(crate) fn device_bound(&mut self) -> &mut crate::core::bind::BindBound {
+    pub(crate) fn device_bound(&mut self) -> &mut crate::circuit::bind::BindBound {
         &mut self.system.circuit.abi
     }
 }

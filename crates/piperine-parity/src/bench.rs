@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use piperine_interp::Interpreter;
 use piperine_ir::{BranchKind, Ir};
-use piperine_lang::elab::{Elaborator, StructuralOverrides};
+use piperine_lang::elaboration::{Elaborator, StructuralOverrides};
 use piperine_lang::types::Types;
 use piperine_lang::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue};

@@ -4,7 +4,7 @@
 //! the protocol tests; the rest run a transient of devices through `Solver`.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::scripted::Call;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
@@ -336,7 +336,7 @@ impl ObservedRun {
         let c = b.node("c");
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[ObservedRun::net("code")]);
         b.device(digital::Counter::module(), "cnt", &[], &[ObservedRun::net("code"), ObservedRun::net("n")]);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ObservedRun::net("code"), BindPort::Node(o.clone())]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ObservedRun::net("code"), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
         (b.build().expect("build"), c)

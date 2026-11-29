@@ -20,12 +20,12 @@ use piperine_abi::device::Access;
 use piperine_abi::raw::{ShapeCell, cell, leaf, part, pin_flag, role};
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_digital_solver::net::DigitalNetId;
-use crate::core::bind::{BindBound, BindSite};
+use crate::circuit::bind::{BindBound, BindSite};
 
 use crate::analyses::context::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::core::circuit::CircuitInstance;
-use crate::core::result::Result;
+use crate::circuit::circuit::CircuitInstance;
+use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 

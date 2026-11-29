@@ -3,7 +3,7 @@
 //! left as written.
 
 use piperine_ir::{CarrierRole, Ir};
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use piperine_lang::pom::{Design, DesignDiagnostic};
 
 /// A design over the real standard library, elaborated, generic modules among them.

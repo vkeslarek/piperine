@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use piperine_ir::Ir;
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use piperine_lang::pom::{CrateGraph, Design, DesignDiagnostic};
 use piperine_lang::types::Types;
 use piperine_solver::prelude::CircuitInstance;

@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! <cache>/rust/abi-<key>/libpiperine_abi.rlib
-//! <cache>/rust/<key>/{design.rs, rt.rs, <dll prefix>design<dll suffix>, manifest}
+//! <cache>/rust/<key>/{design.rs, runtime.rs, <dll prefix>design<dll suffix>, manifest}
 //! ```
 //!
 //! The cache directory is created private (`0700` on Unix): the library hash the manifest
@@ -95,9 +95,9 @@ impl CacheEntry {
         self.directory.join("design.rs")
     }
 
-    /// `rt.rs`, the runtime source `design.rs` declares as `mod rt`.
+    /// `runtime.rs`, the runtime source `design.rs` declares as `mod runtime`.
     pub fn runtime(&self) -> PathBuf {
-        self.directory.join("rt.rs")
+        self.directory.join("runtime.rs")
     }
 
     /// The library, named for the platform (`libdesign.so`, `design.dll`, `libdesign.dylib`).
@@ -175,7 +175,7 @@ impl Cache {
     }
 
     /// Builds the entry of `key`: `make` fills a staging directory (laid out by [`Entry::at`])
-    /// with `design.rs`, `rt.rs` and the library; the manifest is written here from the
+    /// with `design.rs`, `runtime.rs` and the library; the manifest is written here from the
     /// library's hash, `rustc` (the output of `-vV`) and `flags`; the staging directory is
     /// renamed into place. When another build of the key finishes first, this one's copy is
     /// removed and the winner's entry is returned. When `make` fails, the staging directory

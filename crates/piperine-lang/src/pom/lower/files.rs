@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use super::Lowerer;
 use crate::msl::{Diagnostic, Span, parser};
-use crate::pom::decl::{DeclarationKind, NamespaceData, NamespaceOrigin};
+use crate::pom::declaration::{DeclarationKind, NamespaceData, NamespaceOrigin};
 use crate::pom::design::SourceFileData;
 use crate::pom::ids::DeclarationId;
 use crate::pom::source::ModLayout;

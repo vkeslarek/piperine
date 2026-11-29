@@ -2,7 +2,7 @@
 
 use super::Lowerer;
 use crate::msl::ast;
-use crate::pom::decl::{DeclarationKind, EnumData, FieldData, DeclaredFieldsForm, FnData, FnParamData, GenericParamData, ImplData, Import, StructData, TraitData, UseData, UseTreeKind, UseTreeNode, DeclaredVariantData};
+use crate::pom::declaration::{DeclarationKind, EnumData, FieldData, DeclaredFieldsForm, FnData, FnParamData, GenericParamData, ImplData, Import, StructData, TraitData, UseData, UseTreeKind, UseTreeNode, DeclaredVariantData};
 use crate::pom::body::{PathNode, PathSegment};
 use crate::pom::resolution::PomResolution;
 
@@ -154,7 +154,7 @@ impl Lowerer<'_> {
     }
 
     /// One import per leaf, each with the prefixes above it.
-    fn flatten_use(&mut self, node: &UseTreeNode, prefix: &mut Vec<crate::pom::decl::Name>, out: &mut Vec<Import>) {
+    fn flatten_use(&mut self, node: &UseTreeNode, prefix: &mut Vec<crate::pom::declaration::Name>, out: &mut Vec<Import>) {
         let depth = prefix.len();
         prefix.extend(node.path.iter().cloned());
         match &node.kind {
@@ -173,7 +173,7 @@ impl Lowerer<'_> {
     /// its span covers only the segments the leaf itself writes (a leaf of a
     /// group never includes the braces around it). A `self` leaf names the
     /// namespace its prefix names, so it drops the `self` segment.
-    fn import(&mut self, path: &[crate::pom::decl::Name], leaf: &UseTreeNode, alias: Option<crate::pom::decl::Name>, glob: bool) -> Import {
+    fn import(&mut self, path: &[crate::pom::declaration::Name], leaf: &UseTreeNode, alias: Option<crate::pom::declaration::Name>, glob: bool) -> Import {
         let own = match (leaf.path.first(), leaf.path.last()) {
             (Some(first), Some(last)) => crate::msl::Span::new(first.span.start, last.span.end),
             _ => leaf.span,

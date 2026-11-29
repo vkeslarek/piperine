@@ -17,7 +17,7 @@ use ndarray::Array1;
 use ndarray::{ArrayView1, ArrayViewMut1};
 use crate::netlist::AnalogNetlist;
 use crate::math::circular_array::CircularArrayBuffer2;
-use crate::config::{Schedules, StepperGains, TraceFlags};
+use crate::configuration::{Schedules, StepperGains, TraceFlags};
 use crate::tolerances::{Policy, Tolerances};
 use crate::error::Result;
 
@@ -746,7 +746,7 @@ mod tests {
     /// owns; the first gmin step starts at `start_g`.
     #[test]
     fn a_trace_line_reaches_the_sink_with_the_bytes_the_flag_printed() {
-        let sink = crate::config::TraceSink::memory();
+        let sink = crate::configuration::TraceSink::memory();
         let trace = TraceFlags { gmin: true, sink: sink.clone(), ..TraceFlags::default() };
         let mut driver = ScriptedDriver::new(|_, _| false);
         GminStepping.converge(&mut driver, &Schedules::default(), trace).expect("an all-converging driver succeeds");

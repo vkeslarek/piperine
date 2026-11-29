@@ -54,7 +54,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
         t.comment(&format!("{}.noise {source}: its density", printer.body.name()), &noise.origin);
-        t.line(&format!("fn {name}_density_block<R: Real>({}) -> R {{", printer.block_params(&block_reads)?));
+        t.line(&format!("fn {name}_density_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&block_reads)?));
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");

@@ -6,7 +6,7 @@
 
 
 use piperine_ir::Ir;
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use piperine_lang::pom::DesignDiagnostic;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 

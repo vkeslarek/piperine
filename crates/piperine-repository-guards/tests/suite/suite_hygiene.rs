@@ -285,7 +285,7 @@ impl IgnoredDocExamples {
                 "crates/piperine-solver/src/analyses/ac.rs" => {
                 "illustrative sweep snippet: needs a built circuit the doc does not construct"
             }
-            "crates/piperine-solver/src/core/builder.rs" => {
+            "crates/piperine-solver/src/circuit/builder.rs" => {
                 "illustrative builder sketch over an Element the doc does not define"
             }
             "crates/piperine-solver/src/prelude.rs" => {

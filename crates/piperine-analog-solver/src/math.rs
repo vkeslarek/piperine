@@ -4,9 +4,9 @@
 
 pub mod circular_array;
 pub mod faer;
-pub mod iv;
+pub mod initial_value;
 pub mod linear;
-pub mod num;
+pub mod number;
 pub mod singular;
 pub mod integration;
 pub mod newton_raphson;

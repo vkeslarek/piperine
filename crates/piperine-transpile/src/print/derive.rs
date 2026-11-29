@@ -99,7 +99,7 @@ impl DerivePrinter {
             for line in &lets {
                 t.line(line);
             }
-            t.line(&format!("<{child} as rt::Carried>::pin({value})"));
+            t.line(&format!("<{child} as runtime::Carried>::pin({value})"));
         });
         t.line("}");
         Ok((t.finish(), offset))

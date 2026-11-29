@@ -12,12 +12,12 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
 use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::devices;
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 use devices::Devices;
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
-use mixed::BuiltDesign;
+use mixed_design::BuiltDesign;
 
 const BIT: ValueType = ValueType::Bool;
 /// A true and a false `Bit`: `{ v @0 }` (abi.md §3.1).

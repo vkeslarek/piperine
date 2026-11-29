@@ -15,7 +15,7 @@ use piperine_api::{ApiRecordField, Record};
 use piperine_parity::project::ParityProject;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model `file` of `tests/generics/`, with generic modules admitted.
 struct ModuleModels;

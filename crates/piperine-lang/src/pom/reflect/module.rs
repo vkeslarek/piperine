@@ -2,7 +2,7 @@
 
 use super::{Behavior, Declaration, ReflectedExpression, ReflectedInstance, ReflectedNature, ReflectedPattern, Reflect, ReflectedType};
 use crate::pom::body::{BehaviorKind, BodyTypeKind};
-use crate::pom::decl::{
+use crate::pom::declaration::{
     BindingData, BindingOrigin, DeclarationKind, DefinitionData, Direction, GenerationElseNode, GenerationData, LetData,
     ModuleData, ParamData, PortData, SignalData,
 };

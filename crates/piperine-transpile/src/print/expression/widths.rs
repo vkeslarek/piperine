@@ -1,7 +1,7 @@
 //! The number widths as Rust (composite-values phase D): how `f32`, `f16`, `f128` and an integer
 //! wider than 64 bits are spelled in generated code. `f32` is Rust's own `f32`; the others are the
-//! types of the embedded numeric library (`rt::Float16`, `rt::Float128`, `rt::WideUnsignedInteger<N, L>`,
-//! `rt::WideInteger<N, L>`, with `L = ceil(N/64)` limbs).
+//! types of the embedded numeric library (`runtime::Float16`, `runtime::Float128`, `runtime::WideUnsignedInteger<N, L>`,
+//! `runtime::WideInteger<N, L>`, with `L = ceil(N/64)` limbs).
 
 use std::collections::BTreeSet;
 
@@ -20,10 +20,10 @@ impl NumberTypes {
     pub fn spelled(ty: &ValueType) -> String {
         match ty {
             ValueType::F32 => "f32".to_string(),
-            ValueType::F16 => "rt::Float16".to_string(),
-            ValueType::F128 => "rt::Float128".to_string(),
-            ValueType::UnsignedInteger(width) if *width > 64 => format!("rt::WideUnsignedInteger<{width}, {}>", width.div_ceil(64)),
-            ValueType::Integer(width) if *width > 64 => format!("rt::WideInteger<{width}, {}>", width.div_ceil(64)),
+            ValueType::F16 => "runtime::Float16".to_string(),
+            ValueType::F128 => "runtime::Float128".to_string(),
+            ValueType::UnsignedInteger(width) if *width > 64 => format!("runtime::WideUnsignedInteger<{width}, {}>", width.div_ceil(64)),
+            ValueType::Integer(width) if *width > 64 => format!("runtime::WideInteger<{width}, {}>", width.div_ceil(64)),
             other => other.to_string(),
         }
     }
@@ -31,7 +31,7 @@ impl NumberTypes {
 
 impl NumberTypes {
     /// Whether any type the design writes is a number width needing the embedded library: `f32`
-    /// (its bytes on a pin, `Carried`, and its `as`, `Convert`, live in `rt/widths.rs`), `f16`,
+    /// (its bytes on a pin, `Carried`, and its `as`, `Convert`, live in `runtime/widths.rs`), `f16`,
     /// `f128` or an integer wider than 64 bits, anywhere in a param, local, carrier, stream field,
     /// function or expression, through aggregates.
     pub fn used_by(ir: &Ir) -> bool {
@@ -70,7 +70,7 @@ impl NumberTypes {
 enum NumberClass {
     /// `f16`, `f32`, `f64`, `f128`.
     Float,
-    /// `UInt<N>`, `Int<N>` of any width.
+    /// `UnsignedInteger<N>`, `Integer<N>` of any width.
     Integer,
 }
 
@@ -93,11 +93,11 @@ impl ExpressionPrinter<'_> {
     }
 
     /// The wide integer type `ty` as the path its associated functions are called through:
-    /// `rt::WideUnsignedInteger::<200, 4>`.
+    /// `runtime::WideUnsignedInteger::<200, 4>`.
     fn wide_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
         match ty {
-            ValueType::UnsignedInteger(width) if *width > 64 => Ok(format!("rt::WideUnsignedInteger::<{width}, {}>", width.div_ceil(64))),
-            ValueType::Integer(width) if *width > 64 => Ok(format!("rt::WideInteger::<{width}, {}>", width.div_ceil(64))),
+            ValueType::UnsignedInteger(width) if *width > 64 => Ok(format!("runtime::WideUnsignedInteger::<{width}, {}>", width.div_ceil(64))),
+            ValueType::Integer(width) if *width > 64 => Ok(format!("runtime::WideInteger::<{width}, {}>", width.div_ceil(64))),
             other => Err(self.unsupported(e, &format!("a wide integer of type {other}"))),
         }
     }
@@ -108,8 +108,8 @@ impl ExpressionPrinter<'_> {
         let ty = self.ir.expression_type(e);
         let text = match (self.ir.expression(e), ty) {
             (Expression::FloatBits(bits), ValueType::F32) => format!("f32::from_bits(0x{bits:x}_u32)"),
-            (Expression::FloatBits(bits), ValueType::F16) => format!("rt::Float16::from_bits(0x{bits:x}_u16)"),
-            (Expression::FloatBits(bits), ValueType::F128) => format!("rt::Float128::from_bits(0x{bits:x}_u128)"),
+            (Expression::FloatBits(bits), ValueType::F16) => format!("runtime::Float16::from_bits(0x{bits:x}_u16)"),
+            (Expression::FloatBits(bits), ValueType::F128) => format!("runtime::Float128::from_bits(0x{bits:x}_u128)"),
             (Expression::Wide(id), _) => {
                 let limbs: Vec<String> = self.ir.wide(*id).limbs.iter().map(|limb| format!("0x{limb:x}_u64")).collect();
                 format!("{}::from_limbs(&[{}])", self.wide_path(ty, e)?, limbs.join(", "))
@@ -125,15 +125,15 @@ impl ExpressionPrinter<'_> {
     pub(super) fn number_zero(ty: &ValueType) -> Option<String> {
         match ty {
             ValueType::F32 => Some("0.0_f32".to_string()),
-            ValueType::F16 => Some("rt::Float16::from_bits(0)".to_string()),
-            ValueType::F128 => Some("rt::Float128::from_bits(0)".to_string()),
-            ValueType::UnsignedInteger(width) if *width > 64 => Some(format!("rt::WideUnsignedInteger::<{width}, {}>::ZERO", width.div_ceil(64))),
-            ValueType::Integer(width) if *width > 64 => Some(format!("rt::WideInteger::<{width}, {}>::ZERO", width.div_ceil(64))),
+            ValueType::F16 => Some("runtime::Float16::from_bits(0)".to_string()),
+            ValueType::F128 => Some("runtime::Float128::from_bits(0)".to_string()),
+            ValueType::UnsignedInteger(width) if *width > 64 => Some(format!("runtime::WideUnsignedInteger::<{width}, {}>::ZERO", width.div_ceil(64))),
+            ValueType::Integer(width) if *width > 64 => Some(format!("runtime::WideInteger::<{width}, {}>::ZERO", width.div_ceil(64))),
             _ => None,
         }
     }
 
-    /// `expr as to` when either side is a number width, through `rt::Convert` (each result
+    /// `expr as to` when either side is a number width, through `runtime::Convert` (each result
     /// rounded, wrapped or clamped once from its source); `None` when neither is. In `analog`
     /// code the tangent of a differentiable source is dropped, as an integer cast drops it (QD4).
     pub(super) fn number_cast(&self, e: ExpressionId, expr: ExpressionId, to: &ValueType) -> Result<Option<ExpressionPiece>, TranspileError> {
@@ -144,10 +144,10 @@ impl ExpressionPrinter<'_> {
         // an argument of a call needs no parentheses; a method receiver does
         let operand = if *from == ValueType::F64 && !self.plain { format!("{}.value()", self.piece(expr)?.at(Precedence::Atom)) } else { self.piece(expr)?.at(Precedence::Low) };
         let converted = match (NumberClass::of(from), NumberClass::of(to)) {
-            (Some(NumberClass::Float), Some(NumberClass::Float)) => format!("rt::Convert::float_to_float::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
-            (Some(NumberClass::Integer), Some(NumberClass::Float)) => format!("rt::Convert::integer_to_float::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
-            (Some(NumberClass::Float), Some(NumberClass::Integer)) => format!("rt::Convert::float_to_integer::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
-            (Some(NumberClass::Integer), Some(NumberClass::Integer)) => format!("rt::Convert::integer_to_integer::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
+            (Some(NumberClass::Float), Some(NumberClass::Float)) => format!("runtime::Convert::float_to_float::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
+            (Some(NumberClass::Integer), Some(NumberClass::Float)) => format!("runtime::Convert::integer_to_float::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
+            (Some(NumberClass::Float), Some(NumberClass::Integer)) => format!("runtime::Convert::float_to_integer::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
+            (Some(NumberClass::Integer), Some(NumberClass::Integer)) => format!("runtime::Convert::integer_to_integer::<{}, {}>({operand})", self.convert_type(from, e)?, self.convert_type(to, e)?),
             // a `bool` or an enum without fields to a wide integer (the narrow targets are the caller's)
             (None, Some(NumberClass::Integer)) => {
                 let path = self.wide_path(to, e)?;
@@ -166,7 +166,7 @@ impl ExpressionPrinter<'_> {
         Ok(Some(ExpressionPiece::new(text, Precedence::Atom)))
     }
 
-    /// The Rust type `rt::Convert` is instantiated with: the plain `f64` for a real, whatever the
+    /// The Rust type `runtime::Convert` is instantiated with: the plain `f64` for a real, whatever the
     /// code's own real is.
     fn convert_type(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
         match ty {
@@ -176,7 +176,7 @@ impl ExpressionPrinter<'_> {
     }
 
     /// The printed exponent of `pow` on a wide integer: the library takes a `u32`, the IR's
-    /// exponent is an `rt::UInt<32>`.
+    /// exponent is an `runtime::UnsignedInteger<32>`.
     pub(super) fn wide_exponent(&self, exponent: ExpressionId) -> Result<String, TranspileError> {
         Ok(format!("{}.get() as u32", self.piece(exponent)?.at(Precedence::Atom)))
     }

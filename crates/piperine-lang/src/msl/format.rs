@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::comments::{Anchor, Attached, Comment, Comments};
-use super::diag::Diagnostic;
+use super::diagnostic::Diagnostic;
 use super::lexer::Lexer;
 use super::parser::SourceParser;
 use super::print::{Close, Hooks, SyntaxPrinter, SyntaxShape};

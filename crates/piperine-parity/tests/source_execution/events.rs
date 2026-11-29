@@ -13,9 +13,9 @@ use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{NodeIdentifier, Solver};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
-use mixed::BuiltDesign;
+use mixed_design::BuiltDesign;
 
 /// One microsecond and one nanosecond in ticks (one femtosecond each).
 const US: i64 = 1_000_000_000;

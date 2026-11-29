@@ -9,7 +9,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::protocol_real::{FAULTED, ProtocolFlakyConductance};
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
@@ -32,7 +32,7 @@ fn a_clock_nothing_analog_reads_adds_no_step() {
         let mut circuit = b.build().expect("build");
         let result = RealCircuit::run(&mut circuit, 1.0e-3, 1.0e-5);
         // The clock did run: 50 rising edges in 1 ms of 10 µs half periods.
-        assert_eq!(mixed::MixedParts::count_of(&RealCircuit::bytes_of(circuit.bound(), "n")), 50);
+        assert_eq!(mixed_design::MixedParts::count_of(&RealCircuit::bytes_of(circuit.bound(), "n")), 50);
         result
     };
     assert_eq!(clocked.stats.steps_accepted, plain.stats.steps_accepted);
@@ -54,7 +54,7 @@ fn a_boundary_change_is_delivered_after_the_landing_and_restarts_the_next() {
     let o = b.node("o");
     let c = b.node("c");
     b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(edge))], &[RealCircuit::net("code")]);
-    b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[RealCircuit::net("code"), BindPort::Node(o.clone())]);
+    b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[RealCircuit::net("code"), BindPort::Node(o.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &c, &gnd);
     let mut circuit = b.build().expect("build");
@@ -84,8 +84,8 @@ fn a_rejected_step_leaves_no_trace() {
     let result = RealCircuit::run(&mut circuit, 1.0e-3, 1.0e-3);
     assert!(FAULTED.with(|f| f.get()), "the Newton failure happened");
     // The store holds every edge once, although the replays ran reactions again.
-    assert_eq!(mixed::MixedParts::count_of(&RealCircuit::bytes_of(circuit.bound(), "n")), 50, "the discrete store left no trace");
-    assert!(mixed::ReactionCounts::of("counter") > 50, "the undone instants were replayed ({})", mixed::ReactionCounts::of("counter"));
+    assert_eq!(mixed_design::MixedParts::count_of(&RealCircuit::bytes_of(circuit.bound(), "n")), 50, "the discrete store left no trace");
+    assert!(mixed_design::ReactionCounts::of("counter") > 50, "the undone instants were replayed ({})", mixed_design::ReactionCounts::of("counter"));
     // The term histories were restored: the run reads what a run with no fault reads.
     let (mut clean, _) = RealCircuit::flaky_circuit(false);
     let reference = RealCircuit::run(&mut clean, 1.0e-3, 1.0e-3);
@@ -120,7 +120,7 @@ fn a_design_without_analog_runs_every_instant_with_no_solve() {
     let mut circuit = b.build().expect("build");
     let result = RealCircuit::run(&mut circuit, 1.0e-5, 1.0e-7);
     // Rising edges at 1, 3, 5, 7, 9 µs; the edge at 10 µs (falling) is the stop time.
-    assert_eq!(mixed::MixedParts::count_of(&RealCircuit::bytes_of(circuit.bound(), "n")), 5);
+    assert_eq!(mixed_design::MixedParts::count_of(&RealCircuit::bytes_of(circuit.bound(), "n")), 5);
     assert_eq!(result.stats.newton_iterations, 0, "no solve");
     assert_eq!(result.stats.steps_accepted, 0);
 }
@@ -142,11 +142,11 @@ fn a_commit_due_after_the_stop_time_stays_pending() {
 fn settle_fires_at_the_stop_time() {
     let mut b = CircuitBuilder::new("rc + settle");
     RealCircuit::rc(&mut b);
-    b.device(mixed::SettleTime::module(), "st", &[], &[]);
+    b.device(mixed_design::SettleTime::module(), "st", &[], &[]);
     let mut circuit = b.build().expect("build");
     let stop = 1.0e-3;
     let result = RealCircuit::run(&mut circuit, stop, 1.0e-5);
-    let last = *mixed::SettleTime::times().last().expect("SETTLE fired");
+    let last = *mixed_design::SettleTime::times().last().expect("SETTLE fired");
     assert!((last - stop).abs() < 1.0e-15, "the last SETTLE is at the stop time: {last}");
     assert!((result.last().unwrap().time() - stop).abs() < 1.0e-15);
 }

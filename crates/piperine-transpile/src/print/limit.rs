@@ -1,14 +1,14 @@
 //! `AnalogPrinter::limit`: the function of a `limit` site (§18, abi.md A2), ported rule by rule
 //! from the interpreter's `Walk::limit_site`.
 //!
-//! Two Rust functions. `<site>_limit_block<R: Real>` is the slice of the block the site's input
+//! Two Rust functions. `<site>_limit_block<R: RuntimeReal>` is the slice of the block the site's input
 //! `x`, its function `f` and its seed reach, returning `x`, `f` as a `move` closure over `R` and
-//! the seed. `<site>_limit` runs it twice: over `Dual<N>`, for `PROPOSED` (`x`) and its partials;
+//! the seed. `<site>_limit` runs it twice: over `RealDual<N>`, for `PROPOSED` (`x`) and its partials;
 //! over plain `f64`, for `f` and the seed. Then the three rules: `old` is `LAST`; it is the seed
 //! (or `x` with no seed) when nothing is held (`AGE` 0) or, in an equilibrium solve, when what is
 //! held comes from the last accepted solution (`STATIC` and `AGE` 1); and a `LIMITED` that starts
 //! from the seed and falls below it is raised to the seed. `LIMITED = f(x, old)`, with `x` the
-//! value of `PROPOSED`. The values of `Dual` arithmetic are the `f64` operations themselves, so
+//! value of `PROPOSED`. The values of `RealDual` arithmetic are the `f64` operations themselves, so
 //! the two runs agree on every value they share.
 //!
 //! A `limit` under a condition has the site's `enabled` (§14.7.4, analog-structure AS-06): a third
@@ -105,7 +105,7 @@ impl<'a> AnalogPrinter<'a> {
         let site_origin = self.body.limits().get(site_index as usize).map_or_else(|| self.body.origin(), |s| &s.origin);
         let returns = if site.seed.is_some() { "(R, impl Fn(R, R) -> R, R)" } else { "(R, impl Fn(R, R) -> R)" };
         t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
-        t.line(&format!("fn {name}_limit_block<R: Real>({}) -> {returns} {{", params));
+        t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
         let mut lines = Vec::new();
         for id in &slice.statements {
             lines.push(self.values.statement(*id)?);
@@ -161,11 +161,11 @@ impl<'a> AnalogPrinter<'a> {
             .iter()
             .map(|(i, s)| {
                 if *i < f.slots {
-                    format!("Dual::<{}>::seeded({}, {i})", f.slots, names[*i])
+                    format!("RealDual::<{}>::seeded({}, {i})", f.slots, names[*i])
                 } else if self.is_plain(*s) {
                     names[*i].clone()
                 } else {
-                    format!("Dual::<{}>::constant({})", f.slots, names[*i])
+                    format!("RealDual::<{}>::constant({})", f.slots, names[*i])
                 }
             })
             .collect();
@@ -174,7 +174,7 @@ impl<'a> AnalogPrinter<'a> {
         let ignored = if site.seed.is_some() { ", _, _" } else { ", _" };
         // A block that reads no real has no argument to infer `R` from: it is named (text of the
         // twins unchanged, which always have one).
-        let (dual_type, plain_type) = if reads.iter().all(|(_, s)| self.is_plain(*s)) { (format!("::<Dual<{}>>", f.slots), "::<f64>".to_string()) } else { (String::new(), String::new()) };
+        let (dual_type, plain_type) = if reads.iter().all(|(_, s)| self.is_plain(*s)) { (format!("::<RealDual<{}>>", f.slots), "::<f64>".to_string()) } else { (String::new(), String::new()) };
         body.push(format!("let (proposed_{ignored}) = Self::{name}_limit_block{dual_type}({});", dual.join(", ")));
         body.push("// the function and the seed, over plain f64".to_string());
         if site.seed.is_some() {
@@ -187,10 +187,10 @@ impl<'a> AnalogPrinter<'a> {
                 .to_string(),
         );
         body.push(format!("let from_seed_ = {age} == 0 || ({is_static} && {age} == 1);"));
-        let start = if site.seed.is_some() { "seed_" } else { "proposed_.v" };
+        let start = if site.seed.is_some() { "seed_" } else { "proposed_.value" };
         body.push(format!("// rule `old`: LAST, or where the seed starts the {}", if site.seed.is_some() { "seed" } else { "input x (no seed)" }));
         body.push(format!("let old_ = if from_seed_ {{ {start} }} else {{ {last} }};"));
-        body.push("let limited_ = f_(proposed_.v, old_);".to_string());
+        body.push("let limited_ = f_(proposed_.value, old_);".to_string());
         if site.seed.is_some() {
             body.push("// rule `the seed kept`: starting from the seed, a limited value below it is raised to it".to_string());
             body.push("let limited_ = if from_seed_ && limited_ < seed_ { seed_ } else { limited_ };".to_string());
@@ -199,14 +199,14 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Proposed(_) => body.push(format!("cx_.set({j}, proposed_.v);")),
+                PlanTarget::Proposed(_) => body.push(format!("cx_.set({j}, proposed_.value);")),
                 PlanTarget::Limited(_) => body.push(format!("cx_.set({j}, limited_);")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of limit {name}"))),
             }
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             body.push(format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
-            body.push(format!("if cx_.wanted({p}) {{\n    cx_.jacobian()[{p}] = proposed_.d[{slot}];\n}}"));
+            body.push(format!("if cx_.wanted({p}) {{\n    cx_.jacobian()[{p}] = proposed_.derivatives[{slot}];\n}}"));
         }
         body.push("Ok(())".to_string());
         t.indented(|t| {
@@ -299,7 +299,7 @@ mod tests {
         // partials; `LIMITED` is pnjlim(x, old) over plain f64, old by the rules of §18.
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
-fn vd_limit_block<R: Real>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
+fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
     let nvt = n * vt(if temperature_given_ {
         temperature_
     } else {
@@ -321,25 +321,25 @@ fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let vd_age_ = cx_.u8(7);
     let is_static_ = cx_.bool(8);
     // PROPOSED: the input x and its partials, at the iterate
-    let (proposed_, _, _) = Self::vd_limit_block(Dual::<2>::seeded(a, 0), Dual::<2>::seeded(k, 1), Dual::<2>::constant(is), Dual::<2>::constant(n), Dual::<2>::constant(temperature_), temperature_given_);
+    let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), RealDual::<2>::constant(is), RealDual::<2>::constant(n), RealDual::<2>::constant(temperature_), temperature_given_);
     // the function and the seed, over plain f64
     let (_, f_, seed_) = Self::vd_limit_block(a, k, is, n, temperature_, temperature_given_);
     // rule `the seed start`: nothing held (AGE 0), or in an equilibrium solve a value held from the last accepted solution (STATIC, AGE 1)
     let from_seed_ = vd_age_ == 0 || (is_static_ && vd_age_ == 1);
     // rule `old`: LAST, or where the seed starts the seed
     let old_ = if from_seed_ { seed_ } else { vd_last_ };
-    let limited_ = f_(proposed_.v, old_);
+    let limited_ = f_(proposed_.value, old_);
     // rule `the seed kept`: starting from the seed, a limited value below it is raised to it
     let limited_ = if from_seed_ && limited_ < seed_ { seed_ } else { limited_ };
-    cx_.set(0, proposed_.v);
+    cx_.set(0, proposed_.value);
     cx_.set(1, limited_);
     // partial 0: d vd.PROPOSED / d a
     if cx_.wanted(0) {
-        cx_.jacobian()[0] = proposed_.d[0];
+        cx_.jacobian()[0] = proposed_.derivatives[0];
     }
     // partial 1: d vd.PROPOSED / d k
     if cx_.wanted(1) {
-        cx_.jacobian()[1] = proposed_.d[1];
+        cx_.jacobian()[1] = proposed_.derivatives[1];
     }
     Ok(())
 }";
@@ -349,9 +349,9 @@ fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // `new`, which prints as `_` (an MSL name could spell `_new`).
         let (ir, body) = HoldBody::hold();
         let text = LimitPrint::printed(&ir, body, |m| matches!(m, PlanMode::Limit(_)));
-        assert!(text.contains("fn y_limit_block<R: Real>(p: R, n: R) -> (R, impl Fn(R, R) -> R) {"), "{text}");
+        assert!(text.contains("fn y_limit_block<R: RuntimeReal>(p: R, n: R) -> (R, impl Fn(R, R) -> R) {"), "{text}");
         assert!(text.contains("    (p - n, move |_, old| old)\n"), "{text}");
-        assert!(text.contains("let old_ = if from_seed_ { proposed_.v } else { y_last_ };"), "{text}");
+        assert!(text.contains("let old_ = if from_seed_ { proposed_.value } else { y_last_ };"), "{text}");
         assert!(text.contains("let y_last_ = cx_.f64(2);\n    let y_age_ = cx_.u8(3);\n    let is_static_ = cx_.bool(4);"), "{text}");
         assert!(!text.contains("limited_ < seed_"), "{text}");
         for rule in ["rule `old`", "rule `the seed start`", "rule `the seed kept`"] {
@@ -379,7 +379,7 @@ fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // the seedless `Hold`: its terms are the held value alone
         let (ir, body) = HoldBody::hold();
         let terms = LimitPrint::printed(&ir, body, |m| m == PlanMode::Terms);
-        assert!(terms.contains("fn terms_block<R: Real>(y_limit_: R) -> [R; 1] {"), "{terms}");
+        assert!(terms.contains("fn terms_block<R: RuntimeReal>(y_limit_: R) -> [R; 1] {"), "{terms}");
         assert!(terms.contains("let b0_flow_ = y_limit_;"), "{terms}");
     }
 }

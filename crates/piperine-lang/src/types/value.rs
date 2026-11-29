@@ -11,7 +11,7 @@ mod compound;
 mod control;
 pub(super) mod enums;
 mod exits;
-mod expr;
+mod expression;
 pub(super) mod flow;
 mod functions;
 pub(super) mod intrinsic;

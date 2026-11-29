@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::body::Literal;
-use super::decl::Name;
+use super::declaration::Name;
 use super::ids::{BodyExpressionId, FileId, PathId};
 use crate::msl::Span;
 

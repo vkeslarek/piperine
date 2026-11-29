@@ -1352,7 +1352,7 @@ Proof: run load | test unsafe_lives_in_load_only ... ok
 Proof: run differential | test differential::every_core_function_gives_the_interpreters_bytes ... ok
 
 **C34** - `rt::Dual` gives the interpreter's values and tangents for every operator and method. (RS-06, AC 1; T3)
-Proof: run lib | test rt::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
+Proof: run lib | test runtime::real::tests::dual_gives_the_interpreters_values_and_tangents ... ok
 
 **C35** - Every compiled function passes `verify_partials` at `rel_tol` 1e-6. (RS-06, AC 2; T18)
 Proof: run differential | test every_compiled_function_passes_verify_partials ... ok
@@ -1439,16 +1439,16 @@ Proof: run irdigital | test the_buck_slice_bodies_pass_check_and_print_as_their_
 Proof: run frozen | test a_digital_body_is_rejected_by_name ... ok
 
 **C63** - `+ - * / %` and unary `-` equal `i128` arithmetic modulo `2^N` at ten widths. (RS-10, AC 1; T35)
-Proof: run lib | test rt::int::tests::arithmetic_wraps_at_every_width ... ok
+Proof: run lib | test runtime::integer::tests::arithmetic_wraps_at_every_width ... ok
 
 **C64** - Integer casts truncate to the target and extend by the source's sign. (RS-10, AC 2; T35)
-Proof: run lib | test rt::int::tests::casts_truncate_and_extend_by_the_source_sign ... ok
+Proof: run lib | test runtime::integer::tests::casts_truncate_and_extend_by_the_source_sign ... ok
 
 **C65** - A cast from `f64` saturates to the `N`-bit range; NaN gives 0. (RS-10, AC 3; T35)
-Proof: run lib | test rt::int::tests::a_float_cast_saturates_and_nan_is_zero ... ok
+Proof: run lib | test runtime::integer::tests::a_float_cast_saturates_and_nan_is_zero ... ok
 
 **C66** - A shift by `N` or more is the mathematical result truncated to `N` bits. (RS-10, AC 4; T35)
-Proof: run lib | test rt::int::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
+Proof: run lib | test runtime::integer::tests::a_shift_by_the_width_or_more_is_the_truncated_result ... ok
 
 **C67** - `UInt<65>`, `Float<16>` and `Float<128>` give no source and an error naming the type and its path. (RS-10, AC 5; T37) Proven for `UInt<65>`, `Int<65>` and `UInt<0>` only: the IR has no `Float<16>` or `Float<128>` (its one real is `f64`), so no `Ir` holds one and the transpiler cannot be the place that refuses it; that half belongs to msl-digital's lowering of MSL into IR, with its own check there (GAPS.md §4; verification F-B8).
 Proof: run lib | test print::expression::tests::a_type_rust_lacks_is_refused_by_name ... ok

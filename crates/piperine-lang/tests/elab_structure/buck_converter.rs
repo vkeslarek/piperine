@@ -16,7 +16,7 @@ impl BuckElaboration {
     fn buck_ir() -> Ir {
         let design = BuckSource::library_design();
         assert!(design.diagnostics().is_empty(), "{:?}", SourceElaboration::codes(design.diagnostics()));
-        piperine_lang::elab::Elaborator::new(&design).run("Buck").unwrap_or_else(|e| panic!("{:?}", SourceElaboration::codes(&e)))
+        piperine_lang::elaboration::Elaborator::new(&design).run("Buck").unwrap_or_else(|e| panic!("{:?}", SourceElaboration::codes(&e)))
     }
 }
 
@@ -148,7 +148,7 @@ fn the_buck_elaborates_with_no_diagnostic_and_a_sound_ir() {
     // `Never`; `transition`, `above` and `init` are hoisted and have none.
     let design = BuckSource::library_design();
     assert!(design.diagnostics().is_empty(), "{:?}", SourceElaboration::codes(design.diagnostics()));
-    let ir = piperine_lang::elab::Elaborator::new(&design).run("Buck").unwrap_or_else(|e| panic!("{:?}", SourceElaboration::codes(&e)));
+    let ir = piperine_lang::elaboration::Elaborator::new(&design).run("Buck").unwrap_or_else(|e| panic!("{:?}", SourceElaboration::codes(&e)));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let mut names: Vec<&str> = ir.bodies().map(|b| b.name()).collect();
     names.sort_unstable();

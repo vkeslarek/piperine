@@ -24,9 +24,9 @@ use piperine_transpile::Transpiler;
 use piperine_transpile::print::Text;
 
 use piperine_ir_fixtures::devices;
-use crate::both;
+use crate::backend_pair;
 
-use both::{Both, RandomNumberGenerator, Written};
+use backend_pair::{Both, RandomNumberGenerator, Written};
 use devices::{Devices, ExpressionBuilder};
 
 /// One bias point: the two node potentials, and the `LAST` a limit starts from.
@@ -309,7 +309,7 @@ fn a_non_finite_value_is_written_as_is() {
 /// environment variables `temperature` and `gmin`, a limit's `limit_vd_last`, `is_static`,
 /// `proposed`, `seed`, `f`, `old`, `from_seed` and `limited`, `self` beside `self_`, a name
 /// ending in `_` (`cx_`, `vd_last_`), duplicate locals beside `<name>_<index>`, and a body whose
-/// module would be the runtime's `rt`.
+/// module would be the runtime's `runtime`.
 struct Names;
 
 impl Names {
@@ -366,7 +366,7 @@ impl Names {
         })
     }
 
-    /// `module Rt(cx, self) { self_, at_zero, at_iterate, temperature, cx_, gmin }` with
+    /// `module Runtime(cx, self) { self_, at_zero, at_iterate, temperature, cx_, gmin }` with
     /// `let proposed = twice(v(cx, self)) / self_; let seed = proposed * at_zero;
     /// let seed = seed + temperature * temperature() * 1e-3; let seed_1 = seed * cx_ + gmin * gmin();
     /// let f = (seed_1 * 1e-3).exp() * at_iterate; i(cx, self) +> f + seed_1; i(cx) +> v(cx) / at_zero;`:
@@ -409,7 +409,7 @@ impl Names {
         let c0 = Self::contribute(b, 0, Operator::Direct, value);
         let c1 = Self::contribute(b, 1, Operator::Direct, linear);
         b.body(BodySpec {
-            name: "Rt".into(),
+            name: "Runtime".into(),
             origin: Self::at(1),
             params: vec![
                 Self::param("self_", 1000.0, 3),
@@ -510,7 +510,7 @@ fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
     // printer's own names end in one `_`: `self`/`self_`, `cx`/`cx_`, the param `temperature`
     // beside the environment's `temperature_`, the two `y` beside `y_1` and `y_2`
     for line in [
-        "pub mod rt_ {",
+        "pub mod runtime_ {",
         "let cx = cx_.f64(",
         "let self_ = cx_.f64(",
         "let self__ = cx_.f64(",
@@ -546,6 +546,6 @@ fn msl_names_that_equal_generated_names_give_the_interpreters_bytes() {
     // and both bodies compile and give the interpreter's bytes, function by function
     let both = Both::of(ir);
     let seen = BackendComparison::compare(&both, &Bias::POINTS);
-    assert_eq!(seen.functions, 3, "Rt: terms; Limiter: limit:vd, terms");
+    assert_eq!(seen.functions, 3, "Runtime: terms; Limiter: limit:vd, terms");
     assert_eq!(seen.limited, 3 * 6, "Limiter's limit: three points, six AGE/STATIC cases");
 }

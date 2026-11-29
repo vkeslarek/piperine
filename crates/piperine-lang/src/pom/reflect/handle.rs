@@ -2,7 +2,7 @@
 
 use super::{ReflectedAttribute, ReflectedCommit, Crate, Declaration, ReflectedExpression, Impl, ReflectedModule, ReflectedReference, SourceFile, ReflectedWriter};
 use crate::msl::Span;
-use crate::pom::decl::{DeclarationData, DeclarationKind};
+use crate::pom::declaration::{DeclarationData, DeclarationKind};
 use crate::pom::design::Design;
 use crate::pom::ids::{DeclarationId, BodyExpressionId};
 use crate::pom::index::{ReferenceId, WriterId};
@@ -41,7 +41,7 @@ impl<'d> Declaration<'d> {
     fn body_roots(self) -> Vec<BodyExpressionId> {
         let (design, id) = (self.design, self.id);
         use crate::pom::BodyWalk;
-        use crate::pom::decl::GenerationData;
+        use crate::pom::declaration::GenerationData;
         let data = design.declaration_data(id);
         let body_items = |roots: &mut Vec<BodyExpressionId>| {
             for c in &data.children {

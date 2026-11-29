@@ -30,8 +30,8 @@ use crate::protocol::{
 };
 use crate::analyses::dc::DcSolver;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
-use crate::core::bind::{BindBound, NameMap};
-use crate::core::result::{ReentryState, TransientStep};
+use crate::circuit::bind::{BindBound, NameMap};
+use crate::circuit::result::{ReentryState, TransientStep};
 
 impl From<DigitalLandingCause> for SideLandingCause {
     /// The seam's copy of the digital engine's cause, variant for variant.

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model `file` of `tests/generation/`, .
 struct GenerationModels;

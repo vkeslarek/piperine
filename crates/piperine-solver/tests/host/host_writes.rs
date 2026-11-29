@@ -3,7 +3,7 @@
 //! and `TransientSolver::schedule_write` commits at its time. The nets are an inverter's, whose
 //! output is unknown while its input is, so a write is seen at the output.
 
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_solver::abi::{ParamValue, BindPort};
@@ -74,6 +74,6 @@ impl InverterCircuit {
         let mut solver = circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-7), AnalysisContext::default()).expect("tran");
         solver.schedule_write(rise_at, "clk", ParamValue::Bool(true));
         solver.solve().expect("solve");
-        mixed::MixedParts::count_of(&InverterCircuit::read(&circuit, "n"))
+        mixed_design::MixedParts::count_of(&InverterCircuit::read(&circuit, "n"))
     }
 }

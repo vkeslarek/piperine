@@ -4,7 +4,7 @@
 use super::body::{ReflectedBlock, ReflectedExpression, ReflectedPath, SourceFile, ReflectedType};
 use super::{Declaration, Reflect};
 use crate::pom::body::{Literal, LiteralKind};
-use crate::pom::decl::{NamespaceData, NamespaceOrigin, ConstData, DeclarationKind, Direction, FieldData, DeclaredFieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, DeclaredVariantData};
+use crate::pom::declaration::{NamespaceData, NamespaceOrigin, ConstData, DeclarationKind, Direction, FieldData, DeclaredFieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, DeclaredVariantData};
 
 /// `const NAME: ty = value;`
 #[derive(Clone, Copy)]

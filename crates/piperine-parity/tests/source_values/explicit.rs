@@ -6,17 +6,17 @@
 #![cfg(unix)]
 
 use piperine_parity::source::bytes::CarrierBytes;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 use piperine_parity::source::run;
 
 use std::path::Path;
 
 use piperine_api::{ApiRecordField, Record};
 use piperine_parity::project::ParityProject;
-use mixed::Seen;
+use mixed_design::Seen;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
-use piperine_parity::mixed::BuiltDesign;
+use piperine_parity::mixed_design::BuiltDesign;
 
 /// The model files of `tests/explicit/`.
 const RUN: SourceRun = SourceRun::in_directory("tests/explicit");

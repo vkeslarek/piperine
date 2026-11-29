@@ -12,10 +12,10 @@ use std::path::Path;
 use piperine_parity::project::ParityProject;
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 
-use piperine_parity::mixed;
-use piperine_ir_fixtures::mixed::TopDesign;
+use piperine_parity::mixed_design;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
-use mixed::{BuiltDesign, Seen};
+use mixed_design::{BuiltDesign, Seen};
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 
 /// 10 switching periods of 2 us (SPEC §2: 500 kHz).

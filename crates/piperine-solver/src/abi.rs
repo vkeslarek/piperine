@@ -4,15 +4,15 @@
 
 // The device contract (abi.md): what a device author writes against.
 pub use piperine_abi::{device, layout, raw, shape, thunk};
-pub use crate::core::builder::CircuitBuilder;
-pub use crate::core::circuit::CircuitInstance;
+pub use crate::circuit::builder::CircuitBuilder;
+pub use crate::circuit::circuit::CircuitInstance;
 // Bind: what a netlist of device instances is made of.
-pub use crate::core::bind::{BindBound, Hold, NameMap, NetName, ParamValue, BindPort, BindSite};
+pub use crate::circuit::bind::{BindBound, Hold, NameMap, NetName, ParamValue, BindPort, BindSite};
 // What a host names about a device
-pub use crate::core::introspect::{ProbeSelection, IntrospectValue, ValueKind};
+pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
 // Naming
 pub use piperine_analog_solver::math::linear::{AsIndex, Stamp};
-pub use piperine_analog_solver::math::iv::InitialValue;
+pub use piperine_analog_solver::math::initial_value::InitialValue;
 pub use piperine_analog_solver::netlist::{
     AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier, GND,
 };
@@ -26,5 +26,5 @@ pub use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 // Run config + results
 pub use crate::analyses::{ContextAnalysisKind, AnalysisContext};
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
-pub use crate::core::result::{NoiseContribution, Result, SolverStats};
+pub use crate::circuit::result::{NoiseContribution, Result, SolverStats};
 pub use piperine_analog_solver::error::{AnalogError, SolverDomain};

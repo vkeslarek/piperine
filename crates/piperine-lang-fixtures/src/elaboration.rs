@@ -1,7 +1,7 @@
 //! The elaboration tests' design builder: a design over the real standard library, elaborated, and its diagnostic codes.
 
 use piperine_ir::Ir;
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use piperine_lang::pom::{Design, DesignDiagnostic};
 
 /// A source elaborated over the real standard library.

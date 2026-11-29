@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{PathNode, PathSegment, BodyTypeKind};
-use super::super::decl::{DeclarationKind, GenericParamData};
+use super::super::declaration::{DeclarationKind, GenericParamData};
 use super::super::design::Design;
 use super::super::ids::{DeclarationId, PathId};
 use super::super::language_items::LanguageItem;

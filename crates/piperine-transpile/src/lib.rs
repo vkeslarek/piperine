@@ -10,7 +10,7 @@ mod compiled;
 mod error;
 mod load;
 pub mod print;
-pub mod rt;
+pub mod runtime;
 mod rustc;
 mod shape_check;
 mod settings;

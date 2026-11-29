@@ -3,7 +3,7 @@
 //! fields; `Option` packing; `default`; and the comparison of aggregates. An assignment through
 //! field and index projections is a statement (`print/statement.rs`). Each is plain Rust over the
 //! items of `print/types.rs`. An index outside its length is a panic naming the index and where it
-//! was written (`rt::Index`, §1.5.25).
+//! was written (`runtime::ControlIndex`, §1.5.25).
 
 use piperine_ir::{BinaryOp, Expression, ExpressionId, LevelPart, IrTypeId, ModelTypeKind, ValueType};
 
@@ -45,7 +45,7 @@ impl ExpressionPrinter<'_> {
                 atom(format!("{}.{name}", self.operand(*expr)?))
             }
             Expression::Index { expression: expr, index } => atom(self.element_read(e, *expr, *index)?),
-            Expression::Length(expr) => atom(format!("rt::UInt::<64>::new({}.len() as u64)", self.operand(*expr)?)),
+            Expression::Length(expr) => atom(format!("runtime::UnsignedInteger::<64>::new({}.len() as u64)", self.operand(*expr)?)),
             Expression::IsVariant { expression: expr, variant } => {
                 let (name, _) = self.variant_label(self.ir.expression_type(*expr), *variant).ok_or_else(|| self.unsupported(e, "a variant test of a value that is not an enum"))?;
                 atom(format!("matches!({}, {name} {{ .. }})", self.piece(*expr)?.text))
@@ -53,7 +53,7 @@ impl ExpressionPrinter<'_> {
             Expression::VariantField { expression: expr, variant, field } => {
                 let (name, fields) = self.variant_label(self.ir.expression_type(*expr), *variant).ok_or_else(|| self.unsupported(e, "a variant field of a value that is not an enum"))?;
                 let label = fields.get(*field as usize).map(|(label, _)| label.clone()).ok_or_else(|| self.unsupported(e, "a variant field out of range"))?;
-                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => field_, _ => rt::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Precedence::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
+                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => field_, _ => runtime::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Precedence::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
             }
             Expression::OptionPack { is, value } => {
                 if !matches!(self.ir.expression_type(e), ValueType::Option(_)) {
@@ -63,7 +63,7 @@ impl ExpressionPrinter<'_> {
             }
             Expression::OptionPart { option, part: LevelPart::Is } => atom(format!("{}.is_some()", self.operand(*option)?)),
             // `None` unpacks to the zero of the payload; an array has no `Default` past 32 elements (T54)
-            Expression::OptionPart { option, part: LevelPart::Value } if matches!(self.ir.expression_type(e), ValueType::Array(..)) => atom(format!("{}.unwrap_or_else(rt::Carried::zeroed)", self.operand(*option)?)),
+            Expression::OptionPart { option, part: LevelPart::Value } if matches!(self.ir.expression_type(e), ValueType::Array(..)) => atom(format!("{}.unwrap_or_else(runtime::Carried::zeroed)", self.operand(*option)?)),
             Expression::OptionPart { option, part: LevelPart::Value } => atom(format!("{}.unwrap_or_default()", self.operand(*option)?)),
             Expression::Default(ty) => atom(format!("<{}>::default()", self.rust_type(ty, &format!("{} e{}", self.path, e.index()))?)),
             _ => Err(self.unsupported(e, "a form that is not an aggregate")),
@@ -156,7 +156,7 @@ impl ExpressionPrinter<'_> {
     /// `base[index]` with the index checked.
     fn element_read(&self, e: ExpressionId, base: ExpressionId, index: ExpressionId) -> Result<String, TranspileError> {
         let (base_text, site) = (self.operand(base)?, self.site(e));
-        Ok(format!("rt::Index::at(&{base_text}, {}, {site:?})", self.index_value(index)?))
+        Ok(format!("runtime::ControlIndex::at(&{base_text}, {}, {site:?})", self.index_value(index)?))
     }
 
     /// Whether `e` has an aggregate type.
@@ -165,7 +165,7 @@ impl ExpressionPrinter<'_> {
     }
 
     /// `a == b`, `a < b` over two aggregates: Rust's derived operators. The code's real `R` compares
-    /// by value (`rt::Real` is `PartialEq + PartialOrd`), so an aggregate that holds one derives them.
+    /// by value (`runtime::RuntimeReal` is `PartialEq + PartialOrd`), so an aggregate that holds one derives them.
     pub(super) fn aggregate_comparison(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let symbol = match op {
             BinaryOp::Eq => "==",

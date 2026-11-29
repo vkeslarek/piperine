@@ -1,6 +1,6 @@
 //! Linear-system vocabulary: the `Stamp` (matrix/rhs entry) currency
 //! devices pay, and the type of the linear system the Newton solver builds (`faer.rs`).
-use crate::math::num::NumberScalar;
+use crate::math::number::NumberScalar;
 
 pub trait AsIndex {
     fn as_index(&self) -> Option<usize>;

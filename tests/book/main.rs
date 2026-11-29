@@ -32,7 +32,7 @@ mod errors;
 mod generics;
 mod inventory_guard;
 mod language;
-mod mixed;
+mod mixed_design;
 mod modules;
 mod natures;
 mod packages;

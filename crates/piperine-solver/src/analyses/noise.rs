@@ -13,7 +13,7 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIde
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::DcSolver;
-use crate::core::circuit::CircuitInstance;
+use crate::circuit::circuit::CircuitInstance;
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
@@ -161,7 +161,7 @@ impl<'a> NoiseSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         Self::observed_by(circuit, options, context, Default::default())
     }
 
@@ -172,7 +172,7 @@ impl<'a> NoiseSolver<'a> {
         options: NoiseAnalysisOptions,
         context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks,
-    ) -> crate::core::result::Result<Self> {
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
@@ -216,7 +216,7 @@ impl<'a> NoiseSolver<'a> {
     /// - Frequency points
     /// - Output noise PSD at each frequency (V²/Hz)
     /// - Integrated RMS noise voltage (V)
-    pub fn solve(&mut self) -> crate::core::result::Result<NoiseAnalysisResult> {
+    pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
         let frequencies = self.options.sweep_options.generate_frequencies();
         let mut out_noise_sq = Vec::with_capacity(frequencies.len());
         let mut psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)> = HashMap::new();
@@ -268,7 +268,7 @@ impl<'a> NoiseSolver<'a> {
         frequencies: &[f64],
         psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)>,
         input_gain_squared: &[f64],
-    ) -> (Vec<crate::core::result::NoiseContribution>, f64, f64) {
+    ) -> (Vec<crate::circuit::result::NoiseContribution>, f64, f64) {
         let mut contributions = Vec::new();
         let (mut output_power, mut input_power) = (0.0, 0.0);
         for ((element, source), (kind, psd)) in psd_map {
@@ -284,7 +284,7 @@ impl<'a> NoiseSolver<'a> {
                     integrated_sq += 0.5 * df * (psd[i] + psd[i + 1]);
                 }
             }
-            contributions.push(crate::core::result::NoiseContribution {
+            contributions.push(crate::circuit::result::NoiseContribution {
                 element,
                 source,
                 kind,
@@ -326,7 +326,7 @@ impl<'a> NoiseSolver<'a> {
         f_hz: f64,
         adjoint: &Array1<Complex<f64>>,
         functional: &OutputFunctional,
-    ) -> crate::core::result::Result<Vec<(String, String, NoiseKind, f64)>> {
+    ) -> crate::circuit::result::Result<Vec<(String, String, NoiseKind, f64)>> {
         let op = crate::analyses::ac::AcSystem::operating_vector(self.circuit, &self.dc_point);
         let amb = AssemblyAmbient {
             time: 0.0,
@@ -375,7 +375,7 @@ impl<'a> NoiseSolver<'a> {
         path: &str,
         options: &NoiseAnalysisOptions,
         context: &AnalysisContext,
-    ) -> crate::core::result::Result<()> {
+    ) -> crate::circuit::result::Result<()> {
         let (operating_point, ambient) = Self::small_signal_point(circuit, dc_point, options.sweep_options.start_frequency, context);
         let bound = &mut circuit.abi;
         if bound.analog.stimulus_columns(&operating_point, ambient, path)?.is_empty() {
@@ -392,7 +392,7 @@ impl<'a> NoiseSolver<'a> {
     /// magnitude and its own phase `φ_s` (design D11), so `H_in = Σ_s (z·g_s)·e^{jφ_s}`. An
     /// input with no transfer to the output has no input-referred noise: it fails naming the
     /// input and the frequency.
-    fn input_gain_squared(&mut self, frequency: f64, adjoint: &Array1<Complex<f64>>) -> crate::core::result::Result<f64> {
+    fn input_gain_squared(&mut self, frequency: f64, adjoint: &Array1<Complex<f64>>) -> crate::circuit::result::Result<f64> {
         let path = self.options.input_source_name.clone().expect("an input instance");
         let (operating_point, ambient) = Self::small_signal_point(self.circuit, &self.dc_point, frequency, &self.context);
         let bound = &mut self.circuit.abi;
@@ -436,7 +436,7 @@ impl<'a> NoiseSolver<'a> {
         &self,
         stamps: Vec<Stamp<AnalogReference, Complex<f64>>>,
         functional: &OutputFunctional,
-    ) -> crate::core::result::Result<Array1<Complex<f64>>> {
+    ) -> crate::circuit::result::Result<Array1<Complex<f64>>> {
         let mut system = FaerSparseLinearSystem::new(self.symbolic_matrix.size());
 
         for stamp in stamps {
@@ -468,7 +468,7 @@ impl<'a> NoiseSolver<'a> {
         dc_point: &DcAnalysisResult,
         f_hz: f64,
         context: &AnalysisContext,
-    ) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
+    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
         let amb = AssemblyAmbient {
             time: 0.0,
@@ -489,7 +489,7 @@ impl<'a> NoiseSolver<'a> {
         dc_point: &DcAnalysisResult,
         options: &NoiseAnalysisOptions,
         context: &AnalysisContext,
-    ) -> crate::core::result::Result<OutputTarget> {
+    ) -> crate::circuit::result::Result<OutputTarget> {
         let refuse = |detail: String| {
             piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, detail)
         };
@@ -513,7 +513,7 @@ impl<'a> NoiseSolver<'a> {
     }
 
     /// The output as a functional of the solution at `frequency`.
-    fn output_functional(&mut self, frequency: f64) -> crate::core::result::Result<OutputFunctional> {
+    fn output_functional(&mut self, frequency: f64) -> crate::circuit::result::Result<OutputFunctional> {
         match &self.output {
             OutputTarget::Potential { out, reference } => Ok(OutputFunctional {
                 unknowns: vec![(out.clone(), Complex::new(1.0, 0.0)), (reference.clone(), Complex::new(-1.0, 0.0))],
@@ -546,7 +546,7 @@ impl<'a> NoiseSolver<'a> {
     fn resolve_nodes(
         circuit: &CircuitInstance,
         opt: &NoiseAnalysisOptions,
-    ) -> crate::core::result::Result<(AnalogReference, AnalogReference)> {
+    ) -> crate::circuit::result::Result<(AnalogReference, AnalogReference)> {
         let net = circuit.netlist();
         let out = net
             .reference_for(&AnalogVariable::Node(opt.output_node.clone()))

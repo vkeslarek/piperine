@@ -1,6 +1,6 @@
 //! `AnalogPrinter::{stim, check}`: the two functions of a body's shape that compute plain values.
 //!
-//! `stim:<k>` is the slice its magnitude and phase reach, as a block generic over `Real` run over
+//! `stim:<k>` is the slice its magnitude and phase reach, as a block generic over `RuntimeReal` run over
 //! `f64` (the interpreter takes their values, `Walk::stim_site`): `RE = mag·cos(phase)`,
 //! `IM = mag·sin(phase)`, and exactly `RE = mag`, `IM = 0` with no phase. `check:<p>` is the
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
@@ -26,14 +26,14 @@ pub(crate) struct Guard<'f> {
 }
 
 impl<'a> AnalogPrinter<'a> {
-    /// `fn <name>_block<R: Real>(reads) -> bool`: the condition of `guard`, a block generic over
-    /// `Real` run over `f64`. Returns the reads the block uses, with their plan indices.
+    /// `fn <name>_block<R: RuntimeReal>(reads) -> bool`: the condition of `guard`, a block generic over
+    /// `RuntimeReal` run over `f64`. Returns the reads the block uses, with their plan indices.
     pub(crate) fn guard_block(&self, t: &mut Text, name: &str, origin: &IrOrigin, guard: &Guard<'_>) -> Result<Vec<(usize, PlanSource)>, TranspileError> {
         let slice = self.slice_of(guard.mode, &[guard.condition], guard.statement);
         let reads: Vec<(usize, PlanSource)> =
             guard.function.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         t.comment(&format!("{}.analog, the condition of `{name}`", self.body.name()), origin);
-        t.line(&format!("fn {name}_block<R: Real>({}) -> bool {{", self.block_params(&reads)?));
+        t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
         let mut lines = Vec::new();
         for id in &slice.statements {
             lines.push(self.values.statement(*id)?);
@@ -105,7 +105,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         let returns = if phase.is_some() { "(R, R)" } else { "R" };
         t.comment(&format!("{}.analog, `ac_stim` site `{name}`: its magnitude and phase", self.body.name()), origin);
-        t.line(&format!("fn {name}_stim_block<R: Real>({}) -> {returns} {{", self.block_params(&reads)?));
+        t.line(&format!("fn {name}_stim_block<R: RuntimeReal>({}) -> {returns} {{", self.block_params(&reads)?));
         let mut lines = Vec::new();
         for id in &slice.statements {
             lines.push(self.values.statement(*id)?);
@@ -163,7 +163,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// `ttol<e>_block` and `ttol<e>` (or `etol`), for function `k` of the plan, which runs
     /// `Mode::Ttol` or `Mode::Etol`: the tolerance of `cross` event `e`, a block generic over
-    /// `Real` run over `f64`, written to the tolerance pin.
+    /// `RuntimeReal` run over `f64`, written to the tolerance pin.
     pub fn tolerance(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, name, e)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Ttol(e) => Some((f, "ttol", e)),
@@ -183,7 +183,7 @@ impl<'a> AnalogPrinter<'a> {
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: its {name}", self.body.name()), &event.origin);
-        t.line(&format!("fn {name}{e}_block<R: Real>({}) -> R {{", self.block_params(&reads)?));
+        t.line(&format!("fn {name}{e}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
         let value = self.values.expression(value)?;
         t.indented(|t| t.line(&value));
         t.line("}");
@@ -228,7 +228,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// `cap<k>_block` and `cap<k>`, for function `k` of the plan, which runs `Mode::Cap`: the
     /// step `bound_step` site `s` asks for, the slice its value reaches as a block generic over
-    /// `Real` run over `f64`, written to the `CAP` watch.
+    /// `RuntimeReal` run over `f64`, written to the `CAP` watch.
     pub fn cap(&self, k: usize) -> Result<String, TranspileError> {
         let Some((f, site)) = self.plan.functions().get(k).and_then(|f| match f.mode {
             PlanMode::Cap(s) => Some((f, s)),
@@ -246,7 +246,7 @@ impl<'a> AnalogPrinter<'a> {
 
         let mut t = Text::new();
         t.comment(&format!("{}.analog, `bound_step` site {site}: its value", self.body.name()), origin);
-        t.line(&format!("fn cap{site}_block<R: Real>({}) -> R {{", self.block_params(&reads)?));
+        t.line(&format!("fn cap{site}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
         let mut lines = Vec::new();
         for id in &slice.statements {
             lines.push(self.values.statement(*id)?);
@@ -339,7 +339,7 @@ impl<'a> AnalogPrinter<'a> {
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.{name}: its `where`", self.body.name()), &param.origin);
-        t.line(&format!("fn {name}_check_block<R: Real>({}) -> bool {{", self.block_params(&reads)?));
+        t.line(&format!("fn {name}_check_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
         let condition = self.values.expression(condition)?;
         t.indented(|t| t.line(&condition));
         t.line("}");
@@ -459,7 +459,7 @@ mod tests {
         // has no phase: RE is the magnitude, IM is 0
         let vsource = "\
 // Vsource.analog, `ac_stim` site `ac`: its magnitude and phase @ devices.msl:21:62
-fn ac_stim_block<R: Real>(ac: R) -> R {
+fn ac_stim_block<R: RuntimeReal>(ac: R) -> R {
     ac
 }
 
@@ -477,14 +477,14 @@ fn ac_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
         // a stimulus with a phase: RE = mag·cos(phase), IM = mag·sin(phase)
         let (ac, body) = AcStimBody::phased();
         let text = SitePrint::printed(&ac, body, |m| matches!(m, PlanMode::Stimulus(_)));
-        assert!(text.contains("fn s_stim_block<R: Real>(mag: R, phase: R) -> (R, R) {\n    (mag, phase)\n}"), "{text}");
+        assert!(text.contains("fn s_stim_block<R: RuntimeReal>(mag: R, phase: R) -> (R, R) {\n    (mag, phase)\n}"), "{text}");
         assert!(text.contains("let (mag_, phase_) = Self::s_stim_block::<f64>(mag, phase);"), "{text}");
         assert!(text.contains("cx_.set(0, mag_ * phase_.cos());\n    cx_.set(1, mag_ * phase_.sin());"), "{text}");
 
         // devices.msl:6: `r: f64 where r > 0.0`, read as the function's read 0, written as a BIT
         let resistor = "\
 // Resistor.r: its `where` @ devices.msl:6:5
-fn r_check_block<R: Real>(r: R) -> bool {
+fn r_check_block<R: RuntimeReal>(r: R) -> bool {
     r.value() > 0.0
 }
 
@@ -499,7 +499,7 @@ fn r_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
 
         // devices.msl:34: `cj0: f64 = 0.0 where cj0 >= 0.0`, the diode's third check
         let cj0 = SitePrint::printed(&ir, d, |m| m == PlanMode::Check(2));
-        assert!(cj0.contains("fn cj0_check_block<R: Real>(cj0: R) -> bool {\n    cj0.value() >= 0.0\n}"), "{cj0}");
+        assert!(cj0.contains("fn cj0_check_block<R: RuntimeReal>(cj0: R) -> bool {\n    cj0.value() >= 0.0\n}"), "{cj0}");
         assert!(cj0.starts_with("// Diode.cj0: its `where` @ devices.msl:34:5\n"), "{cj0}");
         assert!(cj0.contains("// function 4 `check:cj0`: reads cj0; writes check:cj0 @ devices.msl:34:5"), "{cj0}");
     }

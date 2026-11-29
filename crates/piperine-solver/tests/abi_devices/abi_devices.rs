@@ -5,7 +5,7 @@
 //! to that crate.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::mixed;
+use piperine_device_fixtures::mixed_design;
 use piperine_abi::caller::Handle;
 use piperine_abi::raw::CallModule;
 use piperine_abi::validate::Validator;
@@ -142,17 +142,17 @@ impl DeviceCalls {
             // fn 1 "load" reads: I0.VALUE
             ("Iac load", circuit::AcCurrentSource::module(), 1, vec![DeviceCalls::reals(&[0.0]), DeviceCalls::reals(&[2.5])]),
             // abi_mixed.rs. reads: inp, inn
-            ("Comparator", mixed::Comparator::module(), 0, vec![DeviceCalls::reals(&[0.7, 0.5]), DeviceCalls::reals(&[-1.0, 2.0])]),
+            ("Comparator", mixed_design::Comparator::module(), 0, vec![DeviceCalls::reals(&[0.7, 0.5]), DeviceCalls::reals(&[-1.0, 2.0])]),
             // reads: code (BIT), out, f, vref
-            ("Dac", mixed::BitDigitalToAnalog::module(), 0, vec![DeviceCalls::bit_then(&[1], &[0.4, 0.01, 1.0]), DeviceCalls::bit_then(&[0], &[-0.2, 0.0, 3.3])]),
+            ("Dac", mixed_design::BitDigitalToAnalog::module(), 0, vec![DeviceCalls::bit_then(&[1], &[0.4, 0.01, 1.0]), DeviceCalls::bit_then(&[0], &[-0.2, 0.0, 3.3])]),
             // reads: clk_a, gnd, f, hi (BIT)
-            ("ClockSrc", mixed::ClockSource::module(), 0, vec![DeviceCalls::reals_then(&[1.0, 0.0, 0.02], &[1]), DeviceCalls::reals_then(&[0.3, 0.1, -0.5], &[0])]),
+            ("ClockSrc", mixed_design::ClockSource::module(), 0, vec![DeviceCalls::reals_then(&[1.0, 0.0, 0.02], &[1]), DeviceCalls::reals_then(&[0.3, 0.1, -0.5], &[0])]),
             // reads: p
-            ("Tracer", mixed::ConductanceTracer::module(), 0, vec![DeviceCalls::reals(&[0.7]), DeviceCalls::reals(&[-3.0])]),
+            ("Tracer", mixed_design::ConductanceTracer::module(), 0, vec![DeviceCalls::reals(&[0.7]), DeviceCalls::reals(&[-3.0])]),
             // reads: p, n, TIME (never armed in this target)
-            ("FlakyG", mixed::FlakyConductance::module(), 0, vec![DeviceCalls::reals(&[0.7, 0.2, 1.0e-4]), DeviceCalls::reals(&[-1.0, 1.0, 0.0])]),
+            ("FlakyG", mixed_design::FlakyConductance::module(), 0, vec![DeviceCalls::reals(&[0.7, 0.2, 1.0e-4]), DeviceCalls::reals(&[-1.0, 1.0, 0.0])]),
             // reads: p, cap
-            ("Capped", mixed::Capped::module(), 0, vec![DeviceCalls::reals(&[0.7, 1.0e-9])]),
+            ("Capped", mixed_design::Capped::module(), 0, vec![DeviceCalls::reals(&[0.7, 1.0e-9])]),
         ]
     }
 }

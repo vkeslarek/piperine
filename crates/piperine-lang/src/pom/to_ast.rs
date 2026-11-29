@@ -9,7 +9,7 @@ use super::body::{
     BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind,
     PathNode, BodyStatementKind, BodyTypeKind,
 };
-use super::decl::{
+use super::declaration::{
     DeclarationData, DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationElseNode, GenericParamData, GenerationData, Name, NamespaceOrigin,
     NatureFieldNode, UseTreeKind, UseTreeNode,
 };
@@ -528,7 +528,7 @@ impl<'d> Rebuild<'d> {
 
     // ---- modules and behavior -------------------------------------------------------------
 
-    fn module_declaration(&self, d: DeclarationId, m: &super::decl::ModuleData) -> ast::SyntaxModuleDeclaration {
+    fn module_declaration(&self, d: DeclarationId, m: &super::declaration::ModuleData) -> ast::SyntaxModuleDeclaration {
         let ports = self.children_of(d, |c, p| match &p.kind {
             DeclarationKind::Port(pd) => Some(ast::SyntaxPort {
                 meta: self.meta(&p.meta),
@@ -607,7 +607,7 @@ impl<'d> Rebuild<'d> {
         ast::SyntaxGeneration { kind, span: Self::location(data.span) }
     }
 
-    fn behavior(&self, d: DeclarationId, b: &super::decl::BehaviorData) -> ast::BehaviorBlock {
+    fn behavior(&self, d: DeclarationId, b: &super::declaration::BehaviorData) -> ast::BehaviorBlock {
         let body = match b.kind {
             super::body::BehaviorKind::Analog => ast::BehaviorBody::Analog(b.body.iter().map(|s| self.statement(*s)).collect()),
             super::body::BehaviorKind::Digital => {

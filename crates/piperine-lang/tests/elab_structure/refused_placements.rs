@@ -3,7 +3,7 @@
 //! One negative source per row of the table in `elab/unlowered.rs`.
 
 
-use piperine_lang::elab::Elaborator;
+use piperine_lang::elaboration::Elaborator;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
 /// One negative source: the form's name as the message must say it, and the text the span covers.

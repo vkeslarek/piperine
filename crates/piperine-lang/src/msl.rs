@@ -7,14 +7,14 @@
 
 pub mod ast;
 pub mod comments;
-pub mod diag;
+pub mod diagnostic;
 pub mod format;
 pub mod lexer;
 pub mod parser;
 pub mod print;
 pub mod span;
 
-pub use diag::Diagnostic;
+pub use diagnostic::Diagnostic;
 pub use lexer::Lexer;
 pub use print::SyntaxPrinter;
 pub use span::Span;

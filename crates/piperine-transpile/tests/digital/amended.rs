@@ -17,11 +17,11 @@ use piperine_transpile::{TranspileError, Transpiler};
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
-use piperine_parity::mixed;
+use piperine_parity::mixed_design;
 
 use digital::{Buck, DigitalExpressionBuilder};
-use mixed::BuiltDesign;
-use piperine_ir_fixtures::mixed::TopDesign;
+use mixed_design::BuiltDesign;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 
 const F: &str = "amended.msl";
 /// One nanosecond in ticks of one femtosecond, the solver's default resolution.

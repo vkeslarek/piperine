@@ -1,6 +1,6 @@
 //! `RealLift`: a value of a composite type that holds a real, read from a pin at `f64`, as the
-//! same value at the real of generic code (`R`, `Dual<N>`): each `f64` leaf becomes
-//! `S::constant(leaf)` (`Dual::<N>::constant(leaf)` at a dual). An `analog` block is generic over its real, and a composite param is the
+//! same value at the real of generic code (`R`, `RealDual<N>`): each `f64` leaf becomes
+//! `S::constant(leaf)` (`RealDual::<N>::constant(leaf)` at a dual). An `analog` block is generic over its real, and a composite param is the
 //! bytes of a pin, which decode at `f64` (CV-18, a read in every block).
 
 use crate::TranspileError;
@@ -28,8 +28,8 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
             ValueType::F64 => "f64".to_string(),
             ValueType::Bool => "bool".to_string(),
             ValueType::Unit => "()".to_string(),
-            ValueType::UnsignedInteger(n) => format!("rt::UInt<{n}>"),
-            ValueType::Integer(n) => format!("rt::Int<{n}>"),
+            ValueType::UnsignedInteger(n) => format!("runtime::UnsignedInteger<{n}>"),
+            ValueType::Integer(n) => format!("runtime::Integer<{n}>"),
             ValueType::Fn(..) => "()".to_string(),
             ValueType::Tuple(parts) => {
                 let parts: Vec<String> = parts.iter().map(|part| self.concrete_type(part)).collect();
@@ -74,7 +74,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
             format!("/// MSL `{}` at the real `S`: each `f64` leaf is `S::constant(leaf)`.", data.path),
             "#[allow(dead_code)]".to_string(),
             format!("impl {name}<f64> {{"),
-            format!("    pub fn lift<S: rt::Real>(self) -> {name}<S> {{"),
+            format!("    pub fn lift<S: runtime::RuntimeReal>(self) -> {name}<S> {{"),
         ];
         match &data.kind {
             ModelTypeKind::Struct { form, fields } => {
