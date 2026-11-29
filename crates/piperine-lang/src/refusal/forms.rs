@@ -1011,8 +1011,8 @@ impl From<PatternForm> for RefusedForm {
 /// The analog forms the front end refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnalogForm {
-    /// `analysis` of a kind other than `Static`, `Dc`, `Transient`, `Ac` or `Noise`
-    AnalysisOfKindOtherThanStaticDc,
+    /// `analysis` of something other than a variant of `Analysis`
+    AnalysisOfSomethingOtherThanAnAnalysisVariant,
     /// an assignment to something that is no name of {}
     AssignmentToSomethingThatIsNoName,
     /// a `bound_step` inside a closure or an `Option` method
@@ -1154,7 +1154,7 @@ pub enum AnalogForm {
 impl AnalogForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[AnalogForm] = &[
-        AnalogForm::AnalysisOfKindOtherThanStaticDc,
+        AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
         AnalogForm::AssignmentToSomethingThatIsNoName,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
         AnalogForm::BoundStepUnderConditionWhoseStepBinds,
@@ -1227,7 +1227,7 @@ impl AnalogForm {
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfKindOtherThanStaticDc), text: "`analysis` of a kind other than `Static`, `Dc`, `Transient`, `Ac` or `Noise`", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },

@@ -211,7 +211,7 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
 fn every_language_item_is_found_in_the_embedded_std() {
     // T101: each item the compiler gives meaning to is a declaration of the embedded `std`, at its path.
     let design = Design::builder().source("top.msl", TOP).build();
-    for item in LanguageItem::ALL {
+    for item in LanguageItem::all() {
         let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`std::{}` is not declared", item.path()));
         assert_eq!(design.std_crate().find(item.path()).map(|found| found.id()), Some(declaration), "{item:?}");
         assert_eq!(design.language_items().item(declaration), Some(item));
@@ -287,7 +287,7 @@ fn an_analysis_kind_is_written_with_its_enum() {
     };
     assert_eq!(diagnostics(&model("Analysis::Dc", "")), Vec::<String>::new());
     let bare = diagnostics(&model("Dc", ""));
-    assert!(!bare.is_empty(), "a bare `Dc` names nothing");
+    assert_eq!(bare, ["E0161"], "a bare `Dc` names nothing");
     let imported = model("Dc", "use std::core::Analysis::*;\n");
     assert_eq!(diagnostics(&imported), Vec::<String>::new(), "`use std::core::Analysis::*;` brings the bare names back");
     // the three spellings of one kind elaborate to the same IR, the text the generated Rust is printed from

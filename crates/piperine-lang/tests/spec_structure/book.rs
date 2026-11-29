@@ -119,7 +119,7 @@ impl EmbeddedPrelude {
         let kinds = [BuiltinKind::Method, BuiltinKind::Node];
         let mut names: Vec<String> = BUILTINS.iter().filter(|r| kinds.contains(&r.kind)).map(|r| r.name.to_string()).collect();
         let design = Self::embedded();
-        let declared = LanguageItem::ALL.into_iter().filter(|item| item.is_core_function() || item.is_core_module()).filter_map(|item| design.language_items().declaration(item));
+        let declared = LanguageItem::all().filter(|item| item.is_core_function() || item.is_core_module()).filter_map(|item| design.language_items().declaration(item));
         names.extend(declared.filter_map(|declaration| design.decl(declaration).name().map(String::from)));
         names.extend(["Nature", "str", "emit!", "include_str!"].map(String::from));
         names

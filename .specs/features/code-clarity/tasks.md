@@ -2951,6 +2951,7 @@ T152 → T153 → T154 → T155
 
 - [ ] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
 - [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+  - Note: T108 stopped on four carrier methods and T112 owns closing them (coordinator decision, the user AFK, listed for review at T155): `changed`, `prev`, `others` and `inflow` stay `BUILTINS` rows until `extern "intrinsic"` on a method exists (this task). With it, T112 answers the two questions design.md "Decisions of T108" 3 leaves open (the `impl Bit<T>` that would take `changed`/`prev` from every other nature, from params and from array elements; a bound that gives `others`/`inflow` to a resolved carrier or a node port) and declares the four in `std/carriers.msl`; if no general bound exists, the rows are kept with a written reason and a user decision at T155, never left unowned.
 
 **Tests**: integration
 **Gate**: golden
@@ -2994,6 +2995,7 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [ ] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+  - Note: the empty-allowance box depends on T112 closing the four carrier rows (`changed`, `prev`, `others`, `inflow`) T108 kept; if T112 keeps any with a written reason, that row is the one this box cannot clear and the stop goes to the user's review at T155.
 - [ ] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
 - [ ] Gate check passes: Golden
 

@@ -42,7 +42,6 @@ crates/piperine-lang/src/pom/check.rs::Design::check_nodes	-
 crates/piperine-lang/src/pom/check.rs::Refs::decl	-
 crates/piperine-lang/src/pom/check.rs::Refs::expr	-
 crates/piperine-lang/src/pom/index.rs::IndexBuilder::build	kept: one pass per table in the order the tables fill; each pass reads one arena, a split only moves the loops
-crates/piperine-lang/src/pom/language_items.rs::LanguageItem::path	kept: one arm per variant, every arm the one-line path of the item
 crates/piperine-lang/src/pom/lower/body.rs::Lowerer::expr_inner	-
 crates/piperine-lang/src/pom/resolve/name_resolution.rs::NameResolution::run	kept: the stages run in the one order the resolution depends on; each stage is a call, so a split only renames the calls
 crates/piperine-lang/src/pom/resolve/names.rs::Names::decl	-

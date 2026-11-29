@@ -35,9 +35,9 @@
   "family": "Generics",
   "name": "SelfOutsideImplOrTrait"
  },
- "`analysis` of a kind other than `Static`, `Dc`, `Transient`, `Ac` or `Noise`": {
+ "`analysis` of something other than a variant of `Analysis`": {
   "family": "Analog",
-  "name": "AnalysisOfKindOtherThanStaticDc"
+  "name": "AnalysisOfSomethingOtherThanAnAnalysisVariant"
  },
  "`as` cast": {
   "family": "Value",

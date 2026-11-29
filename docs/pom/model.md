@@ -1282,7 +1282,7 @@ Some declarations of the standard library mean something to the compiler: the fu
 
 *enum* in `src/pom/language_items.rs`.
 
-A `std` item the compiler gives meaning to. `LanguageItem::ALL` lists them; `path()` gives the path of each from the root of `std`.
+A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `path()` gives the path of each from the root of `std`.
 
 | Variant | Payload | Meaning |
 | --- | --- | --- |

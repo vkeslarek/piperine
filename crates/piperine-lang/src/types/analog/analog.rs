@@ -3,7 +3,8 @@
 //! environment functions of §14.4).
 
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{Arg, CoreFunctionClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, LanguageItem, QuantityRole, Resolution};
+use crate::msl::Span;
+use crate::pom::{Arg, CoreFunctionClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, FileId, LanguageItem, QuantityRole, Resolution};
 
 use crate::types::check::Context;
 use super::AnalogTyping;
@@ -267,16 +268,11 @@ impl AnalogTyping<'_, '_> {
             self.carriers().core_event_out_of_place(expr, &name, args);
             return None;
         }
-        let class = self.state.design.core_function_class(module).unwrap_or(CoreFunctionClass::Constant);
+        let class = self.core_class(module, &name, file, span)?;
         self.judge_core_place(&name, class, file, span);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
-        let required = params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count();
-        if args.len() < required || args.len() > params.len() {
-            let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
-            self.expressions().arity_mismatch(file, span, expected, args);
-            return None;
-        }
-        let named = self.named_ports(args);
+        let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
+        let named = self.expressions().named_parameters(args);
         self.state.modules.begin_placement(None);
         let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
         self.state.modules.end_placement();
@@ -314,17 +310,15 @@ impl AnalogTyping<'_, '_> {
         params.zip(result)
     }
 
-    /// The port each argument of a core module placement names (§3.2.4), by its position among the module's ports; `None`
-    /// for a positional argument and for one that names no port (the classifier reported it).
-    fn named_ports(&self, args: &[Arg]) -> Vec<Option<usize>> {
-        args.iter()
-            .map(|arg| match (&arg.name, arg.res) {
-                (Some(_), Resolution::Decl(port)) => self.state.design.decl_data(port).parent.and_then(|owner| {
-                    self.state.design.decl_data(owner).children.iter().filter(|child| matches!(self.state.design.decl_data(**child).kind, DeclKind::Port(_))).position(|child| *child == port)
-                }),
-                _ => None,
-            })
-            .collect()
+    /// The class of the core function or core module `declaration` (§14). Every core item sits in a classed namespace of
+    /// `std/core.msl`, so a declaration with none is `P0004` (a defect of that `std`), never read as "allowed everywhere".
+    fn core_class(&mut self, declaration: DeclId, name: &str, file: FileId, span: Span) -> Option<CoreFunctionClass> {
+        let class = self.state.design.core_function_class(declaration);
+        if class.is_none() {
+            let message = format!("internal error: `{name}` is a core primitive with no class of namespace in the standard library");
+            self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
+        }
+        class
     }
 
     /// A call of a core function of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
@@ -334,7 +328,7 @@ impl AnalogTyping<'_, '_> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let class = self.state.design.core_function_class(function).unwrap_or(CoreFunctionClass::Constant);
+        let class = self.core_class(function, &name, file, span)?;
         self.judge_core_place(&name, class, file, span);
         self.state.result.callees.insert(expr, Callee::CoreFunction(item));
         match item {
@@ -343,12 +337,7 @@ impl AnalogTyping<'_, '_> {
             _ => {}
         }
         let (params, result) = self.expressions().declared_signature(function)?;
-        let required = params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count();
-        if args.len() < required || args.len() > params.len() {
-            let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
-            self.expressions().arity_mismatch(file, span, expected, args);
-            return None;
-        }
+        let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
         let named = self.expressions().named_parameters(args);
         self.state.modules.begin_placement(None);
         let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
@@ -403,7 +392,7 @@ impl AnalogTyping<'_, '_> {
             _ => false,
         };
         if !kind {
-            self.refuse(file, span, AnalogForm::AnalysisOfKindOtherThanStaticDc);
+            self.refuse(file, span, AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant);
             return None;
         }
         Some(Ty::Bool)

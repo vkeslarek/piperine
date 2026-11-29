@@ -173,7 +173,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.callees.insert(expr, Callee::Function(function));
         self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), Box::new(ret.clone())));
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let required = params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count();
+        let required = Self::required_arguments(&params);
         let named = self.named_parameters(args);
         self.bind_arguments(expr, &name, &params, required, args, &named)?;
         // a parameter of function type is a function pointer: a closure that captures is refused
@@ -186,13 +186,31 @@ impl ExpressionTyping<'_, '_> {
         Some(ret)
     }
 
-    /// The parameter each argument of a call names (`name: value`, §3.2.4), by its position among the function's
-    /// parameters; `None` for a positional argument and for a name that is no parameter.
+    /// How many of `params` a call must bind: all but the maximal trailing run of `Option` ones (§3.2).
+    pub(in crate::types) fn required_arguments(params: &[Ty]) -> usize {
+        params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count()
+    }
+
+    /// [`Self::required_arguments`] of `params` once `args` is known to fit: `E0141`, the arity mismatch, at `span`
+    /// (and `None`) when it holds fewer than the required or more than the declared.
+    pub(in crate::types) fn checked_required_arguments(&mut self, file: FileId, span: Span, params: &[Ty], args: &[Arg]) -> Option<usize> {
+        let required = Self::required_arguments(params);
+        if args.len() < required || args.len() > params.len() {
+            let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
+            self.arity_mismatch(file, span, expected, args);
+            return None;
+        }
+        Some(required)
+    }
+
+    /// The parameter each argument of a call names (`name: value`, §3.2.4), by its position among the parameters of the
+    /// function or the ports of the core module that declares them; `None` for a positional argument and for a name that
+    /// is no parameter.
     pub(in crate::types) fn named_parameters(&self, args: &[Arg]) -> Vec<Option<usize>> {
         args.iter()
             .map(|arg| match (&arg.name, arg.res) {
                 (Some(_), Resolution::Decl(param)) => self.state.design.decl_data(param).parent.and_then(|owner| {
-                    self.state.design.decl_data(owner).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_))).position(|c| *c == param)
+                    self.state.design.decl_data(owner).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_) | DeclKind::Port(_))).position(|c| *c == param)
                 }),
                 _ => None,
             })
