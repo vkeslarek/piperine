@@ -3682,3 +3682,25 @@ The T124 Departures and commit say 1 672 rows. The file holds 1 670 after T125 d
 
 - **`CurrentSourceDesign` / `VoltageSourceDesign` (Low, note for T136).** `crates/piperine-transpile/tests/golden/{isource,vsource}.rs` are generated files. Their `struct Isource` is the name of the MSL fixture body (`devices.msl:24`), not a Rust name anyone writes. The `Design` suffix is a placeholder chosen only to avoid the `piperine-device-fixtures` `CurrentSource`/`VoltageSource`. It also makes these two goldens unlike `Resistor`, `Capacitor` and `Diode`. Either of two fixes is cleaner. (a) Exempt `tests/golden/` from the declared-name scan as generated output; its names are the model's. (b) At T136, rename the fixture body to `CurrentSource`/`VoltageSource` and let the goldens regenerate, accepting the fixture-vs-golden test clash, for example by having `collisions_with_declared` ignore generated files. I recommend (a).
 - **Rust mirrors of MSL fixtures (Low, note for T136).** `crates/piperine-parity/tests/source_values/aggregates.rs:190` documents `Tx` as "`enum Tx { … Data { n: u3 } … }` of `enums.msl`, in Rust", and `Shape::Rect { w, h }` and `Level::High { b }` mirror MSL the same way. The map's rows 1840–1843 (`b`→`bit`, `h`→`height`, `n`→`count`, `w`→`width`) are behaviour-safe, since the comparisons are by value. But they would break the side-by-side reading those comments promise. At T136, rename the MSL fixture fields to the same full words (`Data { count: u3 }`, `Rect { width, height }`, `High { bit }`) so that the mirror stays literal. The parity expectations are by value and do not change.
+
+## Phase 18 — re-verification 2 (fix round 2, f751d2a9d)
+
+**Verdict**: PASS. Every finding is closed; one cosmetic note.
+**Head**: f751d2a9d on `feature/code-clarity-p18`. Gates rerun as before (target-a, guard sources touched first).
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings |
+| `cargo test -p piperine-repository-guards` | 132 passed, 0 failed |
+| `-p piperine-ir -p piperine-ir-fixtures -p piperine-transpile` | 333 passed, 0 failed |
+| `-p piperine-parity` | 658 passed, 0 failed |
+| `-p piperine-lang` | 1 483 passed, 0 failed |
+
+| Item | Re-check | Closed |
+| --- | --- | --- |
+| P18-R1 | `a_finished_ir_has_no_mutating_operation` collects the type names the handle module (`impl Ir {` + `impl<'a> Body<'a> {`) implements, guards every impl of them in any `piperine-ir` file, and asserts both that `dependencies/queries.rs`'s `Body` impl is guarded and that there are at least 7 handle impls. Coverage is now a superset of the base's | yes |
+| Golden exemption | `OwnershipRules::is_golden` matches a `tests/golden` path pair only. In the tree that is `crates/piperine-transpile/tests/golden/` (the five generated `.rs`) and `crates/piperine-ir/tests/golden/` (no `.rs`). It is applied in `undeclared_words` and `collisions_with_declared`, with a unit test showing that a non-golden test file is still judged. 17 golden rows are gone from `renames.tsv` and the transpile allowance, including the `*Design` placeholders. The generator's own `rt` module row (`src/lib.rs`, T137) stays | yes, narrow |
+| MSL mirrors | `enums.msl`, `carriers.msl`, `records.msl`, `literal_conditions.msl`, `compare.msl` rename only the fields (`count`, `width`/`height`, `bit`), matching the Rust mirrors in `aggregates.rs`. The expected values are unchanged (by-value and layout-byte comparisons), and parity is green. The `aggregates.rs` allowance only falls (`b` 3→2; `h`, `n`, `w` gone) | yes |
+| Test names and assertions vs 14b6d172f | no test removed or renamed. Added: unit test `a_golden_names_are_not_judged_and_those_of_other_test_files_are` and the `guarded_in_queries` assertion; the `>= 7` assertion is kept | yes |
+
+Note (cosmetic): two comments in `crates/piperine-parity/tests/source_values/aggregates.rs` still say `n` for the renamed field (`:798` "the tag of Data, then n", `:911` "n = 5"). Fold them into T136.
