@@ -3233,3 +3233,45 @@ T121's second box and part of T123's second box ("the revision note names S3", v
 | P17-7 T121/T123 boxes ticked for a lane-F test | Low | open |
 | P17-8 stale names, comments, dropped event clause | Low | open |
 | P17-9 form | Low | open |
+
+## Phase 17 — re-verification (fix round 1, 347d9f94b)
+
+**Verdict**: PASS. All four Medium findings and all five Low findings of Phase 17 are closed, every gate is green, and no record, golden or twin changed (the fix commit touches no `.msl`, golden or expected-output file). Two Low notes stay open and block nothing.
+**Head**: 347d9f94b on `feature/code-clarity-p17`.
+**Verifier**: independent sub-agent (Opus; author != verifier). I reran the gates on `/var/tmp/piperine-target-d` after touching the guards' sources, and reran my round-1 probes on the rebuilt binary.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 1 470 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-ir -p piperine-transpile -p piperine-api -p piperine-cli` | 785 passed, 0 failed |
+| `cargo test -p piperine-parity` | 658 passed, 0 failed |
+| `cargo test -p piperine --test book --test integrated` | 400 passed, 0 failed (one more than round 1: the new `E0602` test) |
+
+### Findings
+
+| Finding | Closed by | Status |
+| --- | --- | --- |
+| P17-1 `E0602` untested | `tests/book/errors.rs` `e0602_is_an_emit_whose_stream_is_no_text_known_at_elaboration` (my probe's source: `emit(pick(b), …)`), with a Book cheat-sheet row and an inventory claim row | closed |
+| P17-2 FIX-01 AC 3 proof vacuous | renamed to `a_run_that_never_calls_finish_runs_to_stop` (`repoints/T119.tsv`); the comment is rewritten; msl-fixes `tasks.md` C3, `proofs.md` and `parity_oracles.tsv` follow; new `piperine-api` test `a_false_finish_field_does_not_end_the_run` | closed (note R17-1) |
+| P17-3 parser special case on the spelling `emit` | `TokenInput::macro_head()` (`IDENT '!'` then a delimiter, nothing consumed) in both item positions. In `item.rs` it is tried last, so `macro_rules!` keeps its own item; `macro_rules! x {` does not match the head anyway. `every_macro_reports_e0901` now covers `foo!`/`emit!` at a file's top and in a module body. My probes `g.msl` and `i.msl` (`foo!(…)`) now give `E0901` (they gave `E0900` in round 1) | closed |
+| P17-4 README/GAPS show `emit!` | README lines 171, 180 and 252 and GAPS L75 rewritten | closed |
+| P17-5 `b1_counts_60_constructs` | `b1_counts_58_constructs` (`repoints/T123.tsv`, `undeclared_words` row); it asserts that neither `` `emit!` `` nor `` `include_str!` `` is a B.1.2 row | closed |
+| P17-6 design.md departures | "Departures of T120–T123 (as built)" added; the T116 paragraph is marked superseded; B.3.2's constraints are renumbered 7–13 with their citing sentence. No other text cites those numbers (grep) | closed |
+| P17-7 boxes ticked for a lane-F test | both boxes unticked, each with a re-tick note for the lane merge | closed |
+| P17-8 stale names and texts | `a_repeated_field_is_e0604_and_an_event_field_is_a_bool` (`repoints/T120.tsv`; msl-digital C49 follows) now asserts that an `Event` field is accepted; the "either form" comment, the `uncited_tests` row, `files.rs:43`, `std_declarations.rs`, `frozen.rs` and the Book E0901 row are fixed | closed |
+| P17-9 form | the comments sit on their arms; `reserved_writer` returns the item and the function and is evaluated once; `reserved_callee` is deleted; `Design::named_variadic` is the one copy (types, elab and the classifier's `has_named_variadic` all use it); `Span` is imported; `include_str` has a `///` (also in `.pre` and §22.6.4's fence); the `io.msl` `//!` line lists `check` and `include_str` | closed |
+| N2 reserved field names | `piperine_ir::ReservedField` (`finish`, `failed`, `pass`, `margin`) beside `ReservedStream`, used by `api` (`record.rs`, `verdict.rs`), `transpile` (`print/record.rs`) and the elaborator (`finish`'s raised field) | closed |
+
+### Judgement: keeping the host's `finish` false branch
+
+Accepted. MSL can no longer write `finish: false`, but the field is still a value field of the `sim` stream on the transpiled runtime (`commits_.finish(value)`), and the host's `Streams::finish_of` still reads it by value. Deleting the branch would change the ABI's record semantics, which is no part of this phase. The proof moved to the host, where the decision is made.
+
+### Notes (Low, not blocking)
+
+- **R17-1**: `a_false_finish_field_does_not_end_the_run` (`crates/piperine-api/tests/records/records.rs:374`) proves only `Record::holds("finish")` on hand-built records, not a run that goes on past a false `finish`. It spells `"sim"`/`"finish"` instead of `ReservedStream`/`ReservedField`, which is allowed in test code. A stronger proof would feed a `sim` observation with `finish = false` through `Streams::finish_of`.
+- **R17-2**: the verdict code still compares `"kind"`, `"name"` and `"target"` as texts (`verdict.rs:95-96`). These are fields of `check` that only the host's target tally reads, outside A5's scope and `ReservedField`'s four. Left for spec-closure if wanted.
