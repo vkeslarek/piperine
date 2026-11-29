@@ -15,9 +15,10 @@ impl CheckedSource {
         format!("{items}\nmodule Top() {{ }}\nanalog for Top {{ {body} }}")
     }
 
-    /// The design of `src` over an empty standard library, which must parse and resolve.
+    /// The design of `src` over a standard library of the library traits and the core functions
+    /// (`PomSource::with_core`), which must parse and resolve.
     pub fn design_of(src: &str) -> Design {
-        let design = PomSource::build(src);
+        let design = PomSource::with_core(src);
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}\n{src}", PomSource::codes(&design));
         design
     }
@@ -56,7 +57,7 @@ impl CheckedSource {
         Types::check(&Self::design_of(src), "Top").err().unwrap_or_default()
     }
 
-    /// The diagnostics of checking `Top` of `src` over the empty standard library, which must not check clean.
+    /// The diagnostics of checking `Top` of `src` over the standard library of the library traits alone, which must not check clean.
     pub fn expected_diagnostics(src: &str) -> Vec<DesignDiagnostic> {
         Types::check(&Self::design_of(src), "Top").expect_err("expected diagnostics")
     }

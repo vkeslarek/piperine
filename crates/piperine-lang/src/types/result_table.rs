@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclId, Design, DesignDiagnostic, ExprId, ExprKind, FileId, LitKind, Reflect, TypeId};
+use crate::pom::{DeclId, Design, DesignDiagnostic, ExprId, ExprKind, FileId, LanguageItem, LitKind, Reflect, TypeId};
 
 use super::check;
 use super::whole_model::ModelCheck;
@@ -21,7 +21,7 @@ pub struct Instantiation {
 }
 
 /// Whether an expression reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or
-/// `analysis(Static)`, directly or through a `let`, a function argument or a result (part III §8.2).
+/// `is_static()`, directly or through a `let`, a function argument or a result (part III §8.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Continuity {
     Discrete,
@@ -247,9 +247,9 @@ impl<'d> Types<'d> {
         self.enum_tags.get(&decl)
     }
 
-    /// Whether the struct or enum `decl` writes `#[derive(.., name, ..)]`.
-    pub fn derives(&self, decl: DeclId, name: &str) -> bool {
-        super::traits::derives::DerivedTrait::is_listed(self.design, decl, name)
+    /// Whether the struct or enum `decl` writes `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
+    pub fn derives(&self, decl: DeclId, item: LanguageItem) -> bool {
+        super::traits::derives::DerivedTrait::is_listed(self.design, decl, item)
     }
 
     /// Whether an expression of the reachable set is discrete or continuous (part III §8.2);

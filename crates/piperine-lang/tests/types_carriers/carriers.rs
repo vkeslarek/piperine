@@ -238,11 +238,11 @@ fn a_definition_of_another_type_is_e0337() {
 #[test]
 fn a_continuous_definition_is_e0336() {
     // DIG-04 AC 7 (§8.2.5): a definition, and its delay, reads no probe, `now()`, `freq()`,
-    // `gmin()`, `source_scale()` and `analysis(Static)`, directly or through a `let` or a function.
+    // `gmin()`, `source_scale()` and `is_static()`, directly or through a `let` or a function.
     let items = "fn pass(x: f64) -> f64 { x }\nfn clock() -> f64 { now() }\n";
     for (body, at) in [
         ("s = v(p) > 0.5;", "v(p) > 0.5"),
-        ("b = analysis(Static);", "analysis(Static)"),
+        ("b = is_static();", "is_static()"),
         ("f = now();", "now()"),
         ("f = gmin();", "gmin()"),
         ("f = source_scale();", "source_scale()"),
@@ -355,14 +355,14 @@ fn a_loop_of_definitions_is_reported_beside_an_initial_value() {
 #[test]
 fn a_continuous_expression_at_an_in_port_is_e0316() {
     // DIG-04 AC 7 (§8.1.12): an expression at an `in` port is an anonymous definition and must be
-    // discrete: a probe, `now()` and `analysis(Static)`, directly or through a `let`, are `E0316`
+    // discrete: a probe, `now()` and `is_static()`, directly or through a `let`, are `E0316`
     // at the argument. A discrete expression is the positive case: `Controller` of the buck hands
     // `target_codes(setpoint)` to the ramp.
     let items = "module Child(in a: Bit<f64>) { }\n";
     for (body, at) in [
         ("let c = Child(v(p));", "v(p)"),
         ("let c = Child(now());", "now()"),
-        ("let c = Child(if analysis(Static) { 1.0 } else { 0.0 });", "if analysis(Static) { 1.0 } else { 0.0 }"),
+        ("let c = Child(if is_static() { 1.0 } else { 0.0 });", "if is_static() { 1.0 } else { 0.0 }"),
         ("let k = v(p) * 2.0; let c = Child(k);", "k"),
     ] {
         let src = format!("{items}module Top(p: Electrical) {{ {body} }}");

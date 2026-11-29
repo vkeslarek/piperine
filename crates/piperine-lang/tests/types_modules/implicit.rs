@@ -15,7 +15,7 @@ struct RunSettingSource;
 impl RunSettingSource {
     /// The design of `items`, which must parse and resolve.
     fn design(items: &str) -> Design {
-        let design = PomSource::build(&format!("{HEAD}{items}"));
+        let design = PomSource::with_core(&format!("{HEAD}{items}"));
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}\n{items}", PomSource::codes(&design));
         design
     }
@@ -58,7 +58,7 @@ fn m_and_dtemp_are_ordinary_names() {
     let own = "module Resistor(a: E, b: E) { r: f64 = 1k; m: Option<f64>; dtemp: f64 = 0.0; let count = m.unwrap_or(1.0); }\n\
                module Top() { signal a: E; let r1 = Resistor(a, gnd) { r: 1k, m: Some(4.0), dtemp: 5.0 }; }";
     assert_eq!(RunSettingSource::codes(own), Vec::<String>::new());
-    let none = PomSource::build(&format!("{HEAD}module Resistor(a: E, b: E) {{ r: f64 = 1k; }}\nmodule Top() {{ signal a: E; let r1 = Resistor(a, gnd) {{ r: 1k, m: Some(4.0) }}; }}"));
+    let none = PomSource::with_traits(&format!("{HEAD}module Resistor(a: E, b: E) {{ r: f64 = 1k; }}\nmodule Top() {{ signal a: E; let r1 = Resistor(a, gnd) {{ r: 1k, m: Some(4.0) }}; }}"));
     assert_eq!(PomSource::codes(&none), ["E0320"], "no implicit param exists");
 }
 

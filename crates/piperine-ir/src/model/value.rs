@@ -491,7 +491,7 @@ pub enum Env {
     /// `now()`: the simulation time, an `f64`. Read by `analog` and by reactions, never by a
     /// drive, an event guard or an `at` argument (abi.md §4.2).
     Time,
-    /// `analysis(Static)`: whether the analysis has no time axis, a `bool`. Read where `Time` is.
+    /// `is_static()`: whether the analysis has no time axis, a `bool`. Read where `Time` is.
     Static,
     /// `freq()`: the analysis frequency in hertz, an `f64`; 0 outside an AC analysis (§14.4.4).
     /// An analog read: the ABI gives `FREQ` to analog functions only.

@@ -41,7 +41,7 @@ digital for Meter {
         stops <- stops + 1;
         t_off <- now();
     }
-    on settle {
+    on settle() {
         let p = v(src) * v(src, vcc) / rs;
         if p > p_peak {
             p_peak <- p;

@@ -1,10 +1,11 @@
 //! Analog forms: probes (`v(a, b)`, `potential`), contributions (`+>`) and the core primitives
-//! of the subset (`ddt`, `limit`, `ac_stim` and the environment functions of §14.4).
+//! `std/core.msl` declares (the core modules `ddt`, `limit`, `cross`, .., the functions `ac_stim`, `bound_step` and the
+//! environment functions of §14.4).
 
-use crate::refusal::forms::{AnalogForm, ValueForm};
-use crate::pom::{Arg, BuiltinId, BuiltinKind, DeclId, DeclKind, DeferReason, ExprId, ExprKind, QuantityRole, Resolution};
+use crate::refusal::forms::AnalogForm;
+use crate::msl::Span;
+use crate::pom::{Arg, CoreFunctionClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, FileId, LanguageItem, QuantityRole, Resolution};
 
-use crate::types::catalogue::{Allowed, Core};
 use crate::types::check::Context;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -120,31 +121,31 @@ impl AnalogTyping<'_, '_> {
         }
     }
 
-    /// Judge the place the core primitive `name` is written in against `allowed`, which says where it may stand: a diagnostic
-    /// of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it is not one of them.
-    fn judge_core_place(&mut self, name: &str, allowed: Allowed, file: crate::pom::FileId, span: crate::msl::Span) {
-        match (allowed, self.state.values.context()) {
-            (Allowed::Everywhere, Context::Const) => {
+    /// Judge the place the core primitive `name` is written in against `class`, the class of the namespace that declares
+    /// it: a diagnostic of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it may not stand there.
+    fn judge_core_place(&mut self, name: &str, class: CoreFunctionClass, file: crate::pom::FileId, span: crate::msl::Span) {
+        match (class, self.state.values.context()) {
+            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, Context::Const) => {
                 let message = format!("`{name}` is an environment function and is not allowed in a const context");
                 self.coded(file, "E0323", span, message, "environment function in a const context");
             }
-            (Allowed::Everywhere, _) | (Allowed::Instances, Context::Analog | Context::Module) | (Allowed::Analog, Context::Analog) => {}
+            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, _) | (CoreFunctionClass::Structure, Context::Analog | Context::Module) | (CoreFunctionClass::Analog, Context::Analog) => {}
             // §8.3: a core module placed in a reaction body is `E0350` as well.
-            (Allowed::Instances, Context::Reaction) => {
+            (CoreFunctionClass::Structure, Context::Reaction) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a reaction body");
                 self.coded(file, "E0350", span, message, "placement in a reaction body");
             }
             // §14 errors (§8.3) and §8.3.4: `ddt` and `limit` are core modules, so a placement in
             // a `fn` or a closure is `E0350` and one in a const context is `E0352`.
-            (Allowed::Instances, Context::Function) => {
+            (CoreFunctionClass::Structure, Context::Function) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a `fn` or a closure");
                 self.coded(file, "E0350", span, message, "placement in a `fn` or a closure");
             }
-            (Allowed::Instances, Context::Const) => {
+            (CoreFunctionClass::Structure, Context::Const) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a const context");
                 self.coded(file, "E0352", span, message, "placement in a const context");
             }
-            (_, context) => {
+            (CoreFunctionClass::Analog, context) => {
                 let place = match context {
                     Context::Function => "a `fn` or a closure",
                     Context::Reaction => "a reaction body",
@@ -166,13 +167,18 @@ impl AnalogTyping<'_, '_> {
         let result = match res {
             Resolution::Decl(q) => match &self.state.design.decl_data(q).kind {
                 DeclKind::Quantity(data) => (data.role, self.state.design.decl_data(q).parent),
-                _ => {
-                    self.refuse(file, span, AnalogForm::ProbeThroughThisName);
-                    return None;
-                }
+                _ => match self.state.design.language_items().probe_role(res) {
+                    Some(role) => (role, None),
+                    None => {
+                        self.refuse(file, span, AnalogForm::ProbeThroughThisName);
+                        return None;
+                    }
+                },
             },
-            Resolution::Builtin(id) if id.info().name == "flow" => (QuantityRole::Flow, None),
-            Resolution::Builtin(_) => (QuantityRole::Potential, None),
+            Resolution::Builtin(_) => {
+                self.refuse(file, span, AnalogForm::ProbeThroughThisName);
+                return None;
+            }
             // `v(bank.c0.sn)`: the nature of the item is the concrete module's, known at elaboration; a potential access
             // name is read as a potential probe until then
             Resolution::Deferred(DeferReason::AmbiguousAccess) if self.reads_a_template_potential(callee, args) => {
@@ -233,9 +239,8 @@ impl AnalogTyping<'_, '_> {
                                 ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
                                     Some(Resolution::Decl(q)) => match &self.state.design.decl_data(q).kind {
                                         DeclKind::Quantity(data) => Some(data.role),
-                                        _ => None,
+                                        _ => self.state.design.language_items().probe_role(Resolution::Decl(q)),
                                     },
-                                    Some(Resolution::Builtin(id)) if id.info().name == "potential" => Some(QuantityRole::Potential),
                                     _ => None,
                                 },
                                 _ => None,
@@ -249,59 +254,96 @@ impl AnalogTyping<'_, '_> {
         })
     }
 
-    /// A call of a core primitive: arguments against its row of the table, `f64` as the result.
-    /// A primitive with no row is `P0001`; one the table does not allow where it is written is `E0450`, except the
-    /// core modules `ddt` and `limit`, whose misplacement is `E0350` (`fn`, closure) or `E0352`
-    /// (const context).
-    pub(in crate::types) fn core_call(&mut self, expr: ExprId, id: BuiltinId, args: &[Arg]) -> Option<Ty> {
-        let node = self.state.design.expr_node(expr).clone();
+    /// A placement of a core module of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// it (`E0350`, `E0352`, `E0450`, `E0323`), a module with an `Event` result stands in an event position only (`E0443`,
+    /// §13 rule 10), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
+    /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
+    /// unknown in it.
+    pub(in crate::types) fn core_module_call(&mut self, expr: ExprId, module: DeclId, item: LanguageItem, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
-        let Some(sig) = Core::signature(id) else {
-            let what = if matches!(id.info().kind, BuiltinKind::Fn | BuiltinKind::Module | BuiltinKind::Statement | BuiltinKind::Event) { "core primitive" } else { "built-in" };
-            self.refuse_with(file, node.span, ValueForm::PrimitiveWithNoSignatureRow, [what.to_string(), id.name().to_string()]);
-            return None;
-        };
-        let name = id.name();
-        if matches!(name.as_str(), "cross" | "at") && self.state.values.event_slot() != Some(expr) {
+        let span = self.state.design.expr_node(expr).span;
+        let name = self.state.design.decl_data(module).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let (params, result) = self.core_module_signature(module)?;
+        if result == Ty::Event && self.state.values.event_slot() != Some(expr) {
             self.carriers().core_event_out_of_place(expr, &name, args);
             return None;
         }
-        self.judge_core_place(&name, sig.allowed, file, node.span);
-        self.state.result.callees.insert(expr, Callee::Core(id));
-        if name == "analysis" {
-            return self.analysis_call(expr, args);
-        }
-        if name == "ddx" {
-            return self.ddx_call(expr, args);
-        }
-        // §3.2: the arguments bind as a function's do, by position or by the name the row gives
-        // its parameters. The arguments of a core module are read through a result with a direct
-        // dependence (§8.3.6): a `let` that reads itself through one is a cycle with no unknown
-        // in it.
-        let (min, max) = (sig.required.len(), sig.required.len() + sig.optional.len());
-        if args.len() < min || args.len() > max {
-            let expected = if min == max { min.to_string() } else { format!("{min} to {max}") };
-            self.expressions().arity_mismatch(file, node.span, expected, args);
-            return None;
-        }
-        let params: Vec<Ty> = sig.required.iter().chain(sig.optional).map(|p| p.ty()).collect();
-        let names = Self::core_parameter_names(&name);
-        let named: Vec<Option<usize>> = args.iter().map(|a| a.name.as_ref().and_then(|n| names.iter().position(|p| *p == n.text))).collect();
+        let class = self.core_class(module, &name, file, span)?;
+        self.judge_core_place(&name, class, file, span);
+        self.state.result.callees.insert(expr, Callee::CoreModule(item));
+        let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
+        let named = self.expressions().named_parameters(args);
         self.state.modules.begin_placement(None);
-        let bound = self.expressions().bind_arguments(expr, &name, &params, sig.required.len(), args, &named);
+        let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
         self.state.modules.end_placement();
         bound?;
-        self.carriers().event_arguments(&name, args);
-        Some(sig.result.ty())
+        if item == LanguageItem::At {
+            self.carriers().scheduled_time(args);
+        }
+        Some(result)
     }
 
-    /// The names of the parameters of a core primitive that takes `name:` arguments (§3.2), in
-    /// order; the others take positional arguments only.
-    fn core_parameter_names(name: &str) -> &'static [&'static str] {
-        match name {
-            "cross" => &["e", "ttol", "etol"],
-            _ => &[],
+    /// The types of the ports of the core module `module`, in order, and of its result. A port whose type is a parameter
+    /// bounded by `Fn(P) -> R` (`limit`'s `f`) takes a function or a closure of that type (§3.8.6).
+    fn core_module_signature(&mut self, module: DeclId) -> Option<(Vec<Ty>, Ty)> {
+        let data = self.state.design.decl_data(module).clone();
+        let DeclKind::Module(m) = &data.kind else { return None };
+        // the types of a generic module are its parameters (`Ty::Param`), as in a generic signature
+        let outer = self.state.generics.replace_generic_item(data.generics_span.map(|_| module));
+        let mut params = Some(Vec::new());
+        for child in &data.children {
+            let DeclKind::Port(port) = &self.state.design.decl_data(*child).kind else { continue };
+            let ty = match self.expressions().lower_type(port.ty) {
+                Some(Ty::Param(parameter)) => self.generics().callable_of(parameter),
+                ty => ty,
+            };
+            params = params.zip(ty).map(|(mut params, ty)| {
+                params.push(ty);
+                params
+            });
         }
+        let result = match m.ret {
+            Some(ret) => self.expressions().lower_type(ret),
+            None => Some(Ty::Unit),
+        };
+        self.state.generics.replace_generic_item(outer);
+        params.zip(result)
+    }
+
+    /// The class of the core function or core module `declaration` (§14). Every core item sits in a classed namespace of
+    /// `std/core.msl`, so a declaration with none is `P0004` (a defect of that `std`), never read as "allowed everywhere".
+    fn core_class(&mut self, declaration: DeclId, name: &str, file: FileId, span: Span) -> Option<CoreFunctionClass> {
+        let class = self.state.design.core_function_class(declaration);
+        if class.is_none() {
+            let message = format!("internal error: `{name}` is a core primitive with no class of namespace in the standard library");
+            self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
+        }
+        class
+    }
+
+    /// A call of a core function of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
+    /// `analysis` judge their argument themselves (`E0451`, `P0001`).
+    pub(in crate::types) fn core_function_call(&mut self, expr: ExprId, function: DeclId, item: LanguageItem, args: &[Arg]) -> Option<Ty> {
+        let file = self.file_of_expr(expr);
+        let span = self.state.design.expr_node(expr).span;
+        let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let class = self.core_class(function, &name, file, span)?;
+        self.judge_core_place(&name, class, file, span);
+        self.state.result.callees.insert(expr, Callee::CoreFunction(item));
+        match item {
+            LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),
+            LanguageItem::Ddx => return self.ddx_call(expr, args),
+            _ => {}
+        }
+        let (params, result) = self.expressions().declared_signature(function)?;
+        let required = self.expressions().checked_required_arguments(file, span, &params, args)?;
+        let named = self.expressions().named_parameters(args);
+        self.state.modules.begin_placement(None);
+        let bound = self.expressions().bind_arguments(expr, &name, &params, required, args, &named);
+        self.state.modules.end_placement();
+        bound?;
+        Some(result)
     }
 
     /// `ddx(e, probe)` (§14.2): `e` is an `f64`, and the second argument is a probe call of a
@@ -328,9 +370,8 @@ impl AnalogTyping<'_, '_> {
         Some(Ty::F64)
     }
 
-    /// `analysis(kind)` (§14.4): a `bool`. `Static` is true in an equilibrium solve; `Dc`,
-    /// `Transient`, `Ac` and `Noise` tell which analysis runs. Any other argument is `P0001`
-    /// naming `analysis`.
+    /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
+    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `P0001` naming `analysis`.
     fn analysis_call(&mut self, expr: ExprId, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
@@ -338,15 +379,20 @@ impl AnalogTyping<'_, '_> {
             self.expressions().arity_mismatch(file, span, 1, args);
             return None;
         };
-        let kind = match &self.state.design.expr_node(arg.value).kind {
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Builtin(id)) => Some(id.name()),
-                _ => None,
-            },
+        let resolution = match &self.state.design.expr_node(arg.value).kind {
+            ExprKind::Path(path) => self.state.design.path_node(*path).segments.last().map(|s| s.res),
             _ => None,
         };
-        if !matches!(kind.as_deref(), Some("Static" | "Dc" | "Transient" | "Ac" | "Noise")) {
-            self.refuse(file, span, AnalogForm::AnalysisOfKindOtherThanStaticDc);
+        let kind = match resolution {
+            // the kind is read at elaboration: the argument is no value of the run, so it takes no type
+            Some(Resolution::Decl(variant)) => {
+                let analysis = self.state.design.language_items().declaration(LanguageItem::Analysis);
+                analysis.is_some() && self.state.design.decl_data(variant).parent == analysis && matches!(self.state.design.decl_data(variant).kind, DeclKind::Variant(_))
+            }
+            _ => false,
+        };
+        if !kind {
+            self.refuse(file, span, AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant);
             return None;
         }
         Some(Ty::Bool)

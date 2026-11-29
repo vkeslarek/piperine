@@ -34,6 +34,12 @@ pub fn target(name: str, margin: f64) {
     emit!("checks", kind = "target", name = name, margin = margin);
 }
 
-pub const extern "intrinsic" fn parse_table<Row, const N: usize>(text: str) -> [Row; N]; // Row: f64 or a tuple of f64
+/// The rows `parse_table` reads: an `f64` or a tuple of `f64`; the core gives the trait to those types.
+pub trait TableRow {}
 
-pub const extern "intrinsic" fn parse_hex<T, const N: usize>(text: str) -> [T; N]; // T: an integer type
+/// The elements `parse_hex` reads: the integer types; the core gives the trait to them.
+pub trait Integer {}
+
+pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+
+pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];

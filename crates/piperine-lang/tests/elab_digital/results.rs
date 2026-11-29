@@ -1,7 +1,7 @@
 //! Scope: modules with a result in `piperine_lang::elab` for msl-digital (DIG-10, DIG-11): a
 //! placement of one is hoisted into the body that places it (part III §8.3.12, Appendix C.1.1),
 //! its carriers, drives, events and reactions named under the placement, its result read in
-//! place with its value inputs substituted; `at`, `now()` and `analysis(Static)` as their IR
+//! place with its value inputs substituted; `at`, `now()` and `is_static()` as their IR
 //! nodes. The modules are the buck's (`examples/buck/src`) and the stdlib's `transition`,
 //! `above` and `init` as written.
 
@@ -126,7 +126,7 @@ fn value_inputs_are_substituted_at_each_read() {
     let x = ResultReading::index_of(&ps, "gate.x");
     let analog = ResultReading::analog_exprs(&ir, &ps);
     assert!(analog.iter().any(|e| ir.expr(*e) == &Expr::Carrier(x)), "`x` reads `gate.x`");
-    assert!(analog.iter().any(|e| ir.expr(*e) == &Expr::Env(Env::Time)) && analog.iter().any(|e| ir.expr(*e) == &Expr::Env(Env::Static)), "the result reads `now()` and `analysis(Static)`");
+    assert!(analog.iter().any(|e| ir.expr(*e) == &Expr::Env(Env::Time)) && analog.iter().any(|e| ir.expr(*e) == &Expr::Env(Env::Static)), "the result reads `now()` and `is_static()`");
     let tsw = ps.params().iter().position(|p| p.name == "tsw").expect("tsw") as u32;
     // `dt <- if to > y { tr.unwrap_or(0.0) } else if to < y { tf.unwrap_or(0.0) } else { 0.0 }`.
     let dt = ResultReading::index_of(&ps, "gate.dt");
@@ -242,7 +242,7 @@ fn the_stdlib_d2a_gives_transition_the_level_of_its_input() {
 #[test]
 fn at_now_and_static_lower_to_their_nodes() {
     // DIG-10 AC 7, C96: `on at(t0 + dt) && dt > 0.0` is an `At` event over `gate.t0 + gate.dt`;
-    // `now()` and `analysis(Static)` are the time and static reads, wherever they stand.
+    // `now()` and `is_static()` are the time and static reads, wherever they stand.
     let ir = SourceElaboration::ir(&ResultSources::power_switch(&["p"]), "Top");
     let ps = ResultReading::body(&ir, "PowerSwitch");
     let (t0, dt) = (ResultReading::index_of(&ps, "gate.t0"), ResultReading::index_of(&ps, "gate.dt"));

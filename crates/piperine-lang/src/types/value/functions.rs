@@ -90,8 +90,9 @@ impl ExpressionTyping<'_, '_> {
             self.generics().generic_signature(decl);
         }
         // a generic `extern "intrinsic"` function (the library's `logic`, `matches_bits`, `parse_table`) is typed through
-        // the generic path like any generic function; the other `extern` functions keep their refusal
-        if f.abi.is_some() && data.generics_span.is_none() {
+        // the generic path like any generic function, and a core function of `std/core.msl` (§14) by its declared
+        // signature; the other `extern` functions keep their refusal
+        if f.abi.is_some() && data.generics_span.is_none() && self.state.design.core_function_class(decl).is_none() {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }

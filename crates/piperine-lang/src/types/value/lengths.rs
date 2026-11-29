@@ -117,7 +117,7 @@ impl IntegerFolder<'_> {
                 }
             }
             // `T::WIDTH` of a type parameter whose level count the folder was given (a hand-written `Repr` on a generic type)
-            ExprKind::Path(path) if let [owner, member] = self.design.path_node(*path).segments.as_slice() && member.name.text == "WIDTH" && let Resolution::Decl(parameter) = owner.res => self.values.get(&parameter).copied(),
+            ExprKind::Path(path) if let [owner, member] = self.design.path_node(*path).segments.as_slice() && self.design.language_items().names(member.res, crate::pom::LanguageItem::ReprWidth) && let Resolution::Decl(parameter) = owner.res => self.values.get(&parameter).copied(),
             ExprKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.res) {
                 Some(Resolution::Decl(decl)) => match &self.design.decl_data(decl).kind {
                     DeclKind::Const(data) => self.fold(data.value?, nesting),

@@ -1188,9 +1188,9 @@ impl Receiver for Ratio {
 <li><strong>A trait is not a type.</strong> There is no variable "of type <code>Receiver</code>" that could hold a <code>Family</code> now and a <code>Ratio</code> later. A trait is named in three places only: after <code>impl</code>, inside <code>#[derive(…)]</code>, and as a requirement on a generic parameter, which the next part introduces. When a value must be one of several kinds while the model runs, the type for that is an enum.</li>
 </ul>
 
-<h3>The traits the language brings</h3>
+<h3>The traits the library brings</h3>
 
-<p>A few traits come with the language, and the compiler writes most of them for you. That is what <code>#[derive(…)]</code> has been doing since chapter 3: each name in its list is a trait, and the attribute asks for the standard implementation.</p>
+<p>A few traits come with the standard library, declared in <code>std::traits</code> and reached through the prelude like every library name (chapter 13), and the compiler writes most of their implementations for you. That is what <code>#[derive(…)]</code> has been doing since chapter 3: each name in its list is a trait, and the attribute asks for the standard implementation. The last two rows are the language's own bounds, not traits you implement.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Trait</th><th>What a type gains</th><th>How a type gets it</th></tr></thead>
@@ -1205,7 +1205,7 @@ impl Receiver for Ratio {
 
 <p>The built-in types have what fits them: numbers and <code>bool</code> have the traits of the other rows but not <code>Default</code>, an <code>Option&lt;T&gt;</code> has <code>Default</code> whatever <code>T</code> is, and a tuple or an array has each trait when its parts do.</p>
 
-<p><strong>Operators are traits too.</strong> A type has the operator <code>&amp;</code> when it implements <code>BitAnd</code>, <code>|</code> with <code>BitOr</code>, <code>^</code> with <code>BitXor</code>, <code>!</code> with <code>Not</code>, the shifts with <code>Shl</code> and <code>Shr</code>, and <code>==</code> with <code>PartialEq</code>. Each trait names the type of its result, so an operator need not give back what it took: <code>Logic</code> is a library struct whose <code>impl BitAnd for Logic&lt;N&gt;</code> follows the four-state table, and its <code>==</code> gives a <code>Logic</code> because its <code>PartialEq</code> says so. A type of your own gets <code>a &amp; b</code> the same way: <code>impl BitAnd for Flags { fn bitand(self, r: Flags) -&gt; Flags { Flags { bits: self.bits &amp; r.bits } } }</code>. Arithmetic and ordering have no trait; they belong to the numbers and to a derived <code>PartialOrd</code>.</p>
+<p><strong>Operators are traits too.</strong> A type has the operator <code>&amp;</code> when it implements <code>BitAnd</code>, <code>|</code> with <code>BitOr</code>, <code>^</code> with <code>BitXor</code>, <code>!</code> with <code>Not</code>, the shifts with <code>Shl</code> and <code>Shr</code>, and <code>==</code> with <code>PartialEq</code>. Each trait names the type of its result, so an operator need not give back what it took: <code>Logic</code> is a library struct whose <code>impl BitAnd for Logic&lt;N&gt;</code> follows the four-state table, and its <code>==</code> gives a <code>Logic</code> because its <code>PartialEq</code> says so. A type of your own gets <code>a &amp; b</code> the same way: <code>impl BitAnd for Flags { fn bitand(self, r: Flags) -&gt; Flags { Flags { bits: self.bits &amp; r.bits } } }</code>. The trait is <code>BitAnd&lt;Rhs = Self, Out = Self&gt;</code>, and an <code>impl</code> that leaves its arguments out takes the defaults, as any generic use does. Arithmetic and ordering have no trait; they belong to the numbers and to a derived <code>PartialOrd</code>.</p>
 
 <h3>Generic functions</h3>
 
@@ -2343,7 +2343,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 }
 
 analog<S> for idt<S> {
-    let hold = reset.unwrap_or(false) || (ic.is_some() && analysis(Static));
+    let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
     if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
 }</pre>
 
@@ -2569,19 +2569,19 @@ module Clipper() {
 
 <ol class="steps">
 <li><strong><code>now()</code></strong> is the simulation time, so the source is a plain function of time. In an operating-point solve <code>now()</code> is 0 and the source sits at 0&nbsp;V.</li>
-<li><strong><code>bound_step(dt);</code></strong> is a statement only <code>analog</code> has. It caps the next time step. The solver picks steps from the circuit's own dynamics, and a smooth source into a stiff clipper could be stepped over; this line guarantees the sine is sampled finely.</li>
+<li><strong><code>bound_step(dt);</code></strong> is a call only <code>analog</code> makes: <code>bound_step</code> is a function of <code>std::core::analog</code>. It caps the next time step. The solver picks steps from the circuit's own dynamics, and a smooth source into a stiff clipper could be stepped over; this line guarantees the sine is sampled finely.</li>
 <li><strong><code>let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));</code></strong> A <code>let</code> inside <code>analog</code> is a local of this iteration. <code>vt(t)</code> is the thermal voltage <em>kT/q</em> at the temperature <code>t</code> you pass, about 25.9&nbsp;mV at the default 300.15&nbsp;K; the run's temperature is optional, so the model falls back to the ambient one.</li>
 <li><strong><code>limexp(x)</code></strong> equals <code>x.exp()</code> once the solver has converged, but while it iterates it lets the argument move only a little per iteration. An exponential explodes when Newton overshoots; <code>limexp</code> is the standard cure and costs you nothing in accuracy.</li>
 <li><strong><code>Diode(vout, gnd)</code></strong> binds no params, so both diodes take the defaults.</li>
 </ol>
 
-<h3>Printing the waveform: <code>on settle</code></h3>
+<h3>Printing the waveform: <code>on settle()</code></h3>
 
 <p>To see the clipper work you want <code>vin</code> and <code>vout</code> over time. The event for that is <code>settle</code>. It fires once per <strong>time point</strong>, the times at which the solver has an accepted solution, after everything else at that time has finished. A reaction on <code>settle</code> reads the solution of that time point:</p>
 
 <!-- cli-file: clipper.msl -->
 <pre data-lang="msl">digital for Clipper {
-    on settle {
+    on settle() {
         emit!("wave", t = now(), vin = v(vin), vout = v(vout));
     }
     on cross(v(vout) - 0.6) {
@@ -2753,7 +2753,7 @@ wrote clipper.svg</pre>
 <div class="table-wrap"><table>
 <thead><tr><th>You want</th><th>Write</th><th>Records exist for</th></tr></thead>
 <tbody>
-<tr><td>a waveform</td><td><code>on settle { emit!(…) }</code></td><td>each accepted time point, once</td></tr>
+<tr><td>a waveform</td><td><code>on settle() { emit!(…) }</code></td><td>each accepted time point, once</td></tr>
 <tr><td>the moment something happens</td><td><code>on cross(…) { emit!(…) }</code>, or any event</td><td>each firing, in accepted steps only</td></tr>
 <tr><td>to see why Newton struggles</td><td><code>emit!(…)</code> in <code>analog</code></td><td>every evaluation, rejected ones included</td></tr>
 </tbody></table></div>
@@ -2769,7 +2769,7 @@ analog for Switch {
     if ctl { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }
 }</pre>
 
-<p>It shows the one firm restriction of the chapter. A branch may change between being a voltage branch and a current branch, but only on something that is constant during a solve: params, digital carriers, <code>now()</code>, <code>analysis(Static)</code>. A choice of kind that depends on a probe is an error (E0414), because the solver would have to change the equations while it is solving them. An <code>if</code> on a probe can still choose between <em>expressions</em>: <code>i(a, b) +> v(a, b) * if v(a, b) > 0.0 { g1 } else { g2 };</code> is fine.</p>
+<p>It shows the one firm restriction of the chapter. A branch may change between being a voltage branch and a current branch, but only on something that is constant during a solve: params, digital carriers, <code>now()</code>, <code>is_static()</code>. A choice of kind that depends on a probe is an error (E0414), because the solver would have to change the equations while it is solving them. An <code>if</code> on a probe can still choose between <em>expressions</em>: <code>i(a, b) +> v(a, b) * if v(a, b) > 0.0 { g1 } else { g2 };</code> is fine.</p>
 
 <h3>A few more shapes</h3>
 
@@ -2813,13 +2813,13 @@ analog for Coupled {
 <tr><td><code>noise(psd, name)</code>, <code>white_noise</code>, <code>flicker_noise</code></td><td>noise sources</td><td>core / stdlib</td></tr>
 <tr><td><code>limit</code>, <code>limexp</code>, <code>pnjlim</code>, <code>fetlim</code></td><td>Newton step limiting</td><td>core / stdlib</td></tr>
 <tr><td><code>ddx(e, probe)</code>, <code>ac_stim(mag, phase)</code></td><td>partial derivative, small-signal stimulus</td><td>core <code>fn</code></td></tr>
-<tr><td><code>bound_step(dt)</code></td><td>caps the next time step</td><td>statement</td></tr>
+<tr><td><code>bound_step(dt)</code></td><td>caps the next time step</td><td>core <code>fn</code></td></tr>
 <tr><td><code>temperature()</code>, <code>now()</code>, <code>freq()</code>, <code>analysis(a)</code></td><td>the environment: <code>temperature()</code> is an <code>Option&lt;f64&gt;</code>, <code>Some</code> kelvin when the run sets <code>temp</code>, else <code>None</code></td><td>core <code>fn</code></td></tr>
 </tbody></table></div>
 
 <h3>One block, every analysis</h3>
 
-<p>You do not write separate DC and AC models. One <code>analog</code> block serves <code>Dc</code>, <code>Transient</code>, <code>Ac</code> and <code>Noise</code>. In an equilibrium solve (a DC point, or the operating point every other analysis starts from) <code>ddt</code> is zero, so a capacitor is open and an inductor is a short, with nothing written by you. <code>analysis(Static)</code> is true during such a solve, which lets a model hold a state at its initial condition there, as <code>idt</code> does in chapter 7. For small-signal analyses the block is linearized around the operating point with <code>ddt(x)</code> read as <code>jω·x</code>:</p>
+<p>You do not write separate DC and AC models. One <code>analog</code> block serves <code>Dc</code>, <code>Transient</code>, <code>Ac</code> and <code>Noise</code>. In an equilibrium solve (a DC point, or the operating point every other analysis starts from) <code>ddt</code> is zero, so a capacitor is open and an inductor is a short, with nothing written by you. <code>is_static()</code> is true during such a solve, which lets a model hold a state at its initial condition there, as <code>idt</code> does in chapter 7. For small-signal analyses the block is linearized around the operating point with <code>ddt(x)</code> read as <code>jω·x</code>:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Construct</th><th>At the operating point</th><th>In the AC sweep</th></tr></thead>
@@ -2863,7 +2863,7 @@ i(mid, b) +> -n;          // fully correlated</pre>
   <tr><td>E0180</td><td><code>if flags { … }</code> in <code>analog</code>, <code>flags</code> a <code>Bit&lt;Logic&gt;</code></td><td>A <code>Logic</code> is not a <code>bool</code>. Decide with a function that returns one: <code>if flags.is_high() { … }</code></td></tr>
   <tr><td>E0414</td><td><code>if v(a, b) &gt; 0.0 { v(a, b) +&gt; 0.0; } else { i(a, b) +&gt; 0.0; }</code></td><td>A branch cannot change kind on a probe. Choose between expressions of one kind, or switch on a digital carrier set by a crossing.</td></tr>
   <tr><td>E0241</td><td><code>i(a, a) +&gt; x;</code></td><td>A branch joins two different nodes.</td></tr>
-  <tr><td>E0603</td><td><code>require("ok", v(a) &lt; 1.0);</code> in <code>analog</code></td><td>Checks are decided by reactions, never by a Newton trace. Move it into <code>on settle { … }</code>.</td></tr>
+  <tr><td>E0603</td><td><code>require("ok", v(a) &lt; 1.0);</code> in <code>analog</code></td><td>Checks are decided by reactions, never by a Newton trace. Move it into <code>on settle() { … }</code>.</td></tr>
   <tr><td>E0503</td><td>a run error naming a node</td><td>The solve is singular: typically a node that only capacitors touch, in a DC solve. Give it a DC path (a large resistor) or an initial value.</td></tr>
   <tr><td>E0507</td><td>a run error naming a contribution</td><td>A non-finite value: a division by a voltage that is zero, or a bare <code>exp</code> that overflowed. Guard the expression, or use <code>limexp</code>.</td></tr>
   </tbody></table></div>
@@ -3594,7 +3594,7 @@ module Buck() {
 
 <!-- cli-file: buck.msl -->
 <pre data-lang="msl">digital for Buck {
-    on settle {
+    on settle() {
         if now() > 10m { require("regulated", (v(vout) - 3.3).abs() < 50m); }
     }
 }</pre>
@@ -5875,7 +5875,7 @@ time         Divider.b
 
 <p>The rule that keeps this orderly: a commit made in one microstep is seen in the next, never in the same one. Every reaction of a microstep reads the same picture of the world, so the order in which they run cannot matter. The instant ends when a microstep leaves nothing due. A loop of commits with no delay never gets there; chapter 19 gives the bound and the error.</p>
 
-<p>When the instant belongs to a time point, <code>settle</code> fires once at the very end, after everything has gone quiet. That is why <code>on settle</code> is the place to print or to check: it sees the analog solution and the final digital values of that moment, and nothing half-done.</p>
+<p>When the instant belongs to a time point, <code>settle</code> fires once at the very end, after everything has gone quiet. That is why <code>on settle()</code> is the place to print or to check: it sees the analog solution and the final digital values of that moment, and nothing half-done.</p>
 
 <h3>AC: the response to a small signal</h3>
 
@@ -6381,19 +6381,20 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <thead><tr><th>Kind</th><th>Names</th><th>What they do</th></tr></thead>
 <tbody>
 <tr><td>Probes</td><td><code>potential</code>, <code>flow</code>, <code>inflow</code></td><td>Read the voltage or current of a branch. Your nature gives them their short names, <code>v</code> and <code>i</code>.</td></tr>
-<tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code></td><td>A partial derivative, and the small-signal stimulus of an AC sweep.</td></tr>
-<tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, and the solver's continuation variables: the node shunt and the source scale.</td></tr>
+<tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>A partial derivative, the small-signal stimulus of an AC sweep, and the cap on the next time step.</td></tr>
+<tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), and whether the solve is an equilibrium.</td></tr>
 <tr><td>Core modules</td><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>cross</code>, <code>at</code></td><td>Time derivative, a delayed copy of a signal, Newton step limiting, a noise source, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
-<tr><td>Statements</td><td><code>bound_step</code></td><td>Caps the next time step.</td></tr>
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
 </tbody></table></div>
+
+<p>The probes, the solver functions, the environment functions, the core modules and <code>settle</code> are written like any function or module: <code>std::core</code> declares each one with its signature, and the prelude brings them into every file. Only the simulator has their values and their bodies, so each is declared <code>extern "intrinsic"</code>; the part on <code>std::core</code> below lists them.</p>
 
 <p>Two more names end in <code>!</code> and are the only forms of their kind: <code>emit!</code> writes a record to a stream, and <code>include_str!</code> reads a text file once, at elaboration. There are no user macros.</p>
 
 <h3><code>std::prelude</code></h3>
 
-<p>The prelude is the namespace <code>std::prelude</code>. It re-exports every <code>pub</code> item of the other eight namespaces, and it is implied in every file of every crate, so you write <code>Electrical</code> and <code>transition</code> with no <code>use</code>. You can still write the long path, <code>std::analog::transition</code>, when you want to be explicit. A name you declare yourself, or a dependency name, hides a prelude item of the same name.</p>
+<p>The prelude is the namespace <code>std::prelude</code>. It re-exports every <code>pub</code> item of the other namespaces, and it is implied in every file of every crate, so you write <code>Electrical</code> and <code>transition</code> with no <code>use</code>. You can still write the long path, <code>std::analog::transition</code>, when you want to be explicit. A name you declare yourself, or a dependency name, hides a prelude item of the same name.</p>
 
 <pre data-lang="msl">module Tour(p: Electrical, in clk: Bit) {}
 analog for Tour { i(p) +> 0.0; }
@@ -6577,6 +6578,7 @@ digital for Reg { on clk.rise() { q &lt;- d; } }</pre>
 <tr><td><code>cover</code></td><td>Records that a situation was reached.</td></tr>
 <tr><td><code>target</code></td><td>Records how much margin a design has against a goal.</td></tr>
 <tr><td><code>parse_table</code>, <code>parse_hex</code></td><td>Read a table of numbers or a hex memory image from text, at elaboration.</td></tr>
+<tr><td><code>TableRow</code>, <code>Integer</code></td><td>The traits that bound the element type of those two readers: <code>f64</code> or a tuple of <code>f64</code> for a table, an integer type for a hex image.</td></tr>
 </tbody></table></div>
 
 <pre data-lang="msl">module Probe(in clk: Bit, in ok: Bit) {}
@@ -6615,9 +6617,40 @@ digital for Watchdog {
 
 <p><code>busy</code> is a <code>bool</code>, so each edge takes exactly one arm. The <code>stuck</code> record carries the time and the count; <code>fatal</code> ends the analysis at that instant and marks it failed.</p>
 
+<h3><code>std::traits</code>: the library traits</h3>
+
+<p>The traits you name in a bound, a derive or an <code>impl</code>. Each is an ordinary trait declared in the file <code>traits.msl</code>: you can read its items, an <code>impl</code> of it follows the rules of every trait, and a trait of your own with the same name hides it. What the language adds is who implements them: the built-in types have them by the rules of chapter 4, and <code>#[derive(…)]</code> implements them for your struct or enum.</p>
+
+<div class="table-wrap"><table>
+<tbody>
+<tr><td><code>Repr</code></td><td>A layout as levels: <code>WIDTH</code>, <code>encode</code> and <code>decode</code>. It is what lets a signal carry a type.</td></tr>
+<tr><td><code>PartialEq</code>, <code>Eq</code></td><td><code>==</code> and <code>!=</code>; <code>Eq</code> adds the promise that every value equals itself.</td></tr>
+<tr><td><code>PartialOrd</code>, <code>Ord</code></td><td><code>&lt;</code> and the other orderings; <code>Ord</code> adds that any two values are ordered.</td></tr>
+<tr><td><code>Default</code></td><td><code>T::default()</code>, the value of "nothing yet".</td></tr>
+<tr><td><code>Debug</code>, <code>Hash</code></td><td>Stated by a type, asked for by a bound; nothing to call.</td></tr>
+<tr><td><code>From</code></td><td><code>B::from(a)</code>, a conversion that cannot fail.</td></tr>
+<tr><td><code>BitAnd</code>, <code>BitOr</code>, <code>BitXor</code>, <code>Not</code>, <code>Shl</code>, <code>Shr</code></td><td>The operators <code>&amp;</code>, <code>|</code>, <code>^</code>, <code>!</code>, <code>&lt;&lt;</code> and <code>&gt;&gt;</code> on a type of your own. The right operand and the result are type parameters with defaults, so <code>impl BitAnd for Flags</code> means <code>BitAnd&lt;Flags, Flags&gt;</code>.</td></tr>
+<tr><td><code>Resolve</code></td><td>How a discrete nature combines several drives into one value.</td></tr>
+</tbody></table></div>
+
+<h3><code>std::core</code>: the core primitives</h3>
+
+<p>The functions and modules only the simulator can evaluate, declared in the file <code>core.msl</code>. Where a call or a placement may stand is the namespace that declares it: <code>std::core</code> for what stays constant during an analysis, <code>std::core::solve</code> for the values of the solve, which a definition may not read, <code>std::core::analog</code> for the three functions that belong to an <code>analog</code> block alone, and <code>std::core::structure</code> for the modules placed where instances go.</p>
+
+<div class="table-wrap"><table>
+<tbody>
+<tr><td><code>Analysis</code></td><td>The kinds of analysis. A variant is written with its enum, <code>Analysis::Dc</code>, <code>Analysis::Transient</code>, <code>Analysis::Ac</code>, <code>Analysis::Noise</code>.</td></tr>
+<tr><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code></td><td>In <code>std::core</code>: the run temperature, a session parameter, the kind of the analysis.</td></tr>
+<tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: the located and the scheduled event, two modules with an <code>Event</code> result, and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
+<tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
+<tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
+<tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome.</td></tr>
+<tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
+</tbody></table></div>
+
 <h3>Implemented by the engine</h3>
 
-<p>Five library items have no body to read, because their job is to read the characters of a <code>str</code>, which the language itself cannot do. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Twenty-five library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do; the other twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -6627,6 +6660,26 @@ digital for Watchdog {
 <tr><td><code>table_model</code></td><td>Reads the control text that picks the interpolation and the extrapolation.</td></tr>
 <tr><td><code>parse_table</code></td><td>Reads whitespace columns of numbers.</td></tr>
 <tr><td><code>parse_hex</code></td><td>Reads a hex memory image.</td></tr>
+<tr><td><code>temperature</code></td><td>The run temperature.</td></tr>
+<tr><td><code>simparam</code></td><td>A session parameter.</td></tr>
+<tr><td><code>analysis</code></td><td>The kind of the analysis.</td></tr>
+<tr><td><code>potential</code></td><td>The potential of a branch.</td></tr>
+<tr><td><code>flow</code></td><td>The flow of a branch.</td></tr>
+<tr><td><code>now</code></td><td>The time of the solve.</td></tr>
+<tr><td><code>freq</code></td><td>The frequency of the sweep point.</td></tr>
+<tr><td><code>gmin</code></td><td>The node shunt of the solve.</td></tr>
+<tr><td><code>source_scale</code></td><td>The source scale of the solve.</td></tr>
+<tr><td><code>is_static</code></td><td>Whether the solve is an equilibrium.</td></tr>
+<tr><td><code>ddx</code></td><td>The partial derivative.</td></tr>
+<tr><td><code>ac_stim</code></td><td>The small-signal stimulus.</td></tr>
+<tr><td><code>bound_step</code></td><td>Caps the next time step.</td></tr>
+<tr><td><code>cross</code></td><td>Locates a crossing between two solutions.</td></tr>
+<tr><td><code>at</code></td><td>Schedules a time point.</td></tr>
+<tr><td><code>settle</code></td><td>Fires once per time point.</td></tr>
+<tr><td><code>ddt</code></td><td>The time derivative, by the integration method.</td></tr>
+<tr><td><code>delay</code></td><td>Keeps the history a delayed read needs.</td></tr>
+<tr><td><code>limit</code></td><td>Bounds the Newton step.</td></tr>
+<tr><td><code>noise</code></td><td>A noise source of a noise sweep.</td></tr>
 </tbody></table></div>
 
 <p>An implementation may also run any other item natively, as long as the result is observably the same as the written definition. That is a speed-up, not a different meaning.</p>
@@ -6642,9 +6695,9 @@ digital for Watchdog {
   <div class="table-wrap"><table class="codes">
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
-  <tr><td>E0457</td><td><code>fn ddt(x: f64) -&gt; f64 { … }</code></td><td>A core name cannot be redefined. Pick another name; only library items can be replaced.</td></tr>
+  <tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td>A core name (<code>gnd</code>, <code>Nature</code>, <code>str</code>) cannot be redefined. Pick another name; every library item, the core primitives of <code>std::core</code> included, can be replaced.</td></tr>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
-  <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle { … }</code> or another reaction.</td></tr>
+  <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0605</td><td><code>emit!("checks", name = 3);</code></td><td>On a reserved stream the host's fields have fixed types: <code>name</code> is text. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
   <tr><td>E0161</td><td><code>x.cbrt()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>x.powf(1.0 / 3.0)</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
@@ -6734,7 +6787,7 @@ analog for SampleHold {
 <tr><td>An output has a value you did not expect, and you do not know which input gave it.</td><td>A reaction on <code>q.changed()</code> that emits the inputs of <code>q</code>. An input that may be absent or undetermined says so in its type, <code>None</code> or <code>x</code>, so the field names the culprit.</td><td>3, 5</td></tr>
 <tr><td>Something happens at the wrong time.</td><td><code>t = now()</code> in a reaction on the event itself, or on a crossing with <code>above</code>.</td><td>1, 8</td></tr>
 <tr><td>A record appears that "cannot happen".</td><td>Emit the values the guard read, with the same names: control takes a <code>bool</code>, so a record has exactly one cause.</td><td>2, 3</td></tr>
-<tr><td>A waveform has the wrong shape.</td><td><code>on settle { emit!("wave", …) }</code> with the nodes in question, and plot the fields.</td><td>6</td></tr>
+<tr><td>A waveform has the wrong shape.</td><td><code>on settle() { emit!("wave", …) }</code> with the nodes in question, and plot the fields.</td><td>6</td></tr>
 <tr><td>A sampled value is "one step old".</td><td>Nothing: a reaction on a clock edge reads the solution from just before the edge. Check the instant of the record.</td><td>8</td></tr>
 <tr><td>The solver fails to converge, or crawls.</td><td><code>emit!</code> inside the suspect device's <code>analog</code> block, and read the iterations of the failing step.</td><td>6</td></tr>
 <tr><td>Two things you expected in one microstep are in two.</td><td>Compare the microstep numbers of their records: each commit is one hop.</td><td>7, 8</td></tr>
@@ -8794,7 +8847,7 @@ for k in 0..N { pub let rk = Resistor(a, mid) { r: 1k }; }   // generation</pre>
     on clk.rise() { q <- d; }
     on rst_n.fall() || clk.rise() { q <- false; }
     on at(t0) && en { q <- true; q <- false after w; }
-    on settle { require("hi", v(p, n) <= hi); }
+    on settle() { require("hi", v(p, n) <= hi); }
 }</pre></div>
 
 <div class="cheat-card"><h4>Crossing</h4>
@@ -8814,7 +8867,7 @@ digital for M {
     on clk.rise() { emit!("state", t = now(), q = q); }           // one row per edge
     on cross(v(a) - vth) { emit!("cross", t = now()); }           // a located instant
     on q.changed() { emit!("changed", d = d, q = q); }          // a change, with its inputs
-    on settle { emit!("wave", t = now(), va = v(a)); }            // one row per time point
+    on settle() { emit!("wave", t = now(), va = v(a)); }            // one row per time point
 }
 analog for M { emit!("newton", va = v(a)); }                      // every iteration: a trace</pre></div>
 
@@ -8824,8 +8877,8 @@ let c0 = cell(Cell { wl: w, bl: b });
 let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
-<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>bound_step</code>, <code>emit!</code> <code>include_str!</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code>.</p>
+<p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>, <code>emit!</code> <code>include_str!</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>
@@ -9198,7 +9251,7 @@ fn react(&self, k: u32, cx: &mut React) -> Result<Flow, Fault> {
 <p>The ABI brought a few small changes to the language rules. They are now part of the specification.</p>
 
 <ul>
-<li><strong>Delayed commits do not make time points (<code>LATER</code>).</strong> A commit whose delay always moves time forward by at least one tick changes nothing at the instant that made it. Only its due time is tested, on its own. The one change you can observe: <code>on settle</code> sees fewer time points.</li>
+<li><strong>Delayed commits do not make time points (<code>LATER</code>).</strong> A commit whose delay always moves time forward by at least one tick changes nothing at the instant that made it. Only its due time is tested, on its own. The one change you can observe: <code>on settle()</code> sees fewer time points.</li>
 <li><strong>What a time point is.</strong> A time at which the analog solver produces an accepted solution <em>and</em> runs the time-point procedure. The simulator may accept solutions at other times; those are not time points, and <code>settle</code> does not fire there.</li>
 <li><strong>Two new core functions, <code>gmin()</code> and <code>source_scale()</code>,</strong> in the same family as <code>now()</code> and <code>freq()</code>. They let a model see the solver's continuation variables, as junction models in ngspice do.</li>
 <li><strong>Smaller ones.</strong> Two sentences on bytes (all-zero bytes are the bytes of <code>Logic::X</code>, of <code>None</code> and of every derived default), and records travel as quiet commits.</li>

@@ -8,15 +8,11 @@
 use std::collections::BTreeSet;
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, Resolution};
+use crate::pom::{Arg, CoreFunctionClass, DeclId, DeclKind, ExprId, ExprKind, Resolution};
 
 use super::ExpressionTyping;
 use super::class::FunctionClass;
 use crate::types::Ty;
-
-/// The core primitives that read the environment of the solve (§3 table, §14.4): `temperature()` is constant during an
-/// analysis, so a function that reads only it is pure.
-const SOLVE_READING: &[&str] = &["gmin", "source_scale", "now", "freq", "analysis"];
 
 /// What the checker knows of one closure beyond its type.
 #[derive(Debug, Clone)]
@@ -134,7 +130,11 @@ impl ExpressionTyping<'_, '_> {
                 // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
                 ExprKind::Call { class: crate::pom::CallClass::Probe, .. } => class.solve_reading = true,
                 ExprKind::Call { callee, .. } => match self.callee_resolution(*callee) {
-                    Some(Resolution::Builtin(id)) if SOLVE_READING.contains(&id.info().name) => class.solve_reading = true,
+                    // a core function reads the solve when `std::core::solve` declares it (§3 table, §14.4); `analysis` and
+                    // `temperature()` are constant during an analysis, so a function that reads only them is pure
+                    Some(Resolution::Decl(decl)) if let Some(core) = self.state.design.core_function_class(decl) => {
+                        class.solve_reading |= core == CoreFunctionClass::Solve;
+                    }
                     Some(Resolution::Decl(decl)) => match self.state.design.decl_data(decl).kind {
                         DeclKind::Fn(_) => class = class.union(self.function_class(decl, visited)),
                         DeclKind::Binding(_) | DeclKind::FnParam(_) => {

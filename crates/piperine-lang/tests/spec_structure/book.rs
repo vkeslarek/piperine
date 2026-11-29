@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use piperine_lang::pom::{BUILTINS, BuiltinKind, Design, Reflect};
+use piperine_lang::pom::{BUILTINS, BuiltinKind, Design, LanguageItem, Reflect};
 use piperine_lang_fixtures::spec_corpus::SpecCorpus;
 
 /// Reads the Book: its blocks, chapters, headings and code spans.
@@ -113,11 +113,14 @@ impl EmbeddedPrelude {
         Design::builder().source("top.msl", "").build()
     }
 
-    /// The core names of §14, read from the built-in table, and the four the table does not carry as rows
-    /// of those kinds.
+    /// The core names of §14, read from the built-in table and from the core primitives `std::core` declares (its
+    /// functions, its modules and `settle`), and the four the table does not carry as rows of those kinds.
     fn core_names() -> Vec<String> {
-        let kinds = [BuiltinKind::Fn, BuiltinKind::Module, BuiltinKind::Event, BuiltinKind::Statement, BuiltinKind::Method, BuiltinKind::Node];
+        let kinds = [BuiltinKind::Method, BuiltinKind::Node];
         let mut names: Vec<String> = BUILTINS.iter().filter(|r| kinds.contains(&r.kind)).map(|r| r.name.to_string()).collect();
+        let design = Self::embedded();
+        let declared = LanguageItem::all().filter(|item| item.is_core_function() || item.is_core_module()).filter_map(|item| design.language_items().declaration(item));
+        names.extend(declared.filter_map(|declaration| design.decl(declaration).name().map(String::from)));
         names.extend(["Nature", "str", "emit!", "include_str!"].map(String::from));
         names
     }
@@ -134,8 +137,8 @@ impl EmbeddedPrelude {
         for item in prelude.items() {
             for import in item.as_use().expect("the prelude holds only `use`").imports() {
                 let ns = import.path.text().strip_prefix("crate::").expect("a crate path").to_string();
-                let namespace = design.std_crate().root().submodules().into_iter().find(|n| n.name() == Some(ns.as_str())).expect("a namespace");
-                names.extend(namespace.items().into_iter().filter(|i| i.is_pub()).filter_map(|i| i.name().map(String::from)));
+                let namespace = ns.split("::").try_fold(design.std_crate().root(), |at, segment| at.submodules().into_iter().find(|n| n.name() == Some(segment))).expect("a namespace");
+                names.extend(namespace.items().into_iter().filter(|i| i.is_pub() && i.as_namespace().is_none()).filter_map(|i| i.name().map(String::from)));
             }
         }
         names
@@ -218,7 +221,7 @@ fn the_chapter_names_every_core_name() {
 fn the_chapter_has_a_part_per_namespace() {
     let design = EmbeddedPrelude::embedded();
     let namespaces = EmbeddedPrelude::std_namespaces(&design);
-    assert_eq!(namespaces.len(), 10, "{namespaces:?}");
+    assert_eq!(namespaces.len(), 12, "{namespaces:?}");
     let heads = BookHtml::headings(&BookHtml::chapter(&BookHtml::content(), "core-std"));
     let absent: Vec<String> = namespaces.iter().filter(|n| !heads.iter().any(|h| h.contains(&format!("<code>std::{n}</code>")))).cloned().collect();
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");
@@ -247,8 +250,10 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     let html = BookHtml::chapter(&BookHtml::content(), "core-std");
     assert!(BookHtml::headings(&html).iter().any(|h| h.contains("std::prelude")), "the chapter has a part on `std::prelude`");
     let design = EmbeddedPrelude::embedded();
-    let intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(|d| d.as_function().is_some_and(|f| f.is_intrinsic())).filter_map(|d| d.name().map(String::from)).collect();
-    assert_eq!(intrinsics.len(), 5, "{intrinsics:?}");
+    // the intrinsic functions and modules (the core modules, T107)
+    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic());
+    let intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(String::from)).collect();
+    assert_eq!(intrinsics.len(), 25, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)
@@ -256,7 +261,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
         .expect("a heading that contains `engine`");
     let absent = BookHtml::missing(part.split("<h3>").next().unwrap(), &intrinsics);
     assert!(absent.is_empty(), "the part on the engine does not name: {absent:?}");
-    // C107: the part on the engine also names `std::prelude` (how the five items reach a model).
+    // C107: the part on the engine also names `std::prelude` (how the items reach a model).
     assert!(BookHtml::code_spans(part.split("<h3>").next().unwrap()).iter().any(|s| s == "std::prelude"), "the part on the engine names `std::prelude`");
 }
 

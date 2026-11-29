@@ -5,7 +5,8 @@
 //! (§3.8.7, `E0187`).
 
 use crate::msl::Span;
-use crate::pom::{DeclId, DeclKind, Design, ExprId, FileId, GenericArgNode, GenericArgsNode, GenericParamData, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{DeclId, DeclKind, Design, ExprId, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, PathId, Resolution, TypeId, TypeKind};
+use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
 
@@ -39,8 +40,9 @@ pub enum Bound {
         /// The generic arguments written after its name.
         arguments: Vec<TypeId>,
     },
-    /// A trait of Appendix H.8, by its spelling (`PartialEq`, `Default`).
-    Library(&'static str),
+    /// A trait of Appendix H.8, by its language item (`PartialEq`, `Default`): the core gives it to the built-in types,
+    /// a derive or an `impl` to a struct or an enum.
+    Library(LanguageItem),
     /// `Repr` (§2).
     Repr,
     /// `Nature` (§4).
@@ -90,9 +92,6 @@ pub struct GenericParameter {
 pub struct GenericSignature {
     parameters: Vec<GenericParameter>,
 }
-
-/// The H.8 traits a bound may name, by spelling.
-const LIBRARY_TRAITS: [&str; 7] = ["PartialEq", "Eq", "PartialOrd", "Ord", "Default", "Debug", "Hash"];
 
 impl GenericSignature {
     /// The list of `item` as written; empty for an item with no `<..>`. Reads the POM only: the
@@ -155,33 +154,29 @@ impl GenericSignature {
     }
 
     /// The bound a path names, `None` for a name that is no trait (`GenericsSolver::generic_signature`
-    /// reports it).
+    /// reports it). A library trait of `std` whose implementations the core gives (`Repr`, `Resolve`, the traits of
+    /// H.8) is the bound of its language item; any other trait, the operator traits among them, is a trait bound.
     pub(in crate::types) fn bound(design: &Design, path: PathId) -> Option<Bound> {
         let segment = design.path_node(path).segments.last()?;
+        let written = || match &segment.args {
+            Some(GenericArgsNode::Angle { args, .. }) => args.iter().filter_map(|arg| if let GenericArgNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
+            _ => Vec::new(),
+        };
         match segment.res {
             Resolution::Builtin(builtin) => match builtin.info().name {
-                "Repr" => Some(Bound::Repr),
                 "Nature" => Some(Bound::Nature),
-                "Resolve" => {
-                    let arguments = match &segment.args {
-                        Some(GenericArgsNode::Angle { args, .. }) => args.iter().filter_map(|arg| if let GenericArgNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
-                        _ => Vec::new(),
-                    };
-                    Some(Bound::Resolve { arguments })
-                }
                 "Fn" => match &segment.args {
                     Some(GenericArgsNode::Paren { inputs, output, .. }) => Some(Bound::Callable { inputs: inputs.clone(), output: *output }),
                     _ => Some(Bound::Callable { inputs: Vec::new(), output: None }),
                 },
-                name => LIBRARY_TRAITS.iter().find(|library| **library == name).map(|library| Bound::Library(library)),
+                _ => None,
             },
-            Resolution::Decl(decl) if matches!(design.decl_data(decl).kind, DeclKind::Trait(_)) => {
-                let arguments = match &segment.args {
-                    Some(GenericArgsNode::Angle { args, .. }) => args.iter().filter_map(|arg| if let GenericArgNode::Type(ty) = arg { Some(*ty) } else { None }).collect(),
-                    _ => Vec::new(),
-                };
-                Some(Bound::Trait { decl, arguments })
-            }
+            Resolution::Decl(decl) if matches!(design.decl_data(decl).kind, DeclKind::Trait(_)) => match design.language_items().item(decl) {
+                Some(LanguageItem::Repr) => Some(Bound::Repr),
+                Some(LanguageItem::Resolve) => Some(Bound::Resolve { arguments: written() }),
+                Some(item) if DerivedTrait::of_item(item).is_some() => Some(Bound::Library(item)),
+                _ => Some(Bound::Trait { decl, arguments: written() }),
+            },
             _ => None,
         }
     }

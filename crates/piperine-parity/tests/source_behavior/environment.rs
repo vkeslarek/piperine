@@ -155,7 +155,7 @@ impl EnvironmentKinds {
 
 #[test]
 fn analysis_dc_holds_in_an_op() {
-    // FIX-11 AC 1: in an operating point `analysis(Dc)` is true (1 V) and the three others false.
+    // FIX-11 AC 1: in an operating point `analysis(Analysis::Dc)` is true (1 V) and the three others false.
     let mut running = EnvironmentModels::project().compile("KindsBench").unwrap_or_else(|r| panic!("{r}"));
     let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
     let volts = EnvironmentKinds::kinds_of(&running.ir, |id| solved.get_node(id).expect("a kind node"));
@@ -166,7 +166,7 @@ fn analysis_dc_holds_in_an_op() {
 
 #[test]
 fn analysis_transient_holds_in_a_transient() {
-    // FIX-11 AC 2: in a transient `analysis(Transient)` is true in its operating point (the first
+    // FIX-11 AC 2: in a transient `analysis(Analysis::Transient)` is true in its operating point (the first
     // point) and in its steps (the last), and the three others false.
     let built = BuiltDesign::of(&EnvironmentModels::project(), "KindsBench");
     let (_, result) = built.run_with(1e-6, 0.1e-6);

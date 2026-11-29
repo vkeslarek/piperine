@@ -225,7 +225,7 @@ impl GenericsSolver<'_, '_> {
     /// H.8 rule 6, §2 rule 3: `#[derive(Repr)]` on a generic type holds for the instance whose every type
     /// argument has a `Repr`; one that has none is `E0110` naming the argument. `None` after a refusal.
     fn arguments_have_repr(&mut self, decl: DeclId, arguments: &[GenericValue], file: FileId, span: Span) -> Option<()> {
-        if !self.expressions().derives(decl, "Repr") {
+        if !self.expressions().derives(decl, crate::pom::LanguageItem::Repr) {
             return Some(());
         }
         let name = self.state.design.decl_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -351,7 +351,7 @@ impl GenericsSolver<'_, '_> {
         let ExprKind::Path(path) = &self.state.design.expr_node(expr).kind else { return None };
         let [owner, member] = self.state.design.path_node(*path).segments.as_slice() else { return None };
         let Resolution::Decl(parameter) = owner.res else { return None };
-        (member.name.text == "WIDTH" && matches!(self.state.design.decl_data(parameter).kind, DeclKind::GenericParam(GenericParamData::Type { .. }))).then_some(parameter)
+        (self.state.design.language_items().names(member.res, crate::pom::LanguageItem::ReprWidth) && matches!(self.state.design.decl_data(parameter).kind, DeclKind::GenericParam(GenericParamData::Type { .. }))).then_some(parameter)
     }
 
     /// Whether the const expression `expr` names a generic parameter anywhere in it, or the `WIDTH` of one.

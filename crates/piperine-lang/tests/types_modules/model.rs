@@ -30,7 +30,7 @@ impl ModelCheck {
     /// The diagnostics of the model check of `src` after `HEAD`, with `src`.
     fn errors(src: &str) -> (String, Vec<DesignDiagnostic>) {
         let src = format!("{HEAD}{src}");
-        let design = PomSource::build(&src);
+        let design = PomSource::with_core(&src);
         assert!(design.diagnostics().is_empty(), "the source must parse and resolve: {:?}\n{src}", PomSource::codes(&design));
         let found = Types::check_model(&design).expect_err("expected diagnostics");
         (src, found)
@@ -86,7 +86,7 @@ fn an_unreached_item_has_the_code_it_has_when_reached() {
     let function = "fn broken(x: f64) -> bool { x + 1.0 }\n";
     let (src, unreached) = ModelCheck::errors(&format!("{function}module Top() {{ }}"));
     let reached_src = format!("{HEAD}{function}module Top() {{ }}\nanalog for Top {{ let b = broken(1.0); }}");
-    let design = PomSource::build(&reached_src);
+    let design = PomSource::with_traits(&reached_src);
     let reached = Types::check(&design, "Top").expect_err("reached, it fails");
     assert_eq!(CheckedSource::codes(&unreached), CheckedSource::codes(&reached));
     assert_eq!(ModelCheck::snippets(&src, &unreached), ModelCheck::snippets(&reached_src, &reached));

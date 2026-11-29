@@ -35,9 +35,9 @@
   "family": "Generics",
   "name": "SelfOutsideImplOrTrait"
  },
- "`analysis` of a kind other than `Static`, `Dc`, `Transient`, `Ac` or `Noise`": {
+ "`analysis` of something other than a variant of `Analysis`": {
   "family": "Analog",
-  "name": "AnalysisOfKindOtherThanStaticDc"
+  "name": "AnalysisOfSomethingOtherThanAnAnalysisVariant"
  },
  "`as` cast": {
   "family": "Value",
@@ -1717,14 +1717,6 @@
  "method `{}`": {
   "family": "Value",
   "name": "Method"
- },
- "method `{}` defined by the project (the checker knows only the stdlib's own `{}`)": {
-  "family": "Value",
-  "name": "MethodDefinedByProjectCheckerKnowsOnly"
- },
- "method `{}` on `Bit<{}>`: it is the edge of a `Bit` of `bool` or of a `Logic` of one level": {
-  "family": "Analog",
-  "name": "MethodOnBitItIsEdgeOf"
  },
  "method `{}` on `{}`": {
   "family": "Value",

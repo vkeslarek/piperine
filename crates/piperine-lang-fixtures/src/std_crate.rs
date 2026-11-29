@@ -1,6 +1,6 @@
 //! A `std`-like crate: a standard library written in a test, over which a model is built and checked.
 
-use piperine_lang::pom::Design;
+use piperine_lang::pom::{Design, StandardLibrary};
 use piperine_lang::types::Types;
 
 /// A standard library of two files, `lib.msl` and `prelude.msl`, plus the namespaces a test adds, and the root crate
@@ -25,6 +25,14 @@ impl StdCrate {
     pub fn with_namespace(mut self, name: &str, text: &str) -> Self {
         self.namespaces.push((name.to_string(), text.to_string()));
         self
+    }
+
+    /// The same crates, the standard library also declaring the library traits of the embedded one (its namespace
+    /// `traits`, re-exported by the prelude), which a bound or a derive names.
+    pub fn with_traits(mut self) -> Self {
+        let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        self.prelude.push_str("\npub use crate::traits::*;\n");
+        self.with_namespace("traits", traits)
     }
 
     /// The design of the two crates.

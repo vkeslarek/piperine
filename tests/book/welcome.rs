@@ -263,8 +263,8 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
     let ran = delayed.run(Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..Overrides::default() }).unwrap_or_else(|failure| panic!("{row}: `delay` is refused: {failure}"));
     Printed::holds("2.000000e0", ran.signal("Top.q"), "delay runs and is its input at the operating point");
     // the `settle` event is compiled since unknown-semantics-events T5 (L52)
-    let settle = Model::written("settle.msl", "module Top() { }\ndigital for Top { on settle { } }\n");
-    settle.run(Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..Overrides::default() }).unwrap_or_else(|failure| panic!("{row}: `on settle` is refused: {failure}"));
+    let settle = Model::written("settle.msl", "module Top() { }\ndigital for Top { on settle() { } }\n");
+    settle.run(Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..Overrides::default() }).unwrap_or_else(|failure| panic!("{row}: `on settle()` is refused: {failure}"));
     let sin = Model::written("sin.msl", "module Top() { signal p: Electrical; x: f64 = 1.0; }\nanalog for Top { v(p) +> x.sin(); }\n");
     let ran = sin.run(Overrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..Overrides::default() }).unwrap_or_else(|failure| panic!("{row}: `sin` is refused again: {failure}"));
     Printed::holds("8.414710e-1", ran.signal("Top.p"), "sin(1.0) runs");

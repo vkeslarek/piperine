@@ -8,10 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{Arg, ExprKind, FieldInit, PatKind, QuantityRole, StmtKind, TypeKind};
-use super::super::builtin::BuiltinKind;
 use super::super::decl::{DeclKind, FnParamData, GenericParamData, Name};
 use super::super::design::Design;
 use super::super::ids::{DeclId, ExprId, FileId, PatId, PathId, TypeId};
+use super::super::language_items::LanguageItem;
 use super::super::resolution::{CallClass, PortKind, Resolution, StructClass};
 use crate::msl::Diagnostic;
 
@@ -144,7 +144,7 @@ impl Design {
     /// one fact that tells a one-driver discrete nature from a resolved one.
     pub(crate) fn is_resolved_nature(&self, nature: DeclId) -> bool {
         self.impls_of(nature).into_iter().any(|decl| match &self.decl_data(decl).kind {
-            DeclKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.res)).is_some_and(|res| matches!(res, Resolution::Builtin(id) if id.info().name == "Resolve")),
+            DeclKind::Impl(data) => data.trait_.and_then(|path| self.path_node(path).segments.last().map(|segment| segment.res)).is_some_and(|res| self.language_items().names(res, LanguageItem::Resolve)),
             _ => false,
         })
     }
@@ -565,6 +565,9 @@ impl<'design> Classifier<'design> {
             ExprKind::Paren(inner) => self.callee_class(*inner, templates),
             ExprKind::Path(_) => match self.path_res(callee) {
                 Resolution::Decl(d) => match &self.design.decl_data(d).kind {
+                    // an `extern "intrinsic"` module (`ddt`, `cross`): the simulator provides its body, so the placement
+                    // places no module of the design; its ports name the arguments
+                    DeclKind::Module(m) if m.is_intrinsic() => (CallClass::Instance { module: None, via: None }, Some(d)),
                     DeclKind::Module(_) => (CallClass::Instance { module: Some(d), via: None }, Some(d)),
                     DeclKind::Fn(_) => (CallClass::Function, Some(d)),
                     DeclKind::Param(_) | DeclKind::Port(_) | DeclKind::Const(_) | DeclKind::FnParam(_) | DeclKind::Binding(_) => {
@@ -577,7 +580,6 @@ impl<'design> Classifier<'design> {
                     }
                     _ => (CallClass::Function, None),
                 },
-                Resolution::Builtin(b) if b.info().kind == BuiltinKind::Module => (CallClass::Instance { module: None, via: None }, None),
                 _ => (CallClass::Function, None),
             },
             // `Name { .. }(connections)`: the template written in place.
@@ -629,7 +631,7 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// A call whose callee is the access name of a quantity, or the built-in
+    /// A call whose callee is the access name of a quantity, or `std`'s
     /// `potential` / `flow`: what this call decides about the callee. A
     /// declaration in scope with that name already resolved the path and wins. An
     /// access never falls back to a quantity of another nature.
@@ -638,7 +640,7 @@ impl<'design> Classifier<'design> {
         let node = self.design.path_node(*path);
         let [segment] = node.segments.as_slice() else { return None };
         match segment.res {
-            Resolution::Builtin(b) if matches!(b.info().name, "potential" | "flow") => Some(Probed::Probe(*path, segment.res)),
+            resolution if self.design.language_items().names_probe_function(resolution) => Some(Probed::Probe(*path, segment.res)),
             Resolution::Unresolved if segment.args.is_none() => {
                 let candidates = access.get(&segment.name.text)?;
                 let nature = first.and_then(|e| self.nature_of_expr(e));

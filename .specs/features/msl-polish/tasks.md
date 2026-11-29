@@ -1830,7 +1830,7 @@ Proof: run body | test block_and_stmt_handles_walk_a_body ... ok
 Proof: run classify | test arg_and_field_handles_expose_name_value_target ... ok
 
 **C116** - `Instance::builtin()` names `cross` and `ddt` and is none for a user module (POL-20, AC 8)
-Proof: run classify | test builtin_instance_names_its_primitive ... ok
+Proof: run body | test classify::a_core_module_instance_names_its_std_declaration ... ok
 
 **C117** - structs, enums and traits list their `impl` blocks and find a method by name (POL-20, AC 9)
 Proof: run reflect | test types_list_their_impls_and_methods ... ok

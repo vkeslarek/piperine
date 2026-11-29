@@ -493,7 +493,7 @@ impl Device for MultiRecorder {
 
 // ─── Settle recorder ────────────────────────────────────────────────────────
 
-/// `on settle { emit!(..) }`: one record when the settle phase runs.
+/// `on settle() { emit!(..) }`: one record when the settle phase runs.
 ///
 /// pins: log=0 (PORT BYTE, RECORD); settle=1 (GLOBAL SETTLE event)
 /// reaction 0: on [settle] writes [S0 {log}]; commits `[7]`, no delay
@@ -1044,7 +1044,7 @@ impl Device for Settler {
 
 // ─── Settle event ───────────────────────────────────────────────────────────
 
-/// `on settle && en.high() { out <- HIGH after delay }` as the plan builds it (§13 rule 17): an
+/// `on settle() && en.high() { out <- HIGH after delay }` as the plan builds it (§13 rule 17): an
 /// event function reads the `SETTLE` pin's `CHANGED` byte and the guard, and fires a private event
 /// pin the reaction listens to; the reaction never names `SETTLE`.
 ///

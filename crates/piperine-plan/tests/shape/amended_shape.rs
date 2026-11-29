@@ -1,5 +1,5 @@
 //! The shapes of the forms the IR amendments of msl-digital add (design "Amendments behind the
-//! IR", A1 to A7): the ambient reads `now()` and `analysis(Static)`, timers, record pins, the
+//! IR", A1 to A7): the ambient reads `now()` and `is_static()`, timers, record pins, the
 //! flow of a potential branch, and the previous value of a carrier. Each test builds a small body
 //! by hand and reads its shape entry by entry; every expected entry is written from abi.md (the
 //! section cited at its assertion), and every shape passes `piperine_abi::validate`.
@@ -95,9 +95,9 @@ impl AmendedShapeProbe {
 fn time_and_static_are_ambient_reads() {
     // ```text
     // module Clocked(p, n, out t: Bit<f64>, out s: Bit) {
-    //     analog { i(p, n) +> v(p, n) * now() + if analysis(Static) { 1.0 } else { 0.0 }; }
+    //     analog { i(p, n) +> v(p, n) * now() + if is_static() { 1.0 } else { 0.0 }; }
     // }
-    // digital for Clocked { on cross(v(p, n) - now()) { t <- now(); s <- analysis(Static); } }
+    // digital for Clocked { on cross(v(p, n) - now()) { t <- now(); s <- is_static(); } }
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
@@ -428,7 +428,7 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
 fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
     // ```text
     // module Probe(p, n) {
-    //     analog { i(p, n) +> v(p, n) * if analysis(Dc) { 1.0 } else if analysis(Ac) { freq() } else { 0.0 }; }
+    //     analog { i(p, n) +> v(p, n) * if analysis(Analysis::Dc) { 1.0 } else if analysis(Analysis::Ac) { freq() } else { 0.0 }; }
     // }
     // ```
     let (ir, body) = Alone::design(|b| {

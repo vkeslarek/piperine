@@ -8,7 +8,6 @@ crates/piperine-lang/src/elab/consts/evaluator/numbers.rs::ConstEval::boolean	1
 crates/piperine-lang/src/elab/consts/evaluator.rs::ConstEval::new	1
 crates/piperine-lang/src/elab/consts/evaluator/numbers.rs::ConstEval::panic	1
 crates/piperine-lang/src/elab/elaborator.rs::Elaborator::new	1
-crates/piperine-lang/src/elab/digital/events.rs::DigitalLowering::not	1
 crates/piperine-lang/src/elab/value/levels.rs::ValueLowering::decode_levels	1
 crates/piperine-lang/src/elab/value/expressions.rs::ValueLowering::binary_op	1
 crates/piperine-lang/src/elab/value/expressions.rs::ValueLowering::lower_expr_unchecked	1
@@ -427,12 +426,9 @@ crates/piperine-lang/src/pom/to_ast.rs::Rebuild::stmt	1
 crates/piperine-lang/src/pom/to_ast.rs::Rebuild::ty	1
 crates/piperine-lang/src/types/carrier/carrier.rs::CarrierTyping::no_repr	1
 crates/piperine-lang/src/types/catalogue.rs::::Catalogue	1
-crates/piperine-lang/src/types/catalogue.rs::::Core	1
 crates/piperine-lang/src/types/catalogue.rs::::row	1
 crates/piperine-lang/src/types/catalogue.rs::::signed	1
 crates/piperine-lang/src/types/catalogue.rs::Arg::ty	1
-crates/piperine-lang/src/types/catalogue.rs::CoreParam::ty	1
-crates/piperine-lang/src/types/catalogue.rs::CoreResult::ty	1
 crates/piperine-lang/src/types/catalogue.rs::Res::ty	1
 crates/piperine-lang/src/types/analog/continuity.rs::AnalogTyping::continuous_now	1
 crates/piperine-lang/src/types/analog/continuity.rs::Continuity::new	1

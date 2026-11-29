@@ -76,16 +76,14 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The quantity the call of `callee` reads or contributes: a nature's access alias (`i`, `v`)
-    /// or the built-in `flow` and `potential`; `None` for anything else.
+    /// or `std`'s `flow` and `potential`; `None` for anything else.
     pub(in crate::elab) fn quantity_role(&self, callee: ExprId) -> Option<pom::QuantityRole> {
         let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.res) {
             Resolution::Decl(q) => match &self.state.design.decl_data(q).kind {
                 DeclKind::Quantity(data) => Some(data.role),
-                _ => None,
+                _ => self.state.design.language_items().probe_role(Resolution::Decl(q)),
             },
-            Resolution::Builtin(id) if id.info().name == "flow" => Some(pom::QuantityRole::Flow),
-            Resolution::Builtin(id) if id.info().name == "potential" => Some(pom::QuantityRole::Potential),
             // an access the resolver left ambiguous takes the role the checker read from the node (`v(y)`, `let y = x;`)
             Resolution::Deferred(_) => self.state.types.access_role(callee),
             _ => None,

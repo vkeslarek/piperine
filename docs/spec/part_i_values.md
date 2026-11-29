@@ -820,7 +820,8 @@ fn sum_to(n: u32) -> u32 {
 
 **`Repr`** lays a value type out on levels. It is the only bridge from values to carriers. A
 **level** is one boolean position of that layout. A level holds `false` or `true` and nothing
-else ([§3.3](#33-uncertainty-and-absence)).
+else ([§3.3](#33-uncertainty-and-absence)). It is declared in the standard library
+([§22.7](part_vii_stdlib.md#227-traits)):
 
 ```rust
 pub trait Repr {
@@ -914,7 +915,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | Class | The body… | Callable in |
 | --- | --- | --- |
 | pure | uses values, reads discrete carriers and the environment that is constant during an analysis ([§14](part_iv_behavior.md#14-core-primitives)) | anywhere |
-| solve-reading | probes (`v(a)`, `i(a, b)`) or reads the environment of the solve (`now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)`) | `analog`, event expressions, reaction bodies, body `let`s, value inputs of instances |
+| solve-reading | probes (`v(a)`, `i(a, b)`) or reads the environment of the solve (`now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`) | `analog`, event expressions, reaction bodies, body `let`s, value inputs of instances |
 | event | returns `Event` ([§13](part_iv_behavior.md#13-events)) | event positions; as `bool` inside a reaction |
 | emitting | calls `emit!` ([§19](part_vi_io.md#19-streams-and-checks)) | reactions, `analog` |
 
@@ -935,8 +936,9 @@ of the functions it calls. A function may belong to several classes; the restric
   function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
   `module f(x: f64) -> f64 { ddt(x) }`.
 - **§3 rule 5.** A function may call `emit!`: output never feeds back into the simulation.
-- **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>`, no
-  `bound_step` and no `on`; a closure inside a function follows the same rule. Such a form in a
+- **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no
+  `on`; a closure inside a function follows the same rule. `bound_step` is a function of the
+  analog class ([§14.10](part_iv_behavior.md#1410-bound_step)), judged where it is called. Such a form in a
   function body is `E0121`, never `E0404`. The placement matrix is
   [Appendix B.2](appendix_b_grammar.md).
 - **§3 rule 7.** A parameter of a nature or bundle type is a handle
@@ -957,7 +959,9 @@ of the functions it calls. A function may belong to several classes; the restric
   `"intrinsic"` is accepted only in the crate `std`. An `extern "C" fn` takes and returns
   `bool`, integer and float scalars only. It **MUST** be a function of its arguments alone.
   An `extern "intrinsic" fn` has no body, is not restricted to scalar types, takes no
-  `#[derivative]`, and has the contract its entry in Part VII gives.
+  `#[derivative]`, and has the contract its entry in Part VII gives. `"intrinsic"` also marks a
+  module of `std` ([§8.5.17](part_iii_structure.md#85-run-settings-and-extern-modules)): the
+  core modules.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.
@@ -1002,7 +1006,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit!` written directly in such a position is `E0450` or `E0601` | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
-| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
+| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` on a function or a module outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
 | `E0126` | a recursion reached from `analog` that elaboration cannot unroll | elaboration |
 | `E0127` | a `where` on a function that is false for an instantiation | elaboration |
 
@@ -1592,11 +1596,14 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   `#[derive(…)]`. It is not a type.
 - **§3.7.11** The items of a trait are visible wherever the trait is. The items of an `impl`
   of a trait take no `pub`.
-- **§3.7.12** The traits of the language itself are `Repr` ([§2](#2-repr)), `Nature`
-  ([§4](part_ii_carriers.md#4-natures)), the `Fn` bounds
-  ([§3.8.6](#38-generics-and-bounds), [§8.4](part_iii_structure.md#84-templates-and-swappable-modules))
-  and those of [Appendix H](appendix_h_library.md), H.8 and H.10, and `Resolve`
-  ([§4](part_ii_carriers.md#4-natures) rule 8). `Nature` and `Fn` take no `impl`.
+- **§3.7.12** The bounds of the language itself are `Nature`
+  ([§4](part_ii_carriers.md#4-natures)) and the `Fn` bounds
+  ([§3.8.6](#38-generics-and-bounds), [§8.4](part_iii_structure.md#84-templates-and-swappable-modules));
+  they take no `impl`. `Repr` ([§2](#2-repr)), the traits of
+  [Appendix H](appendix_h_library.md), H.8 and H.10, and `Resolve`
+  ([§4](part_ii_carriers.md#4-natures) rule 8) are declared in the standard library
+  ([§22.7](part_vii_stdlib.md#227-traits)) as ordinary traits; the core implements them for the
+  built-in types, and an `impl` of one follows the rules of this section.
 - **§3.7.13** A trait is a **capability**. What a type or a nature can do is the set of traits
   it implements, and a rule of the language that needs a capability asks for the trait and
   names it in its diagnostic: `Repr` is the capability of being carried, `Default` of starting

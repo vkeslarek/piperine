@@ -1,6 +1,6 @@
 //! What a call or a placement of the reachable set refers to: the row of a method, a built-in, a callee.
 
-use crate::pom::{BuiltinId, DeclId};
+use crate::pom::{DeclId, LanguageItem};
 
 use super::Intrinsic;
 
@@ -131,19 +131,14 @@ impl Method {
     }
 }
 
-/// A method the checker treats as part of the language because it resolved to the stdlib's own
-/// item (part I §3.3.7): the edges of `Bit` and the history of a
-/// carrier. A project's replacement is `P0001` at its use, never one of these.
+/// A method the checker treats as part of the language: the change and the history of a carrier (part I §3.3.7).
+/// `rise` and `fall` are not among them: they are `std` methods compiled from their bodies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Builtin {
     /// `c.changed() -> Event`.
     Changed,
     /// `c.prev() -> T`: the value before the most recent change.
     Prev,
-    /// `c.rise() -> Event` on a `Bit`.
-    Rise,
-    /// `c.fall() -> Event` on a `Bit`.
-    Fall,
     /// `p.inflow() -> f64`: the flow entering the module at its port `p` (§6 rule 5).
     Inflow,
     /// `c.others() -> V` on a resolved carrier: the resolution of every drive but the module's own (§5.2.7).
@@ -154,7 +149,11 @@ pub enum Builtin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callee {
     Function(DeclId),
-    Core(BuiltinId),
+    /// A core module of `std/core.msl` (§14), by its language item: an `extern "intrinsic"` module whose body the simulator
+    /// provides (`ddt`, `cross`).
+    CoreModule(LanguageItem),
+    /// A core function of `std/core.msl` (§14), by its language item: the simulator gives its value.
+    CoreFunction(LanguageItem),
     Module(DeclId),
     /// A method of the project called on a value, by the function it resolves to (§3.7.8).
     Method(DeclId),

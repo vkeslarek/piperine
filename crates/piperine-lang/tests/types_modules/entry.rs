@@ -9,7 +9,7 @@ use piperine_lang_fixtures::pom::PomSource;
 
 #[test]
 fn a_design_with_diagnostics_gives_them_back() {
-    let design = PomSource::build("module Top() { x: f64 = ; }");
+    let design = PomSource::with_traits("module Top() { x: f64 = ; }");
     assert!(!design.diagnostics().is_empty(), "the source must hold a diagnostic");
     let err = Types::check(&design, "Top").expect_err("no table for a design with diagnostics");
     assert_eq!(err, design.diagnostics().to_vec());
@@ -18,7 +18,7 @@ fn a_design_with_diagnostics_gives_them_back() {
 
 #[test]
 fn an_unknown_top_is_one_diagnostic() {
-    let design = PomSource::build("module Top() { }");
+    let design = PomSource::with_traits("module Top() { }");
     assert!(design.diagnostics().is_empty());
     let err = Types::check(&design, "Missing").expect_err("no such module");
     assert_eq!(err.len(), 1);
@@ -37,7 +37,7 @@ const SHARED: &str = "const K: f64 = 2.0;\nmodule Top() { }\nanalog for Top { le
 
 #[test]
 fn checking_twice_gives_equal_tables() {
-    let design = PomSource::build(SHARED);
+    let design = PomSource::with_traits(SHARED);
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let first = Types::check(&design, "Top").expect("the source is in the subset");
     let second = Types::check(&design, "Top").expect("the source is in the subset");
@@ -47,7 +47,7 @@ fn checking_twice_gives_equal_tables() {
 
 #[test]
 fn a_const_is_typed_once_by_its_declared_type() {
-    let design = PomSource::build(SHARED);
+    let design = PomSource::with_traits(SHARED);
     let types = Types::check(&design, "Top").expect("the source is in the subset");
     let top = design.module("Top").unwrap().decl().id();
     let konst = design.find("K").expect("the const").id();
@@ -59,7 +59,7 @@ fn a_const_is_typed_once_by_its_declared_type() {
     assert_eq!(types.ty(data.value.expect("a value")), Some(&Ty::F64));
 
     // However many readers it has, a bad initializer is reported once.
-    let design = PomSource::build("const K: f64 = true;\nmodule Top() { }\nanalog for Top { let a = K; let b = K; }");
+    let design = PomSource::with_traits("const K: f64 = true;\nmodule Top() { }\nanalog for Top { let a = K; let b = K; }");
     let err = Types::check(&design, "Top").expect_err("a bool initializer of an f64 const");
     assert_eq!(err.len(), 1, "{err:?}");
 }
@@ -111,7 +111,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
         let mut names = BTreeSet::new();
         for i in 0..design.expr_count() {
             if let ExprKind::Call { callee, class, .. } = &design.expr_node(ExprId(i as u32)).kind {
-                let by_name = matches!(class, CallClass::Probe | CallClass::Instance { module: None, .. }) || types.callee(ExprId(i as u32)).is_some_and(|c| matches!(c, piperine_lang::types::Callee::Core(_)));
+                let by_name = matches!(class, CallClass::Probe | CallClass::Instance { module: None, .. }) || types.callee(ExprId(i as u32)).is_some_and(|c| matches!(c, piperine_lang::types::Callee::CoreModule(_) | piperine_lang::types::Callee::CoreFunction(_)));
                 if by_name {
                     names.insert(*callee);
                 }
@@ -171,7 +171,7 @@ fn every_diagnostic_has_a_span_and_a_code() {
     ];
     for body in bodies {
         let src = format!("{natures}{body}");
-        let design = PomSource::build(&src);
+        let design = PomSource::with_core(&src);
         assert!(design.diagnostics().is_empty(), "{:?}\n{src}", PomSource::codes(&design));
         let err = Types::check(&design, "Top").expect_err("the source holds a mistake");
         assert!(!err.is_empty());
@@ -183,6 +183,6 @@ fn every_diagnostic_has_a_span_and_a_code() {
         }
     }
     // The unknown top has a code and no span to point at: the start of the first file.
-    let err = Types::check(&PomSource::build("module Top() { }"), "Nope").expect_err("no such top");
+    let err = Types::check(&PomSource::with_traits("module Top() { }"), "Nope").expect_err("no such top");
     assert_eq!(err[0].diagnostic.code, "P0003");
 }

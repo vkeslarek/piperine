@@ -109,7 +109,7 @@ fn others_on_a_one_driver_carrier_is_e0224() {
     // `resolve` there is no other drive, `E0224` naming the carrier. `Bit` and a project's nature
     // alike.
     for (items, port) in [("", "Bit<u8>"), (BYTE, "Byte")] {
-        let text = format!("{items}module Top(in s: {port}) {{ }}\ndigital for Top {{ on settle {{ let x = s.others(); }} }}");
+        let text = format!("{items}module Top(in s: {port}) {{ }}\ndigital for Top {{ on settle() {{ let x = s.others(); }} }}");
         let source = Source::new(&text);
         let diagnostics = source.diagnostics();
         assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0224"], "{text}");

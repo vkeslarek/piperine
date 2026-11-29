@@ -373,7 +373,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             // a type with a hand-written `impl Default` starts at what its `default` returns (`Logic<N>`: every level X)
             (Ty::Struct(nominal) | Ty::Enum(nominal), _) if self.state.impls.has_written_default(ty) => return self.written_default(ty, nominal, stored),
-            (Ty::Struct(Nominal { decl: struct_decl, .. }), ValueType::Struct(id)) if self.state.types.derives(*struct_decl, "Default") => {
+            (Ty::Struct(Nominal { decl: struct_decl, .. }), ValueType::Struct(id)) if self.state.types.derives(*struct_decl, crate::pom::LanguageItem::Default) => {
                 let fields: Vec<Ty> = self.state.types.fields(*struct_decl)?.iter().map(|field| field.ty.clone()).collect();
                 let held = self.state.values.type_arena.field_types(*id).to_vec();
                 (None, fields.iter().zip(&held).map(|(field, held)| self.default_constant(field, held)).collect::<Option<Vec<_>>>()?)
@@ -386,7 +386,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: the tail of its `default`,
     /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
     fn written_default(&mut self, ty: &Ty, nominal: &Nominal, stored: &ValueType) -> Option<Constant> {
-        let function = *self.state.impls.builtin_functions("Default", "default", ty).first()?;
+        let function = *self.state.impls.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first()?;
         let DeclKind::Fn(data) = &self.state.design.decl_data(function).kind else { return None };
         let body = data.body.clone()?;
         let Some(crate::pom::StmtKind::Expr { expr, semi: false }) = body.stmts.last().map(|stmt| self.state.design.stmt_node(*stmt).kind.clone()) else { return None };

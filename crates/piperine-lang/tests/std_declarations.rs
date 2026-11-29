@@ -6,12 +6,13 @@
 //! and AC 2 (T102): the builtin table, the string comparisons, Appendix H and the kept special cases, each judged
 //! against `allowances/piperine-lang/<guard>.tsv` of the guards crate, with planted violations proving each guard fails. Three more are the language items of
 //! T101 (CC-11 AC 2): each found in the embedded `std` at its path, a model's own function shadowing one, and a `std`
-//! that lacks one the compiler needs (`P0004`).
+//! that lacks one the compiler needs (`P0004`). One is T106's (S7): a kind of analysis is written with the enum `Analysis` of
+//! `std/core.msl` (`Analysis::Dc`), a bare `Dc` names nothing, and `is_static()` tells an equilibrium solve.
 
 use piperine_lang::elab::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, Design, LanguageItem, Reflect};
+use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::std_crate::StdCrate;
 use piperine_lang_fixtures::spec_tables::SpecTables;
@@ -69,9 +70,12 @@ fn an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_ref
 }
 
 #[test]
-fn an_extern_intrinsic_module_is_refused_p0001_where_it_is_used() {
-    // missing: the declaration alone parses and resolves; placing the module is `P0001`. T107 declares `ddt`, `delay`,
-    // `limit`, `noise`, `cross` and `at` as `extern "intrinsic"` modules.
+fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
+    // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `ddt`, `delay`, `limit`, `noise`,
+    // `cross` and `at` so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
+    // simulator gives no body (`Probe` here, no language item) stays `P0001` "`extern` module".
+    let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core"));
+    assert_eq!(core.findings(), Vec::<(String, String)>::new());
     let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}");
     assert_eq!(declared.codes(), Vec::<String>::new());
     let placed = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }");
@@ -82,18 +86,21 @@ fn an_extern_intrinsic_module_is_refused_p0001_where_it_is_used() {
 }
 
 #[test]
-fn a_trait_with_default_type_parameters_declares_but_an_omitted_argument_is_refused_p0001() {
-    // checks today: the declaration, and an `impl` that writes both arguments. missing: an `impl` that omits them
-    // (`impl BitAnd for Logic<N>`, the form `std/logic.msl` writes) is `P0001` "`trait` item used as a type"; T103
-    // declares the six operator traits with their defaults and makes the omission mean the default.
+fn a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default() {
+    // T100 found the omission (`impl BitAnd for Logic<N>`, the form `std/logic.msl` writes) refused `P0001` "`trait` item
+    // used as a type": the default `Rhs = Self` named the trait. T103 makes `Self` inside a trait the type it is
+    // implemented for, so a left-out argument is its default under `Self = u8` (§3.8.4), for any trait.
     let trait_item = "pub trait Plus<Rhs = Self, Out = Self> { fn plus(self, rhs: Rhs) -> Out; }\n";
     let declared = StdCrate::declaring(trait_item, TOP);
     assert_eq!(declared.codes(), Vec::<String>::new());
     let explicit = StdCrate::declaring(&format!("{trait_item}impl Plus<u8, u8> for u8 {{ fn plus(self, rhs: u8) -> u8 {{ self }} }}"), &format!("{TOP}analog for Top {{ let x = 1u8.plus(2u8); }}"));
     assert_eq!(explicit.findings(), Vec::<(String, String)>::new());
     let omitted = StdCrate::declaring(&format!("{trait_item}impl Plus for u8 {{ fn plus(self, rhs: u8) -> u8 {{ self }} }}"), &format!("{TOP}analog for Top {{ let x = 1u8.plus(2u8); }}"));
-    assert_eq!(omitted.codes(), ["P0001"]);
-    assert!(omitted.findings()[0].1.contains("`trait` item used as a type"), "{:?}", omitted.findings());
+    assert_eq!(omitted.findings(), Vec::<(String, String)>::new());
+    // the default is the trait's, so an `impl` whose function takes another type is held to it
+    let wrong = StdCrate::declaring(trait_item, &format!("struct W {{ a: u8 }}\nimpl Plus for W {{ fn plus(self, rhs: bool) -> W {{ self }} }}\n{TOP}analog for Top {{ let x = W {{ a: 1 }}.plus(true); }}"));
+    assert_eq!(wrong.codes(), ["E0187"]);
+    assert!(wrong.findings()[0].1.contains("the trait gives it `fn(struct `W`, struct `W`) -> struct `W``"), "{:?}", wrong.findings());
 }
 
 #[test]
@@ -115,15 +122,21 @@ fn a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0
 
 #[test]
 fn a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187() {
-    // checks today: `T: Repr` is satisfied by a type with `Repr` and refused for `str` (`E0187`), the compiler deciding
-    // both. `BitAnd` is not yet a trait a bound can name (`E0161`): T103 declares it.
+    // `T: Repr` is satisfied by a type with `Repr` and refused for `str` (`E0187`), the compiler deciding both. T103
+    // declares the operator traits in `std`, and the core gives them to the built-in types (H.10 rule 3): `T: BitAnd`
+    // holds for `u8` and `bool`, `T: Shl` for an integer only; the trait is named only where `std` declares it.
     let declared = "pub fn carried<T: Repr>(x: T) -> bool { true }";
-    let satisfied = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(1u8); }}"));
+    let satisfied = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(1u8); }}")).with_traits();
     assert_eq!(satisfied.findings(), Vec::<(String, String)>::new());
-    let refused = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(\"text\"); }}"));
+    let refused = StdCrate::declaring(declared, &format!("{TOP}analog for Top {{ let x = carried(\"text\"); }}")).with_traits();
     assert_eq!(refused.codes(), ["E0187"]);
-    let operator = StdCrate::declaring("pub fn both<T: BitAnd>(a: T, b: T) -> T { a }", &format!("{TOP}analog for Top {{ let x = both(1u8, 2u8); }}"));
-    assert_eq!(operator.codes()[0], "E0161");
+    let operator = "pub fn both<T: BitAnd>(a: T, b: T) -> T { a }\npub fn shifted<T: Shl>(a: T) -> T { a }";
+    let given = StdCrate::declaring(operator, &format!("{TOP}analog for Top {{ let x = both(1u8, 2u8); let y = both(true, false); let z = shifted(3u8); }}")).with_traits();
+    assert_eq!(given.findings(), Vec::<(String, String)>::new());
+    let not_given = StdCrate::declaring(operator, &format!("{TOP}analog for Top {{ let z = shifted(true); }}")).with_traits();
+    assert_eq!(not_given.codes(), ["E0187"]);
+    let undeclared = StdCrate::declaring(operator, &format!("{TOP}analog for Top {{ let x = both(1u8, 2u8); }}"));
+    assert_eq!(undeclared.codes()[0], "E0161");
 }
 
 /// The kinds of value type of part I §1 (the table before rule 1), each with a type that spells it and the `Repr` it has.
@@ -198,7 +211,7 @@ fn section_19_rule_11_field_types_are_repr_types_or_str() {
 fn every_language_item_is_found_in_the_embedded_std() {
     // T101: each item the compiler gives meaning to is a declaration of the embedded `std`, at its path.
     let design = Design::builder().source("top.msl", TOP).build();
-    for item in LanguageItem::ALL {
+    for item in LanguageItem::all() {
         let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`std::{}` is not declared", item.path()));
         assert_eq!(design.std_crate().find(item.path()).map(|found| found.id()), Some(declaration), "{item:?}");
         assert_eq!(design.language_items().item(declaration), Some(item));
@@ -225,6 +238,19 @@ fn a_shadowed_intrinsic_is_the_models_own_function() {
 }
 
 #[test]
+fn a_model_may_declare_its_own_ddt() {
+    // T109 (S16): a core name `std::core` declares shadows like any prelude name, so a model's own `ddt` is its own function
+    // (no `E0457`, §14 rule 1 keeps only `gnd`, `Nature` and `str`), and a call of it is an ordinary call of that function
+    let source = format!("{NATURE}fn ddt(x: f64) -> f64 {{ x + x }}\nmodule Top(a: E) {{}}\nanalog for Top {{ v(a) +> ddt(1.0); }}");
+    let design = Design::builder().source("top.msl", source.as_str()).build();
+    assert_eq!(design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), Vec::<String>::new());
+    let own = design.root_crate().find("ddt").expect("the model's own function").id();
+    assert_eq!(design.language_items().item(own), None);
+    assert_ne!(design.language_items().declaration(LanguageItem::Ddt), Some(own));
+    assert!(Elaborator::new(&design).run("Top").is_ok());
+}
+
+#[test]
 fn a_std_without_a_language_item_is_an_internal_error() {
     // T101: a `std` that declares `values::logic` but no `logic::Logic` lacks a language item the call of `logic`
     // needs: `P0004`, a defect of that standard library, never a fallback.
@@ -232,6 +258,42 @@ fn a_std_without_a_language_item_is_an_internal_error() {
     let source = StdCrate::declaring("pub use crate::values::*;\n", &format!("{TOP}analog for Top {{ let x = logic(\"01\"); }}")).with_namespace("values", values);
     assert_eq!(source.codes(), ["P0004"]);
     assert!(source.findings()[0].1.contains("`std::logic::Logic`"), "{:?}", source.findings());
+}
+
+#[test]
+fn an_analysis_kind_is_written_with_its_enum() {
+    // T106 (S7, spec Assumption 16): a kind of analysis is a variant of `Analysis` (`std/core.msl`), written
+    // `Analysis::Dc`; the bare `Dc` is the ordinary unresolved name; `is_static()` tells an equilibrium solve;
+    // a model that wants the bare names imports them itself.
+    let model = |kind: &str, header: &str| {
+        format!(
+            "{header}module Top() {{ signal a: Electrical; }}\n\
+            analog for Top {{\n\
+                let k = if analysis({kind}) {{ 1.0 }} else {{ 0.0 }};\n\
+                let s = if is_static() {{ 1.0 }} else {{ 0.0 }};\n\
+                i(a) +> v(a) * (k + s);\n\
+            }}\n"
+        )
+    };
+    let diagnostics = |source: &str| {
+        let design = Design::builder().source("top.msl", source).build();
+        design.diagnostics().iter().map(|diagnostic| diagnostic.diagnostic.code.to_string()).collect::<Vec<_>>()
+    };
+    let lowered = |source: &str| {
+        let design = Design::builder().source("top.msl", source).build();
+        assert!(design.diagnostics().is_empty(), "{source}: {:?}", design.diagnostics());
+        let ir = Elaborator::new(&design).run("Top").unwrap_or_else(|found| panic!("{source}: {found:?}"));
+        ir.print_structural()
+    };
+    assert_eq!(diagnostics(&model("Analysis::Dc", "")), Vec::<String>::new());
+    let bare = diagnostics(&model("Dc", ""));
+    assert_eq!(bare, ["E0161"], "a bare `Dc` names nothing");
+    let imported = model("Dc", "use std::core::Analysis::*;\n");
+    assert_eq!(diagnostics(&imported), Vec::<String>::new(), "`use std::core::Analysis::*;` brings the bare names back");
+    // the three spellings of one kind elaborate to the same IR, the text the generated Rust is printed from
+    assert_eq!(lowered(&imported), lowered(&model("Analysis::Dc", "")));
+    let printed = lowered(&model("Analysis::Dc", ""));
+    assert!(printed.contains("static()") && printed.contains("analysis"), "{printed}");
 }
 
 // What the guards below judge, one type per finding; each takes its input as an argument, so a test can plant a violation.
@@ -272,7 +334,7 @@ impl BuiltinRows {
 ///   an alternation), in a `match` arm, a `let` (also `let .. else`) and an `if let` or `while let`;
 /// - a string literal passed to a lookup helper, a function, method or closure of the front end that compares its string
 ///   argument with the name of an item the language provides (a builtin, a trait, a derive): `derives`, `builtin`,
-///   `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed` and `names`. A later task that
+///   `builtin_member`, `builtin_method`, `builtin_functions`, `is_listed` and `names`. A later task that
 ///   meets another helper of that kind adds it to `LOOKUP_HELPERS`.
 ///
 /// A literal counts as a side of a comparison when it is written directly or inside `&`, `*`, parentheses, a call (`Some("x")`),
@@ -290,7 +352,7 @@ impl SpellingComparisons {
     const EXEMPT_FILE: &'static str = "crates/piperine-lang/src/pom/language_items.rs";
 
     /// The lookup helpers whose string-literal arguments are compared with an item's name.
-    const LOOKUP_HELPERS: [&'static str; 8] = ["derives", "builtin", "builtin_member", "builtin_method", "is_core_primitive", "builtin_functions", "is_listed", "names"];
+    const LOOKUP_HELPERS: [&'static str; 7] = ["derives", "builtin", "builtin_member", "builtin_method", "builtin_functions", "is_listed", "names"];
 
     /// One key, the file's path, per comparison in each product source of `piperine-lang` of `files`.
     pub fn in_files(files: &[RustSource]) -> Vec<String> {
@@ -604,11 +666,11 @@ fn every_kept_special_case_has_its_written_reason() {
 fn a_new_builtin_row_fails_the_guard() {
     // A row outside the closed set that the allowance (today's rows) does not list is unlisted; a primitive row is not a finding.
     let mut rows = BUILTINS.to_vec();
-    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Fn));
+    rows.push(BuiltinRows::planted("Planted", BuiltinKind::Variant));
     rows.push(BuiltinRows::planted("bool", BuiltinKind::Type));
     let today = Allowance::parse("today", &Allowance::render(&BuiltinRows::undeclared(BUILTINS)));
     let verdict = today.judge(&BuiltinRows::undeclared(&rows));
-    assert_eq!(verdict.unlisted, ["Fn Planted\t1"]);
+    assert_eq!(verdict.unlisted, ["Variant Planted\t1"]);
     assert!(verdict.stale.is_empty());
 }
 

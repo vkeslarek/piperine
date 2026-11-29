@@ -64,14 +64,14 @@ The language has **60** such constructs. Everything else a model uses is the sta
 | 28 | `inflow` | port method | flow entering the module at a port | §6 |
 | 29 | `at` | event, core module | fires when time reaches its argument | §13 rule 4 |
 | 30 | `cross` | event, core module | fires on a rising crossing of zero | §13 rule 5, §17.3 |
-| 31 | `settle` | event value | fires once per time point, after the instant went quiet | §13, §15 |
+| 31 | `settle` | event, core `fn` | fires once per time point, after the instant went quiet | §13, §15 |
 | 32 | `ddt` | core module | time derivative | §14.5, §15.2 |
 | 33 | `delay` | core module | its argument as it was `td` ago | §14.6 |
 | 34 | `ddx` | core `fn` | partial derivative with respect to a probe | §14.2 |
 | 35 | `limit` | core module | Newton step limiting | §14.7, §18 |
 | 36 | `noise` | core module | a noise source | §11.1.8, §14.8 |
 | 37 | `ac_stim` | core `fn` | small-signal stimulus | §14.3 |
-| 38 | `bound_step` | statement | caps the next time step | §14.10, §17.2.5 |
+| 38 | `bound_step` | core `fn` | caps the next time step | §14.10, §17.2.5 |
 | 39 | `now` | environment `fn` | the time of the solve | §14.4, §16.2 |
 | 40 | `freq` | environment `fn` | the frequency of a small-signal point | §14.4, §16.2 |
 | 41 | `temperature` | environment `fn` | the run's temperature, an `Option<f64>` | §8.5.2, §14.4 |
@@ -111,7 +111,7 @@ A construct used outside the positions marked here is an elaboration error, repo
 | `=` (definitions) | yes |  |  |  |  |
 | generation `for`/`if` over params | yes | yes |  |  |  |
 | `on` |  | yes |  |  |  |
-| `+>`, `bound_step` |  |  |  | yes |  |
+| `+>`, a call of `bound_step` |  |  |  | yes |  |
 | `<-` |  |  | yes |  |  |
 | `emit!` |  |  | yes | yes, as a trace (§19 rule 4) | yes, and then the `fn` is callable only where `emit!` is |
 | probes, environment, `ddx`, `ac_stim` (`fn`s) | in `let`s and value inputs; in definitions, only the environment that is constant during an analysis | in event expressions | yes | yes | yes, and then the `fn` is callable only where these are |
@@ -133,21 +133,21 @@ Positions, left to right: a body `let` or a value-input argument; a definition o
 | values, params, constants | yes | yes | yes | yes | yes | yes | constants only |
 | reading a discrete carrier | yes | yes | yes | yes | yes (§3.3.6) | yes, through a handle | no |
 | probes: `potential`, `flow`, aliases, `p.inflow()` | yes | no | yes | yes | yes | yes ¹ | no |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `analysis(Static)` | yes | no | yes | yes | yes | yes ¹ | no |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | yes | no | yes | yes | yes | yes ¹ | no |
 | `temperature()`, `simparam`, `analysis` of a kind | yes | yes | yes | yes | yes | yes | no |
 | `ddx`, `ac_stim` | yes ² | no | no | no | yes | yes ¹ | no |
 | placing `ddt`, `delay`, `limit`, `noise` | yes | no ³ | yes | no | yes | no | no |
 | placing any other module with a result | yes | yes ³ | yes | no | yes | no | no |
 | placing `cross`, `at` | as an `Event` | no | yes | no | no | no | no |
 | reading a named instance's result | yes | yes ³ | yes | yes | yes | no | no |
-| `s.changed()`, `settle` | as an `Event` | no | yes | as a `bool` (§13 rule 2) | no | yes ⁴ | no |
+| `s.changed()`, `settle()` | as an `Event` | no | yes | as a `bool` (§13 rule 2) | no | yes ⁴ | no |
 | `s.prev()`, `s.others()` | yes | yes | yes | yes | yes | yes, through a handle | no |
 | `emit!` | no | no | no | yes | yes, as a trace | yes ¹ | no |
 | `include_str!` | no | no | no | no | no | no | yes |
 
 ¹ The `fn` is then callable only where the construct itself is allowed (§3).
 ² The `let` or value input is then readable only in `analog`.
-³ Only when the result reads nothing that §8.2.5 forbids: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no `analysis(Static)`.
+³ Only when the result reads nothing that §8.2.5 forbids: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`.
 ⁴ In a `fn` that returns `Event`; the `fn` is callable in event positions, and as a `bool` inside a reaction.
 
 > **Resolution.** Note ² reconciles §14, which allows `ddx` and `ac_stim` in `analog` only, with the design's placement table, which lists them with the probes. A `let` is evaluated where it is read (§8.2), so the restriction moves to the reader.
@@ -271,7 +271,7 @@ Constraints on the productions that are checked after parsing; item 8 is checked
 
 8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`).
 9. A param block `{ … }` after an argument list is allowed only on an `instance` (elaboration, at name resolution).
-10. The body of an `extern` module holds `param` items only, and no result (§8.5) (elaboration, at name resolution).
+10. The body of an `extern` module holds `param` items only, and no result; the body of an `extern "intrinsic"` module is empty (§8.5) (elaboration, at name resolution).
 11. `dir` on a `port` or `struct_field` is allowed only on a carrier of a one-driver discrete nature, or on a bundle as `in` (§7, §8.1) (elaboration, at name resolution).
 12. `= expr` on a `port` is allowed only on a carrier the module drives (§8.1) (elaboration, at name resolution).
 13. The left side of a `contribution` is a probe call (§11 rule 1) (elaboration, at name resolution).

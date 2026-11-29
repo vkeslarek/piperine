@@ -5,7 +5,7 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{Arg, BinOp, DeclId, DeclKind, ExprId, FileId, Resolution, TypeId};
+use crate::pom::{Arg, BinOp, DeclId, DeclKind, ExprId, FileId, LanguageItem, Resolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
@@ -47,36 +47,30 @@ impl OperatorTrait {
         }
     }
 
-    /// The operator whose trait is called `trait_name` and has the one function of that operator: `None` for any other trait
-    /// (`PartialEq` has two functions, `==` and `!=`).
-    pub(super) fn named(trait_name: &str) -> Option<OperatorTrait> {
-        [Self::BitAnd, Self::BitOr, Self::BitXor, Self::Not, Self::Shl, Self::Shr].into_iter().find(|operator| operator.trait_name() == trait_name)
-    }
-
-    /// The trait's name, as the table of built-ins spells it.
-    pub(super) fn trait_name(self) -> &'static str {
+    /// The library trait of the operator (H.10), whose name messages give.
+    fn trait_item(self) -> LanguageItem {
         match self {
-            Self::BitAnd => "BitAnd",
-            Self::BitOr => "BitOr",
-            Self::BitXor => "BitXor",
-            Self::Not => "Not",
-            Self::Shl => "Shl",
-            Self::Shr => "Shr",
-            Self::Eq | Self::Ne => "PartialEq",
+            Self::BitAnd => LanguageItem::BitAnd,
+            Self::BitOr => LanguageItem::BitOr,
+            Self::BitXor => LanguageItem::BitXor,
+            Self::Not => LanguageItem::Not,
+            Self::Shl => LanguageItem::Shl,
+            Self::Shr => LanguageItem::Shr,
+            Self::Eq | Self::Ne => LanguageItem::PartialEq,
         }
     }
 
-    /// The name of the trait function the operator calls.
-    pub(super) fn function(self) -> &'static str {
+    /// The trait function the operator calls, as a library item (`BitAnd::bitand`).
+    fn function_item(self) -> LanguageItem {
         match self {
-            Self::BitAnd => "bitand",
-            Self::BitOr => "bitor",
-            Self::BitXor => "bitxor",
-            Self::Not => "not",
-            Self::Shl => "shl",
-            Self::Shr => "shr",
-            Self::Eq => "eq",
-            Self::Ne => "ne",
+            Self::BitAnd => LanguageItem::BitAndFunction,
+            Self::BitOr => LanguageItem::BitOrFunction,
+            Self::BitXor => LanguageItem::BitXorFunction,
+            Self::Not => LanguageItem::NotFunction,
+            Self::Shl => LanguageItem::ShlFunction,
+            Self::Shr => LanguageItem::ShrFunction,
+            Self::Eq => LanguageItem::EqualFunction,
+            Self::Ne => LanguageItem::NotEqualFunction,
         }
     }
 
@@ -103,7 +97,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether a project's own `impl` of the trait of `operator` is written for `ty`.
     pub(super) fn has_operator_impl(&self, operator: OperatorTrait, ty: &Ty) -> bool {
-        !self.state.traits.builtin_functions(operator.trait_name(), operator.function(), ty).is_empty()
+        !self.state.traits.library_functions(operator.function_item(), ty).is_empty()
     }
 
     /// The type of `whole`, `lhs op rhs` (or `op lhs` when `rhs` is `None`), where `lhs` has the type
@@ -114,7 +108,7 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expr(whole);
         let span = self.state.design.expr_node(whole).span;
         let table = std::rc::Rc::clone(&self.state.traits);
-        let candidates = table.builtin_functions(operator.trait_name(), operator.function(), lhs_ty);
+        let candidates = table.library_functions(operator.function_item(), lhs_ty);
         let chosen = match (candidates.as_slice(), rhs) {
             ([only], _) => Some(*only),
             ([], _) => None,
@@ -150,7 +144,7 @@ impl ExpressionTyping<'_, '_> {
     /// no `impl` of the trait at all, false when it has some for other right operands.
     fn operator_refused(&mut self, file: FileId, span: Span, operator: OperatorTrait, lhs_ty: &Ty, rhs: Option<ExprId>, missing: bool) {
         let name = lhs_ty.source_name(self.state.design);
-        let trait_name = operator.trait_name();
+        let trait_name = self.state.design.language_items().declaration(operator.trait_item()).and_then(|decl| self.state.design.decl_data(decl).name.as_ref()).map_or_else(|| format!("{:?}", operator.trait_item()), |name| name.text.clone());
         let message = if missing {
             format!("mismatched types: `{name}` has no `{trait_name}`, so `{}` does not apply to it (Appendix H.10 rule 1)", operator.symbol())
         } else {
@@ -160,55 +154,6 @@ impl ExpressionTyping<'_, '_> {
         self.coded(file, "E0180", span, message, "an operator no `impl` gives");
         if let Some(rhs) = rhs {
             self.infer(rhs);
-        }
-    }
-}
-
-impl ExpressionTyping<'_, '_> {
-    /// The rules of `impl Tr for T` where `Tr` is a built-in trait the project may implement but `Repr` (H.8, H.10): the
-    /// `impl` defines the trait's functions (`bitand`, `eq` and `ne`, `from`, `default`, ..) and no other item, each
-    /// with the signature the trait gives under `Self = T` and the `Rhs` and `Out` the `impl` writes or their
-    /// defaults. Each is `E0187` naming the trait and the type. The written arguments are typed here so every use sees them.
-    pub(in crate::types) fn builtin_impl_rules(&mut self, decl: DeclId, self_ty: TypeId) {
-        let table = std::rc::Rc::clone(&self.state.traits);
-        let Some(entry) = table.impls().iter().find(|entry| entry.decl == decl) else { return };
-        let Some(trait_name) = entry.builtin_trait else { return };
-        let (file, span) = (self.state.design.decl_data(decl).file, self.state.design.decl_data(decl).span);
-        let Some(own) = self.lower_type(self_ty) else { return };
-        let written: Option<Vec<Ty>> = entry.trait_arguments.iter().map(|argument| self.lower_type(*argument)).collect();
-        let Some(written) = written else { return };
-        let head = format!("`impl {trait_name} for {}`", own.source_name(self.state.design));
-        let argument = |index: usize, default: Ty| written.get(index).cloned().unwrap_or(default);
-        // (function, parameters after `self`, result)
-        let wanted: Vec<(&str, Vec<Ty>, Ty)> = match (OperatorTrait::named(trait_name), trait_name) {
-            (Some(operator @ (OperatorTrait::BitAnd | OperatorTrait::BitOr | OperatorTrait::BitXor)), _) => vec![(operator.function(), vec![argument(0, own.clone())], argument(1, own.clone()))],
-            (Some(operator @ (OperatorTrait::Shl | OperatorTrait::Shr)), _) => vec![(operator.function(), vec![argument(0, Ty::UInt(64))], argument(1, own.clone()))],
-            (Some(operator @ OperatorTrait::Not), _) => vec![(operator.function(), vec![], argument(0, own.clone()))],
-            (_, "PartialEq") => vec![("eq", vec![argument(0, own.clone())], argument(1, Ty::Bool)), ("ne", vec![argument(0, own.clone())], argument(1, Ty::Bool))],
-            (_, "From") => vec![("from", vec![], own.clone())],
-            (_, "Default") => vec![("default", vec![], own.clone())],
-            _ => return,
-        };
-        let items: Vec<(String, DeclId)> = self.state.design.decl_data(decl).children.iter().filter(|child| matches!(self.state.design.decl_data(**child).kind, DeclKind::Fn(_) | DeclKind::Const(_))).filter_map(|child| Some((self.state.design.decl_data(*child).name.as_ref()?.text.clone(), *child))).collect();
-        for (name, ..) in &wanted {
-            if !items.iter().any(|(own_name, _)| own_name == name) {
-                self.coded(file, "E0187", span, format!("{head} leaves out `{name}` (Appendix H)"), "a function of the trait left out");
-            }
-        }
-        for (name, item) in &items {
-            let (item_file, item_span) = (self.state.design.decl_data(*item).file, self.state.design.decl_data(*item).span);
-            let Some((_, parameters, result)) = wanted.iter().find(|(wanted_name, ..)| wanted_name == name) else {
-                self.coded(item_file, "E0187", item_span, format!("{head} defines `{name}`, which the trait does not have (Appendix H)"), "an item the trait lacks");
-                continue;
-            };
-            let Some((params, ret)) = self.declared_signature(*item) else { continue };
-            let takes_self = !matches!(trait_name, "From" | "Default");
-            let given: Vec<Ty> = if takes_self { std::iter::once(own.clone()).chain(parameters.iter().cloned()).collect() } else if trait_name == "From" { written.clone() } else { Vec::new() };
-            let found = Ty::Fn(params, Box::new(ret));
-            let wanted_type = Ty::Fn(given, Box::new(result.clone()));
-            if !found.fits(&wanted_type) {
-                self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type `{}`, the trait gives it `{}` (Appendix H)", found.name(self.checker.state.design), wanted_type.name(self.checker.state.design)), "a signature the trait does not give");
-            }
         }
     }
 }

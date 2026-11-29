@@ -52,8 +52,9 @@ constructs. The value keywords are the keywords of the value language ([Part I](
    raw form back.
 7. A contextual keyword is an ordinary identifier outside its context. `potential` and `flow`
    are also the names of the generic probes ([§6](part_ii_carriers.md#6-continuous-carriers)).
-8. `gnd`, `Nature` and `str` are core names, as are `settle`, `inf`, the
-   environment functions and the core primitives of [§14](part_iv_behavior.md#14-core-primitives).
+8. `gnd`, `Nature` and `str` are core names, as are `inf`, and `settle`, the
+   environment functions and the core primitives of [§14](part_iv_behavior.md#14-core-primitives),
+   which `std::core` declares.
    No core name is a keyword.
 
 > **Resolution.** The reserved words name constructs the language does not have (`unsafe`,

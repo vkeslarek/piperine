@@ -69,6 +69,10 @@ impl ModuleTyping<'_, '_> {
     fn module_of(&mut self, decl: DeclId) {
         let data = self.state.design.decl_data(decl).clone();
         let DeclKind::Module(m) = &data.kind else { return };
+        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`core_module_call`)
+        if m.is_intrinsic() {
+            return;
+        }
         if data.generics_span.is_some() {
             self.generics().generic_signature(decl);
         }

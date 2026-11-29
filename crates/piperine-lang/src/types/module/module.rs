@@ -499,7 +499,7 @@ impl ModuleTyping<'_, '_> {
                 let Ty::Carrier { value, .. } = port else { return };
                 self.expressions().check_as(arg, value, "E0337");
                 if self.analog().continuous(arg) {
-                    let message = "a continuous expression is connected to an `in` port: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)` (§8.1.12)".to_string();
+                    let message = "a continuous expression is connected to an `in` port: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` (§8.1.12)".to_string();
                     self.coded(file, "E0316", span, message, "a continuous expression at an `in` port");
                 }
             }
@@ -765,9 +765,9 @@ impl ModuleTyping<'_, '_> {
         match ty {
             Ty::Struct(nominal) => {
                 let table = std::rc::Rc::clone(&self.state.traits);
-                if let Some(function) = table.builtin_functions("Default", "default", ty).first() {
+                if let Some(function) = table.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first() {
                     self.reach(*function);
-                } else if self.expressions().derives(nominal.decl, "Default") {
+                } else if self.expressions().derives(nominal.decl, crate::pom::LanguageItem::Default) {
                     let substitution = self.generics().nominal_substitution(nominal);
                     let fields: Vec<Ty> = self.expressions().fields_of(nominal.decl).unwrap_or_default().into_iter().map(|field| self.generics().substitute(&substitution, &field.ty)).collect();
                     fields.iter().for_each(|field| self.reach_written_defaults(field));

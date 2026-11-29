@@ -3,7 +3,6 @@
 use super::{Decl, Expr, FieldBinding, Module, Port, Reflect};
 use crate::pom::body::{ExprKind, FieldInit};
 use crate::pom::decl::DeclKind;
-use crate::pom::builtin::{BuiltinId, BuiltinKind};
 use crate::pom::design::Design;
 use crate::pom::resolution::{CallClass, Resolution};
 use crate::pom::ids::ExprId;
@@ -116,13 +115,11 @@ impl<'d> Instance<'d> {
         self.expr().fields()
     }
 
-    /// The core module this call places (`cross(x)`, `ddt(x)`); none for a
-    /// user module and for a call the classifier could not place.
-    pub fn builtin(self) -> Option<BuiltinId> {
-        match self.callee().resolution() {
-            Resolution::Builtin(b) if b.info().kind == BuiltinKind::Module => Some(b),
-            _ => None,
-        }
+    /// The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names,
+    /// whose body the simulator provides. None for a module of the design and for a call the classifier could not place.
+    pub fn core_module(self) -> Option<Module<'d>> {
+        let Resolution::Decl(declaration) = self.callee().resolution() else { return None };
+        Decl::new(self.design, declaration).as_module().filter(|module| module.is_intrinsic())
     }
 }
 

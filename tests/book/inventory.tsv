@@ -103,7 +103,7 @@ block	modules#3	fd35830b4553e5ac	shown	-	-	-
 block	modules#4	d7b4e96dd3da2949	shown	-	-	-
 block	modules#5	bf44728750e5a669	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
 block	modules#6	7c3db491e9d50314	run	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	-
-block	modules#7	785f58bd27638c90	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
+block	modules#7	234d451155e66589	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
 block	modules#8	f26832ff2564dcd3	run	piperine/book::modules::the_pi_controller_runs_with_its_generic_idt	-	-
 block	modules#9	76ab743eefe57ede	run	piperine/book::modules::the_switched_capacitor_integrator_is_a_netlist_that_runs	-	-
 block	modules#10	6d51419f2d5b4317	run	piperine/book::modules::the_memory_bank_of_bundle_cells_runs	-	-
@@ -115,7 +115,7 @@ block	modules#15	2ca276483c741b1f	fragment	modules#14	-	-
 block	modules#16	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
 block	analog#1	86764b71680a9fd9	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
 block	analog#2	5bbb7c8746c8b33b	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
-block	analog#3	6395ae5e780ffca4	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
+block	analog#3	c013a87de16e4733	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#4	f44e0e6d9f174a31	shown	-	-	-
 block	analog#5	f0d9aa24342fc413	shown	-	-	-
 block	analog#6	86627a9b1ef08bf0	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
@@ -151,7 +151,7 @@ block	mixed#6	3506ea56c1ecbede	run	piperine/book::mixed::the_comparator_without_
 block	mixed#7	0caceac69ff3d1c2	run	piperine/book::mixed::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
 block	mixed#8	f4daee17305c9676	run	piperine/book::mixed::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#9	e34a5f2d8cee81d3	shown	-	-	-
-block	mixed#10	dcd6e04b0acbdb87	run	piperine/book::mixed::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
+block	mixed#10	e79ac838f3352810	run	piperine/book::mixed::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#11	d9f0417b5399de0c	shown	-	-	-
 block	mixed#12	063828848af5ddc2	shown	-	-	-
 block	mixed#13	af320b114762e1d5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop
@@ -261,9 +261,9 @@ block	cheatsheet#1	a91c1587123be4d7	run	piperine/book::cheat_sheet::the_nature_c
 block	cheatsheet#2	69490dc245b2826e	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_value_input_and_its_out_carrier	-	-
 block	cheatsheet#3	46efd56252751d3d	run	piperine/book::cheat_sheet::the_body_items_card_runs_with_its_generation	-	-
 block	cheatsheet#4	dbde27824bc2538e	run	piperine/book::cheat_sheet::the_analog_card_runs	-	-
-block	cheatsheet#5	61d8b738cee24c41	run	piperine/book::cheat_sheet::the_digital_card_runs	-	-
+block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_card_runs	-	-
 block	cheatsheet#6	11929fb57ae578b1	fragment	mixed#7	-	-
-block	cheatsheet#7	610d8e0e5f75dd38	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
+block	cheatsheet#7	a730fc42925333f7	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
 block	cheatsheet#9	922342b0e4390458	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
 block	cheatsheet#10	6aa7d49559ddcad2	shown	-	-	-

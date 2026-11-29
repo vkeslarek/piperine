@@ -3,7 +3,7 @@
 
 use super::body::{Block, Expr, Path, SourceFile, Type};
 use super::{Decl, Reflect};
-use crate::pom::body::LitKind;
+use crate::pom::body::{Lit, LitKind};
 use crate::pom::decl::{NamespaceData, NamespaceOrigin, ConstData, DeclKind, Dir, FieldData, FieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, VariantData};
 
 /// `const NAME: ty = value;`
@@ -87,7 +87,7 @@ impl<'d> Function<'d> {
 
     /// Is this an `extern "intrinsic" fn`: an item the engine implements, declared only in the crate `std`?
     pub fn is_intrinsic(self) -> bool {
-        self.abi() == Some("intrinsic")
+        self.data().abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
     }
 
     pub fn generics(self) -> Vec<GenericParam<'d>> {

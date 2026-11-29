@@ -7,7 +7,7 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{Arg, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LitKind, PatKind, Resolution};
+use crate::pom::{Arg, BuiltinId, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LitKind, PatKind, Resolution};
 
 use crate::types::catalogue::{Catalogue, Lookup};
 use crate::types::check::Context;
@@ -51,7 +51,7 @@ impl ExpressionTyping<'_, '_> {
         match class {
             CallClass::Function => {}
             CallClass::Instance { module: Some(module), .. } => return self.modules().placement(expr, *module),
-            CallClass::Instance { module: None, .. } if matches!(self.callee_resolution(*callee), Some(Resolution::Builtin(_))) => {}
+            CallClass::Instance { module: None, via: None } if let Some(found) = self.intrinsic_placement(expr, *callee, args) => return found,
             // §3.8.6: a value of a type parameter bound by `Fn(A) -> R` is called as a function; the POM
             // reads the call as a placement because a module parameter has the same bound
             CallClass::Instance { module: None, .. } if let Some(parameter) = self.generics().callable_parameter(*callee) => return self.generics().call_through_bound(expr, parameter, args),
@@ -72,7 +72,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         match self.callee_resolution(*callee) {
-            Some(Resolution::Builtin(id)) => self.analog().core_call(expr, id, args),
+            Some(Resolution::Builtin(id)) => self.builtin_call(expr, id),
             Some(Resolution::Decl(decl)) => match &self.state.design.decl_data(decl).kind {
                 DeclKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4).
@@ -87,6 +87,31 @@ impl ExpressionTyping<'_, '_> {
             },
             // the callee is an expression, not a name (Part III `callee ::= path | call | '(' expr ')'`)
             _ => self.value_call(expr, *callee, args),
+        }
+    }
+
+    /// A call of a built-in name (`u8(1)`): a built-in type or bound is no function, `P0001` naming it.
+    fn builtin_call(&mut self, expr: ExprId, id: BuiltinId) -> Option<Ty> {
+        let (file, span) = (self.file_of_expr(expr), self.state.design.expr_node(expr).span);
+        self.refuse_with(file, span, ValueForm::PrimitiveWithNoSignatureRow, ["built-in".to_string(), id.name()]);
+        None
+    }
+
+    /// A placement of an `extern "intrinsic"` module (§8.5.17), `None` when the callee names no such module: a core module of
+    /// `std/core.msl` (§14), whose body the simulator provides, is typed against its ports; any other is `P0001`, the
+    /// simulator giving it no body.
+    fn intrinsic_placement(&mut self, expr: ExprId, callee: ExprId, args: &[Arg]) -> Option<Option<Ty>> {
+        let Some(Resolution::Decl(module)) = self.callee_resolution(callee) else { return None };
+        if !matches!(&self.state.design.decl_data(module).kind, DeclKind::Module(data) if data.is_intrinsic()) {
+            return None;
+        }
+        match self.state.design.language_items().item(module).filter(|item| item.is_core_module()) {
+            Some(item) => Some(self.analog().core_module_call(expr, module, item, args)),
+            None => {
+                let (file, span) = (self.file_of_expr(expr), self.state.design.expr_node(expr).span);
+                self.refuse(file, span, ValueForm::ExternModule);
+                Some(None)
+            }
         }
     }
 
@@ -118,7 +143,10 @@ impl ExpressionTyping<'_, '_> {
     fn function_call(&mut self, expr: ExprId, callee: ExprId, function: DeclId, args: &[Arg]) -> Option<Ty> {
         let function = self.overload_of(function, args);
         if let Some(intrinsic) = self.intrinsic_of(function) {
-            return self.intrinsic_call(expr, intrinsic, args);
+            return self.intrinsic_call(expr, function, intrinsic, args);
+        }
+        if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.is_core_function()) {
+            return self.analog().core_function_call(expr, function, item, args);
         }
         self.reach(function);
         self.refuse_outside_class(expr, function);
@@ -145,16 +173,8 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.callees.insert(expr, Callee::Function(function));
         self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), Box::new(ret.clone())));
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let required = params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count();
-        let named: Vec<Option<usize>> = args
-            .iter()
-            .map(|arg| match (&arg.name, arg.res) {
-                (Some(_), Resolution::Decl(param)) => self.state.design.decl_data(param).parent.and_then(|owner| {
-                    self.state.design.decl_data(owner).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_))).position(|c| *c == param)
-                }),
-                _ => None,
-            })
-            .collect();
+        let required = Self::required_arguments(&params);
+        let named = self.named_parameters(args);
         self.bind_arguments(expr, &name, &params, required, args, &named)?;
         // a parameter of function type is a function pointer: a closure that captures is refused
         let slots = self.state.result.bindings.get(&expr).cloned().unwrap_or_default();
@@ -164,6 +184,37 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         Some(ret)
+    }
+
+    /// How many of `params` a call must bind: all but the maximal trailing run of `Option` ones (§3.2).
+    pub(in crate::types) fn required_arguments(params: &[Ty]) -> usize {
+        params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count()
+    }
+
+    /// [`Self::required_arguments`] of `params` once `args` is known to fit: `E0141`, the arity mismatch, at `span`
+    /// (and `None`) when it holds fewer than the required or more than the declared.
+    pub(in crate::types) fn checked_required_arguments(&mut self, file: FileId, span: Span, params: &[Ty], args: &[Arg]) -> Option<usize> {
+        let required = Self::required_arguments(params);
+        if args.len() < required || args.len() > params.len() {
+            let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
+            self.arity_mismatch(file, span, expected, args);
+            return None;
+        }
+        Some(required)
+    }
+
+    /// The parameter each argument of a call names (`name: value`, §3.2.4), by its position among the parameters of the
+    /// function or the ports of the core module that declares them; `None` for a positional argument and for a name that
+    /// is no parameter.
+    pub(in crate::types) fn named_parameters(&self, args: &[Arg]) -> Vec<Option<usize>> {
+        args.iter()
+            .map(|arg| match (&arg.name, arg.res) {
+                (Some(_), Resolution::Decl(param)) => self.state.design.decl_data(param).parent.and_then(|owner| {
+                    self.state.design.decl_data(owner).children.iter().filter(|c| matches!(self.state.design.decl_data(**c).kind, DeclKind::FnParam(_) | DeclKind::Port(_))).position(|c| *c == param)
+                }),
+                _ => None,
+            })
+            .collect()
     }
 
     /// §3.2: binds the arguments of a call of `name` to its parameters. The first `required`
@@ -325,8 +376,8 @@ impl ExpressionTyping<'_, '_> {
         if builtin == Some(Builtin::Prev) {
             return self.carriers().prev_read(expr, *recv, args);
         }
-        if let Some(edge @ (Builtin::Changed | Builtin::Rise | Builtin::Fall)) = builtin {
-            return self.carriers().edge_read(expr, edge, *recv, args);
+        if builtin == Some(Builtin::Changed) {
+            return self.carriers().changed_read(expr, *recv, args);
         }
         // §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`)
         if let Some(bundle) = self.modules().bundle_named_type(*recv) {
@@ -381,20 +432,12 @@ impl ExpressionTyping<'_, '_> {
         let ExprKind::MethodCall { recv, method, args, res, .. } = &node.kind else { return ControlFlow::Continue(None) };
         let (recv, name, span) = (*recv, method.text.as_str(), node.span);
         let builtin = match res {
-            Resolution::Decl(f) => match self.carriers().stdlib_builtin(*f) {
-                Some(builtin) => Some(builtin),
-                // a method the project writes in an `impl` or a trait is typed from its signature
-                None if self.is_project_method(*f) => None,
-                None => {
-                    let replaced = matches!(name, "rise" | "fall");
-                    if replaced {
-                        self.refuse_with(file, span, ValueForm::MethodDefinedByProjectCheckerKnowsOnly, [name.to_string(), name.to_string()]);
-                    } else {
-                        self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
-                    }
-                    return ControlFlow::Break(None);
-                }
-            },
+            // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
+            Resolution::Decl(f) if self.is_project_method(*f) => None,
+            Resolution::Decl(_) => {
+                self.refuse_with(file, span, ValueForm::Method, [name.to_string()]);
+                return ControlFlow::Break(None);
+            }
             Resolution::Builtin(id) => match id.info().name {
                 "prev" => Some(Builtin::Prev),
                 "changed" => Some(Builtin::Changed),

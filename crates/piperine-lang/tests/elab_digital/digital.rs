@@ -378,12 +378,12 @@ fn changed_rise_fall_and_cross_lower_to_events() {
 
 #[test]
 fn a_guard_splits_into_its_discrete_and_continuous_parts() {
-    // DIG-09 AC 7, C81: `on x.changed() && en && analysis(Static)` keeps `en` on
+    // DIG-09 AC 7, C81: `on x.changed() && en && is_static()` keeps `en` on
     // the event and wraps the body in `if static` (abi.md F2: a probing guard is no discrete
     // function).
     let src = "module M(a: Electrical, in x: Bit, in en: Bit, out q: Bit = false) { }\n\
                digital for M {\n\
-                 on x.changed() && en && analysis(Static) { q <- true; }\n\
+                 on x.changed() && en && is_static() { q <- true; }\n\
                  on x.changed() && v(a) > 0.5 && en { q <- false; }\n\
                  on x.changed() && en { q <- true; }\n\
                }\n\
@@ -404,7 +404,7 @@ fn a_guard_splits_into_its_discrete_and_continuous_parts() {
         assert!(matches!(ir.stmt(stmts[0]), Stmt::Commit { .. }), "the body's commit, under the `if`");
         *cond
     };
-    assert_eq!(ir.expr(wrapped(0)), &Expr::Env(Env::Static), "`analysis(Static)` is the `if`");
+    assert_eq!(ir.expr(wrapped(0)), &Expr::Env(Env::Static), "`is_static()` is the `if`");
     // A probe is continuous wherever it stands among the conjuncts; the discrete ones stay on the
     // event in their order.
     let probe = wrapped(1);
@@ -462,10 +462,10 @@ fn a_split_head_over_an_emitting_body_is_one_reaction() {
 
 #[test]
 fn settle_lowers_to_the_settle_event_source() {
-    // §13 rules 10, 14, 17 (unknown-semantics-events UE-03): `settle` is `EventSource::Settle`,
-    // alone, guarded (`settle && g`) and in a disjunction (`settle || ev`, one reaction on both).
+    // §13 rules 10, 14, 17 (unknown-semantics-events UE-03): `settle()` is `EventSource::Settle`,
+    // alone, guarded (`settle() && g`) and in a disjunction (`settle() || ev`, one reaction on both).
     use piperine_ir::EventSource;
-    let src = "module M(in x: Bit, in en: Bit, out q: Bit = false) { }\ndigital for M {\n on settle { q <- true; }\n on settle && en { q <- false; }\n on settle || x.changed() { q <- true; }\n}";
+    let src = "module M(in x: Bit, in en: Bit, out q: Bit = false) { }\ndigital for M {\n on settle() { q <- true; }\n on settle() && en { q <- false; }\n on settle() || x.changed() { q <- true; }\n}";
     let ir = SourceElaboration::ir(src, "M");
     let read = Read { ir: &ir };
     let m = read.body("M");
@@ -941,4 +941,13 @@ fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
     let pattern = "fn pair(c: Bit) -> Event { let (a, b) = (1, 2); c.rise() }\n";
     let refused = Head::refusal(pattern, "pair(clk)");
     assert!(refused[0].diagnostic.message.contains("a `let` of a pattern that is no name in a `fn` that returns an `Event`"), "{}", refused[0].diagnostic.message);
+}
+
+#[test]
+fn a_model_may_write_its_own_rise_on_its_own_nature() {
+    // §3.3.7 with §22.1 (CC-11, S14): `rise` is a method of `std` written in MSL like any other, so a nature of the model
+    // that declares its own is read by its own body, and the edge of a `Bit` is the one `std/values.msl` writes
+    let own = "nature Pulse { value: bool }\nimpl Pulse { fn rise(self) -> Event { self.changed() && self } }\nmodule M(in p: Pulse, out q: Bit = false) { }\ndigital for M { on p.rise() { q <- true; } }";
+    let written = "nature Pulse { value: bool }\nmodule M(in p: Pulse, out q: Bit = false) { }\ndigital for M { on p.changed() && p { q <- true; } }";
+    assert_eq!(SourceElaboration::ir(own, "M").print_structural(), SourceElaboration::ir(written, "M").print_structural());
 }

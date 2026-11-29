@@ -3110,3 +3110,163 @@ The other growth also comes from the three added helpers: `carriers.rs` +2 (`der
 | Finding | Severity | Status |
 | --- | --- | --- |
 | P14-1 to P14-7 | High/Medium/Low | closed |
+
+## Phase 15 (B7 Declare what exists I: traits, core, carriers, T103 to T109)
+
+**Verdict**: FAIL (two Medium findings: T109's box "the revision note names S16" is ticked but not met, and T108's stop leaves four `BUILTINS` rows that no later task owns, so T114 cannot close; six Low)
+**Head**: 60ef7409e on `feature/code-clarity-p15`. Base 58d23e8c5 (`feature/code-clarity`).
+**Verifier**: independent sub-agent (Opus; author != verifier). I reran the gates myself with `CARGO_TARGET_DIR=/var/tmp/piperine-target-a`, after touching the guards crate's sources.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line: `cargo build --workspace --all-targets`, filtered for `^(warning|error)` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 463 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-transpile` (goldens included) | 7 result lines, 168 passed, 0 failed |
+| `cargo test -p piperine-cli` (twins, Book included) | 6 result lines, 144 passed, 0 failed |
+| `cargo test -p piperine --test book --test integrated` | 399 passed, 0 failed |
+| `cargo test -p piperine-parity` (whole) | 15 result lines, 653 passed, 0 failed |
+| `cargo test -p piperine-api -p piperine-plan -p piperine-ir -p piperine-interp` | 19 result lines, 612 passed, 0 failed |
+
+### Checks
+
+| Check | Test or probe | Holds |
+| --- | --- | --- |
+| Ratchets only shrank | base vs head of the allowance files | yes. `builtins_not_declared_in_std.tsv` 51 → 7 rows (`changed`, `prev`, `others`, `inflow`, `Option`, `Some`, `None`). `std_items_found_by_spelling.tsv` 290 in 68 files → 179 in 46. `unswept_count.txt` 500 → 498. `free_functions`, `undeclared_words` and `undocumented_items` only lost rows. The one addition is `worklists/long_functions.tsv`, the row for `LanguageItem::path` (P15-6) |
+| Valid-program behaviour unchanged | goldens, twins, Book, parity, integrated all green. No golden, `.stdout` or record file is in the diff (`git diff --name-status` holds only `.rs/.msl/.md/.tsv/.html/.pre/.json/.txt`). The changes outside `piperine-lang` (ir, plan, transpile, solver, interp, device-fixtures, digital-solver) are comments and doc lines only | yes |
+| T103 traits | `std/traits.msl` and §22.7 match verbatim (`tests/std/excerpts.rs` green); `trait_impl_rules` is general; the omitted-default test is rewritten to "takes its default" and adds a refused `E0187` case | yes |
+| T104 bounds | `io.msl` `TableRow`, `Integer`; §22.6.4 prints them; index row S15 | yes |
+| T105/T106 `Analysis` | `an_analysis_kind_is_written_with_its_enum`. Probe: `analysis(Dc)` is `E0161` "cannot find `Dc`". The grep of `analysis\((Dc\|…\|Static)\)` outside `.specs` finds only the printed-IR assertions of `elab_analog/analog.rs:363-366` and the IR crates, as the task note says | yes (test weak, P15-4) |
+| T107 core modules, `settle()`, `bound_step` | §22.8 fences verbatim; `a_bare_settle_is_a_function_and_no_event_e0430`; `bound_step_out_of_analog_is_refused_by_its_class_e0450`; repoints `T107.tsv` (C90 to `transient_is_the_kind_and_tran_the_module`) | yes (spec residue, P15-3) |
+| T108 rise/fall from `std` | `a_model_may_write_its_own_rise_on_its_own_nature`. The `E0126` and `E0188` pins (`elab_digital/digital.rs:851`, `carrier_arrays.rs:158`) are unchanged and pass. Probe: `a.rise() \|\| l.fall() \|\| ls[1].rise()` and `ls[2].fall() && en` check clean; `Bit<u8>.rise()` is `E0180` | yes, S14. S13 stop: see the judgement below and P15-2 |
+| T109 one shadowing rule | `a_model_may_declare_its_own_ddt`; `CORE_NAMES` = `gnd`, `Nature`, `str`; repoints `T109.tsv`; Book `E0457` row uses `gnd` | code yes; **revision-note box not met** (P15-1) |
+| No test lost or weakened | every removed `#[test]` name is a rename with a repoint row (`T107.tsv`, `T109.tsv`) or a deletion that design.md declares (`transient_is_a_builtin_variant`, proof repointed). The `bound_step` rows of `msl/errors.rs` left with the form they pinned, and `E0450` now covers it | yes, with one rename lacking a row (P15-5) |
+| Spec and Book agree with the code | §22.7 and §22.8 append after §22.6 (no renumbering); Part IV §14 rule 1 and the `E0457` row; `docs/pom/resolution.md`; `reflection.md` (`Instance::core_module`, `Module::is_intrinsic`) | mostly. Stale: P15-3 |
+| Commit subjects, trailer | `git log 58d23e8c5..HEAD` | the seven tasks.md subjects, trailer present |
+| Code rules | read of `analog.rs`, `call.rs`, `events.rs`, `elements.rs`, `carrier.rs`, `builtin.rs`, `scopes.rs`, `language_items.rs`, `instance.rs` | no macro, `#[allow]` or product `unwrap`/`expect` added; every item documented. Form: P15-7 |
+
+### Judgements on the departures and decisions
+
+- **T103.** I accept all of the departures. The 29 items, `Self` in a trait meaning the implementing type, and general `trait_impl_rules` for library `impl`s each remove a special case, and the `E0187` wording changes affect refused programs only and are declared.
+- **T105.** I accept the three class namespaces and `E0457` until T109. The `ac_stim` (and, in T107, `ddt` `abstol`) `Option` argument now passes the checker under its declared `Option<f64>` but is refused at lowering as `P0001` "core primitive". It was `E0180` before. The change is declared and stays fail-loud, so I accept it.
+- **T106.** I accept that `analysis` became a pure function (the §3 table) and that the IR keeps printing `analysis(Dc)`.
+- **T107.** Decision 2 (`settle()`) is the user's. Decisions 1 and 3 to 8 hold on merit:
+  - the `{}` body reuses the existing module grammar;
+  - `limit<F: Fn(f64, f64) -> f64>` keeps capturing closures accepted;
+  - the class enum replaces `Allowed`;
+  - the general module-body `E0404` replaces a spelling peek.
+  - `bound_step` in a `fn` or a reaction moves from `E0121`/`E0404` to `E0450`. The change is declared, and Part IV §10 and §14.10 say so. Appendix G D14 still has the old wording (P15-3).
+  - Named arguments of core modules now resolve to their ports, so `ddt(x, abstol: 1u)` is accepted. A refused program becomes valid, which design decision 1 states.
+- **T108 S13 stop.** The task text allowed a stop only for `others` and `inflow`. design.md's general rule ("if a form cannot be made general inside its task, the task stops and the item stays a row … with the reason") covers `changed` and `prev`. Reason (ii) is sound: an inherent `impl<T: Repr> Bit<T>` would take the two methods away from every other nature, from params and from array elements, so the declaration the task names does not preserve behaviour. I accept the stop. Its routing is incomplete (P15-2).
+- **T108 depth limit and `E0188` quoting.** Both are general fixes. The pins stay unchanged and pass. Accepted.
+- **T109.** Accepted. With the prelude a glob import, §3.4.8 needs no departure.
+
+### P15-1 (Medium): T109's revision-note box is ticked, but there is no S16 row
+
+T109 Done-when says "… the Book's `E0457` listing follows; the revision note names S16". `docs/spec/index.md` §0.11 has rows S7, S8, S11, S11 (modules), S12 and S15, and no S16. Commit 60ef7409e does not touch `index.md`. S14 (T108: `rise`/`fall` compiled from `std`) has no row either, and T114's `the_revision_note_names_every_special_case_removed` will ask for S3 to S16.
+
+Fix: add the row S16 (`E0457` covered every §14 name, now only `gnd`/`Nature`/`str`, everything else shadows by §3.4.8; sections §14 rule 1, §22 rule 3, `part_ii_carriers.md` §6). Add an S14 row for T108 (§22.1.5).
+
+### P15-2 (Medium): T108's stop leaves four rows that no task owns
+
+`changed`, `prev`, `others` and `inflow` stay in `BUILTINS` and in `builtins_not_declared_in_std.tsv`. The reason given is "T112's neighbourhood". T112, though, declares only the scalar methods, and T114's first box requires `every_builtin_is_declared_in_std` with empty allowances. As it stands, T114 cannot close and nothing carries the rows to the user's review (CC-11 AC 1).
+
+Fix: name an owner. Either add a `Note:` under T112 or T113 for the carrier-kind bound or intrinsic trait (design.md "Decisions of T108" 3), or a new task. Add a `Note:` under T114 that the four rows are its precondition. List the stop among the AFK decisions for review at T155.
+
+### P15-3 (Low): text left stale by the phase
+
+- `docs/spec/appendix_g_scope.md:445` (D14) still lists `bound_step` under `E0404`/`E0121`. It is `E0450` now (Part IV §10 rule 8 and the `E0404` row say so).
+- `crates/piperine-lang/src/refusal/forms.rs:1014,1230` and `refusal-gen/registry.json:38` read "`analysis` of a kind other than `Static`, `Dc`, …". `Static` is no kind (§22.8 rule 5), and the variant name `AnalysisOfKindOtherThanStaticDc` carries the same error.
+- `crates/piperine-lang/std/lib.msl:4-5` (and `lib.msl.pre`): `core` "declares the core functions of §14 and the kinds of analysis" omits the core modules and `settle` (T107), and the line is not rewrapped.
+
+Fix: reword each to the current rule.
+
+### P15-4 (Low): `an_analysis_kind_is_written_with_its_enum` does not pin the code its box names
+
+`crates/piperine-lang/tests/std_declarations.rs` (T106 test) asserts `!bare.is_empty()`. The box says "`analysis(Dc)` is the ordinary unresolved-name error", and that error is `E0161` (probe: "cannot find `Dc` in this scope").
+
+Fix: `assert_eq!(bare, ["E0161"])`.
+
+### P15-5 (Low): a rename with no repoint row
+
+`continuation_variables_are_builtin_functions` became `continuation_variables_are_core_functions` (`crates/piperine-lang/tests/pom/resolve.rs`). No repoint row records it, and `.specs/features/spec-abi-amendments/tasks.md:204` still names the old test. The new name also collides textually with the retired `spec_text::continuation_variables_are_core_functions` (`retired.tsv:210`). The target differs, so the ledger is not broken.
+
+Fix: add a `replace` row to `repoints/T109.tsv` (or T105) and let `repoint` rewrite the prose.
+
+### P15-6 (Low): a worklist row added without being declared
+
+`crates/piperine-repository-guards/worklists/long_functions.tsv` gained `LanguageItem::path` ("kept: one arm per variant") in 2db5a709b. Neither the task note nor the commit body mentions it. design.md does prescribe "an arm in `LanguageItem::path`" per item, so the length follows from the design. It is still an allowance addition no task ordered.
+
+Fix: declare it in T105's note, or express the paths as one `const` table `[(LanguageItem, &str); 66]`, which drops the row.
+
+### P15-7 (Low): form
+
+- `AnalogTyping::named_ports` (`types/analog/analog.rs`) duplicates `ExpressionTyping::named_parameters` (`types/value/call.rs`) except for `DeclKind::Port` vs `FnParam`. The "required = params minus trailing `Option`s" and arity block is written three times (`core_module_call`, `core_function_call`, `function_call`). Factor both into one helper.
+- `core_function_class(..).unwrap_or(CoreFunctionClass::Constant)` (`analog.rs`, in `core_module_call` and `core_function_call`) falls back silently to the most permissive class. Every core item sits in a classed namespace, so a missing class is an internal error and must not be read as "allowed everywhere".
+
+### P15-8 (Low): the date of the user's decision
+
+T107's decision is dated "2026-11-29" in `docs/spec/index.md` §0.11, design.md, tasks.md, the commit body and `types_analog/events.rs:118`. The commits are dated 2026-11-28. Confirm the date with the user, or correct it.
+
+### Phase 15 findings
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P15-1 T109 box: no S16 (nor S14) revision-note row | Medium | open |
+| P15-2 T108 stop: four rows with no owning task; T114 unachievable | Medium | open |
+| P15-3 stale D14, refusal text with `Static`, `lib.msl` doc | Low | open |
+| P15-4 bare-`Dc` test does not pin `E0161` | Low | open |
+| P15-5 `continuation_variables_are_core_functions` rename without repoint | Low | open |
+| P15-6 `long_functions.tsv` row undeclared | Low | open |
+| P15-7 duplicated binding helpers; silent class fallback | Low | open |
+| P15-8 decision dated in the future | Low | open |
+
+## Phase 15 — re-verification (fix round 1, 7c42f94ca)
+
+**Verdict**: PASS. P15-1 to P15-8 are closed. Two new Low notes remain open; neither blocks the phase (P15-9, P15-10).
+**Head**: 7c42f94ca on `feature/code-clarity-p15`.
+**Verifier**: independent sub-agent (Opus). I reran the gates with target-a, after touching the guards crate's sources.
+
+| Gate | Result |
+| --- | --- |
+| `**Build**` line (`--workspace --all-targets`) | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 11 result lines, 122 passed, 0 failed |
+| `cargo test -p piperine-lang` | 48 result lines, 1 463 passed, 0 failed |
+| `cargo test -p piperine-lang-fixtures` | 7 passed, 0 failed |
+| `cargo test -p piperine-transpile --test golden` | 7 passed, 0 failed |
+| `cargo test -p piperine-cli --test twins --test book` | 24 passed, 0 failed |
+| `cargo test -p piperine --test book` | 357 passed, 0 failed |
+| `cargo test -p piperine-parity` (whole) | 15 result lines, 653 passed, 0 failed |
+
+Behaviour is unchanged. The round touches no `.msl` corpus, golden, twin or Book listing. The only product changes are the refusal form's name and text, `core_class` (where a silent fallback became `P0004`), the shared argument helpers and the `PATHS` table. All valid-program gates are green.
+
+| Finding | Re-check | Status |
+| --- | --- | --- |
+| P15-1 | `docs/spec/index.md` §0.11 has rows S14 (§22.1.5) and S16 (§14 rule 1, §22 rule 3, Part II §6); I checked that the anchors resolve | closed |
+| P15-2 | Notes under T112 ("T112 owns closing them", listed for review at T155) and under T114 (the empty-allowance box depends on it); design.md "Decisions of T108" 3 adds the owner line | closed |
+| P15-3 | D14 now says `bound_step` is refused by its class (`E0450`). The refusal is `AnalysisOfSomethingOtherThanAnAnalysisVariant`, "`analysis` of something other than a variant of `Analysis`", in `forms.rs` and `registry.json` alike; `git grep` finds no old name outside history. `lib.msl` and `.pre` are rewrapped and name the modules and `settle` | closed |
+| P15-4 | `assert_eq!(bare, ["E0161"])` | closed |
+| P15-5 | `repoints/T105.tsv` replaces `continuation_variables_are_builtin_functions` with `continuation_variables_are_core_functions`; the prose at `spec-abi-amendments/tasks.md:204` follows. That line is a follow-up note, not a proof claim, so the edit is the same one `repoint` would make | closed |
+| P15-6 | `LanguageItem::PATHS: [(LanguageItem, &str); 66]` is the one table; `all()` derives from it; the `long_functions.tsv` row is gone | closed (see P15-9) |
+| P15-7 | `named_parameters` serves functions and core modules (`FnParam \| Port`; a fn has no port children and a module no `FnParam`); `required_arguments` and `checked_required_arguments` replace the three copies; `core_class` reports `P0004` instead of falling back to `Constant` | closed |
+| P15-8 | the date is kept and annotated: the decision was dated 2026-11-29, the commits 2026-11-28 local time | closed |
+
+**On `path()`'s `.expect` (judged).** `path()` is now `PATHS.iter().find(..).expect("every language item has a row in PATHS")`. The old exhaustive `match` checked at compile time that every variant had a path. Now a variant added without a `PATHS` row compiles, is missing from `all()`, and panics only when `path()` is called on it. `is_declared_by`'s exhaustive match still forces an arm, but not a row. I accept the trade, because the table removes the 66-arm function, but recorded it as P15-9.
+
+### P15-9 (Low): nothing checks that `PATHS` is complete
+
+Fix: a unit test or `const` check that the items of `PATHS` are distinct and that each variant named in `is_declared_by` has a row. Alternatively, `path()` returns an `Option` and the caller reports `P0004`.
+
+### P15-10 (Low): design.md's T101 recipe still names the old shape
+
+`.specs/features/code-clarity/design.md:504` reads "a later item is one `LanguageItem` variant with its arm in `LanguageItem::path` … and its entry in `LanguageItem::ALL`". The module doc of `language_items.rs` was updated to "one more row of `PATHS`"; the design was not. Fix: point it at `PATHS` and `is_declared_by`.
+
+| Finding | Severity | Status |
+| --- | --- | --- |
+| P15-1, P15-2 | Medium | closed |
+| P15-3 to P15-8 | Low | closed |
+| P15-9 `PATHS` completeness not checked | Low | open (non-blocking) |
+| P15-10 design.md:504 recipe stale | Low | open (non-blocking) |

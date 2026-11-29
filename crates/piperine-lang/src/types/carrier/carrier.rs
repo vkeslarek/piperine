@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::DigitalForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, GenericParamData, NatureFieldNode, PathId, Resolution, TypeId};
+use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NatureFieldNode, PathId, Resolution, TypeId};
 
 use super::CarrierTyping;
 use crate::types::generics::generics::GenericSignature;
@@ -85,7 +85,7 @@ impl CarrierTyping<'_, '_> {
         let file = self.state.design.decl_data(node.owner).file;
         if let Resolution::Decl(d) = self.state.design.type_resolution(ty)
             && matches!(self.state.design.decl_data(d).kind, DeclKind::Enum(_))
-            && !self.expressions().derives(d, "Repr")
+            && !self.expressions().derives(d, crate::pom::LanguageItem::Repr)
             && self.state.traits.hand_written_repr(&Ty::enumeration(d)).is_none()
         {
             let name = self.state.design.decl_data(d).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
@@ -248,22 +248,6 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// Whether `f` is the stdlib's own item behind a built-in method (§3.3.7): a method of the
-    /// `impl Bit` (`rise`, `fall`).
-    pub(in crate::types) fn stdlib_builtin(&self, f: DeclId) -> Option<Builtin> {
-        let data = self.state.design.decl_data(f);
-        if !matches!(data.kind, DeclKind::Fn(_)) || !self.is_std(f) {
-            return None;
-        }
-        let name = data.name.as_ref()?.text.as_str();
-        let parent = data.parent.map(|p| self.state.design.decl_data(p))?;
-        match (&parent.kind, name) {
-            (DeclKind::Impl(_), "rise") => Some(Builtin::Rise),
-            (DeclKind::Impl(_), "fall") => Some(Builtin::Fall),
-            _ => None,
-        }
-    }
-
     /// The type a path's first segment names when it is the owner of an associated item
     /// (`T::WIDTH`, `T::default()`): a built-in scalar type, a struct or an enum. `None` for any
     /// other segment.
@@ -294,7 +278,7 @@ impl CarrierTyping<'_, '_> {
         let ExprKind::Path(path) = &node.kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if member.name.text != "WIDTH" || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
+        if !self.state.design.is_library_member(member, LanguageItem::ReprWidth) {
             return None;
         }
         let file = self.file_of_expr(expr);

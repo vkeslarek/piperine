@@ -132,11 +132,11 @@ module BothBench() {
     let leak = Resistor { r: 1k }(a, gnd);
 }
 
-// -- AS-03 AC 4: an AC sweep takes the kind `analysis(Static)` false gives
+// -- AS-03 AC 4: an AC sweep takes the kind `is_static()` false gives
 
 module Linearized(a: Electrical) {}
 analog for Linearized {
-    if analysis(Static) { i(a, gnd) +> 0.0; } else { v(a, gnd) +> 0.0; }
+    if is_static() { i(a, gnd) +> 0.0; } else { v(a, gnd) +> 0.0; }
 }
 
 module SweepBench() {
@@ -294,7 +294,7 @@ module CapIc(p: Electrical, n: Electrical) {
     ic: f64 = 0.0;
 }
 analog for CapIc {
-    if analysis(Transient) && analysis(Static) { v(p, n) +> ic; }
+    if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }
     else { i(p, n) +> ddt(c * v(p, n)); }
 }
 

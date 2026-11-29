@@ -169,7 +169,7 @@ impl CarrierTyping<'_, '_> {
             let Some(expr) = expr else { continue };
             if self.analog().continuous(expr) {
                 let span = self.state.design.expr_node(expr).span;
-                let message = format!("{what} reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)`, directly or through a `let`, a function or a result: it must be a discrete expression (§8.2.5)");
+                let message = format!("{what} reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`, directly or through a `let`, a function or a result: it must be a discrete expression (§8.2.5)");
                 self.coded(file, "E0336", span, message, "a continuous expression");
             }
         }
@@ -228,7 +228,7 @@ impl CarrierTyping<'_, '_> {
             return;
         }
         let name = |decl: DeclId| self.state.design.decl_data(decl).name.as_ref().map_or(String::new(), |n| n.text.clone());
-        let message = format!("the argument for the value input `{}` of `{}` is continuous (it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)`) and a definition of `{}` reads it: a definition is a discrete expression (§8.3.9, §8.2.5)", name(input), name(module), name(module));
+        let message = format!("the argument for the value input `{}` of `{}` is continuous (it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`) and a definition of `{}` reads it: a definition is a discrete expression (§8.3.9, §8.2.5)", name(input), name(module), name(module));
         let (file, span) = (self.file_of_expr(call), self.state.design.expr_node(call).span);
         self.coded(file, "E0336", span, message, "a continuous argument read by a definition");
     }

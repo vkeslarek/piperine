@@ -104,7 +104,7 @@ fn a_literal_out_of_its_type_is_e0909() {
     // an integer literal past its own suffix is `E0909` of the parse phase (A.2 rule 8)
     for (body, text) in [("let y = 300u8;", "300u8"), ("let y = 0x1_0000_0000u32;", "0x1_0000_0000u32")] {
         let src = CheckedSource::source("", body);
-        let design = PomSource::build(&src);
+        let design = PomSource::with_traits(&src);
         assert_eq!(PomSource::codes(&design), ["E0909"], "{src}");
         assert!(design.diagnostics().iter().any(|d| src[d.diagnostic.span().range()] == *text), "{src}");
     }

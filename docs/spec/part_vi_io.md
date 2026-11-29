@@ -61,7 +61,7 @@ named field.
    the one the stdlib `log()` writes (§22.6). Those records are: a loop that does not settle
    (§8.2.3) and a host `force` (§23.1.3).
 3. **When.** An output runs when the code around it runs: once per firing in a reaction; once
-   per time point in `on settle`; at every evaluation in `analog`. The last includes
+   per time point in `on settle()`; at every evaluation in `analog`. The last includes
    iterations and steps that are later rejected, which is how non-convergence is debugged.
 4. **Only reactions decide.** A record written from `analog` depends on the path Newton took.
    It is a **trace** and nothing more. `sim` and `checks` take records from reactions only.
@@ -122,7 +122,7 @@ module Dut(p: Electrical, n: Electrical, vo: Electrical, vi: Electrical, tj: The
 }
 
 digital for Dut {
-    on settle {
+    on settle() {
         require("head_hi", v(p, n) <= hi);
         require("head_lo", v(p, n) >= lo);
         target("gain_db", db20(v(vo) / v(vi)) - 40.0);       // a margin: met at or above zero

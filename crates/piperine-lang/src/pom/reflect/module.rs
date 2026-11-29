@@ -177,6 +177,12 @@ impl<'d> Module<'d> {
             None => None,
         }
     }
+
+    /// Is this an `extern "intrinsic" module`: a core module whose body the simulator provides, declared only in the crate
+    /// `std` (`ddt`, `cross`, §14)?
+    pub fn is_intrinsic(self) -> bool {
+        self.data().abi.as_ref().is_some_and(crate::pom::body::Lit::is_intrinsic_abi)
+    }
 }
 
 

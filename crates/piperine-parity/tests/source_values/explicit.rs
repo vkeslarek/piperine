@@ -321,7 +321,7 @@ fn a_finish_ends_the_run_where_its_guard_holds() {
 
 #[test]
 fn settle_runs_as_before() {
-    // §15 (EU-14 AC 1): `on settle` runs once per time point and its commit lands at the next instant, so `s` changes once, to 1
+    // §15 (EU-14 AC 1): `on settle()` runs once per time point and its commit lands at the next instant, so `s` changes once, to 1
     let seen = BuiltDesign::of(&RUN.project("paths.msl"), "SettleBench").run(4e-9, 0.5e-9);
     let changes = NetChanges::transient(&seen, "SettleBench.s");
     assert_eq!(changes.len(), 1, "one change: {changes:?}");

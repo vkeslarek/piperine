@@ -154,7 +154,7 @@ fn a_call_takes_its_declared_result() {
     assert_eq!(CheckedSource::codes(&d), ["E0141"]);
 
     // A function takes positional arguments only: the POM refuses a named one (`E0140`).
-    let named = PomSource::build(&CheckedSource::source(FUNCTIONS, "let a = half(a: 1.0);"));
+    let named = PomSource::with_traits(&CheckedSource::source(FUNCTIONS, "let a = half(a: 1.0);"));
     assert_eq!(PomSource::codes(&named), ["E0140"]);
 }
 
@@ -313,7 +313,7 @@ fn a_named_argument_that_is_not_optional_or_bound_is_e0140() {
         ("f(1.0, 2.0, y: 3.0)", "y", "already bound"),
         ("f(1.0, z: 2.0, z: 3.0)", "z", "already bound"),
     ] {
-        let design = PomSource::build(&CheckedSource::source(OPTIONALS, &format!("let r = {call};")));
+        let design = PomSource::with_traits(&CheckedSource::source(OPTIONALS, &format!("let r = {call};")));
         assert_eq!(PomSource::codes(&design), ["E0140"], "{call}");
         let message = &design.diagnostics()[0].diagnostic.message;
         assert!(message.contains(&format!("`{name}`")) && message.contains(reason), "{call}: {message}");
@@ -516,7 +516,7 @@ fn a_borrow_outside_a_call_argument_is_not_e0102() {
     // guard (outside a call argument) never raises it; the form is refused by another code or
     // by the parser, and the guard of spec codes lists no row for `E0102`.
     let src = CheckedSource::source("", "let x = 1.0; let r = &x;");
-    let design = PomSource::build(&src);
+    let design = PomSource::with_traits(&src);
     let mut found = PomSource::codes(&design);
     if let Err(diagnostics) = Types::check(&design, "Top") {
         found.extend(CheckedSource::codes(&diagnostics));

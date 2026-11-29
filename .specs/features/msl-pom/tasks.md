@@ -1207,7 +1207,7 @@ Proof: run resolve | test associated_paths_resolve_to_variant_const_fn ... ok
 Proof: run resolve | test self_type_resolves ... ok
 
 **C49** - a namespace-level item named like a §14 core primitive reports `E0457` at its name (POM-08, AC 13)
-Proof: run resolve | test core_name_redefined_is_e0457 ... ok
+Proof: run body | test resolve::a_model_item_named_like_a_core_primitive_of_std_shadows_it ... ok
 
 **C50** - two equal member names in one module report `E0330` at the second with a secondary label at the first (POM-08, AC 14)
 Proof: run resolve | test duplicate_member_name_is_e0330 ... ok

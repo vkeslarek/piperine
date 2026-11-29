@@ -1,6 +1,6 @@
 //! Stage 8: structural checks over declarations alone, with no types and no
 //! const evaluation: the shape of an `extern` module (`E0370`), the body rule
-//! of functions (`E0125`), the fields of a nature (`E0201`) and the declaration
+//! of functions and `extern "intrinsic"` outside `std` (`E0125`), the fields of a nature (`E0201`) and the declaration
 //! rules of a bundle (`E0260`, `E0261`, `E0262`, `E0264`, §7). Runs after classification: a value input is
 //! a port the classifier made one.
 
@@ -9,7 +9,6 @@ use super::super::decl::{DeclKind, Dir, FieldData};
 use super::super::design::Design;
 use super::super::ids::{DeclId, FileId, TypeId};
 use super::super::resolution::{NatureKind, PortKind, Resolution};
-use crate::msl::ast::{Lit, LitKind};
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -33,10 +32,11 @@ impl<'design> DeclarationShapeCheck<'design> {
             let data = design.decl_data(id);
             bundles.check(id, &mut out);
             match &data.kind {
+                DeclKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
                 DeclKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
                 DeclKind::Fn(f) => {
                     let in_trait = data.parent.is_some_and(|p| matches!(design.decl_data(p).kind, DeclKind::Trait(_)));
-                    let intrinsic_outside_std = matches!(&f.abi, Some(Lit { kind: LitKind::Str { text, .. }, .. }) if text == "intrinsic") && design.file_data(data.file).krate != design.std_crate;
+                    let intrinsic_outside_std = f.is_intrinsic() && !self.in_std(id);
                     let message = match (f.abi.is_some(), f.body.is_some()) {
                         (true, true) => Some("an `extern` function cannot have a body"),
                         (false, false) if !in_trait => Some("this function has no body; only an `extern` function or a trait item may omit it"),
@@ -61,6 +61,43 @@ impl<'design> DeclarationShapeCheck<'design> {
             }
         }
         out
+    }
+
+    /// Whether the declaration `declaration` is written in the crate `std`.
+    fn in_std(&self, declaration: DeclId) -> bool {
+        self.design.file_data(self.design.decl_data(declaration).file).krate == self.design.std_crate
+    }
+
+    /// The `E0125` of an `extern "intrinsic"` item written outside the crate `std` (§3 rule 10).
+    fn intrinsic_outside_std(&self, declaration: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.decl_data(declaration);
+        let Some(name) = &data.name else { return };
+        let message = "`extern \"intrinsic\"` is accepted only in the standard library".to_string();
+        let diagnostic = Diagnostic::new("E0125", message, name.span, "here").with_help("only the standard library declares intrinsic items");
+        out.push((data.file, diagnostic));
+    }
+
+    /// §8.5.8: an `extern "intrinsic"` module is a core module, declared in `std` only (`E0125`); its ports and result are its
+    /// signature and its body is empty (`E0370`), the simulator providing it.
+    fn intrinsic_module(&self, module: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
+        if !self.in_std(module) {
+            self.intrinsic_outside_std(module, out);
+            return;
+        }
+        let design = self.design;
+        let data = design.decl_data(module);
+        let DeclKind::Module(m) = &data.kind else { return };
+        let mut report = |span, message: String, label: &str| out.push((data.file, Diagnostic::new("E0370", message, span, label.to_string())));
+        if let Some(result) = m.result {
+            report(design.expr_node(result).span, "an `extern \"intrinsic\"` module has no body: the simulator provides its result".to_string(), "result");
+        }
+        for child in &data.children {
+            let item = design.decl_data(*child);
+            match &item.kind {
+                DeclKind::GenericParam(_) | DeclKind::Port(_) | DeclKind::Error => {}
+                other => report(item.span, format!("an `extern \"intrinsic\"` module has an empty body, not a `{}`", other.label()), "not a port"),
+            }
+        }
     }
 
     /// §8.5.7: an extern module lists params only, has no result and no value input.

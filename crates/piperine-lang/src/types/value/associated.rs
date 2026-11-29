@@ -22,10 +22,10 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn overload_of(&mut self, function: DeclId, args: &[Arg]) -> DeclId {
         let Some(owner) = self.state.design.decl_data(function).parent else { return function };
         let table = std::rc::Rc::clone(&self.state.traits);
-        let Some(entry) = table.impls().iter().find(|entry| entry.decl == owner && entry.builtin_trait == Some("From")) else { return function };
+        let Some(entry) = table.impls().iter().find(|entry| entry.decl == owner && entry.language_trait == Some(crate::pom::LanguageItem::From)) else { return function };
         let DeclKind::Impl(data) = &self.state.design.decl_data(owner).kind else { return function };
         let Some(self_ty) = self.lower_type_quietly(data.self_ty) else { return function };
-        let candidates = table.builtin_functions("From", "from", &self_ty);
+        let candidates = table.library_functions(crate::pom::LanguageItem::FromFunction, &self_ty);
         if candidates.len() < 2 || entry.trait_arguments.is_empty() {
             return function;
         }

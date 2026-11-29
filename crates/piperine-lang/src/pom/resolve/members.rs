@@ -11,6 +11,7 @@ use super::super::builtin::builtin_method;
 use super::super::decl::{DeclKind, FnParamData, GenericParamData, NatureFieldNode};
 use super::super::design::Design;
 use super::super::ids::{DeclId, ExprId, FileId, PathId, TypeId};
+use super::super::language_items::LanguageItem;
 use super::classify::Classifier;
 use super::super::resolution::{CallClass, DeferReason, Resolution};
 use crate::msl::Diagnostic;
@@ -173,8 +174,7 @@ impl<'a> MemberResolution<'a> {
             let ExprKind::Path(path) = &self.design.expr_node(*callee).kind else { continue };
             let is_access = match self.design.path_node(*path).segments.last().map(|s| s.res) {
                 Some(Resolution::Deferred(DeferReason::AmbiguousAccess)) => true,
-                Some(Resolution::Decl(decl)) => matches!(self.design.decl_data(decl).kind, DeclKind::Quantity(_)),
-                Some(Resolution::Builtin(id)) => matches!(id.info().name, "potential" | "flow"),
+                Some(Resolution::Decl(decl)) => matches!(self.design.decl_data(decl).kind, DeclKind::Quantity(_)) || self.design.language_items().names_probe_function(Resolution::Decl(decl)),
                 _ => false,
             };
             if is_access {
@@ -282,7 +282,7 @@ impl<'a> MemberResolution<'a> {
             let TypeKind::Path(self_path) = &design.type_node(i.self_ty).kind else { return None };
             let Some(Resolution::Decl(generic)) = design.path_node(*self_path).segments.last().map(|s| s.res) else { return None };
             let DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) = &design.decl_data(generic).kind else { return None };
-            let only_repr = bounds.iter().all(|b| matches!(design.path_node(*b).segments.last().map(|s| s.res), Some(Resolution::Builtin(r)) if r.info().name == "Repr"));
+            let only_repr = bounds.iter().all(|b| design.path_node(*b).segments.last().is_some_and(|s| design.language_items().names(s.res, LanguageItem::Repr)));
             if !only_repr || design.decl_data(generic).parent != Some(imp) {
                 return None;
             }

@@ -4,15 +4,12 @@
 //! `E0181`, §5.2.15).
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclId, DeclKind, ExprId, FileId, GenericParamData, NatureFieldNode, NatureKind, Resolution};
+use crate::pom::{DeclId, DeclKind, ExprId, FileId, GenericParamData, LanguageItem, NatureFieldNode, NatureKind, Resolution};
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
 use crate::types::generics::generics::GenericSignature;
 use crate::types::{ConstTerm, ImplEntry, ImplTarget, Length, Ty};
-
-/// The name of the built-in trait whose `impl`s make a nature resolved.
-const RESOLVE_TRAIT: &str = "Resolve";
 
 /// One `impl Resolve<X, V> for N` of a nature: the type of one drive and the type of the value
 /// the drives combine into.
@@ -45,7 +42,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             return self.of_parameter(nature);
         }
         let table = std::rc::Rc::clone(&self.checker.state.traits);
-        let entries: Vec<ImplEntry> = table.impls().iter().filter(|entry| entry.builtin_trait == Some(RESOLVE_TRAIT) && entry.target == ImplTarget::Declared(nature)).cloned().collect();
+        let entries: Vec<ImplEntry> = table.impls().iter().filter(|entry| entry.language_trait == Some(LanguageItem::Resolve) && entry.target == ImplTarget::Declared(nature)).cloned().collect();
         entries.iter().filter_map(|entry| self.typed(entry)).collect()
     }
 
@@ -116,7 +113,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
 
     /// The `impl Resolve` blocks written for `nature`, in declaration order.
     pub(in crate::types) fn declarations(impls: &crate::types::ImplTable<'_>, nature: DeclId) -> Vec<DeclId> {
-        impls.impls().iter().filter(|entry| entry.builtin_trait == Some(RESOLVE_TRAIT) && entry.target == ImplTarget::Declared(nature)).map(|entry| entry.decl).collect()
+        impls.impls().iter().filter(|entry| entry.language_trait == Some(LanguageItem::Resolve) && entry.target == ImplTarget::Declared(nature)).map(|entry| entry.decl).collect()
     }
 
     /// The `impl` of `entry` with its argument types, `None` when an argument has no type or the

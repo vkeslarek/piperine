@@ -864,7 +864,7 @@ struct Settling;
 impl Settling {
     const F: &'static str = "settling.msl";
 
-    /// `on settle { q <- true; }`, or `on settle && ready { q <- true; }` when `guarded`.
+    /// `on settle() { q <- true; }`, or `on settle() && ready { q <- true; }` when `guarded`.
     fn body(b: &mut IrBuilder, guarded: bool) -> BodyId {
         let body = b.body(Buck::spec("Settling", Settling::F, 1));
         b.carrier(body, Buck::carrier("ready", ValueType::Bool, CarrierRole::In, None, Settling::F, 1, 14)).expect("a body this builder handed out");

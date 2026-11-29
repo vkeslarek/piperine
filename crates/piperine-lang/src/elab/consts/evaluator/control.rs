@@ -509,6 +509,8 @@ impl ConstEval<'_, '_> {
         }
         let function = match self.types.callee(expr) {
             Some(Callee::Function(function)) => FnValue::Named(function),
+            // a core function of `std/core.msl` has its value from the run (§14)
+            Some(Callee::CoreFunction(_)) => return Err(ConstFault::Dynamic { expr, what: "a call that is not a function".to_string() }),
             _ => match self.called_function_value(expr) {
                 Some(function) => function,
                 None => {

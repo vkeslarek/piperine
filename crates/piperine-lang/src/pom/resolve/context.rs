@@ -4,10 +4,10 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{PathNode, PathSegment, TypeKind};
-use super::super::builtin::builtin_member;
 use super::super::decl::{DeclKind, GenericParamData};
 use super::super::design::Design;
 use super::super::ids::{DeclId, PathId};
+use super::super::language_items::LanguageItem;
 use super::super::resolution::{DeferReason, Resolution};
 use super::imports::{ImportEntry, Prefer, Visit, WalkError, Walked};
 use super::Output;
@@ -375,16 +375,15 @@ impl Ctx<'_> {
             DeclKind::Enum(_) => self
                 .variant(owner, name)
                 .or_else(|| self.associated(owner, name))
+                .or_else(|| self.repr_member(name))
                 .map(|v| (Resolution::Decl(v), true))
-                .or_else(|| builtin_member("Repr", name).map(|member| (Resolution::Builtin(member), true)))
                 .or_else(|| Self::default_member(name)),
             // `Self::NAME` in a trait: its own items, then each supertrait in the order written.
             DeclKind::Trait(t) => match self.associated(owner, name) {
                 Some(item) => Some((Resolution::Decl(item), true)),
                 None => self.through_bounds(&t.supertraits, name, self.parent_namespace(owner).unwrap_or(from), visiting),
             },
-            DeclKind::Struct(_) => self.associated(owner, name).map(|v| (Resolution::Decl(v), true)).or_else(|| builtin_member("Repr", name).map(|member| (Resolution::Builtin(member), true)))
-                .or_else(|| Self::default_member(name)),
+            DeclKind::Struct(_) => self.associated(owner, name).or_else(|| self.repr_member(name)).map(|v| (Resolution::Decl(v), true)).or_else(|| Self::default_member(name)),
             DeclKind::Nature(_) | DeclKind::Module(_) => self.associated(owner, name).map(|v| (Resolution::Decl(v), true)),
             DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) => self.through_bounds(bounds, name, from, visiting),
             _ => None,
@@ -397,35 +396,35 @@ impl Ctx<'_> {
         (name == "default").then_some((Resolution::Deferred(DeferReason::BuiltinTraitMember), true))
     }
 
-    /// `name` after a generic: an item of a user trait it is bounded by, a
-    /// member row of `Repr`, or - through any other built-in bound - left for
-    /// inference. A generic bounded by `Repr` alone has no other member.
+    /// `name` after a generic: an item of a trait it is bounded by (the items of `Repr` among them), or - through a
+    /// library trait whose items the core gives each type (`Default`, `From`, the operator traits) or a bound of the
+    /// language (`Nature`, `Fn`) - left for inference.
     fn through_bounds(&self, bounds: &[PathId], name: &str, from: DeclId, visiting: &mut Vec<Visit>) -> Option<(Resolution, bool)> {
-        let mut only_repr = !bounds.is_empty();
         let mut deferred = false;
         for bound in bounds {
             let node = self.design.path_node(*bound);
             let walked = self.walk(&node.segments, from, Prefer::Types, visiting, &mut |this, n, prefer, visiting| this.scope_lookup(from, n, prefer, visiting));
             match walked.res.last() {
-                Some(Resolution::Decl(t)) if matches!(self.design.decl_data(*t).kind, DeclKind::Trait(_)) => {
-                    if let Some(item) = self.associated(*t, name) {
-                        return Some((Resolution::Decl(item), true));
+                Some(Resolution::Decl(t)) if matches!(self.design.decl_data(*t).kind, DeclKind::Trait(_)) => match self.design.language_items().item(*t) {
+                    Some(item) if item != LanguageItem::Repr => deferred = true,
+                    _ => {
+                        if let Some(item) = self.associated(*t, name) {
+                            return Some((Resolution::Decl(item), true));
+                        }
                     }
-                    only_repr = false;
-                }
-                Some(Resolution::Builtin(b)) if b.info().name == "Repr" => {
-                    if let Some(member) = builtin_member("Repr", name) {
-                        return Some((Resolution::Builtin(member), true));
-                    }
-                }
-                Some(Resolution::Builtin(_)) => {
-                    only_repr = false;
-                    deferred = true;
-                }
-                _ => only_repr = false,
+                },
+                Some(Resolution::Builtin(_)) => deferred = true,
+                _ => {}
             }
         }
-        (deferred && !only_repr).then_some((Resolution::Deferred(DeferReason::BuiltinTraitMember), true))
+        deferred.then_some((Resolution::Deferred(DeferReason::BuiltinTraitMember), true))
+    }
+
+    /// The item `name` of the library trait `Repr` (`WIDTH`, `encode`, `decode`), which every struct and enum reads
+    /// through its name (§2): `Mode::WIDTH`. `None` when `std` declares no `Repr` or it has no such item.
+    fn repr_member(&self, name: &str) -> Option<DeclId> {
+        let repr = self.design.language_items().declaration(LanguageItem::Repr)?;
+        self.associated(repr, name)
     }
 
     /// The associated constant or function `name` of `owner`: an item of one

@@ -1,7 +1,7 @@
 //! Helpers shared by the `pom_*` targets (`#[path]`-included, never a target
 //! itself): build a design from one source text, list its diagnostic codes.
 
-use piperine_lang::pom::Design;
+use piperine_lang::pom::{Design, StandardLibrary};
 
 /// A design built from one source text and the codes of its diagnostics.
 pub struct PomSource;
@@ -11,6 +11,34 @@ impl PomSource {
     /// targets that use it test lowering, resolution and structure, not the library's content.
     pub fn build(src: &str) -> Design {
         Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("top.msl", src).build()
+    }
+
+    /// The same, over a standard library of the library traits alone (`std/traits.msl`, re-exported by the prelude):
+    /// a source that names `Repr`, `PartialEq` or another library trait in a bound, a derive or an `impl`.
+    pub fn with_traits(src: &str) -> Design {
+        let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        Design::builder()
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\n")
+            .std_source("traits.msl", traits)
+            .std_source("prelude.msl", "pub use crate::traits::*;\n")
+            .source("top.msl", src)
+            .build()
+    }
+
+    /// The same, over a standard library of the library traits and the core primitives (`std/traits.msl` and
+    /// `std/core.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
+    /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, or names
+    /// `Analysis`.
+    pub fn with_core(src: &str) -> Design {
+        let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
+        let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core functions");
+        Design::builder()
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod core;\n")
+            .std_source("traits.msl", traits)
+            .std_source("core.msl", core)
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\n")
+            .source("top.msl", src)
+            .build()
     }
 
     /// The code of every diagnostic of the design, in order.

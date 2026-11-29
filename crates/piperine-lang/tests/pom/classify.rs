@@ -836,7 +836,7 @@ fn mismatched_behavior_names_bind_by_name() {
 module M<T: Repr, const N: u32>() {}
 digital<N, T> for M<N, T> { on at(1.0) { let a = N; let b = T::WIDTH; let c = Other; } }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert_eq!(PreludeDesign::with_code(&design, "E0403").len(), 1, "{:?}", design.diagnostics());
     let generic = |name: &str| {
         let m = design.module("M").unwrap().decl();
@@ -1072,15 +1072,18 @@ module Top() {
 }
 
 #[test]
-fn builtin_instance_names_its_primitive() {
+fn a_core_module_instance_names_its_std_declaration() {
+    // T107: `cross` and `ddt` are `extern "intrinsic"` modules of `std::core`; the placement names that declaration and
+    // places no module of the design
     let design = PreludeDesign::with_prelude("module T() { let c = cross(1.0); let d = ddt(1.0); }\nmodule U() { signal a: Electrical; }\nmodule V() { let u = U(); }\n");
     let top = design.module("T").unwrap();
     let c = top.instance("c").unwrap();
-    assert_eq!(c.builtin().map(|b| b.info().name), Some("cross"));
-    assert_eq!(top.instance("d").unwrap().builtin().map(|b| b.info().name), Some("ddt"));
+    let core = |instance: piperine_lang::pom::Instance<'_>| instance.core_module().map(|module| module.decl().qualified_name());
+    assert_eq!(core(c), Some("core::cross".to_string()));
+    assert_eq!(core(top.instance("d").unwrap()), Some("core::structure::ddt".to_string()));
     assert!(c.module().is_none());
     let user = design.module("V").unwrap().instance("u").unwrap();
     assert_eq!(user.module(), design.module("U"));
-    assert_eq!(user.builtin(), None);
+    assert!(user.core_module().is_none());
 }
 

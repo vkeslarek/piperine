@@ -67,14 +67,6 @@ impl CarrierTyping<'_, '_> {
         self.coded(file, "E0441", node.span, message, "an `Event` where a value is expected");
     }
 
-    /// `settle`: the core `Event` value of §14.9 (§13 rule 10). It has no operand to check; where
-    /// it stands is judged by `infer` like any `Event`: `E0441` outside an event position, a
-    /// guard or a reaction body (§13 rule 8), and combined with `&&` and `||` like any event
-    /// (§13 rule 14) by `logical`.
-    pub(in crate::types) fn settle_event(&self) -> Ty {
-        Ty::Event
-    }
-
     /// `a || b` and `a && b`. `a || b` is an `Event` when both operands are, and `ev && guard`
     /// is an `Event` when `ev` is and `guard` is a `bool`; such an `Event` is judged where it
     /// stands, like any other. Otherwise both operands are `bool`.
@@ -145,52 +137,36 @@ impl CarrierTyping<'_, '_> {
         None
     }
 
-    /// `c.changed()`, `c.rise()` and `c.fall()` on a discrete carrier: an `Event`. `changed` on a
-    /// node is `E0230`; `rise` and `fall` are the edges of a `Bit` of `bool` and of a `Bit<Logic>` of one level
-    /// (`impl Bit<Logic>`, §22.1.5).
-    pub(in crate::types) fn edge_read(&mut self, expr: ExprId, builtin: Builtin, recv: ExprId, args: &[Arg]) -> Option<Ty> {
+    /// `c.changed()` on a discrete carrier: an `Event`. On a node it is `E0230`.
+    pub(in crate::types) fn changed_read(&mut self, expr: ExprId, recv: ExprId, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
-        let name = match builtin {
-            Builtin::Changed => "changed",
-            Builtin::Rise => "rise",
-            _ => "fall",
-        };
         match self.declared_port(recv) {
-            Some((_, Ty::Carrier { value, .. })) if builtin == Builtin::Changed || *value == Ty::Bool || self.expressions().logic_width(&value) == Some(1) => {
+            Some((_, Ty::Carrier { .. })) => {
                 self.expressions().apply(expr, &[], args)?;
                 self.expressions().infer(recv);
-                self.state.result.builtins.insert(expr, builtin);
+                self.state.result.builtins.insert(expr, Builtin::Changed);
                 Some(Ty::Event)
             }
-            Some((_, Ty::Carrier { value, .. })) => {
-                self.checker.refuse_with(file, span, AnalogForm::MethodOnBitItIsEdgeOf, [name.to_string(), value.name(self.checker.state.design).to_string()]);
-                None
-            }
             Some((_, Ty::Node(_))) => {
-                self.coded(file, "E0230", span, format!("`{name}()` applies to a discrete carrier: a node has no change (§5.3.2)"), "`changed()` on a node");
+                self.coded(file, "E0230", span, "`changed()` applies to a discrete carrier: a node has no change (§5.3.2)".to_string(), "`changed()` on a node");
                 None
             }
             _ => {
-                self.refuse_with(file, span, AnalogForm::MethodOnThisReceiver, [name.to_string()]);
+                self.refuse_with(file, span, AnalogForm::MethodOnThisReceiver, ["changed".to_string()]);
                 None
             }
         }
     }
 
     /// The argument of `at`, once typed: a continuous one is `E0442` (§13 rule 11).
-    pub(in crate::types) fn event_arguments(&mut self, name: &str, args: &[Arg]) {
-        match name {
-            "at" => {
-                let Some(arg) = args.first() else { return };
-                if self.analog().continuous(arg.value) {
-                    let file = self.file_of_expr(arg.value);
-                    let span = self.state.design.expr_node(arg.value).span;
-                    let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `analysis(Static)`: it must be a discrete expression (§13 rule 11)".to_string();
-                    self.coded(file, "E0442", span, message, "a continuous `at`");
-                }
-            }
-            _ => {}
+    pub(in crate::types) fn scheduled_time(&mut self, args: &[Arg]) {
+        let Some(arg) = args.first() else { return };
+        if self.analog().continuous(arg.value) {
+            let file = self.file_of_expr(arg.value);
+            let span = self.state.design.expr_node(arg.value).span;
+            let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`: it must be a discrete expression (§13 rule 11)".to_string();
+            self.coded(file, "E0442", span, message, "a continuous `at`");
         }
     }
 

@@ -258,6 +258,15 @@ pub struct Lit {
 }
 
 impl Lit {
+    /// The ABI string of an item whose body or value the core provides (`extern "intrinsic"`, §3 rule 10): accepted in the
+    /// crate `std` only.
+    pub const INTRINSIC_ABI: &'static str = "intrinsic";
+
+    /// Whether this literal is the ABI string `"intrinsic"`.
+    pub fn is_intrinsic_abi(&self) -> bool {
+        matches!(&self.kind, LitKind::Str { text, .. } if text == Self::INTRINSIC_ABI)
+    }
+
     /// The value of a string literal: escapes processed, a raw string verbatim.
     /// `None` for another kind of literal or a string with an undefined escape.
     pub fn str_value(&self) -> Option<String> {

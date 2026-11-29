@@ -347,7 +347,7 @@ fn every_code_the_pom_reports_is_documented() {
 #[test]
 fn every_builtin_row_is_documented() {
     let rows = SpecAppendix::builtin_rows();
-    assert!(rows.len() >= 59 && rows.iter().any(|(n, k)| n == "ddt" && k == "Module"), "the scrape found only {rows:?}");
+    assert!(rows.len() >= 21 && rows.iter().any(|(n, k)| n == "gnd" && k == "Node"), "the scrape found only {rows:?}");
     let table = PomDocs::section_rows(&PomDocs::page_of("resolution.md"), "## The built-in table");
     let mut missing = Vec::new();
     for (name, kind) in &rows {

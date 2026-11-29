@@ -394,7 +394,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `Real` (so it is no
-    /// `Dual`): a bool or integer param, a carrier, `analysis(Static)`.
+    /// `Dual`): a bool or integer param, a carrier, `is_static()`.
     pub(crate) fn is_plain(&self, s: Source) -> bool {
         match s {
             Source::Param(p) | Source::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.ty != ValueType::F64),
@@ -403,7 +403,7 @@ impl<'a> AnalogPrinter<'a> {
         }
     }
 
-    /// The type of read `s` in a generic block: `R`, `bool` (a `bool` param, `analysis(Static)`),
+    /// The type of read `s` in a generic block: `R`, `bool` (a `bool` param, `is_static()`),
     /// an integer, or for a carrier the `T` its pin decodes to.
     pub(crate) fn block_type(&self, s: Source) -> Result<String, Error> {
         match s {

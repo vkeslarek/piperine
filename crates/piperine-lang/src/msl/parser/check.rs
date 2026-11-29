@@ -379,17 +379,6 @@ impl ParseCheck {
             }
             ExprKind::Break(v) | ExprKind::Return(v) => v.iter().for_each(|x| sub(x)),
             ExprKind::Call { callee, args, params } => {
-                if let ExprKind::Path(p) = &callee.kind {
-                    if ctx != Ctx::Analog && p.segments.len() == 1 && p.segments[0].ident.name == "bound_step" {
-                        out.push(ParseCheck::misplaced(
-                            ctx,
-                            "`bound_step`",
-                            e.span.0,
-                            "call `bound_step` from an `analog` block",
-                            "`bound_step` bounds the analog time step: call it from an `analog` block",
-                        ));
-                    }
-                }
                 ParseCheck::argument_order(args, out);
                 let mut sub = |x: &Expr| ParseCheck::expression(x, ctx, out);
                 sub(callee);

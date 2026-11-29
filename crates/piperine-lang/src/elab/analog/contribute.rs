@@ -17,7 +17,7 @@ use crate::elab::elaborator::Scope;
 use super::selectors::ContributionRecord;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{self, BinOp, ExprId, ExprKind, UnOp};
+use crate::pom::{self, BinOp, ExprId, ExprKind, LanguageItem, UnOp};
 use crate::types::Callee;
 
 /// A signed leaf of the top-level chain of a contribution's right side.
@@ -137,7 +137,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether `expr` is a call of the core module `ddt`.
     pub(super) fn is_ddt(&self, expr: ExprId) -> bool {
-        matches!(self.state.design.expr_node(expr).kind, ExprKind::Call { .. }) && matches!(self.state.types.callee(expr), Some(Callee::Core(id)) if id.info().name == "ddt")
+        matches!(self.state.design.expr_node(expr).kind, ExprKind::Call { .. }) && matches!(self.state.types.callee(expr), Some(Callee::CoreModule(LanguageItem::Ddt)))
     }
 
     /// The addends of `leaves`: one per `ddt` leaf, one per maximal run of the others. Every

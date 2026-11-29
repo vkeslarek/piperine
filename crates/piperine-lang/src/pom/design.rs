@@ -6,11 +6,12 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{ExprNode, PatNode, PathNode, StmtNode, TypeNode};
+use super::body::{ExprNode, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
 use super::decl::{DeclData, DeclKind, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
-use super::language_items::LanguageItems;
+use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
+use super::resolution::Resolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
 use crate::msl::Span;
@@ -154,6 +155,40 @@ impl Design {
     /// The declarations of `std` the compiler gives a meaning to, each found once by its `std` path.
     pub fn language_items(&self) -> &LanguageItems {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))
+    }
+
+    /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
+    /// `None` when it is neither.
+    pub fn core_function_class(&self, declaration: DeclId) -> Option<CoreFunctionClass> {
+        self.language_items().item(declaration).filter(|item| item.is_core_function() || item.is_core_module())?;
+        let namespace = self.decl_data(declaration).parent.and_then(|parent| self.language_items().item(parent));
+        Some(match namespace {
+            Some(LanguageItem::CoreSolve) => CoreFunctionClass::Solve,
+            Some(LanguageItem::CoreAnalog) => CoreFunctionClass::Analog,
+            Some(LanguageItem::CoreStructure) => CoreFunctionClass::Structure,
+            _ => CoreFunctionClass::Constant,
+        })
+    }
+
+    /// Whether the declaration `declaration` is `outer` or is declared inside it, at any depth.
+    pub fn is_declared_within(&self, declaration: DeclId, outer: DeclId) -> bool {
+        std::iter::successors(Some(declaration), |at| self.decl_data(*at).parent).any(|at| at == outer)
+    }
+
+    /// Whether `name` is the name of the declaration of the language item `item` (a method call `x.encode()` names
+    /// `Repr::encode` so, the receiver's type deciding which `impl` it calls).
+    pub fn is_library_name(&self, name: &str, item: LanguageItem) -> bool {
+        self.language_items().declaration(item).and_then(|declaration| self.decl_data(declaration).name.as_ref()).is_some_and(|declared| declared.text == name)
+    }
+
+    /// Whether the path segment `member` names the member `item` of a library trait (`Repr::WIDTH`): it resolved to
+    /// the item's declaration, or - after a built-in type, whose members are left for inference (`u8::WIDTH`) - it
+    /// is written with the name that declaration has.
+    pub fn is_library_member(&self, member: &PathSegment, item: LanguageItem) -> bool {
+        match member.res {
+            Resolution::Deferred(_) => self.is_library_name(&member.name.text, item),
+            resolution => self.language_items().names(resolution, item),
+        }
     }
 
     /// The by-name tables, built on first use.

@@ -5,14 +5,14 @@ mod devices;
 use devices::*;
 
 /// A capacitor that starts charged (§16 H7): the transient's operating point holds it at `ic`,
-/// every other solve is the capacitor (in a sweep `analysis(Static)` and `analysis(Transient)` are
+/// every other solve is the capacitor (in a sweep `is_static()` and `analysis(Analysis::Transient)` are
 /// false, so its admittance is `jω·c`, §11.1.5).
 module CapIc(p: Electrical, n: Electrical) {
     c: f64 where c >= 0.0;
     ic: f64 = 0.0;
 }
 analog for CapIc {
-    if analysis(Transient) && analysis(Static) { v(p, n) +> ic; }
+    if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }
     else { i(p, n) +> ddt(c * v(p, n)); }
 }
 

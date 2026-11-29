@@ -84,7 +84,7 @@ fn a_bad_struct_expression_is_e0186_naming_the_field() {
     CheckedSource::assert_refused(&CheckedSource::source(items, "let p = P { x: 1.0 };"), "E0186", "`y`");
     CheckedSource::assert_refused(&CheckedSource::source(items, "let p = P { x: 1.0, y: 2.0, x: 3.0 };"), "E0186", "`x` is named twice");
     // an unknown field of a struct literal is found where names resolve (the pom classifier)
-    assert_eq!(PomSource::codes(&PomSource::build(&CheckedSource::source(items, "let p = P { x: 1.0, y: 2.0, z: 3.0 };"))), ["E0186"]);
+    assert_eq!(PomSource::codes(&PomSource::with_traits(&CheckedSource::source(items, "let p = P { x: 1.0, y: 2.0, z: 3.0 };"))), ["E0186"]);
     CheckedSource::assert_refused(&CheckedSource::source(items, "let p = P { x: 1.0, y: 2.0 }; let z = p.z;"), "E0186", "no field `z`");
     CheckedSource::assert_refused(&CheckedSource::source("", "let t = (1.0, 2.0); let z = t.2;"), "E0186", "no field `2`");
     // a field is checked against its type
@@ -95,7 +95,7 @@ fn a_bad_struct_expression_is_e0186_naming_the_field() {
 fn struct_update_syntax_is_a_parse_error() {
     // §1.3.3 and B.3.7: there is no form that copies the remaining fields from another value (D3).
     let src = CheckedSource::source("struct P { x: f64, y: f64 }", "let a = P { x: 1.0, y: 2.0 }; let b = P { x: 3.0, ..a };");
-    let design = PomSource::build(&src);
+    let design = PomSource::with_traits(&src);
     assert!(!design.diagnostics().is_empty(), "`..base` must not parse");
 }
 
@@ -149,7 +149,7 @@ fn payload_enums_build_and_match() {
     // a variant with fields used as a bare name needs its fields
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Data(u8) }", "let t = Tx::Data;"), "P0001", "has fields");
     // a field the variant lacks, and a payload that does not contain the enum (§1.3.8)
-    assert_eq!(PomSource::codes(&PomSource::build(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Frame { n: u3 } }", "let t = Tx::Frame { m: 1 };"))), ["E0186"]);
+    assert_eq!(PomSource::codes(&PomSource::with_traits(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Frame { n: u3 } }", "let t = Tx::Frame { m: 1 };"))), ["E0186"]);
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum L { Nil, Cons(u8, L) }\nfn f(l: L) {}", "let h = f;"), "E0186", "contains itself");
 }
 
@@ -267,7 +267,7 @@ fn debug_and_hash_derives_are_accepted() {
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(Hash)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"), "E0180", "`Hash`");
     // an unknown derive name is E0161 at the name, and `Clone` and `Copy` are unknown names
     for name in ["Clone", "Copy", "Frobnicate"] {
-        let design = PomSource::build(&CheckedSource::source(&format!("#[derive({name})]\nstruct Pt {{ x: f64 }}"), "let p = Pt { x: 1.0 };"));
+        let design = PomSource::with_traits(&CheckedSource::source(&format!("#[derive({name})]\nstruct Pt {{ x: f64 }}"), "let p = Pt { x: 1.0 };"));
         assert_eq!(PomSource::codes(&design), ["E0161"], "{name}");
     }
 }

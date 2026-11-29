@@ -4,7 +4,7 @@
 //! the embedded standard library.
 
 
-use piperine_lang::pom::{ExprId, ExprKind};
+use piperine_lang::pom::{Design, ExprId, ExprKind};
 use piperine_lang::types::{Builtin, Ty, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -58,10 +58,13 @@ fn event_expressions_are_typed() {
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
         assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&Ty::Event), "{name}");
     }
-    let builtins: Vec<Option<Builtin>> = ["changed", "rise", "fall"].iter().flat_map(|n| (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == *n)).map(|e| types.builtin(e)).collect::<Vec<_>>()).collect();
-    assert_eq!(builtins.iter().filter(|b| **b == Some(Builtin::Changed)).count(), 2);
-    assert_eq!(builtins.iter().filter(|b| **b == Some(Builtin::Rise)).count(), 4);
-    assert_eq!(builtins.iter().filter(|b| **b == Some(Builtin::Fall)).count(), 2);
+    let builtins_of = |name: &str| -> Vec<Option<Builtin>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == name)).map(|e| types.builtin(e)).collect() };
+    // the two written here and the one in each of the bodies of `rise` and `fall`
+    assert_eq!(builtins_of("changed").iter().filter(|b| **b == Some(Builtin::Changed)).count(), 4);
+    // `rise` and `fall` are `std` methods, compiled from their bodies: no built-in stands for them (S14).
+    assert_eq!(builtins_of("rise").len(), 4);
+    assert_eq!(builtins_of("fall").len(), 2);
+    assert!(builtins_of("rise").into_iter().chain(builtins_of("fall")).all(|b| b.is_none()));
 
     // As the heads of reactions, a guard of any `bool` included.
     let src = ReactionSource::with_heads(&["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"]);
@@ -72,10 +75,10 @@ fn event_expressions_are_typed() {
         assert!(!found.is_empty() && found.iter().all(|e| types.ty(*e) == Some(&Ty::Event)), "{head}: {found:?}");
     }
 
-    // `rise` and `fall` are the edges of a `Bit` of `bool`; a node has no `changed`.
+    // `rise` and `fall` are the edges of a `Bit` of `bool` (`impl Bit` of `std`): another `Bit` is a receiver of the wrong type; a node has no `changed`.
     let d = CheckedSource::standard_expected_diagnostics("module Top(in c: Bit<u8>) { let e = c.rise(); }");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
-    assert!(d[0].diagnostic.message.contains("rise") && d[0].diagnostic.message.contains("Bit<u8>"), "{}", d[0].diagnostic.message);
+    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert!(d[0].diagnostic.message.contains("Bit<u8>"), "{}", d[0].diagnostic.message);
     let src = "module Top(p: Electrical) { let e = p.changed(); }";
     let d = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0230".to_string()], "p.changed()"));
@@ -90,10 +93,10 @@ fn event_expressions_are_typed() {
 
 #[test]
 fn settle_is_an_event_in_every_event_position() {
-    // §13 rule 10: `settle` is a core `Event` value; §13 rule 14: it combines with `&&` and `||`
-    // like any event. It replaces the `P0001` "built-in `settle`" this test pinned (L52,
+    // §13 rule 10: `settle()` is a core `Event` (a function of `std::core` since code-clarity T107); §13 rule 14: it
+    // combines with `&&` and `||` like any event. It replaces the `P0001` "built-in `settle`" this test pinned (L52,
     // unknown-semantics-events UE-03).
-    let heads = ["settle", "settle && en", "settle || clk.rise()", "clk.rise() || settle", "(settle || clk.changed()) && en"];
+    let heads = ["settle()", "settle() && en", "settle() || clk.rise()", "clk.rise() || settle()", "(settle() || clk.changed()) && en"];
     let src = ReactionSource::with_heads(&heads);
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
@@ -102,7 +105,7 @@ fn settle_is_an_event_in_every_event_position() {
         assert!(!found.is_empty() && found.iter().all(|e| types.ty(*e) == Some(&Ty::Event)), "{head}: {found:?}");
     }
     // a body `let` is an event position, and the name it binds stands in a head
-    let src = "module Top(in clk: Bit, in en: Bit) { let s = settle; let t = s || clk.fall(); }";
+    let src = "module Top(in clk: Bit, in en: Bit) { let s = settle(); let t = s || clk.fall(); }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for name in ["s", "t"] {
@@ -111,12 +114,22 @@ fn settle_is_an_event_in_every_event_position() {
 }
 
 #[test]
+fn a_bare_settle_is_a_function_and_no_event_e0430() {
+    // code-clarity T107 (user decision 2026-11-29): `settle` is `extern "intrinsic" fn settle() -> Event`, so the event is the
+    // call `settle()`; the bare name is the function, `fn() -> Event`, and a head that is no `Event` is `E0430` (§12.1.10).
+    let src = ReactionSource::with_heads(&["settle"]);
+    let d = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(&src, &d[0])), (vec!["E0430".to_string()], "settle"));
+    assert!(d[0].diagnostic.message.contains("fn() -> Event"), "{}", d[0].diagnostic.message);
+}
+
+#[test]
 fn settle_outside_an_event_position_is_e0441() {
-    // §13 rule 8, rule 10: `settle` is an `Event` and is never carried, stored or passed
+    // §13 rule 8, rule 10: `settle()` is an `Event` and is never carried, stored or passed
     let cases: [(&str, &str); 3] = [
-        ("module Top(in clk: Bit, out q: Bit) { q = settle; }", "settle"),
-        ("module Top(in clk: Bit) { }\nanalog for Top { let x = settle; }", "settle"),
-        ("fn pick(e: bool) -> bool { e }\nmodule Top(in clk: Bit) { let y = pick(settle); }", "settle"),
+        ("module Top(in clk: Bit, out q: Bit) { q = settle(); }", "settle()"),
+        ("module Top(in clk: Bit) { }\nanalog for Top { let x = settle(); }", "settle()"),
+        ("fn pick(e: bool) -> bool { e }\nmodule Top(in clk: Bit) { let y = pick(settle()); }", "settle()"),
     ];
     for (src, at) in cases {
         let d = CheckedSource::standard_expected_diagnostics(src);
@@ -184,12 +197,12 @@ fn an_event_outside_an_event_position_is_e0441() {
 #[test]
 fn a_continuous_at_is_e0442() {
     // DIG-05 AC 5 (§13 rule 11): the argument of `at` is a discrete expression: no probe, no
-    // `now()`, no `analysis(Static)`, directly or through a `let`.
+    // `now()`, no `is_static()`, directly or through a `let`.
     for (body, at) in [
         ("let e = at(now() + 1n);", "now() + 1n"),
         ("let e = at(v(p));", "v(p)"),
         ("let t = v(p) * 2.0; let e = at(t);", "t"),
-        ("let e = at(if analysis(Static) { 1.0 } else { 2.0 });", "if analysis(Static) { 1.0 } else { 2.0 }"),
+        ("let e = at(if is_static() { 1.0 } else { 2.0 });", "if is_static() { 1.0 } else { 2.0 }"),
     ] {
         let src = format!("module Top(p: Electrical) {{ {body} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
@@ -505,12 +518,18 @@ fn cross_takes_ttol_and_etol_by_position_and_by_name() {
         let bound: Vec<Option<&str>> = types.binding(call).unwrap_or_else(|| panic!("no binding for `{head}`")).iter().map(|s| s.map(|e| &src[design.expr_node(e).span.range()])).collect();
         assert_eq!(bound, wanted, "{head}");
     }
-    // A name that is no parameter, one bound twice, `e` by name, and a count the row cannot take
-    // (the plain mismatch of a core primitive's own count).
+    // A name that is no parameter, one bound twice, `e` by name, and a count the declaration cannot take (the plain
+    // mismatch of a core module's own count). Since code-clarity T107 the names are `cross`'s declared ports, so a name
+    // is judged where any module's named argument is, at resolution (`E0140` there), the count by the checker of a design
+    // that resolves.
     for (head, code) in [("cross(v(p), atol: 1u)", "E0140"), ("cross(v(p), 1p, ttol: 2p)", "E0140"), ("cross(v(p), e: 1.0)", "E0140"), ("cross(v(p), 1p, 1u, 2u)", "E0141"), ("cross()", "E0141")] {
         let src = ReactionSource::with_heads(&[head]);
-        let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), [code], "{head}");
+        let design = Design::builder().source("top.msl", &src).build();
+        let codes: Vec<String> = match design.diagnostics() {
+            [] => CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)),
+            resolved => resolved.iter().map(|d| d.diagnostic.code.to_string()).collect(),
+        };
+        assert_eq!(codes, [code], "{head}");
     }
 }
 

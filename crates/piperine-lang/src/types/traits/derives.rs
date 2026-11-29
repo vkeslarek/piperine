@@ -8,7 +8,7 @@
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{AttrArgNode, AttrInputNode, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, Resolution};
+use crate::pom::{AttrArgNode, AttrInputNode, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LanguageItem, Resolution};
 
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
@@ -50,11 +50,30 @@ impl DerivedTrait {
         }
     }
 
-    /// Whether `decl` carries `#[derive(.., name, ..)]`: any trait name, `Repr` included.
-    pub(in crate::types) fn is_listed(design: &Design, decl: DeclId, name: &str) -> bool {
+    /// The trait's language item: its declaration in `std/traits.msl`.
+    pub(in crate::types) fn item(self) -> LanguageItem {
+        match self {
+            Self::PartialEq => LanguageItem::PartialEq,
+            Self::Eq => LanguageItem::Eq,
+            Self::PartialOrd => LanguageItem::PartialOrd,
+            Self::Ord => LanguageItem::Ord,
+            Self::Default => LanguageItem::Default,
+            Self::Debug => LanguageItem::Debug,
+            Self::Hash => LanguageItem::Hash,
+        }
+    }
+
+    /// The trait of H.8 the language item `item` is, `None` for any other item.
+    pub(in crate::types) fn of_item(item: LanguageItem) -> Option<DerivedTrait> {
+        Self::ALL.into_iter().find(|which| which.item() == item)
+    }
+
+    /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` resolves to the library trait `item` (`Repr`
+    /// included): a model's own trait of the same name is another trait.
+    pub(in crate::types) fn is_listed(design: &Design, decl: DeclId, item: LanguageItem) -> bool {
         design.decl_data(decl).meta.attrs.iter().any(|attr| {
             let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == "derive");
-            is_derive && matches!(&attr.input, AttrInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttrArgNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| s.name.text == name))))
+            is_derive && matches!(&attr.input, AttrInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttrArgNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.res, item)))))
         })
     }
 
@@ -105,7 +124,7 @@ impl TraitTyping<'_, '_> {
             Ty::Tuple(items) => items.iter().all(|item| self.implements(item, which)),
             // H.8 rule 6: a generic type implements a trait when it derives it and its arguments do
             Ty::Struct(nominal) | Ty::Enum(nominal) => {
-                (self.expressions().derives(nominal.decl, which.name()) || self.written_impl(ty, which))
+                (self.expressions().derives(nominal.decl, which.item()) || self.written_impl(ty, which))
                     && nominal.arguments.iter().all(|argument| match argument {
                         GenericValue::Type(ty) => self.implements(ty, which),
                         _ => true,
@@ -136,20 +155,20 @@ impl TraitTyping<'_, '_> {
         let is_enum = matches!(self.state.design.decl_data(decl).kind, DeclKind::Enum(_));
         let name = if is_enum { Ty::enumeration(decl) } else { Ty::structure(decl) }.name(self.state.design);
         let mut clean = true;
-        let derived: Vec<DerivedTrait> = DerivedTrait::ALL.into_iter().filter(|t| self.expressions().derives(decl, t.name())).collect();
+        let derived: Vec<DerivedTrait> = DerivedTrait::ALL.into_iter().filter(|t| self.expressions().derives(decl, t.item())).collect();
         for which in derived {
             let trait_name = which.name();
             if is_enum && which == DerivedTrait::Default {
                 self.derive_refused(file, span, format!("`#[derive(Default)]` on {name}: an enum does not derive `Default` (H.8 rule 4)"));
                 clean = false;
             }
-            if let Some(missing) = which.requires().iter().find(|needed| !self.expressions().derives(decl, needed.name())) {
+            if let Some(missing) = which.requires().iter().find(|needed| !self.expressions().derives(decl, needed.item())) {
                 self.derive_refused(file, span, format!("`#[derive({trait_name})]` on {name} needs `#[derive({})]` too (H.8 rules 2 and 3)", missing.name()));
                 clean = false;
             }
             if let Some(field) = fields.iter().find(|field| !field.ty.has_param() && !self.implements(&field.ty, which)) {
                 let type_name = field.ty.name(self.state.design);
-                if which == DerivedTrait::PartialEq && !self.state.traits.builtin_functions("PartialEq", "eq", &field.ty).is_empty() {
+                if which == DerivedTrait::PartialEq && !self.state.traits.library_functions(LanguageItem::EqualFunction, &field.ty).is_empty() {
                     let field_name = field.name.as_deref().unwrap_or("a positional field");
                     let message = format!("`#[derive(PartialEq)]` on {name}: the field `{field_name}` of type `{type_name}` compares with an `impl PartialEq` whose result is not a `bool`, so the derived `==` has no `bool` to give (H.10, §22.1.2 rule 5)");
                     self.coded(file, "E0187", span, message, "a field whose `==` is not a `bool`");
@@ -236,7 +255,7 @@ impl TraitTyping<'_, '_> {
             Ty::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
             Ty::Option(inner) => self.repr_levels(inner)?.checked_add(1),
             Ty::Struct(_) | Ty::Enum(_) if self.hand_written_levels(ty).is_some() => self.hand_written_levels(ty),
-            Ty::Struct(nominal) if self.expressions().derives(nominal.decl, "Repr") => {
+            Ty::Struct(nominal) if self.expressions().derives(nominal.decl, LanguageItem::Repr) => {
                 let substitution = self.generics().nominal_substitution(nominal);
                 let fields: Vec<Ty> = self.expressions().fields_of(nominal.decl)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.ty)).collect();
                 self.repr_sum(&fields)
@@ -254,7 +273,7 @@ impl TraitTyping<'_, '_> {
     /// The levels of a derived enum: the tag, then the widest payload (§2 rules 2, 5 and 6).
     fn enum_levels(&mut self, nominal: &Nominal) -> Option<u32> {
         let decl = nominal.decl;
-        if !self.expressions().derives(decl, "Repr") {
+        if !self.expressions().derives(decl, LanguageItem::Repr) {
             return None;
         }
         let substitution = self.generics().nominal_substitution(nominal);
@@ -275,7 +294,7 @@ impl TraitTyping<'_, '_> {
     /// `#[derive(Repr)]` on `decl` whose fields are `fields` requires every field to have a `Repr`
     /// (§2 rule 3): a field without one is `E0110` naming it. `false` when one is refused.
     pub(in crate::types) fn judge_repr(&mut self, decl: DeclId, file: FileId, fields: &[FieldType]) -> bool {
-        if !self.expressions().derives(decl, "Repr") {
+        if !self.expressions().derives(decl, LanguageItem::Repr) {
             return true;
         }
         let mut clean = true;

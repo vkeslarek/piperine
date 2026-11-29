@@ -151,7 +151,7 @@ analog for Vco {
 | Instances | `ph` names one `idtmod` instance, placed by the body `let` (§8.2, §8.3.3). Inside it: one `idt` on a `State` node and two `cross` instances. `Vco` adds one `above` and one `cross`. |
 | Branches | `Vco` contributes to no branch. `vctl` is probed only, so the module draws no flow from it (§11 rule 4). |
 | Arguments | `ic = 0.0`, `modulus = 1.0`, `offset = −0.5` (§3.2). Then `lo = −0.5` and `start = −0.5 + 0.5.rem_euclid(1.0) = 0.0`. |
-| Operating point | `idt` has an `ic` and `analysis(Static)` holds, so its node is held at `base.unwrap_or(start) = 0.0` (§8.3): `base` starts at `None`. `ph = 0`. |
+| Operating point | `idt` has an `ic` and `is_static()` holds, so its node is held at `base.unwrap_or(start) = 0.0` (§8.3): `base` starts at `None`. `ph = 0`. |
 | `(0, 0)` | `clk ← false` is committed. `above(ph + 0.25)` fires through its `init() && e > 0.0` arm, since `0.25 > 0` (§22.2). `cross(ph − 0.25)` cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
 | `(0, 1)` | `clk ← true` applies. `clk.rise()` fires for readers of `clk`. |
 | Rising edge | When `ph` rises through −0.25 the `cross` inside `above` is located (§17.3). The instant is rounded up to a tick and is a time point. |
@@ -199,18 +199,18 @@ analog for DacRamp {
 | The first argument | `x` is an `in` port of `transition`. The expression bound to it is an anonymous definition (§8.1): discrete and recomputed when `code` changes. It reads no probe (§8.2.5). |
 | The other arguments | `td`, `tr`, `tf` are value inputs of type `Option<f64>`; each `f64` argument becomes `Some` (§3.2). |
 | Drives | The anonymous definition is the parent's drive of `x`. `transition` drives its own `xd`, `y0`, `y1`, `t0`, `dt`. `DacRamp` contributes potential to `(vout, gnd)`. |
-| `(0, 0)` | `x` settles to `vref · code / 256`; `x.changed()` fires (§13 rule 6). `xd = x after 0` makes its first commit for `(0, 1)` (§8.2.4). The reaction `on x.changed() && analysis(Static)` commits `y0 <- x; y1 <- x`. |
-| Operating point | The result is `x` while `analysis(Static)` holds. The output equals the code's level, with no ramp. |
-| `(0, 1)` | `xd`, `y0`, `y1` apply. `xd.changed()` fires, but its reaction is guarded by `!analysis(Static)` and does not run. `analog` reads carriers that changed, so the equilibrium is solved again and gives the same answer (§16 step 4). |
-| First step | `analysis(Static)` is false and `dt = 0`, so the result is `y1`, which equals `x`. The release is not a discontinuity. |
+| `(0, 0)` | `x` settles to `vref · code / 256`; `x.changed()` fires (§13 rule 6). `xd = x after 0` makes its first commit for `(0, 1)` (§8.2.4). The reaction `on x.changed() && is_static()` commits `y0 <- x; y1 <- x`. |
+| Operating point | The result is `x` while `is_static()` holds. The output equals the code's level, with no ramp. |
+| `(0, 1)` | `xd`, `y0`, `y1` apply. `xd.changed()` fires, but its reaction is guarded by `!is_static()` and does not run. `analog` reads carriers that changed, so the equilibrium is solved again and gives the same answer (§16 step 4). |
+| First step | `is_static()` is false and `dt = 0`, so the result is `y1`, which equals `x`. The release is not a discontinuity. |
 | Code change at `(t, n)` | `x` is recomputed in microstep `n` (§8.2.1). `xd` follows at `n + 1`. Its reaction commits `y0 <- y`, `y1 <- to`, `t0 <- now()`, `dt <- tr` or `tf`, read at that instant (§8.2, `let`). |
 | Near corner, `(t, n + 2)` | The four carriers apply; `analog` reads them: a jump. With `now() == t0` the clamp is 0 and the result is `y0`, the old output. The value is continuous. |
 | Far corner, `t + tedge` | `at(t0 + dt)` fires and commits `dt <- 0.0`. One microstep later the result is `y1`. The clamp was 1, so the value is continuous again. |
 | Mid-ramp change | The reaction reads the current ramp value as `y`, so the new edge leaves from there. `t0` changes, which re-arms `at` to the new far corner (§13 rule 4). |
 | Equal levels | A change to the level already held gives `dt <- 0.0`: no ramp and no far corner. |
 | Time points | Both corners of every edge (§17.2.2). The ramp between them is a function of `now()` with no corner (§17.3). |
-| `Dc` sweep | Each code change runs `on x.changed() && analysis(Static)`. The output follows the code at every point (§16.1). |
-| `Ac` | The sweep runs with `analysis(Static)` false and `dt = 0`: the result is the constant `y1`. The branch is a potential source of zero small-signal value. |
+| `Dc` sweep | Each code change runs `on x.changed() && is_static()`. The output follows the code at every point (§16.1). |
+| `Ac` | The sweep runs with `is_static()` false and `dt = 0`: the result is the constant `y1`. The branch is a potential source of zero small-signal value. |
 | `Noise` | No `noise` instance. |
 | Initial state | `xd`, `y0`, `y1`, `t0` and `dt` start at `0.0` (§22.2.11 rules 7 and 8): before the first edge the output rests at `0.0`. |
 

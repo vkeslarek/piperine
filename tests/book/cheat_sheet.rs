@@ -104,7 +104,7 @@ fn the_analog_card_runs() {
 
 #[test]
 fn the_digital_card_runs() {
-    // cheatsheet#5 (run): the four reactions, the last `on settle { require("hi", v(p, n) <= hi); }`: the
+    // cheatsheet#5 (run): the four reactions, the last `on settle() { require("hi", v(p, n) <= hi); }`: the
     // `settle` event runs since unknown-semantics-events T5 (L52). The third reaction commits the pulse to
     // `q`, a `Bit`, not to the node `p` the check probes (E0222 otherwise): the card says `q` since T6
     let chapter = Chapter::read();
@@ -172,15 +172,15 @@ fn the_files_card_runs() {
 #[test]
 fn a_name_of_yours_hides_the_library_but_not_the_core() {
     // cheatsheet~a9561024: "Yours hides both, except a core name (E0457)": a `fn db20` of the crate is the one
-    // its scope finds, where the library's `db20(10.0)` is 20 dB, and a `fn ddt` is `E0457`
+    // its scope finds, where the library's `db20(10.0)` is 20 dB, and a `fn gnd` is `E0457`
     let own = "fn db20(x: f64) -> f64 { 42.0 }\nmodule Top() { signal a: Electrical; }\nanalog for Top { v(a) +> db20(10.0); }\n";
     let ran = Model::written("own.msl", own).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.signal("Top.a"), 42.0, "this crate's db20 hides the library's");
     let library = "module Top() { signal a: Electrical; }\nanalog for Top { v(a) +> db20(10.0); }\n";
     let ran = Model::written("library.msl", library).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!((ran.signal("Top.a") - 20.0).abs() < 1e-9, "the library's db20 of 10 is 20 dB: {}", ran.signal("Top.a"));
-    let faulty = Faulty::elaborating("cheatsheet~a9561024", "fn ddt(x: f64) -> f64 { x }\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0457").message, "`ddt` is a core primitive and cannot be redefined (§14 rule 1)");
+    let faulty = Faulty::elaborating("cheatsheet~a9561024", "fn gnd() {}\nmodule Top() { }\n", "Top");
+    assert_eq!(faulty.first("E0457").message, "`gnd` is a core primitive and cannot be redefined (§14 rule 1)");
 }
 
 #[test]

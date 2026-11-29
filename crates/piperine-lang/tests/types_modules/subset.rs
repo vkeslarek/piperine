@@ -44,7 +44,7 @@ impl Row {
     /// The source of the row after `HEAD`, and the diagnostics of checking it, which must not check clean.
     fn check(&self) -> (String, Vec<DesignDiagnostic>) {
         let src = format!("{HEAD}{}", self.source);
-        let design = PomSource::build(&src);
+        let design = PomSource::with_traits(&src);
         assert!(design.diagnostics().is_empty(), "{}: the source must parse and resolve: {:?}\n{src}", self.construct, PomSource::codes(&design));
         match Types::check(&design, "Top") {
             Ok(_) => panic!("{}: expected a P0001, the check passed\n{src}", self.construct),
@@ -87,24 +87,24 @@ fn unreached_items_are_not_reported() {
          digital for Digital {{ }}\n\
          module Top(a: E) {{ let r = Resistor {{ r: 1.0 }}(a, gnd); }}"
     );
-    let design = PomSource::build(&src);
+    let design = PomSource::with_traits(&src);
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     assert_eq!(types.reached().len(), 2, "only Top and Resistor are reached");
 
     // The same names, reached, are refused.
     let reached = format!("{HEAD}fn loops(x: f64) -> f64 {{ let s = include_str!(\"a.txt\"); x }}\nmodule Top() {{ }}\nanalog for Top {{ let x = loops(1.0); }}");
-    let design: Design = PomSource::build(&reached);
+    let design: Design = PomSource::with_traits(&reached);
     assert!(Types::check(&design, "Top").is_err());
 }
 
-/// Constructs that only resolve against the real standard library: `Bit` and `Repr` are
-/// refused by name as well.
+/// Constructs that only resolve against the real standard library: `Repr`, a trait of `std`, written as a type is refused
+/// as any trait is.
 const STD_ROWS: &[Row] = &[
     // `others()` on a one-driver carrier left this table when resolved-nets T3 typed it (`types_natures::others_on_a_one_driver_carrier_is_e0224`).
     // `element definition` left this table when composite-values T76 typed it (`types_carrier_arrays`).
     // `a resolved nature` left this table when resolved-nets T16 typed it (`types_natures::an_impl_resolve_makes_a_discrete_nature_resolved`); the elaborator still refuses it by name (`elab_unlowered`) until T18.
-    Row { construct: "Repr", source: "module Top() { }\nanalog for Top { let x: Repr = 1.0; }", names: "`Repr`" },
+    Row { construct: "Repr", source: "module Top() { }\nanalog for Top { let x: Repr = 1.0; }", names: "`trait` item used as a type" },
 ];
 
 #[test]

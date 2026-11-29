@@ -302,12 +302,12 @@ impl ModuleGrammar {
             public: false,
             kind: ModuleItemKind::Gen(g),
         };
-        // A commit, a contribution or a reaction written where only items go:
-        // parsed as the statement it is, so one diagnostic names it (E0404).
+        // A commit, a contribution, a reaction or an expression statement (a call: `bound_step(dt);`) written where only
+        // items go: parsed as the statement it is, so one diagnostic names it (E0404).
         let starts_behavior = TokenInput::first_of(vec![
             any().filter(|t: &Token| matches!(t, Token::Kw(Kw::On))).rewind().ignored().boxed(),
             ModuleGrammar::statement_with_arrow().boxed(),
-            select! { Token::Ident(s) if s == "bound_step" => () }.then(TokenInput::punctuation(Punct::LParen)).rewind().ignored().boxed(),
+            h.expr.clone().then(TokenInput::punctuation(Punct::Semi)).rewind().ignored().boxed(),
             select! { Token::Ident(s) if s == "emit" => () }.then(TokenInput::punctuation(Punct::Not)).rewind().ignored().boxed(),
         ]);
         let stray = starts_behavior
@@ -322,14 +322,14 @@ impl ModuleGrammar {
                     StmtKind::Commit { .. } => "a commit (`<-`)",
                     StmtKind::Contribution { .. } => "a contribution (`+>`)",
                     StmtKind::Reaction(_) => "`on`",
-                    _ => "`bound_step`",
+                    _ => "an expression statement",
                 };
                 let d = ParseCheck::misplaced(
                     check::Ctx::Module,
                     what,
                     s.span.0,
                     "",
-                    "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a `bound_step` call in an `analog` block; a module body holds declarations and definitions",
+                    "a commit belongs in a reaction (`on event { .. }`) of a `digital` block, a contribution or a call statement (`bound_step(dt);`) in an `analog` block; a module body holds declarations and definitions",
                 );
                 emitter.emit(Rich::custom(
                     s.span.0,

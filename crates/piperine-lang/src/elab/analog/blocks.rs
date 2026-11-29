@@ -7,7 +7,7 @@ use piperine_ir::{AnalysisKind, Branch, BranchKind, Env, Expr, ExprId as Lowered
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
 use crate::types::Callee;
-use crate::pom::{BehaviorKind, BuiltinId, BuiltinKind, DeclId, DeclKind, ExprId, ExprKind, Resolution, StmtKind};
+use crate::pom::{BehaviorKind, BuiltinKind, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, Resolution, StmtKind};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -52,8 +52,10 @@ impl AnalogLowering<'_, '_, '_> {
         // The type checker lets a module read the flow of a branch it drives with a potential.
         let flow = match &self.state.design.expr_node(*callee).kind {
             ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(q)) => matches!(&self.state.design.decl_data(q).kind, DeclKind::Quantity(data) if data.role == crate::pom::QuantityRole::Flow),
-                Some(Resolution::Builtin(id)) => id.info().name == "flow",
+                Some(Resolution::Decl(q)) => match &self.state.design.decl_data(q).kind {
+                    DeclKind::Quantity(data) => data.role == crate::pom::QuantityRole::Flow,
+                    _ => self.state.design.language_items().probe_role(Resolution::Decl(q)) == Some(crate::pom::QuantityRole::Flow),
+                },
                 _ => false,
             },
             _ => false,
@@ -167,49 +169,75 @@ impl AnalogLowering<'_, '_, '_> {
         None
     }
 
-    /// A call of a core primitive of the subset: an environment read, a `limit` or an `ac_stim`
-    /// site. A site is numbered when it is met, so numbering follows the source.
-    pub(in crate::elab) fn lower_core(&mut self, scope: &mut Scope, expr: ExprId, id: BuiltinId, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
+    /// site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
+    /// is met, so numbering follows the source.
+    pub(in crate::elab) fn lower_core_module(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, written: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
-        match id.info().name {
-            "temperature" => Some(self.lower_temperature(origin)),
-            "gmin" => Some(self.emit(Expr::Env(Env::Gmin), ty, origin)),
-            "source_scale" => Some(self.emit(Expr::Env(Env::SourceScale), ty, origin)),
-            "now" => Some(self.emit(Expr::Env(Env::Time), ty, origin)),
-            // The analog block reads the sweep's frequency; a function reads its caller's, a reaction sees 0 (§14.4.4).
-            "freq" if scope.analog.in_analog_code => Some(self.emit(Expr::Env(Env::Freq), ty, origin)),
-            "freq" => Some(self.emit(Expr::Real(piperine_ir::Real::new(0.0)), ty, origin)),
-            // The checker lets `analysis` take `Static` or a kind of analysis.
-            "analysis" => {
-                let kind = args.first().and_then(|a| self.builtin_name(*a));
-                let env = match kind.as_deref() {
-                    Some("Dc") => Env::Analysis(AnalysisKind::Dc),
-                    Some("Transient") => Env::Analysis(AnalysisKind::Transient),
-                    Some("Ac") => Env::Analysis(AnalysisKind::Ac),
-                    Some("Noise") => Env::Analysis(AnalysisKind::Noise),
-                    _ => Env::Static,
-                };
-                Some(self.emit(Expr::Env(env), ty, origin))
+        let args: Vec<ExprId> = match self.state.types.binding(expr) {
+            Some(slots) => slots.iter().map_while(|slot| *slot).collect(),
+            None => written.to_vec(),
+        };
+        match item {
+            LanguageItem::Limit => self.lower_limit(scope, expr, &args, ty, origin),
+            // `abstol` written as an `Option` (`Some(x)`, `None`) is not lowered as a value: an `f64` is its `Some` (§3.2.3)
+            LanguageItem::Ddt if args.get(1).is_some_and(|tolerance| !self.state.types.implicit_some(*tolerance)) => {
+                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ddt` with an `abstol` written as an `Option`".to_string()]);
+                None
             }
-            "limit" => self.lower_limit(scope, expr, args, ty, origin),
-            "ac_stim" => self.lower_stim(scope, expr, args, ty, origin),
-            "ddt" => self.lower_derivative(scope, expr, args, origin),
-            "ddx" => self.lower_ddx(scope, expr, args, origin),
-            "delay" => self.lower_delay(scope, expr, args, origin),
-            "noise" => self.lower_noise(scope, expr, args, origin),
-            "simparam" => self.lower_simparam(scope, args, origin),
-            name => {
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name.to_string()]);
+            LanguageItem::Ddt => self.lower_derivative(scope, expr, &args, origin),
+            LanguageItem::Delay => self.lower_delay(scope, expr, &args, origin),
+            LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
+            _ => {
+                let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.decl_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
+                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
                 None
             }
         }
     }
 
-    /// The name of the built-in `expr` is a path to (`Static`, `Dc`, ...).
-    fn builtin_name(&self, expr: ExprId) -> Option<String> {
+    /// A call of a core function of `std/core.msl` (§14): an environment read, an `ac_stim` site, a `ddx` or a
+    /// `simparam`.
+    pub(in crate::elab) fn lower_core_function(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+        let span = self.state.design.expr_node(expr).span;
+        match item {
+            LanguageItem::Temperature => Some(self.lower_temperature(origin)),
+            LanguageItem::Gmin => Some(self.emit(Expr::Env(Env::Gmin), ty, origin)),
+            LanguageItem::SourceScale => Some(self.emit(Expr::Env(Env::SourceScale), ty, origin)),
+            LanguageItem::Now => Some(self.emit(Expr::Env(Env::Time), ty, origin)),
+            // The analog block reads the sweep's frequency; a function reads its caller's, a reaction sees 0 (§14.4.4).
+            LanguageItem::Frequency if scope.analog.in_analog_code => Some(self.emit(Expr::Env(Env::Freq), ty, origin)),
+            LanguageItem::Frequency => Some(self.emit(Expr::Real(piperine_ir::Real::new(0.0)), ty, origin)),
+            LanguageItem::IsStatic => Some(self.emit(Expr::Env(Env::Static), ty, origin)),
+            // The checker lets `analysis` take a variant of `Analysis` alone.
+            LanguageItem::AnalysisFunction => {
+                let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
+                Some(self.emit(Expr::Env(Env::Analysis(kind)), ty, origin))
+            }
+            LanguageItem::AcStim if args.get(1).is_some_and(|phase| !self.state.types.implicit_some(*phase)) => {
+                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ac_stim` with a phase written as an `Option`".to_string()]);
+                None
+            }
+            LanguageItem::AcStim => self.lower_stim(scope, expr, args, ty, origin),
+            LanguageItem::Ddx => self.lower_ddx(scope, expr, args, origin),
+            LanguageItem::Simparam => self.lower_simparam(scope, args, origin),
+            _ => {
+                let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.decl_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
+                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
+                None
+            }
+        }
+    }
+
+    /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`.
+    fn analysis_kind(&self, expr: ExprId) -> Option<AnalysisKind> {
         let ExprKind::Path(path) = &self.state.design.expr_node(expr).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-            Some(Resolution::Builtin(id)) => Some(id.name()),
+        let resolution = self.state.design.path_node(*path).segments.last().map(|s| s.res)?;
+        match self.state.design.language_items().resolved(resolution)? {
+            LanguageItem::AnalysisDc => Some(AnalysisKind::Dc),
+            LanguageItem::AnalysisTransient => Some(AnalysisKind::Transient),
+            LanguageItem::AnalysisAc => Some(AnalysisKind::Ac),
+            LanguageItem::AnalysisNoise => Some(AnalysisKind::Noise),
             _ => None,
         }
     }
@@ -322,7 +350,7 @@ impl AnalogLowering<'_, '_, '_> {
         let node = self.state.design.expr_node(expr).clone();
         let ExprKind::Call { args, .. } = &node.kind else { return None };
         match self.state.types.callee(expr) {
-            Some(Callee::Core(id)) if id.info().name == "bound_step" => {}
+            Some(Callee::CoreFunction(LanguageItem::BoundStep)) => {}
             _ => return None,
         }
         if scope.analog.nesting > 0 {

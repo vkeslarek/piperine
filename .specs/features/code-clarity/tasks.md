@@ -2726,9 +2726,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The trait rows leave the guard's allowances; `#[derive]` and operator `impl`s of every corpus check as before
-- [ ] `docs/spec/index.md`'s revision note names S8
-- [ ] Gate check passes: Golden
+- [x] The trait rows leave the guard's allowances; `#[derive]` and operator `impl`s of every corpus check as before
+  - Note: the 16 `Trait` rows and the 3 `Member` rows left `BUILTINS` and `builtins_not_declared_in_std.tsv` (51 to 32); the spelling allowance fell from 290 comparisons in 68 files to 241 in 57. `piperine-lang` 1459 tests green, goldens, twins and the Book unchanged. Departures: design.md, "Departures of T103" (29 language items, not 19: the three `Repr` members and ten trait functions; `impl`s of a library trait follow §3.7; `Self` in a trait is the implementing type; the test `std`s gain the traits through `PomSource::with_traits` and `StdCrate::with_traits`; Part VII §22.7).
+- [x] `docs/spec/index.md`'s revision note names S8
+  - Note: `index.md` had no revision note: §0.11 "Revision notes" is new, its first row S8.
+- [x] Gate check passes: Golden
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` + `piperine-lang-fixtures` 1466/0; `piperine-repository-guards` 122/0; `piperine-transpile --test golden` 7/0; `piperine-cli --test twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0 (the Book tests of `piperine-lang` are `spec_structure`, in its run); `piperine-parity` 653/0.
 
 **Tests**: integration
 **Gate**: golden
@@ -2749,11 +2752,13 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] A wrong row type is refused by the bound, with the code it had; §22.6.4 prints the bounds
-- [ ] Gate check passes: Golden
+- [x] A wrong row type is refused by the bound, with the code it had; §22.6.4 prints the bounds
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
+
+**Done**: `TableRow` and `Integer` are `LanguageItem`s and bounds the core satisfies (`BoundCheck::core_text_element`: `f64` or a non-empty tuple of `f64`; the integer types); `parsed_array` reads the bound from the function's declaration, still `E0180`, message reworded ("needs an array of `TableRow` elements"). Part VII §22.6.4 fences the traits, rule 7, Index row; index.md row S15; Book table row.
 
 **Commit**: `feat(std): the text parsers state their bounds`
 
@@ -2771,9 +2776,12 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 11 function rows and the `Analysis` type row leave the allowances; `analysis(Analysis::Dc)` and `is_static()` lower to what `analysis(Dc)` and `analysis(Static)` lower to (one model written both ways gives identical generated Rust)
-- [ ] Part IV §14 says each primitive is declared in `std::core`; the revision note names S11
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] The 11 function rows and the `Analysis` type row leave the allowances; `analysis(Analysis::Dc)` and `is_static()` lower to what `analysis(Dc)` and `analysis(Static)` lower to (one model written both ways gives identical generated Rust)
+  - Note: `builtins_not_declared_in_std.tsv` 32 to 20 rows (the 11 `Fn` rows and `Type Analysis`); `std_items_found_by_spelling.tsv` 241 comparisons in 57 files to 212 in 54. `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` (`std_declarations`) elaborates one model written both ways (`analysis(Dc)` .. `analysis(Noise)`, `analysis(Static)` against `analysis(Analysis::Dc)` .. `is_static()`) and compares the printed IR, the text the generated Rust is printed from. Departures: design.md, "Departures of T105" (three class namespaces `std::core`, `std::core::solve`, `std::core::analog`; `Callee::CoreFunction`; `E0457` kept for the core function names until T109; an `Option` phase of `ac_stim` is `P0001` at lowering).
+- [x] Part IV §14 says each primitive is declared in `std::core`; the revision note names S11
+  - Note: §14 says each `fn` of its table is declared in `std::core` (the modules, `settle` and `bound_step` are T107's); Part VII gains §22.8 (three fences, a Sources row, six Index rows, twelve rows of the engine table); `index.md` §0.11 row S11.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` + `piperine-lang-fixtures` 1467/0; `piperine-repository-guards` 122/0; `piperine-transpile --test golden` 7/0; `piperine-cli --test twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0; `piperine-parity` 653/0 (`source_behavior` 84/0 among them).
 
 **Tests**: integration
 **Gate**: golden
@@ -2794,10 +2802,14 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `an_analysis_kind_is_written_with_its_enum` passes under `**Run stddecl**`: `analysis(Dc)` is the ordinary unresolved-name error, `analysis(Analysis::Dc)` checks, and `use std::core::Analysis::*;` brings the bare names back in the file that writes it
-- [ ] `grep -rnE 'analysis\((Dc|Transient|Ac|Noise|Static)\)'` over the tree finds nothing; twins, goldens and every parity source target are byte-identical
-- [ ] The revision note names S7; `every_block_of_the_book_has_one_row` passes
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api`, `cargo test -p piperine --test book`
+- [x] `an_analysis_kind_is_written_with_its_enum` passes under `**Run stddecl**`: `analysis(Dc)` is the ordinary unresolved-name error, `analysis(Analysis::Dc)` checks, and `use std::core::Analysis::*;` brings the bare names back in the file that writes it
+  - Note: the test replaces T105's `an_analysis_kind_written_with_its_enum_lowers_as_the_bare_name` (a bare `Dc` no longer elaborates, so there is nothing to compare against): it checks the three spellings (`Analysis::Dc`, a bare `Dc` refused, `use std::core::Analysis::*;` then `Dc`) and that the imported and the written spelling print the same IR. `builtins_not_declared_in_std.tsv` 20 to 15 rows (`Variant` Dc, Transient, Ac, Noise, Static); `std_items_found_by_spelling.tsv` 212 comparisons in 54 files to 206 in 54 (`blocks.rs` 9 to 5, `analog.rs` 5 to 4, `continuity.rs` 2 to 1). `analysis_call`, `names_static`, `analysis_kind` read the declaration only; `analysis` is pure, a function that reads only it is not solve-reading (spec §3 table).
+- [x] `grep -rnE 'analysis\((Dc|Transient|Ac|Noise|Static)\)'` over the tree finds nothing; twins, goldens and every parity source target are byte-identical
+  - Note: the sources rewritten are `std` (`analog.msl`, `monitor.msl`), the `.msl` corpora, the Rust test strings, `docs/spec`, `docs/book/content.html`, `README`/`GAPS.md`; what is left by the grep is `.specs/` (history, not rewritten) and the printed IR of the intermediate representation, which keeps `analysis(Dc)`/`analysis(Static)` as its own text (`piperine-ir`, `piperine-interp` assertions of the printed form). Twins, goldens and the parity source targets pass unchanged.
+- [x] The revision note names S7; `every_block_of_the_book_has_one_row` passes
+  - Note: `index.md` §0.11 row S7; Part IV §11.1.1 and §14.4, Part VII §22.8 (rule 5 removed), `docs/pom/resolution.md`; one Book block changed (`modules#7`, its fingerprint in `tests/book/inventory.tsv`).
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity -p piperine-api`, `cargo test -p piperine --test book`
+  - Note: build 0 warnings (`--workspace --all-targets`); `piperine-lang` all targets ok; `piperine-repository-guards` ok; `piperine-lang-fixtures` ok; `golden` 7/0; `twins` 6/0; `piperine --test book` 357/0; `piperine-cli --test book` 18/0; `piperine-parity`, `piperine-api`, `piperine-transpile`, `piperine-plan`, `piperine-ir`, `piperine-interp` ok.
 
 **Tests**: integration
 **Gate**: golden
@@ -2818,8 +2830,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 8 rows leave the allowances; `E0404`'s cases are refused by the function-class rule with their code
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
+- [x] The 8 rows leave the allowances; `E0404`'s cases are refused by the function-class rule with their code
+  - Note: `builtins_not_declared_in_std.tsv` 15 to 7 rows (`Module` ddt, delay, limit, noise, cross, at; `Event` settle; `Statement` bound_step); `std_items_found_by_spelling.tsv` 206 comparisons in 54 files to 186 in 47. `bound_step` in a reaction or a `fn` is the class rule's `E0450` (`bound_step_out_of_analog_is_refused_by_its_class_e0450`, `types_analog`); in a module body any expression statement is `E0404` (`behavior_statements_in_a_module_body_are_e0404` keeps its row). The parse rows of `bound_step` (`E0121` in a `fn`, `E0404` in a reaction) left `msl/errors.rs`. `LanguageItem::PATHS` 57 to 66; the intrinsics 17 to 25; `std` namespaces 12 plus 3 nested (`core::structure` new); prelude re-exports 13 to 14. Renamed tests (repoint map `repoints/T107.tsv`): `builtin_instance_names_its_primitive` to `a_core_module_instance_names_its_std_declaration`, `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` (the T100 row above) to `an_extern_intrinsic_module_places_when_it_is_a_core_module`; the dangling ledger row of `msl-stdlib` C90 (T106) is repointed to `transient_is_the_kind_and_tran_the_module` and its `proof_ledger.tsv` row is gone.
+  - Departure (user decision 2026-11-29): `settle` is `pub extern "intrinsic" fn settle() -> Event;`, written `on settle()`; every source, corpus, test string, Book listing and spec text moved, outputs unchanged; the bare `settle` as an `on` head is `E0430` (`a_bare_settle_is_a_function_and_no_event_e0430`, `types_analog`). The other decisions (the `{}` body form of an intrinsic module, `limit`'s `F: Fn(f64, f64) -> f64`, `CoreFunctionClass::Structure`, the general module-body `E0404`) are design.md "Decisions of T107".
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_behavior`
 
 **Tests**: integration
 **Gate**: golden
@@ -2840,8 +2854,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The 4 method rows leave the allowances or carry a written reason; a model's own `rise` on its nature runs
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
+- [x] The 4 method rows leave the allowances or carry a written reason; a model's own `rise` on its nature runs
+  - Note: S14 is done: `rise` and `fall` compile from the bodies of `std/values.msl` (inlined as any method returning `Event`); `Builtin::Rise`/`Fall`, `stdlib_builtin`, the six guard functions, `ValueForm::MethodDefinedByProjectCheckerKnowsOnly` and `AnalogForm::MethodOnBitItIsEdgeOf` are deleted; `a_model_may_write_its_own_rise_on_its_own_nature` (`elab_digital`). `std_items_found_by_spelling.tsv` 186 comparisons in 47 files to 182 in 47; `unswept_count.txt` 500 to 498. `Bit<u8>.rise()` is now `E0180` (the receiver does not fit `impl Bit`), where it was `P0001`.
+  - Departure: S13 stops. `changed`, `prev`, `others` and `inflow` keep their four `BUILTINS` rows (`builtins_not_declared_in_std.tsv` stays at 7), with the reason written at the rows (`pom/builtin.rs`) and in design.md "Decisions of T108" 3: `extern "intrinsic"` on a method is `P0001` until T112, an `impl Bit<T>` would take `changed`/`prev` from every other nature, from params and from array elements, and no bound in the tree gives `others`/`inflow` to a resolved carrier or a node port.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_carriers`
 
 **Tests**: integration
 **Gate**: golden
@@ -2862,8 +2878,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `a_model_may_declare_its_own_ddt` passes in `std_declarations`; the Book's `E0457` listing follows; the revision note names S16
-- [ ] Gate check passes: Golden
+- [x] `a_model_may_declare_its_own_ddt` passes in `std_declarations`; the Book's `E0457` listing follows; the revision note names S16
+  - Note: `Scopes::core_primitive_names`, the `!in_std` special case and `pom/builtin.rs::is_core_primitive` are gone; `E0457` is the three names `CORE_NAMES` of `pom/resolve/scopes.rs` (`gnd`, `Nature`, `str`) and every other item of a model shadows the library's by the one rule (§3.4.8, a model item over a glob import). Spec: Part IV §14 rule 1 and the `E0457` row, Part VII §22 rule 3, `docs/pom/resolution.md` (prose, error table, doctest). Book: the `E0457` row of the error table of chapter 13 writes `fn gnd() { … }` (was `fn ddt`), and says the core primitives of `std::core` can be replaced; the claim texts are unchanged, so the inventory ids are. Tests: `core_name_redefined_is_e0457` to `a_model_item_named_like_a_core_primitive_of_std_shadows_it` and `continuation_variable_redefined_is_e0457` to `a_continuation_variable_of_a_model_shadows_the_core_one` (`pom/resolve.rs`, repoint map `repoints/T109.tsv`); `e0457_a_core_name_cannot_be_redefined` and `a_name_of_yours_hides_the_library_but_not_the_core` (Book) now redefine `gnd`. `std_items_found_by_spelling.tsv` 182 comparisons in 47 files to 179 in 46; `LanguageItem::is_core_primitive`, test-only after this, is gone (its two test readers ask `is_core_function() || is_core_module()`); `free_functions.tsv` loses `is_core_primitive`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2934,6 +2951,7 @@ T152 → T153 → T154 → T155
 
 - [ ] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
 - [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+  - Note: T108 stopped on four carrier methods and T112 owns closing them (coordinator decision, the user AFK, listed for review at T155): `changed`, `prev`, `others` and `inflow` stay `BUILTINS` rows until `extern "intrinsic"` on a method exists (this task). With it, T112 answers the two questions design.md "Decisions of T108" 3 leaves open (the `impl Bit<T>` that would take `changed`/`prev` from every other nature, from params and from array elements; a bound that gives `others`/`inflow` to a resolved carrier or a node port) and declares the four in `std/carriers.msl`; if no general bound exists, the rows are kept with a written reason and a user decision at T155, never left unowned.
 
 **Tests**: integration
 **Gate**: golden
@@ -2977,6 +2995,7 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [ ] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+  - Note: the empty-allowance box depends on T112 closing the four carrier rows (`changed`, `prev`, `others`, `inflow`) T108 kept; if T112 keeps any with a written reason, that row is the one this box cannot clear and the stop goes to the user's review at T155.
 - [ ] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
 - [ ] Gate check passes: Golden
 
@@ -4048,6 +4067,8 @@ The feature's live state, written as it happens - a compaction gives no warning.
 
 **T102 guards** (`std_declarations`, allowances `allowances/piperine-lang/{builtins_not_declared_in_std,std_items_found_by_spelling,appendix_h_methods_not_declared_in_std}.tsv`): 51 builtin rows outside the closed set (S17's 12 primitives plus S10's `Fn` and `Nature`); 290 string comparisons in 68 files, measured on the tree after T101 (fix rounds 1 and 2). It counts: an `==`/`!=` with a literal, also inside `Some(..)`, a tuple or an array; every literal in `matches!`; a pattern holding a string literal anywhere (`"x"`, `Some("x")`, `(a, "x")`, a struct, slice or alternation pattern) in a `match` arm, `let`, `let .. else`, `if let` and `while let`; a literal argument of the lookup helpers that compare it with an item the language provides: `derives`, `builtin`, `builtin_member`, `builtin_method`, `is_core_primitive`, `builtin_functions`, `is_listed`, `names` (a task that meets another adds it to `LOOKUP_HELPERS`). It skips `pom/language_items.rs` and `cfg(test)`/`cfg(all(test, ..))` modules. It is a measure of those forms, not findings.md §2.1's own "about 220 in 60 files" (a literal passed to any other call, such as `ends_with("f64")`, is not counted); 75 Appendix H rows (H.1 13, H.2 32, H.3 2, H.4 9, H.5 7, H.6 2, H.7 10), none declared in `std` yet. The kept reasons are `//!` lines `Kept S10:` to `Kept S20:` at the top of `std/lib.msl`. Departures: the guard types live in `std_declarations.rs` itself (a fixtures crate may not depend on the guards crate, `dependency_graph`); `lib.msl.pre` of the frozen preformat fixture carries the same doc lines as the shipped `lib.msl`; the glossary gained no `h` (fix round 1: dropped, the 19 rows restored); five planted self-tests have `uncited_tests.tsv` rows. Departure: the builtin guard's closed set also holds `Fn` and `Nature` (design.md keeps them, S10), which T114 lists with the primitives.
 
+**T103** (`std/traits.msl`): `builtins_not_declared_in_std.tsv` 32 rows (the 16 traits and the 3 `Repr` members closed); `std_items_found_by_spelling.tsv` 241 comparisons in 57 files; Appendix H rows 75, unchanged (T112 owns them). The T100 rows "trait with default type parameters" and "trait bound satisfied by the compiler" check now (table below). For T104 to T109: a library item the compiler needs is a `LanguageItem` (variant, `path`, `is_declared_by`, `ALL`) and is read during resolution as well as after; a test `std` that names a library trait builds with `PomSource::with_traits` or `StdCrate::with_traits`; a Part VII file is fenced verbatim, gets a Sources row and Index rows (`tests/std/library.rs` maps an Index entry `§22.k` to its namespace); `index.md` §0.11 takes one row per special case removed.
+
 **T100 contract (what `std` can declare today)**, target `std_declarations` (`crates/piperine-lang/tests/std_declarations.rs`, the lang plan 15 to 16; fixture `StdCrate`, `piperine-lang-fixtures/src/std_crate.rs`):
 
 | Form | Test | Today | Owner |
@@ -4056,9 +4077,9 @@ The feature's live state, written as it happens - a compaction gives no warning.
 | `extern "intrinsic" fn` (free) | `an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_refused_p0001` | declaration checks in `std`, `E0125` elsewhere; a call is `P0001` "`extern` function" - missing | T101 (the five), T105 (the rest) |
 | `extern "intrinsic"` on a method | `an_extern_intrinsic_method_is_refused_p0001` | missing: `P0001` | T112 |
 | `extern "intrinsic"` on a module | `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` | declaration checks; placing it is `P0001` "`extern` module" (any ABI string) - missing | T107 |
-| trait with default type parameters | `a_trait_with_default_type_parameters_declares_but_an_omitted_argument_is_refused_p0001` | declaration and `impl Plus<u8, u8> for u8` check; `impl Plus for u8` (omitted defaults) is `P0001` "`trait` item used as a type" - missing | T103 |
+| trait with default type parameters | `a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default` (T103; was `..._but_an_omitted_argument_is_refused_p0001`) | declaration and `impl Plus<u8, u8> for u8` check; `impl Plus for u8` (omitted defaults) is `P0001` "`trait` item used as a type" - missing. T103: checks (`Self` in a trait is the implementing type) | T103 |
 | generic method with an `Fn` bound | `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180` | free `fn apply<F: Fn(..)>` checks; on a method `E0180` (`E0181` for an untyped closure on a user type); any generic method, bound or not, is `E0180` - missing | T113 (first needed by T112's generic rows) |
-| trait bound satisfied by the compiler | `a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187` | `T: Repr` checks (u8) and refuses `str` by `E0187`; `T: BitAnd` is `E0161` "not a trait" until declared | `Repr` checks; `BitAnd` etc. T103 |
+| trait bound satisfied by the compiler | `a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187` | `T: Repr` checks (u8) and refuses `str` by `E0187`; `T: BitAnd` is `E0161` "not a trait" until declared. T103: `T: BitAnd` holds for `bool` and the integers, `T: Shl` for the integers (H.10 rule 3) | `Repr` checks; `BitAnd` etc. T103 (done) |
 
 **§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.
 

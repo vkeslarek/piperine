@@ -1,6 +1,7 @@
 //! The closed table of names the language provides without a declaration:
-//! primitive types, `Some`/`None`, bounds and
-//! every row of the §14 table of core primitives. Plain rows and plain
+//! primitive types, `Some`/`None`, the bounds `Nature` and `Fn`, `gnd` and
+//! the carrier methods `std` does not declare yet (`rise` and `fall` are `std` methods). The library traits are
+//! declared in `std/traits.msl`, the core functions, modules and `settle` in `std/core.msl`. Plain rows and plain
 //! functions; no macro.
 
 use serde::{Deserialize, Serialize};
@@ -11,16 +12,9 @@ pub enum BuiltinKind {
     Type,
     Trait,
     Variant,
-    Fn,
-    Module,
     Method,
-    Event,
-    Statement,
     /// A reference node of the language: `gnd`.
     Node,
-    /// An associated item of a built-in trait (`Repr::WIDTH`), reached only
-    /// through a generic bounded by that trait (`builtin_member`), never as a name.
-    Member,
 }
 
 /// One row of [`BUILTINS`].
@@ -54,60 +48,19 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Float", BuiltinKind::Type, "§1"),
     row("Option", BuiltinKind::Type, "§1"),
     row("Event", BuiltinKind::Type, "§13"),
-    row("Analysis", BuiltinKind::Type, "§11.1"),
     row("Some", BuiltinKind::Variant, "§1"),
     row("None", BuiltinKind::Variant, "§1"),
-    row("Dc", BuiltinKind::Variant, "§11.1.1"),
-    row("Transient", BuiltinKind::Variant, "§11.1.1"),
-    row("Ac", BuiltinKind::Variant, "§11.1.1"),
-    row("Noise", BuiltinKind::Variant, "§11.1.1"),
-    row("Static", BuiltinKind::Variant, "§11.1.1"),
-    row("Repr", BuiltinKind::Trait, "§2"),
     row("Nature", BuiltinKind::Trait, "§4"),
     row("Fn", BuiltinKind::Trait, "§3"),
-    row("PartialEq", BuiltinKind::Trait, "App. H"),
-    row("Eq", BuiltinKind::Trait, "App. H"),
-    row("PartialOrd", BuiltinKind::Trait, "App. H"),
-    row("Ord", BuiltinKind::Trait, "App. H"),
-    row("Default", BuiltinKind::Trait, "App. H"),
-    row("Resolve", BuiltinKind::Trait, "§4"),
-    row("Debug", BuiltinKind::Trait, "App. H"),
-    row("Hash", BuiltinKind::Trait, "App. H"),
     row("str", BuiltinKind::Type, "§1"),
     row("gnd", BuiltinKind::Node, "§6"),
-    row("Repr::WIDTH", BuiltinKind::Member, "§2"),
-    row("Repr::encode", BuiltinKind::Member, "§2"),
-    row("Repr::decode", BuiltinKind::Member, "§2"),
-    row("potential", BuiltinKind::Fn, "§14.1"),
-    row("flow", BuiltinKind::Fn, "§14.1"),
-    row("ddx", BuiltinKind::Fn, "§14.2"),
-    row("ac_stim", BuiltinKind::Fn, "§14.3"),
-    row("temperature", BuiltinKind::Fn, "§14.4"),
-    row("simparam", BuiltinKind::Fn, "§14.4"),
-    row("analysis", BuiltinKind::Fn, "§14.4"),
-    row("now", BuiltinKind::Fn, "§14.4"),
-    row("freq", BuiltinKind::Fn, "§14.4"),
-    row("gmin", BuiltinKind::Fn, "§14.4"),
-    row("source_scale", BuiltinKind::Fn, "§14.4"),
-    row("ddt", BuiltinKind::Module, "§14.5"),
-    row("delay", BuiltinKind::Module, "§14.6"),
-    row("limit", BuiltinKind::Module, "§14.7"),
-    row("noise", BuiltinKind::Module, "§14.8"),
-    row("cross", BuiltinKind::Module, "§14.9"),
-    row("at", BuiltinKind::Module, "§14.9"),
-    row("settle", BuiltinKind::Event, "§14.9"),
-    row("bound_step", BuiltinKind::Statement, "§14.10"),
+    // The four carrier methods stay rows, for the reason in design.md "Decisions of T108": `std` cannot yet declare a
+    // method that applies to a carrier of every nature, to a param and to an element of an array (changed, prev), nor one
+    // given by a bound on a node port or a resolved carrier (inflow, others).
     row("changed", BuiltinKind::Method, "§14.9"),
     row("prev", BuiltinKind::Method, "§14.12"),
     row("others", BuiltinKind::Method, "§14.12"),
     row("inflow", BuiltinKind::Method, "§14.1"),
-    row("From", BuiltinKind::Trait, "App. H"),
-    row("BitAnd", BuiltinKind::Trait, "App. H"),
-    row("BitOr", BuiltinKind::Trait, "App. H"),
-    row("BitXor", BuiltinKind::Trait, "App. H"),
-    row("Not", BuiltinKind::Trait, "App. H"),
-    row("Shl", BuiltinKind::Trait, "App. H"),
-    row("Shr", BuiltinKind::Trait, "App. H"),
 ];
 
 /// An entry of the built-in table. The low byte is the row of [`BUILTINS`];
@@ -149,7 +102,7 @@ pub fn builtin(name: &str) -> Option<BuiltinId> {
     if let Some(id) = sized(name) {
         return Some(id);
     }
-    let row = BUILTINS.iter().position(|b| b.name == name && !matches!(b.kind, BuiltinKind::Method | BuiltinKind::Member))?;
+    let row = BUILTINS.iter().position(|b| b.name == name && b.kind != BuiltinKind::Method)?;
     // The family rows `uN`, `iN`, `fN` are spellings of no name.
     if row <= FLOAT_ROW {
         return None;
@@ -160,13 +113,6 @@ pub fn builtin(name: &str) -> Option<BuiltinId> {
 /// The method row named `name` (`prev`, `others`, `level`, `inflow`, `changed`).
 pub fn builtin_method(name: &str) -> Option<BuiltinId> {
     let row = BUILTINS.iter().position(|b| b.name == name && b.kind == BuiltinKind::Method)?;
-    Some(BuiltinId::new(row, 0))
-}
-
-/// The member row `owner::name` (`Repr::WIDTH`).
-pub fn builtin_member(owner: &str, name: &str) -> Option<BuiltinId> {
-    let full = format!("{owner}::{name}");
-    let row = BUILTINS.iter().position(|b| b.name == full && b.kind == BuiltinKind::Member)?;
     Some(BuiltinId::new(row, 0))
 }
 
@@ -183,11 +129,4 @@ fn sized(name: &str) -> Option<BuiltinId> {
         b'f' if [16, 32, 64, 128].contains(&width) => Some(BuiltinId::new(FLOAT_ROW, width as u8)),
         _ => None,
     }
-}
-
-/// Is `name` a core name a model must not redefine (§14 rule 1, `E0457`):
-/// a core primitive of §14, `gnd`, `Nature` or `str`?
-pub(crate) fn is_core_primitive(name: &str) -> bool {
-    matches!(name, "gnd" | "Nature" | "str")
-        || BUILTINS.iter().any(|b| b.name == name && b.section.starts_with("§14") && b.kind != BuiltinKind::Method)
 }

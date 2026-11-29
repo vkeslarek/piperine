@@ -23,7 +23,7 @@ use crate::elab::consts::{Bindings, ConstFault};
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arm, BlockNode, DeclId, DeclKind, ExprId, ExprKind, PatKind, Resolution, StmtKind};
+use crate::pom::{Arm, BlockNode, DeclId, DeclKind, ExprId, ExprKind, LanguageItem, PatKind, Resolution, StmtKind};
 use crate::types::{Callee, Ty};
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
@@ -77,6 +77,11 @@ impl Expansion {
     /// The expansion of a call of `function` that begins with `decisions` decisions that did not fold around it.
     pub(in crate::elab) fn begin(function: DeclId, decisions: u32) -> Expansion {
         Expansion { function, decisions }
+    }
+
+    /// Whether this expansion is of `function`: a call of it now is a recursion.
+    pub(super) fn is_of(&self, function: DeclId) -> bool {
+        self.function == function
     }
 
     /// Whether this expansion is of `function` and a decision that did not fold lies between it and a call of
@@ -150,7 +155,7 @@ impl AnalogLowering<'_, '_, '_> {
         if self.body_exprs(body).iter().any(node_element) {
             return Some(Held::NodeElement);
         }
-        let delay = |expr: &ExprId| matches!(self.state.types.callee(*expr), Some(Callee::Core(id)) if id.info().name == "delay");
+        let delay = |expr: &ExprId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Delay)));
         self.body_exprs(body).iter().any(delay).then_some(Held::Delay)
     }
 

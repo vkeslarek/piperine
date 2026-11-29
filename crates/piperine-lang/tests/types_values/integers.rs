@@ -38,6 +38,10 @@ impl CalleeLinks {
         let in_reached = |e: ExprId| {
             let mut decl = Some(design.expr_node(e).owner);
             while let Some(d) = decl {
+                // a function is checked when a call reaches it, whatever else its `impl` holds (`reach` brings the `impl` along)
+                if matches!(design.decl_data(d).kind, piperine_lang::pom::DeclKind::Fn(_)) {
+                    return reached.contains(&d);
+                }
                 if reached.contains(&d) || design.decl(d).as_behavior().and_then(|b| b.module()).is_some_and(|m| reached.contains(&m.decl().id())) {
                     return true;
                 }
@@ -57,7 +61,7 @@ impl CalleeLinks {
                 // `Some(x)` is linked as a probe is, by its own path, to the built-in variant
                 ExprKind::Call { callee, .. } if matches!(&design.expr_node(*callee).kind, ExprKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|s| s.res), Some(piperine_lang::pom::Resolution::Builtin(id)) if id.info().name == "Some")) => {}
                 ExprKind::Call { .. } => assert!(types.callee(e).is_some() || types.builtin(e).is_some(), "no callee for `{text}`"),
-                ExprKind::MethodCall { .. } => assert!(types.method(e).is_some() || types.builtin(e).is_some(), "no row for `{text}`"),
+                ExprKind::MethodCall { .. } => assert!(types.method(e).is_some() || types.builtin(e).is_some() || types.callee(e).is_some(), "no row for `{text}`"),
                 _ => continue,
             }
             seen += 1;
@@ -327,7 +331,8 @@ fn every_accepted_call_has_a_callee() {
     let types = Types::check(&design, "Buck").unwrap_or_else(|d| panic!("Buck checks: {:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     let (seen, builtins) = CalleeLinks::assert_linked(&design, &types);
     assert!(seen >= 100, "Buck holds many calls: {seen}");
-    assert!(builtins >= 10, "Buck reads flags and edges of carriers through built-ins: {builtins}");
+    // the edges are `std` methods since S14, so the built-ins left are the change and the history of carriers
+    assert!(builtins >= 5, "Buck reads the change and the history of carriers through built-ins: {builtins}");
 }
 
 #[test]

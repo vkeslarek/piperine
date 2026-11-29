@@ -169,7 +169,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// Whether the call of `function` may be expanded one level deeper: a recursion is followed to 1 024 calls and
     /// while the decisions it hangs on fold (`E0126` naming the function otherwise, §3 rule 12).
     pub(in crate::elab) fn may_expand(&mut self, scope: &Scope, function: DeclId, span: Span) -> bool {
-        if scope.analog.expanding.len() >= DEPTH {
+        // the depth is the recursion's: a function that is not open is no part of it, however deep the calls around it
+        if scope.analog.expanding.len() >= DEPTH && scope.analog.expanding.iter().any(|open| open.is_of(function)) {
             self.unfoldable_recursion(scope, function, span, "it is deeper than 1 024 calls");
             return false;
         }

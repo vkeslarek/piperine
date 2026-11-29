@@ -15,7 +15,7 @@
 //! the cells of its dependency set (`msl-ir` IR-09) in one order: continuous pins (nodes by
 //! index, then private flows), `LIMIT` values, `STIM` values (the differentiable reads, one
 //! tangent slot each, in that order), then params, the temperature pin and the ambients
-//! (`STATIC`, then `TIME`, the readings of `analysis(Static)` and `now()`: never a partial). A
+//! (`STATIC`, then `TIME`, the readings of `is_static()` and `now()`: never a partial). A
 //! `limit` function also reads its site's `LAST` and `AGE` and the ambient `STATIC`. Partials are
 //! declared write by write, each against the differentiable reads of its own set, in read
 //! order: the order the assembly folds `Σ g·x` in (INT-12).

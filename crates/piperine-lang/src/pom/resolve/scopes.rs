@@ -4,7 +4,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::builtin::is_core_primitive;
 use super::super::decl::{DeclKind, FieldsForm};
 use super::super::design::Design;
 use super::super::ids::{DeclId, FileId};
@@ -62,6 +61,10 @@ pub(super) struct Scopes {
     pub generics: BTreeMap<DeclId, Named>,
 }
 
+/// The names the language provides with no declaration, which no model redefines (§14 rule 1, `E0457`): the node `gnd`, the
+/// bound `Nature` and the type `str`. The core functions and modules of `std::core` are library items and shadow like any.
+const CORE_NAMES: [&str; 3] = ["gnd", "Nature", "str"];
+
 impl Scopes {
     pub fn build(design: &Design) -> Scopes {
         let mut scopes = Scopes { namespaces: BTreeMap::new(), members: BTreeMap::new(), generics: BTreeMap::new() };
@@ -88,14 +91,14 @@ impl Scopes {
         scopes
     }
 
-    /// `E0457` for a namespace item named like a core primitive, `E0330` for a
-    /// repeated member name.
+    /// `E0457` for a namespace item named like a core name (`CORE_NAMES`), `E0330` for a
+    /// repeated member name. Every other name a model declares shadows the library's like any import (§3.4).
     pub fn diagnostics(&self, design: &Design) -> Vec<(FileId, Diagnostic)> {
         let mut out = Vec::new();
         for (ns, table) in &self.namespaces {
             let mut seen: BTreeSet<DeclId> = BTreeSet::new();
             for (name, decl) in table.types.iter().chain(&table.values) {
-                if is_core_primitive(name) && seen.insert(*decl) {
+                if CORE_NAMES.contains(&name.as_str()) && seen.insert(*decl) {
                     let data = design.decl_data(*decl);
                     let span = data.name.as_ref().map_or(data.span, |n| n.span);
                     let message = format!("`{name}` is a core primitive and cannot be redefined (§14 rule 1)");
