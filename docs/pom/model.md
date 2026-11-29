@@ -1361,6 +1361,23 @@ The declarations of the language items of one design, found once from `std`'s ow
 
 `Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::core_function_class(declaration)` is the class of a core function, read from the namespace that declares it, `None` for any other declaration.
 
+### `ItemShape`
+
+*enum* in `src/pom/language_items.rs`.
+
+The kind of declaration a language item is in `std`, the third column of `LanguageItem::PATHS`: a declaration of another kind at the item's path is not the item. `describes(kind)` says whether a `DeclKind` has the shape.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Function` | — | A `fn`, of a namespace or of a trait. |
+| `Module` | — | A `module`: the core modules. |
+| `Struct` | — | A `struct`. |
+| `Const` | — | A `const`: an associated constant of a trait. |
+| `Trait` | — | A `trait`. |
+| `Enum` | — | An `enum`. |
+| `Variant` | — | A variant of an `enum`. |
+| `Namespace` | — | A namespace (`mod`). |
+
 ### `CoreFunctionClass`
 
 *enum* in `src/pom/language_items.rs`.

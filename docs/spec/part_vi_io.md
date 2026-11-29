@@ -38,7 +38,8 @@ definition and no `!` form (Appendix A.1 rule 4).
 **Static semantics.**
 
 10. `emit` is allowed in a reaction and in `analog` (`E0601`). A `fn` that calls it is
-    callable only where `emit` is (§3, Appendix B.2).
+    callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items of a module
+    body is an expression statement there, `E0404` (§10 rule 8).
 11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one
     `emit`.
 12. Within one stream, fields of the same name have the same type at every site.
@@ -112,7 +113,7 @@ so a reduction reports the value it computed, not the one it stored.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0601` | `emit` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3). | elaboration |
+| `E0601` | `emit` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3); `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). | elaboration |
 | `E0602` | The stream of an `emit` is not a text known at elaboration, reported when the call is elaborated. | elaboration |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |

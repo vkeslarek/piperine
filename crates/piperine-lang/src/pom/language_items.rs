@@ -3,8 +3,8 @@
 //! Each one is found **once**, by its path from the root of `std`, when the design is resolved; from then on the
 //! compiler compares declaration ids, never names. A model's own item of the same name is another declaration with
 //! another id, so it is the model's (shadowing needs no rule). This file holds the only table from a `std` path to a
-//! [`LanguageItem`]; a later item is one more variant, one more row of [`LanguageItem::PATHS`] and one more arm of
-//! [`LanguageItem::is_declared_by`].
+//! [`LanguageItem`]; a later item is one more variant and one more row of [`LanguageItem::PATHS`], which names its path
+//! and the [`ItemShape`] of its declaration.
 
 use std::collections::BTreeMap;
 
@@ -174,85 +174,86 @@ pub enum LanguageItem {
 }
 
 impl LanguageItem {
-    /// Every language item with the path of its declaration from the root of `std`, one row per item.
-    pub const PATHS: [(LanguageItem, &'static str); 77] = [
-        (LanguageItem::ParseTable, "io::parse_table"),
-        (LanguageItem::ParseHex, "io::parse_hex"),
-        (LanguageItem::TableModel, "analog::table_model"),
-        (LanguageItem::LogicFunction, "values::logic"),
-        (LanguageItem::MatchesBits, "values::matches_bits"),
-        (LanguageItem::Logic, "logic::Logic"),
-        (LanguageItem::RecordValue, "records::RecordValue"),
-        (LanguageItem::RecordFields, "records::RecordFields"),
-        (LanguageItem::Emit, "records::emit"),
-        (LanguageItem::Finish, "io::finish"),
-        (LanguageItem::Check, "io::check"),
-        (LanguageItem::IncludeStr, "io::include_str"),
-        (LanguageItem::Repr, "traits::Repr"),
-        (LanguageItem::ReprWidth, "traits::Repr::WIDTH"),
-        (LanguageItem::ReprEncode, "traits::Repr::encode"),
-        (LanguageItem::ReprDecode, "traits::Repr::decode"),
-        (LanguageItem::PartialEq, "traits::PartialEq"),
-        (LanguageItem::Eq, "traits::Eq"),
-        (LanguageItem::PartialOrd, "traits::PartialOrd"),
-        (LanguageItem::Ord, "traits::Ord"),
-        (LanguageItem::Default, "traits::Default"),
-        (LanguageItem::Debug, "traits::Debug"),
-        (LanguageItem::Hash, "traits::Hash"),
-        (LanguageItem::From, "traits::From"),
-        (LanguageItem::BitAnd, "traits::BitAnd"),
-        (LanguageItem::BitOr, "traits::BitOr"),
-        (LanguageItem::BitXor, "traits::BitXor"),
-        (LanguageItem::Not, "traits::Not"),
-        (LanguageItem::Shl, "traits::Shl"),
-        (LanguageItem::Shr, "traits::Shr"),
-        (LanguageItem::Resolve, "traits::Resolve"),
-        (LanguageItem::TableRow, "io::TableRow"),
-        (LanguageItem::Integer, "io::Integer"),
-        (LanguageItem::DefaultFunction, "traits::Default::default"),
-        (LanguageItem::FromFunction, "traits::From::from"),
-        (LanguageItem::EqualFunction, "traits::PartialEq::eq"),
-        (LanguageItem::NotEqualFunction, "traits::PartialEq::ne"),
-        (LanguageItem::BitAndFunction, "traits::BitAnd::bitand"),
-        (LanguageItem::BitOrFunction, "traits::BitOr::bitor"),
-        (LanguageItem::BitXorFunction, "traits::BitXor::bitxor"),
-        (LanguageItem::NotFunction, "traits::Not::not"),
-        (LanguageItem::ShlFunction, "traits::Shl::shl"),
-        (LanguageItem::ShrFunction, "traits::Shr::shr"),
-        (LanguageItem::Analysis, "core::Analysis"),
-        (LanguageItem::AnalysisDc, "core::Analysis::Dc"),
-        (LanguageItem::AnalysisTransient, "core::Analysis::Transient"),
-        (LanguageItem::AnalysisAc, "core::Analysis::Ac"),
-        (LanguageItem::AnalysisNoise, "core::Analysis::Noise"),
-        (LanguageItem::Probe, "core::Probe"),
-        (LanguageItem::Temperature, "core::temperature"),
-        (LanguageItem::Simparam, "core::simparam"),
-        (LanguageItem::AnalysisFunction, "core::analysis"),
-        (LanguageItem::CoreSolve, "core::solve"),
-        (LanguageItem::Potential, "core::solve::potential"),
-        (LanguageItem::Flow, "core::solve::flow"),
-        (LanguageItem::Now, "core::solve::now"),
-        (LanguageItem::Frequency, "core::solve::freq"),
-        (LanguageItem::Gmin, "core::solve::gmin"),
-        (LanguageItem::SourceScale, "core::solve::source_scale"),
-        (LanguageItem::IsStatic, "core::solve::is_static"),
-        (LanguageItem::CoreAnalog, "core::analog"),
-        (LanguageItem::Ddx, "core::analog::ddx"),
-        (LanguageItem::AcStim, "core::analog::ac_stim"),
-        (LanguageItem::BoundStep, "core::analog::bound_step"),
-        (LanguageItem::Cross, "core::cross"),
-        (LanguageItem::At, "core::at"),
-        (LanguageItem::Settle, "core::settle"),
-        (LanguageItem::CoreStructure, "core::structure"),
-        (LanguageItem::Ddt, "core::structure::ddt"),
-        (LanguageItem::Delay, "core::structure::delay"),
-        (LanguageItem::Limit, "core::structure::limit"),
-        (LanguageItem::Noise, "core::structure::noise"),
-        (LanguageItem::Range, "sequences::Range"),
-        (LanguageItem::Option, "option::Option"),
-        (LanguageItem::OptionNone, "option::Option::None"),
-        (LanguageItem::OptionSome, "option::Option::Some"),
-        (LanguageItem::Iterator, "sequences::Iterator"),
+    /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
+    /// one row per item.
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 77] = [
+        (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
+        (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
+        (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
+        (LanguageItem::LogicFunction, "values::logic", ItemShape::Function),
+        (LanguageItem::MatchesBits, "values::matches_bits", ItemShape::Function),
+        (LanguageItem::Logic, "logic::Logic", ItemShape::Struct),
+        (LanguageItem::RecordValue, "records::RecordValue", ItemShape::Trait),
+        (LanguageItem::RecordFields, "records::RecordFields", ItemShape::Trait),
+        (LanguageItem::Emit, "records::emit", ItemShape::Function),
+        (LanguageItem::Finish, "io::finish", ItemShape::Function),
+        (LanguageItem::Check, "io::check", ItemShape::Function),
+        (LanguageItem::IncludeStr, "io::include_str", ItemShape::Function),
+        (LanguageItem::Repr, "traits::Repr", ItemShape::Trait),
+        (LanguageItem::ReprWidth, "traits::Repr::WIDTH", ItemShape::Const),
+        (LanguageItem::ReprEncode, "traits::Repr::encode", ItemShape::Function),
+        (LanguageItem::ReprDecode, "traits::Repr::decode", ItemShape::Function),
+        (LanguageItem::PartialEq, "traits::PartialEq", ItemShape::Trait),
+        (LanguageItem::Eq, "traits::Eq", ItemShape::Trait),
+        (LanguageItem::PartialOrd, "traits::PartialOrd", ItemShape::Trait),
+        (LanguageItem::Ord, "traits::Ord", ItemShape::Trait),
+        (LanguageItem::Default, "traits::Default", ItemShape::Trait),
+        (LanguageItem::Debug, "traits::Debug", ItemShape::Trait),
+        (LanguageItem::Hash, "traits::Hash", ItemShape::Trait),
+        (LanguageItem::From, "traits::From", ItemShape::Trait),
+        (LanguageItem::BitAnd, "traits::BitAnd", ItemShape::Trait),
+        (LanguageItem::BitOr, "traits::BitOr", ItemShape::Trait),
+        (LanguageItem::BitXor, "traits::BitXor", ItemShape::Trait),
+        (LanguageItem::Not, "traits::Not", ItemShape::Trait),
+        (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
+        (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
+        (LanguageItem::Resolve, "traits::Resolve", ItemShape::Trait),
+        (LanguageItem::TableRow, "io::TableRow", ItemShape::Trait),
+        (LanguageItem::Integer, "io::Integer", ItemShape::Trait),
+        (LanguageItem::DefaultFunction, "traits::Default::default", ItemShape::Function),
+        (LanguageItem::FromFunction, "traits::From::from", ItemShape::Function),
+        (LanguageItem::EqualFunction, "traits::PartialEq::eq", ItemShape::Function),
+        (LanguageItem::NotEqualFunction, "traits::PartialEq::ne", ItemShape::Function),
+        (LanguageItem::BitAndFunction, "traits::BitAnd::bitand", ItemShape::Function),
+        (LanguageItem::BitOrFunction, "traits::BitOr::bitor", ItemShape::Function),
+        (LanguageItem::BitXorFunction, "traits::BitXor::bitxor", ItemShape::Function),
+        (LanguageItem::NotFunction, "traits::Not::not", ItemShape::Function),
+        (LanguageItem::ShlFunction, "traits::Shl::shl", ItemShape::Function),
+        (LanguageItem::ShrFunction, "traits::Shr::shr", ItemShape::Function),
+        (LanguageItem::Analysis, "core::Analysis", ItemShape::Enum),
+        (LanguageItem::AnalysisDc, "core::Analysis::Dc", ItemShape::Variant),
+        (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),
+        (LanguageItem::AnalysisAc, "core::Analysis::Ac", ItemShape::Variant),
+        (LanguageItem::AnalysisNoise, "core::Analysis::Noise", ItemShape::Variant),
+        (LanguageItem::Probe, "core::Probe", ItemShape::Trait),
+        (LanguageItem::Temperature, "core::temperature", ItemShape::Function),
+        (LanguageItem::Simparam, "core::simparam", ItemShape::Function),
+        (LanguageItem::AnalysisFunction, "core::analysis", ItemShape::Function),
+        (LanguageItem::CoreSolve, "core::solve", ItemShape::Namespace),
+        (LanguageItem::Potential, "core::solve::potential", ItemShape::Function),
+        (LanguageItem::Flow, "core::solve::flow", ItemShape::Function),
+        (LanguageItem::Now, "core::solve::now", ItemShape::Function),
+        (LanguageItem::Frequency, "core::solve::freq", ItemShape::Function),
+        (LanguageItem::Gmin, "core::solve::gmin", ItemShape::Function),
+        (LanguageItem::SourceScale, "core::solve::source_scale", ItemShape::Function),
+        (LanguageItem::IsStatic, "core::solve::is_static", ItemShape::Function),
+        (LanguageItem::CoreAnalog, "core::analog", ItemShape::Namespace),
+        (LanguageItem::Ddx, "core::analog::ddx", ItemShape::Function),
+        (LanguageItem::AcStim, "core::analog::ac_stim", ItemShape::Function),
+        (LanguageItem::BoundStep, "core::analog::bound_step", ItemShape::Function),
+        (LanguageItem::Cross, "core::cross", ItemShape::Module),
+        (LanguageItem::At, "core::at", ItemShape::Module),
+        (LanguageItem::Settle, "core::settle", ItemShape::Function),
+        (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
+        (LanguageItem::Ddt, "core::structure::ddt", ItemShape::Module),
+        (LanguageItem::Delay, "core::structure::delay", ItemShape::Module),
+        (LanguageItem::Limit, "core::structure::limit", ItemShape::Module),
+        (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
+        (LanguageItem::Range, "sequences::Range", ItemShape::Struct),
+        (LanguageItem::Option, "option::Option", ItemShape::Enum),
+        (LanguageItem::OptionNone, "option::Option::None", ItemShape::Variant),
+        (LanguageItem::OptionSome, "option::Option::Some", ItemShape::Variant),
+        (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
     ];
 
     /// Compile-time proof that [`LanguageItem::PATHS`] holds the items in declaration order, so that `path` indexes it by
@@ -289,7 +290,7 @@ impl LanguageItem {
 
     /// Every language item, in declaration order.
     pub fn all() -> impl Iterator<Item = LanguageItem> {
-        LanguageItem::PATHS.iter().map(|(item, _)| *item)
+        LanguageItem::PATHS.iter().map(|(item, _, _)| *item)
     }
 
     /// The path of the item's declaration from the root of `std`.
@@ -335,41 +336,47 @@ impl LanguageItem {
         matches!(self, LanguageItem::Potential | LanguageItem::Flow)
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a module for each core module, a struct for `Logic`, `Range`
-    /// and `Iterator`, an enum and its variants for `Analysis` and `Option`, a namespace for `core::solve`, `core::analog`
-    /// and `core::structure`, a constant for `Repr::WIDTH`, a trait for each trait, and a function (of a namespace or of a
-    /// trait) for every other.
+    /// Whether a declaration of kind `kind` can be this item: it has the shape of the item's row of
+    /// [`LanguageItem::PATHS`].
     fn is_declared_by(self, kind: &DeclKind) -> bool {
+        let () = LanguageItem::PATHS_IN_DECLARATION_ORDER;
+        LanguageItem::PATHS[self as usize].2.describes(kind)
+    }
+}
+
+/// The kind of declaration a language item is in `std`: a declaration of another kind at the item's path is not the item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemShape {
+    /// A `fn`, of a namespace or of a trait.
+    Function,
+    /// A `module`: the core modules.
+    Module,
+    /// A `struct`.
+    Struct,
+    /// A `const`: an associated constant of a trait.
+    Const,
+    /// A `trait`.
+    Trait,
+    /// An `enum`.
+    Enum,
+    /// A variant of an `enum`.
+    Variant,
+    /// A namespace (`mod`).
+    Namespace,
+}
+
+impl ItemShape {
+    /// Whether a declaration of kind `kind` has this shape.
+    pub fn describes(self, kind: &DeclKind) -> bool {
         match self {
-            LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise => matches!(kind, DeclKind::Module(_)),
-            LanguageItem::Logic | LanguageItem::Range | LanguageItem::Iterator => matches!(kind, DeclKind::Struct(_)),
-            LanguageItem::ReprWidth => matches!(kind, DeclKind::Const(_)),
-            LanguageItem::Repr
-            | LanguageItem::PartialEq
-            | LanguageItem::Eq
-            | LanguageItem::PartialOrd
-            | LanguageItem::Ord
-            | LanguageItem::Default
-            | LanguageItem::Debug
-            | LanguageItem::Hash
-            | LanguageItem::From
-            | LanguageItem::BitAnd
-            | LanguageItem::BitOr
-            | LanguageItem::BitXor
-            | LanguageItem::Not
-            | LanguageItem::Shl
-            | LanguageItem::Shr
-            | LanguageItem::Resolve
-            | LanguageItem::TableRow
-            | LanguageItem::Integer
-            | LanguageItem::RecordValue
-            | LanguageItem::RecordFields
-            | LanguageItem::Probe => matches!(kind, DeclKind::Trait(_)),
-            LanguageItem::Analysis | LanguageItem::Option => matches!(kind, DeclKind::Enum(_)),
-            LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise | LanguageItem::OptionNone | LanguageItem::OptionSome => matches!(kind, DeclKind::Variant(_)),
-            LanguageItem::CoreSolve | LanguageItem::CoreAnalog | LanguageItem::CoreStructure => matches!(kind, DeclKind::Namespace(_)),
-            // every other item is a function, of a namespace or of a trait
-            _ => matches!(kind, DeclKind::Fn(_)),
+            ItemShape::Function => matches!(kind, DeclKind::Fn(_)),
+            ItemShape::Module => matches!(kind, DeclKind::Module(_)),
+            ItemShape::Struct => matches!(kind, DeclKind::Struct(_)),
+            ItemShape::Const => matches!(kind, DeclKind::Const(_)),
+            ItemShape::Trait => matches!(kind, DeclKind::Trait(_)),
+            ItemShape::Enum => matches!(kind, DeclKind::Enum(_)),
+            ItemShape::Variant => matches!(kind, DeclKind::Variant(_)),
+            ItemShape::Namespace => matches!(kind, DeclKind::Namespace(_)),
         }
     }
 }
@@ -406,7 +413,7 @@ impl LanguageItems {
     pub(crate) fn of(design: &Design) -> LanguageItems {
         let standard = design.std_crate();
         let mut items = LanguageItems::default();
-        for (item, path) in LanguageItem::PATHS {
+        for (item, path, _) in LanguageItem::PATHS {
             let Some(declaration) = standard.find(path).filter(|declaration| item.is_declared_by(declaration.kind())) else { continue };
             items.by_item.insert(item, declaration.id());
             items.by_declaration.insert(declaration.id(), item);
