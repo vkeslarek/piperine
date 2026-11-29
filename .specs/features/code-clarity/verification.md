@@ -3569,3 +3569,80 @@ T114 "What": "`types::Method`'s name table and the remaining string comparisons 
 
   List them by name in the T155 review, or read them by language item.
 - **N3: §22.10 and `std/sequences.msl` still say a closure is "written in place, its body inlined".** See `part_vii_stdlib.md:2452`, the `impl<T> Iterator<T>` doc at `sequences.msl:53`, and its fence at `:2503`. After P16-2 a function's name or a closure variable is also admitted. Reword it as "a closure literal is inlined, anything else is called as a function value", and update the file and its fence together.
+
+## Phase 18 (B9 Names I: glossary and rename map, one module layout, the IR's names, T124 to T126)
+
+**Verdict**: FAIL (one High gate failure, one High weakened test, two Medium, five Low). Printed IR text, goldens, twins, Book and parity are unchanged and green.
+**Head**: 525200d57 on `feature/code-clarity-p18`. Base 314c249a8 (`feature/code-clarity`).
+**Verifier**: independent sub-agent (Opus; author != verifier). Gates rerun with `CARGO_TARGET_DIR=/var/tmp/piperine-target-a`, `CARGO_INCREMENTAL=0`, `CARGO_PROFILE_DEV_DEBUG=0`, after touching `crates/piperine-repository-guards/src/*.rs`, one cargo command at a time.
+
+### Gates rerun at the head
+
+| Gate | Result |
+| --- | --- |
+| `cargo build --workspace --all-targets` | 0 warnings, 0 errors |
+| `cargo test -p piperine-repository-guards` | 128 passed, **1 failed**: `every_unnamed_test_has_exactly_one_verdict` (P18-1) |
+| `-p piperine-ir -p piperine-ir-fixtures -p piperine-transpile` | 333 passed, 0 failed (the `mutated.rs` panics are expected mutation cases) |
+| `-p piperine-lang -p piperine-plan -p piperine-interp -p piperine-api` | 1 933 passed, 0 failed |
+| `-p piperine-abi -p piperine-analog-solver -p piperine-solver` | 507 passed, 0 failed |
+| `-p piperine-cli` | 144 passed, 0 failed |
+| `-p piperine --test book --test integrated` | 400 passed, 0 failed |
+| `-p piperine-parity` | 658 passed, 0 failed |
+
+### Checks
+
+| Check | Evidence | Holds |
+| --- | --- | --- |
+| T124 allowance fell by deletions only | per-file multiset diff of every `undeclared_words.tsv`: no row added or raised, 2 014 → 1 360 | yes |
+| T124 `NameWords` numeric-type change | `numeric_type_length` accepts only `f/i/u` + 8/16/32/64/128 at a word start and not followed by a lower-case letter; 6 asserts pin `from_f64`, `NearestF64`, `u128_bits`, `Utf8`, `elf64`, `f7`. Sound: the old splitter left a bare `f`/`u`/`i` | yes |
+| T124 glossary (101) and dictionary (132) | dictionary additions are real words. Glossary additions are, with a few exceptions, user-facing spellings (MSL options `maxrounds`/`maxmicro`, stdlib `Tgate`/`Tribuf`, SPICE/Verilog-A names, tool names, Rust keywords). Lenient: P18-7 | mostly |
+| T124 `renames.tsv` | 1 670 rows now (1 672 at T124; T125 deleted the three rows of the deleted `mod_rs_declares_only` helpers, unstated), 7 cells each; module rows cover every name T137 lists; type `new` names are unique except test types per file (`DeviceEnvironment`, `Laboratory`, `Rectangle`: test-only or one product + tests) | yes, with P18-5 |
+| T124 `the_rename_map_is_complete_and_collision_free` | checks words, map-internal collisions, every allowance key mapped. It does not compare a new name with the names declared today | partly (P18-5) |
+| T125 28 moves | `git show -M`: 28 × R100, no `.rs` content change, no `mod.rs` left, allowance re-keys net zero | yes |
+| T125 docs | `docs/pom/model.md:1736,1742,1748` still cite `src/pom/reflect/mod.rs` | no (P18-4) |
+| T125 `rs` glossary term with diode third column | the third column is enforced by `undeclared_other_meanings` (a renamed-away name fails the guard), so T136 is forced to clean it. `rev`/`diode_rev` is not stale (`tests/scenarios.rs:490`) | yes |
+| T126 printed IR text unchanged | no golden, `.txt` or fixture text in the diff; `tests/text` goldens green | yes |
+| T126 serde key changes | no persisted IR JSON (no cache/CLI/Book/spec shows IR JSON); only the hand-edited JSON of `tests/model/check.rs`, `tests/text/print.rs` follows | yes |
+| T126 abi `ShapeStatement` | transpiler `use` and printed struct follow; the five transpile goldens are analog-only and hold no `Statement`; generated code compiles against the same tree | yes |
+| T126 tests not weakened | `a_finished_ir_has_no_mutating_operation` no longer guards three handles | no (P18-2) |
+| T126 IR names all spelled out | enum-variant named fields are not scanned (`Expression::Math { f, args }`, `Stimulus { mag }`, `Binary { op }`, `Call { args }`) | no (P18-3) |
+| Repoints / ledger | `repoints/T125.tsv`, `T126.tsv` present; the four renamed tests exist | yes |
+| Docs naming renamed Rust items | no doc/spec/CLAUDE.md/AGENTS.md names an IR item or abi `Statement` | yes |
+| Code rules | `rename_map.rs`, `naming_rules.rs`, `structure_rules.rs`: methods on types, `///` docs, no macros or `#[allow]` | yes |
+
+### P18-1 (High): the guard suite is red at the head
+
+`every_unnamed_test_has_exactly_one_verdict` (`crates/piperine-repository-guards/tests/worklists.rs:64`) fails: "rows whose test is gone or now cited: `piperine-ir	model	derives_imply_what_derivable_says`". T126's own Departures paragraph (`tasks.md:3313`) names the test, and `UnnamedTests::named_words` reads every `tasks*.md`, so the row added by T126 is now a stale verdict. The commit message claims "guards 129"; the paragraph was written after that run. Fix: delete that `uncited_tests.tsv` row (the test is cited now), or reword the Departures paragraph so it does not spell the test's name. Then rerun the guards.
+
+### P18-2 (High): `a_finished_ir_has_no_mutating_operation` silently stopped guarding three handles
+
+`crates/piperine-ir/tests/model/model.rs:48` matches impl targets by prefix: `["Ir ", "Ir{", "Body<", "Function<", "Instance<", "Node<", "Nature<"]`. T126 renamed the handles to `HandleNature`, `HandleFunction`, `HandleInstance` (`crates/piperine-ir/src/handle.rs:485,514,561`), and none of these starts with a listed prefix. A `&mut self` method added to any of them would now pass. I replayed the test's matching over `handle.rs`: it guards `Ir`, `Body`, `Node` and nothing else. `HandleNet` (`:693`) was never guarded. The `IrPrinter` exclusion is not a weakening (`Printer` was never matched). Fix: list `"HandleNature<"`, `"HandleFunction<"`, `"HandleInstance<"`, `"HandleNet<"`. Better, assert that every `impl` in `handle.rs` is matched, so a later rename (T137 `handle` → `reading`) cannot silence it again.
+
+### P18-3 (Medium): the naming scan does not see named fields of enum variants, so the IR is not fully spelled out and the map is not complete
+
+`ScanVisitor::visit_item_enum` (`crates/piperine-repository-guards/src/scan_visitor.rs:171`) records each variant but not its `{ … }` fields, while `visit_item_struct` records struct fields. So `crates/piperine-ir/src/model/value.rs:28,29,34,45,105` keep `args`, a one-letter `f`, `mag`, and `op` (where `op` is the glossary's *operating point*). The serde keys `args` and `mag` stay with them. findings §1.3 (b) lists `arg/args` and the one-letter fields as names to spell out. T126's done-when ("`piperine-ir` has no row in the naming allowance") is met only because the scanner cannot see these fields. T140 will delete the allowances under the same blind spot. Fix: scan `Fields::Named` of each variant as `Field` with scope `Enum::Variant`. Add the findings to the allowances and rows to `renames.tsv` (T126 for the IR ones) before T127 starts consuming the map.
+
+### P18-4 (Low): a doc still cites a `mod.rs` path
+
+`docs/pom/model.md:1736,1742,1748` say "in `src/pom/reflect/mod.rs`". T125's Departures say no doc cites one. The POM docs test checks headings only, so it stays green. Fix: `src/pom/reflect.rs`.
+
+### P18-5 (Low): the collision check is map-internal only, and the Departures overstate it
+
+`RenameMap::collisions` compares new names only with each other. T124's claim that "no rename ever takes a name another type holds today" is false: `Recv`→`Receiver` (`lang/src/pom/resolve/members.rs`, product) while `Receiver` exists in `lang/tests/std_declarations.rs:589`, `TolComparator`→`ToleranceComparator` (test) while device-fixtures declares it, and `EnvProbe`→`EnvironmentProbe`, `V`→`Value`, `Fns`→`Functions`, `Isource`/`Vsource`→`CurrentSource`/`VoltageSource`. All of them are product-vs-test pairs, so `repeated_type_names` will not fire. But the claim is not true as written, and nothing checks it. Fix: either check the new type names against `ItemScan` in the test, or correct the claim to "unique among product types".
+
+### P18-6 (Low): forward conflicts in T126's naming choices
+
+(a) `HandleFunction`/`HandleInstance`/`HandleNature`/`HandleNet` take the module's name as a prefix, and T137 renames that module to `reading`, so the subject will be stale. `FunctionHandle`-style names would read as English and survive. (b) `BinaryOp::diagnostic_name` keeps `Lt`/`Le`/`Gt`/`Ge` in IR-checker messages (pinned by `tests/model/control.rs:74`). That preserves behaviour, but the rename map's `old` column holds `Lt`…, and T140's `no_renamed_name_survives_in_a_comment` covers "diagnostics' prose", so T140 will meet it. Meanwhile `transpile/src/print/expression.rs:964` (`the operator {op:?}`) now prints `LessThan`, so the two spellings already disagree. Fix: decide now. Either print the operator symbol or full name and update the one assertion, or record the exception for T140.
+
+### P18-7 (Low): a few glossary rows legitimise abbreviations
+
+The following have cheap full words and no external spelling to mirror: `kmax` (an `api` local and test names), `osc`, `integ` (test-fixture module names), `rng`, `pod`, `sim` (beyond the reserved stream name), `err`, and `io`. `rhs`/`lhs` sit against findings §1.3 (b)'s spirit. Fix: drop the rows whose only users are Rust-side names, and add those names to the map (T136).
+
+### P18-8 (Low): counts in the record drift
+
+The T124 Departures and commit say 1 672 rows. The file holds 1 670 after T125 deleted three rows of the deleted `mod_rs_declares_only` helpers (and T126 added `ShapeStatement`). T125's Departures do not mention the deletion. Findings counted 14 `mod.rs` against 28 (stated). Fix: one sentence in T125's Departures.
+
+### Notes
+
+- N1: the `undocumented_items` (48), `crate_docs`, `impls_away_from_their_type` re-keys of T126 are net-zero (multiset diff) — accepted.
+- N2: the `deps` → `dependencies` pull-forward from T137 and abi `Statement` → `ShapeStatement` are justified (allowance co-location; the IR takes the bare name). The changed cache hash of compiled designs is acceptable: no on-disk format promises it.
