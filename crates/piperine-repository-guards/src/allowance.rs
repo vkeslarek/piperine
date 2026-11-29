@@ -99,6 +99,11 @@ impl Allowance {
         Allowance { rows }
     }
 
+    /// The keys of the rows, in order.
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.rows.keys()
+    }
+
     /// Compares what was found (one key per violation) with the rows.
     pub fn judge(&self, found: &[String]) -> AllowanceVerdict {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();

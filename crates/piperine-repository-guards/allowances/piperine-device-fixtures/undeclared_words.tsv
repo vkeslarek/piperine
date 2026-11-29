@@ -1,5 +1,3 @@
-crates/piperine-device-fixtures/src/solver_devices/abi_ac.rs::Spy	1
-crates/piperine-device-fixtures/src/solver_devices/abi_ac.rs::spy_shape	1
 crates/piperine-device-fixtures/src/solver_devices/abi_noise.rs::NoisyR	1
 crates/piperine-device-fixtures/src/solver_devices/abi_sensitivity.rs::Gd	1
 crates/piperine-device-fixtures/src/solver_devices/abi_sensitivity.rs::gd_shape	1
