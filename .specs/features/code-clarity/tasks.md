@@ -3642,6 +3642,8 @@ T152 → T153 → T154 → T155
 
 ### T141: Doc comments: `msl/` and `pom/`
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: A `///` on every struct, enum, trait, alias, method and function of the two directories, and on each field and variant whose meaning its name and type do not give: what it is for; for a method, what it returns or changes; a non-evident block says why and cites its rule (CC-10 AC 3).
 **Where**: `crates/piperine-language/src/pom`
 **Depends on**: T140
@@ -3665,6 +3667,8 @@ T152 → T153 → T154 → T155
 
 ### T142: Doc comments: `types/`
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: The same for `types/`.
 **Where**: `crates/piperine-language/src/types`
 **Depends on**: T141
@@ -3686,6 +3690,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T143: Doc comments: `elaboration/`; the crate denies missing docs
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `elaboration/`, `refusal` and the crate root; `#![deny(missing_docs)]` in `lib.rs`.
 **Where**: `crates/piperine-language/src/elaboration`
@@ -3711,6 +3717,8 @@ T152 → T153 → T154 → T155
 
 ### T144: Doc comments: `piperine-ir`
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: The same for `piperine-ir` (139 methods, 32 types, 393 fields and variants at the inventory; `model/` first); `#![deny(missing_docs)]`.
 **Where**: `crates/piperine-ir/src`
 **Depends on**: T140
@@ -3732,6 +3740,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T145: Doc comments: abi, plan, project, numbers
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for `piperine-abi` (the 89 role and flag constants of `raw/constants.rs` among them), `piperine-plan`, `piperine-project`; `#![deny(missing_docs)]` in each (`piperine-numbers` has it).
 **Where**: `crates/piperine-abi/src`
@@ -3755,6 +3765,8 @@ T152 → T153 → T154 → T155
 
 ### T146: Doc comments: the three solver crates
 
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
+
 **What**: The same for `piperine-analog-solver`, `piperine-digital-solver` and `piperine-solver` (whose `lib.rs` has no doc at all today); `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-solver/src`
 **Depends on**: T145
@@ -3776,6 +3788,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T147: Doc comments: transpile, interpreter, api, cli, parity, the support crates
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: The same for the remaining crates; `#![deny(missing_docs)]` in each.
 **Where**: `crates/piperine-api/src`
@@ -3867,6 +3881,8 @@ T152 → T153 → T154 → T155
 ---
 
 ### T151: The doc guard is strict
+
+> **Suspended (user, 2026-11-29):** the `///` doc-comment work is suspended for every task here; the user will run a cheaper model on it later. These tasks stay unticked and are not executed in this pass; the `undocumented_items` allowance stays as measured (no growth, no required shrink).
 
 **What**: Delete the documentation allowances; `every_item_is_documented` holds for every private and public item outside test code.
 **Where**: `crates/piperine-repository-guards/tests/documentation.rs`
