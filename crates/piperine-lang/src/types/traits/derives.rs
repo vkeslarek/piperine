@@ -116,7 +116,7 @@ impl TraitTyping<'_, '_> {
         match ty {
             Ty::Unit => true,
             Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } => which.of_integer(),
-            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 => which.of_float(),
+            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::GenericFloat { .. } => which.of_float(),
             Ty::Str => which.of_text(),
             // H.8 rule 4: the default of an `Option` is `None`, whatever its payload.
             Ty::Option(_) if which == DerivedTrait::Default => true,

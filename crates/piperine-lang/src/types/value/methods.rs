@@ -10,7 +10,7 @@ use crate::pom::{Arg, DeclId, DeclKind, ExprId, FileId, FnParamData};
 use crate::types::generics::bounds::BoundCheck;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
-use crate::types::{Callee, GenericValue, Instantiation, Substitution, Ty};
+use crate::types::{Callee, GenericValue, Instantiation, Method, Substitution, Ty};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -53,18 +53,17 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// What the generic parameters of the `impl` of `function` are replaced by for a receiver of type `recv_ty`:
-    /// the receiver's type is unified with the `impl`'s self type (`Window<T>` against `Window<f64>`). Empty for
-    /// a function of an `impl` with no parameter; `E0181` naming one the receiver does not give.
-    fn impl_substitution(&mut self, call: ExprId, function: DeclId, own: &Ty, recv_ty: &Ty, file: FileId, span: Span) -> Option<Substitution> {
-        let Some(owner) = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some()) else { return Some(Substitution::new()) };
+    /// the receiver's type is unified with the `impl`'s self type (`Window<T>` against `Window<f64>`), with the instantiation
+    /// of the `impl` a call of the method is. Empty and no instantiation for a function of an `impl` with no parameter; `E0181`
+    /// naming one the receiver does not give.
+    fn impl_substitution(&mut self, function: DeclId, own: &Ty, recv_ty: &Ty, file: FileId, span: Span) -> Option<(Substitution, Option<Instantiation>)> {
+        let Some(owner) = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some()) else { return Some((Substitution::new(), None)) };
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
         inference.unify(own, recv_ty);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
-        // the call is an instantiation of the `impl`: the elaborator instantiates the method with its arguments (T35)
         let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
-        self.state.result.instantiations.insert(call, Instantiation { item: owner, arguments });
-        Some(substitution)
+        Some((substitution, Some(Instantiation { item: owner, arguments })))
     }
 
     /// Whether `function` is declared in a trait.
@@ -120,13 +119,39 @@ impl ExpressionTyping<'_, '_> {
     /// argument, the arguments bind to the parameters after it, and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, args: &[Arg]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
         self.reach(function);
         if matches!(recv_ty, Ty::Param(_)) {
             let implementations = self.state.traits.implementations_of(function);
             implementations.into_iter().for_each(|item| self.reach(item));
         }
+        let (rest, ret, instantiation) = self.method_signature(expr, recv, recv_ty, function, args)?;
+        // the call is an instantiation of the `impl`: the elaborator instantiates the method with its arguments (T35)
+        if let Some(instantiation) = instantiation {
+            self.state.result.instantiations.insert(expr, instantiation);
+        }
+        let callee = if matches!(recv_ty, Ty::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
+        self.state.result.callees.insert(expr, callee);
+        self.apply(expr, &rest, args)?;
+        Some(ret)
+    }
+
+    /// A call `recv.name(args)` of the intrinsic method `function` of `std` (an `extern "intrinsic"` method of Appendix H,
+    /// §3 rule 10), whose lowering is `row`: typed from its declared signature as any method is, the call records the row
+    /// the elaborator lowers. `None` after a refusal.
+    pub(in crate::types) fn intrinsic_method_call(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, row: Method, args: &[Arg]) -> Option<Ty> {
+        let (rest, ret, _) = self.method_signature(expr, recv, recv_ty, function, args)?;
+        self.apply(expr, &rest, args)?;
+        self.state.result.methods.insert(expr, row);
+        Some(ret)
+    }
+
+    /// The parameters after `self` and the result of the method `function` called on a receiver of type `recv_ty`, the
+    /// generic parameters of its `impl` replaced by what the receiver gives, with the instantiation of the `impl` that is.
+    /// A function with no `self` is `E0161`, a receiver that does not fit the `self` a mismatch. `None` after a refusal, the
+    /// arguments inferred.
+    fn method_signature(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, args: &[Arg]) -> Option<(Vec<Ty>, Ty, Option<Instantiation>)> {
+        let file = self.file_of_expr(expr);
+        let span = self.state.design.expr_node(expr).span;
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (params, ret) = self.declared_signature(function)?;
         let takes_self = matches!(self.state.design.decl_data(function).children.iter().find_map(|child| match &self.state.design.decl_data(*child).kind {
@@ -141,7 +166,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let (own, rest) = params.split_first()?;
-        let mut substitution = self.impl_substitution(expr, function, own, recv_ty, file, span)?;
+        let (mut substitution, instantiation) = self.impl_substitution(function, own, recv_ty, file, span)?;
         // a call through a bound that writes the trait's arguments (`C: Convert<f64>`): they stand for the trait's parameters
         if let Some(bound) = self.state.generics.take_bound_substitution() {
             for (parameter, value) in bound.entries() {
@@ -156,10 +181,7 @@ impl ExpressionTyping<'_, '_> {
         } else if !recv_ty.fits(&substitution.apply(own)) {
             self.checker.mismatch(file, self.checker.state.design.expr_node(recv).span, own, recv_ty);
         }
-        let callee = if matches!(recv_ty, Ty::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
-        self.state.result.callees.insert(expr, callee);
         let rest: Vec<Ty> = rest.iter().map(|param| substitution.apply(param)).collect();
-        self.apply(expr, &rest, args)?;
-        Some(substitution.apply(&ret))
+        Some((rest, substitution.apply(&ret), instantiation))
     }
 }

@@ -226,7 +226,7 @@ fn the_chapter_names_every_core_name() {
 fn the_chapter_has_a_part_per_namespace() {
     let design = EmbeddedPrelude::embedded();
     let namespaces = EmbeddedPrelude::std_namespaces(&design);
-    assert_eq!(namespaces.len(), 15, "{namespaces:?}");
+    assert_eq!(namespaces.len(), 16, "{namespaces:?}");
     let heads = BookHtml::headings(&BookHtml::chapter(&BookHtml::content(), "core-std"));
     let absent: Vec<String> = namespaces.iter().filter(|n| !heads.iter().any(|h| h.contains(&format!("<code>std::{n}</code>")))).cloned().collect();
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");
@@ -255,10 +255,16 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     let html = BookHtml::chapter(&BookHtml::content(), "core-std");
     assert!(BookHtml::headings(&html).iter().any(|h| h.contains("std::prelude")), "the chapter has a part on `std::prelude`");
     let design = EmbeddedPrelude::embedded();
-    // the intrinsic functions, modules (the core modules, T107) and structs (`Range`, `Iterator`, T110)
+    // the intrinsic functions, modules (the core modules, T107), structs (`Range`, `Iterator`, T110) and the `impl`s whose
+    // methods are intrinsic (`impl Float<N>`, T112), an `impl` named once for all its methods
     let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
-    let intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(String::from)).collect();
-    assert_eq!(intrinsics.len(), 31, "{intrinsics:?}");
+    let engine_name = |d: piperine_lang::pom::Decl<'_>| match d.declared_in().and_then(|owner| owner.as_impl()) {
+        Some(implementation) => Some(format!("impl {}", implementation.self_ty().text())),
+        None => d.name().map(String::from),
+    };
+    let mut intrinsics: Vec<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(engine_name).collect();
+    intrinsics.dedup();
+    assert_eq!(intrinsics.len(), 35, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)

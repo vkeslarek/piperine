@@ -36,6 +36,33 @@ const UINT_ROW: usize = 0;
 const INT_ROW: usize = 1;
 const FLOAT_ROW: usize = 2;
 
+/// Index of the `UInt`, `Int` and `Float` rows in [`BUILTINS`]: the families written with their width as an argument.
+const UINT_FAMILY_ROW: usize = 6;
+const INT_FAMILY_ROW: usize = 7;
+const FLOAT_FAMILY_ROW: usize = 8;
+
+/// A family of number types written with its width as a generic argument (§1): `UInt<N>`, `Int<N>` or `Float<N>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumberFamily {
+    /// `UInt<N>`, the unsigned integers.
+    Unsigned,
+    /// `Int<N>`, the signed integers.
+    Signed,
+    /// `Float<N>`, the IEEE 754 floats.
+    Float,
+}
+
+impl NumberFamily {
+    /// The family's name as a model writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            NumberFamily::Unsigned => BUILTINS[UINT_FAMILY_ROW].name,
+            NumberFamily::Signed => BUILTINS[INT_FAMILY_ROW].name,
+            NumberFamily::Float => BUILTINS[FLOAT_FAMILY_ROW].name,
+        }
+    }
+}
+
 pub const BUILTINS: &[BuiltinInfo] = &[
     row("uN", BuiltinKind::Type, "§1"),
     row("iN", BuiltinKind::Type, "§1"),
@@ -51,9 +78,12 @@ pub const BUILTINS: &[BuiltinInfo] = &[
     row("Fn", BuiltinKind::Trait, "§3"),
     row("str", BuiltinKind::Type, "§1"),
     row("gnd", BuiltinKind::Node, "§6"),
-    // The four carrier methods stay rows, for the reason in design.md "Decisions of T108": `std` cannot yet declare a
-    // method that applies to a carrier of every nature, to a param and to an element of an array (changed, prev), nor one
-    // given by a bound on a node port or a resolved carrier (inflow, others).
+    // The four carrier methods stay rows, for the reason in design.md "Decisions of T108" and "Decisions of T112": a
+    // method is found by the type of its receiver's value (§3.7.8), and these four are methods of what the receiver is
+    // declared as, not of its type: `changed` and `prev` of a carrier of any nature, of a param and of an element of an
+    // array of carriers (a local of the same type has neither), `inflow` of a node port and `others` of a resolved
+    // carrier. No bound or `impl` of the language ranges over the kinds of declaration, so `std` cannot declare them;
+    // the rows are listed for the user's review at T155.
     row("changed", BuiltinKind::Method, "§14.9"),
     row("prev", BuiltinKind::Method, "§14.12"),
     row("others", BuiltinKind::Method, "§14.12"),
@@ -73,6 +103,16 @@ impl BuiltinId {
     /// The table row; for a sized type, the row of its family.
     pub fn info(self) -> &'static BuiltinInfo {
         &BUILTINS[usize::from(self.0 & 0xff).min(BUILTINS.len() - 1)]
+    }
+
+    /// The family this entry is when it is `UInt`, `Int` or `Float`, the names written with a width argument.
+    pub fn number_family(self) -> Option<NumberFamily> {
+        match usize::from(self.0) {
+            UINT_FAMILY_ROW => Some(NumberFamily::Unsigned),
+            INT_FAMILY_ROW => Some(NumberFamily::Signed),
+            FLOAT_FAMILY_ROW => Some(NumberFamily::Float),
+            _ => None,
+        }
     }
 
     /// The width of a `uN`, `iN` or `fN` entry.

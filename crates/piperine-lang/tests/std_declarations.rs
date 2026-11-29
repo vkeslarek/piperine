@@ -48,11 +48,26 @@ fn an_inherent_impl_on_a_primitive_type_checks_in_std() {
 }
 
 #[test]
-fn an_extern_intrinsic_method_is_refused_p0001() {
-    // missing: `extern "intrinsic"` on a method is `P0001`; T112 declares the methods of the scalars that way.
-    let source = StdCrate::declaring("impl f64 { pub extern \"intrinsic\" fn root(self) -> f64; }", &format!("{TOP}analog for Top {{ let x = 4.0.root(); }}"));
-    assert_eq!(source.codes(), ["P0001"]);
-    assert!(source.findings()[0].1.contains("`extern` function"), "{:?}", source.findings());
+fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_binding() {
+    // T100 found `extern "intrinsic"` on a method `P0001`. T112 makes it the general form of §3 rule 10: the methods of
+    // `std/numbers.msl` are declared so, found as any method of an `impl` is and typed from their signatures; each lowers
+    // by its language item's binding (`IntrinsicBinding`). An intrinsic method the simulator gives no body (`root`, no
+    // language item) is still `P0001` "`extern` function" at its call, as an intrinsic module with none is.
+    let body = "let x = 4.0.sqrt(); let y = 2.0f32.powi(3); let z = 5u8.checked_add(3); let w = (-3i16).abs(); let v = true.then_some(1.0);";
+    let declared = StdCrate::declaring("", &format!("{TOP}analog for Top {{ {body} }}")).with_traits();
+    assert_eq!(declared.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&declared), Vec::<String>::new());
+    let design = declared.design();
+    let sqrt = design.language_items().declaration(LanguageItem::FloatSqrt).expect("`std::numbers::Float::sqrt` is a language item");
+    assert!(design.decl(sqrt).as_function().is_some_and(|function| function.is_intrinsic()));
+    // a name the `impl`s do not declare is no method of the type, and `abs` is no method of an unsigned integer
+    let absent = StdCrate::declaring("", &format!("{TOP}analog for Top {{ let x = 4.0.root(); let y = 3u8.abs(); }}")).with_traits();
+    assert_eq!(absent.codes(), ["E0161", "E0161"]);
+    let unbound = StdCrate::declaring("impl f64 { pub extern \"intrinsic\" fn root(self) -> f64; }", &format!("{TOP}analog for Top {{ let x = 4.0.root(); }}"));
+    assert_eq!(unbound.codes(), ["P0001"]);
+    assert!(unbound.findings()[0].1.contains("`extern` function"), "{:?}", unbound.findings());
+    let in_root = StdCrate::declaring("", &format!("impl f64 {{ extern \"intrinsic\" fn root(self) -> f64; }}\n{TOP}"));
+    assert_eq!(in_root.codes(), ["E0125"]);
 }
 
 #[test]

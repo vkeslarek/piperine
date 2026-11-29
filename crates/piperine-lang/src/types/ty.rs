@@ -36,6 +36,10 @@ pub enum Ty {
     /// `impl<const N: usize> Logic<N>`): an integer of a width the instantiation gives. Substitution turns it into
     /// `UInt(n)` or `Int(n)` once the width is a number.
     GenericInteger { signed: bool, width: ConstTerm },
+    /// `Float<N>` whose width names a const parameter of the generic item being checked (`Float<N>` in
+    /// `impl<const N: usize> Float<N>`): a float of the width the instantiation gives, one of 16, 32, 64 and 128.
+    /// Substitution turns it into `F16`, `F32`, `F64` or `F128` once the width is one of those numbers.
+    GenericFloat { width: ConstTerm },
     /// An enum of unit variants deriving `Repr`, by its declaration.
     Enum(Nominal),
     /// `Option<T>`.
@@ -147,6 +151,9 @@ impl Ty {
             (Ty::GenericInteger { signed: found, width: found_width }, Ty::GenericInteger { signed: wanted, width: wanted_width }) => found == wanted && Length::Generic(found_width.clone()).fits(&Length::Generic(wanted_width.clone())),
             (Ty::GenericInteger { signed, .. }, Ty::UInt(_)) | (Ty::UInt(_), Ty::GenericInteger { signed, .. }) if !signed => true,
             (Ty::GenericInteger { signed, .. }, Ty::Int(_)) | (Ty::Int(_), Ty::GenericInteger { signed, .. }) if *signed => true,
+            (Ty::GenericFloat { width: found }, Ty::GenericFloat { width: wanted }) => Length::Generic(found.clone()).fits(&Length::Generic(wanted.clone())),
+            // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
+            (Ty::GenericFloat { width }, other) | (other, Ty::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
             (Ty::Tuple(found), Ty::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
             (Ty::Fn(found, found_result), Ty::Fn(wanted, wanted_result)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
             (Ty::Struct(found), Ty::Struct(wanted)) | (Ty::Enum(found), Ty::Enum(wanted)) | (Ty::Module(found), Ty::Module(wanted)) => {
@@ -206,7 +213,7 @@ impl Ty {
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.
     pub fn has_param(&self) -> bool {
         match self {
-            Ty::Param(_) | Ty::GenericInteger { .. } => true,
+            Ty::Param(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } => true,
             Ty::Fn(params, ret) => params.iter().any(Ty::has_param) || ret.has_param(),
             Ty::Option(inner) | Ty::Range { element: inner, .. } | Ty::Iterator { element: inner, .. } | Ty::Carrier { value: inner, .. } => inner.has_param(),
             Ty::Tuple(items) => items.iter().any(Ty::has_param),
@@ -398,6 +405,17 @@ impl Ty {
         }
     }
 
+    /// The width of this float type (`f32` is 32), `None` for any other type.
+    pub fn float_width(&self) -> Option<u32> {
+        match self {
+            Ty::F16 => Some(16),
+            Ty::F32 => Some(32),
+            Ty::F64 => Some(64),
+            Ty::F128 => Some(128),
+            _ => None,
+        }
+    }
+
     /// The width and sign of this integer type (`UInt<N>` is `(N, false)`, `Int<N>` is `(N, true)`), `None` for any other type.
     pub fn integer_shape(&self) -> Option<(u32, bool)> {
         match self {
@@ -441,7 +459,7 @@ impl Ty {
     /// node, a module or an event is not.
     pub fn is_value(&self) -> bool {
         match self {
-            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::Unit | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::Enum(_) | Ty::Struct(_) | Ty::Str => true,
+            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::Unit | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } | Ty::Enum(_) | Ty::Struct(_) | Ty::Str => true,
             Ty::Option(inner) | Ty::Array(inner, _) => inner.is_value(),
             Ty::Range { element, .. } | Ty::Iterator { element, .. } => element.is_value(),
             Ty::Tuple(items) => items.iter().all(Ty::is_value),
@@ -520,6 +538,7 @@ impl Ty {
             Ty::UInt(n) => format!("u{n}"),
             Ty::Int(n) => format!("i{n}"),
             Ty::GenericInteger { signed, width } => format!("{}<{}>", if *signed { "Int" } else { "UInt" }, Length::Generic(width.clone()).name(design)),
+            Ty::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
             Ty::Enum(_) => self.source_name(design),
             Ty::Option(inner) => format!("Option<{}>", inner.name(design)),
             Ty::Tuple(items) => {

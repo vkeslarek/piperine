@@ -79,6 +79,10 @@ impl Substitution {
                 ConstTerm::Value(n @ 1..=4_294_967_295) => Ty::UInt(n as u32),
                 replaced => Ty::GenericInteger { signed: *signed, width: replaced },
             },
+            Ty::GenericFloat { width } => match self.apply_term(width) {
+                ConstTerm::Value(n) => u32::try_from(n).ok().and_then(Ty::float).unwrap_or(Ty::GenericFloat { width: ConstTerm::Value(n) }),
+                replaced => Ty::GenericFloat { width: replaced },
+            },
             // the node of a nature parameter an enclosing generic passed on (`Tran::<W>` inside `Tgate<W>`) follows the parameter
             Ty::Node(nature) => Ty::Node(self.replaced_nature(*nature)),
             Ty::Record(record) => Ty::Record(self.apply_record(record)),

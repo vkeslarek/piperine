@@ -1341,6 +1341,7 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Ddx` | — | `std::core::analog::ddx`, the partial derivative (§14.2). |
 | `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
 | `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
+| `FloatAbs` … `BoolThenSome` | — | The intrinsic methods of `std/numbers.msl`, one variant per declaration (`FloatSqrt` is `std::numbers::Float::sqrt`, `SignedAbs` is `std::numbers::Int::abs`): the methods of Appendix H.1 to H.3, each lowered through `IntrinsicBinding` (`types/callee.rs`). |
 | `Iterator` | — | `std::sequences::Iterator`, the type of an iterator (H.7). |
 
 ### `LanguageItems`
@@ -1377,6 +1378,7 @@ The kind of declaration a language item is in `std`, the third column of `Langua
 | `Enum` | — | An `enum`. |
 | `Variant` | — | A variant of an `enum`. |
 | `Namespace` | — | A namespace (`mod`). |
+| `Method` | — | A `fn` of an inherent `impl`; its path is the namespace of the `impl`, the head of the type it is written for, then the method (`numbers::Float::sqrt`). |
 
 ### `CoreFunctionClass`
 
@@ -1429,6 +1431,18 @@ One row of `BUILTINS`.
 | `name` | `&'static str` | The spelling; `uN`, `iN` and `fN` stand for every width of the family. |
 | `kind` | `BuiltinKind` | What the built-in is. |
 | `section` | `&'static str` | The spec section that defines it. |
+
+### `NumberFamily`
+
+*enum* in `src/pom/builtin.rs`.
+
+A family of number types written with its width as a generic argument (§1). `BuiltinId::number_family` gives it for the rows `UInt`, `Int` and `Float`; `name()` is its spelling.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Unsigned` | — | `UInt<N>`, the unsigned integers. |
+| `Signed` | — | `Int<N>`, the signed integers. |
+| `Float` | — | `Float<N>`, the IEEE 754 floats. |
 
 ### `BuiltinId`
 

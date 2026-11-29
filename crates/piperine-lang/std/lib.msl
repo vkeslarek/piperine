@@ -5,7 +5,8 @@
 //! `traits` declares the library traits of §2, §4 rule 8 and Appendix H; `core` declares the core functions of §14
 //! (the probes, `analysis` and the kinds of analysis, `bound_step`), the core modules (`ddt`,
 //! `delay`, `limit`, `noise`, `cross`, `at`) and the event `settle`; `sequences` declares the
-//! types of ranges and iterators (Appendix H.6, H.7); `option` declares the enum `Option`.
+//! types of ranges and iterators (Appendix H.6, H.7); `option` declares the enum `Option`;
+//! `numbers` declares the methods of the number types and of `bool` (Appendix H.1 to H.3).
 //! `prelude` re-exports every `pub` item of the others, and the variants of `Option`: its items
 //! are visible in every file with no import.
 //!
@@ -44,5 +45,7 @@ pub mod core;
 pub mod sequences;
 
 pub mod option;
+
+pub mod numbers;
 
 pub mod prelude;

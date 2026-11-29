@@ -426,10 +426,6 @@ crates/piperine-lang/src/pom/to_ast.rs::Rebuild::stmt	1
 crates/piperine-lang/src/pom/to_ast.rs::Rebuild::ty	1
 crates/piperine-lang/src/types/carrier/carrier.rs::CarrierTyping::no_repr	1
 crates/piperine-lang/src/types/catalogue.rs::::Catalogue	1
-crates/piperine-lang/src/types/catalogue.rs::::row	1
-crates/piperine-lang/src/types/catalogue.rs::::signed	1
-crates/piperine-lang/src/types/catalogue.rs::Arg::ty	1
-crates/piperine-lang/src/types/catalogue.rs::Res::ty	1
 crates/piperine-lang/src/types/analog/continuity.rs::AnalogTyping::continuous_now	1
 crates/piperine-lang/src/types/analog/continuity.rs::Continuity::new	1
 crates/piperine-lang/src/types/generics/inference.rs::GenericsSolver::argument_types	1

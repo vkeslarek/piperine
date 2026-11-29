@@ -50,7 +50,9 @@ A **value type** is one of the kinds below. Only a type that implements `Repr`
   `value` of a nature ([§4](part_ii_carriers.md#4-natures)).
 - **§1 rule 5.** `uN` and `iN` are aliases of `UInt<N>` and `Int<N>` for `N` in 1..=128. `fN`
   is an alias of `Float<N>`. The width of `UInt<N>` and `Int<N>` is any const expression
-  `N >= 1`.
+  `N >= 1`. The width of `Float<N>` may name a const parameter of a generic item
+  (`impl<const N: usize> Float<N>`): it is the float of the width an instantiation gives, one of
+  16, 32, 64 and 128, and a type that agrees with no float width fits none.
 - **§1 rule 6.** Integer arithmetic wraps modulo `2^N` in every build. `Int<N>` is two's
   complement. There is no overflow error.
 - **§1 rule 7.** An integer literal has an integer type and a float literal a float type
@@ -967,8 +969,11 @@ of the functions it calls. A function may belong to several classes; the restric
   module of `std` ([§8.5.17](part_iii_structure.md#85-run-settings-and-extern-modules)): the
   core modules; and a struct of `std` whose layout the core provides, written
   `extern "intrinsic" struct Name<T>;` with no field and the ABI `"intrinsic"` alone: the core
-  makes its values and no struct expression makes one (`E0186`). The items `extern "intrinsic"`
-  may mark are a function, a module and a struct.
+  makes its values and no struct expression makes one (`E0186`). A function of an inherent `impl`
+  of `std` may be `extern "intrinsic"` too: a method whose body the core provides, found by the
+  ordinary method lookup ([§3.7.8](#37-traits)) and typed from its declared signature, the
+  methods of Appendix H (Part VII §22.12). The items `extern "intrinsic"` may mark are a
+  function, a method, a module and a struct.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.

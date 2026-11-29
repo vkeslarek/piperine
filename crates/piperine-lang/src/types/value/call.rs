@@ -13,7 +13,7 @@ use crate::types::catalogue::{Catalogue, Lookup};
 use crate::types::check::Context;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Method, Ty};
+use crate::types::{Builtin, Callee, IntrinsicBinding, Method, Ty};
 
 /// The carrier methods of B.1: not rows of Appendix H, so a miss on them is not `E0161`.
 const CARRIER_METHODS: &[&str] = &["changed", "prev", "rise", "fall", "others", "inflow"];
@@ -414,8 +414,8 @@ impl ExpressionTyping<'_, '_> {
         self.method_on_value(expr, &node, recv_ty, file)
     }
 
-    /// A method call on a value whose type is `recv_ty`: the methods the bounds of a type parameter give, the project's own on a
-    /// struct or an enum, then the rows of the Appendix H catalogue.
+    /// A method call on a value whose type is `recv_ty`: the methods the bounds of a type parameter give, those of an `impl`
+    /// for the type (the project's, and `std`'s intrinsic ones), then the rows of the Appendix H catalogue.
     fn method_on_value(&mut self, expr: ExprId, node: &ExprNode, recv_ty: Ty, file: FileId) -> Option<Ty> {
         let ExprKind::MethodCall { recv, method, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
@@ -423,16 +423,19 @@ impl ExpressionTyping<'_, '_> {
         if let Ty::Param(param) = recv_ty {
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
-        // §3.1.7: the methods of a struct or an enum are the project's
-        if matches!(recv_ty, Ty::Struct(_) | Ty::Enum(_))
-            && let Some(function) = self.method_of(&recv_ty, name)
-        {
-            return self.method_call_of(expr, *recv, &recv_ty, function, args);
+        // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
+        // enum, and the intrinsic methods `std` declares for the numbers and `bool` (Appendix H.1 to H.3)
+        if let Some(function) = self.method_of(&recv_ty, name) {
+            return match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
+                Some(row) if row.is_typed_by_contract() => self.payload_row(expr, row, &recv_ty, args),
+                Some(row) => self.intrinsic_method_call(expr, *recv, &recv_ty, function, row, args),
+                None => self.method_call_of(expr, *recv, &recv_ty, function, args),
+            };
         }
         let (row, params, result) = match Catalogue::method(&recv_ty, name) {
             Lookup::Row(row, params, result) => (row, params, result),
             Lookup::Payload(row) => return self.payload_row(expr, row, &recv_ty, args),
-            miss => return self.method_not_found(expr, &node, &recv_ty, miss, file),
+            miss => return self.method_not_found(node, &recv_ty, miss, file),
         };
         // An argument of the receiver's type takes it when it is a literal (DIG-01 AC 2).
         self.apply(expr, &params, args)?;
@@ -471,15 +474,11 @@ impl ExpressionTyping<'_, '_> {
         ControlFlow::Continue(builtin)
     }
 
-    /// A method no row of the catalogue has for the type of its receiver: the project's own method of that name, or `E0161` (or
-    /// `P0001` for one the catalogue may still gain) naming it, with the arguments typed all the same.
-    fn method_not_found(&mut self, expr: ExprId, node: &ExprNode, recv_ty: &Ty, miss: Lookup, file: FileId) -> Option<Ty> {
-        let ExprKind::MethodCall { recv, method, args, .. } = &node.kind else { return None };
-        let recv = *recv;
+    /// A method that neither an `impl` nor a row of the catalogue gives the type of its receiver: `E0161` (or `P0001` for
+    /// one the catalogue may still gain) naming it, with the arguments typed all the same.
+    fn method_not_found(&mut self, node: &ExprNode, recv_ty: &Ty, miss: Lookup, file: FileId) -> Option<Ty> {
+        let ExprKind::MethodCall { method, args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
-        if let Some(function) = self.method_of(recv_ty, name) {
-            return self.method_call_of(expr, recv, recv_ty, function, args);
-        }
         let type_name = recv_ty.name(self.state.design);
         // `clone` is no method of any type (§1.4.6): a value is copied where it is used.
         let copy_method = name == "clone" && !self.project_defines(name);

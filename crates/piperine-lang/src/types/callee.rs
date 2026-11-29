@@ -121,6 +121,30 @@ pub enum Method {
 }
 
 impl Method {
+    /// Whether the row is typed by its contract rather than by the signature its declaration writes: the rows that take a
+    /// closure or a value of the payload's type (Appendix H.3 to H.7), whose rules no signature of §3 writes: the closure is
+    /// written in place, since its body is inlined; `expect`'s message is a text; `sum` takes an integer or a float element;
+    /// and an adaptor keeps or loses H.7 rule 3's reversibility.
+    pub fn is_typed_by_contract(self) -> bool {
+        matches!(
+            self,
+            Method::Then
+                | Method::ThenSome
+                | Method::Expect
+                | Method::UnwrapOrElse
+                | Method::Map
+                | Method::AndThen
+                | Method::ArrayContains
+                | Method::IteratorMap
+                | Method::IteratorFilter
+                | Method::IteratorFold
+                | Method::IteratorSum
+                | Method::IteratorZip
+                | Method::IteratorAny
+                | Method::IteratorAll
+        )
+    }
+
     /// Whether the row is one of H.5 to H.7 the elaborator lowers as a loop over a sequence and
     /// reads as a value (`first`, `last` and `get` are `Option`s, lowered on their pair).
     pub fn is_sequence_row(self) -> bool {
@@ -128,6 +152,79 @@ impl Method {
             self,
             Method::ArrayLen | Method::ArrayIsEmpty | Method::ArrayContains | Method::RangeContains | Method::RangeIsEmpty | Method::IteratorSum | Method::IteratorCount | Method::IteratorFold | Method::IteratorAny | Method::IteratorAll
         )
+    }
+}
+
+/// The lowering of each intrinsic method of `std`: the `extern "intrinsic"` methods of `std/numbers.msl` (Appendix H.1 to
+/// H.3) and of the sequences and `Option` (H.4 to H.7), each a language item (`LanguageItem::is_method`). A call of one is
+/// found by the ordinary method lookup and records the row this table gives, which the elaborator lowers; this is the only
+/// table from such an item to its lowering.
+pub struct IntrinsicBinding;
+
+impl IntrinsicBinding {
+    /// The row a call of the intrinsic method `item` records; `None` for an item that is no intrinsic method.
+    pub fn method(item: LanguageItem) -> Option<Method> {
+        match item {
+            LanguageItem::FloatAbs => Some(Method::Abs),
+            LanguageItem::FloatSqrt => Some(Method::Sqrt),
+            LanguageItem::FloatPowf => Some(Method::Powf),
+            LanguageItem::FloatPowi => Some(Method::Powi),
+            LanguageItem::FloatExp => Some(Method::Exp),
+            LanguageItem::FloatLn => Some(Method::Ln),
+            LanguageItem::FloatLog10 => Some(Method::Log10),
+            LanguageItem::FloatLog2 => Some(Method::Log2),
+            LanguageItem::FloatSin => Some(Method::Sin),
+            LanguageItem::FloatCos => Some(Method::Cos),
+            LanguageItem::FloatTan => Some(Method::Tan),
+            LanguageItem::FloatAsin => Some(Method::Asin),
+            LanguageItem::FloatAcos => Some(Method::Acos),
+            LanguageItem::FloatAtan => Some(Method::Atan),
+            LanguageItem::FloatAtan2 => Some(Method::Atan2),
+            LanguageItem::FloatSinh => Some(Method::Sinh),
+            LanguageItem::FloatCosh => Some(Method::Cosh),
+            LanguageItem::FloatTanh => Some(Method::Tanh),
+            LanguageItem::FloatFloor => Some(Method::Floor),
+            LanguageItem::FloatCeil => Some(Method::Ceil),
+            LanguageItem::FloatRound => Some(Method::Round),
+            LanguageItem::FloatTrunc => Some(Method::Trunc),
+            LanguageItem::FloatFract => Some(Method::Fract),
+            LanguageItem::FloatMin => Some(Method::Min),
+            LanguageItem::FloatMax => Some(Method::Max),
+            LanguageItem::FloatClamp => Some(Method::Clamp),
+            LanguageItem::FloatSignum => Some(Method::Signum),
+            LanguageItem::FloatRemEuclid => Some(Method::RemEuclid),
+            LanguageItem::FloatHypot => Some(Method::Hypot),
+            LanguageItem::FloatIsNan => Some(Method::IsNan),
+            LanguageItem::FloatIsFinite => Some(Method::IsFinite),
+            LanguageItem::FloatIsInfinite => Some(Method::IsInfinite),
+            LanguageItem::UnsignedMin => Some(Method::Min),
+            LanguageItem::UnsignedMax => Some(Method::Max),
+            LanguageItem::UnsignedClamp => Some(Method::Clamp),
+            LanguageItem::UnsignedPow => Some(Method::Pow),
+            LanguageItem::UnsignedRemEuclid => Some(Method::RemEuclid),
+            LanguageItem::UnsignedCheckedAdd => Some(Method::CheckedAdd),
+            LanguageItem::UnsignedCheckedSub => Some(Method::CheckedSub),
+            LanguageItem::UnsignedCheckedMul => Some(Method::CheckedMul),
+            LanguageItem::UnsignedSaturatingAdd => Some(Method::SaturatingAdd),
+            LanguageItem::UnsignedSaturatingSub => Some(Method::SaturatingSub),
+            LanguageItem::UnsignedSaturatingMul => Some(Method::SaturatingMul),
+            LanguageItem::SignedAbs => Some(Method::IntAbs),
+            LanguageItem::SignedSignum => Some(Method::Signum),
+            LanguageItem::SignedMin => Some(Method::Min),
+            LanguageItem::SignedMax => Some(Method::Max),
+            LanguageItem::SignedClamp => Some(Method::Clamp),
+            LanguageItem::SignedPow => Some(Method::Pow),
+            LanguageItem::SignedRemEuclid => Some(Method::RemEuclid),
+            LanguageItem::SignedCheckedAdd => Some(Method::CheckedAdd),
+            LanguageItem::SignedCheckedSub => Some(Method::CheckedSub),
+            LanguageItem::SignedCheckedMul => Some(Method::CheckedMul),
+            LanguageItem::SignedSaturatingAdd => Some(Method::SaturatingAdd),
+            LanguageItem::SignedSaturatingSub => Some(Method::SaturatingSub),
+            LanguageItem::SignedSaturatingMul => Some(Method::SaturatingMul),
+            LanguageItem::BoolThen => Some(Method::Then),
+            LanguageItem::BoolThenSome => Some(Method::ThenSome),
+            _ => None,
+        }
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::super::design::Design;
 use super::super::ids::{CrateId, FileId};
-use super::{Decl, Module, Namespace, Reflect, SourceFile};
+use super::{Decl, Impl, Module, Namespace, Reflect, SourceFile};
 
 /// A crate of a [`Design`]: the root crate, a dependency, or `std`.
 #[derive(Clone, Copy)]
@@ -62,11 +62,23 @@ impl<'d> Crate<'d> {
         self.decls().into_iter().filter_map(Decl::as_module).collect()
     }
 
-    /// The declaration at a `::` path from this crate's root, or at a name
-    /// [`Reflect::qualified_name`] prints for a declaration of this crate.
+    /// The declaration at a `::` path from this crate's root, at a name [`Reflect::qualified_name`] prints for a
+    /// declaration of this crate, or a method of an inherent `impl` at `namespace::Type::method`: the item `method` of an
+    /// `impl` written in `namespace` for a type whose head is `Type` (`numbers::Float::sqrt` for the `sqrt` of
+    /// `impl<const N: usize> Float<N>`).
     pub fn find(self, path: &str) -> Option<Decl<'d>> {
         let walked = path.split("::").try_fold(self.root().decl(), |at, segment| at.children().into_iter().find(|c| c.name() == Some(segment)));
-        walked.or_else(|| self.decls().into_iter().find(|d| d.qualified_name() == path))
+        walked.or_else(|| self.decls().into_iter().find(|d| d.qualified_name() == path)).or_else(|| self.inherent_method(path))
+    }
+
+    /// The method at `namespace::Type::method`, an item of an inherent `impl` (see [`Crate::find`]).
+    fn inherent_method(self, path: &str) -> Option<Decl<'d>> {
+        let (owner, method) = path.rsplit_once("::")?;
+        let (namespace, receiver) = owner.rsplit_once("::")?;
+        let namespace = self.find(namespace)?;
+        let inherent = namespace.children().into_iter().filter_map(Decl::as_impl).filter(|implementation| implementation.trait_path().is_none());
+        let written_for = inherent.filter(|implementation| implementation.self_ty().text().split('<').next().map(str::trim) == Some(receiver));
+        written_for.flat_map(Impl::items).find(|item| item.name() == Some(method))
     }
 
     /// Is this the crate the design was built from: the first of the graph?

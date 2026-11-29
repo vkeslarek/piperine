@@ -13,7 +13,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.1 Integer types
 
-`uN`, `iN`, `UInt<N>`, `Int<N>`, `usize` and `isize`. Arithmetic wraps (§1).
+`uN`, `iN`, `UInt<N>`, `Int<N>`, `usize` and `isize`. Arithmetic wraps (§1). The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl<const N: usize> UInt<N>` and of `impl<const N: usize> Int<N>`, which alone has `abs` and `signum`; a method call finds them as it finds any method of an `impl` (§3.7.8).
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ This appendix is normative. It is the closed catalogue of the library of the val
 
 ## H.2 Float types
 
-`fN` and `Float<N>` for `N` in {16, 32, 64, 128}.
+`fN` and `Float<N>` for `N` in {16, 32, 64, 128}. The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl<const N: usize> Float<N>`.
 
 | Name | Signature | Note |
 | --- | --- | --- |
@@ -95,6 +95,8 @@ This appendix is normative. It is the closed catalogue of the library of the val
 10. `is_nan` is true for NaN. `is_infinite` is true for the two infinities. `is_finite` is true for every other value.
 
 ## H.3 `bool`
+
+The methods are declared in the standard library (§22.12), as `extern "intrinsic"` methods of `impl bool`.
 
 | Name | Signature | Note |
 | --- | --- | --- |

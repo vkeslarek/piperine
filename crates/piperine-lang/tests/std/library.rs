@@ -55,6 +55,15 @@ impl StdDesign {
         }
     }
 
+    /// The name the engine table gives the item `decl`: `impl <type>` for a method of an inherent `impl` (one row for all
+    /// the intrinsic methods of the `impl`, §22.12), the item's own name for any other.
+    fn engine_name(decl: piperine_lang::pom::Decl<'_>) -> Option<String> {
+        match decl.declared_in().and_then(|owner| owner.as_impl()) {
+            Some(implementation) => Some(format!("impl {}", implementation.self_ty().text())),
+            None => decl.name().map(str::to_string),
+        }
+    }
+
     /// The declarations of `std` named `name` that are written in the file of `namespace`.
     fn declared_in_file<'d>(design: &'d Design, namespace: &str, name: &str) -> Vec<piperine_lang::pom::Decl<'d>> {
         let file = format!("{namespace}.msl");
@@ -628,8 +637,8 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The fifteen namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 15] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "prelude"];
+/// The sixteen namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 16] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "prelude"];
 
 /// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
 const NESTED_NAMESPACES: [&str; 3] = ["core::solve", "core::analog", "core::structure"];
@@ -665,7 +674,7 @@ impl IndexName {
             return "core::structure";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers"][k - 1]
     }
 }
 
@@ -703,7 +712,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["Q", "K_B", "EPS0", "PI", "E", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -729,7 +738,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).chain(REEXPORTED_VARIANTS.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 18, "one re-export per namespace, and the variants of `Option`");
+    assert_eq!(prelude.items().len(), 19, "one re-export per namespace, and the variants of `Option`");
 }
 
 #[test]
@@ -765,7 +774,7 @@ fn every_item_but_the_intrinsics_has_a_body() {
     let mut bodiless = Vec::new();
     for decl in design.std_crate().decls() {
         if let Some(f) = decl.as_function() {
-            let name = decl.name().unwrap_or("?").to_string();
+            let name = StdDesign::engine_name(decl).unwrap_or_else(|| "?".to_string());
             // a function of a trait without a body is an item every `impl` defines (§3.7.4)
             let of_a_trait = decl.declared_in().is_some_and(|owner| owner.as_trait().is_some());
             if !engine.contains(&name) && !of_a_trait && f.body().is_none() {
@@ -785,11 +794,12 @@ fn every_item_but_the_intrinsics_has_a_body() {
 #[test]
 fn intrinsics_are_exactly_the_engine_table() {
     let design = StdDesign::embedded();
-    // the intrinsic functions, modules (the core modules, code-clarity T107) and structs (`Range`, `Iterator`, T110)
+    // the intrinsic functions, modules (the core modules, code-clarity T107), structs (`Range`, `Iterator`, T110) and the
+    // `impl`s whose methods are intrinsic (the numbers and `bool`, T112), one row each
     let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
-    let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(|d| d.name().map(str::to_string)).collect();
+    let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 31);
+    assert_eq!(intrinsics.len(), 35);
 }
 
 #[test]

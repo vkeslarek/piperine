@@ -6673,9 +6673,13 @@ digital for Watchdog {
 
 <p>The file <code>option.msl</code> declares <code>Option&lt;T&gt;</code> as an ordinary enum with two variants, <code>None</code> and <code>Some(T)</code>, and the prelude brings the enum and both variants into every file, which is why you write <code>Some(x)</code> and <code>None</code> bare. The forms that work with an absent value, <code>?</code>, a trailing parameter you leave out and an argument passed where an <code>Option</code> is expected, all mean this enum; an enum of your own called <code>Option</code> is just another enum.</p>
 
+<h3><code>std::numbers</code>: the methods of the numbers</h3>
+
+<p>The file <code>numbers.msl</code> declares the methods you call on a number or a <code>bool</code>, such as <code>x.sqrt()</code>, <code>n.checked_add(1)</code> and <code>ready.then_some(v)</code>: one <code>impl</code> for every float width, <code>impl&lt;const N: usize&gt; Float&lt;N&gt;</code>, one for the unsigned and one for the signed integers, which alone have <code>abs</code> and <code>signum</code>, and one for <code>bool</code>. Each method is <code>extern "intrinsic"</code>: its body is the arithmetic of the format, which the engine supplies. A call finds them the way it finds a method of any <code>impl</code>, so the methods the file declares are all the methods a number has. The namespace declares nothing else, so the prelude brings in no name from it.</p>
+
 <h3>Implemented by the engine</h3>
 
-<p>Thirty-one library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, <code>include_str</code> reads a file, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. Twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has, and the last two are the types of <code>std::sequences</code>, whose values only the engine holds. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Thirty-five library items have no body to read. Five read the characters of a <code>str</code>, which the language itself cannot do, <code>include_str</code> reads a file, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. Twenty are the core primitives of <code>std::core</code>, fourteen functions and six modules, whose values and bodies only the simulator has; two are the types of <code>std::sequences</code>, whose values only the engine holds; and the last four are the <code>impl</code>s of <code>std::numbers</code>, whose methods are the arithmetic of the format. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -6711,6 +6715,10 @@ digital for Watchdog {
 <tr><td><code>check</code></td><td>Writes the reserved stream <code>checks</code>.</td></tr>
 <tr><td><code>Range</code></td><td>Holds the bounds of a range.</td></tr>
 <tr><td><code>Iterator</code></td><td>Holds the source and the adaptors of an iterator.</td></tr>
+<tr><td><code>impl Float&lt;N&gt;</code></td><td>The methods of the floats, in the arithmetic of the format.</td></tr>
+<tr><td><code>impl UInt&lt;N&gt;</code></td><td>The methods of the unsigned integers.</td></tr>
+<tr><td><code>impl Int&lt;N&gt;</code></td><td>The methods of the signed integers.</td></tr>
+<tr><td><code>impl bool</code></td><td>The methods that make an <code>Option</code> from a condition.</td></tr>
 </tbody></table></div>
 
 <p>An implementation may also run any other item natively, as long as the result is observably the same as the written definition. That is a speed-up, not a different meaning.</p>
@@ -8910,7 +8918,7 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Core</strong>, no import: <code>gnd</code> <code>Nature</code> <code>str</code>; and, declared in <code>std::core</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code>.</p>
 <p>Yours hides both, except a core name (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>

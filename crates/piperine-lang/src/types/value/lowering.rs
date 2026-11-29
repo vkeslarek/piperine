@@ -3,7 +3,7 @@
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -35,6 +35,9 @@ impl ExpressionTyping<'_, '_> {
     /// The type a built-in name written as a type stands for: a primitive or `Event`; any other built-in is
     /// refused.
     fn lower_builtin_type(&mut self, id: BuiltinId, path: PathId, file: FileId, span: Span) -> Option<Ty> {
+        if let Some(family) = id.number_family() {
+            return self.sized_type(file, span, path, family);
+        }
         match (id.info().name, id.width()) {
             ("fN", Some(w)) => Ty::float(u32::from(w)),
             ("bool", _) => Some(Ty::Bool),
@@ -45,7 +48,6 @@ impl ExpressionTyping<'_, '_> {
             // §1 Resolution: `usize` and `isize` are `UInt<64>` and `Int<64>` everywhere.
             ("usize", _) => Some(Ty::UInt(64)),
             ("isize", _) => Some(Ty::Int(64)),
-            (family @ ("UInt" | "Int" | "Float"), _) => self.sized_type(file, span, path, family),
             ("Event", _) => Some(Ty::Event),
             _ => {
                 self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
@@ -112,7 +114,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `UInt<N>`, `Int<N>` or `Float<N>` written with its width argument. The width is an integer
     /// literal; a width computed from a const expression is outside the subset (`P0001`).
-    fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: &str) -> Option<Ty> {
+    fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: NumberFamily) -> Option<Ty> {
         let args = self.state.design.path_node(path).segments.last().and_then(|s| s.args.clone());
         // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
         let term = match &args {
@@ -124,23 +126,23 @@ impl ExpressionTyping<'_, '_> {
         };
         let width = match term {
             Some(ConstTerm::Value(value)) => u128::try_from(value).ok(),
-            Some(generic @ (ConstTerm::Param(_) | ConstTerm::Expr(_))) if matches!(family, "UInt" | "Int") => {
+            Some(generic @ (ConstTerm::Param(_) | ConstTerm::Expr(_))) => {
                 if let ConstTerm::Expr(expr) = &generic {
                     self.generics().defer_constant(*expr);
                 }
-                return Some(Ty::GenericInteger { signed: family == "Int", width: generic });
+                return Some(Self::generic_number(family, generic));
             }
             _ => None,
         };
         let Some(width) = width else {
-            self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.to_string()]);
+            self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
             return None;
         };
-        let written = format!("{family}<{width}>");
+        let written = format!("{}<{width}>", family.name());
         match family {
-            "UInt" => self.integer_type(file, span, Ty::UInt, width, &written),
-            "Int" => self.integer_type(file, span, Ty::Int, width, &written),
-            _ => match u32::try_from(width).ok().and_then(Ty::float) {
+            NumberFamily::Unsigned => self.integer_type(file, span, Ty::UInt, width, &written),
+            NumberFamily::Signed => self.integer_type(file, span, Ty::Int, width, &written),
+            NumberFamily::Float => match u32::try_from(width).ok().and_then(Ty::float) {
                 Some(float) => Some(float),
                 None => {
                     let message = format!("`{written}`: a float width is one of 16, 32, 64 and 128");
@@ -148,6 +150,16 @@ impl ExpressionTyping<'_, '_> {
                     None
                 }
             },
+        }
+    }
+
+    /// The type of the family `family` whose width `width` names const parameters: an integer or a float of the width the
+    /// instantiation gives (`UInt<N>` in `impl<const N: usize> Logic<N>`, `Float<N>` in `impl<const N: usize> Float<N>`).
+    fn generic_number(family: NumberFamily, width: ConstTerm) -> Ty {
+        match family {
+            NumberFamily::Unsigned => Ty::GenericInteger { signed: false, width },
+            NumberFamily::Signed => Ty::GenericInteger { signed: true, width },
+            NumberFamily::Float => Ty::GenericFloat { width },
         }
     }
 

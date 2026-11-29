@@ -220,7 +220,7 @@ A crate of the design: the root crate, a dependency, or `std`. A design always h
 | `dependency(self, name: &str)` | `Option<Crate<'d>>` | The crate this one reaches under that dependency name. |
 | `decls(self)` | `Vec<Decl<'d>>` | Every declaration of this crate, in source order. |
 | `modules(self)` | `Vec<Module<'d>>` | Every module of this crate, in source order. |
-| `find(self, path: &str)` | `Option<Decl<'d>>` | The declaration at a `::` path from this crate's root, or at the text `qualified_name()` prints for a declaration of this crate. |
+| `find(self, path: &str)` | `Option<Decl<'d>>` | The declaration at a `::` path from this crate's root, at the text `qualified_name()` prints for a declaration of this crate, or a method of an inherent `impl` at `namespace::Type::method` (`numbers::Float::sqrt`, the `sqrt` of `impl<const N: usize> Float<N>`). |
 | `is_root(self)` | `bool` | Whether this is the crate the design was built from. |
 | `is_std(self)` | `bool` | Whether this is the standard library. |
 
@@ -1435,6 +1435,7 @@ A few public functions live on storage types rather than handles.
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `info(self)` | `&'static BuiltinInfo` | The table row; for a sized type, the row of its family. |
+| `number_family(self)` | `Option<NumberFamily>` | The family of the rows `UInt`, `Int` and `Float`, the names written with a width argument. |
 | `width(self)` | `Option<u8>` | The width of a `uN`, `iN` or `fN` entry. |
 | `name(self)` | `String` | The exact spelling: `u8` for the entry the family row `uN` gives width 8. |
 

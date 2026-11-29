@@ -2950,9 +2950,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+- [x] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
+  - Note (departures, design.md "Decisions of T112"): `extern "intrinsic"` on a method is the general form of §3 rule 10 (an intrinsic method with no language item stays `P0001` at its call); the 58 declarations (the 11 shared integer rows in both `impl<const N: usize> UInt<N>` and `Int<N>`) are language items of `ItemShape::Method`, found by `Crate::find` at `numbers::Type::method`; `IntrinsicBinding` sits in `types/callee.rs` beside `Method`, the row the elaborator already lowers; `then` and `then_some` are typed by their contract (`Method::is_typed_by_contract`), the 45 others from their signatures; `Float<N>` may name a const parameter (`Ty::GenericFloat`, §1 rule 5) so one `impl` serves the four float widths; the signatures write `Float<N>`/`UInt<N>`/`Int<N>` where Appendix H writes `Self` (the resolver gives `Self` of a family no width). Ratchets: Appendix H 75 to 28, spelling 149 in 34 files to 139 in 34, builtins 4.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
   - Note: T108 stopped on four carrier methods and T112 owns closing them (coordinator decision, the user AFK, listed for review at T155): `changed`, `prev`, `others` and `inflow` stay `BUILTINS` rows until `extern "intrinsic"` on a method exists (this task). With it, T112 answers the two questions design.md "Decisions of T108" 3 leaves open (the `impl Bit<T>` that would take `changed`/`prev` from every other nature, from params and from array elements; a bound that gives `others`/`inflow` to a resolved carrier or a node port) and declares the four in `std/carriers.msl`; if no general bound exists, the rows are kept with a written reason and a user decision at T155, never left unowned.
+  - Note (decision of T112, design.md "Decisions of T112" 7, for the user's review at T155): no general bound exists. A method is found by the type of its receiver's value; `changed`/`prev` belong to what the receiver is declared as (a carrier of any nature, a param, an element of an array of carriers; a local of the same type has neither), `inflow` to a node port, `others` to a resolved carrier, and no bound or `impl` of the language ranges over kinds of declaration. The four rows stay in `builtins_not_declared_in_std.tsv`, the reason written at the rows in `pom/builtin.rs`.
 
 **Tests**: integration
 **Gate**: golden

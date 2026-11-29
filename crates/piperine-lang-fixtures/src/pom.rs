@@ -13,33 +13,38 @@ impl PomSource {
         Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "").source("top.msl", src).build()
     }
 
-    /// The same, over a standard library of the library traits and the `Option` their signatures name (`std/traits.msl`
-    /// and `std/option.msl`, re-exported by the prelude with `Option`'s variants): a source that names `Repr`, `PartialEq`
-    /// or another library trait in a bound, a derive or an `impl`, or writes an `Option`.
+    /// The same, over a standard library of the library traits, the `Option` their signatures name and the methods of the
+    /// numbers (`std/traits.msl`, `std/option.msl` and `std/numbers.msl`, re-exported by the prelude with `Option`'s
+    /// variants): a source that names `Repr`, `PartialEq` or another library trait in a bound, a derive or an `impl`, writes
+    /// an `Option` or calls a method of a number (`x.sqrt()`).
     pub fn with_traits(src: &str) -> Design {
         let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
         let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
         Design::builder()
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\n")
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\n")
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
+            .std_source("numbers.msl", numbers)
             .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\n")
             .source("top.msl", src)
             .build()
     }
 
-    /// The same, over a standard library of the library traits, `Option` and the core primitives (`std/traits.msl`,
-    /// `std/option.msl` and `std/core.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
+    /// The same, over a standard library of the library traits, `Option`, the methods of the numbers and the core primitives
+    /// (`std/traits.msl`, `std/option.msl`, `std/numbers.msl` and `std/core.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
     /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, or names
     /// `Analysis`.
     pub fn with_core(src: &str) -> Design {
         let traits = StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
         let option = StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        let numbers = StandardLibrary::file("std/numbers.msl").expect("the embedded library declares the methods of the numbers");
         let core = StandardLibrary::file("std/core.msl").expect("the embedded library declares its core functions");
         Design::builder()
-            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod core;\n")
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\npub mod numbers;\npub mod core;\n")
             .std_source("traits.msl", traits)
             .std_source("option.msl", option)
+            .std_source("numbers.msl", numbers)
             .std_source("core.msl", core)
             .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\n")
             .source("top.msl", src)

@@ -6,7 +6,7 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, Resolution, TypeId, TypeKind};
+use crate::pom::{DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NumberFamily, Resolution, TypeId, TypeKind};
 
 use crate::types::generics::generics::{Bound, GenericSignature};
 use crate::types::Ty;
@@ -23,6 +23,8 @@ pub enum ImplTarget {
     Primitive(Ty),
     /// `UInt<N>` (`signed` false) or `Int<N>` (`signed` true) of any width: `impl<const N: usize> BitAnd<Logic<N>, Logic<N>> for UInt<N>`.
     Integer { signed: bool },
+    /// `Float<N>` of any of the four widths: `impl<const N: usize> Float<N>`.
+    Float,
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<Bound>),
     /// A type the table does not index (a tuple, an array, an unresolved name).
@@ -214,6 +216,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Declared(first), ImplTarget::Declared(second)) => first == second,
             (ImplTarget::Primitive(first), ImplTarget::Primitive(second)) => first == second,
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
+            (ImplTarget::Float, ImplTarget::Float) => true,
             _ => false,
         }
     }
@@ -229,6 +232,7 @@ impl<'d> ImplTable<'d> {
             }),
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { Ty::Int(1) } else { Ty::UInt(1) }),
+            ImplTarget::Float => Some(Ty::F64),
             ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
@@ -253,6 +257,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Primitive(primitive), other) => primitive == other,
             (ImplTarget::Integer { signed: false }, Ty::UInt(_) | Ty::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, Ty::Int(_) | Ty::GenericInteger { signed: true, .. }) => true,
+            (ImplTarget::Float, Ty::F16 | Ty::F32 | Ty::F64 | Ty::F128 | Ty::GenericFloat { .. }) => true,
             (ImplTarget::Blanket(_), _) => true,
             _ => false,
         }
@@ -319,14 +324,17 @@ impl<'d> ImplTable<'d> {
                 DeclKind::Struct(_) | DeclKind::Enum(_) | DeclKind::Nature(_) | DeclKind::Module(_) => ImplTarget::Declared(target),
                 _ => ImplTarget::Other,
             },
+            Some(Resolution::Builtin(id)) if let Some(family) = id.number_family() => match family {
+                NumberFamily::Unsigned => ImplTarget::Integer { signed: false },
+                NumberFamily::Signed => ImplTarget::Integer { signed: true },
+                NumberFamily::Float => ImplTarget::Float,
+            },
             Some(Resolution::Builtin(id)) => match (id.info().name, id.width()) {
                 ("fN", Some(w)) => Ty::float(u32::from(w)).map_or(ImplTarget::Other, ImplTarget::Primitive),
                 ("bool", _) => ImplTarget::Primitive(Ty::Bool),
                 ("str", _) => ImplTarget::Primitive(Ty::Str),
                 ("uN", Some(width)) => u32::try_from(width).map_or(ImplTarget::Other, |width| ImplTarget::Primitive(Ty::UInt(width))),
                 ("iN", Some(width)) => u32::try_from(width).map_or(ImplTarget::Other, |width| ImplTarget::Primitive(Ty::Int(width))),
-                ("UInt", _) => ImplTarget::Integer { signed: false },
-                ("Int", _) => ImplTarget::Integer { signed: true },
                 ("usize", _) => ImplTarget::Primitive(Ty::UInt(64)),
                 ("isize", _) => ImplTarget::Primitive(Ty::Int(64)),
                 _ => ImplTarget::Other,

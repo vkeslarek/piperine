@@ -78,6 +78,16 @@ impl<'s> Inference<'s> {
                     self.found.bind(*parameter, GenericValue::Const(width));
                 }
             }
+            // `Float<N>` meeting `f32` gives `N = 32`; meeting `Float<M>` gives `N = M`
+            (Ty::GenericFloat { width: ConstTerm::Param(parameter) }, found) if self.owns(*parameter) && self.found.get(*parameter).is_none() => {
+                let width = match found {
+                    Ty::GenericFloat { width } => Some(width.clone()),
+                    other => other.float_width().map(|width| ConstTerm::Value(i128::from(width))),
+                };
+                if let Some(width) = width {
+                    self.found.bind(*parameter, GenericValue::Const(width));
+                }
+            }
             (Ty::Tuple(declared), Ty::Tuple(given)) if declared.len() == given.len() => declared.iter().zip(given).for_each(|(declared, given)| self.unify(declared, given)),
             (Ty::Fn(declared, declared_result), Ty::Fn(given, given_result)) if declared.len() == given.len() => {
                 declared.iter().zip(given).for_each(|(declared, given)| self.unify(declared, given));
@@ -260,7 +270,7 @@ impl GenericsSolver<'_, '_> {
     fn mentions_open_parameter(&self, declared: &Ty, inference: &Inference<'_>) -> bool {
         match declared {
             Ty::Param(parameter) => inference.open().iter().any(|open| open.decl == *parameter),
-            Ty::GenericInteger { width: ConstTerm::Param(parameter), .. } => inference.open().iter().any(|open| open.decl == *parameter),
+            Ty::GenericInteger { width: ConstTerm::Param(parameter), .. } | Ty::GenericFloat { width: ConstTerm::Param(parameter) } => inference.open().iter().any(|open| open.decl == *parameter),
             Ty::Struct(nominal) | Ty::Enum(nominal) => nominal.arguments.iter().any(|argument| match argument {
                 GenericValue::Type(ty) => self.mentions_open_parameter(ty, inference),
                 GenericValue::Const(ConstTerm::Param(parameter)) => inference.open().iter().any(|open| open.decl == *parameter),
