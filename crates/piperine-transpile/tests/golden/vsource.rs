@@ -2,10 +2,10 @@
 // design Vsource: the runtime types `Real` and `Dual` (rt.rs) @ devices.msl:17:1
 pub mod rt;
 
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, DeviceFlow, DeviceReact, DeviceValues, Fault};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Library, Module, Partial, Shape, ambient, cell, input, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{CallModule, DEFAULT, GROUND, Library, Partial, RawShape, ShapeCell, ambient, cell, input, op, part, pin_flag, role};
+use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, ShapeFunctionSpec, ShapeRef, TermSpec};
 use piperine_abi::thunk::{library, module};
 use rt::{Dual, Real};
 use std::sync::{Arc, OnceLock};
@@ -21,11 +21,11 @@ pub mod vsource {
         fn shape() -> &'static ShapeRef {
             static SHAPE: OnceLock<ShapeRef> = OnceLock::new();
             SHAPE.get_or_init(|| {
-                let mut s = ShapeBuf::new();
+                let mut s = ShapeBuffer::new();
                 // pin 0 `dc` @ devices.msl:18:5
-                s.pin(PinSpec { origin: "devices.msl:18:5", flags: pin_flag::HAS_INIT, init: &f64::to_le_bytes(0.0), ..PinSpec::discrete("dc", role::PARAM, &F64) });
+                s.pin(PinSpec { origin: "devices.msl:18:5", flags: pin_flag::HAS_INIT, initial_value: &f64::to_le_bytes(0.0), ..PinSpec::discrete("dc", role::PARAM, &F64) });
                 // pin 1 `ac` @ devices.msl:19:5
-                s.pin(PinSpec { origin: "devices.msl:19:5", flags: pin_flag::HAS_INIT, init: &f64::to_le_bytes(0.0), ..PinSpec::discrete("ac", role::PARAM, &F64) });
+                s.pin(PinSpec { origin: "devices.msl:19:5", flags: pin_flag::HAS_INIT, initial_value: &f64::to_le_bytes(0.0), ..PinSpec::discrete("ac", role::PARAM, &F64) });
                 // pin 2 `p` @ devices.msl:17:20
                 s.pin(PinSpec { origin: "devices.msl:17:20", abstol: [1e-6, 1e-12], ..PinSpec::continuous("p", role::PORT) });
                 // pin 3 `n` @ devices.msl:17:35
@@ -39,35 +39,35 @@ pub mod vsource {
                 // input 0 `ac` @ devices.msl:21:62
                 s.input(InputSpec { name: "ac", origin: "devices.msl:21:62", kind: input::STIM });
                 // function 0 `stim:0` @ devices.msl:21:62
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "stim:0",
                     origin: "devices.msl:21:62",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 1, part: part::VALUE }, // ac
+                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // ac
                     ],
                     writes: vec![
-                        Cell { kind: cell::INPUT, index: 0, part: part::RE }, // ac.RE
-                        Cell { kind: cell::INPUT, index: 0, part: part::IM }, // ac.IM
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::RE }, // ac.RE
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::IM }, // ac.IM
                     ],
                     partials: vec![],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 // function 1 `terms` @ devices.msl:17:1
-                s.function(FunctionSpec {
+                s.function(ShapeFunctionSpec {
                     name: "terms",
                     origin: "devices.msl:17:1",
                     reads: vec![
-                        Cell { kind: cell::PIN, index: 2, part: part::VALUE }, // p
-                        Cell { kind: cell::PIN, index: 3, part: part::VALUE }, // n
-                        Cell { kind: cell::PIN, index: 4, part: part::VALUE }, // b0.flow
-                        Cell { kind: cell::INPUT, index: 0, part: part::VALUE }, // ac
-                        Cell { kind: cell::PIN, index: 0, part: part::VALUE }, // dc
-                        Cell { kind: cell::PIN, index: 1, part: part::VALUE }, // ac
-                        Cell { kind: cell::AMBIENT, index: ambient::SOURCE_SCALE, part: part::VALUE }, // SOURCE_SCALE
+                        ShapeCell { kind: cell::PIN, index: 2, part: part::VALUE }, // p
+                        ShapeCell { kind: cell::PIN, index: 3, part: part::VALUE }, // n
+                        ShapeCell { kind: cell::PIN, index: 4, part: part::VALUE }, // b0.flow
+                        ShapeCell { kind: cell::INPUT, index: 0, part: part::VALUE }, // ac
+                        ShapeCell { kind: cell::PIN, index: 0, part: part::VALUE }, // dc
+                        ShapeCell { kind: cell::PIN, index: 1, part: part::VALUE }, // ac
+                        ShapeCell { kind: cell::AMBIENT, index: ambient::SOURCE_SCALE, part: part::VALUE }, // SOURCE_SCALE
                     ],
                     writes: vec![
-                        Cell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
-                        Cell { kind: cell::TERM, index: 1, part: part::VALUE }, // b0.eq
+                        ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }, // b0.flow
+                        ShapeCell { kind: cell::TERM, index: 1, part: part::VALUE }, // b0.eq
                     ],
                     partials: vec![
                         Partial { write: 0, to: 0, read: 2, at: 0 }, // d b0.flow / d b0.flow
@@ -75,7 +75,7 @@ pub mod vsource {
                         Partial { write: 1, to: 0, read: 1, at: 0 }, // d b0.eq / d n
                         Partial { write: 1, to: 0, read: 3, at: 0 }, // d b0.eq / d ac
                     ],
-                    ..FunctionSpec::default()
+                    ..ShapeFunctionSpec::default()
                 });
                 s.freeze()
             })
@@ -87,7 +87,7 @@ pub mod vsource {
         }
 
         // function 0 `stim:0`: reads ac; writes ac.RE, ac.IM @ devices.msl:21:62
-        fn ac_stim(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn ac_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let ac = cx_.f64(0);
             let mag_ = Self::ac_stim_block::<f64>(ac);
             // no phase: RE is the magnitude, IM is 0
@@ -104,7 +104,7 @@ pub mod vsource {
         }
 
         // function 1 `terms`: reads p, n, b0_flow_, ac_stim_, dc, ac, source_scale_; writes b0.flow, b0.eq @ devices.msl:17:1
-        fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+        fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
             let p = cx_.f64(0);
             let n = cx_.f64(1);
             let b0_flow_ = cx_.f64(2);
@@ -121,19 +121,19 @@ pub mod vsource {
             cx_.set(1, at_zero_[1].v + (0.0 + at_zero_[1].d[0] * p + at_zero_[1].d[1] * n));
             // partial 0: d b0.flow / d b0_flow_
             if cx_.wanted(0) {
-                cx_.jac()[0] = at_zero_[0].d[2];
+                cx_.jacobian()[0] = at_zero_[0].d[2];
             }
             // partial 1: d b0.eq / d p
             if cx_.wanted(1) {
-                cx_.jac()[1] = at_zero_[1].d[0];
+                cx_.jacobian()[1] = at_zero_[1].d[0];
             }
             // partial 2: d b0.eq / d n
             if cx_.wanted(2) {
-                cx_.jac()[2] = at_zero_[1].d[1];
+                cx_.jacobian()[2] = at_zero_[1].d[1];
             }
             // partial 3: d b0.eq / d ac_stim_
             if cx_.wanted(3) {
-                cx_.jac()[3] = at_iterate_[1].d[3];
+                cx_.jacobian()[3] = at_iterate_[1].d[3];
             }
             Ok(())
         }
@@ -141,17 +141,17 @@ pub mod vsource {
 
     impl Device for Vsource {
         // body Vsource: the shape at default values @ devices.msl:17:1
-        fn prototype() -> &'static Shape<'static> {
+        fn prototype() -> &'static RawShape<'static> {
             Self::shape().shape()
         }
 
         // body Vsource: every instance gets the one shape; no param is structural @ devices.msl:17:1
-        fn create(_values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+        fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
             Ok((Vsource, Arc::clone(Self::shape())))
         }
 
         // body Vsource: function `k` of the shape @ devices.msl:17:1
-        fn eval(&self, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+        fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
             match k {
                 // function 0 `stim:0` @ devices.msl:21:62
                 0 => Self::ac_stim(cx),
@@ -162,7 +162,7 @@ pub mod vsource {
         }
 
         // body Vsource: it has no reaction @ devices.msl:17:1
-        fn react(&self, k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {
+        fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
             Err(Fault::new(2, format!("Vsource: reaction {k} does not exist")))
         }
     }
@@ -171,7 +171,7 @@ pub mod vsource {
 // design Vsource: the library, one module per body that runs, in body order @ devices.msl:17:1
 #[unsafe(no_mangle)]
 pub extern "C" fn piperine_abi_1() -> *const Library {
-    static MODULES: OnceLock<[Module; 1]> = OnceLock::new();
+    static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
     static LIBRARY: OnceLock<Library> = OnceLock::new();
     let modules = MODULES.get_or_init(|| {
         [

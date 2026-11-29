@@ -8,7 +8,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::abi_sensitivity::{Gd};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_digital_solver::engine::{Horizon, Mode};
 use piperine_digital_solver::tick::Tick;
 use piperine_solver::abi::{AnalogReference, ParamValue, Port};
@@ -106,7 +106,7 @@ struct SensitivityDivider;
 impl SensitivityDivider {
 
     /// The gd helper `gd`.
-    fn gd() -> &'static Module {
+    fn gd() -> &'static CallModule {
         Gd::module()
     }
 

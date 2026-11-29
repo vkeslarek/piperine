@@ -71,7 +71,7 @@ impl PlanBinding {
                 spec.relax |= p.flags & pin_flag::RELAX != 0;
                 spec.structural |= p.flags & pin_flag::STRUCTURAL != 0;
                 if spec.init.is_empty() && p.flags & pin_flag::HAS_INIT != 0 {
-                    spec.init = p.init.as_slice().to_vec();
+                    spec.init = p.initial_value.as_slice().to_vec();
                 }
                 pins.push(Binding::Net(id));
             }

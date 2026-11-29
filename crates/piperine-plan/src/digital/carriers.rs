@@ -1,8 +1,8 @@
 //! Carriers: their layouts and their pins, the resolved and element-drive pins.
 
 use piperine_abi::layout::{BIT, BYTE, F64};
-use piperine_abi::raw::{Field, Layout, List, Str, leaf, pin_flag, role};
-use piperine_abi::shape::{PinSpec, ShapeBuf};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf, pin_flag, role};
+use piperine_abi::shape::{PinSpec, ShapeBuffer};
 use piperine_ir::{Body, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
 
 use crate::array::ArrayPin;
@@ -16,33 +16,33 @@ use crate::resolved::DriveLayout;
 /// The layout of a discrete value of a given IR type, and its bytes.
 pub struct CarrierLayout;
 
-static U16_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::U16)];
-static U32_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::U32)];
-static U64_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::U64)];
-static I8_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::I8)];
-static I16_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::I16)];
-static I32_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::I32)];
-static I64_FIELDS: [Field<'static>; 1] = [CarrierLayout::field(leaf::I64)];
+static U16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U16)];
+static U32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U32)];
+static U64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U64)];
+static I8_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I8)];
+static I16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I16)];
+static I32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I32)];
+static I64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I64)];
 
 /// `{ v: U16 @0 }`, size 2, align 2.
-static U16: Layout<'static> = Layout { size: 2, align: 2, fields: List::from_slice(&U16_FIELDS) };
+static U16: ShapeLayout<'static> = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&U16_FIELDS) };
 /// `{ v: U32 @0 }`, size 4, align 4.
-static U32: Layout<'static> = Layout { size: 4, align: 4, fields: List::from_slice(&U32_FIELDS) };
+static U32: ShapeLayout<'static> = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&U32_FIELDS) };
 /// `{ v: U64 @0 }`, size 8, align 8.
-static U64: Layout<'static> = Layout { size: 8, align: 8, fields: List::from_slice(&U64_FIELDS) };
+static U64: ShapeLayout<'static> = ShapeLayout { size: 8, align: 8, fields: List::from_slice(&U64_FIELDS) };
 /// `{ v: I8 @0 }`, size 1, align 1.
-static I8: Layout<'static> = Layout { size: 1, align: 1, fields: List::from_slice(&I8_FIELDS) };
+static I8: ShapeLayout<'static> = ShapeLayout { size: 1, align: 1, fields: List::from_slice(&I8_FIELDS) };
 /// `{ v: I16 @0 }`, size 2, align 2.
-static I16: Layout<'static> = Layout { size: 2, align: 2, fields: List::from_slice(&I16_FIELDS) };
+static I16: ShapeLayout<'static> = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&I16_FIELDS) };
 /// `{ v: I32 @0 }`, size 4, align 4.
-static I32: Layout<'static> = Layout { size: 4, align: 4, fields: List::from_slice(&I32_FIELDS) };
+static I32: ShapeLayout<'static> = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&I32_FIELDS) };
 /// `{ v: I64 @0 }`, size 8, align 8.
-static I64: Layout<'static> = Layout { size: 8, align: 8, fields: List::from_slice(&I64_FIELDS) };
+static I64: ShapeLayout<'static> = ShapeLayout { size: 8, align: 8, fields: List::from_slice(&I64_FIELDS) };
 
 impl CarrierLayout {
     /// The one field `v` of a layout: `leaf` at offset 0.
-    const fn field(leaf: u32) -> Field<'static> {
-        Field { name: Str::from_static("v"), leaf, offset: 0, count: 1 }
+    const fn field(leaf: u32) -> ShapeField<'static> {
+        ShapeField { name: Str::from_static("v"), leaf, offset: 0, count: 1 }
     }
 
     /// The width in bytes of the value of an `N`-bit integer: the narrowest of 1, 2, 4 and 8.
@@ -57,7 +57,7 @@ impl CarrierLayout {
 
     /// The layout of a carrier (or a discrete param) holding `ty`; `None` for a type no carrier
     /// holds (`check()` refuses it on a carrier).
-    pub fn of(ty: &ValueType) -> Option<&'static Layout<'static>> {
+    pub fn of(ty: &ValueType) -> Option<&'static ShapeLayout<'static>> {
         match *ty {
             ValueType::Bool => Some(&BIT),
             ValueType::F64 => Some(&F64),
@@ -83,7 +83,7 @@ impl CarrierLayout {
 
     /// The layout of a carrier holding `ty` in the design `ir`: [`of`](Self::of) the scalar the pin holds
     /// for it (`Ir::carried`: an enum without fields is its tag).
-    pub fn in_ir(ir: &Ir, ty: &ValueType) -> Option<&'static Layout<'static>> {
+    pub fn in_ir(ir: &Ir, ty: &ValueType) -> Option<&'static ShapeLayout<'static>> {
         Self::of(&ir.carried(ty))
     }
 
@@ -110,7 +110,7 @@ impl CarrierLayout {
                 if v < lo || v > hi {
                     return None;
                 }
-                v.to_le_bytes()[..Field::leaf_size(field.leaf)?].to_vec()
+                v.to_le_bytes()[..ShapeField::leaf_size(field.leaf)?].to_vec()
             }
             _ => return None,
         };
@@ -124,7 +124,7 @@ impl Digital {
     /// Adds one pin per carrier of `body`, in declaration order; returns the index of the first
     /// (the index the next pin would get when the body has none). The body passes `check()`, so
     /// every carrier holds `bool`, `f64` or an integer type.
-    pub(crate) fn carrier_pins(s: &mut ShapeBuf, body: Body<'_>) -> Result<u32, PlanError> {
+    pub(crate) fn carrier_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Result<u32, PlanError> {
         let first = s.shape().pins.len() as u32;
         let drives = body.resolve_drive_carriers();
         for (i, c) in body.carriers().iter().enumerate() {
@@ -145,14 +145,14 @@ impl Digital {
                 };
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
-                s.pin(PinSpec { origin: &at, flags, init: &init, ..PinSpec::discrete(&c.name, pin_role, &abi) })
+                s.pin(PinSpec { origin: &at, flags, initial_value: &init, ..PinSpec::discrete(&c.name, pin_role, &abi) })
             } else {
                 let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                     return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                 };
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
-                s.pin(PinSpec { origin: &at, flags, init: &init, count: c.count.unwrap_or(0), ..PinSpec::discrete(&c.name, pin_role, &abi) })
+                s.pin(PinSpec { origin: &at, flags, initial_value: &init, count: c.count.unwrap_or(0), ..PinSpec::discrete(&c.name, pin_role, &abi) })
             };
             debug_assert_eq!(pin, first + i as u32);
         }
@@ -163,7 +163,7 @@ impl Digital {
     /// (`PORT`, `RELAX`, the drive layout of its driven type) and, when the body calls `others()` of it, the others
     /// pin `<carrier>.others` (`PORT`, the carrier's own layout); `None` for every other carrier. The netlist binds
     /// the drive pin to the carrier's drive net and the others pin to its others net.
-    pub(crate) fn resolved_pins(s: &mut ShapeBuf, body: Body<'_>) -> Result<Vec<Option<ResolvedPins>>, PlanError> {
+    pub(crate) fn resolved_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Result<Vec<Option<ResolvedPins>>, PlanError> {
         body.carriers()
             .iter()
             .enumerate()
@@ -178,7 +178,7 @@ impl Digital {
                 // an initial value is the first drive at `(0, 0)`: the value then `driving` 1
                 let init = c.initial_value.and_then(|value| layout.init_bytes(body.ir(), driven, value)).unwrap_or_default();
                 let flags = if init.is_empty() { pin_flag::RELAX } else { pin_flag::RELAX | pin_flag::HAS_INIT };
-                let drive = s.pin(PinSpec { origin: &at, flags, init: &init, ..PinSpec::discrete(&format!("{}.drive", c.name), role::PORT, &abi) });
+                let drive = s.pin(PinSpec { origin: &at, flags, initial_value: &init, ..PinSpec::discrete(&format!("{}.drive", c.name), role::PORT, &abi) });
                 let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {
                     let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                         return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
@@ -239,7 +239,7 @@ impl Digital {
 
     /// Adds the `PORT` pin of each drive of one element of an array carrier, `drive:<carrier>[<element>]`, in the element's
     /// layout; `None` for every other drive. The netlist binds it to that element of the array net (`Port::Window`).
-    pub(crate) fn element_drive_pins(s: &mut ShapeBuf, body: Body<'_>) -> Vec<Option<u32>> {
+    pub(crate) fn element_drive_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Vec<Option<u32>> {
         body.drives()
             .iter()
             .map(|d| {

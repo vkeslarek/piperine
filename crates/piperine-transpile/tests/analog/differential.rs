@@ -14,8 +14,8 @@
 
 use piperine_abi::caller::Handle;
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, Shape, ambient, cell, part, role};
-use piperine_abi::verify::Verdict;
+use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
+use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
     Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
@@ -115,7 +115,7 @@ impl Bias {
     }
 
     /// The bytes of read `c` of a function of `shape`, `len` long, for a limit at `age` and `is_static`.
-    fn bytes(&self, shape: &Shape<'_>, c: &Cell, len: usize, age: u8, is_static: bool) -> Vec<u8> {
+    fn bytes(&self, shape: &RawShape<'_>, c: &ShapeCell, len: usize, age: u8, is_static: bool) -> Vec<u8> {
         let vd = self.first - self.second;
         if c.kind == cell::AMBIENT && c.index == ambient::STATIC {
             return vec![u8::from(is_static)];
@@ -159,7 +159,7 @@ impl Bias {
     }
 
     /// The input of a function: one byte buffer per read.
-    fn input(&self, shape: &Shape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
+    fn input(&self, shape: &RawShape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         let f = shape.functions.get(k).expect("a function");
         let lens = shape.cell_lens(&f.reads, Access::FunctionRead).expect("read lens");
         f.reads.iter().zip(&lens).map(|(c, len)| self.bytes(shape, c, *len, age, is_static)).collect()
@@ -174,7 +174,7 @@ struct BackendComparison;
 
 impl BackendComparison {
     /// The cases a function is run over: the six when it reads `AGE` or `STATIC`, else one.
-    fn cases(shape: &Shape<'_>, k: usize) -> Vec<(u8, bool)> {
+    fn cases(shape: &RawShape<'_>, k: usize) -> Vec<(u8, bool)> {
         let f = shape.functions.get(k).expect("a function");
         let limited = f.reads.iter().any(|c| (c.kind == cell::INPUT && c.part == part::AGE) || (c.kind == cell::AMBIENT && c.index == ambient::STATIC));
         if limited { LIMIT_CASES.to_vec() } else { vec![(2, false)] }
@@ -257,8 +257,8 @@ fn every_compiled_function_passes_verify_partials() {
                 let held = Bias { last: bias.first - bias.second, ..*bias };
                 let input = held.input(shape, k, 2, false);
                 points += 1;
-                match Verdict::of_partials(&handle, k as u32, &input, 1e-6) {
-                    Ok(Verdict::Exact) => exact += 1,
+                match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
+                    Ok(VerifyVerdict::Exact) => exact += 1,
                     Ok(other) => panic!("{body} {} at {}: {other:?}", f.name.as_str(), bias.first),
                     Err(e) => panic!("{body} {} at {} faulted: {e}", f.name.as_str(), bias.first),
                 }

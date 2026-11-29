@@ -130,7 +130,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}_stim(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(&reads)?;
         let call = format!("Self::{name}_stim_block::<f64>({})", self.block_args(&reads));
         let (re, im) = if phase.is_some() {
@@ -196,7 +196,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}{e}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}{e}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}{e}_block::<f64>({});", self.block_args(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
@@ -273,7 +273,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn cap{site}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn cap{site}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, Source)> = reads.iter().chain(&when_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
@@ -352,7 +352,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}_check(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(&reads)?;
         body.push(format!("let ok_ = Self::{name}_check_block::<f64>({});", self.block_args(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
@@ -464,7 +464,7 @@ fn ac_stim_block<R: Real>(ac: R) -> R {
 }
 
 // function 0 `stim:0`: reads ac; writes ac.RE, ac.IM @ devices.msl:21:62
-fn ac_stim(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn ac_stim(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let ac = cx_.f64(0);
     let mag_ = Self::ac_stim_block::<f64>(ac);
     // no phase: RE is the magnitude, IM is 0
@@ -489,7 +489,7 @@ fn r_check_block<R: Real>(r: R) -> bool {
 }
 
 // function 1 `check:r`: reads r; writes check:r @ devices.msl:6:5
-fn r_check(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn r_check(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let r = cx_.f64(0);
     let ok_ = Self::r_check_block::<f64>(r);
     cx_.set(0, if ok_ { HIGH } else { LOW });

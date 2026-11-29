@@ -1,7 +1,7 @@
 //! `Netlist::circuit`: the IR's instance table as `CircuitBuilder` calls, over whatever supplies
 //! the module of each body.
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_ir::{BodyId, CarrierRole, TypeConstant, Holder, Ir, NodeRef};
 use piperine_solver::abi::{Error, SolverDomain};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, ParamValue, Port, Result, TimePointRule};
@@ -13,7 +13,7 @@ use crate::pin::PinLayout;
 /// Who supplies the module of a body: the interpreter, or a compiled library.
 pub trait Modules {
     /// The module of `body`; `None` for a body with nothing to run, or an id out of range.
-    fn module(&self, body: BodyId) -> Option<&'static Module>;
+    fn module(&self, body: BodyId) -> Option<&'static CallModule>;
 }
 
 /// The instance table of one design, ready to be bound to the modules of its bodies.
@@ -261,7 +261,7 @@ mod tests {
     struct Nothing;
 
     impl Modules for Nothing {
-        fn module(&self, _: BodyId) -> Option<&'static Module> {
+        fn module(&self, _: BodyId) -> Option<&'static CallModule> {
             None
         }
     }

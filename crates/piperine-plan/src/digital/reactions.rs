@@ -1,7 +1,7 @@
 //! Reactions and the functions of the discrete half: what a reaction runs, its statements, and the `drive:*`, `event:*` and `at:*` functions.
 
 use piperine_abi::raw::{GROUND, ShapeStatement, part, statement_flag};
-use piperine_abi::shape::{ReactionSpec, ShapeBuf};
+use piperine_abi::shape::{ReactionSpec, ShapeBuffer};
 use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueType};
 
 use crate::array::ArrayPin;
@@ -106,7 +106,7 @@ impl StatementPlan {
 impl Digital {
     /// Declares the discrete functions of `body`: `cross:*`, `ttol:*`, `etol:*`, `drive:*`,
     /// `event:*`, `drive:*.changed`, `at:*.*`.
-    pub(crate) fn functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>) -> Vec<FunctionPlan> {
+    pub(crate) fn functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>) -> Vec<FunctionPlan> {
         let mut functions = Vec::new();
         Self::cross_functions(s, pins, body, &mut functions);
         Self::tolerance_functions(s, pins, body, &mut functions);
@@ -118,13 +118,13 @@ impl Digital {
     }
 
     /// Declares `plan` as function `name` of `body` and appends it to `functions`.
-    fn declare_function(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
+    fn declare_function(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
         BodyPlan::declare(s, pins, &[], body, &name, &Self::at(origin), &plan);
         functions.push(plan);
     }
 
     /// The `cross:*` functions, one per crossing event.
-    fn cross_functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn cross_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let EventSource::Cross { .. } = e.source else { continue };
             let k = k as u32;
@@ -135,7 +135,7 @@ impl Digital {
     }
 
     /// The `ttol:*` and `etol:*` functions of the crossing events that carry a tolerance.
-    fn tolerance_functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn tolerance_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let k = k as u32;
             let EventSource::Cross { ttol, etol, .. } = e.source else { continue };
@@ -153,7 +153,7 @@ impl Digital {
     }
 
     /// The `drive:*` functions, one per drive.
-    fn drive_functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn drive_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, d) in body.drives().iter().enumerate() {
             let k = k as u32;
             let set = ReadSet::target(body, Query::Drive(k));
@@ -170,7 +170,7 @@ impl Digital {
     }
 
     /// The `event:*` functions, one per event a function has to gate.
-    fn event_functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn event_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let k = k as u32;
             let mut set = ReadSet::target(body, Query::Guard(k));
@@ -203,7 +203,7 @@ impl Digital {
     }
 
     /// The `drive:*.changed` functions of the delayed drives.
-    fn delayed_functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn delayed_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, d) in body.drives().iter().enumerate() {
             if d.after.is_none() {
                 continue;
@@ -217,7 +217,7 @@ impl Digital {
     }
 
     /// The `at:*.*` functions that re-arm an event when a carrier changes.
-    fn rearm_functions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn rearm_functions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, e) in body.events().iter().enumerate() {
             let event = k as u32;
             for &(carrier, _) in pins.rearms.get(k).map_or(&[][..], Vec::as_slice) {
@@ -244,7 +244,7 @@ impl Digital {
     }
 
     /// Declares the reactions of `body`: its own, then one per drive with `after`.
-    pub(crate) fn reactions(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>) -> Vec<ReactionPlan> {
+    pub(crate) fn reactions(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>) -> Vec<ReactionPlan> {
         let ir = body.ir();
         let mut reactions = Vec::new();
         for (k, r) in body.reactions().iter().enumerate() {
@@ -298,7 +298,7 @@ impl Digital {
 
     /// Adds `plan` to the shape as reaction `name`: each statement commits the whole of its
     /// carrier's pin, or fires an event pin (`len` 0, abi.md C4).
-    pub(super) fn declare(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
+    pub(super) fn declare(s: &mut ShapeBuffer, pins: &Pins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
         let limits = body.limits().len() as u32;
         let stims = body.stimuli().len() as u32;
         let writes = plan

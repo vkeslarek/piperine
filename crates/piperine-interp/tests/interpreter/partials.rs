@@ -5,8 +5,8 @@
 
 use piperine_abi::caller::Handle;
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, Shape, ambient, cell, part, role};
-use piperine_abi::verify::Verdict;
+use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, part, role};
+use piperine_abi::verify::VerifyVerdict;
 
 use crate::models;
 
@@ -36,7 +36,7 @@ impl Bias {
     }
 
     /// The bytes of read `c` of a function of `shape`, `len` long.
-    fn bytes(&self, shape: &Shape<'_>, c: &Cell, len: usize) -> Vec<u8> {
+    fn bytes(&self, shape: &RawShape<'_>, c: &ShapeCell, len: usize) -> Vec<u8> {
         let real = |v: f64| v.to_le_bytes().to_vec();
         let vd = self.first - self.second;
         let value = match c.kind {
@@ -85,8 +85,8 @@ fn every_m1_function_passes_verify_partials() {
             let mut exact = 0;
             for (i, bias) in Bias::POINTS.iter().enumerate() {
                 let point: Vec<Vec<u8>> = f.reads.iter().zip(&lens).map(|(c, len)| bias.bytes(shape, c, *len)).collect();
-                match Verdict::of_partials(&handle, k as u32, &point, 1e-6) {
-                    Ok(Verdict::Exact) => exact += 1,
+                match VerifyVerdict::of_partials(&handle, k as u32, &point, 1e-6) {
+                    Ok(VerifyVerdict::Exact) => exact += 1,
                     Ok(other) => panic!("{body} {} at point {i}: {other:?}", f.name.as_str()),
                     Err(e) => panic!("{body} {} at point {i} faulted: {e}", f.name.as_str()),
                 }

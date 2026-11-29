@@ -8,7 +8,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::host_set::{CheckedR, Collapsible};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_solver::abi::{AnalogReference, ParamValue, Port, Value};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, TransientAnalysisOptions};
 
@@ -105,7 +105,7 @@ struct DividerSession;
 impl DividerSession {
 
     /// A 1 V source over `r1` (1 kΩ) into `x`, a device of `module`, to ground.
-    fn divider(module: &'static Module) -> (CircuitInstance, AnalogReference) {
+    fn divider(module: &'static CallModule) -> (CircuitInstance, AnalogReference) {
         let mut b = CircuitBuilder::new("divider");
         let gnd = b.ground();
         let top = b.node("top");

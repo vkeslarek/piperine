@@ -6,7 +6,7 @@
 //! `max(|c|, |Σ|)` of `-c`, exactly 0 at `dc = 0`, with inexact points present.
 #![cfg(unix)]
 
-use piperine_abi::raw::{Shape, ambient};
+use piperine_abi::raw::{RawShape, ambient};
 
 use crate::both;
 
@@ -26,7 +26,7 @@ struct TermCount;
 
 impl TermCount {
     /// The index of the `terms` function of a body of `shape`.
-    fn terms(shape: &Shape<'_>) -> u32 {
+    fn terms(shape: &RawShape<'_>) -> u32 {
         shape.functions.iter().position(|f| f.name.as_str() == "terms").expect("a terms function") as u32
     }
 }

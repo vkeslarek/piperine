@@ -12,8 +12,8 @@ use std::sync::{Mutex, OnceLock};
 
 use alone::Alone;
 use digital::{Buck, Dx, ValueAliases};
-use piperine_abi::caller::{Commit, Handle};
-use piperine_abi::raw::{Module, cell, status};
+use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::raw::{CallModule, cell, status};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Statement, StatementId, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::print::ExpressionPrinter;
@@ -475,7 +475,7 @@ impl Design {
         })
     }
 
-    fn module() -> &'static Module {
+    fn module() -> &'static CallModule {
         let design = Design::shared().lock().unwrap_or_else(|e| e.into_inner());
         let body = design.ir.bodies().find(|b| b.name() == "Looper").expect("the body").id();
         Modules::module(&design.compiled, body).expect("Looper has a module")
@@ -509,7 +509,7 @@ impl LooperReaction {
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut made = Vec::new();
         handle
-            .react(0, &reads, &mut |c: Commit<'_>| {
+            .react(0, &reads, &mut |c: CallerCommit<'_>| {
                 made.push((c.statement, c.bytes.to_vec(), c.after));
                 status::OK
             })

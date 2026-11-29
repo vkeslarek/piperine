@@ -253,7 +253,7 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let mods: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("pub mod ")).collect();
     assert_eq!(mods, ["pub mod rt;"], "{text}");
     assert!(!text.contains("impl Device"), "{text}");
-    assert!(text.contains("static MODULES: OnceLock<[Module; 0]> = OnceLock::new();"), "{text}");
+    assert!(text.contains("static MODULES: OnceLock<[CallModule; 0]> = OnceLock::new();"), "{text}");
     assert!(text.contains("let modules = MODULES.get_or_init(|| []);"), "{text}");
 
     // verification F8: the library is built and loads with 0 modules, and the circuit made from
@@ -280,8 +280,8 @@ fn a_body_without_analog_prints_no_terms_function() {
     assert!(!held.contains("fn terms"), "{held}");
     assert!(!held.contains(" => Self::"), "{held}");
     assert!(held.contains("impl Device for RcHeld {"), "{held}");
-    assert!(held.contains("fn eval(&self, k: u32, _cx: &mut Eval<'_>) -> Result<(), Fault> {"), "{held}");
+    assert!(held.contains("fn eval(&self, k: u32, _cx: &mut DeviceEval<'_>) -> Result<(), Fault> {"), "{held}");
     assert!(held.contains("// pin 1 `out` @ "), "{held}");
     // the bodies that have one keep their terms function
-    assert_eq!(text.matches("fn terms(cx_: &mut Eval<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
+    assert_eq!(text.matches("fn terms(cx_: &mut DeviceEval<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
 }

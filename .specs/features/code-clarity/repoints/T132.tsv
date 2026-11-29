@@ -1,0 +1,2 @@
+# T132: the one test of piperine-abi whose name carried an abbreviation takes it spelled out (the rename map, `renames.tsv`).
+replace piperine-abi/contract::array_pins::array_pins_validate_their_count_and_init piperine-abi/contract::array_pins::array_pins_validate_their_count_and_initial_value

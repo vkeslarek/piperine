@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, Handle};
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_interp::Interpreter;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, Local, NodeRole, Operator, IrOrigin,
@@ -36,7 +36,7 @@ impl Models {
         ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body `{name}`")).id()
     }
 
-    pub fn module(&self, name: &str) -> &'static Module {
+    pub fn module(&self, name: &str) -> &'static CallModule {
         self.interp.module(self.body(name)).unwrap_or_else(|| panic!("body `{name}` has no module"))
     }
 

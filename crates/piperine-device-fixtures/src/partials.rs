@@ -7,8 +7,8 @@
 
 use piperine_abi::caller::Handle;
 use piperine_abi::device::Access;
-use piperine_abi::raw::Module;
-use piperine_abi::verify::Verdict;
+use piperine_abi::raw::CallModule;
+use piperine_abi::verify::VerifyVerdict;
 
 /// A function that is a fixture of a failure path: what it does at every point.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,25 +47,25 @@ impl PartialsCheck {
     /// verifier at both generic points: no mismatch, no fault, and at least one
     /// point where every limit it writes is inactive (`Exact`). A module whose
     /// prototype has no function has nothing to verify and is not created.
-    pub fn verify_every_function(name: &str, module: &'static Module) {
+    pub fn verify_every_function(name: &str, module: &'static CallModule) {
         PartialsCheck::run(name, module, &[], &[]);
     }
 
     /// As `verify_every_function`, with read `read` of function `k` held at
     /// `value` at both points (`(k, read, value)`): a read the fixture guards
     /// (a time window, a threshold) stays on the side the circuit uses.
-    pub fn verify_every_function_with(name: &str, module: &'static Module, fixed: &[(u32, usize, f64)]) {
+    pub fn verify_every_function_with(name: &str, module: &'static CallModule, fixed: &[(u32, usize, f64)]) {
         PartialsCheck::run(name, module, fixed, &[]);
     }
 
     /// As `verify_every_function`, but the functions in `fixtures` are fixtures
     /// of a failure path and must behave as declared at both points.
-    pub fn verify_every_function_except(name: &str, module: &'static Module, fixtures: &[(u32, Fixture)]) {
+    pub fn verify_every_function_except(name: &str, module: &'static CallModule, fixtures: &[(u32, Fixture)]) {
         PartialsCheck::run(name, module, &[], fixtures);
     }
 
     /// Runs every function of `module` at the generic points, holding the reads in `fixed` and treating the functions in `fixtures` as fixtures of a failure path.
-    fn run(name: &str, module: &'static Module, fixed: &[(u32, usize, f64)], fixtures: &[(u32, Fixture)]) {
+    fn run(name: &str, module: &'static CallModule, fixed: &[(u32, usize, f64)], fixtures: &[(u32, Fixture)]) {
         if module.prototype().functions.is_empty() {
             return;
         }
@@ -81,16 +81,16 @@ impl PartialsCheck {
                 for (_, read, value) in fixed.iter().filter(|(f, _, _)| *f == k) {
                     point[*read] = PartialsCheck::read_bytes(lens[*read], *value, 1);
                 }
-                let verdict = Verdict::of_partials(&handle, k, &point, 1.0e-6);
+                let verdict = VerifyVerdict::of_partials(&handle, k, &point, 1.0e-6);
                 match (fixture, verdict) {
-                    (Some(Fixture::NonFinite), Ok(Verdict::Mismatch(m))) if m.iter().all(|m| !m.finite.is_finite()) => {}
-                    (Some(Fixture::AlwaysLimited), Ok(Verdict::Skipped { .. })) => {}
-                    (Some(Fixture::Impure), Ok(Verdict::Mismatch(_))) => {}
+                    (Some(Fixture::NonFinite), Ok(VerifyVerdict::Mismatch(m))) if m.iter().all(|m| !m.finite.is_finite()) => {}
+                    (Some(Fixture::AlwaysLimited), Ok(VerifyVerdict::Skipped { .. })) => {}
+                    (Some(Fixture::Impure), Ok(VerifyVerdict::Mismatch(_))) => {}
                     (Some(x), v) => panic!("{name} fn {k} point {i}: the {x:?} fixture gave {v:?}"),
                     (None, Err(e)) => panic!("{name} fn {k} point {i}: the function faulted: {e}"),
-                    (None, Ok(Verdict::Exact)) => exact = true,
-                    (None, Ok(Verdict::Skipped { .. })) => {}
-                    (None, Ok(Verdict::Mismatch(m))) => panic!("{name} fn {k} point {i}: declared partials disagree: {m:?}"),
+                    (None, Ok(VerifyVerdict::Exact)) => exact = true,
+                    (None, Ok(VerifyVerdict::Skipped { .. })) => {}
+                    (None, Ok(VerifyVerdict::Mismatch(m))) => panic!("{name} fn {k} point {i}: declared partials disagree: {m:?}"),
                 }
             }
             assert!(exact || fixture.is_some(), "{name} fn {k}: no point with every limit inactive");

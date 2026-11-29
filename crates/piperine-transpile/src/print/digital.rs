@@ -206,7 +206,7 @@ impl<'a> DigitalPrinter<'a> {
         let value = values.expr(drive.value)?;
         let mut t = Text::new();
         self.header(&mut t, k, f);
-        t.line(&format!("fn {}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.line(&format!("fn {}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
         let binds = self.binds(&values, "cx_", &f.reads, &[])?;
         t.indented(|t| {
             for line in &binds {
@@ -286,7 +286,7 @@ impl<'a> DigitalPrinter<'a> {
         let binds = self.binds(&values, "cx_", &f.reads, &forced)?;
         let mut t = Text::new();
         self.header(&mut t, k, f);
-        t.line(&format!("fn {}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.line(&format!("fn {}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{", self.function_name(f)));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -350,7 +350,7 @@ mod tests {
         // writes the carrier's pin bytes (`Carried::write_pin`)
         let sample = "\
 // function 0 `drive:sample`: reads count; writes sample @ dpwm.msl:51:5
-fn sample_drive(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn sample_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let count = <rt::UInt<9> as rt::Carried>::from_pin(cx_.bytes(0));
     // drive of Dpwm.sample: the value its pin takes @ dpwm.msl:51:5
     let value_ = count == rt::UInt::<9>::new(0);
@@ -364,7 +364,7 @@ fn sample_drive(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // clk.CHANGED]`: `PREVIOUS` has no IR form, T32)
         let rise = "\
 // function 0 `event:0`: reads clk, clk_changed_; writes event:0 @ dff.msl:2:22
-fn event0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let clk = <bool as rt::Carried>::from_pin(cx_.bytes(0));
     let clk_changed_ = cx_.bool(1);
     // event of Dff: it fires when carrier clk changed and its guard holds @ dff.msl:2:22
@@ -378,7 +378,7 @@ fn event0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // the clock's value is not read at all
         let tick = "\
 // function 1 `event:0`: reads clk, clk_changed_; writes event:0 @ dpwm.msl:10:22
-fn event0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn event0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let clk_changed_ = cx_.bool(1);
     // event of Osc: it fires when carrier clk changed @ dpwm.msl:10:22
     let fired_ = clk_changed_;
@@ -392,7 +392,7 @@ fn event0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // `changed` event of that pin (its `CHANGED` byte) fires the reaction that commits it later
         let gate = "\
 // function 1 `drive:hs_gate`: reads hs_cmd, ls_cmd; writes drive:hs_gate.now @ power.msl:76:5
-fn hs_gate_drive(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn hs_gate_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let hs_cmd = <bool as rt::Carried>::from_pin(cx_.bytes(0));
     let ls_cmd = <bool as rt::Carried>::from_pin(cx_.bytes(1));
     // drive of GateDriver.hs_gate: the value its pin takes @ power.msl:76:5
@@ -403,7 +403,7 @@ fn hs_gate_drive(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         assert_eq!(DiscretePrint::printed(Buck::gate_driver, "drive:hs_gate"), gate);
         let changed = "\
 // function 3 `drive:hs_gate.changed`: reads hs_gate_now_, hs_gate_now_changed_; writes drive:hs_gate.changed @ power.msl:76:5
-fn hs_gate_drive_changed(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn hs_gate_drive_changed(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let hs_gate_now_changed_ = cx_.bool(1);
     // event of GateDriver: it fires when the undelayed value of hs_gate changed @ power.msl:76:5
     let fired_ = hs_gate_now_changed_;
@@ -415,7 +415,7 @@ fn hs_gate_drive_changed(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // control.msl:24 `at_target = reference == target;` over two integers
         let at_target = "\
 // function 0 `drive:at_target`: reads target, reference; writes at_target @ control.msl:24:5
-fn at_target_drive(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn at_target_drive(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let target = <rt::UInt<10> as rt::Carried>::from_pin(cx_.bytes(0));
     let reference = <rt::UInt<10> as rt::Carried>::from_pin(cx_.bytes(1));
     // drive of RefRamp.at_target: the value its pin takes @ control.msl:24:5

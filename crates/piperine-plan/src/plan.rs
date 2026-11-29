@@ -24,8 +24,8 @@ use std::collections::BTreeSet;
 
 use crate::digital::{Digital, ReactionPlan};
 use crate::error::PlanError;
-use piperine_abi::raw::{Cell, DEFAULT, Field, GROUND, Layout, List, Partial, Str, WHOLE, ambient, cell, global, input, leaf, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, DEFAULT, ShapeField, GROUND, ShapeLayout, List, Partial, Str, WHOLE, ambient, cell, global, input, leaf, op, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
 mod builder;
@@ -34,12 +34,12 @@ use builder::BodyPlanBuilder;
 
 const SESSION_VALUE: Str = Str::from_static("v");
 const SESSION_KNOWN: Str = Str::from_static("known");
-static SESSION_FIELDS: [Field; 2] = [Field { name: SESSION_VALUE, leaf: leaf::F64, offset: 0, count: 1 }, Field { name: SESSION_KNOWN, leaf: leaf::BOOL, offset: 8, count: 1 }];
+static SESSION_FIELDS: [ShapeField; 2] = [ShapeField { name: SESSION_VALUE, leaf: leaf::F64, offset: 0, count: 1 }, ShapeField { name: SESSION_KNOWN, leaf: leaf::BOOL, offset: 8, count: 1 }];
 
 /// The layout of the pin of a session parameter: `{ v: F64 @0, known: BOOL @8 }`. The solver writes
 /// the value and sets `known` when the host gave the parameter; an absent `OPTIONAL` pin is all zero,
 /// so `known` is 0 and the read is `None`.
-pub static SESSION_PARAMETER: Layout = Layout { size: 16, align: 8, fields: List::from_slice(&SESSION_FIELDS) };
+pub static SESSION_PARAMETER: ShapeLayout = ShapeLayout { size: 16, align: 8, fields: List::from_slice(&SESSION_FIELDS) };
 
 /// What one term of the shape computes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -562,7 +562,7 @@ impl BodyPlan {
     }
 
     /// One private output pin per delay site, after the rate pins (abi.md A1).
-    fn delay_pins(s: &mut ShapeBuf, body: Body<'_>) -> Vec<u32> {
+    fn delay_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Vec<u32> {
         body
             .delays()
             .iter()
@@ -575,7 +575,7 @@ impl BodyPlan {
     }
 
     /// Delay sites: the output term `u` and the history term `-x` that carries `TIME` and `max`, after the derivative terms.
-    fn delay_terms(s: &mut ShapeBuf, body: Body<'_>, pins: &Pins, terms: &mut Vec<Term>) {
+    fn delay_terms(s: &mut ShapeBuffer, body: Body<'_>, pins: &Pins, terms: &mut Vec<Term>) {
         for (k, site) in body.delays().iter().enumerate() {
             let (k, at) = (k as u32, Self::origin_text(&site.origin));
             let output = pins.delay(k);
@@ -590,7 +590,7 @@ impl BodyPlan {
     }
 
     /// One `NOISE` input per noise source, named by its group.
-    fn noise_inputs(s: &mut ShapeBuf, body: Body<'_>) {
+    fn noise_inputs(s: &mut ShapeBuffer, body: Body<'_>) {
         for source in body.noise_sources() {
             let at = Self::origin_text(&source.origin);
             // the input is named by the source's group, so the host reports the sources that share
@@ -601,7 +601,7 @@ impl BodyPlan {
     }
 
     /// One density function per noise source.
-    fn noise_functions(s: &mut ShapeBuf, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn noise_functions(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, source) in body.noise_sources().iter().enumerate() {
             let k = k as u32;
             // the density is read at a frequency of the sweep: the function always reads `FREQ`, so
@@ -615,7 +615,7 @@ impl BodyPlan {
     }
 
     /// One bound function per delay site, for the history the solver keeps.
-    fn delay_functions(s: &mut ShapeBuf, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn delay_functions(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         for (k, site) in body.delays().iter().enumerate() {
             let k = k as u32;
             // without a `max` the bound is `td` itself (D4)
@@ -627,7 +627,7 @@ impl BodyPlan {
     }
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any.
-    fn terms_function(s: &mut ShapeBuf, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn terms_function(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
         if terms.is_empty() && body.traces().is_empty() {
             return;
         }
@@ -676,7 +676,7 @@ impl BodyPlan {
     /// the layout [`SESSION_PARAMETER`] (the value, then a `known` byte the solver sets when the host
     /// gave the parameter): always `OPTIONAL`: a host that gives none leaves the pin unknown, and the
     /// read is `None` (user decision 2026-11-23: `simparam(name)` is an `Option<f64>`).
-    fn session_parameter_pins(s: &mut ShapeBuf, body: Body<'_>) -> Vec<u32> {
+    fn session_parameter_pins(s: &mut ShapeBuffer, body: Body<'_>) -> Vec<u32> {
         body.session_parameters()
             .iter()
             .map(|parameter| {
@@ -734,10 +734,10 @@ impl BodyPlan {
     }
 
     /// Adds `plan` to the shape as function `name`.
-    pub(crate) fn declare(s: &mut ShapeBuf, pins: &Pins, terms: &[Term], body: Body<'_>, name: &str, origin: &str, plan: &FunctionPlan) {
+    pub(crate) fn declare(s: &mut ShapeBuffer, pins: &Pins, terms: &[Term], body: Body<'_>, name: &str, origin: &str, plan: &FunctionPlan) {
         let limits = body.limits().len() as u32;
         let stims = body.stimuli().len() as u32;
-        let at = |kind: u32, index: u32, part: u32| Cell { kind, index, part };
+        let at = |kind: u32, index: u32, part: u32| ShapeCell { kind, index, part };
         let value = |kind: u32, index: u32| at(kind, index, part::VALUE);
         let reads = plan.reads.iter().map(|r| Self::read(pins, limits, stims, *r)).collect();
         let elements = Self::elements(&plan.reads);
@@ -774,7 +774,7 @@ impl BodyPlan {
             .collect();
         let partials =
             plan.partials.iter().map(|(w, slot)| Partial { write: *w as u32, to: 0, read: *slot as u32, at: 0 }).collect();
-        s.function(FunctionSpec { name, origin, reads, writes, partials, elements, ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name, origin, reads, writes, partials, elements, ..ShapeFunctionSpec::default() });
     }
 
     /// The `elements` list of `reads` (abi.md §3): one element per read, or empty when no read names one.
@@ -784,8 +784,8 @@ impl BodyPlan {
 
     /// The cell a read names; `limits` is the body's count of `limit` sites (the `STIM` inputs
     /// follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
-    pub(crate) fn read(pins: &Pins, limits: u32, stims: u32, r: Source) -> Cell {
-        let at = |kind: u32, index: u32, part: u32| Cell { kind, index, part };
+    pub(crate) fn read(pins: &Pins, limits: u32, stims: u32, r: Source) -> ShapeCell {
+        let at = |kind: u32, index: u32, part: u32| ShapeCell { kind, index, part };
         let value = |kind: u32, index: u32| at(kind, index, part::VALUE);
         match r {
             Source::Node(i) => value(cell::PIN, pins.node(i)),

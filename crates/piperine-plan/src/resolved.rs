@@ -4,7 +4,7 @@
 //! resolver body reads each drive net through a pin of the same drive layout, so the nets of a resolved carrier have
 //! equal layouts on every pin (abi.md P4).
 
-use piperine_abi::raw::{Field, Layout, List, Str, leaf};
+use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_ir::{Ir, ValueType};
 
 use crate::pin::PinLayout;
@@ -55,14 +55,14 @@ impl DriveLayout {
     }
 
     /// The ABI fields: those of the value, then `driving`.
-    pub fn fields(&self) -> Vec<Field<'_>> {
+    pub fn fields(&self) -> Vec<ShapeField<'_>> {
         let mut fields = self.value.fields();
-        fields.push(Field { name: Str::from_static(Self::DRIVING), leaf: leaf::BOOL, offset: self.driving_at, count: 1 });
+        fields.push(ShapeField { name: Str::from_static(Self::DRIVING), leaf: leaf::BOOL, offset: self.driving_at, count: 1 });
         fields
     }
 
     /// The ABI layout over `fields` (`fields`).
-    pub fn layout<'a>(&self, fields: &'a [Field<'a>]) -> Layout<'a> {
-        Layout { size: self.size(), align: self.align(), fields: List::from_slice(fields) }
+    pub fn layout<'a>(&self, fields: &'a [ShapeField<'a>]) -> ShapeLayout<'a> {
+        ShapeLayout { size: self.size(), align: self.align(), fields: List::from_slice(fields) }
     }
 }

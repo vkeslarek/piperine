@@ -90,7 +90,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
             writes.join(", "),
             printer.function_origin(k)
         ));
-        t.line(&format!("fn {name}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_args(&reads)));
         for (j, w) in f.writes.iter().enumerate() {

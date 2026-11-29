@@ -5,9 +5,9 @@
 
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{
-    Cell, ShapeStatement, cell, global, part, pin_flag, role, statement_flag,
+    ShapeCell, ShapeStatement, cell, global, part, pin_flag, role, statement_flag,
 };
-use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 use piperine_digital_solver::net::{NetId, NetSpec};
 use piperine_digital_solver::plan::{Analysis, Binding, NetWriter, DigitalPlan, ShapeInput};
 use piperine_digital_solver::tick::Resolution;
@@ -37,7 +37,7 @@ fn two_writers_of_one_net_are_refused_naming_both() {
 #[test]
 fn one_instance_writing_a_net_twice_is_one_writer() {
     // two statements of one instance naming one pin are one writer
-    let mut s = ShapeBuf::new();
+    let mut s = ShapeBuffer::new();
     let q = s.pin(PinSpec::discrete("q", role::PORT, &BIT));
     let t = s.pin(PinSpec::event("t", role::PRIVATE));
     for _ in 0..2 {
@@ -119,13 +119,13 @@ fn later_is_dropped_when_its_bound_is_under_one_tick() {
 #[test]
 fn a_shape_that_fails_validation_fails_bind() {
     // a function that reads a pin the shape does not have
-    let mut s = ShapeBuf::new();
+    let mut s = ShapeBuffer::new();
     let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-    s.function(FunctionSpec {
+    s.function(ShapeFunctionSpec {
         name: "bad",
         reads: vec![BindDesigns::pin(7, part::VALUE)],
         writes: vec![BindDesigns::pin(y, part::VALUE)],
-        ..FunctionSpec::default()
+        ..ShapeFunctionSpec::default()
     });
     let s = s.freeze();
     let (rule, what) = BindReading::bind_error(BindReading::analyze_of(&BindReading::nets(1), &[("u", &s, vec![BindReading::net(0)])], Resolution::default()));
@@ -159,27 +159,27 @@ struct BindDesigns;
 
 impl BindDesigns {
     /// The pin helper `pin`.
-    fn pin(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// pins: a, y (PORT BIT); fn 0 reads a, writes y.
     fn inverter() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "inv",
             reads: vec![BindDesigns::pin(a, part::VALUE)],
             writes: vec![BindDesigns::pin(y, part::VALUE)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// pins: d, q (PORT BIT), trig (PRIVATE event); reaction 0 on trig reads d, S0 {q}.
     fn setter(flags: u32, min_after: f64) -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let d = s.pin(PinSpec::discrete("d", role::PORT, &BIT));
         let q = s.pin(PinSpec::discrete("q", role::PORT, &BIT));
         let trig = s.pin(PinSpec::event("trig", role::PRIVATE));
@@ -195,18 +195,18 @@ impl BindDesigns {
 
     /// pins: g (GLOBAL TEMPERATURE F64, flags); fn 0 reads g, writes nothing a net names but y.
     fn reader_of_global(flags: u32) -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let g = s.pin(PinSpec {
             global: global::TEMPERATURE,
             flags,
             ..PinSpec::discrete("temperature", role::GLOBAL, &F64)
         });
         let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "f",
             reads: vec![BindDesigns::pin(g, part::VALUE)],
             writes: vec![BindDesigns::pin(y, part::VALUE)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

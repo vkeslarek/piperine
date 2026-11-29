@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::{Cell, Partial, Shape, ambient, cell, global, input, kind, op, part, pin_flag, role};
+use piperine_abi::raw::{ShapeCell, Partial, RawShape, ambient, cell, global, input, kind, op, part, pin_flag, role};
 use piperine_abi::validate::Validator;
 use piperine_interp::Interpreter;
 use piperine_ir::{
@@ -79,14 +79,14 @@ fn a_held_node_gives_has_init() {
     assert_eq!(view.pin_names(), ["vin", "out"]);
     let (vin, out) = (shape.pins.get(0).unwrap(), shape.pins.get(1).unwrap());
     assert_eq!(vin.flags & pin_flag::HAS_INIT, 0, "vin has no initial potential");
-    assert!(vin.init.is_empty());
+    assert!(vin.initial_value.is_empty());
     assert_eq!(out.flags & pin_flag::HAS_INIT, pin_flag::HAS_INIT);
-    assert_eq!(out.init.as_slice(), 0.0f64.to_le_bytes());
+    assert_eq!(out.initial_value.as_slice(), 0.0f64.to_le_bytes());
 
     let quiet = Odd::quiet();
     let s = quiet.module("Quiet").prototype().pins.get(0).copied().unwrap();
     assert_eq!(s.flags & pin_flag::HAS_INIT, pin_flag::HAS_INIT);
-    assert_eq!(s.init.as_slice(), 0.25f64.to_le_bytes());
+    assert_eq!(s.initial_value.as_slice(), 0.25f64.to_le_bytes());
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn pins_come_in_the_declared_order() {
         let p = pin(i);
         assert_eq!((p.kind, p.role, p.layout.size), (kind::DISCRETE, role::PARAM, 8));
         assert_eq!(p.flags & pin_flag::HAS_INIT, pin_flag::HAS_INIT);
-        assert_eq!(p.init.as_slice(), f64::to_le_bytes(default));
+        assert_eq!(p.initial_value.as_slice(), f64::to_le_bytes(default));
     }
     // ports: continuous with the Electrical tolerances
     for i in [3, 4] {
@@ -121,7 +121,7 @@ fn pins_come_in_the_declared_order() {
     // a param with no default has no init
     let r = m.module("Resistor").prototype().pins.get(0).copied().unwrap();
     assert_eq!((r.kind, r.role, r.flags & pin_flag::HAS_INIT), (kind::DISCRETE, role::PARAM, 0));
-    assert!(r.init.is_empty());
+    assert!(r.initial_value.is_empty());
 
     // the private flow pin of a potential branch
     let f = m.module("Vsource").prototype().pins.get(4).copied().unwrap();
@@ -196,20 +196,20 @@ fn a_held_node_without_analog_is_ports_only() {
 struct Cells;
 
 impl Cells {
-    fn pin(i: u32) -> Cell {
-        Cell { kind: cell::PIN, index: i, part: part::VALUE }
+    fn pin(i: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index: i, part: part::VALUE }
     }
 
-    fn input(i: u32, p: u32) -> Cell {
-        Cell { kind: cell::INPUT, index: i, part: p }
+    fn input(i: u32, p: u32) -> ShapeCell {
+        ShapeCell { kind: cell::INPUT, index: i, part: p }
     }
 
-    fn term(i: u32) -> Cell {
-        Cell { kind: cell::TERM, index: i, part: part::VALUE }
+    fn term(i: u32) -> ShapeCell {
+        ShapeCell { kind: cell::TERM, index: i, part: part::VALUE }
     }
 
-    fn ambient(a: u32) -> Cell {
-        Cell { kind: cell::AMBIENT, index: a, part: part::VALUE }
+    fn ambient(a: u32) -> ShapeCell {
+        ShapeCell { kind: cell::AMBIENT, index: a, part: part::VALUE }
     }
 
     fn partial(write: u32, read: u32) -> Partial {
@@ -217,8 +217,8 @@ impl Cells {
     }
 
     /// Every shape these tests plan: the five devices and the two edge-case shapes.
-    fn every_shape(m: &Models, quiet: &Models, held: &Interpreter) -> Vec<(String, &'static Shape<'static>)> {
-        let mut shapes: Vec<(String, &'static Shape<'static>)> = ["Resistor", "Capacitor", "Vsource", "Isource", "Diode"]
+    fn every_shape(m: &Models, quiet: &Models, held: &Interpreter) -> Vec<(String, &'static RawShape<'static>)> {
+        let mut shapes: Vec<(String, &'static RawShape<'static>)> = ["Resistor", "Capacitor", "Vsource", "Isource", "Diode"]
             .iter()
             .map(|n| (n.to_string(), m.module(n).prototype()))
             .collect();

@@ -6,7 +6,7 @@
 
 use piperine_device_fixtures::solver_devices::bind::{BoundValuesProbe, CREATES, CreateCounter};
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_solver::abi::{ParamValue, Port, Site};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, Tolerances};
 
@@ -239,7 +239,7 @@ struct BoundProbe;
 impl BoundProbe {
 
     /// The probe helper `probe`.
-    fn probe() -> &'static Module {
+    fn probe() -> &'static CallModule {
         BoundValuesProbe::module()
     }
 

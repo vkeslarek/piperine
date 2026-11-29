@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use piperine_abi::caller::Handle;
 use piperine_abi::raw::{
-    Cell, DEFAULT, Layout, Module, Pin, cell, global, kind, leaf, pin_flag, role, watch,
+    ShapeCell, DEFAULT, ShapeLayout, CallModule, Pin, cell, global, kind, leaf, pin_flag, role, watch,
 };
 use piperine_analog_solver::device::{Ambient, AnalogBinding, AnalogInstance, AnalogPlan, Assembly};
 use piperine_analog_solver::error::{Error, SolverDomain};
@@ -73,7 +73,7 @@ pub enum ParamValue {
 
 impl ParamValue {
     /// The bytes of the value in `layout` (P3: the bytes of its type and nothing else).
-    pub(crate) fn encode(&self, layout: &Layout) -> std::result::Result<Vec<u8>, String> {
+    pub(crate) fn encode(&self, layout: &ShapeLayout) -> std::result::Result<Vec<u8>, String> {
         let value = self;
         if let ParamValue::Bytes(b) = value {
             return if b.len() == layout.size as usize {
@@ -128,7 +128,7 @@ impl ParamValue {
 /// One instance as the builder collects it.
 #[derive(Clone, Debug)]
 pub(crate) struct DeviceSpec {
-    pub module: &'static Module,
+    pub module: &'static CallModule,
     pub path: String,
     pub values: Vec<(String, ParamValue)>,
     pub ports: Vec<Port>,
@@ -412,19 +412,19 @@ impl Bound {
     /// `TEMPERATURE_GIVEN` global says whether the run set it (`given`); a net
     /// seeded with its value and never moved needs no write.
     pub(crate) fn set_temperature(&mut self, t: f64, given: bool) {
-        let temperature = |layout: &Layout| ParamValue::Real(t).encode(layout);
+        let temperature = |layout: &ShapeLayout| ParamValue::Real(t).encode(layout);
         self.write_temperature_global("global:temperature", temperature);
         self.write_temperature_global("global:temperature_given", |layout| Self::flag_bytes(layout, given));
     }
 
     /// The bytes of a one-bit flag in `layout`: a `bool` when it takes one, `1.0` or `0.0` otherwise.
-    pub(crate) fn flag_bytes(layout: &Layout, on: bool) -> std::result::Result<Vec<u8>, String> {
+    pub(crate) fn flag_bytes(layout: &ShapeLayout, on: bool) -> std::result::Result<Vec<u8>, String> {
         ParamValue::Bool(on).encode(layout).or_else(|_| ParamValue::Real(if on { 1.0 } else { 0.0 }).encode(layout))
     }
 
     /// Writes the global net named `key` with the bytes `encoded` gives for its layout, and records the write
     /// in `temperature` when the net is not at its seed or an earlier write is already recorded.
-    fn write_temperature_global(&mut self, key: &str, encoded: impl FnOnce(&Layout) -> std::result::Result<Vec<u8>, String>) {
+    fn write_temperature_global(&mut self, key: &str, encoded: impl FnOnce(&ShapeLayout) -> std::result::Result<Vec<u8>, String>) {
         let Some(net) = self.names.nets.get(key).copied() else { return };
         let Some(layout) = self.digital.plan().net_layout(net) else { return };
         let Ok(bytes) = encoded(layout) else { return };
@@ -532,7 +532,7 @@ impl Nets {
         // a scalar pin on one element of an array net says nothing of the other elements' initial value
         let element_pin = spec.count > 0 && pin.count == 0;
         if spec.init.is_empty() && pin.flags & pin_flag::HAS_INIT != 0 && pin.role != role::PARAM && !element_pin {
-            spec.init = pin.init.as_slice().to_vec();
+            spec.init = pin.initial_value.as_slice().to_vec();
         }
     }
 
@@ -579,7 +579,7 @@ impl InstanceBinding {
             }
         };
         for f in shape.functions.iter() {
-            let analog = !f.writes.is_empty() && f.writes.iter().all(|c: &Cell| c.kind != cell::PIN);
+            let analog = !f.writes.is_empty() && f.writes.iter().all(|c: &ShapeCell| c.kind != cell::PIN);
             if analog {
                 f.reads.iter().filter(|c| c.kind == cell::PIN).for_each(|c| mark(c.index));
             }
@@ -821,7 +821,7 @@ impl Bind<'_> {
     /// Records the `init` of the continuous pin `pin` on unknown `r` as a hold, and its node or flow `abstol`.
     fn hold_and_tolerance(&mut self, path: &str, pin: &Pin, r: &AnalogReference) -> Result<()> {
         if pin.flags & pin_flag::HAS_INIT != 0 {
-            let b = pin.init.as_slice();
+            let b = pin.initial_value.as_slice();
             let v = b.get(..8).and_then(|b| b.try_into().ok()).map(f64::from_le_bytes);
             self.holds.push(Hold {
                 reference: r.clone(),
@@ -894,7 +894,7 @@ impl Bind<'_> {
     /// `init`.
     fn parameter_pin(&mut self, input: &InstanceInput<'_>, pi: u32, pin: &Pin) -> usize {
         let (path, pname) = (input.path, pin.name.as_str());
-        let seed = input.seeds.get(&pi).cloned().or_else(|| (pin.flags & pin_flag::HAS_INIT != 0).then(|| pin.init.as_slice().to_vec()));
+        let seed = input.seeds.get(&pi).cloned().or_else(|| (pin.flags & pin_flag::HAS_INIT != 0).then(|| pin.initial_value.as_slice().to_vec()));
         let n = match input.shared_pins.get(&pi) {
             Some(name) => self.nets.get_or_add(&format!("param:{name}"), name, pin),
             None => self.nets.add(&format!("{path}.{pname}"), pin),

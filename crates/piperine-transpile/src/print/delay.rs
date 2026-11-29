@@ -114,7 +114,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `delay{site}.max`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_args(&reads)));
         // an explicit bound must be positive (D5); without one the bound is `td`, which may be 0

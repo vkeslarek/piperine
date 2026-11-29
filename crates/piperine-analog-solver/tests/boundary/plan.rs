@@ -11,9 +11,9 @@ use piperine_device_fixtures::assembly::{Circuits, AssemblySolves};
 use std::collections::HashSet;
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_abi::validate::{Rule, Validator};
-use piperine_abi::verify::Verdict;
+use piperine_abi::verify::VerifyVerdict;
 use piperine_analog_solver::device::AnalogBinding::{Absent, Discrete, Ground};
 use piperine_analog_solver::device::{AnalogPlan, Assembly};
 use piperine_analog_solver::netlist::AnalogReference;
@@ -126,7 +126,7 @@ fn every_fixture_function_passes_the_partials_verifier() {
     let m = FixtureModules::all();
     let t = 300.15;
     // (fixture, function, the bytes of each read cell): points where no limit is active.
-    let points: Vec<(&str, &'static Module, u32, Vec<Vec<u8>>)> = vec![
+    let points: Vec<(&str, &'static CallModule, u32, Vec<Vec<u8>>)> = vec![
         ("resistor", m.resistor, 0, vec![PlanCircuits::real_bytes(1.2), PlanCircuits::real_bytes(0.3), PlanCircuits::real_bytes(1e3)]),
         ("diode limit", m.diode, 0, vec![PlanCircuits::real_bytes(0.6), PlanCircuits::real_bytes(0.0), PlanCircuits::real_bytes(1e-14), PlanCircuits::real_bytes(1.0), PlanCircuits::real_bytes(t), PlanCircuits::real_bytes(0.0), vec![0], vec![1]]),
         ("diode current", m.diode, 1, vec![PlanCircuits::real_bytes(0.6), PlanCircuits::real_bytes(1e-14), PlanCircuits::real_bytes(1.0), PlanCircuits::real_bytes(1e-12), PlanCircuits::real_bytes(t), PlanCircuits::real_bytes(0.0), PlanCircuits::real_bytes(0.0)]),
@@ -161,8 +161,8 @@ fn every_fixture_function_passes_the_partials_verifier() {
     ];
     for (name, module, k, input) in points {
         let h = Handle::create(module, &[]).expect("create");
-        let verdict = Verdict::of_partials(&h, k, &input, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(verdict, Verdict::Exact, "{name}");
+        let verdict = VerifyVerdict::of_partials(&h, k, &input, 1e-6).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(verdict, VerifyVerdict::Exact, "{name}");
     }
 }
 
@@ -184,7 +184,7 @@ impl PlanCircuits {
     }
 
     /// The fixtures that must pass every rule (all but `bad_limit`).
-    fn valid(m: &FixtureModules) -> [(&'static str, &'static Module); 26] {
+    fn valid(m: &FixtureModules) -> [(&'static str, &'static CallModule); 26] {
         [
             ("resistor", m.resistor),
             ("diode", m.diode),

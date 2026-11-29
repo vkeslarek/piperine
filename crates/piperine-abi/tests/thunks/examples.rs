@@ -11,19 +11,19 @@ use piperine_device_fixtures::circuit::{Capacitor, Resistor};
 use piperine_device_fixtures::digital::DataFlipFlop;
 use piperine_device_fixtures::examples::{DigitalToAnalog, LimitingDiode, ShapeParts};
 use piperine_device_fixtures::mixed::Comparator;
-use piperine_abi::caller::{Commit, Handle};
-use piperine_abi::device::{Access, Flow};
+use piperine_abi::caller::{CallerCommit, Handle};
+use piperine_abi::device::{Access, DeviceFlow};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_abi::raw::{Module, status};
+use piperine_abi::raw::{CallModule, status};
 use piperine_abi::validate::Validator;
-use piperine_abi::verify::Verdict;
+use piperine_abi::verify::VerifyVerdict;
 
-static M_RESISTOR: OnceLock<Module> = OnceLock::new();
-static M_DIODE: OnceLock<Module> = OnceLock::new();
-static M_CAPACITOR: OnceLock<Module> = OnceLock::new();
-static M_FLIP_FLOP: OnceLock<Module> = OnceLock::new();
-static M_COMPARATOR: OnceLock<Module> = OnceLock::new();
-static M_DAC: OnceLock<Module> = OnceLock::new();
+static M_RESISTOR: OnceLock<CallModule> = OnceLock::new();
+static M_DIODE: OnceLock<CallModule> = OnceLock::new();
+static M_CAPACITOR: OnceLock<CallModule> = OnceLock::new();
+static M_FLIP_FLOP: OnceLock<CallModule> = OnceLock::new();
+static M_COMPARATOR: OnceLock<CallModule> = OnceLock::new();
+static M_DAC: OnceLock<CallModule> = OnceLock::new();
 
 /// The commits a reaction made: (statement, offset, bytes, after).
 type Commits = Vec<(u32, u32, Vec<u8>, f64)>;
@@ -86,8 +86,8 @@ fn worked_examples_produce_their_stated_values() {
         assert_eq!(out[0], [0], "{now:?} after {prev:?}, changed {changed}");
     }
     // q <- d at the next microstep.
-    assert_eq!(ExampleChecks::react(&mut ff, 0, &[HIGH.to_vec()]), (Flow::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
-    assert_eq!(ExampleChecks::react(&mut ff, 0, &[LOW.to_vec()]), (Flow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut ff, 0, &[HIGH.to_vec()]), (DeviceFlow::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut ff, 0, &[LOW.to_vec()]), (DeviceFlow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
 
     // 11.5: W0 = inp − inn, W1 = −W0; `up` commits HIGH, `down` LOW.
     let mut cmp = Handle::create(m_cmp, &[]).unwrap();
@@ -95,8 +95,8 @@ fn worked_examples_produce_their_stated_values() {
     ExampleChecks::close(ExampleChecks::as_real(&out[0]), 0.2, "comparator W0");
     ExampleChecks::close(ExampleChecks::as_real(&out[1]), -0.2, "comparator W1");
     assert_eq!(jac, [1.0, -1.0, -1.0, 1.0]);
-    assert_eq!(ExampleChecks::react(&mut cmp, 0, &[]), (Flow::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
-    assert_eq!(ExampleChecks::react(&mut cmp, 1, &[]), (Flow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut cmp, 0, &[]), (DeviceFlow::Continue, vec![(0, 0, HIGH.to_vec(), 0.0)]));
+    assert_eq!(ExampleChecks::react(&mut cmp, 1, &[]), (DeviceFlow::Continue, vec![(0, 0, LOW.to_vec(), 0.0)]));
 
     // 11.6: code 128 of 255 against vref 2 V: T0 = f, T1 = v(out) − k·vref.
     let dac = Handle::create(m_dac, &[]).unwrap();
@@ -120,7 +120,7 @@ fn worked_examples_pass_validation() {
 #[test]
 fn worked_examples_pass_the_partials_verifier() {
     let [m_r, m_d, m_c, _, m_cmp, m_dac] = ExampleChecks::modules();
-    let cases: [(&'static Module, u32, Vec<Vec<u8>>); 6] = [
+    let cases: [(&'static CallModule, u32, Vec<Vec<u8>>); 6] = [
         (m_r, 0, vec![ExampleChecks::real_bytes(1.2), ExampleChecks::real_bytes(-0.3), ExampleChecks::real_bytes(1e3)]),
         // fn 0 where no limit is active: 0.62 against LAST 0.6 is within 2·nvt.
         (m_d, 0, vec![ExampleChecks::real_bytes(0.62), ExampleChecks::real_bytes(0.0), ExampleChecks::real_bytes(IS), ExampleChecks::real_bytes(1.0), ExampleChecks::real_bytes(T), ExampleChecks::real_bytes(0.6), vec![1], vec![0]]),
@@ -131,12 +131,12 @@ fn worked_examples_pass_the_partials_verifier() {
     ];
     for (m, k, point) in cases {
         let h = Handle::create(m, &[]).unwrap();
-        assert_eq!(Verdict::of_partials(&h, k, &point, 1e-6), Ok(Verdict::Exact), "{} fn {k}", m.name().as_str());
+        assert_eq!(VerifyVerdict::of_partials(&h, k, &point, 1e-6), Ok(VerifyVerdict::Exact), "{} fn {k}", m.name().as_str());
     }
     // The diode's limiter at an active point is skipped, not compared.
     let d = Handle::create(m_d, &[]).unwrap();
     let active = vec![ExampleChecks::real_bytes(0.8), ExampleChecks::real_bytes(0.0), ExampleChecks::real_bytes(IS), ExampleChecks::real_bytes(1.0), ExampleChecks::real_bytes(T), ExampleChecks::real_bytes(0.6), vec![1], vec![0]];
-    assert_eq!(Verdict::of_partials(&d, 0, &active, 1e-6), Ok(Verdict::Skipped { limit: 0 }));
+    assert_eq!(VerifyVerdict::of_partials(&d, 0, &active, 1e-6), Ok(VerifyVerdict::Skipped { limit: 0 }));
 }
 
 /// The checks over the worked examples.
@@ -144,7 +144,7 @@ pub struct ExampleChecks;
 
 impl ExampleChecks {
     /// The modules helper `modules`.
-    fn modules() -> [&'static Module; 6] {
+    fn modules() -> [&'static CallModule; 6] {
         [
             ShapeParts::module_of::<Resistor>(&M_RESISTOR, "Resistor"),
             ShapeParts::module_of::<LimitingDiode>(&M_DIODE, "Diode"),
@@ -184,9 +184,9 @@ impl ExampleChecks {
     }
 
     /// Runs reaction `k`; returns its flow and its commits.
-    fn react(h: &mut Handle, k: u32, reads: &[Vec<u8>]) -> (Flow, Commits) {
+    fn react(h: &mut Handle, k: u32, reads: &[Vec<u8>]) -> (DeviceFlow, Commits) {
         let mut seen = Vec::new();
-        let mut sink = |c: Commit<'_>| {
+        let mut sink = |c: CallerCommit<'_>| {
             seen.push((c.statement, c.offset, c.bytes.to_vec(), c.after));
             status::OK
         };

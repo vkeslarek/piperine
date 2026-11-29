@@ -17,7 +17,7 @@
 use std::collections::{HashMap, HashSet};
 
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, cell, leaf, part, pin_flag, role};
+use piperine_abi::raw::{ShapeCell, cell, leaf, part, pin_flag, role};
 use piperine_analog_solver::device::Ambient;
 use piperine_digital_solver::net::NetId;
 use crate::core::bind::{Bound, Site};
@@ -244,7 +244,7 @@ impl<'a> ParamStampCollector<'a> {
             if f.partials.is_empty() {
                 continue;
             }
-            let net_of = |c: &Cell| match (c.kind == cell::PIN).then(|| bound.names.pins[node.instance as usize].get(c.index as usize)) {
+            let net_of = |c: &ShapeCell| match (c.kind == cell::PIN).then(|| bound.names.pins[node.instance as usize].get(c.index as usize)) {
                 Some(Some(Site::Net(n))) => Some(*n),
                 _ => None,
             };

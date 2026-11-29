@@ -38,15 +38,15 @@ const RESERVED: &[&str] = &[
     // rt
     "Real", "Dual",
     // piperine_abi::device
-    "Device", "Eval", "Fault", "Flow", "React", "Values",
+    "Device", "DeviceEval", "Fault", "DeviceFlow", "DeviceReact", "DeviceValues",
     // piperine_abi::layout
     "BIT", "BYTE", "F64", "HIGH", "LOW", "NONE", "REAL",
     // piperine_abi::raw
-    "Cell", "DEFAULT", "Field", "GROUND", "Layout", "Library", "List", "Module", "Partial", "Shape", "ShapeStatement",
+    "ShapeCell", "DEFAULT", "ShapeField", "GROUND", "ShapeLayout", "Library", "List", "CallModule", "Partial", "RawShape", "ShapeStatement",
     "Str", "ambient", "cell", "field_flag", "fn_flag", "global", "input", "kind", "leaf", "op", "part", "pin_flag",
     "reaction_flag", "role", "statement_flag", "watch",
     // piperine_abi::shape
-    "FunctionSpec", "InputSpec", "PinSpec", "ReactionSpec", "ShapeBuf", "ShapeRef", "TermSpec", "WatchSpec",
+    "ShapeFunctionSpec", "InputSpec", "PinSpec", "ReactionSpec", "ShapeBuffer", "ShapeRef", "TermSpec", "WatchSpec",
     // std::sync
     "Arc", "OnceLock",
 ];

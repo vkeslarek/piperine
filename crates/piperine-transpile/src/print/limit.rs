@@ -44,7 +44,7 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             lines.push(format!("// partial {p}: d {} / d {}, 0 for a limit that did not run", self.write_name(f.writes[*w]), names[*slot]));
-            lines.push(format!("if cx_.wanted({p}) {{\n    cx_.jac()[{p}] = 0.0;\n}}"));
+            lines.push(format!("if cx_.wanted({p}) {{\n    cx_.jacobian()[{p}] = 0.0;\n}}"));
         }
         lines.push("return Ok(());".to_string());
         Ok(lines)
@@ -139,7 +139,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line(&format!("fn {name}_limit(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = Vec::new();
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, Source)> = reads.iter().chain(&enabled_reads).copied().collect();
@@ -206,7 +206,7 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             body.push(format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
-            body.push(format!("if cx_.wanted({p}) {{\n    cx_.jac()[{p}] = proposed_.d[{slot}];\n}}"));
+            body.push(format!("if cx_.wanted({p}) {{\n    cx_.jacobian()[{p}] = proposed_.d[{slot}];\n}}"));
         }
         body.push("Ok(())".to_string());
         t.indented(|t| {
@@ -310,7 +310,7 @@ fn vd_limit_block<R: Real>(a: R, k: R, is: R, n: R, temperature_: R, temperature
 }
 
 // function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
-fn vd_limit(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn vd_limit(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let a = cx_.f64(0);
     let k = cx_.f64(1);
     let is = cx_.f64(2);
@@ -335,11 +335,11 @@ fn vd_limit(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(1, limited_);
     // partial 0: d vd.PROPOSED / d a
     if cx_.wanted(0) {
-        cx_.jac()[0] = proposed_.d[0];
+        cx_.jacobian()[0] = proposed_.d[0];
     }
     // partial 1: d vd.PROPOSED / d k
     if cx_.wanted(1) {
-        cx_.jac()[1] = proposed_.d[1];
+        cx_.jacobian()[1] = proposed_.d[1];
     }
     Ok(())
 }";

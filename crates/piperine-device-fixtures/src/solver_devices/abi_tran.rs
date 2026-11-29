@@ -1,10 +1,10 @@
 //! The devices of the solver target `abi_tran`, one type per device.
 
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, DEFAULT, Module, Shape, ambient, cell, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, RawShape, ambient, cell, op, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 const C_DEFAULT: [u8; 8] = 1.0e-6_f64.to_le_bytes();
@@ -20,19 +20,19 @@ const FLAKY_AFTER: f64 = 8.0e-6;
 /// terms: T0 DDT{p, n}; fn 0: reads [p, n, c] writes [T0]
 pub struct ChargedC;
 static CHARGED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static CHARGED_MODULE: OnceLock<Module> = OnceLock::new();
+static CHARGED_MODULE: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for ChargedC {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CHARGED_SHAPE.get_or_init(AbiTranShapes::charged_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((ChargedC, Arc::clone(CHARGED_SHAPE.get_or_init(AbiTranShapes::charged_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let c = cx.f64(2);
         cx.set(0, c * (cx.f64(0) - cx.f64(1)));
-        cx.jac().copy_from_slice(&[c, -c]);
+        cx.jacobian().copy_from_slice(&[c, -c]);
         Ok(())
     }
 }
@@ -47,35 +47,35 @@ impl Device for ChargedC {
 /// fn 0: reads [p, n, c, TIME] writes [T0]
 pub struct FlakyC;
 static FLAKY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static FLAKY_MODULE: OnceLock<Module> = OnceLock::new();
+static FLAKY_MODULE: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for FlakyC {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         FLAKY_SHAPE.get_or_init(AbiTranShapes::flaky_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((FlakyC, Arc::clone(FLAKY_SHAPE.get_or_init(AbiTranShapes::flaky_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if cx.f64(3) > FLAKY_AFTER {
             return Err(Fault::new(7, "late"));
         }
         let c = cx.f64(2);
         cx.set(0, c * (cx.f64(0) - cx.f64(1)));
-        cx.jac().copy_from_slice(&[c, -c]);
+        cx.jacobian().copy_from_slice(&[c, -c]);
         Ok(())
     }
 }
 impl ChargedC {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CHARGED_MODULE.get_or_init(|| module::<ChargedC>("ChargedC"))
     }
 }
 
 impl FlakyC {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         FLAKY_MODULE.get_or_init(|| module::<FlakyC>("FlakyC"))
     }
 }
@@ -85,13 +85,13 @@ pub struct AbiTranShapes;
 
 impl AbiTranShapes {
     /// The cell of the value of pin `index`.
-    pub fn pin(index: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part: part::VALUE }
+    pub fn pin(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 
     /// The cell of the value of term `index`.
-    pub fn term(index: u32) -> Cell {
-        Cell { kind: cell::TERM, index, part: part::VALUE }
+    pub fn term(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::TERM, index, part: part::VALUE }
     }
 
     /// The term spec named `name` of operator `operator`, between pins `plus` and `minus`.
@@ -101,12 +101,12 @@ impl AbiTranShapes {
 
     /// The shape of `ChargedC`, built once and shared by every instance.
     pub fn charged_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &C_DEFAULT, ..PinSpec::discrete("c", role::PARAM, &F64) });
-        let p = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &V_INIT, ..PinSpec::continuous("p", role::PORT) });
+        let mut s = ShapeBuffer::new();
+        s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &C_DEFAULT, ..PinSpec::discrete("c", role::PARAM, &F64) });
+        let p = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &V_INIT, ..PinSpec::continuous("p", role::PORT) });
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(AbiTranShapes::flow("q", op::DDT, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "q",
             origin: "abi_tran.rs",
             reads: vec![AbiTranShapes::pin(p), AbiTranShapes::pin(n), AbiTranShapes::pin(0)],
@@ -115,20 +115,20 @@ impl AbiTranShapes {
                 piperine_abi::raw::Partial { write: 0, to: 0, read: 0, at: 0 },
                 piperine_abi::raw::Partial { write: 0, to: 0, read: 1, at: 0 },
             ],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The shape of `FlakyC`, built once and shared by every instance.
     pub fn flaky_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &C_DEFAULT, ..PinSpec::discrete("c", role::PARAM, &F64) });
-        let p = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &V_INIT, ..PinSpec::continuous("p", role::PORT) });
+        let mut s = ShapeBuffer::new();
+        s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &C_DEFAULT, ..PinSpec::discrete("c", role::PARAM, &F64) });
+        let p = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &V_INIT, ..PinSpec::continuous("p", role::PORT) });
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(AbiTranShapes::flow("q", op::DDT, p, n));
-        let time = Cell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE };
-        s.function(FunctionSpec {
+        let time = ShapeCell { kind: cell::AMBIENT, index: ambient::TIME, part: part::VALUE };
+        s.function(ShapeFunctionSpec {
             name: "q",
             origin: "abi_tran.rs",
             reads: vec![AbiTranShapes::pin(p), AbiTranShapes::pin(n), AbiTranShapes::pin(0), time],
@@ -137,7 +137,7 @@ impl AbiTranShapes {
                 piperine_abi::raw::Partial { write: 0, to: 0, read: 0, at: 0 },
                 piperine_abi::raw::Partial { write: 0, to: 0, read: 1, at: 0 },
             ],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

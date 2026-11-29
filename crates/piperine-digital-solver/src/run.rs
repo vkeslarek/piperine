@@ -5,9 +5,9 @@
 //! Both read and write through `Store` and call devices only through
 //! `piperine_abi::caller::Handle`.
 
-use piperine_abi::caller::{Commit, ElementSource, ViewHandle};
-use piperine_abi::device::{Access, Flow};
-use piperine_abi::raw::{ArrayView, Cell, List, Shape, ShapeStatement, WHOLE, cell, part, reaction_flag, statement_flag, status};
+use piperine_abi::caller::{CallerCommit, ElementSource, ViewHandle};
+use piperine_abi::device::{Access, DeviceFlow};
+use piperine_abi::raw::{ArrayView, ShapeCell, List, RawShape, ShapeStatement, WHOLE, cell, part, reaction_flag, statement_flag, status};
 
 use crate::dag::Step;
 use crate::net::{NetId, NetKind, NetSpec};
@@ -143,13 +143,13 @@ struct WholeReads;
 impl WholeReads {
     /// The windows of reaction `reaction`'s `WHOLE` reads, in the order the reads are listed: each is the array net an
     /// array pin is bound to, or the run of elements of it (R2: the store is the microstep's snapshot).
-    fn windows<'s>(store: &'s Store, shape: &Shape, reaction: usize, pins: &[Binding]) -> Vec<WindowView<'s>> {
+    fn windows<'s>(store: &'s Store, shape: &RawShape, reaction: usize, pins: &[Binding]) -> Vec<WindowView<'s>> {
         let Some(reaction) = shape.reactions.get(reaction) else { return Vec::new() };
         Self::windows_of(store, shape, &reaction.reads, &reaction.elements, pins)
     }
 
     /// The windows of the `WHOLE` reads among `reads` (`elements` one entry per read, or empty), in their order.
-    fn windows_of<'s>(store: &'s Store, shape: &Shape, reads: &List<'_, Cell>, elements: &List<'_, u64>, pins: &[Binding]) -> Vec<WindowView<'s>> {
+    fn windows_of<'s>(store: &'s Store, shape: &RawShape, reads: &List<'_, ShapeCell>, elements: &List<'_, u64>, pins: &[Binding]) -> Vec<WindowView<'s>> {
         let mut windows = Vec::new();
         for (i, c) in reads.iter().enumerate() {
             if elements.get(i).copied() != Some(WHOLE) {
@@ -183,7 +183,7 @@ struct CellReader<'r> {
 
 impl CellReader<'_> {
     /// One input or output buffer of `len` bytes, filled with what `c` names.
-    fn bytes(&self, c: &Cell, element: u64, len: usize) -> Aligned {
+    fn bytes(&self, c: &ShapeCell, element: u64, len: usize) -> Aligned {
         let (store, ambient) = (self.store, self.ambient);
         let mut buf = Aligned::zeroed(len);
         let fill = |buf: &mut Aligned, src: &[u8]| {
@@ -221,7 +221,7 @@ impl CellReader<'_> {
 
     /// The input buffers of `reads` (`elements` one entry per read, or empty; `lens` their sizes): a `WHOLE` read
     /// takes the next of `views`, any other read its cell's bytes.
-    fn inputs(&self, reads: &List<'_, Cell>, elements: &List<'_, u64>, lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
+    fn inputs(&self, reads: &List<'_, ShapeCell>, elements: &List<'_, u64>, lens: &[usize], views: &[ViewHandle<'_>]) -> Vec<Aligned> {
         let mut whole = views.iter();
         reads
             .iter()
@@ -676,7 +676,7 @@ struct CommitCheck<'c> {
 
 impl CommitCheck<'_> {
     /// The status the call's commit callback returns for `commit`: `OK` when it is kept, `FAULT` when refused.
-    fn accept(&mut self, commit: Commit<'_>) -> u32 {
+    fn accept(&mut self, commit: CallerCommit<'_>) -> u32 {
         if self.failure.is_some() {
             return status::FAULT;
         }
@@ -698,7 +698,7 @@ impl CommitCheck<'_> {
     }
 
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
-    fn plan_commit(&self, c: &Commit<'_>) -> Result<Planned, DigitalError> {
+    fn plan_commit(&self, c: &CallerCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
         let due = self.due(c)?;
         let (net, element) = self.target(c, s)?;
@@ -721,7 +721,7 @@ impl CommitCheck<'_> {
     }
 
     /// The statement `c` commits through, which must exist, hold the committed bytes, and keep a `LATER` bound.
-    fn statement(&self, c: &Commit<'_>) -> Result<&ShapeStatement, DigitalError> {
+    fn statement(&self, c: &CallerCommit<'_>) -> Result<&ShapeStatement, DigitalError> {
         let reaction = self.job.reaction;
         let Some(s) = self.statements.get(c.statement as usize) else {
             return Err(self.reject(format!("reaction {reaction} committed through statement {}, which it does not have", c.statement)));
@@ -748,7 +748,7 @@ impl CommitCheck<'_> {
     }
 
     /// When `c` is due, a NaN delay naming the instance and statement.
-    fn due(&self, c: &Commit<'_>) -> Result<Due, DigitalError> {
+    fn due(&self, c: &CallerCommit<'_>) -> Result<Due, DigitalError> {
         match self.resolution.due(self.at.0, c.after) {
             Ok(d) => Ok(d),
             Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.statement }),
@@ -758,7 +758,7 @@ impl CommitCheck<'_> {
 
     /// The net and element `c` lands on through statement `s`'s pin (none for a sample or an absent pin): an
     /// element the pin has, and not one a function writes.
-    fn target(&self, c: &Commit<'_>, s: &ShapeStatement) -> Result<(Option<NetId>, Option<u64>), DigitalError> {
+    fn target(&self, c: &CallerCommit<'_>, s: &ShapeStatement) -> Result<(Option<NetId>, Option<u64>), DigitalError> {
         let nets = self.nets;
         let (net, element) = match (self.pins[s.pin as usize], c.element) {
             (Binding::Net(n), None) if nets[n.0 as usize].count == 0 => (Some(n), None),
@@ -910,8 +910,8 @@ impl ReactionRun<'_> {
         let mut check = CommitCheck { job, at, path: &path, pins: &pins, statements, pin_names, nets, analysis, resolution, made: Vec::new(), failure: None };
         let result = inst.handle.react(job.reaction as u32, &refs, &mut |commit| check.accept(commit));
         let finish = match result {
-            Ok(Flow::Finish) => true,
-            Ok(Flow::Continue) => false,
+            Ok(DeviceFlow::Finish) => true,
+            Ok(DeviceFlow::Continue) => false,
             Err(e) => return Err(check.failure.take().unwrap_or_else(|| DigitalError::device_fault(e, at.0, &path))),
         };
         if let Some(e) = check.failure.take() {

@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use piperine_abi::caller::{CallError, Handle};
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_interp::Interpreter;
 use piperine_ir::{Ir, IrBuilder};
 use piperine_plan::Modules;
@@ -75,17 +75,17 @@ impl Both {
         self.compiled.ir().bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body `{name}`")).id()
     }
 
-    pub fn compiled_module(&self, name: &str) -> &'static Module {
+    pub fn compiled_module(&self, name: &str) -> &'static CallModule {
         Modules::module(&self.compiled, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no compiled module"))
     }
 
-    pub fn interp_module(&self, name: &str) -> &'static Module {
+    pub fn interp_module(&self, name: &str) -> &'static CallModule {
         Modules::module(&self.interp, self.body(name)).unwrap_or_else(|| panic!("`{name}` has no interpreted module"))
     }
 
     /// An instance of each backend's module of `name`, at the defaults: `(interpreted, compiled)`.
     pub fn instances(&self, name: &str) -> (Handle, Handle) {
-        let make = |m: &'static Module, what: &str| Handle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
+        let make = |m: &'static CallModule, what: &str| Handle::create(m, &[]).unwrap_or_else(|e| panic!("create {what} `{name}`: {e}"));
         (make(self.interp_module(name), "interpreted"), make(self.compiled_module(name), "compiled"))
     }
 }

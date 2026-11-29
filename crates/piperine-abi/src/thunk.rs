@@ -8,15 +8,15 @@ use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use crate::device::{Device, Eval, Factory, Flow, Fault, React, Values};
+use crate::device::{Device, DeviceEval, Factory, DeviceFlow, Fault, DeviceReact, DeviceValues};
 use crate::raw::{
-    self, Created, Instance, Library, List, MINOR, Module, NOTE_TEXT, Note, Shape, Str, Value, role, status,
+    self, Created, CallInstance, Library, List, MINOR, CallModule, NOTE_TEXT, Note, RawShape, Str, CallValue, role, status,
 };
 use crate::shape::ShapeRef;
 use crate::validate::{Access, Validator};
 
 /// An instance as the thunks see it: the device and the hold on its shape.
-struct Inst<D> {
+struct ThunkInstance<D> {
     device: D,
     shape: ShapeRef,
 }
@@ -26,8 +26,8 @@ struct Inst<D> {
 /// A plain `fn`, not `const fn`: it calls `D::prototype()`. It stays a free function, as
 /// `library` does, because generated code spells `piperine_abi::thunk::{library, module}`
 /// and the transpile goldens pin that text.
-pub fn module<D: Device>(name: &'static str) -> Module {
-    Module {
+pub fn module<D: Device>(name: &'static str) -> CallModule {
+    CallModule {
         name: Str::from_static(name),
         prototype: D::prototype(),
         data: core::ptr::null(),
@@ -40,7 +40,7 @@ pub fn module<D: Device>(name: &'static str) -> Module {
 
 /// The value `piperine_abi_1()` returns, over modules built once (for example
 /// behind a `OnceLock`).
-pub fn library(name: &'static str, build: &'static str, modules: &'static [Module]) -> Library {
+pub fn library(name: &'static str, build: &'static str, modules: &'static [CallModule]) -> Library {
     Library {
         size: size_of::<Library>() as u32,
         minor: MINOR,
@@ -51,14 +51,14 @@ pub fn library(name: &'static str, build: &'static str, modules: &'static [Modul
 }
 
 /// Entry `create` of `module::<D>`: makes an instance of `D` from the given values.
-unsafe extern "C" fn create<D: Device>(module: *const Module, values: List<Value>, note: *mut Note) -> Created {
+unsafe extern "C" fn create<D: Device>(module: *const CallModule, values: List<CallValue>, note: *mut Note) -> Created {
     // SAFETY: abi.md §12 "The library and its prototypes live until the
     // process ends": `module` and its prototype are valid.
     unsafe { Thunk::<D>::create_from(module, values, note, D::create) }
 }
 
 /// Entry `create` of `Thunk::<F>::module_with`: makes an instance through the module's factory.
-unsafe extern "C" fn create_with<F: Factory>(module: *const Module, values: List<Value>, note: *mut Note) -> Created {
+unsafe extern "C" fn create_with<F: Factory>(module: *const CallModule, values: List<CallValue>, note: *mut Note) -> Created {
     // SAFETY: abi.md §12 "The library and its prototypes live until the
     // process ends": `module` is valid, and `module_with::<F>` set its `data`
     // to a `&'static F`.
@@ -68,42 +68,42 @@ unsafe extern "C" fn create_with<F: Factory>(module: *const Module, values: List
 }
 
 /// Entry `destroy` of `module::<D>`: frees an instance of `D`.
-unsafe extern "C" fn destroy<D: Device>(instance: *mut Instance) {
+unsafe extern "C" fn destroy<D: Device>(instance: *mut CallInstance) {
     // SAFETY: abi.md §2 "destroy(instance) frees the instance": `instance`
     // came from `create::<D>`, an `Inst<D>`, and is destroyed once.
     unsafe { Thunk::<D>::destroy_instance(instance) }
 }
 
 /// Entry `destroy` of `Thunk::<F>::module_with`: frees an instance the factory made.
-unsafe extern "C" fn destroy_with<F: Factory>(instance: *mut Instance) {
+unsafe extern "C" fn destroy_with<F: Factory>(instance: *mut CallInstance) {
     // SAFETY: abi.md §2 "destroy(instance) frees the instance": `instance`
     // came from `create_with::<F>`, an `Inst<F::Instance>`, destroyed once.
     unsafe { Thunk::<F::Instance>::destroy_instance(instance) }
 }
 
 /// Entry `eval` of `module::<D>`: runs function `k` of an instance of `D` on a frame.
-unsafe extern "C" fn eval<D: Device>(instance: *mut Instance, k: u32, frame: *const raw::Eval) -> u32 {
+unsafe extern "C" fn eval<D: Device>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
     // SAFETY: abi.md §3 "Every pointer is non-null" and §12 "No two calls on
     // one instance overlap": `instance` is a live `Inst<D>` from `create::<D>`.
     unsafe { Thunk::<D>::eval_on(instance, k, frame, D::eval) }
 }
 
 /// Entry `eval` of `Thunk::<F>::module_with`: runs function `k` of a factory's instance.
-unsafe extern "C" fn eval_with<F: Factory>(instance: *mut Instance, k: u32, frame: *const raw::Eval) -> u32 {
+unsafe extern "C" fn eval_with<F: Factory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
     // SAFETY: as in `eval::<D>`; `instance` is a live `Inst<F::Instance>` from
     // `create_with::<F>`.
     unsafe { Thunk::<F::Instance>::eval_on(instance, k, frame, F::eval) }
 }
 
 /// Entry `react` of `module::<D>`: runs reaction `k` of an instance of `D` on a frame.
-unsafe extern "C" fn react<D: Device>(instance: *mut Instance, k: u32, frame: *const raw::React) -> u32 {
+unsafe extern "C" fn react<D: Device>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
     // SAFETY: abi.md §3 "Every pointer is non-null" and §12 "No two calls on
     // one instance overlap": `instance` is a live `Inst<D>` from `create::<D>`.
     unsafe { Thunk::<D>::react_on(instance, k, frame, D::react) }
 }
 
 /// Entry `react` of `Thunk::<F>::module_with`: runs reaction `k` of a factory's instance.
-unsafe extern "C" fn react_with<F: Factory>(instance: *mut Instance, k: u32, frame: *const raw::React) -> u32 {
+unsafe extern "C" fn react_with<F: Factory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
     // SAFETY: as in `react::<D>`; `instance` is a live `Inst<F::Instance>`
     // from `create_with::<F>`.
     unsafe { Thunk::<F::Instance>::react_on(instance, k, frame, F::react) }
@@ -119,8 +119,8 @@ impl<F: Factory> Thunk<F> {
     /// module's `data`, and four entry points that read the factory (`create`) or
     /// run the instance it made (`eval`, `react`, `destroy`) with the same checks
     /// and the same `catch_unwind` as `module::<D>`.
-    pub fn module_with(name: &'static str, factory: &'static F) -> Module {
-        Module {
+    pub fn module_with(name: &'static str, factory: &'static F) -> CallModule {
+        CallModule {
             name: Str::from_static(name),
             prototype: factory.prototype(),
             data: (factory as *const F).cast::<c_void>(),
@@ -231,22 +231,22 @@ impl<T> Thunk<T> {
     ///
     /// `module` points to a live `Module` whose prototype is valid (abi.md §12).
     unsafe fn create_from(
-        module: *const Module,
-        values: List<Value>,
+        module: *const CallModule,
+        values: List<CallValue>,
         note: *mut Note,
-        make: impl FnOnce(&Values<'_>) -> Result<(T, ShapeRef), Fault>,
+        make: impl FnOnce(&DeviceValues<'_>) -> Result<(T, ShapeRef), Fault>,
     ) -> Created {
         let failed = Created { status: status::FAULT, instance: core::ptr::null_mut(), shape: core::ptr::null() };
         let mut made = None;
         let s = Self::guarded(note, || {
             // SAFETY: abi.md §12 "The library and its prototypes live until the
             // process ends": `module` and its prototype are valid.
-            let proto: &Shape = unsafe { &*(*module).prototype };
+            let proto: &RawShape = unsafe { &*(*module).prototype };
             if !values.is_readable() {
                 return Err(Fault::new(0, format!(
                     "the value list is unreadable: stride {} for an element of {} bytes",
                     values.stride(),
-                    size_of::<Value>()
+                    size_of::<CallValue>()
                 )));
             }
             let mut given = Vec::with_capacity(values.len());
@@ -267,15 +267,15 @@ impl<T> Thunk<T> {
                 }
                 given.push((v.pin, bytes));
             }
-            let (device, shape) = make(&Values::new(given))?;
+            let (device, shape) = make(&DeviceValues::new(given))?;
             Validator::validate(shape.shape()).map_err(|e| Fault::new(0, format!("the created shape is invalid: {e}")))?;
-            made = Some(Box::new(Inst { device, shape }));
+            made = Some(Box::new(ThunkInstance { device, shape }));
             Ok(status::OK)
         });
         match made {
             Some(inst) if s == status::OK => {
                 let shape = inst.shape.as_raw();
-                Created { status: status::OK, instance: Box::into_raw(inst).cast::<Instance>(), shape }
+                Created { status: status::OK, instance: Box::into_raw(inst).cast::<CallInstance>(), shape }
             }
             _ => Created { status: s, ..failed },
         }
@@ -287,13 +287,13 @@ impl<T> Thunk<T> {
     ///
     /// `instance` is null or came from `Box::into_raw` of an `Inst<T>` in
     /// `create_from`, and is destroyed once.
-    unsafe fn destroy_instance(instance: *mut Instance) {
+    unsafe fn destroy_instance(instance: *mut CallInstance) {
         if instance.is_null() {
             return;
         }
         // SAFETY: abi.md §2 "destroy(instance) frees the instance": the caller's
         // contract above.
-        let inst = unsafe { Box::from_raw(instance.cast::<Inst<T>>()) };
+        let inst = unsafe { Box::from_raw(instance.cast::<ThunkInstance<T>>()) };
         // A panicking Drop must not unwind into C; the instance is gone either way.
         let _ = catch_unwind(AssertUnwindSafe(move || drop(inst)));
     }
@@ -306,17 +306,17 @@ impl<T> Thunk<T> {
     /// `frame` is one valid `raw::Eval` (abi.md §3) and `instance` a live
     /// `Inst<T>` from `create_from`, with no other call on it in flight (§12).
     unsafe fn eval_on(
-        instance: *mut Instance,
+        instance: *mut CallInstance,
         k: u32,
-        frame: *const raw::Eval,
-        run: impl FnOnce(&T, u32, &mut Eval<'_>) -> Result<(), Fault>,
+        frame: *const raw::CallEval,
+        run: impl FnOnce(&T, u32, &mut DeviceEval<'_>) -> Result<(), Fault>,
     ) -> u32 {
         // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `Eval`.
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: abi.md §12 "No two calls on one instance overlap": `instance`
             // is a live `Inst<T>` from `create_from`, shared for this call only.
-            let inst = unsafe { &*instance.cast::<Inst<T>>() };
+            let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
             // SAFETY: as above, `frame` is one valid `Eval`.
             let frame = unsafe { &*frame };
             let shape = inst.shape.shape();
@@ -336,9 +336,9 @@ impl<T> Thunk<T> {
                 (&[], &mut [])
             } else {
                 // SAFETY: abi.md §3 Eval: `seed` and `jac` hold `[partials.len]`.
-                unsafe { (core::slice::from_raw_parts(frame.seed, n), core::slice::from_raw_parts_mut(frame.jac, n)) }
+                unsafe { (core::slice::from_raw_parts(frame.seed, n), core::slice::from_raw_parts_mut(frame.jacobian, n)) }
             };
-            let mut cx = Eval::new(input, output, seed, jac);
+            let mut cx = DeviceEval::new(input, output, seed, jac);
             run(&inst.device, k, &mut cx)?;
             Ok(status::OK)
         })
@@ -352,16 +352,16 @@ impl<T> Thunk<T> {
     /// `frame` is one valid `raw::React` (abi.md §3) and `instance` a live
     /// `Inst<T>` from `create_from`, with no other call on it in flight (§12).
     unsafe fn react_on(
-        instance: *mut Instance,
+        instance: *mut CallInstance,
         k: u32,
-        frame: *const raw::React,
-        run: impl FnOnce(&T, u32, &mut React<'_>) -> Result<Flow, Fault>,
+        frame: *const raw::CallReact,
+        run: impl FnOnce(&T, u32, &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault>,
     ) -> u32 {
         // SAFETY: abi.md §3 "Every pointer is non-null": `frame` is one `React`.
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: as in `eval_on`.
-            let inst = unsafe { &*instance.cast::<Inst<T>>() };
+            let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
             // SAFETY: `frame` is one valid `React`.
             let frame = unsafe { &*frame };
             let shape = inst.shape.shape();
@@ -402,10 +402,10 @@ impl<T> Thunk<T> {
                     commit_element(host_data, statement, element, declared.offset + offset, bytes.len() as u32, bytes.as_ptr(), after)
                 }
             };
-            let mut cx = React::with_elements(input, &mut sink, &mut element_sink);
+            let mut cx = DeviceReact::with_elements(input, &mut sink, &mut element_sink);
             Ok(match run(&inst.device, k, &mut cx)? {
-                Flow::Continue => status::OK,
-                Flow::Finish => status::FINISH,
+                DeviceFlow::Continue => status::OK,
+                DeviceFlow::Finish => status::FINISH,
             })
         })
     }

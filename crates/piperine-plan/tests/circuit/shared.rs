@@ -7,7 +7,7 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_interp::Interpreter;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, Modules, Netlist};
@@ -56,7 +56,7 @@ struct Supplier {
 }
 
 impl Modules for Supplier {
-    fn module(&self, body: BodyId) -> Option<&'static Module> {
+    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
         let name = self.from.ir().body(body).name();
         if self.withheld.contains(&name) { None } else { self.from.module(body) }
     }

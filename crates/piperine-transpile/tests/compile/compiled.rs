@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::{Cell, List, Module, Shape, status};
+use piperine_abi::raw::{ShapeCell, List, CallModule, RawShape, status};
 use piperine_interp::Interpreter;
 use piperine_ir::{Ir, IrBuilder, NodeRef};
 use piperine_plan::{BodyPlan, Modules};
@@ -89,7 +89,7 @@ fn modules_come_through_the_symbol_and_bind_like_the_interpreter() {
         running += 1;
         assert_eq!(ours.name().as_str(), body.name());
         assert!(std::ptr::eq(ours, compiled.loaded().module(body.name()).expect("in the library")), "through the symbol");
-        let pins = |m: &Module| -> Vec<(String, u32, u32)> {
+        let pins = |m: &CallModule| -> Vec<(String, u32, u32)> {
             LoadedItems::items(&m.prototype().pins).iter().map(|p| (p.name.as_str().to_string(), p.kind, p.role)).collect()
         };
         assert_eq!(pins(ours), pins(theirs), "{}: the same pins in the same order", body.name());
@@ -103,13 +103,13 @@ fn modules_come_through_the_symbol_and_bind_like_the_interpreter() {
 struct Entries;
 
 impl Entries {
-    fn of(shape: &Shape<'_>) -> Vec<String> {
+    fn of(shape: &RawShape<'_>) -> Vec<String> {
         let mut out = Vec::new();
         for p in LoadedItems::items(&shape.pins) {
             out.push(format!(
                 "pin {} {} kind {} role {} global {} flags {} size {} init {:?} check {} abstol {:?}",
                 p.name.as_str(), p.origin.as_str(), p.kind, p.role, p.global, p.flags, p.layout.size,
-                p.init.as_slice(), p.check, p.abstol
+                p.initial_value.as_slice(), p.check, p.abstol
             ));
         }
         for t in LoadedItems::items(&shape.terms) {
@@ -119,7 +119,7 @@ impl Entries {
             out.push(format!("input {} {} kind {}", i.name.as_str(), i.origin.as_str(), i.kind));
         }
         for f in LoadedItems::items(&shape.functions) {
-            let cells = |l: &List<'_, Cell>| LoadedItems::items(l).iter().map(|c| (c.kind, c.index, c.part)).collect::<Vec<_>>();
+            let cells = |l: &List<'_, ShapeCell>| LoadedItems::items(l).iter().map(|c| (c.kind, c.index, c.part)).collect::<Vec<_>>();
             let partials: Vec<_> = LoadedItems::items(&f.partials).iter().map(|p| (p.write, p.to, p.read, p.at)).collect();
             out.push(format!(
                 "function {} {} flags {} reads {:?} writes {:?} partials {:?}",

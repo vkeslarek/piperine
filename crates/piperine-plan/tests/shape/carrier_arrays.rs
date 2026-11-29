@@ -3,7 +3,7 @@
 //! of a constant element is a cell naming the element, a whole read a `WHOLE` cell, and an element or field commit a
 //! statement over the byte range it writes inside one element.
 
-use piperine_abi::raw::{Pin, Shape, WHOLE, cell, kind, part};
+use piperine_abi::raw::{Pin, RawShape, WHOLE, cell, kind, part};
 use piperine_ir::{
     AggregateData, BodyId, BodySpec, Carrier, CarrierRole, CommitTarget, TypeConstant, Event, EventSource, Expression, InstanceSpec, Ir, IrBuilder, IrNetId, BuildNetSpec, IrOrigin, Projection,
     DigitalReaction, Statement, ValueType,
@@ -116,7 +116,7 @@ struct PinLookup;
 
 impl PinLookup {
     /// A pin of `shape` by name.
-    fn pin<'a, 's>(shape: &'a Shape<'s>, name: &str) -> &'a Pin<'s> {
+    fn pin<'a, 's>(shape: &'a RawShape<'s>, name: &str) -> &'a Pin<'s> {
         shape.pins.iter().find(|p| p.name.as_str() == name).unwrap_or_else(|| panic!("no pin `{name}`"))
     }
 }
@@ -132,11 +132,11 @@ fn an_array_of_carriers_is_one_array_pin() {
     let mem = PinLookup::pin(shape, "mem");
     assert_eq!((mem.kind, mem.count, mem.layout.size), (kind::DISCRETE, 8, 1), "`[Bit<u8>; 8]`: eight elements of one byte");
     // §3.1: `[x; K]` gives one element's bytes
-    assert_eq!(mem.init.as_slice(), [0x5a], "the repeat form holds one element");
+    assert_eq!(mem.initial_value.as_slice(), [0x5a], "the repeat form holds one element");
     let bits = PinLookup::pin(shape, "bits");
     assert_eq!((bits.count, bits.layout.size), (3, 1));
     // §3.1: `[a, b, c]` gives every element's bytes
-    assert_eq!(bits.init.as_slice(), [1, 0, 1], "the each form holds every element");
+    assert_eq!(bits.initial_value.as_slice(), [1, 0, 1], "the each form holds every element");
     assert_eq!(PinLookup::pin(shape, "en").count, 0, "a scalar carrier keeps count 0");
 
     // abi.md §3: the reaction reads `mem[2]`, `mem[1].prev()` as element cells and `bits` through a WHOLE cell

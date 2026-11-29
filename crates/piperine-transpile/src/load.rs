@@ -18,7 +18,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_abi::raw::{self, BytesMut, Library, List, Module};
+use piperine_abi::raw::{self, BytesMut, Library, List, CallModule};
 
 use crate::print::derive::SYMBOL as DERIVE_SYMBOL;
 
@@ -136,7 +136,7 @@ impl Loaded {
 
     /// The module called `name`. It lives until the process ends (abi.md §12), so it is
     /// `'static` whatever becomes of this `Loaded`.
-    pub fn module(&self, name: &str) -> Option<&'static Module> {
+    pub fn module(&self, name: &str) -> Option<&'static CallModule> {
         (0..self.library.modules.len())
             .filter_map(|i| self.library.modules.get(i))
             .find(|m| m.name().as_str() == name)

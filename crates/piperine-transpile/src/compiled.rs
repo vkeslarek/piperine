@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_ir::{BodyId, Ir};
 use piperine_plan::{BodyPlan, DerivePlan, Modules, Netlist};
 use piperine_solver::prelude::CircuitInstance;
@@ -42,7 +42,7 @@ pub struct Compiled {
     pub(crate) loaded: Loaded,
     pub(crate) report: Report,
     /// One module per body, by body index; `None` for a body with nothing to run.
-    modules: Vec<Option<&'static Module>>,
+    modules: Vec<Option<&'static CallModule>>,
 }
 
 impl Compiled {
@@ -123,7 +123,7 @@ impl Compiled {
 }
 
 impl Modules for Compiled {
-    fn module(&self, body: BodyId) -> Option<&'static Module> {
+    fn module(&self, body: BodyId) -> Option<&'static CallModule> {
         self.modules.get(body.index()).copied().flatten()
     }
 }

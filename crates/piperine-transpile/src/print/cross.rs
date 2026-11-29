@@ -69,7 +69,7 @@ impl<'a> DigitalPrinter<'a> {
         t.line("}");
         t.line("");
         self.header(&mut t, k, f);
-        t.line(&format!("fn {name}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -82,7 +82,7 @@ impl<'a> DigitalPrinter<'a> {
             for (p, (_, slot)) in f.partials.iter().enumerate() {
                 t.line(&format!("// partial {p}: d {write} / d {}", names[*slot]));
                 t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jac()[{p}] = at_iterate_.d[{slot}];")));
+                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = at_iterate_.d[{slot}];")));
                 t.line("}");
             }
             t.line("Ok(())");
@@ -124,7 +124,7 @@ fn cross0_block<R: Real>(a: R, vth: R, hyst: R) -> R {
 }
 
 // function 0 `cross:0`: reads a, vth, hyst; writes cross:0 @ convert.msl:11:8
-fn cross0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn cross0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let a = cx_.f64(0);
     let vth = cx_.f64(1);
     let hyst = cx_.f64(2);
@@ -135,7 +135,7 @@ fn cross0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });
     // partial 0: d cross:0 / d a
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_.d[0];
+        cx_.jacobian()[0] = at_iterate_.d[0];
     }
     Ok(())
 }";
@@ -149,7 +149,7 @@ fn cross1_block<R: Real>(a: R, vth: R, hyst: R) -> R {
 }
 
 // function 1 `cross:1`: reads a, vth, hyst; writes cross:1 @ convert.msl:12:8
-fn cross1(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn cross1(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let a = cx_.f64(0);
     let vth = cx_.f64(1);
     let hyst = cx_.f64(2);
@@ -160,7 +160,7 @@ fn cross1(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });
     // partial 0: d cross:1 / d a
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_.d[0];
+        cx_.jacobian()[0] = at_iterate_.d[0];
     }
     Ok(())
 }";
@@ -190,7 +190,7 @@ fn terms_block<R: Real>(p: R, n: R, ron: R, roff: R, g: bool) -> [R; 1] {
 }
 
 // function 0 `terms`: reads p, n, ron, roff, g; writes b0.flow @ switch.msl:1:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let ron = cx_.f64(2);
@@ -202,11 +202,11 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_zero_[0].d[0];
+        cx_.jacobian()[0] = at_zero_[0].d[0];
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_zero_[0].d[1];
+        cx_.jacobian()[1] = at_zero_[0].d[1];
     }
     Ok(())
 }";

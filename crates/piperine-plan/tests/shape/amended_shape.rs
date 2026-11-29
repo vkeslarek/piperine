@@ -5,7 +5,7 @@
 //! section cited at its assertion), and every shape passes `piperine_abi::validate`.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{Cell, DEFAULT, ambient, watch, cell, global, kind, leaf, part, pin_flag, role, statement_flag};
+use piperine_abi::raw::{ShapeCell, DEFAULT, ambient, watch, cell, global, kind, leaf, part, pin_flag, role, statement_flag};
 use piperine_ir::{
     Addend, ValueAnalysisKind, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir,
     IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, Statement, Stream, StreamField, Terminal, ValueType,
@@ -48,13 +48,13 @@ struct AmendedShapeProbe;
 
 impl AmendedShapeProbe {
     /// A cell of a pin.
-    fn pin(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// An ambient cell (abi.md §4.2: no shape entry, named by its constant).
-    fn ambient(index: u32) -> Cell {
-        Cell { kind: cell::AMBIENT, index, part: part::VALUE }
+    fn ambient(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE }
     }
 
     /// Two `Electrical` ports `p`, `n` of a body declared at line 1.
@@ -147,7 +147,7 @@ fn time_and_static_are_ambient_reads() {
     // they are no differentiable read, so `terms` declares its partials against p and n only
     let (reads, writes, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), stat, time]);
-    assert_eq!(writes, [Cell { kind: cell::TERM, index: 0, part: part::VALUE }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against TIME or STATIC");
     let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
     assert_eq!(terms.reads, [Source::Node(0), Source::Node(1), Source::Static, Source::Time]);
@@ -157,7 +157,7 @@ fn time_and_static_are_ambient_reads() {
     // against the pins only
     let (reads, writes, partials) = ShapeEntry::function(shape, "cross:0");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), time]);
-    assert_eq!(writes, [Cell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)]);
 
     // abi.md §4.1: "A reaction reads PIN cells and the ambient inputs TIME, STATIC, TICK,
@@ -316,7 +316,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
     assert_eq!(statements, [(trace, 0, 24, 0, 0.0), (x, 0, 1, 0, 0.0), (trace, 0, 24, 0, 0.0)]);
     assert_eq!(plan.reactions()[0].statements.iter().map(|s| s.target).collect::<Vec<_>>(), [Target::Record(0), Target::Carrier(1), Target::Record(0)]);
     // nothing reads the pin (P7: RECORD implies QUIET)
-    let read = |c: &Cell| c.kind == cell::PIN && c.index == trace;
+    let read = |c: &ShapeCell| c.kind == cell::PIN && c.index == trace;
     assert!(shape.functions.iter().all(|f| !f.reads.iter().any(read)) && shape.reactions.iter().all(|r| !r.reads.iter().any(read)));
 
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
@@ -535,7 +535,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
 
     // The tolerances are written by discrete functions reading the params they name; the cap by
     // an analog function reading the probe, writing the watch's `VALUE`.
-    let value = |k: u32, index: u32| Cell { kind: k, index, part: part::VALUE };
+    let value = |k: u32, index: u32| ShapeCell { kind: k, index, part: part::VALUE };
     assert_eq!(ShapeEntry::function(shape, "ttol:0"), (vec![AmendedShapeProbe::pin(tt, part::VALUE)], vec![AmendedShapeProbe::pin(ttol, part::VALUE)], vec![]));
     assert_eq!(ShapeEntry::function(shape, "etol:0"), (vec![AmendedShapeProbe::pin(et, part::VALUE)], vec![AmendedShapeProbe::pin(etol, part::VALUE)], vec![]));
     assert_eq!(ShapeEntry::function(shape, "cap:0"), (vec![AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE)], vec![value(cell::WATCH, 1)], vec![]));

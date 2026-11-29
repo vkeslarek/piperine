@@ -14,10 +14,10 @@ use piperine_analog_solver::device::{AnalogPlan, Assembly, Rising};
 
 use std::sync::{Arc, OnceLock};
 
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, Module, Partial, Shape, cell, part, role, watch};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, WatchSpec};
+use piperine_abi::raw::{ShapeCell, CallModule, Partial, RawShape, cell, part, role, watch};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, WatchSpec};
 use piperine_abi::thunk::module;
 
 #[test]
@@ -200,23 +200,23 @@ fn a_cap_of_minus_infinity_or_nan_is_e0509() {
 /// fn 0: reads [inp, inn] writes [W0] partials (0←0) (0←1)
 struct TolComparator;
 static TOL_COMPARATOR: OnceLock<ShapeRef> = OnceLock::new();
-static TOL_MODULE: OnceLock<Module> = OnceLock::new();
+static TOL_MODULE: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for TolComparator {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         TOL_COMPARATOR.get_or_init(WatchCircuits::tol_comparator_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((TolComparator, Arc::clone(TOL_COMPARATOR.get_or_init(WatchCircuits::tol_comparator_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let e = cx.f64(0) - cx.f64(1);
         cx.set(0, e);
-        cx.jac().copy_from_slice(&[1.0, -1.0]);
+        cx.jacobian().copy_from_slice(&[1.0, -1.0]);
         Ok(())
     }
-    fn react(&self, _k: u32, _cx: &mut React) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -337,25 +337,25 @@ pub struct WatchCircuits;
 impl WatchCircuits {
     /// The tol comparator shape helper `tol_comparator_shape`.
     fn tol_comparator_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let ttol = s.pin(PinSpec::discrete("ttol", role::PARAM, &F64));
         let etol = s.pin(PinSpec::discrete("etol", role::PARAM, &F64));
         let inp = s.pin(PinSpec::continuous("inp", role::PORT));
         let inn = s.pin(PinSpec::continuous("inn", role::PORT));
         let up = s.pin(PinSpec::event("up", role::PRIVATE));
         let w0 = s.watch(WatchSpec { name: "rise", origin: "assembly_watch.rs", kind: watch::CROSS, layout: &F64, event: up, ttol, etol });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "e",
-            reads: vec![Cell { kind: cell::PIN, index: inp, part: part::VALUE }, Cell { kind: cell::PIN, index: inn, part: part::VALUE }],
-            writes: vec![Cell { kind: cell::WATCH, index: w0, part: part::VALUE }],
+            reads: vec![ShapeCell { kind: cell::PIN, index: inp, part: part::VALUE }, ShapeCell { kind: cell::PIN, index: inn, part: part::VALUE }],
+            writes: vec![ShapeCell { kind: cell::WATCH, index: w0, part: part::VALUE }],
             partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The tol comparator helper `tol_comparator`.
-    fn tol_comparator() -> &'static Module {
+    fn tol_comparator() -> &'static CallModule {
         TOL_MODULE.get_or_init(|| module::<TolComparator>("TolComparator"))
     }
 }

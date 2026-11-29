@@ -2,9 +2,9 @@
 
 use std::result::Result;
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Shape, ambient, cell, op, part, role};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
+use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, CallModule, RawShape, ambient, cell, op, part, role};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 // ---------------------------------------------------------------------------
@@ -16,16 +16,16 @@ use piperine_abi::thunk::module;
 /// fn 0: reads [GMIN] writes [T0] (no partial: the term reads no unknown)
 pub struct GminProbe;
 static GMIN_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static GMIN_PROBE: OnceLock<Module> = OnceLock::new();
+static GMIN_PROBE: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for GminProbe {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         GMIN_SHAPE.get_or_init(AbiDcShapes::gmin_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((GminProbe, Arc::clone(GMIN_SHAPE.get_or_init(AbiDcShapes::gmin_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let gmin = cx.f64(0);
         cx.set(0, -gmin);
         Ok(())
@@ -33,7 +33,7 @@ impl Device for GminProbe {
 }
 impl GminProbe {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         GMIN_PROBE.get_or_init(|| module::<GminProbe>("GminProbe"))
     }
 }
@@ -44,15 +44,15 @@ pub struct AbiDcShapes;
 impl AbiDcShapes {
     /// The shape of `GminProbe`, built once and shared by every instance.
     pub fn gmin_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let t0 = s.term(TermSpec { name: "i", origin: "abi_dc.rs", op: op::FLOW, plus: a, minus: GROUND, abstol: DEFAULT, max: DEFAULT });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: "abi_dc.rs",
-            reads: vec![Cell { kind: cell::AMBIENT, index: ambient::GMIN, part: part::VALUE }],
-            writes: vec![Cell { kind: cell::TERM, index: t0, part: part::VALUE }],
-            ..FunctionSpec::default()
+            reads: vec![ShapeCell { kind: cell::AMBIENT, index: ambient::GMIN, part: part::VALUE }],
+            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

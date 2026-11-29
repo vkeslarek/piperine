@@ -61,7 +61,7 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `noise:{source}`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(&reads)?;
         body.push(format!("let value_ = Self::{name}_density_block::<f64>({});", printer.block_args(&block_reads)));
         // the frequency the density was read at, when it reads one

@@ -112,7 +112,7 @@ impl CircuitBuilder {
     /// §3.1). Bind runs in [`build`](Self::build).
     pub fn device(
         &mut self,
-        module: &'static piperine_abi::raw::Module,
+        module: &'static piperine_abi::raw::CallModule,
         path: &str,
         values: &[(&str, ParamValue)],
         ports: &[Port],

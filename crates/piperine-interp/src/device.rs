@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-use piperine_abi::device::{Eval, Factory, Fault, Flow, React, Values};
+use piperine_abi::device::{DeviceEval, Factory, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_abi::raw::Shape;
+use piperine_abi::raw::RawShape;
 use piperine_abi::shape::ShapeRef;
 use piperine_ir::{Body, BodyId, BranchKind, Ir, ValueType};
 
@@ -47,7 +47,7 @@ impl Interpreted {
     /// seeded in its slot, every other read a plain value; a cell `f` does not read is `None`
     /// and a param it does not read `Value::Unread` (see `walk`). With `pins_at_zero`, every continuous pin reads 0 (its
     /// tangent kept): the walk of the affine rule.
-    fn inputs(&self, f: &FunctionPlan, cx: &Eval<'_>, pins_at_zero: bool) -> (Frame, Vec<Value>) {
+    fn inputs(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> (Frame, Vec<Value>) {
         let body = self.body();
         let mut frame = Frame {
             nodes: vec![None; body.nodes().len()],
@@ -166,7 +166,7 @@ impl Interpreted {
     /// folded from `0.0` over its pin partials in declared order, as the assembly folds the
     /// right side (`piperine-analog-solver`'s `Linear::dot`), so a linear row leaves no
     /// round-off there. Every other value and partial comes from the walk at the iterate.
-    fn terms(&self, f: &FunctionPlan, cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn terms(&self, f: &FunctionPlan, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
         let at_iterate = (0..f.writes.len()).any(|w| !affine(w))
@@ -196,7 +196,7 @@ impl Interpreted {
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             if cx.wanted(p) {
                 let g = pick(*w, Some(*slot))?.tangent(*slot);
-                cx.jac()[p] = g;
+                cx.jacobian()[p] = g;
             }
         }
         Ok(())
@@ -204,7 +204,7 @@ impl Interpreted {
 
     /// The function of `limit` site `k`: `PROPOSED` with its partials and `LIMITED`. Nothing is
     /// written when the walk faults.
-    fn limit(&self, f: &FunctionPlan, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn limit(&self, f: &FunctionPlan, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let name = self.body().name();
         let at = |s: Source| f.reads.iter().position(|r| *r == s);
         let (Some(last), Some(age), Some(is_static)) = (at(Source::LimitLast(k)), at(Source::LimitAge(k)), at(Source::Static))
@@ -228,14 +228,14 @@ impl Interpreted {
         }
         for (p, (_, slot)) in f.partials.iter().enumerate() {
             if cx.wanted(p) {
-                cx.jac()[p] = result.proposed.tangent(*slot);
+                cx.jacobian()[p] = result.proposed.tangent(*slot);
             }
         }
         Ok(())
     }
 
     /// The function of `ac_stim` site `k`: `RE` and `IM`.
-    fn stim(&self, f: &FunctionPlan, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn stim(&self, f: &FunctionPlan, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let name = self.body().name();
         let (frame, params) = self.inputs(f, cx, false);
         let mut walk = Walk::analog(self.body(), Mode::Stim(k), frame, params);
@@ -254,7 +254,7 @@ impl Interpreted {
     }
 
     /// The `where` of param `p`: the condition over the params it reads, written as a `BIT`.
-    fn check(&self, f: &FunctionPlan, p: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn check(&self, f: &FunctionPlan, p: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let body = self.body();
         let Some(condition) = body.params().get(p as usize).and_then(|x| x.check) else {
             return Err(Fault::new(Walk::UNEXECUTED, format!("{}: param {p} has no `where`", body.name())));
@@ -266,7 +266,7 @@ impl Interpreted {
     }
 
     /// One `Terms` walk: the value of each write of `f`, in order.
-    fn walk_terms(&self, f: &FunctionPlan, cx: &Eval<'_>, pins_at_zero: bool) -> Result<Vec<Dual>, Fault> {
+    fn walk_terms(&self, f: &FunctionPlan, cx: &DeviceEval<'_>, pins_at_zero: bool) -> Result<Vec<Dual>, Fault> {
         let (frame, params) = self.inputs(f, cx, pins_at_zero);
         let mut walk = Walk::analog(self.body(), Mode::Terms, frame, params);
         walk.run()?;
@@ -287,18 +287,18 @@ impl Interpreted {
 impl Factory for BodyFactory {
     type Instance = Interpreted;
 
-    fn prototype(&self) -> &Shape<'_> {
+    fn prototype(&self) -> &RawShape<'_> {
         self.plan.shape().shape()
     }
 
     /// Every instance of a body gets the plan's shape: no M1 param is structural (abi.md
     /// concept 2). The values seed the param nets; the solver, not the shape, holds them (P5).
-    fn create(&self, _values: &Values<'_>) -> Result<(Interpreted, ShapeRef), Fault> {
+    fn create(&self, _values: &DeviceValues<'_>) -> Result<(Interpreted, ShapeRef), Fault> {
         let instance = Interpreted { ir: Arc::clone(&self.ir), body: self.body, plan: Arc::clone(&self.plan) };
         Ok((instance, Arc::clone(self.plan.shape())))
     }
 
-    fn eval(instance: &Interpreted, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn eval(instance: &Interpreted, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         let name = instance.body().name();
         let Some(f) = instance.plan.functions().get(k as usize) else {
             return Err(Fault::new(Interpreted::UNRUN, format!("{name}: function {k} does not exist")));
@@ -320,7 +320,7 @@ impl Factory for BodyFactory {
     }
 
     /// No M1 body has a reaction (the digital side is M2).
-    fn react(instance: &Interpreted, k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {
+    fn react(instance: &Interpreted, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
         let name = instance.ir.body(instance.body).name();
         Err(Fault::new(Interpreted::UNRUN, format!("{name}: reaction {k} does not exist")))
     }

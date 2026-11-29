@@ -180,15 +180,15 @@ fn the_table_diode_passes_the_partials_verifier() {
     // at three bias points, the declared partial being the derivative of the cubic spline through the table.
     use piperine_abi::caller::Handle;
     use piperine_abi::device::Access;
-    use piperine_abi::raw::{Shape, ambient, cell, part, role};
-    use piperine_abi::verify::Verdict;
+    use piperine_abi::raw::{RawShape, ambient, cell, part, role};
+    use piperine_abi::verify::VerifyVerdict;
     use piperine_plan::Modules;
 
     let diode = Project::new(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/diode.msl")).compile("TableDiodeBench").unwrap_or_else(|rejection| panic!("{rejection}"));
     let body = diode.ir.bodies().find(|body| body.name() == "TableDiode").expect("the diode body").id();
     let module = Modules::module(diode.compiled(), body).expect("the diode has a compiled module");
     let handle = Handle::create(module, &[]).unwrap_or_else(|error| panic!("create the diode: {error}"));
-    let shape: &Shape<'_> = handle.shape();
+    let shape: &RawShape<'_> = handle.shape();
     let mut verified = 0;
     for (k, function) in shape.functions.iter().enumerate() {
         for (first, second) in [(0.2503, 0.0), (0.4107, 0.0), (0.5611, 0.0)] {
@@ -214,8 +214,8 @@ fn the_table_diode_passes_the_partials_verifier() {
                     value.to_le_bytes().to_vec()
                 })
                 .collect();
-            match Verdict::of_partials(&handle, k as u32, &input, 1e-6) {
-                Ok(Verdict::Exact) => verified += 1,
+            match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
+                Ok(VerifyVerdict::Exact) => verified += 1,
                 other => panic!("`{}` at ({first}, {second}): {other:?}", function.name.as_str()),
             }
         }

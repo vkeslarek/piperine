@@ -6,7 +6,7 @@
 
 use super::shape_entry::ShapeEntry;
 use piperine_abi::layout::{BIT, BYTE, F64, LOW, NONE};
-use piperine_abi::raw::{Cell, Layout, Pin, Shape, cell, global, kind, leaf, part, pin_flag, role};
+use piperine_abi::raw::{ShapeCell, ShapeLayout, Pin, RawShape, cell, global, kind, leaf, part, pin_flag, role};
 use piperine_ir::{
     BodyId, BodySpec, CarrierRole, TypeConstant, Event, EventSource, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, Stream, StreamField, ValueType,
 };
@@ -62,7 +62,7 @@ impl Alone {
 struct Find;
 
 impl Find {
-    fn function_names(shape: &Shape<'_>) -> Vec<String> {
+    fn function_names(shape: &RawShape<'_>) -> Vec<String> {
         shape.functions.iter().map(|f| f.name.as_str().to_string()).collect()
     }
 }
@@ -72,12 +72,12 @@ struct DigitalShapeProbe;
 
 impl DigitalShapeProbe {
     /// A cell of a pin.
-    fn pin(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// A layout as the assertions read it: size, align and, per field, name, leaf, offset and count.
-    fn layout(l: &Layout<'_>) -> (u32, u32, Vec<(String, u32, u32, u32)>) {
+    fn layout(l: &ShapeLayout<'_>) -> (u32, u32, Vec<(String, u32, u32, u32)>) {
         (l.size, l.align, l.fields.iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset, f.count)).collect())
     }
 
@@ -88,7 +88,7 @@ impl DigitalShapeProbe {
     }
 
     /// Whether the shape has a pin called `name`.
-    fn has_pin(shape: &Shape<'_>, name: &str) -> bool {
+    fn has_pin(shape: &RawShape<'_>, name: &str) -> bool {
         shape.pins.iter().any(|p| p.name.as_str() == name)
     }
 }
@@ -111,7 +111,7 @@ impl PinView {
             kind: p.kind,
             role: p.role,
             flags: p.flags,
-            init: p.init.as_slice().to_vec(),
+            init: p.initial_value.as_slice().to_vec(),
             origin: p.origin.as_str().to_string(),
         }
     }
@@ -321,7 +321,7 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
 
     // RS-12 AC 1: an initial value gives `HAS_INIT` with its bytes; abi.md P3: the value
     // little-endian and nothing else. No initial value: no flag, no bytes.
-    let init = |i: usize| pins[i].init.as_slice().to_vec();
+    let init = |i: usize| pins[i].initial_value.as_slice().to_vec();
     assert_eq!(init(1), 1.5f64.to_le_bytes(), "r = 1.5");
     assert_eq!(init(2), [1], "u1 = 1");
     assert_eq!(init(3), [255], "u8 = 255");
@@ -332,15 +332,15 @@ fn carriers_are_discrete_pins_that_hold_the_value_only() {
     assert_eq!(init(12), [254, 255], "i9 = -2 in an I16");
     assert_eq!(init(15), [0, 0, 0, 0, 0, 0, 0, 128], "i64 = -2^63");
     for (i, p) in pins.iter().enumerate() {
-        let given = !p.init.is_empty();
+        let given = !p.initial_value.is_empty();
         assert_eq!(p.flags & pin_flag::HAS_INIT != 0, given, "pin {}: HAS_INIT exactly when it has an initial value", p.name.as_str());
         assert_eq!(p.flags & !pin_flag::HAS_INIT, 0, "pin {}: no other flag", p.name.as_str());
         if given {
-            assert_eq!(p.init.len(), p.layout.size as usize, "pin {}: init fills the layout", p.name.as_str());
+            assert_eq!(p.initial_value.len(), p.layout.size as usize, "pin {}: init fills the layout", p.name.as_str());
         }
         assert_eq!(p.origin.as_str(), format!("widths.msl:{}:5", 2 + i), "pin {}: origin of the carrier", p.name.as_str());
     }
-    assert!([0, 5, 6, 7, 8, 13, 14].iter().all(|i| pins[*i].init.is_empty()));
+    assert!([0, 5, 6, 7, 8, 13, 14].iter().all(|i| pins[*i].initial_value.is_empty()));
 
     // Carrier pins come after the M1 pins, and every M1 pin keeps its index: in the switch
     // (params `ron`, `roff` with a `where` each, ports `p`, `n`, carrier `g`) the M1 order of
@@ -424,7 +424,7 @@ fn an_event_is_an_event_pin_and_its_function() {
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape().shape();
     let pins: Vec<(u32, u32, u32, Vec<u8>)> =
-        shape.pins.iter().map(|p| (p.kind, p.role, p.flags, p.init.as_slice().to_vec())).collect();
+        shape.pins.iter().map(|p| (p.kind, p.role, p.flags, p.initial_value.as_slice().to_vec())).collect();
     let (discrete, event, port, private) = (kind::DISCRETE, kind::EVENT, role::PORT, role::PRIVATE);
     assert_eq!(
         pins,
@@ -639,7 +639,7 @@ fn a_cross_event_is_a_watch_with_partials() {
     let (a, vth, hyst, d) = (ShapeEntry::pin(shape, "a"), ShapeEntry::pin(shape, "vth"), ShapeEntry::pin(shape, "hyst"), ShapeEntry::pin(shape, "d"));
     let (up, down) = (ShapeEntry::pin(shape, "event:0"), ShapeEntry::pin(shape, "event:1"));
     let d_pin = shape.pins.get(d as usize).expect("d");
-    assert_eq!((d_pin.kind, d_pin.role, d_pin.init.as_slice()), (kind::DISCRETE, role::PORT, &LOW[..]), "out (PORT BIT, init LOW)");
+    assert_eq!((d_pin.kind, d_pin.role, d_pin.initial_value.as_slice()), (kind::DISCRETE, role::PORT, &LOW[..]), "out (PORT BIT, init LOW)");
     for e in [up, down] {
         let p = shape.pins.get(e as usize).expect("event pin");
         assert_eq!((p.kind, p.role), (kind::EVENT, role::PRIVATE), "up, down (PRIVATE event)");
@@ -654,7 +654,7 @@ fn a_cross_event_is_a_watch_with_partials() {
     }
     // the analog functions: each writes its watch, with a partial against `a` only (the one
     // continuous pin of its set); `vth` and `hyst` are read, not differentiated
-    let watch = |w: u32| Cell { kind: cell::WATCH, index: w, part: part::VALUE };
+    let watch = |w: u32| ShapeCell { kind: cell::WATCH, index: w, part: part::VALUE };
     for (k, w) in [(0, 0), (1, 1)] {
         let (reads, writes, partials) = ShapeEntry::function(shape, &format!("cross:{k}"));
         assert_eq!(reads, [DigitalShapeProbe::pin(a, part::VALUE), DigitalShapeProbe::pin(vth, part::VALUE), DigitalShapeProbe::pin(hyst, part::VALUE)]);
@@ -691,7 +691,7 @@ fn an_analog_read_of_a_carrier_is_a_read_of_terms() {
     let (p, n, ron, roff, g) = (ShapeEntry::pin(shape, "p"), ShapeEntry::pin(shape, "n"), ShapeEntry::pin(shape, "ron"), ShapeEntry::pin(shape, "roff"), ShapeEntry::pin(shape, "g"));
     let (reads, writes, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [DigitalShapeProbe::pin(p, part::VALUE), DigitalShapeProbe::pin(n, part::VALUE), DigitalShapeProbe::pin(ron, part::VALUE), DigitalShapeProbe::pin(roff, part::VALUE), DigitalShapeProbe::pin(g, part::VALUE)]);
-    assert_eq!(writes, [Cell { kind: cell::TERM, index: 0, part: part::VALUE }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)], "against p and n only");
     let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
     assert_eq!(terms.reads.last(), Some(&Source::Carrier(0)));
@@ -950,7 +950,7 @@ struct Levelized;
 
 impl Levelized {
     /// The names of the functions of `shape` in the order the dag runs them.
-    fn order(shape: &Shape<'_>) -> Vec<String> {
+    fn order(shape: &RawShape<'_>) -> Vec<String> {
         let nets: Vec<NetSpec> = shape.pins.iter().map(|p| NetSpec::discrete(p.name.as_str(), 1, 1)).collect();
         let nodes: Vec<FnNode> = shape
             .functions
@@ -1118,8 +1118,8 @@ struct Stub;
 
 static HOLDER_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
 static RESOLVER_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static HOLDER: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
-static RESOLVER: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
+static HOLDER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
+static RESOLVER: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
 
 /// The stub of the holder body.
 struct HolderDevice;
@@ -1127,37 +1127,37 @@ struct HolderDevice;
 struct ResolverDevice;
 
 impl piperine_abi::device::Device for HolderDevice {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         HOLDER_SHAPE.get().expect("the holder plan is set before its module").shape()
     }
-    fn create(_: &piperine_abi::device::Values<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
+    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((HolderDevice, std::sync::Arc::clone(HOLDER_SHAPE.get().expect("set"))))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::Eval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
     }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::React<'_>) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::Flow::Continue)
+    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
 impl piperine_abi::device::Device for ResolverDevice {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         RESOLVER_SHAPE.get().expect("the resolver plan is set before its module").shape()
     }
-    fn create(_: &piperine_abi::device::Values<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
+    fn create(_: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((ResolverDevice, std::sync::Arc::clone(RESOLVER_SHAPE.get().expect("set"))))
     }
-    fn eval(&self, _: u32, _: &mut piperine_abi::device::Eval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
     }
-    fn react(&self, _: u32, _: &mut piperine_abi::device::React<'_>) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::Flow::Continue)
+    fn react(&self, _: u32, _: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
 impl piperine_plan::Modules for Stub {
-    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::Module> {
+    fn module(&self, body: BodyId) -> Option<&'static piperine_abi::raw::CallModule> {
         // body 0 is the resolver and body 1 the holder: the order `Resolved::design` adds them in
         match body.index() {
             0 => Some(RESOLVER.get_or_init(|| piperine_abi::thunk::module::<ResolverDevice>("resolver"))),

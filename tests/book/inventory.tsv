@@ -190,12 +190,12 @@ block	errors#4	d6f143186449ee41	shown	-	-	-
 block	pom#1	e6a2cd05f83340b4	shown	-	-	-
 block	pom#2	b7ce5fba7e2d63f3	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
 block	pom#3	349bd80a32a83f03	shown	-	-	-
-block	abi#1	c715b5183a7012a9	shown	-	-	-
+block	abi#1	3e8c4cc69858c1e7	shown	-	-	-
 block	abi#2	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	-
-block	abi#3	051cb6db57f75a67	shown	-	-	-
+block	abi#3	53bddebf42a7b0c4	shown	-	-	-
 block	abi#4	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
-block	abi#5	97e83a277ec19321	shown	-	-	-
-block	abi#6	52e5d7721de89cee	shown	-	-	-
+block	abi#5	4e0dd02d4e295631	shown	-	-	-
+block	abi#6	04dbc082f4b604e4	shown	-	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	dd1f1631781e10eb	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	835ad43867b51f3a	shown	-	-	-

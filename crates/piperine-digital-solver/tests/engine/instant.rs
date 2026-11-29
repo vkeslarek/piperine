@@ -432,18 +432,18 @@ fn a_settled_change_is_one_observation() {
 /// pins: x=0, p=1 (PORT F64);  fn 0 "prev": reads [x.VALUE, x.PREVIOUS] writes [p]
 struct Previous;
 static PREVIOUS_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static PREVIOUS_MODULE: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
+static PREVIOUS_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
 
 impl piperine_abi::device::Device for Previous {
-    fn prototype() -> &'static piperine_abi::raw::Shape<'static> {
+    fn prototype() -> &'static piperine_abi::raw::RawShape<'static> {
         PREVIOUS_SHAPE.get_or_init(MicrostepReading::previous_shape).shape()
     }
     fn create(
-        _: &piperine_abi::device::Values<'_>,
+        _: &piperine_abi::device::DeviceValues<'_>,
     ) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((Previous, std::sync::Arc::clone(PREVIOUS_SHAPE.get_or_init(MicrostepReading::previous_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::Eval) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::DeviceEval) -> Result<(), piperine_abi::device::Fault> {
         let previous = cx.f64(1);
         cx.set(0, previous);
         Ok(())
@@ -451,9 +451,9 @@ impl piperine_abi::device::Device for Previous {
     fn react(
         &self,
         _k: u32,
-        _cx: &mut piperine_abi::device::React,
-    ) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
-        Ok(piperine_abi::device::Flow::Continue)
+        _cx: &mut piperine_abi::device::DeviceReact,
+    ) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
@@ -501,10 +501,10 @@ impl Driver {
     }
 
     /// A driver of `commits` to a pin of `layout`.
-    fn on(layout: &'static piperine_abi::raw::Layout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::Handle {
+    fn on(layout: &'static piperine_abi::raw::ShapeLayout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::Handle {
         use piperine_abi::raw::{ShapeStatement, role};
-        use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf};
-        let mut shape = ShapeBuf::new();
+        use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer};
+        let mut shape = ShapeBuffer::new();
         let go = shape.pin(PinSpec::event("go", role::PORT));
         let out = shape.pin(PinSpec::discrete("out", role::PORT, layout));
         shape.reaction(ReactionSpec {
@@ -514,27 +514,27 @@ impl Driver {
             ..ReactionSpec::default()
         });
         let driver: &'static Driver = Box::leak(Box::new(Driver { commits, shape: shape.freeze() }));
-        let module: &'static piperine_abi::raw::Module = Box::leak(Box::new(piperine_abi::thunk::Thunk::module_with("Driver", driver)));
+        let module: &'static piperine_abi::raw::CallModule = Box::leak(Box::new(piperine_abi::thunk::Thunk::module_with("Driver", driver)));
         piperine_abi::caller::Handle::create(module, &[]).expect("creates")
     }
 }
 
 impl piperine_abi::device::Factory for Driver {
     type Instance = Vec<Vec<u8>>;
-    fn prototype(&self) -> &piperine_abi::raw::Shape<'_> {
+    fn prototype(&self) -> &piperine_abi::raw::RawShape<'_> {
         self.shape.shape()
     }
-    fn create(&self, _: &piperine_abi::device::Values<'_>) -> Result<(Self::Instance, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
+    fn create(&self, _: &piperine_abi::device::DeviceValues<'_>) -> Result<(Self::Instance, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((self.commits.clone(), std::sync::Arc::clone(&self.shape)))
     }
-    fn eval(_: &Self::Instance, _: u32, _: &mut piperine_abi::device::Eval<'_>) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(_: &Self::Instance, _: u32, _: &mut piperine_abi::device::DeviceEval<'_>) -> Result<(), piperine_abi::device::Fault> {
         Ok(())
     }
-    fn react(commits: &Self::Instance, _: u32, cx: &mut piperine_abi::device::React<'_>) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
+    fn react(commits: &Self::Instance, _: u32, cx: &mut piperine_abi::device::DeviceReact<'_>) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
         for (statement, value) in commits.iter().enumerate() {
             cx.commit(statement as u32, value, 0.0)?;
         }
-        Ok(piperine_abi::device::Flow::Continue)
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
@@ -874,17 +874,17 @@ impl MicrostepReading {
     /// The previous shape helper `previous_shape`.
     fn previous_shape() -> piperine_abi::shape::ShapeRef {
         use piperine_abi::layout::F64;
-        use piperine_abi::raw::{Cell, cell, part, role};
-        use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf};
-        let mut s = ShapeBuf::new();
+        use piperine_abi::raw::{ShapeCell, cell, part, role};
+        use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer};
+        let mut s = ShapeBuffer::new();
         let x = s.pin(PinSpec::discrete("x", role::PORT, &F64));
         let p = s.pin(PinSpec::discrete("p", role::PORT, &F64));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "prev",
             origin: "instant.rs",
-            reads: vec![Cell { kind: cell::PIN, index: x, part: part::VALUE }, Cell { kind: cell::PIN, index: x, part: part::PREVIOUS }],
-            writes: vec![Cell { kind: cell::PIN, index: p, part: part::VALUE }],
-            ..FunctionSpec::default()
+            reads: vec![ShapeCell { kind: cell::PIN, index: x, part: part::VALUE }, ShapeCell { kind: cell::PIN, index: x, part: part::PREVIOUS }],
+            writes: vec![ShapeCell { kind: cell::PIN, index: p, part: part::VALUE }],
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use piperine_abi::caller::Handle;
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, DEFAULT, Function, GROUND, Shape, cell, input, kind, part, watch};
+use piperine_abi::raw::{ShapeCell, DEFAULT, ShapeFunction, GROUND, RawShape, cell, input, kind, part, watch};
 use piperine_abi::validate::Validator;
 
 use crate::error::Error;
@@ -227,7 +227,7 @@ impl AnalogPlan {
     }
 
     /// The shape of instance `i`.
-    pub fn shape(&self, i: usize) -> &Shape<'_> {
+    pub fn shape(&self, i: usize) -> &RawShape<'_> {
         self.instances[i].handle.shape()
     }
 
@@ -240,12 +240,12 @@ impl AnalogPlan {
 
 impl AnalogPlan {
     /// Whether a function is analog (F2): it writes, and writes no pin.
-    fn is_analog(writes: &[Cell]) -> bool {
+    fn is_analog(writes: &[ShapeCell]) -> bool {
         !writes.is_empty() && writes.iter().all(|c| c.kind != cell::PIN)
     }
 
     /// The column a continuous pin read reaches: `None` for ground.
-    fn column(pins: &[AnalogBinding], shape: &Shape, c: &Cell) -> Option<AnalogReference> {
+    fn column(pins: &[AnalogBinding], shape: &RawShape, c: &ShapeCell) -> Option<AnalogReference> {
         let pin = shape.pins.get(c.index as usize)?;
         if c.kind != cell::PIN || pin.kind != kind::CONTINUOUS {
             return None;
@@ -257,7 +257,7 @@ impl AnalogPlan {
     }
 
     /// The source of read cell `c` of function `f`.
-    fn source(path: &str, shape: &Shape, pins: &[AnalogBinding], f: &Function, c: &Cell) -> Result<Source, Error> {
+    fn source(path: &str, shape: &RawShape, pins: &[AnalogBinding], f: &ShapeFunction, c: &ShapeCell) -> Result<Source, Error> {
         Ok(match c.kind {
             cell::PIN => {
                 let pin = ShapeLookup::get(shape.pins.get(c.index as usize), path, "pin", c.index as usize)?;
@@ -321,7 +321,7 @@ impl AnalogPlan {
     }
 
     /// The terminals: one plan per term of the shape, its two targets resolved to rows.
-    fn bind_terms(shape: &Shape, pins: &[AnalogBinding], path: &str) -> Result<Vec<TermPlan>, Error> {
+    fn bind_terms(shape: &RawShape, pins: &[AnalogBinding], path: &str) -> Result<Vec<TermPlan>, Error> {
         let mut terms = Vec::with_capacity(shape.terms.len());
         for t in shape.terms.iter() {
             let side = |which: &str, target: u32| -> Result<Option<AnalogReference>, Error> {
@@ -371,7 +371,7 @@ impl AnalogPlan {
     /// The pins: each binding fits its pin's kind, an unknown is one the netlist holds, and a discrete
     /// slot has one size across every pin that binds it.
     fn bind_pins(
-        shape: &Shape,
+        shape: &RawShape,
         pins: &[AnalogBinding],
         path: &str,
         netlist: &Netlist,
@@ -430,7 +430,7 @@ impl AnalogPlan {
     }
 
     /// The continuous pins the digital side's reactions read (abi.md R2), appended to `samples`.
-    fn sample_reactions(shape: &Shape, pins: &[AnalogBinding], samples: &mut Vec<Option<usize>>) {
+    fn sample_reactions(shape: &RawShape, pins: &[AnalogBinding], samples: &mut Vec<Option<usize>>) {
         for r in shape.reactions.iter() {
             for c in r.reads.iter() {
                 let continuous = shape.pins.get(c.index as usize).is_some_and(|p| p.kind == kind::CONTINUOUS);
@@ -445,7 +445,7 @@ impl AnalogPlan {
     }
 
     /// The watches: one plan per watch of the shape, its `CROSS` tolerances resolved to slots.
-    fn bind_watches(shape: &Shape, pins: &[AnalogBinding]) -> Vec<WatchPlan> {
+    fn bind_watches(shape: &RawShape, pins: &[AnalogBinding]) -> Vec<WatchPlan> {
         shape
             .watches
             .iter()
@@ -468,7 +468,7 @@ impl AnalogPlan {
     }
 
     /// The held inputs: one plan per input of the shape, its cells filled in by the functions.
-    fn bind_inputs(shape: &Shape) -> Vec<InputPlan> {
+    fn bind_inputs(shape: &RawShape) -> Vec<InputPlan> {
         shape
             .inputs
             .iter()
@@ -490,17 +490,17 @@ impl AnalogPlan {
     /// and the partials it declares.
     fn bind_functions(
         tables: &mut InstanceTables,
-        shape: &Shape,
+        shape: &RawShape,
         pins: &[AnalogBinding],
         path: &str,
     ) -> Result<Vec<FnPlan>, Error> {
         let mut functions = Vec::new();
         for (k, f) in shape.functions.iter().enumerate() {
-            let writes: Vec<Cell> = f.writes.iter().copied().collect();
+            let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
             if !Self::is_analog(&writes) {
                 continue;
             }
-            let reads: Vec<Cell> = f.reads.iter().copied().collect();
+            let reads: Vec<ShapeCell> = f.reads.iter().copied().collect();
             tables.claim_writes(shape, path, &writes, functions.len())?;
             tables.link_partials(shape, pins, f, &reads, &writes);
             functions.push(Self::bind_function(shape, pins, path, (k, f))?);
@@ -511,13 +511,13 @@ impl AnalogPlan {
     /// The plan of analog function `k`: where each read comes from, how long each cell is, which
     /// partials a Newton solve seeds, and what the function is needed for.
     fn bind_function(
-        shape: &Shape,
+        shape: &RawShape,
         pins: &[AnalogBinding],
         path: &str,
-        (k, f): (usize, &Function),
+        (k, f): (usize, &ShapeFunction),
     ) -> Result<FnPlan, Error> {
-        let reads: Vec<Cell> = f.reads.iter().copied().collect();
-        let writes: Vec<Cell> = f.writes.iter().copied().collect();
+        let reads: Vec<ShapeCell> = f.reads.iter().copied().collect();
+        let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
         let mut sources = Vec::with_capacity(reads.len());
         for c in &reads {
             sources.push(Self::source(path, shape, pins, f, c)?);
@@ -575,7 +575,7 @@ struct InstanceTables {
 impl InstanceTables {
     /// Records that function `fi` writes `writes`: each cell fills its term, input or watch; a term's
     /// `VALUE` written by two functions is an error.
-    fn claim_writes(&mut self, shape: &Shape, path: &str, writes: &[Cell], fi: usize) -> Result<(), Error> {
+    fn claim_writes(&mut self, shape: &RawShape, path: &str, writes: &[ShapeCell], fi: usize) -> Result<(), Error> {
         for (w, c) in writes.iter().enumerate() {
             match (c.kind, c.part) {
                 (cell::INPUT, part::PROPOSED) => self.inputs[c.index as usize].proposed = Some((fi, w)),
@@ -607,7 +607,7 @@ impl InstanceTables {
 
     /// Records the partials of function `f`: a partial of a term's `VALUE` against a continuous pin is
     /// a direct column, against a held input a `via`; a partial of a `PROPOSED` is one of its columns.
-    fn link_partials(&mut self, shape: &Shape, pins: &[AnalogBinding], f: &Function, reads: &[Cell], writes: &[Cell]) {
+    fn link_partials(&mut self, shape: &RawShape, pins: &[AnalogBinding], f: &ShapeFunction, reads: &[ShapeCell], writes: &[ShapeCell]) {
         for (pi, p) in f.partials.iter().enumerate() {
             let (w, r) = (writes[p.write as usize], reads[p.read as usize]);
             let col = AnalogPlan::column(pins, shape, &r);

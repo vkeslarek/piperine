@@ -6,7 +6,7 @@
 //! `DigitalPlan::bind` adds the live instances.
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::{Layout, Shape, cell, global, kind, pin_flag, role, statement_flag};
+use piperine_abi::raw::{ShapeLayout, RawShape, cell, global, kind, pin_flag, role, statement_flag};
 use piperine_abi::validate::Validator;
 
 use crate::dag::Dag;
@@ -53,7 +53,7 @@ impl Binding {
 #[derive(Clone, Copy, Debug)]
 pub struct ShapeInput<'a> {
     pub path: &'a str,
-    pub shape: &'a Shape<'a>,
+    pub shape: &'a RawShape<'a>,
     pub pins: &'a [Binding],
 }
 
@@ -65,7 +65,7 @@ impl ShapeInput<'_> {
     }
 
     /// The nets a list of cells names, each once, in first-use order.
-    pub(crate) fn nets_of<'a>(&self, cells: impl Iterator<Item = &'a piperine_abi::raw::Cell>) -> Vec<NetId> {
+    pub(crate) fn nets_of<'a>(&self, cells: impl Iterator<Item = &'a piperine_abi::raw::ShapeCell>) -> Vec<NetId> {
         let mut out = Vec::new();
         for c in cells.filter(|c| c.kind == cell::PIN) {
             if let Some(id) = self.pins.get(c.index as usize).and_then(Binding::net)
@@ -125,7 +125,7 @@ impl NetPart {
     /// The parts of their nets the `PIN` cells `cells` of `input` name; `elements` is the element each cell reads
     /// (`Function.elements`, `WHOLE` for a whole array; empty when every read is at element 0), `None` for the writes,
     /// whose cells name a whole net or a pin bound to its element or window.
-    fn of<'a>(input: &ShapeInput<'_>, nets: &[NetSpec], cells: impl Iterator<Item = &'a piperine_abi::raw::Cell>, elements: Option<&[u64]>) -> Vec<NetPart> {
+    fn of<'a>(input: &ShapeInput<'_>, nets: &[NetSpec], cells: impl Iterator<Item = &'a piperine_abi::raw::ShapeCell>, elements: Option<&[u64]>) -> Vec<NetPart> {
         let mut out = Vec::new();
         for (i, c) in cells.enumerate().filter(|(_, c)| c.kind == cell::PIN) {
             // an empty list is every read at element 0 (abi.md §3: the list is written only when an element is not 0)
@@ -414,7 +414,7 @@ impl DigitalPlan {
     }
 
     /// The layout of the pins on `net` (P4 made them equal): the first pin's.
-    pub fn net_layout(&self, net: NetId) -> Option<&Layout<'_>> {
+    pub fn net_layout(&self, net: NetId) -> Option<&ShapeLayout<'_>> {
         self.instances.iter().find_map(|inst| {
             inst.pins.iter().enumerate().find_map(|(i, b)| match b {
                 Binding::Net(id) | Binding::ArrayElement { net: id, .. } | Binding::ArrayWindow { net: id, .. } if *id == net => {
@@ -663,7 +663,7 @@ impl DigitalPlan {
                     None => first[id.0 as usize] = Some((n, i)),
                     Some((m, j)) => {
                         let other = inputs[m].shape.pins.get(j).expect("recorded from this shape");
-                        if !Layout::equals(&other.layout, &pin.layout) {
+                        if !ShapeLayout::equals(&other.layout, &pin.layout) {
                             return Err(Self::bind_error(
                                 "P4",
                                 vec![format!(

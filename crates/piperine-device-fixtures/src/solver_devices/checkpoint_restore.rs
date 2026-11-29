@@ -4,10 +4,10 @@ use crate::examples::LimitingDiode;
 use std::cell::RefCell;
 use std::result::Result;
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, DEFAULT, Module, Partial, Shape, ambient, cell, input, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, Partial, RawShape, ambient, cell, input, op, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 // ── T3: DC homotopy retry ─────────────────────────────────────────────────
@@ -36,16 +36,16 @@ thread_local! {
 /// fn 1 "i": reads [I0, is] writes [T0] partials (0<-0)=gd (0<-1)
 pub struct AgedDiode;
 static AGED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static AGED: OnceLock<Module> = OnceLock::new();
+static AGED: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for AgedDiode {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         AGED_SHAPE.get_or_init(CheckpointRestoreShapes::aged_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((AgedDiode, Arc::clone(AGED_SHAPE.get_or_init(CheckpointRestoreShapes::aged_shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let vt = THERMAL_VOLTAGE;
             let vcrit = vt * (vt / (std::f64::consts::SQRT_2 * cx.f64(2))).ln();
@@ -55,19 +55,19 @@ impl Device for AgedDiode {
             let old = if age == 0 || (is_static && age == 1) { vcrit } else { cx.f64(3) };
             cx.set(0, v);
             cx.set(1, LimitingDiode::limit_junction(v, old, vt, vcrit));
-            cx.jac().copy_from_slice(&[1.0, -1.0]);
+            cx.jacobian().copy_from_slice(&[1.0, -1.0]);
         } else {
             let (vd, is) = (cx.f64(0), cx.f64(1));
             let e = (vd / THERMAL_VOLTAGE).exp();
             cx.set(0, is * (e - 1.0));
-            cx.jac().copy_from_slice(&[is * e / THERMAL_VOLTAGE, e - 1.0]);
+            cx.jacobian().copy_from_slice(&[is * e / THERMAL_VOLTAGE, e - 1.0]);
         }
         Ok(())
     }
 }
 impl AgedDiode {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         AGED.get_or_init(|| module::<AgedDiode>("AgedDiode"))
     }
 }
@@ -77,8 +77,8 @@ pub struct CheckpointRestoreShapes;
 
 impl CheckpointRestoreShapes {
     /// The cell of kind `kind` and index `index`.
-    pub fn cell_of(kind: u32, index: u32, part: u32) -> Cell {
-        Cell { kind, index, part }
+    pub fn cell_of(kind: u32, index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind, index, part }
     }
 
     /// The partial of write `write` against read `read`: the first seed, against nothing else.
@@ -88,13 +88,13 @@ impl CheckpointRestoreShapes {
 
     /// The shape of `AgedDiode`, built once and shared by every instance.
     pub fn aged_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        let is = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &IS_DEFAULT, ..PinSpec::discrete("is_sat", role::PARAM, &F64) });
+        let mut s = ShapeBuffer::new();
+        let is = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &IS_DEFAULT, ..PinSpec::discrete("is_sat", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let i0 = s.input(InputSpec { name: "vd", origin: ORIGIN, kind: input::LIMIT });
         let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             origin: ORIGIN,
             reads: vec![
@@ -107,15 +107,15 @@ impl CheckpointRestoreShapes {
             ],
             writes: vec![CheckpointRestoreShapes::cell_of(cell::INPUT, i0, part::PROPOSED), CheckpointRestoreShapes::cell_of(cell::INPUT, i0, part::LIMITED)],
             partials: vec![CheckpointRestoreShapes::partial(0, 0), CheckpointRestoreShapes::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![CheckpointRestoreShapes::cell_of(cell::INPUT, i0, part::VALUE), CheckpointRestoreShapes::cell_of(cell::PIN, is, part::VALUE)],
             writes: vec![CheckpointRestoreShapes::cell_of(cell::TERM, t0, part::VALUE)],
             partials: vec![CheckpointRestoreShapes::partial(0, 0), CheckpointRestoreShapes::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

@@ -9,12 +9,12 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use crate::raw::{
-    Bytes, Cell, Field, Function, Input, Layout, List, Partial, Pin, Reaction, Shape, ShapeStatement, Str, Term, Watch,
+    Bytes, ShapeCell, ShapeField, ShapeFunction, Input, ShapeLayout, List, Partial, Pin, ShapeReaction, RawShape, ShapeStatement, Str, ShapeTerm, Watch,
     kind,
 };
 
 /// A frozen shape, shared by every instance of equal structure.
-pub type ShapeRef = Arc<ShapeBuf>;
+pub type ShapeRef = Arc<ShapeBuffer>;
 
 /// One pin (abi.md §3.1). The layout is copied, names included.
 #[derive(Clone, Copy, Debug)]
@@ -25,9 +25,9 @@ pub struct PinSpec<'a> {
     pub role: u32,
     pub global: u32,
     pub flags: u32,
-    pub layout: &'a Layout<'a>,
+    pub layout: &'a ShapeLayout<'a>,
     pub unit: &'a str,
-    pub init: &'a [u8],
+    pub initial_value: &'a [u8],
     pub check: u32,
     pub abstol: [f64; 2],
     /// 0: one carrier; `>= 1`: an array pin of this many elements of `layout` (a `DISCRETE` pin).
@@ -41,7 +41,7 @@ impl<'a> PinSpec<'a> {
     }
 
     /// A discrete pin of the given layout.
-    pub fn discrete(name: &'a str, role: u32, layout: &'a Layout) -> Self {
+    pub fn discrete(name: &'a str, role: u32, layout: &'a ShapeLayout) -> Self {
         Self::with(name, kind::DISCRETE, role, layout)
     }
 
@@ -50,7 +50,7 @@ impl<'a> PinSpec<'a> {
         Self::with(name, kind::EVENT, role, &crate::layout::NONE)
     }
 
-    fn with(name: &'a str, kind: u32, role: u32, layout: &'a Layout) -> Self {
+    fn with(name: &'a str, kind: u32, role: u32, layout: &'a ShapeLayout) -> Self {
         PinSpec {
             name,
             origin: "",
@@ -60,7 +60,7 @@ impl<'a> PinSpec<'a> {
             flags: 0,
             layout,
             unit: "",
-            init: &[],
+            initial_value: &[],
             check: 0,
             abstol: [0.0, 0.0],
             count: 0,
@@ -94,7 +94,7 @@ pub struct WatchSpec<'a> {
     pub name: &'a str,
     pub origin: &'a str,
     pub kind: u32,
-    pub layout: &'a Layout<'a>,
+    pub layout: &'a ShapeLayout<'a>,
     pub event: u32,
     pub ttol: u32,
     pub etol: u32,
@@ -102,12 +102,12 @@ pub struct WatchSpec<'a> {
 
 /// One function.
 #[derive(Clone, Debug, Default)]
-pub struct FunctionSpec<'a> {
+pub struct ShapeFunctionSpec<'a> {
     pub name: &'a str,
     pub origin: &'a str,
     pub flags: u32,
-    pub reads: Vec<Cell>,
-    pub writes: Vec<Cell>,
+    pub reads: Vec<ShapeCell>,
+    pub writes: Vec<ShapeCell>,
     pub partials: Vec<Partial>,
     /// Empty, or one element per read (`Function.elements`).
     pub elements: Vec<u64>,
@@ -120,7 +120,7 @@ pub struct ReactionSpec<'a> {
     pub origin: &'a str,
     pub flags: u32,
     pub on: Vec<u32>,
-    pub reads: Vec<Cell>,
+    pub reads: Vec<ShapeCell>,
     pub writes: Vec<ShapeStatement>,
     /// Empty, or one element per read (`Reaction.elements`).
     pub elements: Vec<u64>,
@@ -128,43 +128,43 @@ pub struct ReactionSpec<'a> {
 
 /// A shape and the storage of everything it points to.
 #[derive(Debug)]
-pub struct ShapeBuf {
+pub struct ShapeBuffer {
     // Every view below points into the boxes of this struct; the `'static`
     // never leaves it but as a borrow of `self` (`shape`).
-    shape: Shape<'static>,
+    shape: RawShape<'static>,
     pins: Vec<Pin<'static>>,
-    terms: Vec<Term<'static>>,
+    terms: Vec<ShapeTerm<'static>>,
     inputs: Vec<Input<'static>>,
     watches: Vec<Watch<'static>>,
-    functions: Vec<Function<'static>>,
-    reactions: Vec<Reaction<'static>>,
+    functions: Vec<ShapeFunction<'static>>,
+    reactions: Vec<ShapeReaction<'static>>,
     strings: Vec<Box<str>>,
     bytes: Vec<Box<[u8]>>,
-    fields: Vec<Box<[Field<'static>]>>,
-    cells: Vec<Box<[Cell]>>,
+    fields: Vec<Box<[ShapeField<'static>]>>,
+    cells: Vec<Box<[ShapeCell]>>,
     partials: Vec<Box<[Partial]>>,
     statements: Vec<Box<[ShapeStatement]>>,
     events: Vec<Box<[u32]>>,
     elements: Vec<Box<[u64]>>,
 }
 
-impl Default for ShapeBuf {
+impl Default for ShapeBuffer {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl ShapeBuf {
+impl ShapeBuffer {
     /// The index the next entry of a list of `len` entries gets.
     fn index(len: usize) -> u32 {
         u32::try_from(len).expect("a shape list holds at most u32::MAX entries")
     }
 
     /// An empty shape.
-    pub fn new() -> ShapeBuf {
-        ShapeBuf {
-            shape: Shape {
-                size: size_of::<Shape>() as u32,
+    pub fn new() -> ShapeBuffer {
+        ShapeBuffer {
+            shape: RawShape {
+                size: size_of::<RawShape>() as u32,
                 pins: List::empty(),
                 terms: List::empty(),
                 inputs: List::empty(),
@@ -194,7 +194,7 @@ impl ShapeBuf {
             return Str::EMPTY;
         }
         let owned: Box<str> = s.into();
-        let raw = Str { ptr: owned.as_ptr(), len: owned.len(), life: PhantomData };
+        let raw = Str { pointer: owned.as_ptr(), len: owned.len(), life: PhantomData };
         self.strings.push(owned);
         raw
     }
@@ -204,27 +204,27 @@ impl ShapeBuf {
             return Bytes::EMPTY;
         }
         let owned: Box<[u8]> = b.into();
-        let raw = Bytes { ptr: owned.as_ptr(), len: owned.len(), life: PhantomData };
+        let raw = Bytes { pointer: owned.as_ptr(), len: owned.len(), life: PhantomData };
         self.bytes.push(owned);
         raw
     }
 
-    fn layout(&mut self, l: &Layout<'_>) -> Layout<'static> {
+    fn layout(&mut self, l: &ShapeLayout<'_>) -> ShapeLayout<'static> {
         assert!(l.fields.is_readable(), "ShapeBuf: a layout whose field list is unreadable (stride {})", l.fields.stride());
-        let fields: Vec<Field<'static>> = l
+        let fields: Vec<ShapeField<'static>> = l
             .fields
             .iter()
-            .map(|f| Field {
+            .map(|f| ShapeField {
                 name: self.str(f.name.as_str()),
                 leaf: f.leaf,
                 offset: f.offset,
                 count: f.count,
             })
             .collect();
-        let owned: Box<[Field<'static>]> = fields.into();
+        let owned: Box<[ShapeField<'static>]> = fields.into();
         let list = List::detached(&owned);
         self.fields.push(owned);
-        Layout { size: l.size, align: l.align, fields: list }
+        ShapeLayout { size: l.size, align: l.align, fields: list }
     }
 
     fn list<T: Copy>(store: &mut Vec<Box<[T]>>, items: &[T]) -> List<'static, T> {
@@ -245,7 +245,7 @@ impl ShapeBuf {
             flags: p.flags,
             layout: self.layout(p.layout),
             unit: self.str(p.unit),
-            init: self.bytes(p.init),
+            initial_value: self.bytes(p.initial_value),
             check: p.check,
             abstol: p.abstol,
             count: p.count,
@@ -258,7 +258,7 @@ impl ShapeBuf {
 
     /// Adds a term; returns its index.
     pub fn term(&mut self, t: TermSpec<'_>) -> u32 {
-        let term = Term {
+        let term = ShapeTerm {
             name: self.str(t.name),
             origin: self.str(t.origin),
             op: t.op,
@@ -300,8 +300,8 @@ impl ShapeBuf {
     }
 
     /// Adds a function; returns its index.
-    pub fn function(&mut self, f: FunctionSpec<'_>) -> u32 {
-        let function = Function {
+    pub fn function(&mut self, f: ShapeFunctionSpec<'_>) -> u32 {
+        let function = ShapeFunction {
             name: self.str(f.name),
             origin: self.str(f.origin),
             flags: f.flags,
@@ -318,7 +318,7 @@ impl ShapeBuf {
 
     /// Adds a reaction; returns its index.
     pub fn reaction(&mut self, r: ReactionSpec<'_>) -> u32 {
-        let reaction = Reaction {
+        let reaction = ShapeReaction {
             name: self.str(r.name),
             origin: self.str(r.origin),
             flags: r.flags,
@@ -341,7 +341,7 @@ impl ShapeBuf {
 
     /// The raw shape. Valid while this `ShapeBuf` neither moves nor changes;
     /// behind a `ShapeRef`, until its last clone is dropped.
-    pub fn as_raw(&self) -> *const Shape<'static> {
+    pub fn as_raw(&self) -> *const RawShape<'static> {
         &self.shape
     }
 
@@ -357,7 +357,7 @@ impl ShapeBuf {
     /// };
     /// let _ = shape.pins.len();
     /// ```
-    pub fn shape(&self) -> &Shape<'_> {
+    pub fn shape(&self) -> &RawShape<'_> {
         &self.shape
     }
 }

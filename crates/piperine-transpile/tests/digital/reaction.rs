@@ -9,9 +9,9 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use piperine_abi::caller::{CallError, Commit, Handle};
+use piperine_abi::caller::{CallError, CallerCommit, Handle};
 use piperine_abi::device::Access;
-use piperine_abi::raw::{Cell, List, Module, ShapeStatement, cell, status, statement_flag};
+use piperine_abi::raw::{ShapeCell, List, CallModule, ShapeStatement, cell, status, statement_flag};
 use piperine_abi::raw::{ambient, part};
 use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
 use piperine_plan::{Mode, Modules, Source};
@@ -236,7 +236,7 @@ impl ReactionRun {
     }
 
     /// The module of body `name`.
-    fn module(name: &str) -> &'static Module {
+    fn module(name: &str) -> &'static CallModule {
         let design = ReactionRun::design().lock().unwrap_or_else(|e| e.into_inner());
         let body = design.ir.bodies().find(|b| b.name() == name).unwrap_or_else(|| panic!("no body {name}")).id();
         Modules::module(&design.compiled, body).unwrap_or_else(|| panic!("`{name}` has no module"))
@@ -262,7 +262,7 @@ impl ReactionRun {
         let reads: Vec<&[u8]> = input.iter().map(Vec::as_slice).collect();
         let mut made: Vec<Made> = Vec::new();
         let result = handle
-            .react(k, &reads, &mut |c: Commit<'_>| {
+            .react(k, &reads, &mut |c: CallerCommit<'_>| {
                 made.push((c.statement, c.bytes.to_vec(), c.after));
                 status::OK
             })
@@ -392,7 +392,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
     let call = |a: u8, b: u8| -> Result<Vec<u8>, CallError> {
         let reads: Vec<Vec<u8>> = ReactionRun::items(&function.reads)
             .iter()
-            .map(|c: &Cell| match ReactionRun::items(&shape.pins)[c.index as usize].name.as_str() {
+            .map(|c: &ShapeCell| match ReactionRun::items(&shape.pins)[c.index as usize].name.as_str() {
                 "a" => PinBytes::pin_bytes(&[a]),
                 _ => PinBytes::pin_bytes(&[b]),
             })
@@ -451,7 +451,7 @@ fn reactions_and_drives_read_the_environment_as_analog_code_does() {
     let plan = transpiler.plan(body).expect("the body runs");
     let shape = plan.shape().shape();
     let temperature = ReactionRun::items(&shape.pins).iter().position(|p| p.name.as_str() == "temperature").expect("a temperature pin") as u32;
-    let value = |kind: u32, index: u32| Cell { kind, index, part: part::VALUE };
+    let value = |kind: u32, index: u32| ShapeCell { kind, index, part: part::VALUE };
     let (temperature_read, gmin_read, scale_read) =
         (value(cell::PIN, temperature), value(cell::AMBIENT, ambient::GMIN), value(cell::AMBIENT, ambient::SOURCE_SCALE));
 

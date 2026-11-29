@@ -5,7 +5,7 @@
 
 use ndarray::Array1;
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_analog_solver::convergence::NoDamping;
 use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, Ambient, Assembly, Stage};
 use piperine_analog_solver::error::Result;
@@ -95,7 +95,7 @@ impl Circuits {
     }
 
     /// An instance of `module` at `path` with these bindings.
-    pub fn instance(path: &str, module: &'static Module, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    pub fn instance(path: &str, module: &'static CallModule, pins: Vec<AnalogBinding>) -> AnalogInstance {
         let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         AnalogInstance { path: path.into(), handle, pins }
     }
@@ -106,7 +106,7 @@ impl Circuits {
     }
 
     /// An instance whose `tag` param (pin 0) is `tag`, for the recording fixtures.
-    pub fn tagged(path: &str, module: &'static Module, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
+    pub fn tagged(path: &str, module: &'static CallModule, tag: u64, pins: Vec<AnalogBinding>) -> AnalogInstance {
         let bytes = (tag as f64).to_le_bytes();
         let handle = Handle::create(module, &[(0, &bytes)]).unwrap_or_else(|e| panic!("create {path}: {e}"));
         AnalogInstance { path: path.into(), handle, pins }

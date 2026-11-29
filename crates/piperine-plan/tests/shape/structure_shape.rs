@@ -6,7 +6,7 @@
 //! plan error, not a panic.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Shape, cell, kind, op, part, role};
+use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, RawShape, cell, kind, op, part, role};
 use piperine_ir::{
     BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, Statement,
     ValueType,
@@ -27,17 +27,17 @@ impl Find {
     }
 
     /// The cell of a pin's value.
-    fn value(pin: u32) -> Cell {
-        Cell { kind: cell::PIN, index: pin, part: part::VALUE }
+    fn value(pin: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index: pin, part: part::VALUE }
     }
 
     /// The terms of a shape as `(name, op, plus, minus)`.
-    fn terms(shape: &Shape<'_>) -> Vec<(String, u32, u32, u32)> {
+    fn terms(shape: &RawShape<'_>) -> Vec<(String, u32, u32, u32)> {
         shape.terms.iter().map(|t| (t.name.as_str().to_string(), t.op, t.plus, t.minus)).collect()
     }
 
     /// The names of the pins of a shape, in order.
-    fn pin_names<'s>(shape: &'s Shape<'_>) -> Vec<&'s str> {
+    fn pin_names<'s>(shape: &'s RawShape<'_>) -> Vec<&'s str> {
         shape.pins.iter().map(|p| p.name.as_str()).collect()
     }
 
@@ -243,8 +243,8 @@ fn a_param_changed_event_reads_the_params_changed_byte() {
     assert_eq!((function.reads.clone(), function.writes.clone()), (vec![Source::Param(0), Source::ParamChanged(0)], vec![Target::EventPin(0)]));
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
     let event = ShapeEntry::pin(shape, "event:0");
-    assert_eq!(reads, [Find::value(0), Cell { kind: cell::PIN, index: 0, part: part::CHANGED }]);
-    assert_eq!(writes, [Cell { kind: cell::PIN, index: event, part: part::CHANGED }]);
+    assert_eq!(reads, [Find::value(0), ShapeCell { kind: cell::PIN, index: 0, part: part::CHANGED }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::PIN, index: event, part: part::CHANGED }]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
 
@@ -256,8 +256,8 @@ fn a_param_previous_reads_its_previous_part() {
     let shape = plan.shape().shape();
     assert_eq!(plan.reactions()[0].reads, [Source::ParamPrevious(0)]);
     let reaction = shape.reactions.iter().find(|r| r.name.as_str() == "reaction:0").expect("the reaction");
-    let reads: Vec<Cell> = reaction.reads.iter().copied().collect();
-    assert_eq!(reads, [Cell { kind: cell::PIN, index: 0, part: part::PREVIOUS }]);
+    let reads: Vec<ShapeCell> = reaction.reads.iter().copied().collect();
+    assert_eq!(reads, [ShapeCell { kind: cell::PIN, index: 0, part: part::PREVIOUS }]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
 

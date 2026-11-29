@@ -4,7 +4,7 @@
 
 use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{DEFAULT, GROUND, global, input, op, pin_flag, role};
-use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuf, TermSpec};
+use piperine_abi::shape::{InputSpec, PinSpec, ShapeBuffer, TermSpec};
 use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
 
 use super::{BodyPlan, FunctionPlan, Mode, Pins, ReadSet, Received, Source, Target, Term};
@@ -22,14 +22,14 @@ struct GlobalPins {
 /// The plan of one body under construction: the shape being filled, and what each branch receives.
 pub(super) struct BodyPlanBuilder<'a> {
     body: Body<'a>,
-    shape: ShapeBuf,
+    shape: ShapeBuffer,
     received: Vec<Received>,
 }
 
 impl<'a> BodyPlanBuilder<'a> {
     /// A builder of `body`'s plan, with an empty shape.
     pub(super) fn new(body: Body<'a>) -> Self {
-        BodyPlanBuilder { body, shape: ShapeBuf::new(), received: BodyPlan::received(body) }
+        BodyPlanBuilder { body, shape: ShapeBuffer::new(), received: BodyPlan::received(body) }
     }
 
     /// Plans the body, or names what it holds that has no layout.
@@ -172,7 +172,7 @@ impl<'a> BodyPlanBuilder<'a> {
             });
             check_pins.push(check);
             let at = BodyPlan::origin_text(&p.origin);
-            self.shape.pin(PinSpec { origin: &at, flags, init, check: check.unwrap_or(0), ..PinSpec::discrete(&p.name, role::PARAM, layout) });
+            self.shape.pin(PinSpec { origin: &at, flags, initial_value: init, check: check.unwrap_or(0), ..PinSpec::discrete(&p.name, role::PARAM, layout) });
         }
         check_pins
     }
@@ -187,7 +187,7 @@ impl<'a> BodyPlanBuilder<'a> {
             let abstol = [nature.potential().abstol.get(), nature.flow().map_or(0.0, |q| q.abstol.get())];
             let flags = if init.is_empty() { 0 } else { pin_flag::HAS_INIT };
             let at = BodyPlan::origin_text(&n.origin);
-            self.shape.pin(PinSpec { origin: &at, flags, init, abstol, ..PinSpec::continuous(&n.name, role::PORT) });
+            self.shape.pin(PinSpec { origin: &at, flags, initial_value: init, abstol, ..PinSpec::continuous(&n.name, role::PORT) });
         }
     }
 

@@ -10,13 +10,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use piperine_abi::caller::Handle;
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::raw::{
-    Cell, Created, Eval as RawEval, Field, Instance, Layout, List, Module, Note, React as RawReact, Shape, ShapeStatement, Str,
-    Value, cell, global, leaf, part, pin_flag, reaction_flag, role, statement_flag, status,
+    ShapeCell, Created, CallEval as RawEval, ShapeField, CallInstance, ShapeLayout, List, CallModule, Note, CallReact as RawReact, RawShape, ShapeStatement, Str,
+    CallValue, cell, global, leaf, part, pin_flag, reaction_flag, role, statement_flag, status,
 };
-use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 use piperine_abi::thunk::module;
 
 // ─── Counting calls ─────────────────────────────────────────────────────────
@@ -25,30 +25,30 @@ thread_local! {
     static CALLS: RefCell<HashMap<&'static str, (u32, u32)>> = RefCell::new(HashMap::new());
 }
 
-static COUNT_FIELDS: [Field; 1] =
-    [Field { name: Str::from_static("v"), leaf: leaf::U32, offset: 0, count: 1 }];
+static COUNT_FIELDS: [ShapeField; 1] =
+    [ShapeField { name: Str::from_static("v"), leaf: leaf::U32, offset: 0, count: 1 }];
 /// One `U32`: a field that can move with no "unknown" to fall back to.
-pub static COUNT: Layout = Layout { size: 4, align: 4, fields: List::from_slice(&COUNT_FIELDS) };
+pub static COUNT: ShapeLayout = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&COUNT_FIELDS) };
 
 // ─── Inverter ───────────────────────────────────────────────────────────────
 
 /// pins: a=0, y=1 (PORT BIT).  fn 0 "inv": reads [a] writes [y]; y is the negation of a.
 pub struct Inverter;
 static INVERTER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static INVERTER: OnceLock<Module> = OnceLock::new();
+static INVERTER: OnceLock<CallModule> = OnceLock::new();
 
 impl Inverter {
     /// The shape of `Inverter`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(FunctionSpec { name: "inv", reads: vec![DeviceParts::pin(a)], writes: vec![DeviceParts::pin(y)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "inv", reads: vec![DeviceParts::pin(a)], writes: vec![DeviceParts::pin(y)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Inverter>(&INVERTER, "inverter")
     }
 
@@ -59,13 +59,13 @@ impl Inverter {
 }
 
 impl Device for Inverter {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&INVERTER_SHAPE, Inverter::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Inverter, Arc::clone(DeviceParts::shared(&INVERTER_SHAPE, Inverter::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("inverter", false);
         let a = cx.bytes(0);
         let y = DeviceParts::bit(a[0] == 0);
@@ -79,21 +79,21 @@ impl Device for Inverter {
 /// pins: a=0, b=1, y=2 (PORT BIT).  fn 0 "and": reads [a, b] writes [y].
 pub struct And2;
 static AND2_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static AND2: OnceLock<Module> = OnceLock::new();
+static AND2: OnceLock<CallModule> = OnceLock::new();
 
 impl And2 {
     /// The shape of `And2`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let b = s.pin(PinSpec::discrete("b", role::PORT, &BIT));
         let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(FunctionSpec { name: "and", reads: vec![DeviceParts::pin(a), DeviceParts::pin(b)], writes: vec![DeviceParts::pin(y)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "and", reads: vec![DeviceParts::pin(a), DeviceParts::pin(b)], writes: vec![DeviceParts::pin(y)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<And2>(&AND2, "and2")
     }
 
@@ -104,13 +104,13 @@ impl And2 {
 }
 
 impl Device for And2 {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&AND2_SHAPE, And2::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((And2, Arc::clone(DeviceParts::shared(&AND2_SHAPE, And2::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("and2", false);
         let (a, b) = (cx.bytes(0), cx.bytes(1));
         let y = DeviceParts::bit(a[0] != 0 && b[0] != 0);
@@ -124,21 +124,21 @@ impl Device for And2 {
 /// pins: a=0, b=1, y=2 (PORT BIT).  fn 0 "or": reads [a, b] writes [y].
 pub struct Or2;
 static OR2_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static OR2: OnceLock<Module> = OnceLock::new();
+static OR2: OnceLock<CallModule> = OnceLock::new();
 
 impl Or2 {
     /// The shape of `Or2`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let b = s.pin(PinSpec::discrete("b", role::PORT, &BIT));
         let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(FunctionSpec { name: "or", reads: vec![DeviceParts::pin(a), DeviceParts::pin(b)], writes: vec![DeviceParts::pin(y)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "or", reads: vec![DeviceParts::pin(a), DeviceParts::pin(b)], writes: vec![DeviceParts::pin(y)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Or2>(&OR2, "or2")
     }
 
@@ -149,13 +149,13 @@ impl Or2 {
 }
 
 impl Device for Or2 {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&OR2_SHAPE, Or2::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Or2, Arc::clone(DeviceParts::shared(&OR2_SHAPE, Or2::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("or2", false);
         let (a, b) = (cx.bytes(0), cx.bytes(1));
         let y = DeviceParts::bit(a[0] != 0 || b[0] != 0);
@@ -171,15 +171,15 @@ impl Device for Or2 {
 /// reaction 0:   on [rise]   reads [d]   writes [S0 {q}]; q <- d, no delay
 pub struct DataFlipFlop;
 static DFF_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static DFF: OnceLock<Module> = OnceLock::new();
+static DFF: OnceLock<CallModule> = OnceLock::new();
 
 impl DataFlipFlop {
     /// The shape of `DataFlipFlop`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let clk = s.pin(PinSpec::discrete("clk", role::PORT, &BIT));
         let d = s.pin(PinSpec::discrete("d", role::PORT, &BIT));
-        let q = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &LOW, ..PinSpec::discrete("q", role::PORT, &BIT) });
+        let q = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &LOW, ..PinSpec::discrete("q", role::PORT, &BIT) });
         let rise = s.pin(PinSpec::event("rise", role::PRIVATE));
         s.function(DeviceParts::edge_function(clk, rise));
         s.reaction(ReactionSpec {
@@ -193,7 +193,7 @@ impl DataFlipFlop {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<DataFlipFlop>(&DFF, "dff")
     }
 
@@ -204,21 +204,21 @@ impl DataFlipFlop {
 }
 
 impl Device for DataFlipFlop {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&DFF_SHAPE, DataFlipFlop::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((DataFlipFlop, Arc::clone(DeviceParts::shared(&DFF_SHAPE, DataFlipFlop::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("dff", false);
         cx.set(0, DeviceParts::rising(cx) as u8);
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("dff", true);
         cx.commit(0, cx.bytes(0), 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -235,15 +235,15 @@ impl Device for DataFlipFlop {
 ///   re-arms at the next microstep forever: the engine's `E0501` case.
 pub struct Timer;
 static TIMER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static TIMER: OnceLock<Module> = OnceLock::new();
+static TIMER: OnceLock<CallModule> = OnceLock::new();
 const TEN_NS: [u8; 8] = 1e-8f64.to_le_bytes();
 
 impl Timer {
     /// The shape of `Timer`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        let half = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &TEN_NS, ..PinSpec::discrete("half", role::PARAM, &F64) });
-        let out = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &LOW, ..PinSpec::discrete("out", role::PORT, &BIT) });
+        let mut s = ShapeBuffer::new();
+        let half = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &TEN_NS, ..PinSpec::discrete("half", role::PARAM, &F64) });
+        let out = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &LOW, ..PinSpec::discrete("out", role::PORT, &BIT) });
         let tick = s.pin(PinSpec::event("tick", role::PRIVATE));
         let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
         s.reaction(ReactionSpec {
@@ -257,7 +257,7 @@ impl Timer {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Timer>(&TIMER, "timer")
     }
 
@@ -268,22 +268,22 @@ impl Timer {
 }
 
 impl Device for Timer {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&TIMER_SHAPE, Timer::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Timer, Arc::clone(DeviceParts::shared(&TIMER_SHAPE, Timer::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("timer", true);
         let out = cx.bytes(0);
         let half = cx.f64(1);
         cx.commit(0, &DeviceParts::bit(out[0] == 0), half)?;
         cx.commit(1, &[], half)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -296,12 +296,12 @@ impl Device for Timer {
 /// reaction 0:  on [inc]  reads [n]  writes [S0 {n}]; n <- n + 1, no delay
 pub struct Counter;
 static COUNTER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static COUNTER: OnceLock<Module> = OnceLock::new();
+static COUNTER: OnceLock<CallModule> = OnceLock::new();
 
 impl Counter {
     /// The shape of `Counter`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let clk = s.pin(PinSpec::discrete("clk", role::PORT, &BIT));
         let n = s.pin(PinSpec { flags: pin_flag::QUIET, ..PinSpec::discrete("n", role::PORT, &COUNT) });
         let inc = s.pin(PinSpec::event("inc", role::PRIVATE));
@@ -317,7 +317,7 @@ impl Counter {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Counter>(&COUNTER, "counter")
     }
 
@@ -328,22 +328,22 @@ impl Counter {
 }
 
 impl Device for Counter {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&COUNTER_SHAPE, Counter::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Counter, Arc::clone(DeviceParts::shared(&COUNTER_SHAPE, Counter::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("counter", false);
         cx.set(0, DeviceParts::rising(cx) as u8);
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("counter", true);
         let n = DeviceParts::count_of(cx.bytes(0)).wrapping_add(1);
         cx.commit(0, &n.to_le_bytes(), 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -355,21 +355,21 @@ impl Device for Counter {
 /// fn 0 "resolve": reads [d0, d1] writes [v]
 pub struct DriveDisjunction;
 static DRIVE_DISJUNCTION_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static DRIVE_DISJUNCTION: OnceLock<Module> = OnceLock::new();
+static DRIVE_DISJUNCTION: OnceLock<CallModule> = OnceLock::new();
 
 impl DriveDisjunction {
     /// The shape of `DriveDisjunction`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let d0 = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("d0", role::PORT, &BIT) });
         let d1 = s.pin(PinSpec { flags: pin_flag::RELAX | pin_flag::OPTIONAL, ..PinSpec::discrete("d1", role::PORT, &BIT) });
         let v = s.pin(PinSpec::discrete("v", role::PORT, &BIT));
-        s.function(FunctionSpec { name: "resolve", reads: vec![DeviceParts::pin(d0), DeviceParts::pin(d1)], writes: vec![DeviceParts::pin(v)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "resolve", reads: vec![DeviceParts::pin(d0), DeviceParts::pin(d1)], writes: vec![DeviceParts::pin(v)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<DriveDisjunction>(&DRIVE_DISJUNCTION, "resolver")
     }
 
@@ -380,13 +380,13 @@ impl DriveDisjunction {
 }
 
 impl Device for DriveDisjunction {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&DRIVE_DISJUNCTION_SHAPE, DriveDisjunction::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((DriveDisjunction, Arc::clone(DeviceParts::shared(&DRIVE_DISJUNCTION_SHAPE, DriveDisjunction::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("resolver", false);
         let (a, b) = (cx.bytes(0), cx.bytes(1));
         let value = a[0] != 0 || b[0] != 0;
@@ -403,20 +403,20 @@ impl Device for DriveDisjunction {
 /// pins: a=0 (PORT COUNT); y=1 (PORT COUNT, RELAX)    fn 0 "succ": reads [a] writes [y]
 pub struct Successor;
 static SUCC_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SUCC: OnceLock<Module> = OnceLock::new();
+static SUCC: OnceLock<CallModule> = OnceLock::new();
 
 impl Successor {
     /// The shape of `Successor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &COUNT));
         let y = s.pin(PinSpec { flags: pin_flag::RELAX, ..PinSpec::discrete("y", role::PORT, &COUNT) });
-        s.function(FunctionSpec { name: "succ", reads: vec![DeviceParts::pin(a)], writes: vec![DeviceParts::pin(y)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "succ", reads: vec![DeviceParts::pin(a)], writes: vec![DeviceParts::pin(y)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Successor>(&SUCC, "succ")
     }
 
@@ -427,13 +427,13 @@ impl Successor {
 }
 
 impl Device for Successor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&SUCC_SHAPE, Successor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Successor, Arc::clone(DeviceParts::shared(&SUCC_SHAPE, Successor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("succ", false);
         let next = DeviceParts::count_of(cx.bytes(0)).wrapping_add(1);
         cx.set(0, next);
@@ -449,12 +449,12 @@ impl Device for Successor {
 /// reaction 0: on [go]  writes [S0 {log}]; commits `[i]` for i = 1 to 8, no delay
 pub struct MultiRecorder;
 static RECORDER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static RECORDER: OnceLock<Module> = OnceLock::new();
+static RECORDER: OnceLock<CallModule> = OnceLock::new();
 
 impl MultiRecorder {
     /// The shape of `MultiRecorder`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let go = s.pin(PinSpec::event("go", role::PORT));
         let log = s.pin(PinSpec { flags: pin_flag::RECORD, ..PinSpec::discrete("log", role::PORT, &BYTE) });
         s.reaction(ReactionSpec { name: "emit", on: vec![go], writes: vec![DeviceParts::statement(log, 1, 0)], ..ReactionSpec::default() });
@@ -462,7 +462,7 @@ impl MultiRecorder {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<MultiRecorder>(&RECORDER, "recorder")
     }
 
@@ -473,21 +473,21 @@ impl MultiRecorder {
 }
 
 impl Device for MultiRecorder {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&RECORDER_SHAPE, MultiRecorder::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((MultiRecorder, Arc::clone(DeviceParts::shared(&RECORDER_SHAPE, MultiRecorder::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("recorder", true);
         for i in 1..=8u8 {
             cx.commit(0, &[i], 0.0)?;
         }
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -499,12 +499,12 @@ impl Device for MultiRecorder {
 /// reaction 0: on [settle] writes [S0 {log}]; commits `[7]`, no delay
 pub struct SettleRecorder;
 static SETTLE_RECORDER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SETTLE_RECORDER: OnceLock<Module> = OnceLock::new();
+static SETTLE_RECORDER: OnceLock<CallModule> = OnceLock::new();
 
 impl SettleRecorder {
     /// The shape of `SettleRecorder`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let log = s.pin(PinSpec { flags: pin_flag::RECORD, ..PinSpec::discrete("log", role::PORT, &BYTE) });
         let settle = s.pin(PinSpec { global: global::SETTLE, ..PinSpec::event("settle", role::GLOBAL) });
         s.reaction(ReactionSpec { name: "emit", on: vec![settle], writes: vec![DeviceParts::statement(log, 1, 0)], ..ReactionSpec::default() });
@@ -512,7 +512,7 @@ impl SettleRecorder {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<SettleRecorder>(&SETTLE_RECORDER, "settle_recorder")
     }
 
@@ -523,19 +523,19 @@ impl SettleRecorder {
 }
 
 impl Device for SettleRecorder {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&SETTLE_RECORDER_SHAPE, SettleRecorder::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((SettleRecorder, Arc::clone(DeviceParts::shared(&SETTLE_RECORDER_SHAPE, SettleRecorder::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("settle_recorder", true);
         cx.commit(0, &[7], 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -548,26 +548,26 @@ impl Device for SettleRecorder {
 /// fn 0 "setup": reads [r] writes [ok]; `RESHAPE` when r > 100
 pub struct CheckedParameter;
 static CHECKED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static CHECKED: OnceLock<Module> = OnceLock::new();
+static CHECKED: OnceLock<CallModule> = OnceLock::new();
 const ONE: [u8; 8] = 1.0f64.to_le_bytes();
 
 impl CheckedParameter {
     /// The shape of `CheckedParameter`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(PinSpec {
             flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK,
-            init: &ONE,
+            initial_value: &ONE,
             check: 1,
             ..PinSpec::discrete("r", role::PARAM, &F64)
         });
         let ok = s.pin(PinSpec::discrete("ok", role::PRIVATE, &BIT));
-        s.function(FunctionSpec { name: "setup", reads: vec![DeviceParts::pin(0)], writes: vec![DeviceParts::pin(ok)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "setup", reads: vec![DeviceParts::pin(0)], writes: vec![DeviceParts::pin(ok)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<CheckedParameter>(&CHECKED, "checked")
     }
 
@@ -578,13 +578,13 @@ impl CheckedParameter {
 }
 
 impl Device for CheckedParameter {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&CHECKED_SHAPE, CheckedParameter::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((CheckedParameter, Arc::clone(DeviceParts::shared(&CHECKED_SHAPE, CheckedParameter::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("checked", false);
         let r = cx.f64(0);
         if r > 100.0 {
@@ -603,20 +603,20 @@ impl Device for CheckedParameter {
 /// pins: a=0, y=1 (PORT BIT)   fn 0 "fail": reads [a] writes [y]
 pub struct BitFaulty;
 static FAULTY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static FAULTY: OnceLock<Module> = OnceLock::new();
+static FAULTY: OnceLock<CallModule> = OnceLock::new();
 
 impl BitFaulty {
     /// The shape of `BitFaulty`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::discrete("a", role::PORT, &BIT));
         let y = s.pin(PinSpec::discrete("y", role::PORT, &BIT));
-        s.function(FunctionSpec { name: "fail", reads: vec![DeviceParts::pin(a)], writes: vec![DeviceParts::pin(y)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "fail", reads: vec![DeviceParts::pin(a)], writes: vec![DeviceParts::pin(y)], ..ShapeFunctionSpec::default() });
         s.freeze()
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<BitFaulty>(&FAULTY, "faulty")
     }
 
@@ -627,13 +627,13 @@ impl BitFaulty {
 }
 
 impl Device for BitFaulty {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&FAULTY_SHAPE, BitFaulty::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((BitFaulty, Arc::clone(DeviceParts::shared(&FAULTY_SHAPE, BitFaulty::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("faulty", false);
         match cx.bytes(0) {
             [1] => Err(Fault::new(7, "boom")),
@@ -651,12 +651,12 @@ impl Device for BitFaulty {
 /// reaction 0: on [go]  reads [v]  writes [S0 {s}]; s <- the sample, no delay
 pub struct Sampler;
 static SAMPLER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SAMPLER: OnceLock<Module> = OnceLock::new();
+static SAMPLER: OnceLock<CallModule> = OnceLock::new();
 
 impl Sampler {
     /// The shape of `Sampler`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let v = s.pin(PinSpec::continuous("v", role::PORT));
         let go = s.pin(PinSpec::event("go", role::PORT));
         let out = s.pin(PinSpec::discrete("s", role::PORT, &F64));
@@ -671,7 +671,7 @@ impl Sampler {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Sampler>(&SAMPLER, "sampler")
     }
 
@@ -682,19 +682,19 @@ impl Sampler {
 }
 
 impl Device for Sampler {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&SAMPLER_SHAPE, Sampler::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Sampler, Arc::clone(DeviceParts::shared(&SAMPLER_SHAPE, Sampler::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("sampler", true);
         cx.commit(0, &DeviceParts::real(cx.f64(0)), 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -706,14 +706,14 @@ impl Device for Sampler {
 /// reaction 0 "run" (IRREVERSIBLE): on [go]  writes [S0 {out}]; out <- HIGH, no delay
 pub struct Stub;
 static STUB_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static STUB: OnceLock<Module> = OnceLock::new();
+static STUB: OnceLock<CallModule> = OnceLock::new();
 
 impl Stub {
     /// The shape of `Stub`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let go = s.pin(PinSpec::event("go", role::PORT));
-        let out = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &LOW, ..PinSpec::discrete("out", role::PORT, &BIT) });
+        let out = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &LOW, ..PinSpec::discrete("out", role::PORT, &BIT) });
         s.reaction(ReactionSpec {
             name: "run",
             flags: reaction_flag::IRREVERSIBLE,
@@ -725,7 +725,7 @@ impl Stub {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Stub>(&STUB, "stub")
     }
 
@@ -736,19 +736,19 @@ impl Stub {
 }
 
 impl Device for Stub {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&STUB_SHAPE, Stub::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Stub, Arc::clone(DeviceParts::shared(&STUB_SHAPE, Stub::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("stub", true);
         cx.commit(0, &HIGH, 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -763,12 +763,12 @@ impl Device for Stub {
 ///   2  returns a FAULT, code 9, "bang"
 pub struct Odd;
 static ODD_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static ODD: OnceLock<Module> = OnceLock::new();
+static ODD: OnceLock<CallModule> = OnceLock::new();
 
 impl Odd {
     /// The shape of `Odd`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         let events: Vec<u32> = (0..3).map(|k| s.pin(PinSpec::event(&format!("e{k}"), role::PORT))).collect();
         for (k, e) in events.iter().enumerate() {
@@ -783,7 +783,7 @@ impl Odd {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Odd>(&ODD, "odd")
     }
 
@@ -794,23 +794,23 @@ impl Odd {
 }
 
 impl Device for Odd {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&ODD_SHAPE, Odd::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Odd, Arc::clone(DeviceParts::shared(&ODD_SHAPE, Odd::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("odd", true);
         match k {
             0 => cx.commit(0, &[1], 0.5e-9)?,
-            1 => return Ok(Flow::Finish),
+            1 => return Ok(DeviceFlow::Finish),
             _ => return Err(Fault::new(9, "bang")),
         }
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -825,12 +825,12 @@ impl Device for Odd {
 /// reaction 1 on [go1] commits through statement 9, which does not exist
 pub struct Rogue;
 static ROGUE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static ROGUE: OnceLock<Module> = OnceLock::new();
+static ROGUE: OnceLock<CallModule> = OnceLock::new();
 
 impl Rogue {
     /// The shape of the device.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         for k in 0..2 {
             let go = s.pin(PinSpec::event(&format!("go{k}"), role::PORT));
@@ -840,21 +840,21 @@ impl Rogue {
     }
 
     /// `create`: the shape and a never-dereferenced instance.
-    unsafe extern "C" fn create(_: *const Module, _: List<Value>, _: *mut Note) -> Created {
+    unsafe extern "C" fn create(_: *const CallModule, _: List<CallValue>, _: *mut Note) -> Created {
         let shape = DeviceParts::shared(&ROGUE_SHAPE, Rogue::shape).as_raw();
-        Created { status: status::OK, instance: std::ptr::NonNull::<Instance>::dangling().as_ptr(), shape }
+        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape }
     }
 
     /// `destroy`: frees nothing.
-    unsafe extern "C" fn destroy(_: *mut Instance) {}
+    unsafe extern "C" fn destroy(_: *mut CallInstance) {}
 
     /// `eval`: no function.
-    unsafe extern "C" fn eval(_: *mut Instance, _: u32, _: *const RawEval) -> u32 {
+    unsafe extern "C" fn eval(_: *mut CallInstance, _: u32, _: *const RawEval) -> u32 {
         status::OK
     }
 
     /// `react`: commits through a range the shape does not declare.
-    unsafe extern "C" fn react(_: *mut Instance, k: u32, frame: *const RawReact) -> u32 {
+    unsafe extern "C" fn react(_: *mut CallInstance, k: u32, frame: *const RawReact) -> u32 {
         // SAFETY: abi.md §3 React: `frame` and its `host` are valid for this call.
         let (host, data) = unsafe { (&*(*frame).host, (*frame).host_data) };
         let bytes = [1u8, 1, 1];
@@ -869,7 +869,7 @@ impl Rogue {
             // SAFETY: `Rogue::shape` is a valid shape that lives for the process (a `OnceLock` static), and the four
             // functions above keep the contracts of abi.md §2.
             unsafe {
-                Module::from_raw_parts(
+                CallModule::from_raw_parts(
                     Str::from_static("rogue"),
                     DeviceParts::shared(&ROGUE_SHAPE, Rogue::shape).as_raw(),
                     std::ptr::null(),
@@ -891,12 +891,12 @@ impl Rogue {
 /// pins: up=0 (PORT event); out=1 (PORT BIT)   reaction 0: on [up] writes [S0 {out}]; out <- HIGH, no delay
 pub struct Setter;
 static SETTER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SETTER: OnceLock<Module> = OnceLock::new();
+static SETTER: OnceLock<CallModule> = OnceLock::new();
 
 impl Setter {
     /// The shape of `Setter`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let up = s.pin(PinSpec::event("up", role::PORT));
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         s.reaction(ReactionSpec { name: "set", on: vec![up], writes: vec![DeviceParts::statement(out, 1, 0)], ..ReactionSpec::default() });
@@ -904,7 +904,7 @@ impl Setter {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Setter>(&SETTER, "setter")
     }
 
@@ -915,19 +915,19 @@ impl Setter {
 }
 
 impl Device for Setter {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&SETTER_SHAPE, Setter::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Setter, Arc::clone(DeviceParts::shared(&SETTER_SHAPE, Setter::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("setter", true);
         cx.commit(0, &HIGH, 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -942,11 +942,11 @@ impl Device for Setter {
 /// reaction 1 "lower": on [rise] writes [S0 {out}]; out <- LOW, no delay
 pub struct PulseGenerator;
 static PULSER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static PULSER: OnceLock<Module> = OnceLock::new();
+static PULSER: OnceLock<CallModule> = OnceLock::new();
 
 impl PulseGenerator {
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<PulseGenerator>(&PULSER, "pulser")
     }
 
@@ -957,9 +957,9 @@ impl PulseGenerator {
 
     /// Its shape: the edge function of `out` and the two reactions.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let up = s.pin(PinSpec::event("up", role::PORT));
-        let out = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &LOW, ..PinSpec::discrete("out", role::PORT, &BIT) });
+        let out = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &LOW, ..PinSpec::discrete("out", role::PORT, &BIT) });
         let rise = s.pin(PinSpec::event("rise", role::PRIVATE));
         s.function(DeviceParts::edge_function(out, rise));
         s.reaction(ReactionSpec { name: "raise", on: vec![up], writes: vec![DeviceParts::statement(out, 1, 0)], ..ReactionSpec::default() });
@@ -969,21 +969,21 @@ impl PulseGenerator {
 }
 
 impl Device for PulseGenerator {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&PULSER_SHAPE, PulseGenerator::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((PulseGenerator, Arc::clone(DeviceParts::shared(&PULSER_SHAPE, PulseGenerator::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         CallCounts::bump("pulser", false);
         cx.set(0, DeviceParts::rising(cx) as u8);
         Ok(())
     }
-    fn react(&self, k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("pulser", true);
         cx.commit(0, if k == 0 { &HIGH } else { &LOW }, 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -995,12 +995,12 @@ impl Device for PulseGenerator {
 /// reaction 0: on [settle] reads [delay] writes [S0 {out}]; out <- HIGH after delay
 pub struct Settler;
 static SETTLER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SETTLER: OnceLock<Module> = OnceLock::new();
+static SETTLER: OnceLock<CallModule> = OnceLock::new();
 
 impl Settler {
     /// The shape of `Settler`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let delay = s.pin(PinSpec::discrete("delay", role::PARAM, &F64));
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         let settle = s.pin(PinSpec { global: global::SETTLE, ..PinSpec::event("settle", role::GLOBAL) });
@@ -1015,7 +1015,7 @@ impl Settler {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Settler>(&SETTLER, "settler")
     }
 
@@ -1026,19 +1026,19 @@ impl Settler {
 }
 
 impl Device for Settler {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&SETTLER_SHAPE, Settler::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Settler, Arc::clone(DeviceParts::shared(&SETTLER_SHAPE, Settler::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("settler", true);
         cx.commit(0, &HIGH, cx.f64(0))?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -1054,22 +1054,22 @@ impl Device for Settler {
 /// reaction 0: on [seen] reads [delay] writes [S0 {out}]; out <- HIGH after delay
 pub struct SettleEvent;
 static SETTLE_EVENT_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SETTLE_EVENT: OnceLock<Module> = OnceLock::new();
+static SETTLE_EVENT: OnceLock<CallModule> = OnceLock::new();
 
 impl SettleEvent {
     /// The shape of `SettleEvent`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let delay = s.pin(PinSpec::discrete("delay", role::PARAM, &F64));
         let en = s.pin(PinSpec::discrete("en", role::PORT, &BIT));
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         let settle = s.pin(PinSpec { global: global::SETTLE, ..PinSpec::event("settle", role::GLOBAL) });
         let seen = s.pin(PinSpec::event("seen", role::PRIVATE));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "settle_event",
             reads: vec![DeviceParts::pin(en), DeviceParts::pin_part(settle, part::CHANGED)],
             writes: vec![DeviceParts::pin_part(seen, part::CHANGED)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.reaction(ReactionSpec {
             name: "on_seen",
@@ -1082,7 +1082,7 @@ impl SettleEvent {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<SettleEvent>(&SETTLE_EVENT, "settle_event")
     }
 
@@ -1093,22 +1093,22 @@ impl SettleEvent {
 }
 
 impl Device for SettleEvent {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&SETTLE_EVENT_SHAPE, SettleEvent::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((SettleEvent, Arc::clone(DeviceParts::shared(&SETTLE_EVENT_SHAPE, SettleEvent::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let guard_holds = cx.bytes(0) == HIGH;
         let settling = cx.bytes(1) == [1];
         cx.set(0, (guard_holds && settling) as u8);
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("settle_event", true);
         cx.commit(0, &HIGH, cx.f64(0))?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -1120,12 +1120,12 @@ impl Device for SettleEvent {
 /// reaction 0: on [go] writes [S0 {out, LATER, min_after 1 ns}]; out <- HIGH after 2 ns
 pub struct LaterDelayed;
 static DELAYED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static DELAYED: OnceLock<Module> = OnceLock::new();
+static DELAYED: OnceLock<CallModule> = OnceLock::new();
 
 impl LaterDelayed {
     /// The shape of `LaterDelayed`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let go = s.pin(PinSpec::event("go", role::PORT));
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         s.reaction(ReactionSpec {
@@ -1138,7 +1138,7 @@ impl LaterDelayed {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<LaterDelayed>(&DELAYED, "delayed")
     }
 
@@ -1149,19 +1149,19 @@ impl LaterDelayed {
 }
 
 impl Device for LaterDelayed {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&DELAYED_SHAPE, LaterDelayed::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((LaterDelayed, Arc::clone(DeviceParts::shared(&DELAYED_SHAPE, LaterDelayed::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("delayed", true);
         cx.commit(0, &HIGH, 2e-9)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -1174,12 +1174,12 @@ impl Device for LaterDelayed {
 /// reaction 0: on [go] writes [S0 {out}]; out <- HIGH after 2 ns
 pub struct Lagged;
 static LAGGED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static LAGGED: OnceLock<Module> = OnceLock::new();
+static LAGGED: OnceLock<CallModule> = OnceLock::new();
 
 impl Lagged {
     /// The shape of `Lagged`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let go = s.pin(PinSpec::event("go", role::PORT));
         let out = s.pin(PinSpec::discrete("out", role::PORT, &BIT));
         s.reaction(ReactionSpec { name: "lagged", on: vec![go], writes: vec![DeviceParts::statement(out, 1, 0)], ..ReactionSpec::default() });
@@ -1187,7 +1187,7 @@ impl Lagged {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Lagged>(&LAGGED, "lagged")
     }
 
@@ -1198,30 +1198,30 @@ impl Lagged {
 }
 
 impl Device for Lagged {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&LAGGED_SHAPE, Lagged::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Lagged, Arc::clone(DeviceParts::shared(&LAGGED_SHAPE, Lagged::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("lagged", true);
         cx.commit(0, &HIGH, 2e-9)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
 // ─── Clockwatch ─────────────────────────────────────────────────────────────
 
-static TICKS_FIELDS: [Field; 2] = [
-    Field { name: Str::from_static("tick"), leaf: leaf::I64, offset: 0, count: 1 },
-    Field { name: Str::from_static("horizon"), leaf: leaf::I64, offset: 8, count: 1 },
+static TICKS_FIELDS: [ShapeField; 2] = [
+    ShapeField { name: Str::from_static("tick"), leaf: leaf::I64, offset: 0, count: 1 },
+    ShapeField { name: Str::from_static("horizon"), leaf: leaf::I64, offset: 8, count: 1 },
 ];
 /// Two `I64`s: the `TICK` and `HORIZON` a reaction read.
-pub static TICKS: Layout = Layout { size: 16, align: 8, fields: List::from_slice(&TICKS_FIELDS) };
+pub static TICKS: ShapeLayout = ShapeLayout { size: 16, align: 8, fields: List::from_slice(&TICKS_FIELDS) };
 
 /// Writes down the `TICK` and `HORIZON` it was given when `go` fires.
 ///
@@ -1229,15 +1229,15 @@ pub static TICKS: Layout = Layout { size: 16, align: 8, fields: List::from_slice
 /// reaction 0: on [go] reads [TICK, HORIZON] writes [S0 {seen}]; seen <- (tick, horizon), no delay
 pub struct ClockWatch;
 static CLOCKWATCH_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static CLOCKWATCH: OnceLock<Module> = OnceLock::new();
+static CLOCKWATCH: OnceLock<CallModule> = OnceLock::new();
 
 impl ClockWatch {
     /// The shape of `ClockWatch`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let go = s.pin(PinSpec::event("go", role::PORT));
         let seen = s.pin(PinSpec::discrete("seen", role::PORT, &TICKS));
-        let ambient = |index| Cell { kind: cell::AMBIENT, index, part: part::VALUE };
+        let ambient = |index| ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE };
         s.reaction(ReactionSpec {
             name: "watch",
             on: vec![go],
@@ -1249,7 +1249,7 @@ impl ClockWatch {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<ClockWatch>(&CLOCKWATCH, "clockwatch")
     }
 
@@ -1260,22 +1260,22 @@ impl ClockWatch {
 }
 
 impl Device for ClockWatch {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&CLOCKWATCH_SHAPE, ClockWatch::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((ClockWatch, Arc::clone(DeviceParts::shared(&CLOCKWATCH_SHAPE, ClockWatch::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("clockwatch", true);
         let mut bytes = [0u8; 16];
         bytes[..8].copy_from_slice(&cx.i64(0).to_le_bytes());
         bytes[8..].copy_from_slice(&cx.i64(1).to_le_bytes());
         cx.commit(0, &bytes, 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -1286,12 +1286,12 @@ impl Device for ClockWatch {
 /// pins: a=0 (PORT event)   reaction 0 (IRREVERSIBLE): on [a] writes [S0 {a}]; fires `a` after 5 fs
 pub struct Rearm;
 static REARM_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static REARM: OnceLock<Module> = OnceLock::new();
+static REARM: OnceLock<CallModule> = OnceLock::new();
 
 impl Rearm {
     /// The shape of `Rearm`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::event("a", role::PORT));
         s.reaction(ReactionSpec {
             name: "rearm",
@@ -1304,7 +1304,7 @@ impl Rearm {
     }
 
     /// The module of the device.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         DeviceParts::module_of::<Rearm>(&REARM, "rearm")
     }
 
@@ -1315,19 +1315,19 @@ impl Rearm {
 }
 
 impl Device for Rearm {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         DeviceParts::shared(&REARM_SHAPE, Rearm::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Rearm, Arc::clone(DeviceParts::shared(&REARM_SHAPE, Rearm::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         CallCounts::bump("rearm", true);
         cx.commit(0, &[], 5e-15)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -1362,13 +1362,13 @@ impl DeviceParts {
     // ─── Shape helpers ──────────────────────────────────────────────────────────
 
     /// The cell of the value of pin `index`.
-    fn pin(index: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part: part::VALUE }
+    fn pin(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 
     /// The cell of part `part` (`PREVIOUS`, `CHANGED`, ...) of pin `index`.
-    fn pin_part(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin_part(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// `v` bytes of a `BIT`: the value.
@@ -1397,27 +1397,27 @@ impl DeviceParts {
     }
 
     /// Both halves of a device, per type: the shape and the module.
-    fn module_of<D: Device>(slot: &'static OnceLock<Module>, name: &'static str) -> &'static Module {
+    fn module_of<D: Device>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
         slot.get_or_init(|| module::<D>(name))
     }
 
     /// An instance of `D` with no param values.
-    fn make<D: Device>(slot: &'static OnceLock<Module>, name: &'static str) -> Handle {
+    fn make<D: Device>(slot: &'static OnceLock<CallModule>, name: &'static str) -> Handle {
         Handle::create(DeviceParts::module_of::<D>(slot, name), &[]).expect("a fixture device creates")
     }
 
     /// A function that fires event `rise` on a rising edge of `clk` (abi.md §11.4).
-    fn edge_function(clk: u32, rise: u32) -> FunctionSpec<'static> {
-        FunctionSpec {
+    fn edge_function(clk: u32, rise: u32) -> ShapeFunctionSpec<'static> {
+        ShapeFunctionSpec {
             name: "rise",
             reads: vec![DeviceParts::pin(clk), DeviceParts::pin_part(clk, part::PREVIOUS), DeviceParts::pin_part(clk, part::CHANGED)],
             writes: vec![DeviceParts::pin_part(rise, part::CHANGED)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         }
     }
 
     /// The edge test of `edge_function`'s frame: value, previous, changed.
-    fn rising(cx: &Eval<'_>) -> bool {
+    fn rising(cx: &DeviceEval<'_>) -> bool {
         cx.bytes(2) == [1] && cx.bytes(0) == HIGH && cx.bytes(1) == LOW
     }
 }

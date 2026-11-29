@@ -242,18 +242,18 @@ fn changed_is_zero_one_microstep_later() {
 /// reaction 0 "env": on [start] reads [GMIN, SOURCE_SCALE] writes [S0 {rg}, S1 {rs}]
 struct Environment;
 static ENV_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
+static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
 
 impl piperine_abi::device::Device for Environment {
-    fn prototype() -> &'static piperine_abi::raw::Shape<'static> {
+    fn prototype() -> &'static piperine_abi::raw::RawShape<'static> {
         ENV_SHAPE.get_or_init(FunctionDesigns::environment_shape).shape()
     }
     fn create(
-        _: &piperine_abi::device::Values<'_>,
+        _: &piperine_abi::device::DeviceValues<'_>,
     ) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((Environment, std::sync::Arc::clone(ENV_SHAPE.get_or_init(FunctionDesigns::environment_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::Eval) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::DeviceEval) -> Result<(), piperine_abi::device::Fault> {
         let (g, s) = (cx.f64(0), cx.f64(1));
         cx.set(0, g);
         cx.set(1, s);
@@ -262,12 +262,12 @@ impl piperine_abi::device::Device for Environment {
     fn react(
         &self,
         _k: u32,
-        cx: &mut piperine_abi::device::React,
-    ) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
+        cx: &mut piperine_abi::device::DeviceReact,
+    ) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
         let (g, s) = (cx.f64(0), cx.f64(1));
         cx.commit(0, &g.to_le_bytes(), 0.0)?;
         cx.commit(1, &s.to_le_bytes(), 0.0)?;
-        Ok(piperine_abi::device::Flow::Continue)
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
@@ -320,19 +320,19 @@ impl FunctionDesigns {
     /// The environment shape helper `environment_shape`.
     fn environment_shape() -> piperine_abi::shape::ShapeRef {
         use piperine_abi::layout::F64;
-        use piperine_abi::raw::{Cell, ShapeStatement, ambient, cell, global, part, role};
-        use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf};
-        let mut s = ShapeBuf::new();
+        use piperine_abi::raw::{ShapeCell, ShapeStatement, ambient, cell, global, part, role};
+        use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer};
+        let mut s = ShapeBuffer::new();
         let [fg, fs, rg, rs] = ["fg", "fs", "rg", "rs"].map(|n| s.pin(PinSpec::discrete(n, role::PORT, &F64)));
         let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let amb = |index| Cell { kind: cell::AMBIENT, index, part: part::VALUE };
-        let pin = |index| Cell { kind: cell::PIN, index, part: part::VALUE };
-        s.function(FunctionSpec {
+        let amb = |index| ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE };
+        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
+        s.function(ShapeFunctionSpec {
             name: "env",
             origin: "functions.rs",
             reads: vec![amb(ambient::GMIN), amb(ambient::SOURCE_SCALE)],
             writes: vec![pin(fg), pin(fs)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         let st = |pin| ShapeStatement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
         s.reaction(ReactionSpec {

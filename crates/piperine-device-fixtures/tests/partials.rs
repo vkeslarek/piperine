@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use piperine_abi::device::Device;
-use piperine_abi::raw::{Module, Shape};
+use piperine_abi::raw::{CallModule, RawShape};
 use piperine_device_fixtures::analog;
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::analyses;
@@ -38,7 +38,7 @@ struct ListedDevice {
     /// `module::Type`, the path of the device inside the crate, taken from the type itself.
     label: String,
     /// The module the device builds.
-    module: &'static Module,
+    module: &'static CallModule,
     /// How the partials of the device are checked.
     check: Check,
 }
@@ -46,11 +46,11 @@ struct ListedDevice {
 impl ListedDevice {
     /// The row of the device `Type`: its label is the type's path, and `module` must be the module built
     /// from `Type`'s own prototype, or this panics.
-    fn of<Type: Device>(module: &'static Module, check: Check) -> ListedDevice {
+    fn of<Type: Device>(module: &'static CallModule, check: Check) -> ListedDevice {
         let path = std::any::type_name::<Type>();
         let label = path.split_once("::").map_or(path, |(_, inside)| inside).to_string();
-        let own = Type::prototype() as *const Shape<'static>;
-        assert!(std::ptr::eq(module.prototype_ptr(), own), "the row of {label} holds the module of another device");
+        let own = Type::prototype() as *const RawShape<'static>;
+        assert!(std::ptr::eq(module.prototype_pointer(), own), "the row of {label} holds the module of another device");
         ListedDevice { label, module, check }
     }
 }

@@ -6,7 +6,7 @@
 //! `set_discrete` (abi.md §10). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
-use piperine_abi::raw::{Cell, Shape, ambient, cell, kind, op, part, watch};
+use piperine_abi::raw::{ShapeCell, RawShape, ambient, cell, kind, op, part, watch};
 
 use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, Stage};
@@ -665,14 +665,14 @@ impl Assembly {
 /// discrete pins `wrt` lists, each with `d`, the derivative of its bytes with respect to the param.
 struct ParamPins<'a> {
     /// The instance's shape.
-    shape: &'a Shape<'a>,
+    shape: &'a RawShape<'a>,
     /// Each such pin with `d`.
     listed: &'a [(u32, f64)],
 }
 
 impl ParamPins<'_> {
     /// The entry of `listed` for cell `c`, when `c` is one of its discrete pins.
-    fn derivative(&self, c: &Cell) -> Option<&(u32, f64)> {
+    fn derivative(&self, c: &ShapeCell) -> Option<&(u32, f64)> {
         let discrete = self.shape.pins.get(c.index as usize).is_some_and(|p| p.kind == kind::DISCRETE);
         (c.kind == cell::PIN && discrete).then(|| self.listed.iter().find(|(q, _)| *q == c.index)).flatten()
     }

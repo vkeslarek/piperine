@@ -5,7 +5,7 @@
 //! passes `piperine_abi::validate`.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Shape, cell, global, input, kind, op, part, pin_flag, role};
+use piperine_abi::raw::{ShapeCell, DEFAULT, GROUND, CallModule, RawShape, cell, global, input, kind, op, part, pin_flag, role};
 use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, Mode, Modules, Netlist, Source, Target, Term};
 
@@ -23,23 +23,23 @@ impl Find {
     }
 
     /// The names of the pins of a shape, in order.
-    fn pin_names<'s>(shape: &'s Shape<'_>) -> Vec<&'s str> {
+    fn pin_names<'s>(shape: &'s RawShape<'_>) -> Vec<&'s str> {
         shape.pins.iter().map(|p| p.name.as_str()).collect()
     }
 
     /// The names of the terms of a shape, in order.
-    fn term_names<'s>(shape: &'s Shape<'_>) -> Vec<&'s str> {
+    fn term_names<'s>(shape: &'s RawShape<'_>) -> Vec<&'s str> {
         shape.terms.iter().map(|t| t.name.as_str()).collect()
     }
 
     /// The names of the functions of a shape, in order.
-    fn function_names<'s>(shape: &'s Shape<'_>) -> Vec<&'s str> {
+    fn function_names<'s>(shape: &'s RawShape<'_>) -> Vec<&'s str> {
         shape.functions.iter().map(|f| f.name.as_str()).collect()
     }
 
     /// The cell of a pin's value.
-    fn value(pin: u32) -> Cell {
-        Cell { kind: cell::PIN, index: pin, part: part::VALUE }
+    fn value(pin: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index: pin, part: part::VALUE }
     }
 
     /// The plan of the `terms` function.
@@ -106,8 +106,8 @@ fn a_delay_site_has_its_pin_terms_and_maximum() {
     // history term `-x` reads the node `x` reads
     assert_eq!(function.partials, [(0, 1), (1, 1), (2, 0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
-    let writes: Vec<Cell> = f.writes.iter().copied().collect();
-    assert_eq!(writes[3], Cell { kind: cell::TERM, index: 2, part: part::TIME });
+    let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
+    assert_eq!(writes[3], ShapeCell { kind: cell::TERM, index: 2, part: part::TIME });
     // `delay0.max`: a literal bound reads nothing and writes the pin
     assert_eq!(Find::function_names(shape), ["terms", "delay0.max"]);
     let bound_function = plan.functions().iter().find(|f| f.mode == Mode::DelayMaximum(0)).expect("the max function");
@@ -166,7 +166,7 @@ fn a_noise_source_is_an_input_with_its_density_function() {
     assert_eq!(noise.reads, [Source::Freq]);
     assert_eq!(noise.writes, [Target::NoiseDensity(0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "noise:0").expect("noise:0");
-    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [Cell { kind: cell::INPUT, index: 0, part: part::PSD }]);
+    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [ShapeCell { kind: cell::INPUT, index: 0, part: part::PSD }]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
     // a density that reads `freq()` reads the ambient `FREQ`, in the density function only
     let plan = Find::plan(&Bodies::noisy(true));
@@ -189,7 +189,7 @@ fn a_session_parameter_is_a_named_global_optional_pin() {
     let function = Find::terms_plan(&plan);
     assert_eq!(function.reads, [Source::SessionParameter(0)]);
     assert_eq!(function.slots, 0);
-    let reads: Vec<Cell> = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms").reads.iter().copied().collect();
+    let reads: Vec<ShapeCell> = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms").reads.iter().copied().collect();
     assert_eq!(reads, [Find::value(2)]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
@@ -198,7 +198,7 @@ fn a_session_parameter_is_a_named_global_optional_pin() {
 struct Nothing;
 
 impl Modules for Nothing {
-    fn module(&self, _: BodyId) -> Option<&'static Module> {
+    fn module(&self, _: BodyId) -> Option<&'static CallModule> {
         None
     }
 }
@@ -233,6 +233,6 @@ fn a_trace_site_is_a_trace_watch_written_by_terms() {
     assert_eq!(function.reads, [Source::Node(0)]);
     assert_eq!(function.writes, [Target::Trace(0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
-    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [Cell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
+    assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [ShapeCell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }

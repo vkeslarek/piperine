@@ -72,7 +72,7 @@ impl<'a> DigitalPrinter<'a> {
         let name = self.plan.shape().shape().reactions.get(k).map_or("", |r| r.name.as_str());
         let mut t = Text::new();
         t.line(&self.reaction_header(k, plan, &committed));
-        t.line(&format!("fn {}(cx_: &mut React<'_>) -> Result<Flow, Fault> {{", self.reaction_name(plan)));
+        t.line(&format!("fn {}(cx_: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {{", self.reaction_name(plan)));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -88,7 +88,7 @@ impl<'a> DigitalPrinter<'a> {
                 t.line("let flow_ = commits_.flow();");
             }
             t.line("commits_.flush(cx_)?;");
-            t.line(if values.records().finishes() { "Ok(flow_)" } else { "Ok(Flow::Continue)" });
+            t.line(if values.records().finishes() { "Ok(flow_)" } else { "Ok(DeviceFlow::Continue)" });
         });
         t.line("}");
         let mut text = t.finish();

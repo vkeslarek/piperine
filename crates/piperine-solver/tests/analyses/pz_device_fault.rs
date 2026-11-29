@@ -4,7 +4,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::pz_device_fault::{AcFault};
 
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_analog_solver::netlist::{AnalogVariable, BranchIdentifier, NodeIdentifier};
 use piperine_solver::abi::Port;
 use piperine_solver::prelude::{CircuitBuilder, Context, PoleZeroOptions};
@@ -38,12 +38,12 @@ struct FaultyDevice;
 impl FaultyDevice {
 
     /// The module fault helper `module_fault`.
-    fn module_fault() -> &'static Module {
+    fn module_fault() -> &'static CallModule {
         AcFault::module()
     }
 
     /// The piperine abi test vsrc helper `piperine_abi_test_vsrc`.
-    fn piperine_abi_test_vsrc() -> &'static Module {
+    fn piperine_abi_test_vsrc() -> &'static CallModule {
         circuit::VoltageSource::module()
     }
 }

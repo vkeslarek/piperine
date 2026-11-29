@@ -687,7 +687,7 @@ impl<'a> AnalogPrinter<'a> {
             writes.join(", "),
             self.function_origin(k)
         ));
-        t.line("fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {");
+        t.line("fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {");
         let mut binds = Vec::with_capacity(reads.len());
         for (i, s) in reads {
             binds.push(self.decode("cx_", *i, *s)?);
@@ -773,7 +773,7 @@ impl<'a> AnalogPrinter<'a> {
                 let from = if affine(*w) && pin(*slot) { "at_zero_" } else { "at_iterate_" };
                 t.line(&format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
                 t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jac()[{p}] = {from}[{w}].d[{slot}];")));
+                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = {from}[{w}].d[{slot}];")));
                 t.line("}");
             }
             t.line("Ok(())");
@@ -851,7 +851,7 @@ fn terms_block<R: Real>(p: R, n: R, r: R) -> [R; 1] {
 }
 
 // function 0 `terms`: reads p, n, r; writes b0.flow @ devices.msl:5:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let r = cx_.f64(2);
@@ -861,11 +861,11 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_zero_[0].d[0];
+        cx_.jacobian()[0] = at_zero_[0].d[0];
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_zero_[0].d[1];
+        cx_.jacobian()[1] = at_zero_[0].d[1];
     }
     Ok(())
 }";
@@ -882,7 +882,7 @@ fn terms_block<R: Real>(p: R, n: R, c: R) -> [R; 1] {
 }
 
 // function 0 `terms`: reads p, n, c; writes b0.charge @ devices.msl:11:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let c = cx_.f64(2);
@@ -892,11 +892,11 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, at_iterate_[0].v);
     // partial 0: d b0.charge / d p
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_[0].d[0];
+        cx_.jacobian()[0] = at_iterate_[0].d[0];
     }
     // partial 1: d b0.charge / d n
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_iterate_[0].d[1];
+        cx_.jacobian()[1] = at_iterate_[0].d[1];
     }
     Ok(())
 }";
@@ -928,7 +928,7 @@ fn terms_block<R: Real>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temp
 }
 
 // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let vd_limit_ = cx_.f64(0);
     let is = cx_.f64(1);
     let n = cx_.f64(2);
@@ -944,11 +944,11 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(1, at_iterate_[1].v);
     // partial 0: d b0.flow / d vd_limit_
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_[0].d[0];
+        cx_.jacobian()[0] = at_iterate_[0].d[0];
     }
     // partial 1: d b0.charge / d vd_limit_
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_iterate_[1].d[0];
+        cx_.jacobian()[1] = at_iterate_[1].d[0];
     }
     Ok(())
 }";
@@ -974,7 +974,7 @@ fn terms_block<R: Real>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scal
 }
 
 // function 1 `terms`: reads p, n, b0_flow_, ac_stim_, dc, ac, source_scale_; writes b0.flow, b0.eq @ devices.msl:17:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let b0_flow_ = cx_.f64(2);
@@ -991,19 +991,19 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(1, at_zero_[1].v + (0.0 + at_zero_[1].d[0] * p + at_zero_[1].d[1] * n));
     // partial 0: d b0.flow / d b0_flow_
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_zero_[0].d[2];
+        cx_.jacobian()[0] = at_zero_[0].d[2];
     }
     // partial 1: d b0.eq / d p
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_zero_[1].d[0];
+        cx_.jacobian()[1] = at_zero_[1].d[0];
     }
     // partial 2: d b0.eq / d n
     if cx_.wanted(2) {
-        cx_.jac()[2] = at_zero_[1].d[1];
+        cx_.jacobian()[2] = at_zero_[1].d[1];
     }
     // partial 3: d b0.eq / d ac_stim_
     if cx_.wanted(3) {
-        cx_.jac()[3] = at_iterate_[1].d[3];
+        cx_.jacobian()[3] = at_iterate_[1].d[3];
     }
     Ok(())
 }";

@@ -3447,9 +3447,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] The crate has no row in the naming allowance
-- [ ] `git diff --word-diff` of `crates/piperine-transpile/tests/golden/` shows renamed identifiers and nothing else (pasted in the commit body)
-- [ ] Gate check passes: Golden
+- [x] The crate has no row in the naming allowance
+- [x] `git diff --word-diff` of `crates/piperine-transpile/tests/golden/` shows renamed identifiers and nothing else (pasted in the commit body)
+- [x] Gate check passes: Golden
+
+**Departures (T132)**: the 43 rows of `renames.tsv` owned by T132 were executed (24 types, 1 trait, 11 fields, 5 methods, 1 variant, 1 test function) with rust-analyzer's rename over the whole workspace (a script finds each declaration from its row and asks the server for the rename, so uses, imports, struct shorthands and inline format arguments follow). The embedded names of generated code were then spelled by hand in `piperine-transpile/src/print` (`DeviceEval`, `DeviceReact`, `DeviceValues`, `DeviceFlow`, `CallModule`, `RawShape`, `ShapeCell`, `ShapeField`, `ShapeLayout`, `ShapeBuffer`, `ShapeFunctionSpec`, `cx_.jacobian()`, the `initial_value:` pin field, and the `RESERVED` list of names an MSL name must not shadow); the five goldens moved by identifier only (`git diff --word-diff` of `tests/golden/` shows only those spellings, `Cell`, `Eval<'_>`, `FunctionSpec`, `ShapeBuf`, `Module`, `Flow`, `jac`, ... to the new ones). The names `thunk::module` and `thunk::library` stay (not rows of T132; findings.md 1.2). The Book's Rust device listing and its four abi block fingerprints (`tests/book/inventory.tsv`), and the one source assertion of `tests/book/compiler.rs`, follow. One test was renamed (`repoints/T132.tsv`). Allowances only fell: the 15 `undeclared_words` and 20 `repeated_type_names` rows of piperine-abi are gone, with 8 `repeated_type_names` rows of other crates whose abi twin was the only repeat; the abi-keyed rows of `undocumented_items`, `impls_away_from_their_type` and `test_only_items` were re-keyed net-zero.
 
 **Tests**: integration (the existing targets of the touched crates, unedited)
 **Gate**: golden

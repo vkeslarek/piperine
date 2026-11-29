@@ -84,10 +84,10 @@ fn an_unwritten_element_reads_its_initial_value_and_previous() {
 use std::sync::{Arc, OnceLock};
 
 use piperine_abi::caller::Handle;
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::{BIT, BYTE};
-use piperine_abi::raw::{Cell, Module, Shape, ShapeStatement, WHOLE, cell, part, role};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
+use piperine_abi::raw::{ShapeCell, CallModule, RawShape, ShapeStatement, WHOLE, cell, part, role};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef};
 use piperine_abi::thunk::module;
 use piperine_digital_solver::engine::{Digital, Horizon, Mode};
 use piperine_digital_solver::landing::TimePointRule;
@@ -106,13 +106,13 @@ impl Kit {
     }
 
     /// An instance of `D` named `path` whose pins are bound as `pins`.
-    fn instance<D: Device>(path: &str, library: &'static OnceLock<Module>, name: &'static str, pins: Vec<Binding>) -> InstancePlan {
+    fn instance<D: Device>(path: &str, library: &'static OnceLock<CallModule>, name: &'static str, pins: Vec<Binding>) -> InstancePlan {
         let module = library.get_or_init(|| module::<D>(name));
         InstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
     /// An instance named `path` of the compiled `module` whose pins are bound as `pins`.
-    fn placed(path: &str, module: &'static Module, pins: Vec<Binding>) -> InstancePlan {
+    fn placed(path: &str, module: &'static CallModule, pins: Vec<Binding>) -> InstancePlan {
         InstancePlan { path: path.to_string(), handle: Handle::create(module, &[]).expect("a fixture device creates"), pins }
     }
 
@@ -134,32 +134,32 @@ impl Kit {
 /// `0`), element 3 once, and elements 1 and 0 each once, `1 ns` later.
 struct Banker;
 static BANKER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static BANKER: OnceLock<Module> = OnceLock::new();
+static BANKER: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for Banker {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         BANKER_SHAPE.get_or_init(Banker::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Banker, Arc::clone(BANKER_SHAPE.get_or_init(Banker::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         cx.commit_element(0, 2, &[1], 0.0)?;
         cx.commit_element(0, 2, &[0], 0.0)?;
         cx.commit_element(0, 3, &[1], 0.0)?;
         cx.commit_element(0, 1, &[1], 1e-9)?;
         cx.commit_element(0, 0, &[1], 1e-9)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
 impl Banker {
     /// pins: `mem` (0, `BIT`, 4 elements), `go` (1, event).
     fn shape() -> ShapeRef {
-        let mut buffer = ShapeBuf::new();
+        let mut buffer = ShapeBuffer::new();
         let mem = buffer.pin(PinSpec { count: 4, ..PinSpec::discrete("mem", role::PORT, &BIT) });
         let go = buffer.pin(PinSpec::event("go", role::PRIVATE));
         buffer.reaction(ReactionSpec { name: "bank", on: vec![go], writes: vec![Kit::statement(mem)], ..ReactionSpec::default() });
@@ -170,37 +170,37 @@ impl Banker {
 /// On `go`, reads its whole array pin `mem` and commits to `sum` how many elements are `1`.
 struct Summer;
 static SUMMER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static SUMMER: OnceLock<Module> = OnceLock::new();
+static SUMMER: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for Summer {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         SUMMER_SHAPE.get_or_init(Summer::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Summer, Arc::clone(SUMMER_SHAPE.get_or_init(Summer::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         let view = cx.array(0);
         let ones = (0..view.count).filter(|element| view.element(*element, part::VALUE) == Some(&[1][..])).count();
         cx.commit(0, &[ones as u8], 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
 impl Summer {
     /// pins: `mem` (0, `BIT`, `count` elements, read whole), `go` (1, event), `sum` (2, `BYTE`).
     fn shape() -> ShapeRef {
-        let mut buffer = ShapeBuf::new();
+        let mut buffer = ShapeBuffer::new();
         let mem = buffer.pin(PinSpec { count: 8, ..PinSpec::discrete("mem", role::PORT, &BIT) });
         let go = buffer.pin(PinSpec::event("go", role::PRIVATE));
         let sum = buffer.pin(PinSpec::discrete("sum", role::PORT, &BYTE));
         buffer.reaction(ReactionSpec {
             name: "sum",
             on: vec![go],
-            reads: vec![Cell { kind: cell::PIN, index: mem, part: part::VALUE }],
+            reads: vec![ShapeCell { kind: cell::PIN, index: mem, part: part::VALUE }],
             elements: vec![WHOLE],
             writes: vec![Kit::statement(sum)],
             ..ReactionSpec::default()
@@ -287,30 +287,30 @@ fn element_commits_keep_the_last_write_per_level_and_transport_per_element() {
 /// Always writes `1` to its scalar pin `bit`: a function, so bound to one element of an array net it is that element's writer.
 struct Holder;
 static HOLDER_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static HOLDER: OnceLock<Module> = OnceLock::new();
+static HOLDER: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for Holder {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         HOLDER_SHAPE.get_or_init(Holder::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Holder, Arc::clone(HOLDER_SHAPE.get_or_init(Holder::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         cx.out_bytes(0).copy_from_slice(&[1]);
         Ok(())
     }
-    fn react(&self, _k: u32, _cx: &mut React) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
 impl Holder {
     /// pins: `bit` (0, `BIT`); function 0 writes it.
     fn shape() -> ShapeRef {
-        let mut buffer = ShapeBuf::new();
+        let mut buffer = ShapeBuffer::new();
         let bit = buffer.pin(PinSpec::discrete("bit", role::PORT, &BIT));
-        buffer.function(FunctionSpec { name: "hold", writes: vec![Cell { kind: cell::PIN, index: bit, part: part::VALUE }], ..FunctionSpec::default() });
+        buffer.function(ShapeFunctionSpec { name: "hold", writes: vec![ShapeCell { kind: cell::PIN, index: bit, part: part::VALUE }], ..ShapeFunctionSpec::default() });
         buffer.freeze()
     }
 }

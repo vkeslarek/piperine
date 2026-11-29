@@ -1,4 +1,4 @@
-//! `ShapePrinter`: any shape as the `ShapeBuf` calls that build it again. One call per pin,
+//! `ShapePrinter`: any shape as the `ShapeBuffer` calls that build it again. One call per pin,
 //! term, input, watch, function and reaction, in the shape's order so each entry keeps its
 //! index, each under a comment with the entry's index, name and origin. ABI constants print by
 //! their names (`role::PARAM`, `part::VALUE`), a shipped layout by its static (`F64`), and each
@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use piperine_abi::layout::{BIT, BYTE, F64, NONE};
 use piperine_abi::raw::{
-    Cell, DEFAULT, Field, GROUND, Layout, Partial, Shape, ShapeStatement, ambient, cell, fn_flag, global, input,
+    ShapeCell, DEFAULT, ShapeField, GROUND, ShapeLayout, Partial, RawShape, ShapeStatement, ambient, cell, fn_flag, global, input,
     kind, leaf, op, part, pin_flag, reaction_flag, role, statement_flag, watch,
 };
 
@@ -85,7 +85,7 @@ const FN_FLAGS: &[Named] = &[("OWNS_CORRECTION", fn_flag::OWNS_CORRECTION)];
 const REACTION_FLAGS: &[Named] = &[("IRREVERSIBLE", reaction_flag::IRREVERSIBLE)];
 const STATEMENT_FLAGS: &[Named] = &[("LATER", statement_flag::LATER), ("REPLACE", statement_flag::REPLACE)];
 
-/// Prints shapes as `ShapeBuf` calls and records the ABI items the calls name.
+/// Prints shapes as `ShapeBuffer` calls and records the ABI items the calls name.
 #[derive(Debug, Default)]
 pub struct ShapePrinter {
     uses: BTreeSet<&'static str>,
@@ -101,12 +101,12 @@ impl ShapePrinter {
         &self.uses
     }
 
-    /// `shape` as the statements that build it: `let mut s = ShapeBuf::new();`, one call per
+    /// `shape` as the statements that build it: `let mut s = ShapeBuffer::new();`, one call per
     /// entry under its comment, and `s.freeze()` as the value.
-    pub fn prototype(&mut self, shape: &Shape<'_>) -> String {
-        self.uses.insert("piperine_abi::shape::ShapeBuf");
+    pub fn prototype(&mut self, shape: &RawShape<'_>) -> String {
+        self.uses.insert("piperine_abi::shape::ShapeBuffer");
         let mut t = Text::new();
-        t.line("let mut s = ShapeBuf::new();");
+        t.line("let mut s = ShapeBuffer::new();");
         for (i, p) in shape.pins.iter().enumerate() {
             t.line(&format!("// pin {i} `{}` @ {}", p.name.as_str(), p.origin.as_str()));
             t.line(&format!("s.pin({});", self.pin(p)));
@@ -148,22 +148,22 @@ impl ShapePrinter {
         }
         for (i, f) in shape.functions.iter().enumerate() {
             t.line(&format!("// function {i} `{}` @ {}", f.name.as_str(), f.origin.as_str()));
-            self.uses.insert("piperine_abi::shape::FunctionSpec");
-            t.line("s.function(FunctionSpec {");
+            self.uses.insert("piperine_abi::shape::ShapeFunctionSpec");
+            t.line("s.function(ShapeFunctionSpec {");
             t.indented(|t| {
                 t.line(&format!("name: {:?},", f.name.as_str()));
                 t.line(&format!("origin: {:?},", f.origin.as_str()));
                 if f.flags != 0 {
                     t.line(&format!("flags: {},", self.flags("fn_flag", FN_FLAGS, f.flags)));
                 }
-                let reads: Vec<Cell> = f.reads.iter().copied().collect();
-                let writes: Vec<Cell> = f.writes.iter().copied().collect();
+                let reads: Vec<ShapeCell> = f.reads.iter().copied().collect();
+                let writes: Vec<ShapeCell> = f.writes.iter().copied().collect();
                 self.cells(t, shape, "reads", &reads);
                 self.cells(t, shape, "writes", &writes);
                 let partials: Vec<Partial> = f.partials.iter().copied().collect();
                 self.partials(t, shape, &reads, &writes, &partials);
                 Self::elements(t, &f.elements.iter().copied().collect::<Vec<u64>>());
-                t.line("..FunctionSpec::default()");
+                t.line("..ShapeFunctionSpec::default()");
             });
             t.line("});");
         }
@@ -179,7 +179,7 @@ impl ShapePrinter {
                 }
                 let on: Vec<String> = r.on.iter().map(|p| format!("{p} /* {} */", Self::pin_name(shape, *p))).collect();
                 t.line(&format!("on: vec![{}],", on.join(", ")));
-                let reads: Vec<Cell> = r.reads.iter().copied().collect();
+                let reads: Vec<ShapeCell> = r.reads.iter().copied().collect();
                 self.cells(t, shape, "reads", &reads);
                 let statements: Vec<ShapeStatement> = r.writes.iter().copied().collect();
                 self.statements(t, shape, &statements);
@@ -236,8 +236,8 @@ impl ShapePrinter {
         if !p.unit.is_empty() {
             fields.push(format!("unit: {:?}", p.unit.as_str()));
         }
-        if !p.init.is_empty() {
-            fields.push(format!("init: {}", Self::bytes(&p.layout, p.init.as_slice())));
+        if !p.initial_value.is_empty() {
+            fields.push(format!("initial_value: {}", Self::bytes(&p.layout, p.initial_value.as_slice())));
         }
         if p.check != 0 {
             fields.push(format!("check: {}", p.check));
@@ -252,9 +252,9 @@ impl ShapePrinter {
     }
 
     /// The name of a shipped layout `l` equals, field names included; `None` for any other.
-    fn shipped(l: &Layout<'_>) -> Option<&'static str> {
-        let same = |s: &Layout<'_>| {
-            Layout::equals(l, s) && l.fields.iter().zip(s.fields.iter()).all(|(a, b)| a.name.as_str() == b.name.as_str())
+    fn shipped(l: &ShapeLayout<'_>) -> Option<&'static str> {
+        let same = |s: &ShapeLayout<'_>| {
+            ShapeLayout::equals(l, s) && l.fields.iter().zip(s.fields.iter()).all(|(a, b)| a.name.as_str() == b.name.as_str())
         };
         [("F64", &F64), ("BIT", &BIT), ("BYTE", &BYTE), ("NONE", &NONE)]
             .into_iter()
@@ -262,7 +262,7 @@ impl ShapePrinter {
     }
 
     /// `&F64` for a shipped layout; a `Layout` literal for any other.
-    fn layout(&mut self, l: &Layout<'_>) -> String {
+    fn layout(&mut self, l: &ShapeLayout<'_>) -> String {
         if let Some(name) = Self::shipped(l) {
             self.uses.insert(match name {
                 "F64" => "piperine_abi::layout::F64",
@@ -272,16 +272,16 @@ impl ShapePrinter {
             });
             return format!("&{name}");
         }
-        for path in ["piperine_abi::raw::Layout", "piperine_abi::raw::List", "piperine_abi::raw::Field", "piperine_abi::raw::Str"] {
+        for path in ["piperine_abi::raw::ShapeLayout", "piperine_abi::raw::List", "piperine_abi::raw::ShapeField", "piperine_abi::raw::Str"] {
             self.uses.insert(path);
         }
         let fields: Vec<String> = l.fields.iter().map(|f| self.field(f)).collect();
-        format!("&Layout {{ size: {}, align: {}, fields: List::from_slice(&[{}]) }}", l.size, l.align, fields.join(", "))
+        format!("&ShapeLayout {{ size: {}, align: {}, fields: List::from_slice(&[{}]) }}", l.size, l.align, fields.join(", "))
     }
 
-    fn field(&mut self, f: &Field<'_>) -> String {
+    fn field(&mut self, f: &ShapeField<'_>) -> String {
         format!(
-            "Field {{ name: Str::from_static({:?}), leaf: {}, offset: {}, count: {} }}",
+            "ShapeField {{ name: Str::from_static({:?}), leaf: {}, offset: {}, count: {} }}",
             f.name.as_str(),
             self.named("leaf", LEAVES, f.leaf),
             f.offset,
@@ -290,7 +290,7 @@ impl ShapePrinter {
     }
 
     /// Bytes of a value in `layout`: an `F64` as the real it holds, any other as a byte array.
-    fn bytes(layout: &Layout<'_>, bytes: &[u8]) -> String {
+    fn bytes(layout: &ShapeLayout<'_>, bytes: &[u8]) -> String {
         match <[u8; 8]>::try_from(bytes) {
             Ok(b) if Self::shipped(layout) == Some("F64") => format!("&f64::to_le_bytes({})", Text::real(f64::from_le_bytes(b))),
             _ => format!("&{bytes:?}"),
@@ -361,12 +361,12 @@ impl ShapePrinter {
         }
     }
 
-    fn pin_name(shape: &Shape<'_>, i: u32) -> String {
+    fn pin_name(shape: &RawShape<'_>, i: u32) -> String {
         shape.pins.get(i as usize).map_or_else(|| format!("pin {i}"), |p| p.name.as_str().to_string())
     }
 
     /// What a cell addresses, as a reader names it: `a`, `b0.flow`, `vd.LAST`, `GMIN`.
-    fn cell_name(shape: &Shape<'_>, c: &Cell) -> String {
+    fn cell_name(shape: &RawShape<'_>, c: &ShapeCell) -> String {
         let entry = match c.kind {
             cell::PIN => Self::pin_name(shape, c.index),
             cell::TERM => shape.terms.get(c.index as usize).map_or_else(|| format!("term {}", c.index), |x| x.name.as_str().to_string()),
@@ -383,18 +383,18 @@ impl ShapePrinter {
     }
 
     /// `field: vec![…],` one cell per line, each with what it addresses.
-    fn cells(&mut self, t: &mut Text, shape: &Shape<'_>, field: &str, cells: &[Cell]) {
+    fn cells(&mut self, t: &mut Text, shape: &RawShape<'_>, field: &str, cells: &[ShapeCell]) {
         if cells.is_empty() {
             t.line(&format!("{field}: vec![],"));
             return;
         }
-        self.uses.insert("piperine_abi::raw::Cell");
+        self.uses.insert("piperine_abi::raw::ShapeCell");
         t.line(&format!("{field}: vec![",));
         t.indented(|t| {
             for c in cells {
                 let index = if c.kind == cell::AMBIENT { self.named("ambient", AMBIENTS, c.index) } else { c.index.to_string() };
                 t.line(&format!(
-                    "Cell {{ kind: {}, index: {index}, part: {} }}, // {}",
+                    "ShapeCell {{ kind: {}, index: {index}, part: {} }}, // {}",
                     self.named("cell", CELLS, c.kind),
                     self.named("part", PARTS, c.part),
                     Self::cell_name(shape, c),
@@ -405,7 +405,7 @@ impl ShapePrinter {
     }
 
     /// `partials: vec![…],` one per line, each as the derivative it is.
-    fn partials(&mut self, t: &mut Text, shape: &Shape<'_>, reads: &[Cell], writes: &[Cell], partials: &[Partial]) {
+    fn partials(&mut self, t: &mut Text, shape: &RawShape<'_>, reads: &[ShapeCell], writes: &[ShapeCell], partials: &[Partial]) {
         if partials.is_empty() {
             t.line("partials: vec![],");
             return;
@@ -426,7 +426,7 @@ impl ShapePrinter {
     }
 
     /// `writes: vec![…],` one statement per line.
-    fn statements(&mut self, t: &mut Text, shape: &Shape<'_>, statements: &[ShapeStatement]) {
+    fn statements(&mut self, t: &mut Text, shape: &RawShape<'_>, statements: &[ShapeStatement]) {
         if statements.is_empty() {
             t.line("writes: vec![],");
             return;
@@ -454,9 +454,9 @@ impl ShapePrinter {
 mod tests {
     use piperine_abi::layout::{BIT, F64};
     use piperine_abi::raw::{
-        Cell, DEFAULT, Field, Layout, List, Shape, ShapeStatement, Str, cell, leaf, part, role, statement_flag, watch,
+        ShapeCell, DEFAULT, ShapeField, ShapeLayout, List, RawShape, ShapeStatement, Str, cell, leaf, part, role, statement_flag, watch,
     };
-    use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf, WatchSpec};
+    use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuffer, WatchSpec};
     use piperine_ir::IrBuilder;
     use piperine_plan::BodyPlan;
 
@@ -468,7 +468,7 @@ mod tests {
 
     impl ShapeCalls {
         /// Each entry's call: the comment line before it names the entry and its origin.
-        fn entries(shape: &Shape<'_>) -> Vec<(&'static str, String, String)> {
+        fn entries(shape: &RawShape<'_>) -> Vec<(&'static str, String, String)> {
             let mut out = Vec::new();
             out.extend(shape.pins.iter().map(|p| ("s.pin(", p.name.as_str().to_string(), p.origin.as_str().to_string())));
             out.extend(shape.terms.iter().map(|x| ("s.term(", x.name.as_str().to_string(), x.origin.as_str().to_string())));
@@ -481,7 +481,7 @@ mod tests {
 
         /// The text holds one call per entry, in the shape's order, each on the line after a comment
         /// with the entry's name and origin, and no other call.
-        fn one_call_per_entry(what: &str, shape: &Shape<'_>) {
+        fn one_call_per_entry(what: &str, shape: &RawShape<'_>) {
             let text = ShapePrinter::new().prototype(shape);
             let lines: Vec<&str> = text.lines().collect();
             let calls: Vec<usize> = (0..lines.len()).filter(|i| lines[*i].trim_start().starts_with("s.")).collect();
@@ -523,9 +523,9 @@ mod tests {
 
         // a shape with what M1 shapes lack: an event pin, a custom layout, a watch, a reaction
         let u9_fields =
-            [Field { name: Str::from_static("v"), leaf: leaf::U16, offset: 0, count: 1 }];
-        let u9 = Layout { size: 2, align: 2, fields: List::from_slice(&u9_fields) };
-        let mut s = ShapeBuf::new();
+            [ShapeField { name: Str::from_static("v"), leaf: leaf::U16, offset: 0, count: 1 }];
+        let u9 = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&u9_fields) };
+        let mut s = ShapeBuffer::new();
         let clk = s.pin(PinSpec { origin: "dff.msl:1:20", ..PinSpec::discrete("clk", role::PORT, &BIT) });
         s.pin(PinSpec { origin: "dff.msl:2:5", ..PinSpec::discrete("count", role::PRIVATE, &u9) });
         let x = s.pin(PinSpec { origin: "dff.msl:1:40", ..PinSpec::continuous("x", role::PORT) });
@@ -535,7 +535,7 @@ mod tests {
             name: "on clk",
             origin: "dff.msl:4:5",
             on: vec![ev],
-            reads: vec![Cell { kind: cell::PIN, index: x, part: part::VALUE }],
+            reads: vec![ShapeCell { kind: cell::PIN, index: x, part: part::VALUE }],
             writes: vec![ShapeStatement { pin: clk, offset: 0, len: 1, flags: statement_flag::LATER, min_after: 1e-9 }],
             ..ReactionSpec::default()
         });

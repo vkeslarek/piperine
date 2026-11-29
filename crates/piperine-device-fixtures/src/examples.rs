@@ -5,13 +5,13 @@
 
 use std::sync::{Arc, OnceLock};
 
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::{BYTE, F64};
 use piperine_abi::raw::{
-    Cell, DEFAULT, GROUND, Module, Partial, Shape, ambient, cell, global, input, op, part, role,
+    ShapeCell, DEFAULT, GROUND, CallModule, Partial, RawShape, ambient, cell, global, input, op, part, role,
     watch,
 };
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec, WatchSpec};
 use piperine_abi::thunk::module;
 
 /// Boltzmann's constant, in joules per kelvin.
@@ -40,7 +40,7 @@ static DIODE: OnceLock<ShapeRef> = OnceLock::new();
 impl LimitingDiode {
     /// The shape every instance of this device shares.
     pub fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let is = s.pin(ShapeParts::param("is"));
         let n = s.pin(ShapeParts::param("n"));
         let cj0 = s.pin(ShapeParts::param("cj0"));
@@ -62,37 +62,37 @@ impl LimitingDiode {
             etol: DEFAULT,
         });
         let value = |i| ShapeParts::input_cell(i, part::VALUE);
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             reads: vec![ShapeParts::pin(a), ShapeParts::pin(k), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(t), ShapeParts::input_cell(i0, part::LAST), ShapeParts::input_cell(i0, part::AGE), ShapeParts::ambient(ambient::STATIC)],
             writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "current",
             reads: vec![value(i0), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(cj0), ShapeParts::pin(t), value(i1), value(i2)],
             writes: vec![ShapeParts::term(t0), ShapeParts::term(t1)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(1, 0), ShapeParts::partial(0, 5), ShapeParts::partial(0, 6)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "shot",
             reads: vec![value(i0), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(t)],
             writes: vec![ShapeParts::input_cell(i1, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "flicker",
             reads: vec![value(i0), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(t), ShapeParts::ambient(ambient::FREQ)],
             writes: vec![ShapeParts::input_cell(i2, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "op",
             reads: vec![value(i0), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(t)],
-            writes: vec![Cell { kind: cell::WATCH, index: w0, part: part::VALUE }],
-            ..FunctionSpec::default()
+            writes: vec![ShapeCell { kind: cell::WATCH, index: w0, part: part::VALUE }],
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
@@ -112,26 +112,26 @@ impl LimitingDiode {
     }
 
     /// `is·(exp(vd/nvt) − 1)` over reads `[I0, is, n, temperature]`.
-    fn current(cx: &Eval) -> f64 {
+    fn current(cx: &DeviceEval) -> f64 {
         let nvt = cx.f64(2) * K_B * cx.f64(3) / Q;
         cx.f64(1) * ((cx.f64(0) / nvt).exp() - 1.0)
     }
 
     /// `is·exp(vd/nvt)/nvt` over reads `[I0, is, n, temperature]`.
-    fn conductance(cx: &Eval) -> f64 {
+    fn conductance(cx: &DeviceEval) -> f64 {
         let nvt = cx.f64(2) * K_B * cx.f64(3) / Q;
         cx.f64(1) * (cx.f64(0) / nvt).exp() / nvt
     }
 }
 
 impl Device for LimitingDiode {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&DIODE, LimitingDiode::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((LimitingDiode, Arc::clone(ShapeParts::shared(&DIODE, LimitingDiode::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         match k {
             0 => {
                 let nvt = cx.f64(3) * K_B * cx.f64(4) / Q;
@@ -141,7 +141,7 @@ impl Device for LimitingDiode {
                 let old = if age == 0 || (is_static && age == 1) { vcrit } else { cx.f64(5) }; // the seed
                 cx.set(0, v);
                 cx.set(1, LimitingDiode::limit_junction(v, old, nvt, vcrit));
-                cx.jac().copy_from_slice(&[1.0, -1.0]);
+                cx.jacobian().copy_from_slice(&[1.0, -1.0]);
             }
             1 => {
                 let (vd, is, cj) = (cx.f64(0), cx.f64(1), cx.f64(3));
@@ -149,7 +149,7 @@ impl Device for LimitingDiode {
                 let e = (vd / nvt).exp();
                 cx.set(0, is * (e - 1.0) + cx.f64(5) + cx.f64(6)); // plain values at vd; the solver corrects
                 cx.set(1, cj * vd);
-                cx.jac().copy_from_slice(&[is * e / nvt, cj, 1.0, 1.0]);
+                cx.jacobian().copy_from_slice(&[is * e / nvt, cj, 1.0, 1.0]);
             }
             2 => cx.set(0, 2.0 * Q * LimitingDiode::current(cx).abs()),
             3 => cx.set(0, KF * LimitingDiode::current(cx).abs() / cx.f64(4)), // needed, hence run, only in a Noise sweep
@@ -170,36 +170,36 @@ static DAC: OnceLock<ShapeRef> = OnceLock::new();
 impl DigitalToAnalog {
     /// The shape every instance of this device shares.
     pub fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let vref = s.pin(ShapeParts::param("vref"));
         let code = s.pin(PinSpec::discrete("code", role::PORT, &BYTE));
         let out = s.pin(PinSpec::continuous("out", role::PORT));
         let f = s.pin(PinSpec::continuous("f", role::PRIVATE));
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, out, GROUND));
         let t1 = s.term(ShapeParts::flow("eq", op::FLOW, f, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "dac",
             reads: vec![ShapeParts::pin(code), ShapeParts::pin(out), ShapeParts::pin(f), ShapeParts::pin(vref)],
             writes: vec![ShapeParts::term(t0), ShapeParts::term(t1)],
             partials: vec![ShapeParts::partial(0, 2), ShapeParts::partial(1, 1), ShapeParts::partial(1, 3)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for DigitalToAnalog {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&DAC, DigitalToAnalog::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((DigitalToAnalog, Arc::clone(ShapeParts::shared(&DAC, DigitalToAnalog::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let k = cx.bytes(0)[0] as f64 / 255.0;
         cx.set(0, cx.f64(2)); // KCL at out
         cx.set(1, cx.f64(1) - k * cx.f64(3)); // v(out) = k·vref
-        cx.jac().copy_from_slice(&[1.0, 1.0, -k]);
+        cx.jacobian().copy_from_slice(&[1.0, 1.0, -k]);
         Ok(())
     }
 }
@@ -209,28 +209,28 @@ pub struct ShapeParts;
 
 impl ShapeParts {
     /// The value of a pin.
-    pub fn pin(index: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part: part::VALUE }
+    pub fn pin(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 
     /// One part (previous, changed, ...) of a pin.
-    pub fn pin_part(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    pub fn pin_part(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// The value of a term.
-    pub fn term(index: u32) -> Cell {
-        Cell { kind: cell::TERM, index, part: part::VALUE }
+    pub fn term(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::TERM, index, part: part::VALUE }
     }
 
     /// One part of an input.
-    pub fn input_cell(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::INPUT, index, part }
+    pub fn input_cell(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::INPUT, index, part }
     }
 
     /// An ambient cell (frequency, static, ...).
-    pub fn ambient(index: u32) -> Cell {
-        Cell { kind: cell::AMBIENT, index, part: part::VALUE }
+    pub fn ambient(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE }
     }
 
     /// A partial derivative of write `write` with respect to read `read`.
@@ -254,7 +254,7 @@ impl ShapeParts {
     }
 
     /// A static `Module` per device type.
-    pub fn module_of<D: Device>(slot: &'static OnceLock<Module>, name: &'static str) -> &'static Module {
+    pub fn module_of<D: Device>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
         slot.get_or_init(|| module::<D>(name))
     }
 }
