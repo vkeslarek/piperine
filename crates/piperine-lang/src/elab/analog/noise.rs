@@ -29,7 +29,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
-        let density = self.values().lower_expr(&mut standalone, *density)?;
+        let density = self.values().lower_expression(&mut standalone, *density)?;
         scope.adopt_standalone(&mut standalone);
         if !standalone.values.locals.is_empty() {
             self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideNoiseDensity);

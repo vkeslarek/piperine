@@ -85,7 +85,7 @@ impl ConstEval<'_, '_> {
         if let Some(number) = self.number_method(expr, recv, args, method, receiver, &values) {
             return number;
         }
-        let crossed = || Err(ConstFault::Panic { expr, what: "a `clamp` whose lower bound is above its upper bound".to_string() });
+        let crossed = || Err(ConstFault::Panic { expression: expr, what: "a `clamp` whose lower bound is above its upper bound".to_string() });
         if let TypeConstant::Integer(x) = receiver {
             let ints: Vec<i128> = values.iter().filter_map(|v| if let TypeConstant::Integer(i) = v { Some(*i) } else { None }).collect();
             return match (method, ints.as_slice()) {
@@ -93,7 +93,7 @@ impl ConstEval<'_, '_> {
                 (Method::Max, [y]) => Ok(TypeConstant::Integer(x.max(*y))),
                 (Method::Clamp, [lo, hi]) if lo > hi => crossed(),
                 (Method::Clamp, [lo, hi]) => Ok(TypeConstant::Integer(x.max(*lo).min(*hi))),
-                (Method::RemEuclid, [0]) => Err(ConstFault::Panic { expr, what: "a `rem_euclid` by zero".to_string() }),
+                (Method::RemEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `rem_euclid` by zero".to_string() }),
                 (Method::RemEuclid, [d]) => Ok(TypeConstant::Integer(x.rem_euclid(*d))),
                 (Method::IntegerAbs | Method::Signum | Method::Pow | Method::SaturatingAdd | Method::SaturatingSub | Method::SaturatingMul, _) => {
                     let Some(width) = self.width(expr) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };

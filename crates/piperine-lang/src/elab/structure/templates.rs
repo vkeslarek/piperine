@@ -110,12 +110,12 @@ impl StructureLowering<'_, '_, '_> {
     /// The template at `index` of the array of templates `array`, folded (`Constant::Int` of its number).
     fn fold_template_element(&mut self, expr: BodyExpressionId, array: BodyExpressionId, index: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let items = self.template_items(array, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
-        let TypeConstant::Integer(at) = self.state.consts.value(index, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)) };
+        let TypeConstant::Integer(at) = self.state.constants.value(index, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)) };
         let length = match &items {
             TemplateItems::Written(items) => items.len(),
             TemplateItems::Param(param) => self.template_array_length(*param).unwrap_or(0),
         };
-        let at = usize::try_from(at).ok().filter(|at| *at < length).ok_or_else(|| ConstFault::Panic { expr, what: format!("the element {at} of an array of {length} templates (§1 rule 11)") })?;
+        let at = usize::try_from(at).ok().filter(|at| *at < length).ok_or_else(|| ConstFault::Panic { expression: expr, what: format!("the element {at} of an array of {length} templates (§1 rule 11)") })?;
         match items {
             TemplateItems::Written(items) => self.fold_param_value(items[at], bindings),
             TemplateItems::Param(param) => self.template_numbers(expr, param, bindings).map(|numbers| numbers[at]),
@@ -124,7 +124,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The number of the template each element of the array param `param` holds, as `bindings` binds it.
     fn template_numbers(&self, expr: BodyExpressionId, param: DeclarationId, bindings: &Bindings) -> Result<Vec<TypeConstant>, ConstFault> {
-        let Some(held) = bindings.get(param) else { return Err(ConstFault::UnboundParam { expr, param }) };
+        let Some(held) = bindings.get(param) else { return Err(ConstFault::UnboundParam { expression: expr, param }) };
         let TypeConstant::Aggregate(id) = held else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotArray)) };
         Ok(self.state.builder.aggregate_at(id).parts.clone())
     }
@@ -132,15 +132,15 @@ impl StructureLowering<'_, '_, '_> {
     /// The array of templates `expr` folded: the aggregate of the numbers of its templates, a param's value as it is bound.
     fn fold_template_array(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a choice of arrays folds its condition, then the array of the arm it takes (§8.4.6)
-        if let BodyExpressionKind::If { condition: cond, then, else_ } = self.state.design.expression_node(self.peel_parens(expr)).kind.clone() {
-            let TypeConstant::Bool(taken) = self.state.consts.value(cond, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::ConditionThatIsNotBool)) };
+        if let BodyExpressionKind::If { condition: cond, then, else_ } = self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone() {
+            let TypeConstant::Bool(taken) = self.state.constants.value(cond, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::ConditionThatIsNotBool)) };
             let arm = if taken { then.statements.last().and_then(|last| match &self.state.design.statement_node(*last).kind { BodyStatementKind::Expression { expression: expr, semi: false } => Some(*expr), _ => None }) } else { else_ };
             let arm = arm.ok_or_else(|| ConstFault::refused(expr, StructureForm::ChoiceOfArraysOfTemplatesWithNo))?;
             return self.fold_template_array(arm, bindings);
         }
         let items = self.template_items(expr, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
         let numbers = match items {
-            TemplateItems::Param(param) => return bindings.get(param).ok_or(ConstFault::UnboundParam { expr, param }),
+            TemplateItems::Param(param) => return bindings.get(param).ok_or(ConstFault::UnboundParam { expression: expr, param }),
             TemplateItems::Written(items) => items.into_iter().map(|item| self.fold_param_value(item, bindings)).collect::<Result<Vec<_>, _>>()?,
         };
         let ty = ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), numbers.len() as u64);
@@ -152,13 +152,13 @@ impl StructureLowering<'_, '_, '_> {
         if depth > 64 {
             return None;
         }
-        let array = self.peel_parens(array);
+        let array = self.peel_parentheses(array);
         match self.state.design.expression_node(array).kind.clone() {
             BodyExpressionKind::Array(items) => Some(TemplateItems::Written(items)),
             // `[T { .. }; N]`: `N` equal templates; the length is a const expression the checker leaves untyped (§3.8.3), so it folds
             // as an array length does (over the const arguments and the frame's params)
             BodyExpressionKind::ArrayRepeat { element: elem, len } => {
-                let count = self.state.consts.integer(len)?;
+                let count = self.state.constants.integer(len)?;
                 Some(TemplateItems::Written(vec![elem; usize::try_from(count).ok()?]))
             }
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
@@ -206,7 +206,7 @@ impl StructureLowering<'_, '_, '_> {
             if self.typed(expr).is_some_and(|ty| ty.is_composite() || matches!(ty, crate::types::CheckedType::Enum(_))) {
                 return self.values().composite_constant(expr, bindings);
             }
-            return self.state.consts.value(expr, bindings);
+            return self.state.constants.value(expr, bindings);
         };
         let mut folded = Vec::new();
         for field in &fields {
@@ -214,7 +214,7 @@ impl StructureLowering<'_, '_, '_> {
             let value = self.fold_param_value(field.value, bindings)?;
             folded.push((param, self.imported_tree(value), field.value));
         }
-        let arguments = self.state.consts.template_arguments(expr, bindings)?;
-        Ok(self.state.consts.intern_template(TemplateValue { module, arguments, fields: folded }))
+        let arguments = self.state.constants.template_arguments(expr, bindings)?;
+        Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded }))
     }
 }

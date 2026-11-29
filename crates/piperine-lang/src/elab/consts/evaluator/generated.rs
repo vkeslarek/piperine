@@ -51,7 +51,7 @@ impl ConstEval<'_, '_> {
                 _ if inside_for => Err(ConstFault::refused(expr, StructureForm::LetDeclaredInGenerationIfThatNot)),
                 _ => {
                     let name = self.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-                    Err(ConstFault::Ungenerated { expr, message: format!("`{name}` is declared in an arm of a generation that was not elaborated (§8.2.24)") })
+                    Err(ConstFault::Ungenerated { expression: expr, message: format!("`{name}` is declared in an arm of a generation that was not elaborated (§8.2.24)") })
                 }
             },
         }

@@ -74,7 +74,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The bundle port, signal, group or element of an array of bundles the expression `expr` names in `scope` (`s`, `o.inner`,
     /// `rx[k]`, a handle bound to either).
     pub(super) fn named_bundle(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         let named = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(Resolution::Declaration(decl)) => self.handled_bundle(scope, decl),

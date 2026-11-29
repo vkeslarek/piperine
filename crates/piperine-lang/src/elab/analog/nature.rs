@@ -99,7 +99,7 @@ impl AnalogLowering<'_, '_, '_> {
                     BodyExpressionKind::Literal(lit) if lit.str_value().is_some() => units = lit.str_value().unwrap_or_default(),
                     _ => self.quantity_attribute_fault(data.file, value_span, attribute, "must be a string literal"),
                 },
-                "abstol" => match self.state.consts.value(attr.value, &Bindings::new()) {
+                "abstol" => match self.state.constants.value(attr.value, &Bindings::new()) {
                     Ok(TypeConstant::Real(value)) if value.get() > 0.0 => abstol = value,
                     Ok(TypeConstant::Real(_)) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be greater than zero"),
                     Ok(_) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be a const `f64`"),

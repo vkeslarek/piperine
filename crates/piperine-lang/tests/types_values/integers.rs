@@ -336,7 +336,7 @@ fn every_accepted_call_has_a_callee() {
 }
 
 #[test]
-fn every_h1_row_types_with_its_signature() {
+fn every_integer_method_row_types_with_its_signature() {
     // CAT-02 AC 1 (Appendix H.1): 13 rows on `UInt<N>` and `Int<N>`; `pow` takes a `u32`;
     // `checked_*` give `Option<Self>`; every other row gives `Self`.
     use piperine_lang::types::Method::*;

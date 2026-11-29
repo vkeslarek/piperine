@@ -350,7 +350,7 @@ fn an_option_before_a_required_parameter_is_positional_only() {
 }
 
 #[test]
-fn every_h2_row_types_with_its_signature() {
+fn every_value_method_row_types_with_its_signature() {
     // CAT-01 AC 1 (Appendix H.2): 32 rows; `powi` takes an `i32`; `is_nan`, `is_finite` and
     // `is_infinite` give `bool`; every other row gives `f64`.
     use Method::*;
@@ -404,7 +404,7 @@ fn every_h2_row_types_with_its_signature() {
 }
 
 #[test]
-fn a_method_outside_h2_on_f64_is_e0161() {
+fn a_method_outside_value_method_on_f64_is_e0161() {
     // CAT-01 AC 6: `cbrt` is not a row of Appendix H.2; the closed catalogue refuses it naming
     // the method and `f64` (Appendix H rule 1).
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let y = x.cbrt();");

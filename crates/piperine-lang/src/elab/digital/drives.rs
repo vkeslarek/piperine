@@ -38,9 +38,9 @@ impl DigitalLowering<'_, '_, '_> {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(definition.place).span, DigitalForm::DelayedDefinitionOfElementOfArrayOf);
                 continue;
             }
-            let origin = self.state.locator.decl(child);
+            let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
-            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after, Some(&target.ty)) {
+            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after, Some(&target.value_type)) {
                 self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path });
             }
         }
@@ -82,10 +82,10 @@ impl DigitalLowering<'_, '_, '_> {
         sub.digital.no_locals = true;
         let lowered = match wanted {
             Some(ty) => self.values().lower_stored(&mut sub, value, ty),
-            None => self.values().lower_expr(&mut sub, value),
+            None => self.values().lower_expression(&mut sub, value),
         };
         let delay = match after {
-            Some(after) => Some(self.values().lower_expr(&mut sub, after)),
+            Some(after) => Some(self.values().lower_expression(&mut sub, after)),
             None => None,
         };
         if !sub.values.locals.is_empty() {
@@ -110,7 +110,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elab) fn anonymous_definition(&mut self, scope: &Scope, instance: &str, port: DeclarationId, value: BodyExpressionId) -> Option<u32> {
         let ty = self.carried_type(port)?;
         let port_name = self.state.design.declaration_data(port).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let origin = self.expr_origin(value);
+        let origin = self.expression_origin(value);
         let (lowered, _) = self.lower_drive_value(scope, value, None, Some(&ty))?;
         let name = format!("{}{instance}.{port_name}", self.state.structure.frames[scope.values.frame].prefix);
         let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count: None });

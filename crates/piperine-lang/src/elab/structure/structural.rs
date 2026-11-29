@@ -321,7 +321,7 @@ impl ContributionWalk<'_, '_, '_> {
 impl StructureLowering<'_, '_, '_> {
     /// The node `arg` names as an end of a branch: `Some(None)` for ground, `Some(Some(decl))` for
     /// a port or a signal, `None` for anything else.
-    pub(super) fn terminal_decl(&self, arg: BodyExpressionId) -> Option<Option<DeclarationId>> {
+    pub(super) fn terminal_declaration(&self, arg: BodyExpressionId) -> Option<Option<DeclarationId>> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(arg).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution)? {
             Resolution::Declaration(decl) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)).then_some(Some(decl)),
@@ -348,7 +348,7 @@ impl StructureLowering<'_, '_, '_> {
     /// as the body's own module has it: a node port of a placed callee is the node its argument
     /// names, one level up. `None` for a node the callee owns, or anything but a node.
     pub(super) fn terminal_in(&self, arg: BodyExpressionId, placements: &[BodyExpressionId]) -> Option<Option<DeclarationId>> {
-        let Some(decl) = self.terminal_decl(arg)? else { return Some(None) };
+        let Some(decl) = self.terminal_declaration(arg)? else { return Some(None) };
         let [outer @ .., call] = placements else { return Some(Some(decl)) };
         let Some(crate::types::Callee::Module(callee)) = self.state.types.callee(*call) else { return None };
         let ports = self.state.design.declaration_data(callee).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
@@ -730,7 +730,7 @@ impl StructureLowering<'_, '_, '_> {
     /// lowered as written.
     pub(in crate::elab) fn folded_condition(&mut self, keys: &Bindings, placements: &[BodyExpressionId], cond: BodyExpressionId) -> Option<bool> {
         let bindings = self.fold_bindings(keys, placements, cond)?;
-        match self.state.consts.value(cond, &bindings) {
+        match self.state.constants.value(cond, &bindings) {
             Ok(TypeConstant::Bool(holds)) => Some(holds),
             _ => None,
         }
@@ -763,7 +763,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut bound = Bindings::new();
         for (position, port) in ports.iter().enumerate() {
             if self.is_value_input(*port) {
-                let value = self.state.consts.value(args.get(position)?.value, caller).ok()?;
+                let value = self.state.constants.value(args.get(position)?.value, caller).ok()?;
                 bound.bind(*port, value);
             }
         }
@@ -772,8 +772,8 @@ impl StructureLowering<'_, '_, '_> {
             let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { continue };
             // a written value reads the caller; a default the params before it (§8.1.16)
             let value = match fields.iter().find(|f| f.resolution == Resolution::Declaration(param)) {
-                Some(field) => self.state.consts.value(field.value, caller).ok()?,
-                None => self.state.consts.value(data.default?, &bound).ok()?,
+                Some(field) => self.state.constants.value(field.value, caller).ok()?,
+                None => self.state.constants.value(data.default?, &bound).ok()?,
             };
             bound.bind(param, value);
         }
@@ -789,7 +789,7 @@ impl StructureLowering<'_, '_, '_> {
     /// as written, a run-time selector.
     pub(in crate::elab) fn folded_arm(&mut self, keys: &Bindings, placements: &[BodyExpressionId], scrutinee: BodyExpressionId, arms: &[Arm]) -> Option<usize> {
         let keys = &self.fold_bindings(keys, placements, scrutinee)?;
-        let subject = self.state.consts.value(scrutinee, keys).ok()?;
+        let subject = self.state.constants.value(scrutinee, keys).ok()?;
         for (position, arm) in arms.iter().enumerate() {
             if arm.guard.is_some() {
                 return None;
@@ -806,7 +806,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elab) fn constant_pattern_holds(&mut self, keys: &Bindings, pat: PatternId, subject: TypeConstant) -> Option<bool> {
         match self.state.design.pattern_node(pat).kind.clone() {
             BodyPatternKind::Wild => Some(true),
-            BodyPatternKind::Literal(expr) => Some(self.state.consts.value(expr, keys).ok()? == subject),
+            BodyPatternKind::Literal(expr) => Some(self.state.constants.value(expr, keys).ok()? == subject),
             BodyPatternKind::Path(path) => {
                 let res = self.state.design.path_node(path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
                 Some(self.named_constant(res)? == subject)
@@ -821,11 +821,11 @@ impl StructureLowering<'_, '_, '_> {
             }
             BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
                 let above = match lo {
-                    Some(lo) => Self::at_least(subject, self.state.consts.value(lo, keys).ok()?)?,
+                    Some(lo) => Self::at_least(subject, self.state.constants.value(lo, keys).ok()?)?,
                     None => true,
                 };
                 let below = match hi {
-                    Some(hi) => Self::at_most(subject, self.state.consts.value(hi, keys).ok()?, inclusive)?,
+                    Some(hi) => Self::at_most(subject, self.state.constants.value(hi, keys).ok()?, inclusive)?,
                     None => true,
                 };
                 Some(above && below)
@@ -838,7 +838,7 @@ impl StructureLowering<'_, '_, '_> {
     fn named_constant(&mut self, res: Resolution) -> Option<TypeConstant> {
         let Resolution::Declaration(decl) = res else { return None };
         match self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Const(_) => self.state.consts.constant(decl).ok(),
+            DeclarationKind::Const(_) => self.state.constants.constant(decl).ok(),
             DeclarationKind::Variant(_) => crate::elab::value::compound::EnumLayout::variant_tag(self.state.design, decl).map(TypeConstant::Integer),
             _ => None,
         }
@@ -890,7 +890,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether `expr` folds to the real zero.
     fn is_constant_zero(&mut self, expr: BodyExpressionId) -> bool {
-        matches!(self.state.consts.value(expr, &Bindings::new()), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
+        matches!(self.state.constants.value(expr, &Bindings::new()), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
     }
 
     /// The branches (sorted pairs of ends) whose flow an expression of `module`, or of a module it
@@ -908,7 +908,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Adds to `reads` the branches the flow reads of `module` (written beneath `placements`) and of
     /// the modules it hoists name, the ends read as the body's own module has them.
     fn collect_flow_reads(&self, module: DeclarationId, placements: &[BodyExpressionId], written: &BTreeSet<BodyExpressionId>, reads: &mut Vec<[Option<DeclarationId>; 2]>) {
-        for id in self.module_exprs(module) {
+        for id in self.module_expressions(module) {
             let node = self.state.design.expression_node(id);
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { continue };
             if written.contains(&id) || self.quantity_role(*callee) != Some(crate::pom::QuantityRole::Flow) {
@@ -987,7 +987,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value the host bound before the run (`overrides`) to the key param `plans[index]` of the instance `path` of `module`,
     /// of the type of the param's default; `None` when it bound none or after a diagnostic.
     pub(super) fn host_override(&mut self, module: DeclarationId, path: &str, plans: &[super::body::ParamPlan], index: usize, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
-        let key = plans[index].decl;
+        let key = plans[index].declaration;
         if !self.state.structure.keys.is_key(module, key) {
             return None;
         }

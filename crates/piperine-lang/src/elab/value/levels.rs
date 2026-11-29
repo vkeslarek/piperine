@@ -33,11 +33,11 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(owner) = self.state.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             let item = self.state.impls.library_item(owner, LanguageItem::ReprEncode)?;
             let arguments = self.hand_written_arguments(owner, ty)?;
-            let argument = self.lower_expr(scope, recv)?;
+            let argument = self.lower_expression(scope, recv)?;
             let (function, ret) = self.functions().request_instance(item, arguments, Half::Whole)?;
             return Some(self.emit(Expression::Call { function, arguments: vec![argument] }, ret, origin));
         }
-        let value = self.lower_expr(scope, recv)?;
+        let value = self.lower_expression(scope, recv)?;
         match ty {
             CheckedType::Bool => Some(self.emit(Expression::Array(vec![value]), ValueType::Array(Box::new(ValueType::Bool), 1), origin)),
             CheckedType::UnsignedInteger(bits) if *bits <= 64 => {
@@ -52,7 +52,7 @@ impl ValueLowering<'_, '_, '_> {
                     self.refuse(scope.values.file, span, AnalogForm::EncodeOnValueWhoseLevelCountIs);
                     return None;
                 };
-                self.level_cast_pair(value, &levels, span, scope.values.file, origin).map(|pair| pair.val)
+                self.level_cast_pair(value, &levels, span, scope.values.file, origin).map(|pair| pair.value)
             }
         }
     }
@@ -72,7 +72,7 @@ impl ValueLowering<'_, '_, '_> {
         let packed = self.emit(Expression::LevelCast { expression: operand, to: target.clone(), tags }, ValueType::Option(Box::new(target.clone())), origin.clone());
         let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
         let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, target, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 
     /// Level `k` of the integer `value`: `((value >> k) & 1) != 0`.
@@ -92,7 +92,7 @@ impl ValueLowering<'_, '_, '_> {
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
         let Resolution::Declaration(parameter) = owner.resolution else { return None };
-        if !self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) || self.state.consts.substitution().get(parameter).is_none() {
+        if !self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) || self.state.constants.substitution().get(parameter).is_none() {
             return None;
         }
         let Some(CheckedType::Option(target)) = self.typed(expr) else { return None };
@@ -105,15 +105,15 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(owner) = self.state.impls.hand_written_repr(target).map(|entry| entry.declaration) {
             let item: DeclarationId = self.state.impls.library_item(owner, LanguageItem::ReprDecode)?;
             let arguments = self.hand_written_arguments(owner, target)?;
-            let first = self.lower_expr(scope, levels)?;
+            let first = self.lower_expression(scope, levels)?;
             let (presence, is_ty) = self.functions().request_instance(item, arguments.clone(), Half::Presence)?;
             let (payload, val_ty) = self.functions().request_instance(item, arguments, Half::Payload)?;
-            let second = self.lower_expr(scope, levels)?;
+            let second = self.lower_expression(scope, levels)?;
             let is = self.emit(Expression::Call { function: presence, arguments: vec![first] }, is_ty, origin.clone());
             let val = self.emit(Expression::Call { function: payload, arguments: vec![second] }, val_ty, origin.clone());
-            return Some(Pair { is, val, literal: None });
+            return Some(Pair { is, value: val, literal: None });
         }
-        let whole = self.lower_expr(scope, levels)?;
+        let whole = self.lower_expression(scope, levels)?;
         let present = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
         let index = |this: &mut Self, k: u128| {
             let at = this.emit(Expression::Integer(k as i128), ValueType::UnsignedInteger(32), origin.clone());
@@ -122,7 +122,7 @@ impl ValueLowering<'_, '_, '_> {
         match target {
             CheckedType::Bool => {
                 let val = index(self, 0);
-                Some(Pair { is: present, val, literal: Some(true) })
+                Some(Pair { is: present, value: val, literal: Some(true) })
             }
             CheckedType::UnsignedInteger(bits) if *bits <= 64 => {
                 let integer = ValueType::UnsignedInteger(u32::from(*bits));
@@ -134,7 +134,7 @@ impl ValueLowering<'_, '_, '_> {
                     let term = self.emit(Expression::If { condition: cond, then: weight, otherwise: none }, integer.clone(), origin.clone());
                     sum = self.emit(Expression::Binary { operator: BinaryOp::Add, left: sum, right: term }, integer.clone(), origin.clone());
                 }
-                Some(Pair { is: present, val: sum, literal: Some(true) })
+                Some(Pair { is: present, value: sum, literal: Some(true) })
             }
             // §2 rule 9: a signed integer or a derived layout is the levels reinterpreted under the type
             _ => self.level_cast_pair(whole, target, span, scope.values.file, origin.clone()),

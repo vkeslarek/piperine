@@ -91,7 +91,7 @@ fn ports_and_signals_are_nodes_and_gnd_fits_any() {
 }
 
 #[test]
-fn a_node_init_that_is_not_f64_is_e0210() {
+fn a_node_initial_value_that_is_not_f64_is_e0210() {
     let (src, d) = NatureSource::diagnostics("module Top() { signal s: E = true; }");
     assert_eq!(CheckedSource::codes(&d), ["E0210"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");

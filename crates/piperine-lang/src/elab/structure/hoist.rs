@@ -78,7 +78,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The module with a result that `call` places, if it places one. A call through a callable param reads the template the param
     /// holds in the frame being lowered (a hoisted module's own `s: C` holds what its placement bound).
     pub(in crate::elab) fn result_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        self.placed_module(call, self.state.consts.frame_params()).filter(|m| matches!(&self.state.design.declaration_data(*m).kind, DeclarationKind::Module(d) if d.return_type.is_some()))
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| matches!(&self.state.design.declaration_data(*m).kind, DeclarationKind::Module(d) if d.return_type.is_some()))
     }
 
     /// Whether `decl` is a carrier port declared `out`.
@@ -155,7 +155,7 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let result = data.result?;
         let entry = self.enter_frame(scope, frame);
-        let lowered = self.values().lower_expr(scope, result);
+        let lowered = self.values().lower_expression(scope, result);
         self.leave_frame(scope, entry);
         lowered
     }
@@ -199,11 +199,11 @@ impl StructureLowering<'_, '_, '_> {
     /// A read of a module-body `let`: the result of the placement it binds, else its value
     /// lowered where the read stands (Appendix C.1.1: inlined at each read).
     pub(in crate::elab) fn lower_body_let(&mut self, scope: &mut Scope, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let value = self.peel_parens(value);
+        let value = self.peel_parentheses(value);
         if matches!(self.state.design.expression_node(value).kind, BodyExpressionKind::Call { .. }) && self.result_callee(value).is_some() {
             return self.lower_result(scope, value);
         }
-        self.values().lower_expr(scope, value)
+        self.values().lower_expression(scope, value)
     }
 
     /// The name of the placement `call` of `module` in the frame `parent`: the `let` it
@@ -211,7 +211,7 @@ impl StructureLowering<'_, '_, '_> {
     fn hoisted_name(&mut self, parent: usize, call: BodyExpressionId, module: DeclarationId) -> String {
         let owner = self.state.design.expression_node(call).owner;
         if let DeclarationKind::Let(l) = &self.state.design.declaration_data(owner).kind
-            && self.peel_parens(l.value) == call
+            && self.peel_parentheses(l.value) == call
             && let BodyPatternKind::Identifier { name, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind
         {
             return name.text.clone();
@@ -264,20 +264,20 @@ impl StructureLowering<'_, '_, '_> {
         };
         // a generic module places an instance: its arguments folded under the caller's, its `where` discharged
         let instance = if self.is_generic_module(module) { Some(self.module_instance(call, module)?) } else { None };
-        let substitution = instance.as_ref().map_or_else(|| self.state.consts.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments));
-        let outer = self.state.consts.set_substitution(substitution.clone());
+        let substitution = instance.as_ref().map_or_else(|| self.state.constants.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.state.constants.set_substitution(substitution.clone());
         let caller_values = self.frame_bindings(parent).overlaid(&scope.values.unrolled);
         // a placement written through a template value (`t(x)`, `fs[k](x)`) takes the params the template folds to (§8.4.4)
         let through = match self.template_through(scope, call, class) {
             Ok(through) => through,
             Err(()) => {
-                self.state.consts.set_substitution(outer);
+                self.state.constants.set_substitution(outer);
                 return None;
             }
         };
         let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller_values, caller_substitution: &outer };
         let bound = self.placement_params(module, &site, file, node.span);
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         let bound = bound?;
         // a placement written in generation is named by its iteration too: `y[1]`, `idt$0[1]`
         let name = format!("{}{}", self.hoisted_name(parent, call, module), key.subscripts());
@@ -320,9 +320,9 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.frames[parent].placements.insert(key.clone(), index);
-        let outer = self.state.consts.set_substitution(substitution);
+        let outer = self.state.constants.set_substitution(substitution);
         let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         hoisted
     }
 
@@ -335,9 +335,9 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames[parent].generated = std::mem::take(&mut self.state.structure.generated);
         let keys = self.frame_bindings(index);
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
-        let outer_params = self.state.consts.set_frame_params(keys);
+        let outer_params = self.state.constants.set_frame_params(keys);
         self.expand_generation_of(module, index);
-        self.state.consts.set_frame_params(outer_params);
+        self.state.constants.set_frame_params(outer_params);
         let lowered = self.hoist_contents(scope, &opened, &caller);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.frames[index].generated = std::mem::take(&mut self.state.structure.generated);
@@ -360,23 +360,23 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };
-            let origin = self.expr_origin(arg.value);
+            let origin = self.expression_origin(arg.value);
             let wanted = self.state.digital.structure.carriers.get(carrier as usize).map(|c| c.value_type.clone());
             // the caller's expression reads the caller's generic names, not the callee's
-            let callee = self.state.consts.set_substitution(caller.clone());
+            let callee = self.state.constants.set_substitution(caller.clone());
             let value = self.digital().lower_drive_value(scope, arg.value, None, wanted.as_ref());
-            self.state.consts.set_substitution(callee);
+            self.state.constants.set_substitution(callee);
             if let Some((value, _)) = value {
                 self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });
             }
         }
         let mut inner = Scope::sub_scope(scope);
         inner.values.frame = index;
-        let outer_params = self.elaboration.state.consts.set_frame_params(self.frame_bindings(index));
+        let outer_params = self.elaboration.state.constants.set_frame_params(self.frame_bindings(index));
         self.digital().lower_definitions(&inner);
         self.hoist_placements(&inner);
         self.digital().lower_digital(&mut inner, module);
-        self.state.consts.set_frame_params(outer_params);
+        self.state.constants.set_frame_params(outer_params);
         Some(index)
     }
 
@@ -465,11 +465,11 @@ impl StructureLowering<'_, '_, '_> {
     /// templates is the aggregate of their numbers, held as a key of the frame (§8.4.6).
     /// A value the placement gives is written in the caller, so it folds under the caller's generic arguments (`caller`).
     pub(super) fn param_constant(&mut self, expr: BodyExpressionId, read: &Bindings, caller: Option<&crate::types::Substitution>) -> Result<TypeConstant, crate::elab::consts::ConstFault> {
-        let callee = caller.map(|substitution| self.state.consts.set_substitution(substitution.clone()));
+        let callee = caller.map(|substitution| self.state.constants.set_substitution(substitution.clone()));
         // the fold of a placement that keeps its body (`fold_param_value`): a template or an array of them is the number(s) it interns
         let folded = self.fold_param_value(expr, read);
         if let Some(callee) = callee {
-            self.state.consts.set_substitution(callee);
+            self.state.constants.set_substitution(callee);
         }
         folded
     }

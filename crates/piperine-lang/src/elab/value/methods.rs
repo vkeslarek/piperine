@@ -38,9 +38,9 @@ impl ValueLowering<'_, '_, '_> {
             all.extend_from_slice(arguments);
             return self.digital().inline_emitting_value(scope, function, &all, origin);
         }
-        let mut lowered = vec![self.lower_expr(scope, receiver)?];
+        let mut lowered = vec![self.lower_expression(scope, receiver)?];
         for argument in arguments {
-            lowered.push(self.lower_expr(scope, *argument)?);
+            lowered.push(self.lower_expression(scope, *argument)?);
         }
         // a trait's own function runs for the type of its receiver, which is `Self` there
         let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
@@ -76,7 +76,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The item that runs for the call `expr` of the trait function `item` through a bound on a receiver of type `receiver`
     /// (`consts/dispatch.rs`).
     pub(in crate::elab) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &CheckedType) -> Option<DeclarationId> {
-        self.state.consts.bound_implementation(expr, item, receiver)
+        self.state.constants.bound_implementation(expr, item, receiver)
     }
 
 }

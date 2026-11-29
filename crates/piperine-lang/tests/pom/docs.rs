@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 struct PomSourceTree;
 
 impl PomSourceTree {
-    fn repo() -> PathBuf {
+    fn repository() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
@@ -41,7 +41,7 @@ impl PomSourceTree {
     /// `pub fn` of an `impl X` block, and every `fn` of `pub trait X`.
     fn reflect_methods() -> Vec<(String, String)> {
         let mut out = Vec::new();
-        for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom/reflect")) {
+        for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom/reflect")) {
             let text = std::fs::read_to_string(&file).unwrap();
             let mut owner: Option<(String, bool)> = None; // (type, inside a trait)
             for line in text.lines() {
@@ -73,8 +73,8 @@ impl PomSourceTree {
     /// `src/msl/ast.rs` (the literal and operator types the POM re-exports).
     fn pom_public_names() -> std::collections::BTreeSet<String> {
         let mut names = std::collections::BTreeSet::new();
-        let mut files = PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom"));
-        files.push(PomSourceTree::repo().join("crates/piperine-lang/src/msl/ast.rs"));
+        let mut files = PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom"));
+        files.push(PomSourceTree::repository().join("crates/piperine-lang/src/msl/ast.rs"));
         for file in files {
             for line in std::fs::read_to_string(file).unwrap().lines() {
                 if let Some(t) = PomSourceTree::public_type_name(line) {
@@ -95,7 +95,7 @@ struct PomDocs;
 impl PomDocs {
     /// Every `docs/pom/*.md` as (file name, text), sorted by name.
     fn pom_docs() -> Vec<(String, String)> {
-        let dir = PomSourceTree::repo().join("docs/pom");
+        let dir = PomSourceTree::repository().join("docs/pom");
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .unwrap_or_else(|e| panic!("{} cannot be read: {e}", dir.display()))
             .map(|e| e.unwrap().path())
@@ -136,7 +136,7 @@ impl PomDocs {
     /// code is the first cell of a row), as in `3.4` for `### 3.4 Files and imports`.
     fn spec_definitions() -> std::collections::BTreeMap<String, String> {
         let mut out = std::collections::BTreeMap::new();
-        let dir = PomSourceTree::repo().join("docs/spec");
+        let dir = PomSourceTree::repository().join("docs/spec");
         for entry in std::fs::read_dir(dir).unwrap() {
             let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
             let mut section = String::new();
@@ -163,8 +163,8 @@ struct SpecAppendix;
 
 impl SpecAppendix {
     /// The names of the productions of Appendix B.3.2: the `name ::=` lines of its code block.
-    fn b32_productions() -> Vec<String> {
-        let text = std::fs::read_to_string(PomSourceTree::repo().join("docs/spec/appendix_b_grammar.md")).unwrap();
+    fn grammar_productions() -> Vec<String> {
+        let text = std::fs::read_to_string(PomSourceTree::repository().join("docs/spec/appendix_b_grammar.md")).unwrap();
         let start = text.find("### B.3.2").expect("B.3.2 heading");
         let end = text[start..].find("### B.3.3").map_or(text.len(), |i| start + i);
         text[start..end]
@@ -177,8 +177,8 @@ impl SpecAppendix {
     }
 
     /// The rows `(number, construct)` of Appendix B.1.2: the lines `| N | construct | ..` of its table.
-    fn b12_constructs() -> Vec<(usize, String)> {
-        let text = std::fs::read_to_string(PomSourceTree::repo().join("docs/spec/appendix_b_grammar.md")).unwrap();
+    fn grammar_constructs() -> Vec<(usize, String)> {
+        let text = std::fs::read_to_string(PomSourceTree::repository().join("docs/spec/appendix_b_grammar.md")).unwrap();
         let start = text.find("### B.1.2").expect("B.1.2 heading");
         let end = text[start + 1..].find("\n##").map_or(text.len(), |i| start + 1 + i);
         text[start..end]
@@ -193,7 +193,7 @@ impl SpecAppendix {
 
     /// The `(name, kind)` of every `row(..)` of `BUILTINS` in `src/pom/builtin.rs`.
     fn builtin_rows() -> Vec<(String, String)> {
-        let text = std::fs::read_to_string(PomSourceTree::repo().join("crates/piperine-lang/src/pom/builtin.rs")).unwrap();
+        let text = std::fs::read_to_string(PomSourceTree::repository().join("crates/piperine-lang/src/pom/builtin.rs")).unwrap();
         text.lines()
             .filter_map(|l| {
                 let rest = l.trim_start().strip_prefix("row(\"")?;
@@ -211,7 +211,7 @@ fn every_public_pom_type_has_a_heading() {
     let headings: Vec<&str> = docs.iter().flat_map(|(_, t)| t.lines()).filter(|l| l.starts_with("### `")).collect();
     let mut checked = 0;
     let mut missing = Vec::new();
-    for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom")) {
+    for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom")) {
         let text = std::fs::read_to_string(&file).unwrap();
         for name in text.lines().filter_map(PomSourceTree::public_type_name) {
             checked += 1;
@@ -240,8 +240,8 @@ fn every_reflection_method_is_documented() {
 }
 
 #[test]
-fn every_b3_production_is_mapped() {
-    let productions = SpecAppendix::b32_productions();
+fn every_production_is_mapped() {
+    let productions = SpecAppendix::grammar_productions();
     assert!(productions.len() >= 30, "the scrape found only {productions:?}");
     for known in ["nature_decl", "module_decl", "instance", "reaction", "gen<X>", "attr_link"] {
         assert!(productions.iter().any(|p| p == known), "{known} is read from B.3.2: {productions:?}");
@@ -249,7 +249,7 @@ fn every_b3_production_is_mapped() {
     let docs = PomDocs::pom_docs();
     let page = &docs.iter().find(|(n, _)| n == "mapping.md").expect("docs/pom/mapping.md").1;
     let mut types = Vec::new();
-    for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom")) {
+    for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom")) {
         let text = std::fs::read_to_string(file).unwrap();
         types.extend(text.lines().filter_map(PomSourceTree::public_type_name).map(str::to_string));
     }
@@ -273,8 +273,8 @@ fn every_b3_production_is_mapped() {
 }
 
 #[test]
-fn every_b1_construct_is_mapped() {
-    let constructs = SpecAppendix::b12_constructs();
+fn every_construct_is_mapped() {
+    let constructs = SpecAppendix::grammar_constructs();
     assert_eq!(constructs.len(), 58, "B.1.2 lists 58 constructs (the functions `emit` and `include_str` are no constructs; explicit-unknowns removed `resolve`, `Unknown` and `level`; generics phase D removed `m` and `dtemp`): {constructs:?}");
     assert_eq!(constructs.iter().map(|(n, _)| *n).collect::<Vec<_>>(), (1..=58).collect::<Vec<_>>());
     let docs = PomDocs::pom_docs();
@@ -314,7 +314,7 @@ fn place_has_no_parenthesized_form_in_the_docs() {
 #[test]
 fn every_code_the_pom_reports_is_documented() {
     let mut codes = std::collections::BTreeSet::new();
-    for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom")) {
+    for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom")) {
         let text = std::fs::read_to_string(file).unwrap();
         let bytes = text.as_bytes();
         // Every string literal `"E` followed by four digits and a closing quote: a code, whether it is
@@ -390,8 +390,8 @@ fn msl_fences_parse_clean() {
 }
 
 #[test]
-fn mkdocs_nav_lists_every_pom_page() {
-    let yml = std::fs::read_to_string(PomSourceTree::repo().join("mkdocs.yml")).unwrap();
+fn mkdocs_navigation_lists_every_pom_page() {
+    let yml = std::fs::read_to_string(PomSourceTree::repository().join("mkdocs.yml")).unwrap();
     let nav = &yml[yml.find("\nnav:").expect("mkdocs.yml has a nav") + 1..];
     assert!(nav.contains("Object model"), "the nav has an `Object model` section");
     let pages = PomDocs::pom_docs();
@@ -503,7 +503,7 @@ impl DocAheadOfTheCode {
         if !PomDocs::page_of(self.page).contains(self.statement) {
             found.push(format!("docs/pom/{} no longer says {}: drop the entry (owner {})", self.page, self.statement, self.owner));
         }
-        let source = std::fs::read_to_string(PomSourceTree::repo().join(self.source)).unwrap_or_else(|e| panic!("{}: {e}", self.source));
+        let source = std::fs::read_to_string(PomSourceTree::repository().join(self.source)).unwrap_or_else(|e| panic!("{}: {e}", self.source));
         if !source.contains(self.form) {
             found.push(format!("{} no longer has `{}`: rewrite docs/pom/{} and drop the entry (owner {})", self.source, self.form, self.page, self.owner));
         }

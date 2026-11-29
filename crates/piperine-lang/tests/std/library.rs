@@ -27,7 +27,7 @@ impl StdDesign {
         design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect()
     }
 
-    fn std_dir() -> PathBuf {
+    fn std_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std")
     }
 
@@ -76,7 +76,7 @@ struct StdDeclarations;
 
 impl StdDeclarations {
     /// The declaration the method call `text` of the model `top.msl` resolves to.
-    fn called_decl<'d>(design: &'d Design, text: &str) -> piperine_lang::pom::Declaration<'d> {
+    fn called_declaration<'d>(design: &'d Design, text: &str) -> piperine_lang::pom::Declaration<'d> {
         let call = design
             .root_crate()
             .declarations()
@@ -112,7 +112,7 @@ impl StdDeclarations {
     }
 
     /// The declaration the expression of the root crate with text `text` resolves to, if it does.
-    fn resolved_decl<'d>(design: &'d Design, text: &str) -> Option<piperine_lang::pom::Declaration<'d>> {
+    fn resolved_declaration<'d>(design: &'d Design, text: &str) -> Option<piperine_lang::pom::Declaration<'d>> {
         let expr = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == text)?;
         match expr.resolution() {
             Resolution::Declaration(id) => Some(design.declaration(id)),
@@ -122,7 +122,7 @@ impl StdDeclarations {
 
     /// The module of `std` that the placement `name(...)` of the root crate resolves to.
     fn placed_module<'d>(design: &'d Design, name: &str) -> piperine_lang::pom::Declaration<'d> {
-        let decl = StdDeclarations::resolved_decl(design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
+        let decl = StdDeclarations::resolved_declaration(design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
         assert!(decl.as_module().is_some(), "`{name}` is a module");
         assert!(decl.crate_name().is_std(), "`{name}` is a module of std");
         decl
@@ -133,13 +133,13 @@ impl StdDeclarations {
 struct StdSpecIndex;
 
 impl StdSpecIndex {
-    fn part_vii() -> String {
+    fn part_seven() -> String {
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/part_vii_stdlib.md")).expect("part VII exists")
     }
 
     /// Every backtick name of the first column of the §22 Index, with the namespace of its entry.
     fn index_names() -> Vec<IndexName> {
-        let part = StdSpecIndex::part_vii();
+        let part = StdSpecIndex::part_seven();
         let mut names = Vec::new();
         for row in SpecTables::table_rows(&SpecTables::section(&part, "### Index")) {
             let namespace = IndexName::namespace_of_entry(&row[2]);
@@ -176,7 +176,7 @@ impl StdSpecIndex {
 
     /// The rows of the table "Implemented by the engine" of §22.
     fn engine_rows() -> Vec<Vec<String>> {
-        let part = StdSpecIndex::part_vii();
+        let part = StdSpecIndex::part_seven();
         let s22 = SpecTables::section(&part, "## 22.");
         let at = s22.find("**Implemented by the engine.**").expect("§22 has the engine table");
         let table = &s22[at..];
@@ -194,7 +194,7 @@ fn every_std_file_is_embedded() {
         .iter()
         .map(|f| f.name().rsplit('/').next().unwrap().to_string())
         .collect();
-    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_dir())
+    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_directory())
         .expect("the std directory exists")
         .map(|e| e.expect("directory entry").file_name().to_string_lossy().into_owned())
         .filter(|n| n.ends_with(".msl"))
@@ -206,7 +206,7 @@ fn every_std_file_is_embedded() {
 }
 
 #[test]
-fn constants_have_the_values_of_s1() {
+fn constants_have_the_values_of_the_standard() {
     let design = StdDesign::embedded();
     let value = |name: &str| -> f64 { StdDesign::const_text(&design, &format!("constants::{name}")).parse().unwrap_or_else(|e| panic!("{name}: {e}")) };
     assert_eq!(value("Q"), 1.602176634e-19);
@@ -327,7 +327,7 @@ fn a_std_file_sees_another_namespace_through_the_prelude() {
 fn bit_rise_resolves_into_std_values() {
     let design = Design::builder().source("top.msl", "module M(in clk: Bit) { let e = clk.rise(); }\n").build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
-    let rise = StdDeclarations::called_decl(&design, "clk.rise()");
+    let rise = StdDeclarations::called_declaration(&design, "clk.rise()");
     assert_eq!(rise.name(), Some("rise"));
     assert!(rise.crate_name().is_std());
     assert_eq!(rise.file().name(), "values.msl");
@@ -446,82 +446,82 @@ mod f64_eval {
     use std::collections::BTreeMap;
 
     #[derive(Clone, Copy)]
-    pub enum V {
-        F(f64),
-        B(bool),
+    pub enum StandardValue {
+        Float(f64),
+        Boolean(bool),
     }
 
     /// Evaluates a function body of the standard library over `f64` and `bool` values.
     pub struct BodyEvaluator;
 
     impl BodyEvaluator {
-        fn num(v: V) -> f64 {
+        fn number(v: StandardValue) -> f64 {
             match v {
-                V::F(x) => x,
-                V::B(_) => panic!("a number was expected"),
+                StandardValue::Float(x) => x,
+                StandardValue::Boolean(_) => panic!("a number was expected"),
             }
         }
 
-        fn truth(v: V) -> bool {
+        fn truth(v: StandardValue) -> bool {
             match v {
-                V::B(b) => b,
-                V::F(_) => panic!("a bool was expected"),
+                StandardValue::Boolean(b) => b,
+                StandardValue::Float(_) => panic!("a bool was expected"),
             }
         }
 
-        pub fn block(b: &Block, env: &mut BTreeMap<String, V>) -> V {
-            let mut last = V::F(f64::NAN);
+        pub fn block(b: &Block, env: &mut BTreeMap<String, StandardValue>) -> StandardValue {
+            let mut last = StandardValue::Float(f64::NAN);
             for stmt in &b.statements {
                 match &stmt.kind {
                     SyntaxStatementKind::Let { pattern: pat, initial_value: Some(init), .. } => {
                         let SyntaxPatternKind::Identifier { name, .. } = &pat.kind else { panic!("a plain `let` name") };
-                        let v = BodyEvaluator::expr(init, env);
+                        let v = BodyEvaluator::expression(init, env);
                         env.insert(name.name.clone(), v);
                     }
-                    SyntaxStatementKind::Expression { expression: e, semi: false } => last = BodyEvaluator::expr(e, env),
+                    SyntaxStatementKind::Expression { expression: e, semi: false } => last = BodyEvaluator::expression(e, env),
                     other => panic!("unsupported statement {other:?}"),
                 }
             }
             last
         }
 
-        pub fn expr(e: &SyntaxExpression, env: &mut BTreeMap<String, V>) -> V {
+        pub fn expression(e: &SyntaxExpression, env: &mut BTreeMap<String, StandardValue>) -> StandardValue {
             match &e.kind {
-                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { value, .. }, .. }) => V::F(*value),
-                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Integer(t), .. }) => V::F(t.parse().expect("an integer literal")),
+                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { value, .. }, .. }) => StandardValue::Float(*value),
+                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Integer(t), .. }) => StandardValue::Float(t.parse().expect("an integer literal")),
                 SyntaxExpressionKind::Path(p) if p.segments.len() == 1 => *env.get(&p.segments[0].identifier.name).unwrap_or_else(|| panic!("unbound `{}`", p.segments[0].identifier.name)),
-                SyntaxExpressionKind::Parenthesized(inner) => BodyEvaluator::expr(inner, env),
+                SyntaxExpressionKind::Parenthesized(inner) => BodyEvaluator::expression(inner, env),
                 SyntaxExpressionKind::Block(b) => BodyEvaluator::block(b, env),
-                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, expression: inner } => V::B(!BodyEvaluator::truth(BodyEvaluator::expr(inner, env))),
-                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } => V::F(-BodyEvaluator::num(BodyEvaluator::expr(inner, env))),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, expression: inner } => StandardValue::Boolean(!BodyEvaluator::truth(BodyEvaluator::expression(inner, env))),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } => StandardValue::Float(-BodyEvaluator::number(BodyEvaluator::expression(inner, env))),
                 SyntaxExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } if args.is_empty() => {
-                    let x = BodyEvaluator::num(BodyEvaluator::expr(recv, env));
-                    V::F(match method.name.as_str() {
+                    let x = BodyEvaluator::number(BodyEvaluator::expression(recv, env));
+                    StandardValue::Float(match method.name.as_str() {
                         "abs" => x.abs(),
                         "ln" => x.ln(),
                         other => panic!("unsupported method {other}"),
                     })
                 }
                 SyntaxExpressionKind::If { condition: cond, then, else_ } => {
-                    if BodyEvaluator::truth(BodyEvaluator::expr(cond, env)) {
+                    if BodyEvaluator::truth(BodyEvaluator::expression(cond, env)) {
                         BodyEvaluator::block(then, env)
                     } else {
-                        BodyEvaluator::expr(else_.as_deref().expect("an `else`"), env)
+                        BodyEvaluator::expression(else_.as_deref().expect("an `else`"), env)
                     }
                 }
                 SyntaxExpressionKind::Binary { op, left: lhs, right: rhs } => {
-                    let (l, r) = (BodyEvaluator::expr(lhs, env), BodyEvaluator::expr(rhs, env));
+                    let (l, r) = (BodyEvaluator::expression(lhs, env), BodyEvaluator::expression(rhs, env));
                     match op {
-                        BinOp::And => V::B(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
-                        BinOp::Or => V::B(BodyEvaluator::truth(l) || BodyEvaluator::truth(r)),
-                        BinOp::Add => V::F(BodyEvaluator::num(l) + BodyEvaluator::num(r)),
-                        BinOp::Sub => V::F(BodyEvaluator::num(l) - BodyEvaluator::num(r)),
-                        BinOp::Mul => V::F(BodyEvaluator::num(l) * BodyEvaluator::num(r)),
-                        BinOp::Div => V::F(BodyEvaluator::num(l) / BodyEvaluator::num(r)),
-                        BinOp::LessThan => V::B(BodyEvaluator::num(l) < BodyEvaluator::num(r)),
-                        BinOp::LessEqual => V::B(BodyEvaluator::num(l) <= BodyEvaluator::num(r)),
-                        BinOp::GreaterThan => V::B(BodyEvaluator::num(l) > BodyEvaluator::num(r)),
-                        BinOp::GreaterEqual => V::B(BodyEvaluator::num(l) >= BodyEvaluator::num(r)),
+                        BinOp::And => StandardValue::Boolean(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
+                        BinOp::Or => StandardValue::Boolean(BodyEvaluator::truth(l) || BodyEvaluator::truth(r)),
+                        BinOp::Add => StandardValue::Float(BodyEvaluator::number(l) + BodyEvaluator::number(r)),
+                        BinOp::Sub => StandardValue::Float(BodyEvaluator::number(l) - BodyEvaluator::number(r)),
+                        BinOp::Mul => StandardValue::Float(BodyEvaluator::number(l) * BodyEvaluator::number(r)),
+                        BinOp::Div => StandardValue::Float(BodyEvaluator::number(l) / BodyEvaluator::number(r)),
+                        BinOp::LessThan => StandardValue::Boolean(BodyEvaluator::number(l) < BodyEvaluator::number(r)),
+                        BinOp::LessEqual => StandardValue::Boolean(BodyEvaluator::number(l) <= BodyEvaluator::number(r)),
+                        BinOp::GreaterThan => StandardValue::Boolean(BodyEvaluator::number(l) > BodyEvaluator::number(r)),
+                        BinOp::GreaterEqual => StandardValue::Boolean(BodyEvaluator::number(l) >= BodyEvaluator::number(r)),
                         other => panic!("unsupported operator {other:?}"),
                     }
                 }
@@ -533,11 +533,11 @@ mod f64_eval {
 }
 
 #[test]
-fn pnjlim_follows_ngspice_devpnjlim_branch_by_branch() {
+fn pnjlim_follows_ngspice_device_pnjlim_branch_by_branch() {
     // F4: every branch of the ngspice `DEVpnjlim` as ngspice devsup.c has it, evaluated on
     // the body of `std::analog::pnjlim` as shipped.
     use std::collections::BTreeMap;
-    let file = piperine_lang::msl::parser::SourceParser::parse(&std::fs::read_to_string(StdDesign::std_dir().join("analog.msl")).expect("analog.msl")).file;
+    let file = piperine_lang::msl::parser::SourceParser::parse(&std::fs::read_to_string(StdDesign::std_directory().join("analog.msl")).expect("analog.msl")).file;
     let body = file
         .items
         .iter()
@@ -547,10 +547,10 @@ fn pnjlim_follows_ngspice_devpnjlim_branch_by_branch() {
         })
         .expect("analog.msl declares pnjlim with a body");
     let run = |new: f64, old: f64| -> f64 {
-        let mut env = BTreeMap::from([("new".to_string(), f64_eval::V::F(new)), ("old".to_string(), f64_eval::V::F(old)), ("nvt".to_string(), f64_eval::V::F(0.025)), ("vcrit".to_string(), f64_eval::V::F(0.6))]);
+        let mut env = BTreeMap::from([("new".to_string(), f64_eval::StandardValue::Float(new)), ("old".to_string(), f64_eval::StandardValue::Float(old)), ("nvt".to_string(), f64_eval::StandardValue::Float(0.025)), ("vcrit".to_string(), f64_eval::StandardValue::Float(0.6))]);
         match f64_eval::BodyEvaluator::block(&body, &mut env) {
-            f64_eval::V::F(x) => x,
-            f64_eval::V::B(_) => panic!("pnjlim returns a number"),
+            f64_eval::StandardValue::Float(x) => x,
+            f64_eval::StandardValue::Boolean(_) => panic!("pnjlim returns a number"),
         }
     };
     let (vt, vcrit) = (0.025_f64, 0.6_f64);
@@ -606,7 +606,7 @@ fn transient_is_the_kind_and_tran_the_module() {
         .source("top.msl", "nature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\nmodule M(a: Line, b: Line, in en: Bit) { let k = analysis(Analysis::Transient); let g = Tran(a, b, en); }\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
-    let tran = StdDeclarations::resolved_decl(&design, "Tran").expect("Tran resolves to a declaration");
+    let tran = StdDeclarations::resolved_declaration(&design, "Tran").expect("Tran resolves to a declaration");
     assert!(tran.as_module().is_some() && tran.crate_name().is_std());
     assert_eq!(tran.file().name(), "nets.msl");
     let kind = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == "Analysis::Transient").expect("the model writes Analysis::Transient");
@@ -746,7 +746,7 @@ fn embedded_list_names_every_file_once() {
     let design = StdDesign::embedded();
     let names: Vec<String> = design.std_crate().files().iter().map(|f| f.name().rsplit('/').next().unwrap().to_string()).collect();
     assert_eq!(names[0], "lib.msl", "the root is first");
-    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_dir()).expect("the std directory exists").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".msl")).collect();
+    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_directory()).expect("the std directory exists").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".msl")).collect();
     on_disk.sort();
     let mut sorted = names.clone();
     sorted.sort();
@@ -930,7 +930,7 @@ fn no_pom_test_was_removed() {
 fn std_holds_no_removed_form() {
     // VS-08 AC 1 (§1.2.6, §1.4.6, §1.5.12): the files of `std` write no `&` borrow, no `*x` dereference, no `mut`,
     // no `Clone` or `Copy` and no lifetime; the drives of a resolved net are an array under a const parameter.
-    for entry in std::fs::read_dir(StdDesign::std_dir()).expect("the std directory") {
+    for entry in std::fs::read_dir(StdDesign::std_directory()).expect("the std directory") {
         let path = entry.expect("an entry").path();
         let text = std::fs::read_to_string(&path).expect("a std file");
         for (number, line) in text.lines().enumerate() {
@@ -940,7 +940,7 @@ fn std_holds_no_removed_form() {
             }
         }
     }
-    let nets = std::fs::read_to_string(StdDesign::std_dir().join("nets.msl")).expect("nets.msl");
+    let nets = std::fs::read_to_string(StdDesign::std_directory().join("nets.msl")).expect("nets.msl");
     for item in ["pub fn strongest<const N: usize>(d: [Driven; N]) -> Driven", "pub fn sum<const N: usize>(d: [f64; N]) -> f64"] {
         assert!(nets.contains(item), "nets.msl holds `{item}`");
     }

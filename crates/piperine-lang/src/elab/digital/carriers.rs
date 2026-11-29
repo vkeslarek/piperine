@@ -180,7 +180,7 @@ impl DigitalLowering<'_, '_, '_> {
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
                 }
-                let resolved_nature = match self.state.consts.typed_carrier(decl).as_ref() {
+                let resolved_nature = match self.state.constants.typed_carrier(decl).as_ref() {
                     Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
                     _ => None,
                 };
@@ -212,7 +212,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elab) fn carried_type(&mut self, decl: DeclarationId) -> Option<ValueType> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
-        let carried = match self.state.consts.typed_carrier(decl).as_ref() {
+        let carried = match self.state.constants.typed_carrier(decl).as_ref() {
             Some(CheckedType::Carrier { value, .. }) => self.values().stored_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
@@ -238,7 +238,7 @@ impl DigitalLowering<'_, '_, '_> {
             DeclarationKind::Signal(s) => (CarrierRole::Signal, s.initial_value),
             _ => return None,
         };
-        let resolved = match self.state.consts.typed_carrier(decl).as_ref() {
+        let resolved = match self.state.constants.typed_carrier(decl).as_ref() {
             Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
             Some(array) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { nature, .. } if self.state.design.is_resolved_nature(*nature)) => {
                 self.refuse(data.file, data.span, DigitalForm::ArrayOfResolvedCarriers);
@@ -260,16 +260,16 @@ impl DigitalLowering<'_, '_, '_> {
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
                 let shape = array.clone()?;
-                Some(self.generated_array_init(decl, expr, &shape, &ty)?)
+                Some(self.generated_array_initial_value(decl, expr, &shape, &ty)?)
             }
             Some(expr) if array.is_some() => {
                 let shape = array.clone()?;
-                Some(self.array_init(decl, expr, &shape, &ty, frame)?)
+                Some(self.array_initial_value(decl, expr, &shape, &ty, frame)?)
             }
             Some(expr) => match self.values().hand_written_encode(decl) {
-                Some((encode, arguments)) => Some(self.values().encoded_init(expr, encode, &arguments, frame)?),
+                Some((encode, arguments)) => Some(self.values().encoded_initial_value(expr, encode, &arguments, frame)?),
                 None => {
-                    let value = self.carrier_init(expr, frame)?;
+                    let value = self.carrier_initial_value(expr, frame)?;
                     Some(self.values().ir_constant(value, &ty))
                 }
             },
@@ -288,7 +288,7 @@ impl DigitalLowering<'_, '_, '_> {
             None => None,
         };
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
-        Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.decl(decl), count: array.map(|shape| shape.count()) })
+        Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.declaration(decl), count: array.map(|shape| shape.count()) })
     }
 
     /// The carrier of the resolved port or signal `decl` of the nature `nature`: it reads the nature's `value` and is driven
@@ -305,18 +305,18 @@ impl DigitalLowering<'_, '_, '_> {
         let ty = self.carried_type(decl)?;
         let init = match init {
             Some(expr) => {
-                let value = self.carrier_init(expr, frame)?;
+                let value = self.carrier_initial_value(expr, frame)?;
                 Some(self.values().ir_constant(value, &driven))
             }
             None if picked => self.default_constant(&chosen.driven, &driven),
             None => None,
         };
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.decl(decl), count: None })
+        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.declaration(decl), count: None })
     }
 
     /// The `impl Resolve` the resolved carrier `decl` of `nature` is driven by, and whether a drive picked it: the one the
-    /// first drive picked (§5.2.15), else the nature's only one, else the one whose `X` is `V`.
+    /// first drive picked (§5.2.15), else the nature's only one, else the one whose `X` is `StandardValue`.
     pub(in crate::elab) fn chosen_resolve_impl(&self, decl: DeclarationId, nature: DeclarationId) -> Option<(crate::types::ResolveImpl, bool)> {
         let impls = self.state.types.resolve_impls(nature).to_vec();
         let picked = self.concrete_implementation(decl, nature);
@@ -332,17 +332,17 @@ impl DigitalLowering<'_, '_, '_> {
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the
     /// params of its frame (§5.2.3, §5.1.5): a param it reads is a key param of the body, so each
     /// variant folds its own value (`structural.rs`). `None` is a diagnostic.
-    pub(super) fn carrier_init(&mut self, expr: BodyExpressionId, frame: usize) -> Option<TypeConstant> {
+    pub(super) fn carrier_initial_value(&mut self, expr: BodyExpressionId, frame: usize) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(frame);
-        self.carrier_init_over(expr, &bindings)
+        self.carrier_initial_value_over(expr, &bindings)
     }
 
     /// The initial value `expr` of a carrier folded over `bindings`: the params of its frame, and the loop variables of the
     /// iteration of a carrier declared in generation. `None` is a diagnostic.
-    pub(super) fn carrier_init_over(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
+    pub(super) fn carrier_initial_value_over(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
         let bindings = bindings.clone();
         // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
-        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &bindings) } else { self.state.consts.value(expr, &bindings) };
+        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &bindings) } else { self.state.constants.value(expr, &bindings) };
         match folded {
             Ok(value) => Some(value),
             Err(fault) => {
@@ -356,7 +356,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
     fn default_initial_value(&mut self, decl: DeclarationId, stored: &ValueType) -> Option<TypeConstant> {
-        let Some(CheckedType::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl) else { return None };
         self.default_constant(&value, stored)
     }
 
@@ -399,10 +399,10 @@ impl DigitalLowering<'_, '_, '_> {
                 _ => None,
             })
             .collect::<Option<_>>()?;
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(function, &arguments));
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
         // a unit variant of an enum with no field is its tag, no composite
-        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &Bindings::new()) } else { self.state.consts.value(expr, &Bindings::new()) };
-        self.state.consts.set_substitution(outer);
+        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &Bindings::new()) } else { self.state.constants.value(expr, &Bindings::new()) };
+        self.state.constants.set_substitution(outer);
         let value = folded.ok()?;
         Some(self.values().ir_constant(value, stored))
     }

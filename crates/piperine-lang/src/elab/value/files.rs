@@ -120,7 +120,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn read_included_files(&mut self) {
         let consts: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|decl| self.is_text_const(*decl)).collect();
         for decl in consts {
-            if let Err(fault) = self.state.consts.text(decl) {
+            if let Err(fault) = self.state.constants.text(decl) {
                 self.const_fault(&fault, "an `include_str!`");
             }
         }
@@ -131,7 +131,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn names_unreadable_file(&mut self, expr: BodyExpressionId) -> bool {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
         match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(Resolution::Declaration(decl)) if self.is_text_const(decl) => self.state.consts.text(decl).is_err(),
+            Some(Resolution::Declaration(decl)) if self.is_text_const(decl) => self.state.constants.text(decl).is_err(),
             _ => false,
         }
     }

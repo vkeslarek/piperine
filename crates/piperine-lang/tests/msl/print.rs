@@ -123,7 +123,7 @@ fn print_is_idempotent_over_corpus() {
 }
 
 #[test]
-fn printer_preserves_docs_and_attrs() {
+fn printer_preserves_docs_and_attributes() {
     // One fixture with a doc comment and an attribute on every node kind that
     // carries them: file, item, field, variant, impl item, module, port,
     // module item, match arm.

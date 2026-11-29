@@ -2051,7 +2051,7 @@ Proof: run tcomp | test a_value_for_an_option_parameter_is_some_of_it ... ok
 Proof: run tbuck | test what_stays_outside_is_p0001_by_name ... ok
 
 **C62** - The seven M1 twins elaborate to their unedited golden texts. (DIG-07, AC 2; T36)
-Proof: run edig | test the_m1_goldens_are_unchanged ... ok
+Proof: run edig | test digital::the_core_goldens_are_unchanged ... ok
 
 **C63** - `Types::check` of `Buck` from `examples/buck` gives zero diagnostics. (DIG-07, AC 3; T16)
 Proof: run tbuck | test the_buck_type_checks_with_no_diagnostic ... ok
@@ -2252,7 +2252,7 @@ Proof: run bpower | test a_gate_change_makes_two_time_points ... ok
 Proof: run ebuck | test six_slice_bodies_equal_their_hand_built_fixtures ... ok
 
 **C129** - `Dpwm` and `A2D` from source print as their fixtures plus only the listed items, each present. (DIG-14, AC 2; T37)
-Proof: run ebuck | test dpwm_and_a2d_differ_only_as_listed ... ok
+Proof: run ebuck | test buck_converter::dpwm_and_analog_to_digital_differ_only_as_listed ... ok
 
 **C130** - `clk` changes at `k × 2.5 ns`, `k` = 1 to 40, and at no other time in 100 ns. (DIG-14, AC 3; T48)
 Proof: run bdpwm | test the_oscillator_toggles_every_half_period ... ok
@@ -2381,7 +2381,7 @@ Proof: run project | test a_diagnostic_is_returned_with_its_stage ... ok
 Proof: run edig | test a_placement_records_its_carrier_bindings ... ok
 
 **C172** - A net's `init` is the folded initial value of the carrier that declares it, and none when it has none (the elaboration half of `ir-rust` F-B2). (DIG-09, AC 1; T28)
-Proof: run edig | test a_net_takes_the_init_of_its_declaring_carrier ... ok
+Proof: run edig | test digital::a_net_takes_the_initial_value_of_its_declaring_carrier ... ok
 
 **C173** - A hoisted carrier named `gate.x` or `above$0.init$0.up` compiles with no `rustc` warning and keeps its IR name on its ABI pin (the generated-code half of DIG-10 AC 1; contract.md D9). (DIG-10, AC 1; T40)
 Proof: run amended | test hoisted_names_print_as_rust_identifiers ... ok

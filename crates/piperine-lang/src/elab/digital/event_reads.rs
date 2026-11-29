@@ -23,12 +23,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// event `k` and the continuous conjuncts `c` of its guard. `None` after a diagnostic.
     pub(in crate::elab) fn lower_event_read(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         // `x[i].changed()` at an index only run time knows is not an event: it reads the element's change (CV-24)
-        if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.peel_parens(expr)).kind.clone()
-            && self.state.types.builtin(self.peel_parens(expr)) == Some(Builtin::Changed)
+        if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone()
+            && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
             && let Lookup::Found(element) = self.element_lookup(scope, *recv)
             && element.constant.is_none()
         {
-            let origin = self.expr_origin(expr);
+            let origin = self.expression_origin(expr);
             return Some(self.element_changed(scope, element, origin));
         }
         let disjuncts = self.disjuncts(scope, expr)?;

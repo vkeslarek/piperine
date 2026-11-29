@@ -73,7 +73,7 @@ impl StructureLowering<'_, '_, '_> {
             CheckedType::UnsignedInteger(width) | CheckedType::Integer(width) if *width > 64 => {
                 let signed = matches!(ty, CheckedType::Integer(_));
                 let limbs = piperine_numbers::decimal::DecimalText::integer(text, *width, signed).ok_or_else(|| format!("it is not an integer literal of {} in its range", ty.name(self.state.design)))?;
-                Ok(self.state.consts.wide_constant(&piperine_numbers::dynamic::DynamicInteger::from_pattern(*width, signed, &limbs)))
+                Ok(self.state.constants.wide_constant(&piperine_numbers::dynamic::DynamicInteger::from_pattern(*width, signed, &limbs)))
             }
             CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => {
                 let (low, high) = Self::integer_range(ty);

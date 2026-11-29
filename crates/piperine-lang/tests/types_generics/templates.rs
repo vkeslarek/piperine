@@ -138,7 +138,7 @@ module Wrong(a: E, in b: Bit) { }\nmodule Short(a: E) { }\n\
 module Bank<C: Fn(E, E)>(x: E, y: E) { cell: C; let first = cell(x, y); }\n";
 
 #[test]
-fn a_module_whose_ports_match_fits_fn_p_names_not_counting() {
+fn a_module_whose_ports_match_fits_fn_parameter_names_not_counting() {
     // §8.4.5 (GN-23 AC 1): `Pair(a, b)` and `Twin(p, q)` have the types and directions of `Fn(E, E)`, names not counting
     let source = TemplateSource::new(&format!("{BANK}module Top(x: E, y: E) {{ let one = Bank::<Pair>(x, y) {{ cell: Pair {{ cs: 3.0 }} }}; let two = Bank::<Twin>(x, y) {{ cell: Twin {{ }} }}; }}"));
     assert_eq!(source.codes(), Vec::<String>::new(), "{}", source.message());

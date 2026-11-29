@@ -1491,7 +1491,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C3** - every row of the removed-forms table carries one of the four codes and a replacement, and no row starts with a code (POL-01, AC 3)
-Proof: run spec_structure | test b36_rows_carry_a_code_and_a_replacement ... ok
+Proof: run spec_structure | test structure::error_code_rows_carry_a_code_and_a_replacement ... ok
 
 **C4** - Appendix H exists with its nine groups and the ten iterator adaptors (POL-02, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1503,13 +1503,13 @@ Proof: run spec_structure | test every_method_called_in_a_spec_fence_is_catalogu
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
 **C7** - the §0.8 file map and the mkdocs nav both list `appendix_h_library.md` (POL-02, AC 4)
-Proof: run spec_structure | test appendix_h_is_in_the_file_map_and_nav ... ok
+Proof: run spec_structure | test structure::appendix_methods_is_in_the_file_map_and_navigation ... ok
 
 **C8** - `T: PartialOrd`, `#[derive(Default)]` and a catalogue type resolve to built-in rows with no `E0161` (POL-02, AC 5)
 Proof: run resolve | test catalogue_traits_and_types_resolve ... ok
 
 **C9** - the `Trait` and `Type` rows of `BUILTINS` equal Appendix H's lists plus `Repr`, `Nature`, `Fn` and the §1 types (POL-02, AC 6)
-Proof: run resolve | test builtin_table_matches_appendix_h ... ok
+Proof: run body | test resolve::builtin_table_matches_appendix_methods ... ok
 
 **C10** - §6 rule 11, A.1 rule 8 and §3.4.2 say `core name`; no sentence calls `gnd` a prelude name (POL-03, AC 1) (retired by code-clarity T11: a pin on a sentence of the specification; the test was already gone)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1641,7 +1641,7 @@ Proof: run body | test function_pointer_type_round_trips ... ok
 Proof: run errors | test removed_rust_forms_report_targeted_messages ... ok
 
 **C53** - the fixture table has one entry per B.3.6 row (POL-09, AC 6)
-Proof: run errors | test every_b36_row_has_a_fixture ... ok
+Proof: run errors | test errors::every_error_code_row_has_a_fixture ... ok
 
 **C54** - a body `let` with an annotation gives one `E0900` saying so (POL-09, AC 7)
 Proof: run errors | test body_let_annotation_has_its_own_message ... ok
@@ -1668,13 +1668,13 @@ Proof: run print | test field_shorthand_prints_as_written ... ok
 Proof: run classify | test shorthand_field_binds_param_and_reads_the_local ... ok
 
 **C62** - docs and attributes before a `let`, an expression statement, a contribution and a commit attach to the statement (POL-12, AC 1)
-Proof: run parser | test docs_and_attrs_attach_to_statements ... ok
+Proof: run errors | test parser::docs_and_attributes_attach_to_statements ... ok
 
 **C63** - a dangling doc comment is one `E0900` at the comment with its own message (POL-12, AC 2)
 Proof: run errors | test dangling_doc_comment_has_its_own_message ... ok
 
 **C64** - docs and attributes attach to reactions, definitions, generation and nature fields (POL-12, AC 3)
-Proof: run parser | test docs_and_attrs_attach_to_hardware_items ... ok
+Proof: run errors | test parser::docs_and_attributes_attach_to_hardware_items ... ok
 
 **C65** - docs in every new position round-trip through the printer (POL-12, AC 4)
 Proof: run print | test statement_and_hardware_docs_round_trip ... ok
@@ -1818,16 +1818,16 @@ Proof: run reflect | test collections_list_project_files_only ... ok
 Proof: run reflect | test design_has_a_collection_and_lookup_per_item_kind ... ok
 
 **C112** - `children()` and `parent()` are inverse over every expression form (POL-20, AC 4)
-Proof: run body | test expr_children_and_parent_are_inverse ... ok
+Proof: run body | test body::expression_children_and_parent_are_inverse ... ok
 
 **C113** - `exprs()` lists a body's expressions in pre-order and skips nested items (POL-20, AC 5)
-Proof: run body | test decl_exprs_is_preorder_over_the_body ... ok
+Proof: run body | test body::declaration_expressions_is_preorder_over_the_body ... ok
 
 **C114** - a body is walked through `Block`, `Stmt::children()` and `Expr::stmt()` without raw ids (POL-20, AC 6)
-Proof: run body | test block_and_stmt_handles_walk_a_body ... ok
+Proof: run body | test body::block_and_statement_handles_walk_a_body ... ok
 
 **C115** - argument and field handles expose name, value and the declaration they bind (POL-20, AC 7)
-Proof: run classify | test arg_and_field_handles_expose_name_value_target ... ok
+Proof: run body | test classify::argument_and_field_handles_expose_name_value_target ... ok
 
 **C116** - `Instance::builtin()` names `cross` and `ddt` and is none for a user module (POL-20, AC 8)
 Proof: run body | test classify::a_core_module_instance_names_its_std_declaration ... ok
@@ -1851,7 +1851,7 @@ Proof: run design | test member_tables_scale_subquadratically ... ok
 Proof: run design | test name_lookups_do_not_scan ... ok
 
 **C123** - mapping.md maps all 65 constructs of B.1.2 to a POM type or method (POL-22, AC 1)
-Proof: run docs | test every_b1_construct_is_mapped ... ok
+Proof: run body | test docs::every_construct_is_mapped ... ok
 
 **C124** - no page of docs/pom lists `(s)` as a place (POL-22, AC 2)
 Proof: run docs | test place_has_no_parenthesized_form_in_the_docs ... ok

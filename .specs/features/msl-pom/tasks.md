@@ -1105,7 +1105,7 @@ Proof: run tree | test ports_in_order_with_direction_type_default ... ok
 Proof: run tree | test params_type_default_where_required ... ok
 
 **C15** - `pub signal sn: Electrical = 0.0;` exposes `is_pub()`, its type and its initial value (POM-03, AC 3)
-Proof: run tree | test signal_pub_type_init ... ok
+Proof: run body | test tree::signal_pub_type_initial_value ... ok
 
 **C16** - `let (r, f) = (a, b);` exposes two named expressions sharing one `Let` item whose `value()` is the tuple (POM-03, AC 4)
 Proof: run tree | test body_let_pattern_names_each_component ... ok
@@ -1129,7 +1129,7 @@ Proof: run tree | test nature_quantities_and_kind ... ok
 Proof: run tree | test struct_fields_and_enum_variants ... ok
 
 **C23** - `extern "C" fn f(x: f64) -> f64;` exposes `abi() == "C"`, one param, the return type and no body; a method's first param is `self` (POM-04, AC 3)
-Proof: run tree | test fn_abi_params_ret_body ... ok
+Proof: run body | test tree::fn_abi_params_return_type_body ... ok
 
 **C24** - each `impl` exposes its self type, its trait and its items; a trait exposes its supertraits and items (POM-04, AC 4)
 Proof: run tree | test impl_and_trait_parts ... ok
@@ -1159,7 +1159,7 @@ Proof: run tree | test behavior_generic_names ... ok
 Proof: run corpus | test every_spec_block_round_trips_to_its_ast ... ok
 
 **C33** - each body node's `text()` is the authored text of that node and its `enclosing()` is the nearest declaration (POM-06, AC 2)
-Proof: run body | test node_text_is_authored_text_and_enclosing_is_nearest_decl ... ok
+Proof: run body | test body::node_text_is_authored_text_and_enclosing_is_nearest_declaration ... ok
 
 **C34** - each of the 31 expression forms yields one node of the matching `ExprKind` (POM-06, AC 3)
 Proof: run body | test every_expression_form_has_its_kind ... ok
@@ -1306,7 +1306,7 @@ Proof: run docs | test every_public_pom_type_has_a_heading ... ok
 Proof: run docs | test every_reflection_method_is_documented ... ok
 
 **C82** - every production name of Appendix B.3.2 is in a row of the mapping table of `docs/pom/mapping.md` that names a POM type (POM-13, AC 3)
-Proof: run docs | test every_b3_production_is_mapped ... ok
+Proof: run body | test docs::every_production_is_mapped ... ok
 
 **C83** - every `msl` fence of `docs/pom/*.md` builds with no parse diagnostic (POM-13, AC 4)
 Proof: run docs | test msl_fences_parse_clean ... ok
@@ -1315,7 +1315,7 @@ Proof: run docs | test msl_fences_parse_clean ... ok
 Proof: `cargo test -p piperine-lang --doc pom::guide 2>&1 | tee /dev/stderr | grep -qE 'test result: ok\. [1-9][0-9]+ passed'`
 
 **C85** - `mkdocs.yml` lists every `docs/pom/*.md` file in its `nav` (POM-13, AC 6)
-Proof: run docs | test mkdocs_nav_lists_every_pom_page ... ok
+Proof: run body | test docs::mkdocs_navigation_lists_every_pom_page ... ok
 
 **C86** - every `rust`, `rust,fragment` and `rust,compile_fail` fence of `docs/spec/*.md` builds, and `check()` reports no broken invariant (POM-14, AC 1)
 Proof: run corpus | test every_spec_block_builds_with_consistent_invariants ... ok

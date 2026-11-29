@@ -74,15 +74,15 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Binds the halves of both operands to locals, the binding statements added to `stmts`.
     fn hold_operands(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: IrOrigin) -> OptionOperands {
-        let payload = self.type_of(left.val);
+        let payload = self.type_of(left.value);
         let mut hold = |this: &mut Self, value: LoweredExpr| {
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("option$cmp{local}"), value_type: this.type_of(value), mutable: false });
-            stmts.push(this.stmt(Statement::Let { local, initial_value: value }));
+            stmts.push(this.statement(Statement::Let { local, initial_value: value }));
             local
         };
-        let left = (hold(self, left.is), hold(self, left.val));
-        let right = (hold(self, right.is), hold(self, right.val));
+        let left = (hold(self, left.is), hold(self, left.value));
+        let right = (hold(self, right.is), hold(self, right.value));
         OptionOperands { left, right, payload, origin }
     }
 

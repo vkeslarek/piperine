@@ -39,7 +39,7 @@ struct ArmTest {
 /// the source wrote `None` or `Some(..)`.
 pub(in crate::elab) struct Pair {
     pub(in crate::elab) is: LoweredExpr,
-    pub(in crate::elab) val: LoweredExpr,
+    pub(in crate::elab) value: LoweredExpr,
     pub(in crate::elab) literal: Option<bool>,
 }
 
@@ -78,7 +78,7 @@ impl ValueLowering<'_, '_, '_> {
         for before in earlier {
             if let Some(test) = self.pattern_test(scope, &subject, *before) {
                 let ty = ValueType::Bool;
-                tests.push(self.elaboration.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ty, self.expr_origin(scrutinee)));
+                tests.push(self.elaboration.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ty, self.expression_origin(scrutinee)));
             }
         }
         if let Some(pat) = pat
@@ -121,8 +121,8 @@ impl ValueLowering<'_, '_, '_> {
         let test = match arm.guard {
             None => matched.test,
             Some(guard) => {
-                let origin = self.expr_origin(guard);
-                let held = self.lower_expr(scope, guard)?;
+                let origin = self.expression_origin(guard);
+                let held = self.lower_expression(scope, guard)?;
                 Some(match matched.test {
                     Some(test) => self.both(test, held, origin),
                     None => held,
@@ -135,11 +135,11 @@ impl ValueLowering<'_, '_, '_> {
     /// The value of an arm body: the body itself, or, for a `match` of `Option` values, the
     /// `half` of its pair.
     pub(super) fn lower_arm_value(&mut self, scope: &mut Scope, body: BodyExpressionId, half: Option<LevelPart>) -> Option<LoweredExpr> {
-        let Some(half) = half else { return self.lower_expr(scope, body) };
+        let Some(half) = half else { return self.lower_expression(scope, body) };
         let pair = self.lower_option(scope, body)?;
         Some(match half {
             LevelPart::Is => pair.is,
-            LevelPart::Value => pair.val,
+            LevelPart::Value => pair.value,
         })
     }
 
@@ -150,7 +150,7 @@ impl ValueLowering<'_, '_, '_> {
         if lets.is_empty() {
             return Some(lowered);
         }
-        let (ty, origin) = (self.type_of(lowered), self.expr_origin(body));
+        let (ty, origin) = (self.type_of(lowered), self.expression_origin(body));
         let block = self.emit(Expression::Block { statements: lets.clone(), value: Some(lowered) }, ty, origin);
         self.note_block(block, &lets, Some(lowered));
         Some(block)
@@ -183,7 +183,7 @@ impl ValueLowering<'_, '_, '_> {
             let own = AnalogLowering::enter_arm(scope, test, true);
             let condition = match arm.guard {
                 Some(_) => ArmCondition::Guarded,
-                None => ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(|a| a.pattern).collect(), pat: (!last).then_some(arm.pattern) },
+                None => ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(|a| a.pattern).collect(), pattern: (!last).then_some(arm.pattern) },
             };
             scope.analog.guards.push(condition);
             // The names of a guarded arm are bound before the first test, so its guard reads them;
@@ -269,9 +269,9 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn lower_option_slot(&mut self, scope: &mut Scope, slot: Option<BodyExpressionId>, payload: &CheckedType, at: BodyExpressionId) -> Option<[LoweredExpr; 2]> {
         if let Some(arg) = slot {
             let pair = self.lower_option(scope, arg)?;
-            return Some([pair.is, pair.val]);
+            return Some([pair.is, pair.value]);
         }
-        let origin = self.expr_origin(at);
+        let origin = self.expression_origin(at);
         let Some(payload) = self.value_type(payload) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(at).span, ValueForm::OptionParameterWhosePayloadHasNoValue);
             return None;
@@ -294,7 +294,7 @@ impl ValueLowering<'_, '_, '_> {
         let packed = ValueType::Option(Box::new(payload.clone()));
         match (scope.values.params.get(&decl), self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.params.get(&decl)).copied()) {
             (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expression::Param(*index), packed, origin.clone())),
-            (_, Some(value)) => Some(self.constant_expr(value, packed, origin.clone())),
+            (_, Some(value)) => Some(self.constant_expression(value, packed, origin.clone())),
             _ => None,
         }
     }
@@ -302,16 +302,16 @@ impl ValueLowering<'_, '_, '_> {
     /// The pair an `Option` expression lowers to. `None` after a diagnostic.
     pub(in crate::elab) fn lower_option(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<Pair> {
         let node = self.state.design.expression_node(expr).clone();
-        let origin = self.expr_origin(expr);
+        let origin = self.expression_origin(expr);
         let (file, span) = (scope.values.file, node.span);
         let refused = |this: &mut Self| {
             this.refuse(file, span, ValueForm::FormOfOptionValue);
             None
         };
         if self.state.types.implicit_some(expr) {
-            let val = self.lower_expr(scope, expr)?;
+            let val = self.lower_expression(scope, expr)?;
             let is = self.emit(Expression::Bool(true), ValueType::Bool, origin);
-            return Some(Pair { is, val, literal: Some(true) });
+            return Some(Pair { is, value: val, literal: Some(true) });
         }
         let Some(payload) = self.payload_type(expr) else {
             self.refuse(scope.values.file, node.span, ValueForm::OptionWhosePayloadHasNoValueIn);
@@ -326,8 +326,8 @@ impl ValueLowering<'_, '_, '_> {
             // one element of an array of `Option`s: the two halves of the packed element, each unpacked from the read
             BodyExpressionKind::Index { expression: base, index } if matches!(self.typed(*base), Some(CheckedType::Array(..))) => {
                 self.option_halves(&payload, &origin, |this| {
-                    let whole = this.lower_expr(scope, *base)?;
-                    let at = this.lower_expr(scope, *index)?;
+                    let whole = this.lower_expression(scope, *base)?;
+                    let at = this.lower_expression(scope, *index)?;
                     Some(this.emit(Expression::Index { expression: whole, index: at }, ValueType::Option(Box::new(payload.clone())), origin.clone()))
                 })
             }
@@ -340,15 +340,15 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Temperature))) => Some(self.analog().lower_temperature_pair(origin)),
             BodyExpressionKind::Call { arguments: args, .. } if matches!(self.typed(expr), Some(CheckedType::Option(_))) && self.is_some_call(expr) => {
                 let [arg] = args.as_slice() else { return refused(self) };
-                let val = self.lower_expr(scope, arg.value)?;
+                let val = self.lower_expression(scope, arg.value)?;
                 let is = self.emit(Expression::Bool(true), ValueType::Bool, origin);
-                Some(Pair { is, val, literal: Some(true) })
+                Some(Pair { is, value: val, literal: Some(true) })
             }
             // `Option::<T>::default()` is `None` (H.8 rule 4).
             BodyExpressionKind::Call { .. } if matches!(self.state.types.default_of(expr), Some(CheckedType::Option(_))) => {
                 let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 let Some(val) = self.zero(&payload, origin) else { return refused(self) };
-                Some(Pair { is, val, literal: Some(false) })
+                Some(Pair { is, value: val, literal: Some(false) })
             }
             // `T::decode(levels)` of a `T: Repr` parameter: the value the levels give, per instance (`levels.rs`).
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.state.types.callee(expr).is_none() && let Some(decoded) = self.lower_parameter_decode(scope, expr, *callee, args, &origin) => decoded,
@@ -364,7 +364,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Field { expression: recv, name, .. } if matches!(self.typed(*recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) => {
                 let index = self.field_index(&self.typed(*recv)?, &name.text)?;
                 self.option_halves(&payload, &origin, |this| {
-                    let base = this.lower_expr(scope, *recv)?;
+                    let base = this.lower_expression(scope, *recv)?;
                     Some(this.emit(Expression::Field { expression: base, index }, ValueType::Option(Box::new(payload.clone())), origin.clone()))
                 })
             }
@@ -394,7 +394,7 @@ impl ValueLowering<'_, '_, '_> {
                 let is = self.lower_match(scope, *scrutinee, arms, ValueType::Bool, Some(LevelPart::Is), origin.clone());
                 let val = self.lower_match(scope, *scrutinee, arms, payload, Some(LevelPart::Value), origin);
                 scope.values.decisions -= 1;
-                Some(Pair { is: is?, val: val?, literal: None })
+                Some(Pair { is: is?, value: val?, literal: None })
             }
             // `if let p = s { a } else { b }` of `Option`s: the same, a `match` of two arms.
             BodyExpressionKind::If { condition: cond, then, else_: Some(else_) } => {
@@ -402,7 +402,7 @@ impl ValueLowering<'_, '_, '_> {
                     self.lower_if_let(scope, *cond, then, Some(*else_), ValueType::Bool, Some(LevelPart::Is), origin.clone()),
                     self.lower_if_let(scope, *cond, then, Some(*else_), payload, Some(LevelPart::Value), origin),
                 );
-                Some(Pair { is: is?, val: val?, literal: None })
+                Some(Pair { is: is?, value: val?, literal: None })
             }
             BodyExpressionKind::Block(block) => match block.statements.as_slice() {
                 [stmt] => match self.state.design.statement_node(*stmt).kind.clone() {
@@ -424,7 +424,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         let is = half(self, LevelPart::Is, ValueType::Bool)?;
         let val = half(self, LevelPart::Value, payload.clone())?;
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 
     /// The pair a name of `Option` type lowers to: `None`, an `Option` local or input, a param, a carrier, or the initializer
@@ -436,16 +436,16 @@ impl ValueLowering<'_, '_, '_> {
             resolution if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => {
                 let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 let Some(val) = self.zero(&payload, origin) else { return self.refuse_option_form(scope.values.file, span) };
-                Some(Pair { is, val, literal: Some(false) })
+                Some(Pair { is, value: val, literal: Some(false) })
             }
             // an `Option` parameter or `let` of a `fn` expanded in a differentiated value: the pair it holds
-            Resolution::Declaration(decl) if let Some((is, val)) = scope.analog.option_values.get(&decl).copied() => Some(Pair { is, val, literal: None }),
+            Resolution::Declaration(decl) if let Some((is, val)) = scope.analog.option_values.get(&decl).copied() => Some(Pair { is, value: val, literal: None }),
             Resolution::Declaration(decl) => match (scope.values.options.get(&decl).copied(), self.structure().input_of(scope, decl)) {
                 (Some((is, val)), _) => {
                     let (is_ty, val_ty) = (scope.values.locals[is as usize].value_type.clone(), scope.values.locals[val as usize].value_type.clone());
                     let is = self.emit(Expression::Local(is), is_ty, origin.clone());
                     let val = self.emit(Expression::Local(val), val_ty, origin);
-                    Some(Pair { is, val, literal: None })
+                    Some(Pair { is, value: val, literal: None })
                 }
                 // An `Option` value input of a hoisted module: the caller's argument, in the
                 // caller's frame (an `f64` given there is `Some` of it, §3.2.3).
@@ -454,7 +454,7 @@ impl ValueLowering<'_, '_, '_> {
                 (None, Some(None)) => {
                     let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                     let Some(val) = self.zero(&payload, origin) else { return self.refuse_option_form(scope.values.file, span) };
-                    Some(Pair { is, val, literal: Some(false) })
+                    Some(Pair { is, value: val, literal: Some(false) })
                 }
                 // A body `let` or a `const` of `Option` type reads its initializer where it is
                 // read: it holds only literals and consts, so every read has the same levels
@@ -467,7 +467,7 @@ impl ValueLowering<'_, '_, '_> {
                     let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
                     let packed = self.option_param_read(scope, decl, &payload, &origin)?;
                     let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, payload.clone(), origin);
-                    Some(Pair { is, val, literal: None })
+                    Some(Pair { is, value: val, literal: None })
                 }
                 (None, None) if let Some(carrier) = self.structure().frame_carrier(scope.values.frame, decl) => {
                     let half = |this: &mut Self, part: LevelPart, ty: ValueType| {
@@ -476,7 +476,7 @@ impl ValueLowering<'_, '_, '_> {
                     };
                     let is = half(self, LevelPart::Is, ValueType::Bool)?;
                     let val = half(self, LevelPart::Value, payload.clone())?;
-                    Some(Pair { is, val, literal: None })
+                    Some(Pair { is, value: val, literal: None })
                 }
                 (None, None) => match self.body_let_value(decl).or_else(|| self.const_value(decl)) {
                     Some(value) => self.lower_option(scope, value),
@@ -496,29 +496,29 @@ impl ValueLowering<'_, '_, '_> {
             _ => (IrMethod::MulOverflows, BinaryOp::Mul),
         };
         let [arg] = args else { return self.refuse_option_form(scope.values.file, self.state.design.expression_node(expr).span) };
-        let (a, b) = (self.lower_expr(scope, recv)?, self.lower_expr(scope, arg.value)?);
+        let (a, b) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, arg.value)?);
         let overflowed = self.emit(Expression::Method { method: overflows, receiver: a, arguments: vec![b] }, ValueType::Bool, origin.clone());
         let is = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: overflowed }, ValueType::Bool, origin.clone());
-        let (a, b) = (self.lower_expr(scope, recv)?, self.lower_expr(scope, arg.value)?);
+        let (a, b) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, arg.value)?);
         let val = self.emit(Expression::Binary { operator: op, left: a, right: b }, payload, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 
     /// `if c { a } else { b }` of `Option`s: the flag and the payload each an `if` on `c`.
     fn lower_option_if(&mut self, scope: &mut Scope, expr: BodyExpressionId, cond: BodyExpressionId, then: &crate::pom::BlockNode, else_: BodyExpressionId, payload: ValueType, origin: IrOrigin) -> Option<Pair> {
         let [stmt] = then.statements.as_slice() else { return self.refuse_option_form(scope.values.file, self.state.design.expression_node(expr).span) };
         let crate::pom::BodyStatementKind::Expression { expression: then_value, semi: false } = self.state.design.statement_node(*stmt).kind.clone() else { return self.refuse_option_form(scope.values.file, self.state.design.expression_node(expr).span) };
-        let first = self.lower_expr(scope, cond)?;
+        let first = self.lower_expression(scope, cond)?;
         scope.analog.nesting += 1;
         let (then, otherwise) = (self.lower_option(scope, then_value), self.lower_option(scope, else_));
         scope.analog.nesting -= 1;
         let (then, otherwise) = (then?, otherwise?);
-        let second = self.lower_expr(scope, cond)?;
+        let second = self.lower_expression(scope, cond)?;
         let is_ty = ValueType::Bool;
         let val_ty = payload;
         let is = self.emit(Expression::If { condition: first, then: then.is, otherwise: otherwise.is }, is_ty, origin.clone());
-        let val = self.emit(Expression::If { condition: second, then: then.val, otherwise: otherwise.val }, val_ty, origin);
-        Some(Pair { is, val, literal: None })
+        let val = self.emit(Expression::If { condition: second, then: then.value, otherwise: otherwise.value }, val_ty, origin);
+        Some(Pair { is, value: val, literal: None })
     }
 
     /// `P0001` for a form of `Option` value the elaborator does not lower; always `None`.
@@ -557,15 +557,15 @@ impl ValueLowering<'_, '_, '_> {
                 let [default] = args else { return None };
                 match pair.literal {
                     // A literal `Some(v)` is `v`, a literal `None` the default.
-                    Some(true) => Some(pair.val),
-                    Some(false) => self.lower_expr(scope, *default),
+                    Some(true) => Some(pair.value),
+                    Some(false) => self.lower_expression(scope, *default),
                     None => {
                         scope.analog.nesting += 1;
-                        let default = self.lower_expr(scope, *default);
+                        let default = self.lower_expression(scope, *default);
                         scope.analog.nesting -= 1;
                         let default = default?;
                         let ty = base;
-                        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: default }, ty, origin))
+                        Some(self.emit(Expression::If { condition: pair.is, then: pair.value, otherwise: default }, ty, origin))
                     }
                 }
             }
@@ -582,21 +582,21 @@ impl ValueLowering<'_, '_, '_> {
                 }
                 match pair.literal {
                     // A literal `Some(v)` is `v`; a literal `None` always faults, so it stays an `Unwrap`.
-                    Some(true) => Some(pair.val),
+                    Some(true) => Some(pair.value),
                     _ => {
-                        let ty = self.type_of(pair.val);
-                        Some(self.emit(Expression::Unwrap { is: pair.is, value: pair.val, message }, ty, origin))
+                        let ty = self.type_of(pair.value);
+                        Some(self.emit(Expression::Unwrap { is: pair.is, value: pair.value, message }, ty, origin))
                     }
                 }
             }
             Method::UnwrapOrElse => {
                 let [closure] = args else { return None };
                 match pair.literal {
-                    Some(true) => Some(pair.val),
+                    Some(true) => Some(pair.value),
                     _ => {
                         let default = self.lower_row_function_without_parameters(scope, *closure, origin.clone())?;
                         let ty = base;
-                        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: default }, ty, origin))
+                        Some(self.emit(Expression::If { condition: pair.is, then: pair.value, otherwise: default }, ty, origin))
                     }
                 }
             }
@@ -618,7 +618,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         scope.analog.nesting += 1;
         let lowered = match body {
-            Some(body) => self.lower_expr(scope, body),
+            Some(body) => self.lower_expression(scope, body),
             None => self.call_function_value(scope, function, &[], origin),
         };
         scope.analog.nesting -= 1;
@@ -657,7 +657,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut stmts = Vec::new();
         if binding.is_some() {
             let local = local?;
-            stmts.push(self.stmt(Statement::Let { local, initial_value: value }));
+            stmts.push(self.statement(Statement::Let { local, initial_value: value }));
         }
         scope.analog.nesting += 1;
         let body = lower(self, scope);
@@ -679,17 +679,17 @@ impl ValueLowering<'_, '_, '_> {
                 let is_ty = ValueType::Bool;
                 let is = self.emit(Expression::If { condition: a.is, then: yes, otherwise: b.is }, is_ty, origin.clone());
                 let val_ty = payload;
-                let val = self.emit(Expression::If { condition: a.is, then: a.val, otherwise: b.val }, val_ty, origin);
-                Some(Pair { is, val, literal: None })
+                let val = self.emit(Expression::If { condition: a.is, then: a.value, otherwise: b.value }, val_ty, origin);
+                Some(Pair { is, value: val, literal: None })
             }
             Method::ThenSome => {
                 // `(c, v)`: `v` is evaluated as Rust evaluates an argument.
-                let is = self.lower_expr(scope, recv)?;
-                let val = self.lower_expr(scope, arg)?;
-                Some(Pair { is, val, literal: None })
+                let is = self.lower_expression(scope, recv)?;
+                let val = self.lower_expression(scope, arg)?;
+                Some(Pair { is, value: val, literal: None })
             }
             Method::Then => {
-                let is = self.lower_expr(scope, recv)?;
+                let is = self.lower_expression(scope, recv)?;
                 let value = self.lower_row_function_without_parameters(scope, arg, origin.clone())?;
                 let Some(zero) = self.zero(&payload, origin.clone()) else {
                     self.refuse(scope.values.file, span, ValueForm::OptionWhosePayloadHasNoZeroIn);
@@ -697,7 +697,7 @@ impl ValueLowering<'_, '_, '_> {
                 };
                 let val_ty = payload;
                 let val = self.emit(Expression::If { condition: is, then: value, otherwise: zero }, val_ty, origin);
-                Some(Pair { is, val, literal: None })
+                Some(Pair { is, value: val, literal: None })
             }
             _ => {
                 // `map` and `and_then`: the closure's parameter is a local bound to the payload.
@@ -705,7 +705,7 @@ impl ValueLowering<'_, '_, '_> {
                 if method == Method::Map && !self.is_closure_literal(arg) {
                     // a function's name or a closure variable, called with the payload where the receiver is `Some`
                     scope.analog.nesting += 1;
-                    let value = self.call_function_value(scope, arg, &[pair.val], origin.clone());
+                    let value = self.call_function_value(scope, arg, &[pair.value], origin.clone());
                     scope.analog.nesting -= 1;
                     let value = value?;
                     let guarded = match pair.literal {
@@ -718,20 +718,20 @@ impl ValueLowering<'_, '_, '_> {
                             self.emit(Expression::If { condition: pair.is, then: value, otherwise: zero }, payload, origin)
                         }
                     };
-                    return Some(Pair { is: pair.is, val: guarded, literal: pair.literal });
+                    return Some(Pair { is: pair.is, value: guarded, literal: pair.literal });
                 }
                 let (binding, body) = self.closure_parts(scope, arg)?;
                 let local = match binding {
                     Some(binding) => {
                         let local = self.bind_local(scope, binding)?;
-                        scope.values.locals[local as usize].value_type = self.type_of(pair.val);
+                        scope.values.locals[local as usize].value_type = self.type_of(pair.value);
                         Some(local)
                     }
                     None => None,
                 };
                 let zero_of = |this: &mut Self, ty: &ValueType| this.zero(ty, origin.clone());
                 if method == Method::Map {
-                    let value = self.closure_block(scope, binding, local, pair.val, span, |this, scope| this.lower_expr(scope, body))?;
+                    let value = self.closure_block(scope, binding, local, pair.value, span, |this, scope| this.lower_expression(scope, body))?;
                     let guarded = match pair.literal {
                         Some(true) => value,
                         _ => {
@@ -743,12 +743,12 @@ impl ValueLowering<'_, '_, '_> {
                             self.emit(Expression::If { condition: pair.is, then: value, otherwise: zero }, ty, origin)
                         }
                     };
-                    return Some(Pair { is: pair.is, val: guarded, literal: pair.literal });
+                    return Some(Pair { is: pair.is, value: guarded, literal: pair.literal });
                 }
                 // `and_then`: the pair of the closure's `Option`, each half under the binding, and
                 // both only when the receiver is `Some`.
-                let is_inner = self.closure_block(scope, binding, local, pair.val, span, |this, scope| this.lower_option(scope, body).map(|p| p.is))?;
-                let val_inner = self.closure_block(scope, binding, local, pair.val, span, |this, scope| this.lower_option(scope, body).map(|p| p.val))?;
+                let is_inner = self.closure_block(scope, binding, local, pair.value, span, |this, scope| this.lower_option(scope, body).map(|p| p.is))?;
+                let val_inner = self.closure_block(scope, binding, local, pair.value, span, |this, scope| this.lower_option(scope, body).map(|p| p.value))?;
                 let (Some(no), Some(zero)) = (Some(self.emit(Expression::Bool(false), ValueType::Bool, origin.clone())), zero_of(self, &payload)) else {
                     self.refuse(scope.values.file, span, ValueForm::OptionWhosePayloadHasNoZeroIn);
                     return None;
@@ -757,7 +757,7 @@ impl ValueLowering<'_, '_, '_> {
                 let is = self.emit(Expression::If { condition: pair.is, then: is_inner, otherwise: no }, is_ty, origin.clone());
                 let val_ty = payload;
                 let val = self.emit(Expression::If { condition: pair.is, then: val_inner, otherwise: zero }, val_ty, origin);
-                Some(Pair { is, val, literal: None })
+                Some(Pair { is, value: val, literal: None })
             }
         }
     }
@@ -773,22 +773,22 @@ impl ValueLowering<'_, '_, '_> {
         let Some(pair) = self.lower_option(scope, init) else { return false };
         let is = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: format!("{name}.is"), value_type: self.type_of(pair.is), mutable: false });
-        scope.values.locals.push(Local { name: format!("{name}.val"), value_type: self.type_of(pair.val), mutable: false });
-        out.push(self.stmt(Statement::Let { local: is, initial_value: pair.is }));
-        out.push(self.stmt(Statement::Let { local: is + 1, initial_value: pair.val }));
+        scope.values.locals.push(Local { name: format!("{name}.val"), value_type: self.type_of(pair.value), mutable: false });
+        out.push(self.statement(Statement::Let { local: is, initial_value: pair.is }));
+        out.push(self.statement(Statement::Let { local: is + 1, initial_value: pair.value }));
         scope.values.options.insert(binding, (is, is + 1));
         true
     }
 
     /// Whether `let (p, q) = init;` binds a name to each component of a tuple expression.
     pub(super) fn is_component_let(&self, pats: &[PatternId], init: BodyExpressionId) -> bool {
-        matches!(&self.state.design.expression_node(self.peel_parens(init)).kind, BodyExpressionKind::Tuple(items) if items.len() == pats.len())
+        matches!(&self.state.design.expression_node(self.peel_parentheses(init)).kind, BodyExpressionKind::Tuple(items) if items.len() == pats.len())
             && pats.iter().all(|p| matches!(self.state.design.pattern_node(*p).kind, BodyPatternKind::Identifier { sub: None, .. }))
     }
 
     /// `let (a, b) = (x, y);`: one local per component, in order.
     pub(super) fn lower_tuple_let(&mut self, scope: &mut Scope, out: &mut Vec<StatementId>, pats: &[PatternId], init: BodyExpressionId, file: FileId, span: crate::msl::Span) -> bool {
-        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parens(init)).kind.clone() else {
+        let BodyExpressionKind::Tuple(items) = self.state.design.expression_node(self.peel_parentheses(init)).kind.clone() else {
             self.refuse(file, span, ValueForm::TupleLetWhoseValueIsNotTuple);
             return false;
         };
@@ -801,11 +801,11 @@ impl ValueLowering<'_, '_, '_> {
             match self.state.design.pattern_node(*pat).kind.clone() {
                 BodyPatternKind::Identifier { binding, sub: None, .. } => {
                     let local = self.bind_local(scope, binding);
-                    let init = self.lower_expr(scope, item);
+                    let init = self.lower_expression(scope, item);
                     match (local, init) {
                         (Some(local), Some(init)) => {
                             scope.values.locals[local as usize].value_type = self.type_of(init);
-                            out.push(self.stmt(Statement::Let { local, initial_value: init }));
+                            out.push(self.statement(Statement::Let { local, initial_value: init }));
                         }
                         _ => ok = false,
                     }

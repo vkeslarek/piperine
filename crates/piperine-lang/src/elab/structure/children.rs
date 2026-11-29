@@ -128,7 +128,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn placement_fields(&self, call: BodyExpressionId, module: DeclarationId) -> Vec<BodyFieldInitializer> {
         let BodyExpressionKind::Call { callee, params, .. } = &self.state.design.expression_node(call).kind else { return Vec::new() };
         // `(Cell { cs: 2.0 })(x)`: the template written in place, through parentheses
-        match &self.state.design.expression_node(self.peel_parens(*callee)).kind {
+        match &self.state.design.expression_node(self.peel_parentheses(*callee)).kind {
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
             _ => params.clone().unwrap_or_default(),
         }
@@ -164,7 +164,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(instance) = instance {
             self.plan_instance_params(module, instance);
         }
-        let plan = self.plans_of(module, instance).and_then(|plans| plans.iter().find(|p| p.decl == key)).cloned();
+        let plan = self.plans_of(module, instance).and_then(|plans| plans.iter().find(|p| p.declaration == key)).cloned();
         let default = match (written, plan) {
             (None, Some(plan)) => match self.default_at(&plan, earlier) {
                 Ok(default) => default,
@@ -189,7 +189,7 @@ impl StructureLowering<'_, '_, '_> {
     /// templates, whose head folds at elaboration (§8.4.6).
     pub(super) fn has_an_expression_head(&self, call: BodyExpressionId) -> bool {
         let BodyExpressionKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expression_node(call).kind else { return false };
-        matches!(self.state.design.expression_node(self.peel_parens(*callee)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. })
+        matches!(self.state.design.expression_node(self.peel_parentheses(*callee)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. })
     }
 
     /// The template a placement through a template value places (§8.4.4, §8.4.9): the value the param of module type holds in the
@@ -202,7 +202,7 @@ impl StructureLowering<'_, '_, '_> {
         let keys = if scope.values.frame == 0 { scope.values.keys.clone() } else { self.frame_bindings(scope.values.frame) };
         match via {
             Some(via) if placed.is_some_and(|placed| *via == placed) => return Ok(None),
-            Some(via) if self.is_module_param(*via) => return Ok(keys.get(*via).and_then(|number| self.state.consts.templates().get(number)).cloned()),
+            Some(via) if self.is_module_param(*via) => return Ok(keys.get(*via).and_then(|number| self.state.constants.templates().get(number)).cloned()),
             Some(_) => {}
             // a choice of templates written as the head folds as any head does; a module named by its path places by name
             None if !self.has_an_expression_head(call) => return Ok(None),
@@ -211,7 +211,7 @@ impl StructureLowering<'_, '_, '_> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return Ok(None) };
         let folded = self.fold_param_value(*callee, &keys.overlaid(&scope.values.unrolled));
         match folded {
-            Ok(number) => Ok(self.state.consts.templates().get(number).cloned()),
+            Ok(number) => Ok(self.state.constants.templates().get(number).cloned()),
             Err(fault) => {
                 self.const_fault(&fault, "the head of a placement through a template");
                 Err(())
@@ -508,13 +508,13 @@ impl StructureLowering<'_, '_, '_> {
         // an `Option` param of the parent passed on (`{ rs: rs }`): its two halves, packed again
         if payload.is_none() && matches!(self.typed(expr).as_ref(), Some(crate::types::CheckedType::Option(_))) {
             let pair = self.values().lower_option(scope, expr)?;
-            let origin = self.expr_origin(expr);
-            let held = self.type_of(pair.val);
-            return Some(self.emit(piperine_ir::Expression::OptionPack { is: pair.is, value: pair.val }, ValueType::Option(Box::new(held)), origin));
+            let origin = self.expression_origin(expr);
+            let held = self.type_of(pair.value);
+            return Some(self.emit(piperine_ir::Expression::OptionPack { is: pair.is, value: pair.value }, ValueType::Option(Box::new(held)), origin));
         }
-        let Some(payload) = payload else { return self.values().lower_expr(scope, expr) };
-        let value = self.values().lower_expr(scope, payload)?;
-        let origin = self.expr_origin(expr);
+        let Some(payload) = payload else { return self.values().lower_expression(scope, expr) };
+        let value = self.values().lower_expression(scope, payload)?;
+        let origin = self.expression_origin(expr);
         let is = self.emit(piperine_ir::Expression::Bool(true), ValueType::Bool, origin.clone());
         let held = self.type_of(value);
         Some(self.emit(piperine_ir::Expression::OptionPack { is, value }, ValueType::Option(Box::new(held)), origin))

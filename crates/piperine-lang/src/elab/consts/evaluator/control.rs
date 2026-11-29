@@ -80,7 +80,7 @@ impl ConstEval<'_, '_> {
             Some(value) => Some(self.fold(value, bindings)?),
             None => None,
         };
-        Err(ConstFault::Leaves { expr, exit })
+        Err(ConstFault::Leaves { expression: expr, exit })
     }
 
     /// The statements of a block: the value of the last one when it is an expression without `;`,
@@ -232,7 +232,7 @@ impl ConstEval<'_, '_> {
     fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, bindings: &Bindings) -> Result<Flow, ConstFault> {
         *trips += 1;
         if *trips > TRIPS {
-            return Err(ConstFault::Panic { expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
+            return Err(ConstFault::Panic { expression: expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
         match self.exec_block(expr, &body.statements, bindings) {
             Ok(_) | Err(ConstFault::Leaves { exit: Exit::Continue, .. }) => Ok(Flow::Next),
@@ -481,7 +481,7 @@ impl ConstEval<'_, '_> {
     /// Opens one more nested call: a panic past 1 024 (§1 rule 11).
     pub(super) fn enter(&mut self, expr: BodyExpressionId) -> Result<(), ConstFault> {
         if self.depth >= super::CALL_DEPTH {
-            return Err(ConstFault::Panic { expr, what: "a call nested deeper than 1 024 (§1 rule 11)".to_string() });
+            return Err(ConstFault::Panic { expression: expr, what: "a call nested deeper than 1 024 (§1 rule 11)".to_string() });
         }
         self.depth += 1;
         Ok(())
@@ -510,7 +510,7 @@ impl ConstEval<'_, '_> {
         let function = match self.types.callee(expr) {
             Some(Callee::Function(function)) => FnValue::Named(function),
             // a core function of `std/core.msl` has its value from the run (§14)
-            Some(Callee::CoreFunction(_)) => return Err(ConstFault::Dynamic { expr, what: "a call that is not a function".to_string() }),
+            Some(Callee::CoreFunction(_)) => return Err(ConstFault::Dynamic { expression: expr, what: "a call that is not a function".to_string() }),
             _ => match self.called_function_value(expr) {
                 Some(function) => function,
                 None => {
@@ -519,7 +519,7 @@ impl ConstEval<'_, '_> {
                         BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
                         _ => "a call that is not a function",
                     };
-                    return Err(ConstFault::Dynamic { expr, what: what.to_string() });
+                    return Err(ConstFault::Dynamic { expression: expr, what: what.to_string() });
                 }
             },
         };

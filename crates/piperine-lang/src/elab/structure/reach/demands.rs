@@ -99,7 +99,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Whether the `let` binding `binding` of a module's body is a placement.
     pub(in crate::elab) fn is_placement_binding(&self, binding: DeclarationId) -> bool {
         let Some(value) = self.body_let_value(binding) else { return false };
-        matches!(&self.state.design.expression_node(self.peel_parens(value)).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
+        matches!(&self.state.design.expression_node(self.peel_parentheses(value)).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
     }
 
     /// The item named `name` of `module` (a port, a signal, a param or a `let` name, entering generation).
@@ -164,7 +164,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut entries = Vec::new();
         for demand in self.state.structure.nested_demands.of(module) {
             let Some(value) = self.body_let_value(demand.child) else { continue };
-            let call = self.peel_parens(value);
+            let call = self.peel_parentheses(value);
             let keys = self.frame_bindings(frame);
             if self.placed_module(call, &keys).is_none() || self.hoisted_callee(call).is_some() {
                 continue;
@@ -216,7 +216,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The reach frame of the placement bound by `binding` in the module of `parent`, for the iteration `iteration` of its generation
     /// (`None` outside generation).
     pub(in crate::elab) fn frame_of_iteration(&mut self, parent: usize, binding: DeclarationId, iteration: Option<&Iteration>, span: crate::msl::Span) -> Option<usize> {
-        let call = self.peel_parens(self.body_let_value(binding)?);
+        let call = self.peel_parentheses(self.body_let_value(binding)?);
         let file = self.state.design.declaration_data(self.state.design.expression_node(call).owner).file;
         let mut within = Scope::new(file);
         within.values.frame = parent;
@@ -308,7 +308,7 @@ impl StructureLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut ordinals = Vec::new();
         for index in indexes {
-            match self.state.consts.value(*index, &bindings) {
+            match self.state.constants.value(*index, &bindings) {
                 Ok(TypeConstant::Integer(ordinal)) if ordinal >= 0 => ordinals.push(ordinal as u64),
                 _ => {
                     let span = self.state.design.expression_node(*index).span;
@@ -340,12 +340,12 @@ impl StructureLowering<'_, '_, '_> {
         let keys = self.frame_bindings(frame);
         let outer_generated = std::mem::take(&mut self.state.structure.generated);
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
-        let outer_params = self.state.consts.set_frame_params(keys.clone());
-        let outer_substitution = self.elaboration.state.consts.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let outer_params = self.state.constants.set_frame_params(keys.clone());
+        let outer_substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
         self.expand_generation(module);
         let found = read(self, &keys);
-        self.state.consts.set_substitution(outer_substitution);
-        self.state.consts.set_frame_params(outer_params);
+        self.state.constants.set_substitution(outer_substitution);
+        self.state.constants.set_frame_params(outer_params);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.generated = outer_generated;
         found

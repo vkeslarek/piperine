@@ -96,10 +96,10 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// `event_function_body` under the substitution of the instance, when there is one.
     fn event_function_under(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<Vec<Disjunct>> {
-        let outer = substitution.map(|substitution| self.state.consts.set_substitution(substitution));
+        let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
         let disjuncts = self.event_function_body(scope, call, function, slots);
         if let Some(outer) = outer {
-            self.state.consts.set_substitution(outer);
+            self.state.constants.set_substitution(outer);
         }
         disjuncts
     }
@@ -185,7 +185,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// An expression statement of the body, or the value of the body when `value`.
     fn run_event_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, value: bool, steps: &mut Vec<Step>, at: Span) -> Option<Flow<Vec<Disjunct>>> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Return(Some(returned)) => {
@@ -264,9 +264,9 @@ impl FunctionLowering<'_, '_, '_> {
     /// expression has one place). `None` after a diagnostic.
     fn guard_by_condition(&mut self, scope: &mut Scope, cond: BodyExpressionId, negated: bool, disjunct: &mut Disjunct) -> Option<()> {
         let locals = scope.values.locals.len();
-        let mut lowered = self.values().lower_expr(scope, cond)?;
+        let mut lowered = self.values().lower_expression(scope, cond)?;
         if negated {
-            let origin = self.expr_origin(cond);
+            let origin = self.expression_origin(cond);
             lowered = self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: lowered }, ValueType::Bool, origin);
         }
         let span = self.state.design.expression_node(cond).span;

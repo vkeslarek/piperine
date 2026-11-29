@@ -29,9 +29,9 @@ impl AnalogLowering<'_, '_, '_> {
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
-        let input = self.values().lower_expr(&mut standalone, *input)?;
+        let input = self.values().lower_expression(&mut standalone, *input)?;
         let time_span = self.state.design.expression_node(*time).span;
-        let time = self.values().lower_expr(&mut standalone, *time)?;
+        let time = self.values().lower_expression(&mut standalone, *time)?;
         let maximum = self.digital().optional_constant(&mut standalone, rest.first().copied(), "a `delay` max")?;
         scope.adopt_standalone(&mut standalone);
         if !standalone.values.locals.is_empty() {

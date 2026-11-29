@@ -52,7 +52,7 @@ fn temperature_is_an_option_of_the_run() {
 }
 
 #[test]
-fn m_and_dtemp_are_ordinary_names() {
+fn multiplicity_and_dtemp_are_ordinary_names() {
     // GN-25 AC 3 (§8.5.1): a module declares `m` and `dtemp` like any name; a placement binds them like any param; and
     // one that does not declare `m` refuses the binding as it refuses any unknown param (`E0320`)
     let own = "module Resistor(a: E, b: E) { r: f64 = 1k; m: Option<f64>; dtemp: f64 = 0.0; let count = m.unwrap_or(1.0); }\n\
@@ -83,7 +83,7 @@ impl StandardRunSettingSource {
 }
 
 #[test]
-fn multiplicity_is_a_stdlib_function_over_simparam() {
+fn multiplicity_is_a_standard_library_function_over_simparam() {
     // GN-24 AC 1, AC 3 (§8.5.2, §22.2.2): `multiplicity()` is an ordinary `Option<f64>` function of `std`; a module
     // combines its own `m` with it in a body `let` (the same read in a param default is `E0321` at elaboration, §8.1.16)
     let items = "module Top() { m: Option<f64>; let run = multiplicity(); let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY); }";

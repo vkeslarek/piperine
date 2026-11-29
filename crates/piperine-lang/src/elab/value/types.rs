@@ -204,7 +204,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
             _ => self.enum_kind(decl, substitution),
         };
-        TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.decl(decl), kind, derives: self.derives_of(decl), instance: None, repr: Default::default() }
+        TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(decl), instance: None, repr: Default::default() }
     }
 
     /// The source's way of writing fields as the IR's.

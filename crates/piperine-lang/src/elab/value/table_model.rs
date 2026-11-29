@@ -86,7 +86,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let (control_span, table_span) = (self.state.design.expression_node(*control).span, self.state.design.expression_node(*table).span);
-        let text = match self.state.consts.text_of_expression(*control, &Bindings::new()) {
+        let text = match self.state.constants.text_of_expression(*control, &Bindings::new()) {
             Ok((_, text)) => text,
             Err(fault) => {
                 self.const_fault(&fault, "the control of a `table_model`");
@@ -105,7 +105,7 @@ impl ValueLowering<'_, '_, '_> {
             self.report(scope.values.file, Diagnostic::new("E0704", format!("the table of `table_model` is refused: {why}"), table_span, "the table"));
             return None;
         }
-        let x = self.lower_expr(scope, *x)?;
+        let x = self.lower_expression(scope, *x)?;
         let table = samples.iter().map(|(abscissa, value)| (IrReal::new(*abscissa), IrReal::new(*value))).collect();
         Some(self.emit(Expression::Table { abscissa: x, table, control }, ValueType::F64, origin))
     }
@@ -113,7 +113,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The `(abscissa, value)` pairs the constant `table` folds to; `None` after a diagnostic.
     fn table_samples(&mut self, scope: &Scope, table: BodyExpressionId) -> Option<Vec<(f64, f64)>> {
         let span = self.state.design.expression_node(table).span;
-        let tree = match self.elaboration.state.consts.tree(table, &self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled)) {
+        let tree = match self.elaboration.state.constants.tree(table, &self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled)) {
             Ok(tree) => tree,
             Err(fault) => {
                 self.const_fault(&fault, "the table of a `table_model`");

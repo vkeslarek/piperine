@@ -87,7 +87,7 @@ fn a_discrete_argument_read_by_a_callee_definition_is_accepted() {
 const CELL: &str = "module Cell(a: Electrical) {\n    pub signal mid: Electrical;\n    pub signal state: Bit<u8> = 0;\n    pub r: f64 = 2.0;\n    pub let e = r * 2.0;\n    hidden: f64 = 1.0;\n    signal inner: Electrical;\n}\n";
 
 #[test]
-fn inst_name_types_as_the_pub_item() {
+fn instance_name_types_as_the_pub_item() {
     // AS-11 AC 1 to 4 (§8.2.8): `c.mid` is the child's node (a probe takes it), `c.state` the child's
     // carrier of `Bit<u8>` (read by `known_or`, it is a `u8`), `c.r` the child's param (an `f64`) and
     // `c.e` the child's `let` (the type of its value, an `f64`): each types as the item itself.
@@ -103,7 +103,7 @@ fn inst_name_types_as_the_pub_item() {
 }
 
 #[test]
-fn inst_name_of_an_item_that_is_not_pub_is_e0343() {
+fn instance_name_of_an_item_that_is_not_pub_is_e0343() {
     // AS-11 AC 5 (§8.2.8): `hidden` is a param and `inner` a node of `Cell`, neither `pub`: each read
     // is `E0343` naming the item, at the item's name.
     for item in ["hidden", "inner"] {

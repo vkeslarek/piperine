@@ -1,6 +1,6 @@
 //! Resolved nets below the POM (resolved-nets RN-02, design C7, D4, D5, D8, D21): once the tree is placed, every
 //! net a resolved carrier is bound to gets what combines its drives. The holders of a net's drives are ordered by
-//! their instance paths (§4 rule 2), each drive is a net of its own, the net's `impl Resolve<X, V>` is the one its
+//! their instance paths (§4 rule 2), each drive is a net of its own, the net's `impl Resolve<X, StandardValue>` is the one its
 //! drives picked (D21 for a net nobody drives), and one resolver instance `<net path>$resolve` over a resolver body
 //! per (nature, `impl`, count of drives, readers of `others()`) calls `resolve::<k>` for the `k` drives present
 //! (`Expr::Resolve`). The net records what it is made of in `NetData::resolution`.
@@ -22,7 +22,7 @@ pub(in crate::elab) struct ResolvedPlan {
     /// The carrier's index in the body.
     pub(in crate::elab) carrier: u32,
     /// The port or signal declaration.
-    pub(in crate::elab) decl: DeclarationId,
+    pub(in crate::elab) declaration: DeclarationId,
     /// The resolved nature of the carrier.
     pub(in crate::elab) nature: DeclarationId,
     /// The `impl Resolve` the module's own drives picked (§5.2.15); `None` when the module drives nothing.
@@ -41,7 +41,7 @@ pub(in crate::elab) struct ResolvedUse {
     pub(in crate::elab) path: String,
     pub(in crate::elab) net: IrNetId,
     pub(in crate::elab) plan: ResolvedPlan,
-    /// The type `V` the carrier reads.
+    /// The type `StandardValue` the carrier reads.
     pub(in crate::elab) value: ValueType,
     /// The type `X` the carrier is driven with.
     pub(in crate::elab) driven: ValueType,
@@ -155,7 +155,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn one_driven_type(&mut self, holders: &[&ResolvedUse], declared: &DeclaredNet) -> bool {
         let Some((first, rest)) = holders.split_first() else { return false };
         let Some(clash) = rest.iter().find(|used| used.driven != first.driven) else { return false };
-        let data = self.state.design.declaration_data(clash.plan.decl);
+        let data = self.state.design.declaration_data(clash.plan.declaration);
         let (file, span) = (data.file, data.span);
         let message = format!("the net `{}` is driven with `{}` by `{}` and with `{}` by `{}`: every drive of a net holds one type (§5.2.15)", declared.path, first.driven, first.path, clash.driven, clash.path);
         self.report(file, Diagnostic::new("E0225", message, span, "a drive of another type"));
@@ -163,7 +163,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The `impl Resolve` of a net: the one its holders' drives picked, else the net's own choice when nobody drives
-    /// it (D21): the nature's only `impl`, else its `impl Resolve<V>`, else `E0181` naming the net's carrier.
+    /// it (D21): the nature's only `impl`, else its `impl Resolve<StandardValue>`, else `E0181` naming the net's carrier.
     fn net_implementation(&mut self, holders: &[&ResolvedUse], sample: &ResolvedUse) -> Option<ResolveImpl> {
         let impls = self.state.types.resolve_impls(sample.plan.nature).to_vec();
         if let Some(picked) = holders.iter().find_map(|used| used.plan.implementation) {
@@ -174,7 +174,7 @@ impl DigitalLowering<'_, '_, '_> {
             several => {
                 let found = several.iter().find(|candidate| candidate.driven == candidate.value).cloned();
                 if found.is_none() {
-                    let data = self.state.design.declaration_data(sample.plan.decl);
+                    let data = self.state.design.declaration_data(sample.plan.declaration);
                     let (file, span) = (data.file, data.span);
                     let nature = self.state.design.declaration_data(sample.plan.nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                     let carrier = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());

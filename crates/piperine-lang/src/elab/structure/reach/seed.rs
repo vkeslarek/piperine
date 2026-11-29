@@ -127,7 +127,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The module the placement `binding` places, when the text names it.
     fn placed_by_root(&self, binding: DeclarationId) -> Option<DeclarationId> {
-        let call = self.peel_parens(self.body_let_value(binding)?);
+        let call = self.peel_parentheses(self.body_let_value(binding)?);
         self.placed_module(call, &Bindings::new())
     }
 
@@ -155,14 +155,14 @@ impl StructureLowering<'_, '_, '_> {
         let hops = &names[..names.len() - 1];
         for inner in reads.chains.get(&let_decl).into_iter().flatten() {
             let mut below: Vec<ReadName> = hops.to_vec();
-            below.push(ReadName { placement: Some(inner.root), text: self.decl_name(inner.root) });
+            below.push(ReadName { placement: Some(inner.root), text: self.declaration_name(inner.root) });
             below.extend(inner.names.iter().cloned());
             self.add_chain(base, below, reads, demands, seen, depth + 1);
         }
         // a name of the holder's own node, carrier or `let` (`v(sn)`): read through the same hops; a placement is read only through a
         // field chain, met above, and a param is folded with the frame, no demand
         for read in reads.names.get(&let_decl).into_iter().flatten() {
-            let text = self.decl_name(*read);
+            let text = self.declaration_name(*read);
             let own = self.item_named(holder, &text) == Some(*read);
             let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_value(*read).is_some() && !self.is_placement_binding(*read));
             if own && item {
@@ -174,7 +174,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name `decl` is declared with.
-    fn decl_name(&self, decl: DeclarationId) -> String {
+    fn declaration_name(&self, decl: DeclarationId) -> String {
         self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone())
     }
 

@@ -106,7 +106,7 @@ pub(super) struct Prepared {
 /// The statements of a loop body being built and the guards the later ones sit under.
 struct LoopBody {
     /// The statements, in order.
-    stmts: Vec<LoweredStmt>,
+    statements: Vec<LoweredStmt>,
     /// Each `filter` condition and the number of statements before it.
     guards: Vec<(usize, LoweredExpr)>,
 }
@@ -131,7 +131,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The sequence `expr` is: an array (read by value), a range, or a chain of adaptors over
     /// either, a `let`-bound name standing for what it was bound to. `None` after a diagnostic.
     pub(in crate::elab) fn sequence(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<Sequence> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         if matches!(self.typed(expr), Some(CheckedType::Array(..))) {
             return Some(Sequence { source: Source::Array(expr), adaptors: Vec::new() });
@@ -183,7 +183,7 @@ impl ValueLowering<'_, '_, '_> {
         let usize_ty = ValueType::UnsignedInteger(64);
         let (bound, mut length) = match &sequence.source {
             Source::Array(array) => {
-                let value = self.lower_expr(scope, *array)?;
+                let value = self.lower_expression(scope, *array)?;
                 let ValueType::Array(element, count) = self.type_of(value) else {
                     self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*array).span, ValueForm::ArrayThatIsNotArrayValue);
                     return None;
@@ -192,7 +192,7 @@ impl ValueLowering<'_, '_, '_> {
                 (Bound::Array { local, element: *element }, self.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone()))
             }
             Source::Range { lo, hi, inclusive } => {
-                let (low, high) = (self.lower_expr(scope, *lo)?, self.lower_expr(scope, *hi)?);
+                let (low, high) = (self.lower_expression(scope, *lo)?, self.lower_expression(scope, *hi)?);
                 let element = self.type_of(low);
                 if !element.is_integer() {
                     self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*lo).span, ValueForm::RangeOfAnythingButIntegers);
@@ -246,7 +246,7 @@ impl ValueLowering<'_, '_, '_> {
     fn hold(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: format!("_it${what}{local}"), value_type: self.type_of(value), mutable: false });
-        stmts.push(self.stmt(Statement::Let { local, initial_value: value }));
+        stmts.push(self.statement(Statement::Let { local, initial_value: value }));
         local
     }
 
@@ -307,7 +307,7 @@ impl ValueLowering<'_, '_, '_> {
             Stage::Filter(closure) => {
                 let inner = self.element(scope, prepared, upto - 1, j, body, origin)?;
                 let keep = self.apply(scope, *closure, &[inner], body)?;
-                body.guards.push((body.stmts.len(), keep));
+                body.guards.push((body.statements.len(), keep));
                 Some(inner)
             }
             Stage::Enumerate(counter) => {
@@ -315,9 +315,9 @@ impl ValueLowering<'_, '_, '_> {
                 let index = match counter {
                     Some(counter) => {
                         let current = self.read(scope, *counter, origin);
-                        let taken = self.hold(scope, &mut body.stmts, "index", current);
+                        let taken = self.hold(scope, &mut body.statements, "index", current);
                         let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                        body.stmts.push(self.stmt(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, operator: Some(BinaryOp::Add), value: one }));
+                        body.statements.push(self.statement(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, operator: Some(BinaryOp::Add), value: one }));
                         self.read(scope, taken, origin)
                     }
                     None => j,
@@ -355,14 +355,14 @@ impl ValueLowering<'_, '_, '_> {
                 (self.emit(Expression::Binary { operator: BinaryOp::Add, left: low, right: offset }, element.clone(), origin.clone()), element.clone())
             }
         };
-        let local = self.hold(scope, &mut body.stmts, "item", read);
+        let local = self.hold(scope, &mut body.statements, "item", read);
         scope.values.locals[local as usize].value_type = ty;
         self.read(scope, local, origin)
     }
 
     /// `value` held in a local of the loop body.
     fn bind_element(&mut self, scope: &mut Scope, body: &mut LoopBody, what: &str, value: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let local = self.hold(scope, &mut body.stmts, what, value);
+        let local = self.hold(scope, &mut body.statements, what, value);
         Some(self.read(scope, local, origin))
     }
 
@@ -372,7 +372,7 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(closure).clone();
         let BodyExpressionKind::Closure { params, body: closure_body, .. } = node.kind else {
             // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6)
-            let origin = self.expr_origin(closure);
+            let origin = self.expression_origin(closure);
             return self.call_function_value(scope, closure, values, origin);
         };
         if params.len() != values.len() {
@@ -380,10 +380,10 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         for (param, value) in params.iter().zip(values) {
-            self.bind_pattern(scope, param.pattern, *value, &mut body.stmts)?;
+            self.bind_pattern(scope, param.pattern, *value, &mut body.statements)?;
         }
         scope.analog.nesting += 1;
-        let lowered = self.lower_expr(scope, closure_body);
+        let lowered = self.lower_expression(scope, closure_body);
         scope.analog.nesting -= 1;
         lowered
     }
@@ -405,7 +405,7 @@ impl ValueLowering<'_, '_, '_> {
                     self.refuse(scope.values.file, node.span, ValueForm::TuplePatternOverValueThatIsNot);
                     return None;
                 };
-                let origin = self.state.values.expr_origins[value.index()].clone();
+                let origin = self.state.values.expression_origins[value.index()].clone();
                 for (k, (sub, part)) in pats.iter().zip(parts).enumerate() {
                     let field = self.emit(Expression::Field { expression: value, index: k as u32 }, part, origin.clone());
                     self.bind_pattern(scope, *sub, field, stmts)?;
@@ -421,13 +421,13 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The statements of `body` with each guard wrapping what follows it in an `if` of `()`.
     fn guarded(&mut self, body: LoopBody, origin: &IrOrigin) -> Vec<LoweredStmt> {
-        let mut stmts = body.stmts;
+        let mut stmts = body.statements;
         for (at, cond) in body.guards.into_iter().rev() {
             let inner = stmts.split_off(at);
             let then = self.emit(Expression::Block { statements: inner, value: None }, ValueType::Unit, origin.clone());
             let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
             let whole = self.emit(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, origin.clone());
-            stmts.push(self.stmt(Statement::Expression(whole)));
+            stmts.push(self.statement(Statement::Expression(whole)));
         }
         stmts
     }
@@ -438,7 +438,7 @@ impl ValueLowering<'_, '_, '_> {
         let low = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
         let _ = scope;
         let looped = self.emit(Expression::ForRange { local: counter, low, high: prepared.length, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
-        self.stmt(Statement::Expression(looped))
+        self.statement(Statement::Expression(looped))
     }
 
     /// A fresh loop counter local.
@@ -457,11 +457,11 @@ impl ValueLowering<'_, '_, '_> {
         let prepared = self.prepare(scope, &sequence, &mut stmts, &origin, span)?;
         let counter = self.position_local(scope);
         let j = self.read(scope, counter, &origin);
-        let mut loop_body = LoopBody { stmts: Vec::new(), guards: Vec::new() };
+        let mut loop_body = LoopBody { statements: Vec::new(), guards: Vec::new() };
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut loop_body, &origin)?;
-        self.bind_pattern(scope, pat, element, &mut loop_body.stmts)?;
+        self.bind_pattern(scope, pat, element, &mut loop_body.statements)?;
         let user = self.lower_loop_body(scope, body)?;
-        loop_body.stmts.extend(user);
+        loop_body.statements.extend(user);
         let guarded = self.guarded(loop_body, &origin);
         stmts.push(self.position_loop(scope, &prepared, counter, guarded, &origin));
         Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
@@ -473,11 +473,11 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         match method {
             Method::ArrayLen => {
-                let array = self.lower_expr(scope, recv)?;
+                let array = self.lower_expression(scope, recv)?;
                 Some(self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin))
             }
             Method::ArrayIsEmpty => {
-                let array = self.lower_expr(scope, recv)?;
+                let array = self.lower_expression(scope, recv)?;
                 let length = self.emit(Expression::Length(array), ValueType::UnsignedInteger(64), origin.clone());
                 let zero = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
                 Some(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: length, right: zero }, ValueType::Bool, origin))
@@ -485,7 +485,7 @@ impl ValueLowering<'_, '_, '_> {
             Method::RangeContains => self.lower_range_contains(scope, recv, args[0], origin),
             Method::RangeIsEmpty => self.lower_range_is_empty(scope, recv, origin),
             Method::ArrayContains => {
-                let sought = self.lower_expr(scope, args[0])?;
+                let sought = self.lower_expression(scope, args[0])?;
                 let mut stmts = Vec::new();
                 let sought_local = self.hold(scope, &mut stmts, "sought", sought);
                 self.lower_consumer(scope, stmts, Sequence { source: Source::Array(recv), adaptors: Vec::new() }, Consumer::Contains(sought_local), ty, origin, span)
@@ -505,7 +505,7 @@ impl ValueLowering<'_, '_, '_> {
                 let sequence = self.sequence(scope, recv)?;
                 let mut stmts = Vec::new();
                 if let Consumer::Fold(_) = consumer {
-                    let init = self.lower_expr(scope, args[0])?;
+                    let init = self.lower_expression(scope, args[0])?;
                     let local = self.hold_mutable(scope, &mut stmts, "acc", init);
                     return self.lower_consumer_with(scope, stmts, sequence, consumer, Some(local), ty, origin, span);
                 }
@@ -540,21 +540,21 @@ impl ValueLowering<'_, '_, '_> {
         };
         let counter = self.position_local(scope);
         let j = self.read(scope, counter, &origin);
-        let mut body = LoopBody { stmts: Vec::new(), guards: Vec::new() };
+        let mut body = LoopBody { statements: Vec::new(), guards: Vec::new() };
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut body, &origin)?;
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
             Consumer::Sum => {
-                body.stmts.push(self.stmt(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element }));
+                body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element }));
             }
             Consumer::Count => {
                 let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                body.stmts.push(self.stmt(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
+                body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
             }
             Consumer::Fold(closure) => {
                 let held = self.read(scope, accumulator, &origin);
                 let next = self.apply(scope, closure, &[held, element], &mut body)?;
-                body.stmts.push(self.stmt(Statement::Assign { place: own, operator: None, value: next }));
+                body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
             }
             Consumer::Any(closure) => {
                 let found = self.apply(scope, closure, &[element], &mut body)?;
@@ -581,13 +581,13 @@ impl ValueLowering<'_, '_, '_> {
     /// `if decided { acc = value; break }`: the rest of the elements are not visited (H.7 rule 10).
     fn settle_and_leave(&mut self, body: &mut LoopBody, decided: LoweredExpr, accumulator: u32, value: bool, origin: &IrOrigin) {
         let set = self.emit(Expression::Bool(value), ValueType::Bool, origin.clone());
-        let assign = self.stmt(Statement::Assign { place: Place { local: accumulator, path: Vec::new() }, operator: None, value: set });
+        let assign = self.statement(Statement::Assign { place: Place { local: accumulator, path: Vec::new() }, operator: None, value: set });
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
-        let leave = self.stmt(Statement::Expression(leave));
+        let leave = self.statement(Statement::Expression(leave));
         let then = self.emit(Expression::Block { statements: vec![assign, leave], value: None }, ValueType::Unit, origin.clone());
         let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let whole = self.emit(Expression::If { condition: decided, then, otherwise }, ValueType::Unit, origin.clone());
-        body.stmts.push(self.stmt(Statement::Expression(whole)));
+        body.statements.push(self.statement(Statement::Expression(whole)));
     }
 
     /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.
@@ -595,11 +595,11 @@ impl ValueLowering<'_, '_, '_> {
         let (lo, hi, inclusive) = self.range_parts(scope, recv)?;
         let mut tests = Vec::new();
         if let Some(lo) = lo {
-            let (low, value) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, sought)?);
+            let (low, value) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, sought)?);
             tests.push(self.emit(Expression::Binary { operator: BinaryOp::LessEqual, left: low, right: value }, ValueType::Bool, origin.clone()));
         }
         if let Some(hi) = hi {
-            let (value, high) = (self.lower_expr(scope, sought)?, self.lower_expr(scope, hi)?);
+            let (value, high) = (self.lower_expression(scope, sought)?, self.lower_expression(scope, hi)?);
             let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
             tests.push(self.emit(Expression::Binary { operator: op, left: value, right: high }, ValueType::Bool, origin.clone()));
         }
@@ -619,7 +619,7 @@ impl ValueLowering<'_, '_, '_> {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::IsEmptyOfRangeWithMissingBound);
             return None;
         };
-        let (low, high) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, hi)?);
+        let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
         let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
         let ordered = self.emit(Expression::Binary { operator: op, left: low, right: high }, ValueType::Bool, origin.clone());
         Some(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: ordered }, ValueType::Bool, origin))
@@ -628,7 +628,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The bounds and inclusiveness of the range `expr` stands for: a range expression, or a
     /// name `let`-bound to one.
     fn range_parts(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BodyExpressionId>, bool)> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Range { low: lo, high: hi, inclusive } => Some((*lo, *hi, *inclusive)),
@@ -651,14 +651,14 @@ impl ValueLowering<'_, '_, '_> {
     /// diagnostic.
     pub(super) fn lower_array_option(&mut self, scope: &mut Scope, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], payload: ValueType, origin: IrOrigin) -> Option<Pair> {
         let usize_ty = ValueType::UnsignedInteger(64);
-        let array = self.lower_expr(scope, recv)?;
+        let array = self.lower_expression(scope, recv)?;
         let ValueType::Array(_, count) = self.type_of(array) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::ValueThatIsNotArray);
             return None;
         };
         let literal = |this: &mut Self, value: bool| this.emit(Expression::Bool(value), ValueType::Bool, origin.clone());
         let mut at = |this: &mut Self, index: u64| {
-            let array = this.lower_expr(scope, recv)?;
+            let array = this.lower_expression(scope, recv)?;
             let index = this.emit(Expression::Integer(i128::from(index)), usize_ty.clone(), origin.clone());
             Some(this.emit(Expression::Index { expression: array, index }, payload.clone(), origin.clone()))
         };
@@ -666,30 +666,30 @@ impl ValueLowering<'_, '_, '_> {
             (Method::ArrayFirst | Method::ArrayLast, 0) => {
                 let is = literal(self, false);
                 let val = self.zero(&payload, origin)?;
-                Some(Pair { is, val, literal: Some(false) })
+                Some(Pair { is, value: val, literal: Some(false) })
             }
             (Method::ArrayFirst, _) => {
                 let (is, val) = (literal(self, true), at(self, 0)?);
-                Some(Pair { is, val, literal: Some(true) })
+                Some(Pair { is, value: val, literal: Some(true) })
             }
             (Method::ArrayLast, _) => {
                 let (is, val) = (literal(self, true), at(self, count - 1)?);
-                Some(Pair { is, val, literal: Some(true) })
+                Some(Pair { is, value: val, literal: Some(true) })
             }
             (Method::ArrayGet, _) => {
                 let [index] = args else { return None };
                 let mut bound = |this: &mut Self| {
-                    let wanted = this.lower_expr(scope, *index)?;
+                    let wanted = this.lower_expression(scope, *index)?;
                     let limit = this.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
                     Some((wanted, this.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: limit }, ValueType::Bool, origin.clone())))
                 };
                 let (_, is) = bound(self)?;
                 let (index_read, inside) = bound(self)?;
-                let array = self.lower_expr(scope, recv)?;
+                let array = self.lower_expression(scope, recv)?;
                 let element = self.emit(Expression::Index { expression: array, index: index_read }, payload.clone(), origin.clone());
                 let zero = self.zero(&payload, origin.clone())?;
                 let val = self.emit(Expression::If { condition: inside, then: element, otherwise: zero }, payload, origin);
-                Some(Pair { is, val, literal: None })
+                Some(Pair { is, value: val, literal: None })
             }
             _ => None,
         }

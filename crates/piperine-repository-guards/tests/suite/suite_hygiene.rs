@@ -1007,7 +1007,7 @@ impl RemovedUnknownForms {
         ("an_e0150_carries_a_help_line_naming_the_flag_reads", "an_analog_read_of_a_carrier_is_the_value", None),
         ("known_resolves_into_std_values", "bit_rise_resolves_into_std_values", None),
         ("the_flag_reads_are_typed", "the_flag_methods_do_not_resolve", None),
-        ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_stdlib_d2a_gives_transition_the_level_of_its_input", None),
+        ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input", None),
         ("unknown_as_value_ok_as_name_e0908", "unknown_is_an_ordinary_name", None),
         ("the_unknown_nodes_are_refused_by_name", "the_level_nodes_are_refused_by_name", None),
         ("analog_reads_a_carrier_through_level_and_same_only", "no_value_type_is_flagged", None),

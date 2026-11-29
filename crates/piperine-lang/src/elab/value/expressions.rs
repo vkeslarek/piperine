@@ -110,18 +110,18 @@ impl ValueLowering<'_, '_, '_> {
     /// `expr` lowered, or `None` after the diagnostics of what could not be. An expression that fails while nothing
     /// has been reported is refused by name here, so no position (a statement, a definition, an event expression, a
     /// value input) can drop it silently.
-    pub(in crate::elab) fn lower_expr(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
-        let lowered = self.lower_expr_unchecked(scope, expr);
+    pub(in crate::elab) fn lower_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let lowered = self.lower_expression_unchecked(scope, expr);
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             self.elaboration.refuse_silent_failure(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::ThisExpression);
         }
         lowered
     }
 
-    fn lower_expr_unchecked(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    fn lower_expression_unchecked(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        let origin = self.expr_origin(expr);
+        let origin = self.expression_origin(expr);
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
             Some(CheckedType::Never) => Some(ValueType::Unit),
@@ -140,10 +140,10 @@ impl ValueLowering<'_, '_, '_> {
         }
         match &node.kind {
             BodyExpressionKind::Literal(_) => self.lower_literal(expr, ty, origin),
-            BodyExpressionKind::Parenthesized(inner) => self.lower_expr(scope, *inner),
+            BodyExpressionKind::Parenthesized(inner) => self.lower_expression(scope, *inner),
             BodyExpressionKind::Path(_) => self.lower_path(scope, expr, ty, origin),
             BodyExpressionKind::Field { expression: recv, name, .. } => self.lower_field_expression(scope, expr, *recv, &name.text, ty, origin),
-            BodyExpressionKind::Struct { path, fields, .. } => self.lower_struct_expr(scope, expr, *path, fields, ty, origin),
+            BodyExpressionKind::Struct { path, fields, .. } => self.lower_struct_expression(scope, expr, *path, fields, ty, origin),
             BodyExpressionKind::Tuple(items) => self.lower_tuple(scope, items, ty, origin),
             BodyExpressionKind::Array(items) => self.lower_array(scope, items, ty, origin),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.lower_array_repeat(scope, *elem, *len, origin),
@@ -161,7 +161,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
             BodyExpressionKind::Block(block) => self.lower_block_expression(scope, file, &block.statements, node.span),
-            BodyExpressionKind::Assign { .. } => self.lower_assignment_expr(scope, expr, origin),
+            BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
             BodyExpressionKind::While { condition: cond, body } => self.lower_while(scope, *cond, body, origin),
             BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
             BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
@@ -173,7 +173,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
-            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms) => self.lower_expr(scope, arms[selected].body),
+            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms) => self.lower_expression(scope, arms[selected].body),
             BodyExpressionKind::Match { scrutinee, arms } => self.lower_decided_match(scope, *scrutinee, arms, ty, origin),
             BodyExpressionKind::Closure { params, body, .. } => self.lower_closure(scope, expr, params, *body, origin),
             other => {
@@ -187,8 +187,8 @@ impl ValueLowering<'_, '_, '_> {
     /// folded at elaboration: the fold's result (`None` after a diagnostic), or `None` when `expr` is neither.
     fn lower_folded_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         if ty.is_integer() && self.constant_form(expr) {
-            return Some(match self.state.consts.value(expr, &Bindings::new()) {
-                Ok(value) => Some(self.constant_expr(value, ty.clone(), origin.clone())),
+            return Some(match self.state.constants.value(expr, &Bindings::new()) {
+                Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
                 Err(fault) => {
                     self.const_fault(&fault, "a constant expression");
                     None
@@ -198,8 +198,8 @@ impl ValueLowering<'_, '_, '_> {
         // a method of a module type (`fet.gain()`, `N: Mosfet`) runs at elaboration on the template the param holds (§3.1.4, §8.4.5)
         if self.is_template_method(expr) {
             let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-            return Some(match self.state.consts.value(expr, &bindings) {
-                Ok(value) => Some(self.constant_expr(value, ty.clone(), origin.clone())),
+            return Some(match self.state.constants.value(expr, &bindings) {
+                Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
                 Err(fault) => {
                     self.const_fault(&fault, "a method of a template");
                     None
@@ -215,7 +215,7 @@ impl ValueLowering<'_, '_, '_> {
             SyntaxUnaryOp::Neg => UnaryOp::Neg,
             SyntaxUnaryOp::Not => UnaryOp::Not,
         };
-        let operand = self.lower_expr(scope, operand)?;
+        let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Unary { operator: op, expression: operand }, ty, origin))
     }
 
@@ -225,12 +225,12 @@ impl ValueLowering<'_, '_, '_> {
         // conditional exactly like an `if` arm.
         let short_circuit = matches!(op, BinOp::And | BinOp::Or);
         let left = lhs;
-        let lhs = self.lower_expr(scope, lhs);
+        let lhs = self.lower_expression(scope, lhs);
         // `a && b` runs `b` when `a` holds, `a || b` when it does not.
         if short_circuit {
             scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinOp::And) });
         }
-        let rhs = self.lower_expr(scope, rhs);
+        let rhs = self.lower_expression(scope, rhs);
         if short_circuit {
             scope.analog.guards.pop();
         }
@@ -248,7 +248,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_block(scope, file, then, span);
         }
         match else_ {
-            Some(else_) => self.lower_expr(scope, else_),
+            Some(else_) => self.lower_expression(scope, else_),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin)),
         }
     }
@@ -258,7 +258,7 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
         let source = cond;
-        let cond = self.lower_expr(scope, cond);
+        let cond = self.lower_expression(scope, cond);
         scope.values.decisions += 1;
         let arm = AnalogLowering::enter_arm(scope, cond, true);
         scope.analog.guards.push(ArmCondition::If { condition: source, holds: true });
@@ -268,7 +268,7 @@ impl ValueLowering<'_, '_, '_> {
         let arm = AnalogLowering::enter_arm(scope, cond, false);
         scope.analog.guards.push(ArmCondition::If { condition: source, holds: false });
         let otherwise = match else_ {
-            Some(else_) => self.lower_expr(scope, else_),
+            Some(else_) => self.lower_expression(scope, else_),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
         scope.analog.guards.pop();
@@ -301,10 +301,10 @@ impl ValueLowering<'_, '_, '_> {
             Method::Abs => MathFn::Abs,
             row if Self::ir_method(row).is_some() => {
                 let method = Self::ir_method(row)?;
-                let receiver = self.lower_expr(scope, recv);
+                let receiver = self.lower_expression(scope, recv);
                 let mut lowered = Vec::new();
                 for arg in args {
-                    lowered.push(self.lower_expr(scope, arg.value));
+                    lowered.push(self.lower_expression(scope, arg.value));
                 }
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
                 return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
@@ -321,7 +321,7 @@ impl ValueLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let recv = self.lower_expr(scope, recv)?;
+        let recv = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Math { function: f, arguments: vec![recv] }, ty, origin))
     }
 
@@ -362,8 +362,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A literal, folded to its constant.
     fn lower_literal(&mut self, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        match self.state.consts.value(expr, &Bindings::new()) {
-            Ok(value) => Some(self.constant_expr(value, ty, origin)),
+        match self.state.constants.value(expr, &Bindings::new()) {
+            Ok(value) => Some(self.constant_expression(value, ty, origin)),
             Err(fault) => {
                 self.const_fault(&fault, "a literal");
                 None
@@ -381,7 +381,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// An `as` cast of `operand` to the type of the expression.
     fn lower_cast(&mut self, scope: &mut Scope, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let operand = self.lower_expr(scope, operand)?;
+        let operand = self.lower_expression(scope, operand)?;
         Some(self.emit(Expression::Cast { expression: operand, to: ty.clone() }, ty, origin))
     }
 
@@ -400,7 +400,7 @@ impl ValueLowering<'_, '_, '_> {
         match (scope.values.params.get(&decl), self.state.structure.frames.get(scope.values.frame).and_then(|f| f.params.get(&decl)).copied()) {
             (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expression::Param(*index), ty, origin)),
             // A param of a hoisted module is the constant its placement bound (`hoist.rs`).
-            (_, Some(value)) => Some(self.constant_expr(value, ty, origin)),
+            (_, Some(value)) => Some(self.constant_expression(value, ty, origin)),
             // a param of a reach frame whose given value does not fold is read in place (`reach/placement_params.rs`)
             _ if scope.values.frame != 0 && self.state.structure.frames.get(scope.values.frame).is_some_and(|frame| frame.deferred_params.contains_key(&decl)) => self.structure().lower_deferred_param(scope, decl),
             _ => {
@@ -425,7 +425,7 @@ impl ValueLowering<'_, '_, '_> {
             (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, ElementPart::Value, origin)),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
-            (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expr(scope, given)),
+            (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
             (None, Some(None)) => {
                 self.refuse(scope.values.file, span, ValueForm::ValueInputLeftOutReadAsValue);
                 None
@@ -450,10 +450,10 @@ impl ValueLowering<'_, '_, '_> {
         }
         // a handle read: the carrier the caller passed (`handles.rs`)
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) && let Some(bound) = scope.digital.handles.get(&decl).copied() {
-            return self.lower_expr(scope, bound);
+            return self.lower_expression(scope, bound);
         }
         if let Some(value) = scope.values.unrolled.get(decl) {
-            return Some(self.constant_expr(value, ty, origin));
+            return Some(self.constant_expression(value, ty, origin));
         }
         match scope.values.local_index.get(&decl) {
             Some(index) => {
@@ -470,7 +470,7 @@ impl ValueLowering<'_, '_, '_> {
             // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`).
             None if scope.digital.no_locals && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
-                self.lower_expr(scope, source)
+                self.lower_expression(scope, source)
             }
             None => {
                 self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
@@ -507,9 +507,9 @@ impl ValueLowering<'_, '_, '_> {
             let instance = self.functions().concrete_instance(expr)?;
             // a function generic over a nature takes handles: inlined for the nature it is instantiated at
             if self.digital().is_inlined(instance.item) {
-                let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+                let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
                 let inlined = self.digital().inline_emitting_value(scope, instance.item, args, origin);
-                self.state.consts.set_substitution(outer);
+                self.state.constants.set_substitution(outer);
                 return inlined;
             }
             let lowered = self.lower_arguments(scope, expr, instance.item)?;
@@ -556,7 +556,7 @@ impl ValueLowering<'_, '_, '_> {
             // Typed by `types::intrinsic`, lowered by its §22.1 contract (`intrinsics.rs`).
             (_, Some(Callee::Intrinsic(intrinsic))) => self.lower_intrinsic(scope, expr, intrinsic, args, origin),
             (_, None) if self.state.types.default_of(expr).is_some() => Some(self.emit(Expression::Default(ty.clone()), ty, origin)),
-            (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_decl(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
+            (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
             // a callee that is an expression whose value is a function (`(|y: f64| y * 2.0)(x)`, `doubler()(x)`, `(twice)(x)`)
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && self.is_function_valued(*callee) => {
@@ -587,7 +587,7 @@ impl ValueLowering<'_, '_, '_> {
                     Some(pair) => lowered.extend(pair),
                     None => ok = false,
                 },
-                _ => match slot.and_then(|arg| self.lower_expr(scope, arg)) {
+                _ => match slot.and_then(|arg| self.lower_expression(scope, arg)) {
                     Some(arg) => lowered.push(arg),
                     None => ok = false,
                 },
@@ -661,9 +661,9 @@ impl ValueLowering<'_, '_, '_> {
                 BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, &mut out, *expr) => ok &= lowered,
                 // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
                 BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, &mut out, *expr) => ok &= lowered,
-                BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expr(scope, *expr) {
+                BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
                     Some(lowered) if i + 1 == stmts.len() && !semi => value = Some(lowered),
-                    Some(lowered) => out.push(self.stmt(Statement::Expression(lowered))),
+                    Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
                     None => ok = false,
                 },
                 BodyStatementKind::Empty => {}
@@ -711,8 +711,8 @@ impl ValueLowering<'_, '_, '_> {
                 let local = self.bind_local(scope, binding);
                 scope.values.let_sources.insert(binding, init);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
-                scope.analog.limit_name = name.map(|n| (self.peel_parens(init), n));
-                let init = self.lower_expr(scope, init);
+                scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
+                let init = self.lower_expression(scope, init);
                 scope.analog.limit_name = None;
                 match (local, init) {
                     (Some(local), Some(init)) => {
@@ -721,9 +721,9 @@ impl ValueLowering<'_, '_, '_> {
                         let ty = self.type_of(init);
                         scope.values.locals[local as usize].value_type = ty;
                         if !mutable {
-                            scope.values.local_inits.insert(local, init);
+                            scope.values.local_initializers.insert(local, init);
                         }
-                        out.push(self.stmt(Statement::Let { local, initial_value: init }));
+                        out.push(self.statement(Statement::Let { local, initial_value: init }));
                         true
                     }
                     _ => false,
@@ -786,7 +786,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A folded value as the IR expression of its type; an integer takes `ty`, its expression's
     /// value type.
-    pub(in crate::elab) fn constant_expr(&mut self, value: TypeConstant, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+    pub(in crate::elab) fn constant_expression(&mut self, value: TypeConstant, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
         match value {
             TypeConstant::Real(r) => self.emit(Expression::Real(r), ValueType::F64, origin),
             TypeConstant::Bool(b) => self.emit(Expression::Bool(b), ValueType::Bool, origin),
@@ -799,7 +799,7 @@ impl ValueLowering<'_, '_, '_> {
             // (`consts/imported.rs`), an `Option` as its packed pair.
             TypeConstant::Aggregate(id) => {
                 let tree = self.imported_tree(value);
-                match self.tree_expr(&tree, &ty, &origin) {
+                match self.tree_expression(&tree, &ty, &origin) {
                     Some(built) => built,
                     // the checker's types exclude a composite with no form at its type: reaching here is the elaborator's bug, said
                     // as one, and the run gives no `Ir` (the stand-in below never reaches a backend)
@@ -817,8 +817,8 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Path(path) = &node.kind else { return None };
         let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
-        if let Some(levels) = self.state.consts.parameter_levels(expr) {
-            return Some(self.constant_expr(TypeConstant::Integer(i128::from(levels)), ty, origin));
+        if let Some(levels) = self.state.constants.parameter_levels(expr) {
+            return Some(self.constant_expression(TypeConstant::Integer(i128::from(levels)), ty, origin));
         }
         let Resolution::Declaration(decl) = res else {
             self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
@@ -826,9 +826,9 @@ impl ValueLowering<'_, '_, '_> {
         };
         match &self.state.design.declaration_data(decl).kind {
             // A composite `const` is written out where it is read (`consts/imported.rs`).
-            DeclarationKind::Const(_) if self.state.consts.is_composite_constant(decl) => self.lower_composite_constant(scope, decl, expr, ty, origin),
-            DeclarationKind::Const(_) => match self.state.consts.constant(decl) {
-                Ok(value) => Some(self.constant_expr(value, ty, origin)),
+            DeclarationKind::Const(_) if self.state.constants.is_composite_constant(decl) => self.lower_composite_constant(scope, decl, expr, ty, origin),
+            DeclarationKind::Const(_) => match self.state.constants.constant(decl) {
+                Ok(value) => Some(self.constant_expression(value, ty, origin)),
                 Err(fault) => {
                     self.const_fault(&fault, "a `const`");
                     None
@@ -846,9 +846,9 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.lower_carrier_path(scope, decl, expr, ty, origin),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.lower_binding_path(scope, decl, expr, ty, origin),
             // a const parameter read in the body of an instance is the constant of its argument (T33, GN-02)
-            DeclarationKind::GenericParam(_) => match self.state.consts.substitution().get(decl) {
-                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value))) => Some(self.constant_expr(piperine_ir::TypeConstant::Integer(*value), ty, origin)),
-                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => Some(self.constant_expr(piperine_ir::TypeConstant::Bool(*flag), ty, origin)),
+            DeclarationKind::GenericParam(_) => match self.state.constants.substitution().get(decl) {
+                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value))) => Some(self.constant_expression(piperine_ir::TypeConstant::Integer(*value), ty, origin)),
+                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => Some(self.constant_expression(piperine_ir::TypeConstant::Bool(*flag), ty, origin)),
                 _ => {
                     self.refuse(scope.values.file, node.span, ValueForm::GenericParameterReadAsValue);
                     None

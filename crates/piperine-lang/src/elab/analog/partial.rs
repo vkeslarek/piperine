@@ -28,7 +28,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         // a local the derivative would read is refused by the pass, naming it; the locals of the
         // closure a `limit` takes are never read, `limit` being transparent
-        let expr = self.values().lower_expr(&mut standalone, *value)?;
+        let expr = self.values().lower_expression(&mut standalone, *value)?;
         scope.adopt_standalone(&mut standalone);
         if self.reads_a_function(expr) {
             self.refuse(scope.values.file, span, AnalogForm::CallInsideDdxThatExpandsToNo);
@@ -123,13 +123,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// up with the builder: the type, the continuity and the origin of each, in id order, which
     /// `emit` keeps parallel to the builder's arena.
     pub(super) fn adopt_built_expressions(&mut self) {
-        for index in self.state.values.expr_types.len()..self.state.builder.expression_count() {
+        for index in self.state.values.expression_types.len()..self.state.builder.expression_count() {
             let id = piperine_ir::ExpressionId(index as u32);
             let (Some(kind), Some(ty), Some(origin)) = (self.state.builder.expression_kind(id).cloned(), self.state.builder.expression_type(id).cloned(), self.state.builder.expression_origin(id).cloned()) else { continue };
             let continuous = self.continuous_kind(&kind);
-            self.state.values.expr_types.push(ty);
-            self.state.values.expr_continuous.push(continuous);
-            self.state.values.expr_origins.push(origin);
+            self.state.values.expression_types.push(ty);
+            self.state.values.expression_continuous.push(continuous);
+            self.state.values.expression_origins.push(origin);
         }
     }
 }

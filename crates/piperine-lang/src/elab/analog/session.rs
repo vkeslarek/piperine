@@ -42,7 +42,7 @@ impl AnalogLowering<'_, '_, '_> {
         let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
         let packed = self.lower_simparam(scope, &args, origin.clone())?;
         let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, ValueType::F64, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 }
 
@@ -51,7 +51,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// (`temp`) and `None` otherwise (§8.5.2). It packs the two environment reads of `lower_temperature_pair`.
     pub(super) fn lower_temperature(&mut self, origin: IrOrigin) -> LoweredExpr {
         let pair = self.lower_temperature_pair(origin.clone());
-        self.emit(Expression::OptionPack { is: pair.is, value: pair.val }, ValueType::Option(Box::new(ValueType::F64)), origin)
+        self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, ValueType::Option(Box::new(ValueType::F64)), origin)
     }
 
     /// The two halves an `Option` operation reads of a `temperature()` call: whether the run set its temperature, and
@@ -59,6 +59,6 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elab) fn lower_temperature_pair(&mut self, origin: IrOrigin) -> Pair {
         let is = self.emit(Expression::Environment(ValueEnvironment::TemperatureGiven), ValueType::Bool, origin.clone());
         let val = self.emit(Expression::Environment(ValueEnvironment::Temperature), ValueType::F64, origin);
-        Pair { is, val, literal: None }
+        Pair { is, value: val, literal: None }
     }
 }

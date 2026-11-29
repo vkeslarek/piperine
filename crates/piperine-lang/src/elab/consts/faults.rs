@@ -9,32 +9,32 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 pub enum ConstFault {
     /// A read of a param with no binding: the caller says whether it is a param of the parent
     /// (`P0001`) or a param no value was given to (`E0321`).
-    UnboundParam { expr: BodyExpressionId, param: DeclarationId },
+    UnboundParam { expression: BodyExpressionId, param: DeclarationId },
     /// Something only a run can give: a probe, an environment function, a node, a module.
-    Dynamic { expr: BodyExpressionId, what: String },
+    Dynamic { expression: BodyExpressionId, what: String },
     /// A form of the subset the evaluator does not fold: `P0001` naming `refusal`.
-    Refused { expr: BodyExpressionId, refusal: Box<Refusal> },
+    Refused { expression: BodyExpressionId, refusal: Box<Refusal> },
     /// A `const` item with no value (a declaration in a trait): nothing to fold.
-    NoValue { decl: DeclarationId },
+    NoValue { declaration: DeclarationId },
     /// A panic of the evaluation (§1 rule 11): an integer division or remainder by zero, a shift
     /// by a negative amount, a `clamp` whose bounds are crossed. `E0104` at elaboration.
-    Panic { expr: BodyExpressionId, what: String },
+    Panic { expression: BodyExpressionId, what: String },
     /// The initializer of the `const` item `constant` reads, at `expr`, something only a run gives
     /// (`what`): the `const` is not a const expression (§3.9.2, `E0188`).
-    NotConstant { expr: BodyExpressionId, constant: DeclarationId, what: String },
+    NotConstant { expression: BodyExpressionId, constant: DeclarationId, what: String },
     /// A `const` read, at `expr`, while its own initializer is being folded: it depends on itself
     /// (§3.9.2, `E0188`).
-    Cyclic { expr: BodyExpressionId, constant: DeclarationId },
+    Cyclic { expression: BodyExpressionId, constant: DeclarationId },
     /// The file an `include_str!` at `expr` names has no text (§20 errors: `E0612`, `E0613`).
-    File { expr: BodyExpressionId, fault: FileFault },
+    File { expression: BodyExpressionId, fault: FileFault },
     /// The text `parse_table` or `parse_hex` reads does not fit the `const`'s type (`E0614`) or is not in the
     /// format (`E0706`, §22.6.4): `message` names the source and the row.
-    Table { expr: BodyExpressionId, code: &'static str, message: String },
+    Table { expression: BodyExpressionId, code: &'static str, message: String },
     /// A read of a `let` written in a generation arm the evaluation does not take (§8.2.24, `E0342`): `message` names it.
-    Ungenerated { expr: BodyExpressionId, message: String },
+    Ungenerated { expression: BodyExpressionId, message: String },
     /// A `break`, `continue` or `return` on its way to the loop or function it leaves; the value it
     /// carries waits in the evaluator. Never reaches a caller of [`ConstEval::value`].
-    Leaves { expr: BodyExpressionId, exit: Exit },
+    Leaves { expression: BodyExpressionId, exit: Exit },
 }
 
 /// Which exit a [`ConstFault::Leaves`] is.
@@ -57,13 +57,13 @@ impl ConstFault {
 
     /// [`refused`](Self::refused) with `details` for the `{}` of the form's words.
     pub fn refused_with(expr: BodyExpressionId, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) -> ConstFault {
-        ConstFault::Refused { expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
+        ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
     }
 
     /// The expression the fault sits on; none for a `const` item without a value.
-    pub fn expr(&self) -> Option<BodyExpressionId> {
+    pub fn expression(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstFault::UnboundParam { expr, .. } | ConstFault::Dynamic { expr, .. } | ConstFault::Refused { expr, .. } | ConstFault::Panic { expr, .. } | ConstFault::Cyclic { expr, .. } | ConstFault::NotConstant { expr, .. } | ConstFault::File { expr, .. } | ConstFault::Table { expr, .. } | ConstFault::Ungenerated { expr, .. } | ConstFault::Leaves { expr, .. } => Some(*expr),
+            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Table { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } => Some(*expr),
             ConstFault::NoValue { .. } => None,
         }
     }

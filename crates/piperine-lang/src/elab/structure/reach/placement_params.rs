@@ -112,7 +112,7 @@ impl StructureLowering<'_, '_, '_> {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let Some(condition) = declared.where_ else { continue };
-            if let Ok(TypeConstant::Bool(false)) = self.state.consts.value(condition, &bindings) {
+            if let Ok(TypeConstant::Bool(false)) = self.state.constants.value(condition, &bindings) {
                 folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string()));
             }
         }
@@ -137,8 +137,8 @@ impl StructureLowering<'_, '_, '_> {
     /// lowered in the caller's frame, the default in the frame itself. `None` for a param the frame does not defer.
     pub(in crate::elab) fn lower_deferred_param(&mut self, scope: &mut Scope, decl: DeclarationId) -> Option<LoweredExpr> {
         match self.state.structure.frames.get(scope.values.frame)?.deferred_params.get(&decl).copied()? {
-            DeferredParam::Given(expr) => self.in_caller(scope, |this, scope| this.values().lower_expr(scope, expr)),
-            DeferredParam::Default(expr) => self.values().lower_expr(scope, expr),
+            DeferredParam::Given(expr) => self.in_caller(scope, |this, scope| this.values().lower_expression(scope, expr)),
+            DeferredParam::Default(expr) => self.values().lower_expression(scope, expr),
         }
     }
 }

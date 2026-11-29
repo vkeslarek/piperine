@@ -52,7 +52,7 @@ const TABLE: [Row; 18] = [
 struct GalleryText;
 
 impl GalleryText {
-    fn fixture_dir() -> PathBuf {
+    fn fixture_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gallery")
     }
 
@@ -83,7 +83,7 @@ impl GalleryText {
     }
 
     fn fixture(model: &str) -> String {
-        std::fs::read_to_string(GalleryText::fixture_dir().join(format!("{model}.msl"))).unwrap_or_else(|e| panic!("fixture {model}.msl: {e}"))
+        std::fs::read_to_string(GalleryText::fixture_directory().join(format!("{model}.msl"))).unwrap_or_else(|e| panic!("fixture {model}.msl: {e}"))
     }
 
     /// The trimmed lines of every `rust` fence of `docs/spec/`, and the code spans of Appendix D's
@@ -232,7 +232,7 @@ struct Gallery {
 
 #[test]
 fn gallery_fixtures_exist() {
-    let mut on_disk: Vec<String> = std::fs::read_dir(GalleryText::fixture_dir())
+    let mut on_disk: Vec<String> = std::fs::read_dir(GalleryText::fixture_directory())
         .expect("tests/fixtures/gallery exists")
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
@@ -499,7 +499,7 @@ impl GenericModules {
 }
 
 #[test]
-fn the_fences_generics_phase_c_lifted_are_checked() {
+fn the_fences_generics_phase_three_lifted_are_checked() {
     // GN-31 AC 2: a gallery fence that writes a generic module (and, in it, a generation `for`) is held to the type checker,
     // each of its modules as the top: it checks clean, with no diagnostic at all (the generic "not supported yet" included), but for the bundle (L25) and the bundle literal, each `P0001` by name and pinned exactly
     let mut held = Vec::new();

@@ -39,7 +39,7 @@ impl ConstEval<'_, '_> {
             (Method::IsSome, held) => known(held.is_some()),
             (Method::IsNone, held) => known(held.is_none()),
             (Method::Unwrap | Method::Expect, Some(value)) => Ok(value),
-            (Method::Unwrap | Method::Expect, None) => Err(ConstFault::Panic { expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
+            (Method::Unwrap | Method::Expect, None) => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
             (Method::UnwrapOr, Some(value)) => {
                 self.fold(args[0], bindings)?;
                 Ok(value)

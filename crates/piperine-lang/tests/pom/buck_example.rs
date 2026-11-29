@@ -14,7 +14,7 @@ use piperine_lang::pom::{CrateGraph, Design, BodyExpressionKind, Reference, Refl
 struct BuckPackage;
 
 impl BuckPackage {
-    fn package_dir() -> PathBuf {
+    fn package_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck")
     }
 
@@ -47,7 +47,7 @@ impl BuckPackage {
 
     /// The package built from disk as a one-crate graph named by its manifest, over the embedded std.
     fn buck() -> Design {
-        let dir = BuckPackage::package_dir();
+        let dir = BuckPackage::package_directory();
         let manifest = std::fs::read_to_string(dir.join("Piperine.toml")).expect("examples/buck/Piperine.toml");
         let name = BuckPackage::package_name(&manifest).expect("a [package] name in Piperine.toml");
         let mut graph = CrateGraph::new();
@@ -58,7 +58,7 @@ impl BuckPackage {
 
 #[test]
 fn the_package_is_a_package() {
-    let dir = BuckPackage::package_dir();
+    let dir = BuckPackage::package_directory();
     let manifest = std::fs::read_to_string(dir.join("Piperine.toml")).unwrap();
     assert_eq!(BuckPackage::package_name(&manifest).as_deref(), Some("buck"));
     assert!(dir.join("src/lib.msl").is_file(), "the crate root is src/lib.msl (E0175)");
@@ -75,7 +75,7 @@ fn the_package_passes_check() {
 fn every_source_file_is_loaded() {
     let design = BuckPackage::buck();
     let mut on_disk = Vec::new();
-    BuckPackage::msl_files(&BuckPackage::package_dir().join("src"), &mut on_disk);
+    BuckPackage::msl_files(&BuckPackage::package_directory().join("src"), &mut on_disk);
     let root = design.root_crate();
     assert_eq!(root.name(), "buck");
     assert_eq!(root.files().len(), on_disk.len(), "a file under src/ that no `mod` names: {on_disk:?}");

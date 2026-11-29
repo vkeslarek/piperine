@@ -21,7 +21,7 @@ pub(in crate::elab) struct ElaborationState<'d, 't> {
     /// The types the check gave the design, only read.
     pub(in crate::elab) types: &'t Types<'d>,
     /// The constant evaluator every concern folds through (§8.1.21).
-    pub(in crate::elab) consts: ConstEval<'d, 't>,
+    pub(in crate::elab) constants: ConstEval<'d, 't>,
     /// The IR being built.
     pub(in crate::elab) builder: IrBuilder,
     /// The source position of a declaration, an expression or a statement: the origin of what lowers from it.
@@ -53,7 +53,7 @@ impl<'d, 't> ElaborationState<'d, 't> {
         ElaborationState {
             design,
             types,
-            consts: ConstEval::new(design, types),
+            constants: ConstEval::new(design, types),
             builder: IrBuilder::new(),
             locator: Locator::new(design),
             overrides,

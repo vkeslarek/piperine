@@ -77,7 +77,7 @@ impl FunctionLowering<'_, '_, '_> {
                 local.name = format!("_{}", local.name);
             }
         }
-        Some(BuildFunctionSpec { name: Variants::name(&name, half), origin: self.state.locator.decl(function), params, return_type: ret, locals: scope.values.locals, body: lowered })
+        Some(BuildFunctionSpec { name: Variants::name(&name, half), origin: self.state.locator.declaration(function), params, return_type: ret, locals: scope.values.locals, body: lowered })
     }
 
     /// The arena entry of every instance of a generic type the body and the signature of `function` hold, under the

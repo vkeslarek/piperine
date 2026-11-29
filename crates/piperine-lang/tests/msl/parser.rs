@@ -13,27 +13,27 @@ use piperine_lang::msl::parser::{ExpressionGrammar, SourceParser, GenericsGramma
 struct StatementCounter;
 
 impl StatementCounter {
-    fn expr(e: &SyntaxExpression, acc: &mut (usize, usize)) {
+    fn expression(e: &SyntaxExpression, acc: &mut (usize, usize)) {
         match &e.kind {
-            SyntaxExpressionKind::Block(b) => StatementCounter::blk(b, acc),
+            SyntaxExpressionKind::Block(b) => StatementCounter::block(b, acc),
             SyntaxExpressionKind::If { then, else_, .. } => {
-                StatementCounter::blk(then, acc);
+                StatementCounter::block(then, acc);
                 if let Some(e) = else_ {
-                    StatementCounter::expr(e, acc);
+                    StatementCounter::expression(e, acc);
                 }
             }
-            SyntaxExpressionKind::Match { arms, .. } => arms.iter().for_each(|a| StatementCounter::expr(&a.body, acc)),
-            SyntaxExpressionKind::For { body, .. } | SyntaxExpressionKind::While { body, .. } | SyntaxExpressionKind::Loop { body } => StatementCounter::blk(body, acc),
+            SyntaxExpressionKind::Match { arms, .. } => arms.iter().for_each(|a| StatementCounter::expression(&a.body, acc)),
+            SyntaxExpressionKind::For { body, .. } | SyntaxExpressionKind::While { body, .. } | SyntaxExpressionKind::Loop { body } => StatementCounter::block(body, acc),
             _ => {}
         }
     }
 
-    fn blk(b: &Block, acc: &mut (usize, usize)) {
+    fn block(b: &Block, acc: &mut (usize, usize)) {
         for s in &b.statements {
             match &s.kind {
                 SyntaxStatementKind::Contribution { .. } => acc.0 += 1,
                 SyntaxStatementKind::Commit { .. } => acc.1 += 1,
-                SyntaxStatementKind::Expression { expression: e, .. } => StatementCounter::expr(e, acc),
+                SyntaxStatementKind::Expression { expression: e, .. } => StatementCounter::expression(e, acc),
                 _ => {}
             }
         }
@@ -44,19 +44,19 @@ impl StatementCounter {
 struct ParsedSource;
 
 impl ParsedSource {
-    fn ty(src: &str) -> Type {
+    fn value_type(src: &str) -> Type {
         let (t, diags) = TypeGrammar::parse(src);
         assert!(diags.is_empty(), "{src:?}: {diags:?}");
         t.unwrap_or_else(|| panic!("{src:?} did not parse"))
     }
 
-    fn pat(src: &str) -> SyntaxPattern {
+    fn pattern(src: &str) -> SyntaxPattern {
         let (p, diags) = PatternGrammar::parse(src);
         assert!(diags.is_empty(), "{src:?}: {diags:?}");
         p.unwrap_or_else(|| panic!("{src:?} did not parse"))
     }
 
-    fn expr(src: &str) -> SyntaxExpression {
+    fn expression(src: &str) -> SyntaxExpression {
         let (e, diags) = ExpressionGrammar::parse(src);
         assert!(diags.is_empty(), "{src:?}: {diags:?}");
         e.unwrap_or_else(|| panic!("{src:?} did not parse"))
@@ -105,7 +105,7 @@ impl SyntaxReading {
         }
     }
 
-    fn angle_args(t: &Type) -> &[GenericArgument] {
+    fn angle_arguments(t: &Type) -> &[GenericArgument] {
         let TypeKind::Path(p) = &t.kind else { panic!("not a path type: {t:?}") };
         match p.segments.last().and_then(|s| s.arguments.as_ref()) {
             Some(GenericArguments::Angle { arguments: args, .. }) => args,
@@ -125,14 +125,14 @@ impl SyntaxReading {
         matches!(&e.kind, SyntaxExpressionKind::Path(p) if SyntaxReading::path_names(p) == [name])
     }
 
-    fn is_int(e: &SyntaxExpression, text: &str) -> bool {
+    fn is_integer(e: &SyntaxExpression, text: &str) -> bool {
         matches!(&e.kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Integer(t), .. }) if t == text)
     }
 
     /// Counts of (contributions, commits) in a block, at any nesting.
-    fn count_stmts(b: &Block) -> (usize, usize) {
+    fn count_statements(b: &Block) -> (usize, usize) {
         let mut acc = (0, 0);
-        StatementCounter::blk(b, &mut acc);
+        StatementCounter::block(b, &mut acc);
         acc
     }
 
@@ -156,7 +156,7 @@ impl SyntaxReading {
     }
 
     /// The statements of a `fn` body source.
-    fn fn_stmts(src: &str) -> Vec<SyntaxStatement> {
+    fn fn_statements(src: &str) -> Vec<SyntaxStatement> {
         let ItemKind::Fn(f) = ParsedSource::only_item(src).kind else { panic!("not a fn") };
         f.body.expect("a body").statements
     }
@@ -165,7 +165,7 @@ impl SyntaxReading {
         m.docs.iter().map(|d| d.text.trim().to_string()).collect()
     }
 
-    fn attr_names(m: &Meta) -> Vec<String> {
+    fn attribute_names(m: &Meta) -> Vec<String> {
         m.attributes.iter().map(|a| SyntaxReading::path_names(&a.path).join("::")).collect()
     }
 }
@@ -174,7 +174,7 @@ impl SyntaxReading {
 struct GrammarWalk;
 
 impl GrammarWalk {
-    fn natures_signals_and_sigtypes() {
+    fn natures_signals_and_signal_types() {
         // ---- nature_decl, nature_field (B.3.2, Part II §4) ----
         let src = "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }";
         let item = ParsedSource::only_item(src);
@@ -203,16 +203,16 @@ impl GrammarWalk {
         assert_eq!(item.meta.attributes.len(), 1);
 
         // ---- sigtype (Part II §7): `flip`, arrays of sigtypes ----
-        let t = ParsedSource::ty("flip Stream<T>");
+        let t = ParsedSource::value_type("flip Stream<T>");
         let TypeKind::Flip(inner) = &t.kind else { panic!("{t:?}") };
         SyntaxReading::assert_path_type(inner, &["Stream"]);
-        let t = ParsedSource::ty("[flip Stream<T>; N]");
+        let t = ParsedSource::value_type("[flip Stream<T>; N]");
         let TypeKind::Array { element: elem, len } = &t.kind else { panic!("{t:?}") };
         assert!(matches!(elem.kind, TypeKind::Flip(_)));
         assert!(matches!(len.kind, SyntaxExpressionKind::Path(_)));
-        let t = ParsedSource::ty("[[Electrical; 2]; 3]");
+        let t = ParsedSource::value_type("[[Electrical; 2]; 3]");
         assert!(matches!(&t.kind, TypeKind::Array { element: elem, .. } if matches!(elem.kind, TypeKind::Array { .. })));
-        SyntaxReading::assert_path_type(&ParsedSource::ty("Option<Electrical>"), &["Option"]);
+        SyntaxReading::assert_path_type(&ParsedSource::value_type("Option<Electrical>"), &["Option"]);
 
         // ---- struct_field: carrier fields make a bundle; `dir` per field ----
         let src = "struct Stream<T> { in data: T, out ready: Bit, pub valid: Bit }";
@@ -330,17 +330,17 @@ impl GrammarWalk {
         let SyntaxExpressionKind::Call { arguments: args, params, .. } = &value.kind else { panic!() };
         assert_eq!((args.len(), args[4].name.as_ref().map(|n| n.name.as_str()), params.is_none()), (5, Some("w"), true));
         // The callee is a call or a parenthesized expression (B.3.5 amendment 6).
-        let SyntaxExpressionKind::Call { callee, arguments: args, .. } = &ParsedSource::expr("nch(0.13u, 2u)(d, g, s, b)").kind else { panic!() };
+        let SyntaxExpressionKind::Call { callee, arguments: args, .. } = &ParsedSource::expression("nch(0.13u, 2u)(d, g, s, b)").kind else { panic!() };
         assert!(matches!(callee.kind, SyntaxExpressionKind::Call { .. }) && args.len() == 4);
-        let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expr("(pick)(x)").kind else { panic!() };
+        let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expression("(pick)(x)").kind else { panic!() };
         assert!(matches!(callee.kind, SyntaxExpressionKind::Parenthesized(_)));
         // ---- template: `path generic_args? { fields }` ----
         let src = "Resistor { r: 1k, tc1: 0.1 }";
-        let e = ParsedSource::expr(src);
+        let e = ParsedSource::expression(src);
         let SyntaxExpressionKind::Struct { path, fields } = &e.kind else { panic!("{:?}", e.kind) };
         assert_eq!((SyntaxReading::path_names(path), fields.len()), (vec!["Resistor"], 2));
         assert_eq!(SyntaxReading::text(src, &e.span), src);
-        let SyntaxExpressionKind::Struct { path, .. } = &ParsedSource::expr("Nch::<2> { w: 1u }").kind else { panic!() };
+        let SyntaxExpressionKind::Struct { path, .. } = &ParsedSource::expression("Nch::<2> { w: 1u }").kind else { panic!() };
         assert!(path.segments[0].arguments.is_some());
 
         // ---- gen<module_item>: for, if / else if / else ----
@@ -439,18 +439,18 @@ impl GrammarWalk {
         let item = ParsedSource::only_item("#[link(\"x.osdi\", model = \"bsim4\")] extern \"osdi\" module B() { w: f64; }");
         let AttributeInput::List(args) = &item.meta.attributes[0].input else { panic!() };
         assert!(matches!(&args[0], AttributeArgument::Literal(_)) && matches!(&args[1], AttributeArgument::NameValue(n, _) if n.name == "model"));
-        let SyntaxExpressionKind::Call { arguments: args, .. } = &ParsedSource::expr("f(1, 2, w: 3, l: 4)").kind else { panic!() };
+        let SyntaxExpressionKind::Call { arguments: args, .. } = &ParsedSource::expression("f(1, 2, w: 3, l: 4)").kind else { panic!() };
         assert_eq!(args.iter().filter(|a| a.name.is_some()).count(), 2);
-        let SyntaxExpressionKind::MethodCall { method, arguments: args, .. } = &ParsedSource::expr("x.scale(2, by: 3)").kind else { panic!() };
+        let SyntaxExpressionKind::MethodCall { method, arguments: args, .. } = &ParsedSource::expression("x.scale(2, by: 3)").kind else { panic!() };
         assert_eq!((method.name.as_str(), args.len(), args[1].name.is_some()), ("scale", 2, true));
 
         // ---- emit and include_str (calls) ----
         let src = "emit(\"sim\", finish: true, code: 3)";
-        let e = ParsedSource::expr(src);
+        let e = ParsedSource::expression(src);
         let SyntaxExpressionKind::Call { arguments: args, .. } = &e.kind else { panic!("{:?}", e.kind) };
         assert_eq!(args.iter().map(|a| a.name.as_ref().map(|n| n.name.as_str())).collect::<Vec<_>>(), [None, Some("finish"), Some("code")]);
         assert_eq!(SyntaxReading::text(src, &e.span), src);
-        assert!(matches!(ParsedSource::expr("emit(\"sim\", a: 1,)").kind, SyntaxExpressionKind::Call { .. }));
+        assert!(matches!(ParsedSource::expression("emit(\"sim\", a: 1,)").kind, SyntaxExpressionKind::Call { .. }));
         // An `emit` statement inside a behavior block.
         let ItemKind::Behavior(b) = &ParsedSource::only_item("analog for M { emit(\"x\", a: 1); }").kind else { panic!() };
         let BehaviorBody::Analog(stmts) = &b.body else { panic!() };
@@ -466,10 +466,10 @@ impl GrammarWalk {
     fn spans_of_instances_calls_places_names_and_attributes() {
         // ---- sigtype ----
         for src in ["flip Stream<T>", "[flip Stream<T>; N]", "[[Electrical; 2]; 3]", "Option<Electrical>"] {
-            assert_eq!(SyntaxReading::text(src, &ParsedSource::ty(src).span), src);
+            assert_eq!(SyntaxReading::text(src, &ParsedSource::value_type(src).span), src);
         }
         let src = "[flip Stream<T>; N]";
-        let t = ParsedSource::ty(src);
+        let t = ParsedSource::value_type(src);
         let TypeKind::Array { element: elem, len } = &t.kind else { panic!() };
         assert_eq!((SyntaxReading::text(src, &elem.span), SyntaxReading::text(src, &len.span)), ("flip Stream<T>", "N"));
 
@@ -484,7 +484,7 @@ impl GrammarWalk {
         assert_eq!(fields.iter().map(|f| SyntaxReading::text(src, &f.span)).collect::<Vec<_>>(), ["r: 1k", "tc1: 0.1"]);
         assert_eq!(fields.iter().map(|f| SyntaxReading::text(src, &f.name.span)).collect::<Vec<_>>(), ["r", "tc1"]);
         let src = "Nch::<2>(d, g, s, b, w: 1u)";
-        let e = ParsedSource::expr(src);
+        let e = ParsedSource::expression(src);
         assert_eq!(SyntaxReading::text(src, &e.span), src);
         let SyntaxExpressionKind::Call { callee, arguments: args, .. } = &e.kind else { panic!() };
         assert_eq!(SyntaxReading::text(src, &callee.span), "Nch::<2>");
@@ -493,24 +493,24 @@ impl GrammarWalk {
         assert_eq!(SyntaxReading::text(src, &args[4].value.span), "1u");
         // callee: a call, a parenthesized expression.
         let src = "nch(0.13u, 2u)(d, g, s, b)";
-        let e = ParsedSource::expr(src);
+        let e = ParsedSource::expression(src);
         assert_eq!(SyntaxReading::text(src, &e.span), src);
         let SyntaxExpressionKind::Call { callee, .. } = &e.kind else { panic!() };
         assert_eq!(SyntaxReading::text(src, &callee.span), "nch(0.13u, 2u)");
         let src = "(pick)(x)";
-        let SyntaxExpressionKind::Call { callee, arguments: args, .. } = &ParsedSource::expr(src).kind else { panic!() };
+        let SyntaxExpressionKind::Call { callee, arguments: args, .. } = &ParsedSource::expression(src).kind else { panic!() };
         assert_eq!((SyntaxReading::text(src, &callee.span), SyntaxReading::text(src, &args[0].span)), ("(pick)", "x"));
 
         // ---- method_call ----
         let src = "x.scale(2, by: 3)";
-        let e = ParsedSource::expr(src);
+        let e = ParsedSource::expression(src);
         assert_eq!(SyntaxReading::text(src, &e.span), src);
         let SyntaxExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &e.kind else { panic!() };
         assert_eq!(SyntaxReading::text(src, &recv.span), "x");
         assert_eq!(SyntaxReading::text(src, &method.span), "scale");
         assert_eq!(args.iter().map(|a| SyntaxReading::text(src, &a.span)).collect::<Vec<_>>(), ["2", "by: 3"]);
         let src = "a.b().c::<T>(1)";
-        let SyntaxExpressionKind::MethodCall { receiver: recv, generics, .. } = &ParsedSource::expr(src).kind else { panic!() };
+        let SyntaxExpressionKind::MethodCall { receiver: recv, generics, .. } = &ParsedSource::expression(src).kind else { panic!() };
         assert_eq!(SyntaxReading::text(src, &recv.span), "a.b()");
         assert!(generics.is_some());
 
@@ -566,44 +566,44 @@ impl GrammarWalk {
 fn inherited_rust_forms_parse() {
     // ---- types ----
     // Paths and generic arguments (types, literals, braced const blocks).
-    SyntaxReading::assert_path_type(&ParsedSource::ty("f64"), &["f64"]);
-    SyntaxReading::assert_path_type(&ParsedSource::ty("Self::WIDTH"), &["Self", "WIDTH"]);
-    SyntaxReading::assert_path_type(&ParsedSource::ty("crate::a::B"), &["crate", "a", "B"]);
-    let bit = ParsedSource::ty("Bit<u8>");
+    SyntaxReading::assert_path_type(&ParsedSource::value_type("f64"), &["f64"]);
+    SyntaxReading::assert_path_type(&ParsedSource::value_type("Self::WIDTH"), &["Self", "WIDTH"]);
+    SyntaxReading::assert_path_type(&ParsedSource::value_type("crate::a::B"), &["crate", "a", "B"]);
+    let bit = ParsedSource::value_type("Bit<u8>");
     SyntaxReading::assert_path_type(&bit, &["Bit"]);
-    assert!(matches!(&SyntaxReading::angle_args(&bit)[0], GenericArgument::Type(t) if matches!(&t.kind, TypeKind::Path(_))));
-    let uint = ParsedSource::ty("UInt<{N}>");
-    assert!(matches!(&SyntaxReading::angle_args(&uint)[0], GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(_), .. })));
-    let lit_arg = ParsedSource::ty("Foo<3, true>");
-    assert!(matches!(&SyntaxReading::angle_args(&lit_arg)[0], GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Literal(_), .. })));
-    assert_eq!(SyntaxReading::angle_args(&lit_arg).len(), 2);
+    assert!(matches!(&SyntaxReading::angle_arguments(&bit)[0], GenericArgument::Type(t) if matches!(&t.kind, TypeKind::Path(_))));
+    let uint = ParsedSource::value_type("UInt<{N}>");
+    assert!(matches!(&SyntaxReading::angle_arguments(&uint)[0], GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(_), .. })));
+    let lit_arg = ParsedSource::value_type("Foo<3, true>");
+    assert!(matches!(&SyntaxReading::angle_arguments(&lit_arg)[0], GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Literal(_), .. })));
+    assert_eq!(SyntaxReading::angle_arguments(&lit_arg).len(), 2);
     // Nested generics close with two separate `>` tokens.
-    let nested = ParsedSource::ty("Vec<Vec<T>>");
-    let GenericArgument::Type(inner) = &SyntaxReading::angle_args(&nested)[0] else { panic!() };
+    let nested = ParsedSource::value_type("Vec<Vec<T>>");
+    let GenericArgument::Type(inner) = &SyntaxReading::angle_arguments(&nested)[0] else { panic!() };
     SyntaxReading::assert_path_type(inner, &["Vec"]);
     // Trailing comma in generic arguments.
-    assert_eq!(SyntaxReading::angle_args(&ParsedSource::ty("Map<K, V,>")).len(), 2);
+    assert_eq!(SyntaxReading::angle_arguments(&ParsedSource::value_type("Map<K, V,>")).len(), 2);
 
     // Arrays, slices, tuples, unit, parenthesized, references, `_`.
-    assert!(matches!(ParsedSource::ty("[Bit; 8]").kind, TypeKind::Array { .. }));
-    assert!(matches!(ParsedSource::ty("[(f64, f64); N]").kind, TypeKind::Array { .. }));
-    assert!(matches!(ParsedSource::ty("[bool; Self::WIDTH]").kind, TypeKind::Array { .. }));
-    assert!(matches!(&ParsedSource::ty("(f64, f64)").kind, TypeKind::Tuple(v) if v.len() == 2));
-    assert!(matches!(&ParsedSource::ty("(T,)").kind, TypeKind::Tuple(v) if v.len() == 1));
-    assert!(matches!(&ParsedSource::ty("()").kind, TypeKind::Tuple(v) if v.is_empty()));
-    SyntaxReading::assert_path_type(&ParsedSource::ty("(T)"), &["T"]);
-    assert!(matches!(ParsedSource::ty("_").kind, TypeKind::Infer));
+    assert!(matches!(ParsedSource::value_type("[Bit; 8]").kind, TypeKind::Array { .. }));
+    assert!(matches!(ParsedSource::value_type("[(f64, f64); N]").kind, TypeKind::Array { .. }));
+    assert!(matches!(ParsedSource::value_type("[bool; Self::WIDTH]").kind, TypeKind::Array { .. }));
+    assert!(matches!(&ParsedSource::value_type("(f64, f64)").kind, TypeKind::Tuple(v) if v.len() == 2));
+    assert!(matches!(&ParsedSource::value_type("(T,)").kind, TypeKind::Tuple(v) if v.len() == 1));
+    assert!(matches!(&ParsedSource::value_type("()").kind, TypeKind::Tuple(v) if v.is_empty()));
+    SyntaxReading::assert_path_type(&ParsedSource::value_type("(T)"), &["T"]);
+    assert!(matches!(ParsedSource::value_type("_").kind, TypeKind::Infer));
 
     // `flip` reverses a bundle type; it nests inside arrays (`sigtype`).
-    assert!(matches!(&ParsedSource::ty("flip Stream<T>").kind, TypeKind::Flip(t) if matches!(t.kind, TypeKind::Path(_))));
-    let flipped_array = ParsedSource::ty("[flip Stream<T>; N]");
+    assert!(matches!(&ParsedSource::value_type("flip Stream<T>").kind, TypeKind::Flip(t) if matches!(t.kind, TypeKind::Path(_))));
+    let flipped_array = ParsedSource::value_type("[flip Stream<T>; N]");
     let TypeKind::Array { element: elem, .. } = &flipped_array.kind else { panic!() };
     assert!(matches!(elem.kind, TypeKind::Flip(_)));
 
     // Spans cover the text exactly.
-    assert_eq!(ParsedSource::ty("Bit<u8>").span.0, Span::new(0, 7));
-    assert_eq!(ParsedSource::ty("[Bit; 8]").span.0, Span::new(0, 8));
-    assert_eq!(ParsedSource::ty("flip Stream<T>").span.0, Span::new(0, 14));
+    assert_eq!(ParsedSource::value_type("Bit<u8>").span.0, Span::new(0, 7));
+    assert_eq!(ParsedSource::value_type("[Bit; 8]").span.0, Span::new(0, 8));
+    assert_eq!(ParsedSource::value_type("flip Stream<T>").span.0, Span::new(0, 14));
 
     // ---- generics and bounds ----
     let (g, diags) = GenericsGrammar::parse("<T: Repr = bool, const N: u32, C: Fn(Cell), U: A + B>");
@@ -621,47 +621,47 @@ fn inherited_rust_forms_parse() {
     assert_eq!(g.span.0, Span::new(0, 53));
 
     // ---- patterns ----
-    assert!(matches!(ParsedSource::pat("_").kind, SyntaxPatternKind::Wild));
-    assert!(matches!(&ParsedSource::pat("x").kind, SyntaxPatternKind::Identifier { sub: None, .. }));
-    assert!(matches!(&ParsedSource::pat("x @ 1..=5").kind, SyntaxPatternKind::Identifier { sub: Some(_), .. }));
-    assert!(matches!(&ParsedSource::pat("Phase::Liquid").kind, SyntaxPatternKind::Path(p) if SyntaxReading::path_names(p) == ["Phase", "Liquid"]));
-    assert!(matches!(&ParsedSource::pat("Some(x)").kind, SyntaxPatternKind::TupleStruct { patterns: pats, .. } if pats.len() == 1));
-    assert!(matches!(&ParsedSource::pat("Data { n }").kind, SyntaxPatternKind::Struct { fields, rest: false, .. } if fields.len() == 1 && fields[0].pattern.is_none()));
-    assert!(matches!(&ParsedSource::pat("P { x: 0, .. }").kind, SyntaxPatternKind::Struct { fields, rest: true, .. } if fields.len() == 1 && fields[0].pattern.is_some()));
-    assert!(matches!(&ParsedSource::pat("(a, b)").kind, SyntaxPatternKind::Tuple(v) if v.len() == 2));
-    assert!(matches!(&ParsedSource::pat("()").kind, SyntaxPatternKind::Tuple(v) if v.is_empty()));
-    assert!(matches!(ParsedSource::pat("(a)").kind, SyntaxPatternKind::Identifier { .. }));
-    assert!(matches!(&ParsedSource::pat("[a, b, ..]").kind, SyntaxPatternKind::Array(v) if v.len() == 3 && matches!(v[2].kind, SyntaxPatternKind::Rest)));
+    assert!(matches!(ParsedSource::pattern("_").kind, SyntaxPatternKind::Wild));
+    assert!(matches!(&ParsedSource::pattern("x").kind, SyntaxPatternKind::Identifier { sub: None, .. }));
+    assert!(matches!(&ParsedSource::pattern("x @ 1..=5").kind, SyntaxPatternKind::Identifier { sub: Some(_), .. }));
+    assert!(matches!(&ParsedSource::pattern("Phase::Liquid").kind, SyntaxPatternKind::Path(p) if SyntaxReading::path_names(p) == ["Phase", "Liquid"]));
+    assert!(matches!(&ParsedSource::pattern("Some(x)").kind, SyntaxPatternKind::TupleStruct { patterns: pats, .. } if pats.len() == 1));
+    assert!(matches!(&ParsedSource::pattern("Data { n }").kind, SyntaxPatternKind::Struct { fields, rest: false, .. } if fields.len() == 1 && fields[0].pattern.is_none()));
+    assert!(matches!(&ParsedSource::pattern("P { x: 0, .. }").kind, SyntaxPatternKind::Struct { fields, rest: true, .. } if fields.len() == 1 && fields[0].pattern.is_some()));
+    assert!(matches!(&ParsedSource::pattern("(a, b)").kind, SyntaxPatternKind::Tuple(v) if v.len() == 2));
+    assert!(matches!(&ParsedSource::pattern("()").kind, SyntaxPatternKind::Tuple(v) if v.is_empty()));
+    assert!(matches!(ParsedSource::pattern("(a)").kind, SyntaxPatternKind::Identifier { .. }));
+    assert!(matches!(&ParsedSource::pattern("[a, b, ..]").kind, SyntaxPatternKind::Array(v) if v.len() == 3 && matches!(v[2].kind, SyntaxPatternKind::Rest)));
     // Alternatives, including nested in a tuple (spec: `(None, y) | (y, None)`).
-    assert!(matches!(&ParsedSource::pat("(None, y) | (y, None)").kind, SyntaxPatternKind::Or(v) if v.len() == 2));
+    assert!(matches!(&ParsedSource::pattern("(None, y) | (y, None)").kind, SyntaxPatternKind::Or(v) if v.len() == 2));
     // Literals: integers, negative, strings, bools.
-    assert!(matches!(&ParsedSource::pat("0").kind, SyntaxPatternKind::Literal(_)));
-    assert!(matches!(&ParsedSource::pat("-1").kind, SyntaxPatternKind::Literal(e) if matches!(e.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. })));
-    assert!(matches!(&ParsedSource::pat("\"s\"").kind, SyntaxPatternKind::Literal(_)));
-    assert!(matches!(&ParsedSource::pat("true").kind, SyntaxPatternKind::Literal(e) if matches!(&e.kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Bool(true), .. }))));
+    assert!(matches!(&ParsedSource::pattern("0").kind, SyntaxPatternKind::Literal(_)));
+    assert!(matches!(&ParsedSource::pattern("-1").kind, SyntaxPatternKind::Literal(e) if matches!(e.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. })));
+    assert!(matches!(&ParsedSource::pattern("\"s\"").kind, SyntaxPatternKind::Literal(_)));
+    assert!(matches!(&ParsedSource::pattern("true").kind, SyntaxPatternKind::Literal(e) if matches!(&e.kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Bool(true), .. }))));
     // Ranges.
-    assert!(matches!(&ParsedSource::pat("0..=9").kind, SyntaxPatternKind::Range { inclusive: true, low: Some(_), high: Some(_) }));
-    assert!(matches!(&ParsedSource::pat("0b00..=0b11").kind, SyntaxPatternKind::Range { inclusive: true, .. }));
-    assert!(matches!(&ParsedSource::pat("..=9").kind, SyntaxPatternKind::Range { low: None, high: Some(_), inclusive: true }));
-    assert!(matches!(&ParsedSource::pat("0..").kind, SyntaxPatternKind::Range { low: Some(_), high: None, inclusive: false }));
-    assert!(matches!(&ParsedSource::pat("A..=B").kind, SyntaxPatternKind::Range { .. }));
+    assert!(matches!(&ParsedSource::pattern("0..=9").kind, SyntaxPatternKind::Range { inclusive: true, low: Some(_), high: Some(_) }));
+    assert!(matches!(&ParsedSource::pattern("0b00..=0b11").kind, SyntaxPatternKind::Range { inclusive: true, .. }));
+    assert!(matches!(&ParsedSource::pattern("..=9").kind, SyntaxPatternKind::Range { low: None, high: Some(_), inclusive: true }));
+    assert!(matches!(&ParsedSource::pattern("0..").kind, SyntaxPatternKind::Range { low: Some(_), high: None, inclusive: false }));
+    assert!(matches!(&ParsedSource::pattern("A..=B").kind, SyntaxPatternKind::Range { .. }));
     // Spans.
-    assert_eq!(ParsedSource::pat("Some(x)").span.0, Span::new(0, 7));
-    assert_eq!(ParsedSource::pat("(None, y) | (y, None)").span.0, Span::new(0, 21));
+    assert_eq!(ParsedSource::pattern("Some(x)").span.0, Span::new(0, 7));
+    assert_eq!(ParsedSource::pattern("(None, y) | (y, None)").span.0, Span::new(0, 21));
 
     // ---- inherited lexical forms ----
     // Raw strings (`r"..."`, `r#"..."#`) are string literals; the AST keeps the
     // value, a backslash or quote inside it escaped.
-    let raw = ParsedSource::expr(r##"r#"a "b" \c"#"##);
+    let raw = ParsedSource::expression(r##"r#"a "b" \c"#"##);
     assert!(matches!(&raw.kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Str { text: s, raw_hash_count: Some(1) }, .. }) if s == r#"a \"b\" \\c"#), "{raw:?}");
     assert_eq!(raw.span.0, Span::new(0, 13));
-    assert!(matches!(&ParsedSource::expr(r#"r"x""#).kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Str { text: s, raw_hash_count: Some(0) }, .. }) if s == "x"));
+    assert!(matches!(&ParsedSource::expression(r#"r"x""#).kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Str { text: s, raw_hash_count: Some(0) }, .. }) if s == "x"));
     // `1.` is a float; `1..2`, `1.max(2)` and `t.0.1` keep their meaning.
-    assert!(matches!(&ParsedSource::expr("1.").kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { raw, .. }, .. }) if raw == "1."));
-    assert!(matches!(&ParsedSource::expr("1. + 2.5").kind, SyntaxExpressionKind::Binary { .. }));
-    assert!(matches!(&ParsedSource::expr("1..2").kind, SyntaxExpressionKind::Range { .. }));
-    assert!(matches!(&ParsedSource::expr("1.max(2)").kind, SyntaxExpressionKind::MethodCall { .. }));
-    assert!(matches!(&ParsedSource::expr("t.0.1").kind, SyntaxExpressionKind::Field { .. }));
+    assert!(matches!(&ParsedSource::expression("1.").kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { raw, .. }, .. }) if raw == "1."));
+    assert!(matches!(&ParsedSource::expression("1. + 2.5").kind, SyntaxExpressionKind::Binary { .. }));
+    assert!(matches!(&ParsedSource::expression("1..2").kind, SyntaxExpressionKind::Range { .. }));
+    assert!(matches!(&ParsedSource::expression("1.max(2)").kind, SyntaxExpressionKind::MethodCall { .. }));
+    assert!(matches!(&ParsedSource::expression("t.0.1").kind, SyntaxExpressionKind::Field { .. }));
     // Non-ASCII identifiers (Rust's `XID_Start` / `XID_Continue`).
     let f = ParsedSource::file("fn café(µ: f64) -> f64 { let π = µ; π }");
     let ItemKind::Fn(decl) = &f.items[0].kind else { panic!() };
@@ -679,116 +679,116 @@ fn inherited_rust_forms_parse() {
 #[test]
 fn inherited_rust_forms_parse_expressions() {
     // ---- precedence, Rust's ----
-    let e = ParsedSource::expr("1 + 2 * 3");
+    let e = ParsedSource::expression("1 + 2 * 3");
     let (l, r) = SyntaxReading::binary(&e, BinOp::Add);
-    assert!(SyntaxReading::is_int(l, "1"));
+    assert!(SyntaxReading::is_integer(l, "1"));
     SyntaxReading::binary(r, BinOp::Mul);
     assert_eq!(e.span.0, Span::new(0, 9));
     // `&` binds tighter than `==`; `as` tighter than `*`; `||` loosest.
-    let e = ParsedSource::expr("(byte >> 7) & 1 == 1");
+    let e = ParsedSource::expression("(byte >> 7) & 1 == 1");
     let (l, _) = SyntaxReading::binary(&e, BinOp::Eq);
     SyntaxReading::binary(l, BinOp::BitAnd);
-    let e = ParsedSource::expr("k as f64 * half");
+    let e = ParsedSource::expression("k as f64 * half");
     let (l, _) = SyntaxReading::binary(&e, BinOp::Mul);
     assert!(matches!(l.kind, SyntaxExpressionKind::Cast { .. }));
-    let e = ParsedSource::expr("a || b && c == d");
+    let e = ParsedSource::expression("a || b && c == d");
     let (_, r) = SyntaxReading::binary(&e, BinOp::Or);
     let (_, r) = SyntaxReading::binary(r, BinOp::And);
     SyntaxReading::binary(r, BinOp::Eq);
     // Unary binds tighter than a cast: `-x as f64` is `(-x) as f64`.
-    let e = ParsedSource::expr("-x as f64");
+    let e = ParsedSource::expression("-x as f64");
     let SyntaxExpressionKind::Cast { expression: inner, .. } = &e.kind else { panic!("{e:?}") };
     assert!(matches!(inner.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. }));
-    assert!(matches!(ParsedSource::expr("!clk").kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, .. }));
+    assert!(matches!(ParsedSource::expression("!clk").kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, .. }));
     // The `>` family: `>>`, `>=`, `>`, `>>=` from touching `>` tokens.
-    SyntaxReading::binary(&ParsedSource::expr("a >> b"), BinOp::Shr);
-    SyntaxReading::binary(&ParsedSource::expr("a >= b"), BinOp::GreaterEqual);
-    SyntaxReading::binary(&ParsedSource::expr("a > b"), BinOp::GreaterThan);
-    SyntaxReading::binary(&ParsedSource::expr("a <= b"), BinOp::LessEqual);
-    SyntaxReading::binary(&ParsedSource::expr("a << b"), BinOp::Shl);
-    assert!(matches!(ParsedSource::expr("a >>= 1").kind, SyntaxExpressionKind::Assign { op: Some(BinOp::Shr), .. }));
+    SyntaxReading::binary(&ParsedSource::expression("a >> b"), BinOp::Shr);
+    SyntaxReading::binary(&ParsedSource::expression("a >= b"), BinOp::GreaterEqual);
+    SyntaxReading::binary(&ParsedSource::expression("a > b"), BinOp::GreaterThan);
+    SyntaxReading::binary(&ParsedSource::expression("a <= b"), BinOp::LessEqual);
+    SyntaxReading::binary(&ParsedSource::expression("a << b"), BinOp::Shl);
+    assert!(matches!(ParsedSource::expression("a >>= 1").kind, SyntaxExpressionKind::Assign { op: Some(BinOp::Shr), .. }));
     // Assignment, compound assignment, right associative.
-    assert!(matches!(ParsedSource::expr("a = b").kind, SyntaxExpressionKind::Assign { op: None, .. }));
-    assert!(matches!(ParsedSource::expr("s += 1").kind, SyntaxExpressionKind::Assign { op: Some(BinOp::Add), .. }));
-    let SyntaxExpressionKind::Assign { right: rhs, .. } = &ParsedSource::expr("a = b = c").kind else { panic!() };
+    assert!(matches!(ParsedSource::expression("a = b").kind, SyntaxExpressionKind::Assign { op: None, .. }));
+    assert!(matches!(ParsedSource::expression("s += 1").kind, SyntaxExpressionKind::Assign { op: Some(BinOp::Add), .. }));
+    let SyntaxExpressionKind::Assign { right: rhs, .. } = &ParsedSource::expression("a = b = c").kind else { panic!() };
     assert!(matches!(rhs.kind, SyntaxExpressionKind::Assign { .. }));
     // Ranges.
-    assert!(matches!(ParsedSource::expr("0..7").kind, SyntaxExpressionKind::Range { low: Some(_), high: Some(_), inclusive: false }));
-    assert!(matches!(ParsedSource::expr("0..=ROWS").kind, SyntaxExpressionKind::Range { inclusive: true, .. }));
-    assert!(matches!(ParsedSource::expr("..4").kind, SyntaxExpressionKind::Range { low: None, high: Some(_), .. }));
+    assert!(matches!(ParsedSource::expression("0..7").kind, SyntaxExpressionKind::Range { low: Some(_), high: Some(_), inclusive: false }));
+    assert!(matches!(ParsedSource::expression("0..=ROWS").kind, SyntaxExpressionKind::Range { inclusive: true, .. }));
+    assert!(matches!(ParsedSource::expression("..4").kind, SyntaxExpressionKind::Range { low: None, high: Some(_), .. }));
 
     // ---- literals, paths, tuples, arrays ----
-    assert!(matches!(ParsedSource::expr("true").kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Bool(true), .. })));
-    assert!(matches!(ParsedSource::expr("2.2u").kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { raw, .. }, .. }) if raw == "2.2u"));
-    assert!(matches!(ParsedSource::expr("Phase::Liquid").kind, SyntaxExpressionKind::Path(_)));
-    assert!(matches!(ParsedSource::expr("(a)").kind, SyntaxExpressionKind::Parenthesized(_)));
-    assert!(matches!(&ParsedSource::expr("(a, b)").kind, SyntaxExpressionKind::Tuple(v) if v.len() == 2));
-    assert!(matches!(&ParsedSource::expr("()").kind, SyntaxExpressionKind::Tuple(v) if v.is_empty()));
-    assert!(matches!(&ParsedSource::expr("[a, b]").kind, SyntaxExpressionKind::Array(v) if v.len() == 2));
-    assert!(matches!(&ParsedSource::expr("[]").kind, SyntaxExpressionKind::Array(v) if v.is_empty()));
-    assert!(matches!(ParsedSource::expr("[0; 4]").kind, SyntaxExpressionKind::ArrayRepeat { .. }));
+    assert!(matches!(ParsedSource::expression("true").kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Bool(true), .. })));
+    assert!(matches!(ParsedSource::expression("2.2u").kind, SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { raw, .. }, .. }) if raw == "2.2u"));
+    assert!(matches!(ParsedSource::expression("Phase::Liquid").kind, SyntaxExpressionKind::Path(_)));
+    assert!(matches!(ParsedSource::expression("(a)").kind, SyntaxExpressionKind::Parenthesized(_)));
+    assert!(matches!(&ParsedSource::expression("(a, b)").kind, SyntaxExpressionKind::Tuple(v) if v.len() == 2));
+    assert!(matches!(&ParsedSource::expression("()").kind, SyntaxExpressionKind::Tuple(v) if v.is_empty()));
+    assert!(matches!(&ParsedSource::expression("[a, b]").kind, SyntaxExpressionKind::Array(v) if v.len() == 2));
+    assert!(matches!(&ParsedSource::expression("[]").kind, SyntaxExpressionKind::Array(v) if v.is_empty()));
+    assert!(matches!(ParsedSource::expression("[0; 4]").kind, SyntaxExpressionKind::ArrayRepeat { .. }));
 
     // ---- calls: positional, named, turbofish, instances, templates ----
-    let SyntaxExpressionKind::Call { arguments: args, params: None, .. } = &ParsedSource::expr("idt(x, 1.0, reset: rst)").kind else { panic!() };
+    let SyntaxExpressionKind::Call { arguments: args, params: None, .. } = &ParsedSource::expression("idt(x, 1.0, reset: rst)").kind else { panic!() };
     assert_eq!(args.len(), 3);
     assert!(args[0].name.is_none() && args[1].name.is_none());
     assert_eq!(args[2].name.as_ref().map(|n| n.name.as_str()), Some("reset"));
-    let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expr("idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling)").kind else { panic!() };
+    let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expression("idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling)").kind else { panic!() };
     let SyntaxExpressionKind::Path(p) = &callee.kind else { panic!() };
     assert!(matches!(&p.segments[0].arguments, Some(GenericArguments::Angle { after_double_colon: true, .. })));
     // An instance: a call followed by a param block; the callee may be a call.
     let SyntaxExpressionKind::Call { params: Some(params), .. } =
-        &ParsedSource::expr("MemoryBank::<_, 64, 32>(wl, bl) { cell: Dram1T1C { cs: 30f } }").kind
+        &ParsedSource::expression("MemoryBank::<_, 64, 32>(wl, bl) { cell: Dram1T1C { cs: 30f } }").kind
     else {
         panic!()
     };
     assert_eq!(params.len(), 1);
     assert!(matches!(params[0].value.kind, SyntaxExpressionKind::Struct { .. }));
-    let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expr("nch(0.13u, 2u)(d, g, s, b)").kind else { panic!() };
+    let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expression("nch(0.13u, 2u)(d, g, s, b)").kind else { panic!() };
     assert!(matches!(callee.kind, SyntaxExpressionKind::Call { .. }));
     // A struct expression or template, with and without fields.
-    assert!(matches!(&ParsedSource::expr("Cell { wl: wl[r], bl: bl[c] }").kind, SyntaxExpressionKind::Struct { fields, .. } if fields.len() == 2));
-    assert!(matches!(&ParsedSource::expr("Dram1T1C { cs: 30f }").kind, SyntaxExpressionKind::Struct { .. }));
+    assert!(matches!(&ParsedSource::expression("Cell { wl: wl[r], bl: bl[c] }").kind, SyntaxExpressionKind::Struct { fields, .. } if fields.len() == 2));
+    assert!(matches!(&ParsedSource::expression("Dram1T1C { cs: 30f }").kind, SyntaxExpressionKind::Struct { .. }));
     // Method calls, fields, tuple indexes, indexing, `?`.
-    assert!(matches!(&ParsedSource::expr("x.known().unwrap_or(d)").kind, SyntaxExpressionKind::MethodCall { method, .. } if method.name == "unwrap_or"));
-    assert!(matches!(&ParsedSource::expr("self.p").kind, SyntaxExpressionKind::Field { name, .. } if name.name == "p"));
-    assert!(matches!(&ParsedSource::expr("t.0").kind, SyntaxExpressionKind::Field { name, .. } if name.name == "0"));
-    assert!(matches!(ParsedSource::expr("sh[k + 1]").kind, SyntaxExpressionKind::Index { .. }));
-    assert!(matches!(ParsedSource::expr("self.level(k)?").kind, SyntaxExpressionKind::Try(_)));
-    let SyntaxExpressionKind::MethodCall { generics: Some(_), .. } = &ParsedSource::expr("it.collect::<Vec<_>>()").kind else { panic!() };
+    assert!(matches!(&ParsedSource::expression("x.known().unwrap_or(d)").kind, SyntaxExpressionKind::MethodCall { method, .. } if method.name == "unwrap_or"));
+    assert!(matches!(&ParsedSource::expression("self.p").kind, SyntaxExpressionKind::Field { name, .. } if name.name == "p"));
+    assert!(matches!(&ParsedSource::expression("t.0").kind, SyntaxExpressionKind::Field { name, .. } if name.name == "0"));
+    assert!(matches!(ParsedSource::expression("sh[k + 1]").kind, SyntaxExpressionKind::Index { .. }));
+    assert!(matches!(ParsedSource::expression("self.level(k)?").kind, SyntaxExpressionKind::Try(_)));
+    let SyntaxExpressionKind::MethodCall { generics: Some(_), .. } = &ParsedSource::expression("it.collect::<Vec<_>>()").kind else { panic!() };
 
     // ---- closures ----
-    let SyntaxExpressionKind::Closure { params, .. } = &ParsedSource::expr("|new, old| deltalim(new, old, 1.0)").kind else { panic!() };
+    let SyntaxExpressionKind::Closure { params, .. } = &ParsedSource::expression("|new, old| deltalim(new, old, 1.0)").kind else { panic!() };
     assert_eq!(params.len(), 2);
-    assert!(matches!(&ParsedSource::expr("|x: f64| -> f64 { x }").kind, SyntaxExpressionKind::Closure { return_type: Some(_), .. }));
-    assert!(matches!(&ParsedSource::expr("|| 0").kind, SyntaxExpressionKind::Closure { params, .. } if params.is_empty()));
+    assert!(matches!(&ParsedSource::expression("|x: f64| -> f64 { x }").kind, SyntaxExpressionKind::Closure { return_type: Some(_), .. }));
+    assert!(matches!(&ParsedSource::expression("|| 0").kind, SyntaxExpressionKind::Closure { params, .. } if params.is_empty()));
     // A closure passed to a method, holding a `match` with or-patterns.
-    ParsedSource::expr("d.iter().fold(None, |a, x| match (a, x) { (None, y) | (y, None) => y, _ => Some(0) })");
+    ParsedSource::expression("d.iter().fold(None, |a, x| match (a, x) { (None, y) | (y, None) => y, _ => Some(0) })");
 
     // ---- control flow ----
-    let e = ParsedSource::expr("if l < 0.18u { 0.42 } else if l < 1u { 0.45 } else { 0.47 }");
+    let e = ParsedSource::expression("if l < 0.18u { 0.42 } else if l < 1u { 0.45 } else { 0.47 }");
     let SyntaxExpressionKind::If { else_: Some(e1), .. } = &e.kind else { panic!() };
     let SyntaxExpressionKind::If { else_: Some(e2), .. } = &e1.kind else { panic!() };
     assert!(matches!(e2.kind, SyntaxExpressionKind::Block(_)));
-    assert!(matches!(ParsedSource::expr("if let Some(x) = y { x } else { 0 }").kind, SyntaxExpressionKind::If { .. }));
-    let e = ParsedSource::expr("match k { 0 => { a } 16 => b, _ if k % 2 == 1 => c, _ => d }");
+    assert!(matches!(ParsedSource::expression("if let Some(x) = y { x } else { 0 }").kind, SyntaxExpressionKind::If { .. }));
+    let e = ParsedSource::expression("match k { 0 => { a } 16 => b, _ if k % 2 == 1 => c, _ => d }");
     let SyntaxExpressionKind::Match { arms, .. } = &e.kind else { panic!() };
     assert_eq!(arms.len(), 4);
     assert!(arms[2].guard.is_some() && arms[0].guard.is_none());
-    assert!(matches!(ParsedSource::expr("while i < 3 { i += 1; }").kind, SyntaxExpressionKind::While { .. }));
-    assert!(matches!(ParsedSource::expr("loop { break; }").kind, SyntaxExpressionKind::Loop { .. }));
-    assert!(matches!(ParsedSource::expr("for r in 0..ROWS { f(r); }").kind, SyntaxExpressionKind::For { .. }));
-    assert!(matches!(ParsedSource::expr("{ let x = 1; x + 1 }").kind, SyntaxExpressionKind::Block(_)));
-    assert!(matches!(ParsedSource::expr("return x").kind, SyntaxExpressionKind::Return(Some(_))));
+    assert!(matches!(ParsedSource::expression("while i < 3 { i += 1; }").kind, SyntaxExpressionKind::While { .. }));
+    assert!(matches!(ParsedSource::expression("loop { break; }").kind, SyntaxExpressionKind::Loop { .. }));
+    assert!(matches!(ParsedSource::expression("for r in 0..ROWS { f(r); }").kind, SyntaxExpressionKind::For { .. }));
+    assert!(matches!(ParsedSource::expression("{ let x = 1; x + 1 }").kind, SyntaxExpressionKind::Block(_)));
+    assert!(matches!(ParsedSource::expression("return x").kind, SyntaxExpressionKind::Return(Some(_))));
     // A condition does not take a struct literal: `x { .. }` is the block.
-    let SyntaxExpressionKind::If { condition: cond, then, .. } = &ParsedSource::expr("if flag { 1 } else { 2 }").kind else { panic!() };
+    let SyntaxExpressionKind::If { condition: cond, then, .. } = &ParsedSource::expression("if flag { 1 } else { 2 }").kind else { panic!() };
     assert!(SyntaxReading::is_path(cond, "flag"));
     assert_eq!(then.statements.len(), 1);
 
     // ---- the library functions that were `!` forms ----
-    let SyntaxExpressionKind::Call { arguments: args, .. } = &ParsedSource::expr("emit(\"sim\", finish: true, msg: msg)").kind else { panic!() };
+    let SyntaxExpressionKind::Call { arguments: args, .. } = &ParsedSource::expression("emit(\"sim\", finish: true, msg: msg)").kind else { panic!() };
     assert_eq!(args.len(), 3);
-    assert!(matches!(&ParsedSource::expr("include_str(\"diode_iv.tbl\")").kind, SyntaxExpressionKind::Call { .. }));
+    assert!(matches!(&ParsedSource::expression("include_str(\"diode_iv.tbl\")").kind, SyntaxExpressionKind::Call { .. }));
 
     // ---- statements ----
     let b = ParsedSource::block("{ let (a, b) = (1, 2); let s: i2 = state; s += 1; bound_step(t / 50.0); s }");
@@ -809,9 +809,9 @@ fn inherited_rust_forms_parse_expressions() {
     assert_eq!(b.span.0, Span::new(0, 14));
 
     // ---- types holding expressions ----
-    let t = ParsedSource::ty("UInt<{N + 1}>");
-    assert!(matches!(&SyntaxReading::angle_args(&t)[0], GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(_), .. })));
-    assert!(matches!(ParsedSource::ty("[Bit; N + 1]").kind, TypeKind::Array { .. }));
+    let t = ParsedSource::value_type("UInt<{N + 1}>");
+    assert!(matches!(&SyntaxReading::angle_arguments(&t)[0], GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(_), .. })));
+    assert!(matches!(ParsedSource::value_type("[Bit; N + 1]").kind, TypeKind::Array { .. }));
 }
 
 #[test]
@@ -829,36 +829,36 @@ fn contribution_commit_at_any_depth() {
     SyntaxReading::binary(after, BinOp::Add);
     // Places: a carrier, an element, a field.
     let b = ParsedSource::block("{ st.n <- 1; sh[3] <- x; sh[7] <- rx; }");
-    assert_eq!(SyntaxReading::count_stmts(&b), (0, 3));
+    assert_eq!(SyntaxReading::count_statements(&b), (0, 3));
     let SyntaxStatementKind::Commit { place, .. } = &b.statements[0].kind else { panic!() };
     assert!(matches!(place.kind, SyntaxExpressionKind::Field { .. }));
     let SyntaxStatementKind::Commit { place, .. } = &b.statements[1].kind else { panic!() };
     assert!(matches!(place.kind, SyntaxExpressionKind::Index { .. }));
     // Under `if` / `else`.
     let b = ParsedSource::block("{ if ctl.high() { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; } }");
-    assert_eq!(SyntaxReading::count_stmts(&b), (2, 0));
+    assert_eq!(SyntaxReading::count_statements(&b), (2, 0));
     // Under `match` arms with a block body.
     let b = ParsedSource::block(
         "{ match ph { Phase::Liquid => { pwr(t) +> ddt(m * cl * temp(t)); } \
            Phase::Boiling => { temp(t) +> tb; } \
            Phase::Vapor => { pwr(t) +> ddt(m * cv * temp(t)); } } }",
     );
-    assert_eq!(SyntaxReading::count_stmts(&b), (3, 0));
+    assert_eq!(SyntaxReading::count_statements(&b), (3, 0));
     // Under `for`, and nested several levels deep, commits as well.
     let b = ParsedSource::block("{ for k in 0..7 { sh[k] <- sh[k + 1]; } }");
-    assert_eq!(SyntaxReading::count_stmts(&b), (0, 1));
+    assert_eq!(SyntaxReading::count_statements(&b), (0, 1));
     let b = ParsedSource::block("{ if a { for k in 0..3 { match k { 0 => { x +> 1.0; } _ => { y <- 2; } } } } }");
-    assert_eq!(SyntaxReading::count_stmts(&b), (1, 1));
+    assert_eq!(SyntaxReading::count_statements(&b), (1, 1));
     // `while`, `loop` and a plain nested block.
     let b = ParsedSource::block("{ while c { x +> 1.0; } loop { y <- 1; } { z +> 2.0; } }");
-    assert_eq!(SyntaxReading::count_stmts(&b), (2, 1));
+    assert_eq!(SyntaxReading::count_statements(&b), (2, 1));
 }
 
 #[test]
 fn unknown_is_an_ordinary_name() {
     // explicit-unknowns EU-02: `Unknown` is no literal and no reserved name; the parser takes it wherever an
     // identifier goes (the checker finds nothing by that name: `E0161`), and raises no `E0908`.
-    assert!(matches!(&ParsedSource::expr("Unknown").kind, SyntaxExpressionKind::Path(_)));
+    assert!(matches!(&ParsedSource::expression("Unknown").kind, SyntaxExpressionKind::Path(_)));
     for src in [
         "fn Unknown() {}",
         "struct Unknown;",
@@ -979,7 +979,7 @@ fn inherited_rust_forms_parse_items() {
 }
 
 #[test]
-fn doc_comments_and_attrs_attach() {
+fn doc_comments_and_attributes_attach() {
     let src = "/// Ideal resistor.\n/// Two lines.\n#[derive(Repr, Clone)]\n#[repr(u2)]\npub enum Op {\n    /// the add\n    Add = 0,\n    #[doc = \"sub\"] Sub = 1,\n}\n";
     let item = ParsedSource::only_item(src);
     // Docs keep their text verbatim and attach to the next item.
@@ -1025,8 +1025,8 @@ fn doc_comments_and_attrs_attach() {
 }
 
 #[test]
-fn every_b3_production_parses_with_span() {
-    GrammarWalk::natures_signals_and_sigtypes();
+fn every_production_parses_with_span() {
+    GrammarWalk::natures_signals_and_signal_types();
     GrammarWalk::modules_ports_items_and_generation();
     GrammarWalk::behavior_blocks_and_builtin_forms();
     GrammarWalk::spans_of_instances_calls_places_names_and_attributes();
@@ -1050,10 +1050,10 @@ fn contextual_keywords_are_identifiers_outside_nature() {
     assert!(matches!(f.items[5].kind, ItemKind::Behavior(_)));
     // Calls, fields, paths and patterns.
     for src in ["analog(1.0)", "digital.flow", "value::resolve", "potential + flow", "x.analog().digital"] {
-        ParsedSource::expr(src);
+        ParsedSource::expression(src);
     }
-    ParsedSource::pat("analog");
-    ParsedSource::pat("value");
+    ParsedSource::pattern("analog");
+    ParsedSource::pattern("value");
     // Inside a nature the words keep their meaning; elsewhere in the same
     // file they stay names.
     let f = ParsedSource::file("nature N { potential: P, flow: F } fn value() { let potential = 1; potential }");
@@ -1067,7 +1067,7 @@ fn contextual_keywords_are_identifiers_outside_nature() {
 fn struct_expression_field_shorthand() {
     // Rust 2024 value grammar: `Logic { v, s: Strength::Strong }` is
     // `Logic { v: v, s: .. }`; the shorthand field's value is the name itself.
-    let SyntaxExpressionKind::Struct { fields, .. } = &ParsedSource::expr("Logic { v, s: Strength::Strong }").kind else { panic!() };
+    let SyntaxExpressionKind::Struct { fields, .. } = &ParsedSource::expression("Logic { v, s: Strength::Strong }").kind else { panic!() };
     assert_eq!(fields.len(), 2);
     assert_eq!(fields[0].name.name, "v");
     assert!(matches!(&fields[0].value.kind, SyntaxExpressionKind::Path(p) if SyntaxReading::path_names(p) == ["v"]));
@@ -1079,7 +1079,7 @@ fn struct_expression_field_shorthand() {
 fn nested_tuple_index() {
     // `x.0.1` is two tuple indexes, though the lexer reads `0.1` as a float.
     let src = "x.0.1";
-    let e = ParsedSource::expr(src);
+    let e = ParsedSource::expression(src);
     let SyntaxExpressionKind::Field { expression: inner, name } = &e.kind else { panic!("{:?}", e.kind) };
     assert_eq!(name.name, "1");
     let SyntaxExpressionKind::Field { expression: base, name } = &inner.kind else { panic!() };
@@ -1088,7 +1088,7 @@ fn nested_tuple_index() {
     assert_eq!(SyntaxReading::text(src, &e.span), "x.0.1");
     assert_eq!(SyntaxReading::text(src, &inner.span), "x.0");
     // Three levels, and an ordinary float field is not one.
-    assert!(matches!(&ParsedSource::expr("a.0.1.2").kind, SyntaxExpressionKind::Field { name, .. } if name.name == "2"));
+    assert!(matches!(&ParsedSource::expression("a.0.1.2").kind, SyntaxExpressionKind::Field { name, .. } if name.name == "2"));
     assert!(!ExpressionGrammar::parse("x.1.5e3").1.is_empty());
 }
 
@@ -1096,13 +1096,13 @@ fn nested_tuple_index() {
 fn negative_literal_is_a_const_generic_argument() {
     // POL-09 AC 1: `Int< -1 >` and `Int<{ -1 }>` parse clean; the argument is
     // the const expression `-1`; print gives each spelling back.
-    let bare = ParsedSource::ty("Int< -1 >");
-    let GenericArgument::Const(e) = &SyntaxReading::angle_args(&bare)[0] else { panic!("not a const argument") };
+    let bare = ParsedSource::value_type("Int< -1 >");
+    let GenericArgument::Const(e) = &SyntaxReading::angle_arguments(&bare)[0] else { panic!("not a const argument") };
     let SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } = &e.kind else { panic!("not -1: {e:?}") };
-    assert!(SyntaxReading::is_int(inner, "1"));
+    assert!(SyntaxReading::is_integer(inner, "1"));
     // The braced spelling holds the same `Unary(Neg, Literal)` as its block tail.
-    let braced = ParsedSource::ty("Int<{ -1 }>");
-    let GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(b), .. }) = &SyntaxReading::angle_args(&braced)[0] else { panic!() };
+    let braced = ParsedSource::value_type("Int<{ -1 }>");
+    let GenericArgument::Const(SyntaxExpression { kind: SyntaxExpressionKind::Block(b), .. }) = &SyntaxReading::angle_arguments(&braced)[0] else { panic!() };
     let SyntaxStatementKind::Expression { expression: tail, semi: false } = &b.statements[0].kind else { panic!("{b:?}") };
     assert!(matches!(&tail.kind, SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, .. }), "{tail:?}");
     // Both spellings print and reparse to the same tree.
@@ -1114,8 +1114,8 @@ fn negative_literal_is_a_const_generic_argument() {
         assert!(text.contains("-1"), "{text}");
     }
     // A float literal too.
-    let f = ParsedSource::ty("Foo< -1.5, 2 >");
-    assert_eq!(SyntaxReading::angle_args(&f).len(), 2);
+    let f = ParsedSource::value_type("Foo< -1.5, 2 >");
+    assert_eq!(SyntaxReading::angle_arguments(&f).len(), 2);
 }
 
 #[test]
@@ -1136,18 +1136,18 @@ fn commit_token_in_generic_arguments_is_still_an_error() {
 fn function_pointer_types_parse() {
     // POL-09 AC 3: `fn(f64) -> f64`, `fn([T; N]) -> T` and `fn()` in a fn
     // parameter, a struct field, a `const` and a `let` annotation.
-    let f = ParsedSource::ty("fn(f64) -> f64");
+    let f = ParsedSource::value_type("fn(f64) -> f64");
     let TypeKind::FnPointer { params, return_type: ret } = &f.kind else { panic!("{f:?}") };
     assert_eq!(params.len(), 1);
     SyntaxReading::assert_path_type(&params[0], &["f64"]);
     SyntaxReading::assert_path_type(ret.as_deref().expect("a return type"), &["f64"]);
 
-    let g = ParsedSource::ty("fn([T; 2]) -> T");
+    let g = ParsedSource::value_type("fn([T; 2]) -> T");
     let TypeKind::FnPointer { params, return_type: ret } = &g.kind else { panic!("{g:?}") };
     assert!(matches!(&params[0].kind, TypeKind::Array { .. }));
     assert!(ret.is_some());
 
-    let h = ParsedSource::ty("fn()");
+    let h = ParsedSource::value_type("fn()");
     assert!(matches!(&h.kind, TypeKind::FnPointer { params, return_type: ret } if params.is_empty() && ret.is_none()));
 
     let sources = [
@@ -1177,18 +1177,18 @@ fn param_block_and_template_shorthand_keep_their_form() {
     assert!(!fields[1].shorthand);
     assert!(!fields[2].shorthand, "`d: d` is the long form");
     // A template: `R { r, c: 1p }`.
-    let SyntaxExpressionKind::Struct { fields, .. } = &ParsedSource::expr("R { r, c: 1p }").kind else { panic!() };
+    let SyntaxExpressionKind::Struct { fields, .. } = &ParsedSource::expression("R { r, c: 1p }").kind else { panic!() };
     assert!(fields[0].shorthand && !fields[1].shorthand);
-    let SyntaxExpressionKind::Struct { fields, .. } = &ParsedSource::expr("R { r: r }").kind else { panic!() };
+    let SyntaxExpressionKind::Struct { fields, .. } = &ParsedSource::expression("R { r: r }").kind else { panic!() };
     assert!(!fields[0].shorthand);
 }
 
 #[test]
-fn docs_and_attrs_attach_to_statements() {
+fn docs_and_attributes_attach_to_statements() {
     // POL-12 AC 1: docs and attributes before a `let`, an expression
     // statement, a contribution and a commit are held, in order, in the
     // metadata of that statement.
-    let stmts = SyntaxReading::fn_stmts(
+    let stmts = SyntaxReading::fn_statements(
         "fn f() {\n    /// first\n    /// second\n    #[a]\n    #[b = 1]\n    let y = 1;\n    /// call\n    g();\n    /// tail\n    #[c]\n    y\n}",
     );
     assert_eq!(stmts.len(), 3);
@@ -1216,14 +1216,14 @@ fn docs_and_attrs_attach_to_statements() {
     assert_eq!(docs(&r.body.statements[1]), ["loop"]);
 
     // A doc before an item keyword stays the item's.
-    let stmts = SyntaxReading::fn_stmts("fn f() { /// the const\n const X: u8 = 1; }");
+    let stmts = SyntaxReading::fn_statements("fn f() { /// the const\n const X: u8 = 1; }");
     let SyntaxStatementKind::Item(item) = &stmts[0].kind else { panic!("{:?}", stmts[0].kind) };
     assert_eq!(item.meta.docs.len(), 1);
     assert!(stmts[0].meta.docs.is_empty());
 }
 
 #[test]
-fn docs_and_attrs_attach_to_hardware_items() {
+fn docs_and_attributes_attach_to_hardware_items() {
     // POL-12 AC 3 and the six misleading diagnostics of A-07: each source
     // parses with no diagnostic, and the docs and attributes are held, in
     // order, in the metadata of the node they precede.
@@ -1246,20 +1246,20 @@ fn docs_and_attrs_attach_to_hardware_items() {
     );
     let ItemKind::Behavior(BehaviorBlock { body: BehaviorBody::Digital(d), .. }) = &f.items[0].kind else { panic!() };
     assert_eq!(SyntaxReading::doc_texts(&d[0].meta), ["clock edge", "second"]);
-    assert_eq!(SyntaxReading::attr_names(&d[0].meta), ["a"]);
+    assert_eq!(SyntaxReading::attribute_names(&d[0].meta), ["a"]);
     assert!(matches!(d[1].kind, DigitalItemKind::Generation(_)));
     assert_eq!(SyntaxReading::doc_texts(&d[1].meta), ["gen for"]);
     let DigitalItemKind::Generation(SyntaxGeneration { kind: GenerationKind::For { body, .. }, .. }) = &d[1].kind else { panic!() };
     assert_eq!(SyntaxReading::doc_texts(&body[0].meta), ["inner"]);
-    assert_eq!((SyntaxReading::doc_texts(&d[2].meta), SyntaxReading::attr_names(&d[2].meta)), (vec!["gen if".to_string()], vec!["g".to_string()]));
+    assert_eq!((SyntaxReading::doc_texts(&d[2].meta), SyntaxReading::attribute_names(&d[2].meta)), (vec!["gen if".to_string()], vec!["g".to_string()]));
 
     // A definition and a module generation.
     let f = ParsedSource::file("module M() {\n    /// drive\n    #[d]\n    s = x after 1;\n    #[e]\n    /// gen\n    if a { } else { }\n}");
     let ItemKind::Module(m) = &f.items[0].kind else { panic!() };
     assert!(matches!(m.body[0].kind, ModuleItemKind::Definition { .. }));
-    assert_eq!((SyntaxReading::doc_texts(&m.body[0].meta), SyntaxReading::attr_names(&m.body[0].meta)), (vec!["drive".to_string()], vec!["d".to_string()]));
+    assert_eq!((SyntaxReading::doc_texts(&m.body[0].meta), SyntaxReading::attribute_names(&m.body[0].meta)), (vec!["drive".to_string()], vec!["d".to_string()]));
     assert!(matches!(m.body[1].kind, ModuleItemKind::Generation(_)));
-    assert_eq!((SyntaxReading::doc_texts(&m.body[1].meta), SyntaxReading::attr_names(&m.body[1].meta)), (vec!["gen".to_string()], vec!["e".to_string()]));
+    assert_eq!((SyntaxReading::doc_texts(&m.body[1].meta), SyntaxReading::attribute_names(&m.body[1].meta)), (vec!["gen".to_string()], vec!["e".to_string()]));
 
     // Nature fields: a quantity, a value.
     let f = ParsedSource::file(
@@ -1267,7 +1267,7 @@ fn docs_and_attrs_attach_to_hardware_items() {
     );
     let ItemKind::Nature(n) = &f.items[0].kind else { panic!() };
     assert_eq!(SyntaxReading::doc_texts(&n.fields[0].meta), ["pot"]);
-    assert_eq!(SyntaxReading::attr_names(&n.fields[1].meta), ["f"]);
+    assert_eq!(SyntaxReading::attribute_names(&n.fields[1].meta), ["f"]);
     let ItemKind::Nature(l) = &f.items[1].kind else { panic!() };
     assert_eq!(SyntaxReading::doc_texts(&l.fields[0].meta), ["level"]);
 }

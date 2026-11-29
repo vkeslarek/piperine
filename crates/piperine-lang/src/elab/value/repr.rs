@@ -18,7 +18,7 @@ use crate::types::{ImplTarget, Nominal, CheckedType};
 /// A hand-written layout whose functions exist, set on its type once they are in the IR.
 pub(in crate::elab) struct HandWrittenRepr {
     /// The arena entry of the type.
-    ty: IrTypeId,
+    value_type: IrTypeId,
     /// The number of levels.
     width: u32,
     /// `T.encode`.
@@ -72,7 +72,7 @@ impl ValueLowering<'_, '_, '_> {
         let (presence, _) = self.functions().request(decode_item, Half::Presence)?;
         let (payload, _) = self.functions().request(decode_item, Half::Payload)?;
         let decode = self.pack_decode(decode_item, &[], &own, width, presence, payload);
-        Some(HandWrittenRepr { ty, width, encode, decode })
+        Some(HandWrittenRepr { value_type: ty, width, encode, decode })
     }
 
     /// The layout the generic `impl Repr` `owner` gives the instance `nominal` of its type, registered as the arena
@@ -92,7 +92,7 @@ impl ValueLowering<'_, '_, '_> {
         let (presence, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Presence)?;
         let (payload, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Payload)?;
         let decode = self.pack_decode(decode_item, &arguments, &own, width, presence, payload);
-        Some(HandWrittenRepr { ty, width, encode, decode })
+        Some(HandWrittenRepr { value_type: ty, width, encode, decode })
     }
 
     /// The checker's type of the struct or enum `decl`, not generic.
@@ -106,7 +106,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The IR function `Type.decode` that gives the whole `Option` of the author's `decode`: it calls the
     /// two halves with its one argument and packs their results.
     fn pack_decode(&mut self, item: DeclarationId, arguments: &[ConcreteValue], own: &ValueType, width: u32, presence: FunctionId, payload: FunctionId) -> FunctionId {
-        let origin = self.state.locator.decl(item);
+        let origin = self.state.locator.declaration(item);
         let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
         let option = ValueType::Option(Box::new(own.clone()));
         let is_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
@@ -122,7 +122,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The `encode` of the hand-written `Repr` of what the carrier `decl` holds, with the arguments its `impl` takes for
     /// that type; `None` for a derived layout.
     pub(in crate::elab) fn hand_written_encode(&self, decl: DeclarationId) -> Option<(DeclarationId, Vec<ConcreteValue>)> {
-        let Some(CheckedType::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.constants.typed_carrier(decl) else { return None };
         let entry = self.state.impls.hand_written_repr(&value)?;
         let arguments = self.hand_written_arguments(entry.declaration, &value)?;
         Some((self.state.impls.library_item(entry.declaration, crate::pom::LanguageItem::ReprEncode)?, arguments))
@@ -130,11 +130,11 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded
     /// `expr`, run for the arguments of its `impl`. `None` after a diagnostic.
-    pub(in crate::elab) fn encoded_init(&mut self, expr: crate::pom::BodyExpressionId, encode: DeclarationId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
+    pub(in crate::elab) fn encoded_initial_value(&mut self, expr: crate::pom::BodyExpressionId, encode: DeclarationId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
         let bindings = self.frame_bindings(frame);
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(encode, arguments));
-        let word = self.state.consts.encoded_word(expr, encode, &bindings);
-        self.state.consts.set_substitution(outer);
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(encode, arguments));
+        let word = self.state.constants.encoded_word(expr, encode, &bindings);
+        self.state.constants.set_substitution(outer);
         match word {
             Ok(word) => Some(word),
             Err(fault) => {
@@ -151,9 +151,9 @@ impl ValueLowering<'_, '_, '_> {
         let body = data.body.clone()?;
         let Some(crate::pom::BodyStatementKind::Expression { expression: at, .. }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
         let tree = self.imported_tree(default);
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(encode, arguments));
-        let word = self.state.consts.encoded_tree_word(at, encode, &tree);
-        self.state.consts.set_substitution(outer);
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(encode, arguments));
+        let word = self.state.constants.encoded_tree_word(at, encode, &tree);
+        self.state.constants.set_substitution(outer);
         match word {
             Ok(word) => Some(word),
             Err(fault) => {
@@ -169,7 +169,7 @@ impl ValueLowering<'_, '_, '_> {
             return;
         }
         for layout in layouts {
-            self.state.builder.set_repr(layout.ty, piperine_ir::ReprForm::HandWritten { width: layout.width, encode: layout.encode, decode: layout.decode });
+            self.state.builder.set_repr(layout.value_type, piperine_ir::ReprForm::HandWritten { width: layout.width, encode: layout.encode, decode: layout.decode });
         }
     }
 }

@@ -20,7 +20,7 @@ struct Row {
 }
 
 // `analysis` of another kind, `bound_step` and `freq` left this table when FIX-09 to FIX-11 typed
-// them (`types_analog::freq_analysis_kinds_and_bound_step_type`).
+// them (`types_analog::frequency_analysis_kinds_and_bound_step_type`).
 // generation (`for` and `if`, in a body and in a `digital` block) left this table when generics T77 and T80 typed it
 // (`types_generation`).
 // `settle` left this table when unknown-semantics-events T5 typed it (an `Event`: head positions in

@@ -211,7 +211,7 @@ impl ConstEval<'_, '_> {
         match self.fold(index, bindings)? {
             TypeConstant::Integer(at) => match usize::try_from(at).ok().and_then(|at| elements.get(at)) {
                 Some(element) => Ok(*element),
-                None => Err(ConstFault::Panic { expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", elements.len()) }),
+                None => Err(ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", elements.len()) }),
             },
             _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
         }
@@ -233,7 +233,7 @@ impl ConstEval<'_, '_> {
         let start = bound(self, lo, 0)?;
         let end = bound(self, hi, elements.len())? + usize::from(inclusive && hi.is_some());
         if start > end || end > elements.len() {
-            return Err(ConstFault::Panic { expr, what: format!("the range {start}..{end} is out of range for an array of {} elements (§1.5.25)", elements.len()) });
+            return Err(ConstFault::Panic { expression: expr, what: format!("the range {start}..{end} is out of range for an array of {} elements (§1.5.25)", elements.len()) });
         }
         Ok(self.make(CompositeKind::Array, elements[start..end].to_vec()))
     }

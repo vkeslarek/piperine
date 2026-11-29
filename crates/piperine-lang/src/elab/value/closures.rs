@@ -30,7 +30,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         scope.analog.nesting += 1;
-        let lowered = self.lower_expr(scope, body);
+        let lowered = self.lower_expression(scope, body);
         scope.analog.nesting -= 1;
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);
@@ -62,9 +62,9 @@ impl ValueLowering<'_, '_, '_> {
             let held = scope.values.locals[original as usize].clone();
             let copy = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("{}$copy{copy}", held.name), value_type: held.value_type.clone(), mutable: false });
-            let origin = self.expr_origin(expr);
+            let origin = self.expression_origin(expr);
             let read = self.emit(Expression::Local(original), held.value_type, origin);
-            lets.push(self.stmt(Statement::Let { local: copy, initial_value: read }));
+            lets.push(self.statement(Statement::Let { local: copy, initial_value: read }));
             scope.values.local_index.insert(decl, copy);
             copies.push((decl, original));
         }
@@ -75,7 +75,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_function_value(&mut self, scope: &mut Scope, function: DeclarationId, ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let parameters = self.state.design.declaration_data(function).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::FnParam(_))).count();
         let ValueType::Fn(types, _) = &ty else { return None };
-        if types.len() != parameters || self.calls_option_function_decl(function) {
+        if types.len() != parameters || self.calls_option_function_declaration(function) {
             self.refuse(scope.values.file, span, ValueForm::FunctionWithOptionParameterOrResultUsed);
             return None;
         }
@@ -87,7 +87,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The local a call `callee(args)` names when it is a local of function type.
     pub(super) fn called_local(&self, scope: &Scope, expr: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { return None };
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parens(*callee)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(*callee)).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(Resolution::Declaration(decl)) if scope.values.local_index.contains_key(&decl) => Some(decl),
             _ => None,
@@ -99,7 +99,7 @@ impl ValueLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         let mut lowered = Vec::new();
         for arg in args {
-            lowered.push(self.lower_expr(scope, *arg)?);
+            lowered.push(self.lower_expression(scope, *arg)?);
         }
         let index = scope.values.local_index[&decl];
         let callee_ty = scope.values.locals[index as usize].value_type.clone();
@@ -118,7 +118,7 @@ impl ValueLowering<'_, '_, '_> {
         if matches!(self.typed(callee), Some(crate::types::CheckedType::Fn(..))) {
             return true;
         }
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parens(callee)).kind else { return false };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(callee)).kind else { return false };
         matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::CheckedType::Fn(..))))
     }
 
@@ -126,7 +126,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_expression_call(&mut self, scope: &mut Scope, callee: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let mut lowered = Vec::new();
         for arg in args {
-            lowered.push(self.lower_expr(scope, *arg)?);
+            lowered.push(self.lower_expression(scope, *arg)?);
         }
         self.call_function_value(scope, callee, &lowered, origin)
     }
@@ -135,8 +135,8 @@ impl ValueLowering<'_, '_, '_> {
     /// lowered `values`: how a row of Appendix H that takes an `Fn` runs an argument that is not a closure literal.
     pub(in crate::elab) fn call_function_value(&mut self, scope: &mut Scope, callee: BodyExpressionId, values: &[LoweredExpr], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(callee).span;
-        let function = self.lower_expr(scope, callee)?;
-        let callee_ty = self.state.values.expr_types[function.index()].clone();
+        let function = self.lower_expression(scope, callee)?;
+        let callee_ty = self.state.values.expression_types[function.index()].clone();
         let ValueType::Fn(_, ret) = &callee_ty else {
             self.refuse(scope.values.file, span, ValueForm::CalleeWhoseFunctionValueHasNoFunction);
             return None;
@@ -146,7 +146,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the function `decl` returns an `Option`.
-    fn calls_option_function_decl(&self, decl: DeclarationId) -> bool {
+    fn calls_option_function_declaration(&self, decl: DeclarationId) -> bool {
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(decl).kind else { return false };
         f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, crate::types::CheckedType::Option(_)))
     }

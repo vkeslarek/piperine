@@ -54,7 +54,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// Whether `decl` is an array of carriers of length 0 in `frame` (§1.2.3: the length is known and not negative, so
     /// zero is legal): it has no element, so the body gets no carrier for it.
     pub(in crate::elab) fn is_empty_array(&mut self, frame: usize, decl: DeclarationId) -> bool {
-        let Some(array) = self.state.consts.typed_carrier_array(decl) else { return false };
+        let Some(array) = self.state.constants.typed_carrier_array(decl) else { return false };
         self.shape_in(&array, frame).is_some_and(|shape| shape.count() == 0)
     }
 
@@ -63,7 +63,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn record_empty_array(&mut self, frame: usize, decl: DeclarationId) {
         let declared = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str());
         let name = format!("{}{declared}", self.state.structure.frames[frame].prefix);
-        self.elaboration.state.digital.structure.empty_arrays.push(piperine_ir::EmptyArray { name, origin: self.state.locator.decl(decl) });
+        self.elaboration.state.digital.structure.empty_arrays.push(piperine_ir::EmptyArray { name, origin: self.state.locator.declaration(decl) });
     }
 
     /// `E0104` for an element of the empty array `decl`: no index is in range of a length of 0 (§1 rule 11).
@@ -110,7 +110,7 @@ impl DigitalLowering<'_, '_, '_> {
                 Length::Fixed(length) => *length,
                 // the length of an array a generation `for` makes: the trips of its range (§8.2.23)
                 Length::Generic(crate::types::ConstTerm::Expression(expr)) if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(*expr).kind => {
-                    let bound = |this: &mut Self, bound| match this.state.consts.value(bound, bindings) {
+                    let bound = |this: &mut Self, bound| match this.state.constants.value(bound, bindings) {
                         Ok(piperine_ir::TypeConstant::Integer(value)) => Ok(value),
                         _ => Err(LengthFault::NotConstant),
                     };
@@ -118,7 +118,7 @@ impl DigitalLowering<'_, '_, '_> {
                     let count = last + i128::from(inclusive) - first;
                     u64::try_from(count.max(0)).map_err(|_| LengthFault::Negative(count))?
                 }
-                Length::Generic(crate::types::ConstTerm::Expression(expr)) => match self.state.consts.value(*expr, bindings) {
+                Length::Generic(crate::types::ConstTerm::Expression(expr)) => match self.state.constants.value(*expr, bindings) {
                     Ok(piperine_ir::TypeConstant::Integer(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
                     _ => return Err(LengthFault::NotConstant),
                 },
@@ -133,7 +133,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// the port's lengths folded over the placed module's params `keys` (CV-23 AC 3, §8.1.10). A shape that does not
     /// fold, or an argument that is no declared array, is left to the bind. Whether it reported.
     pub(in crate::elab) fn check_array_argument(&mut self, scope: &Scope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
-        let Some(wanted) = self.state.consts.typed_carrier_array(port).or_else(|| self.state.consts.typed_node_array(port)) else { return true };
+        let Some(wanted) = self.state.constants.typed_carrier_array(port).or_else(|| self.state.constants.typed_node_array(port)) else { return true };
         let Some(wanted_shape) = self.shape_over(&wanted, keys).ok() else { return true };
         let Some(found) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };
         let Some(found_shape) = self.shape_over(&found, &self.frame_bindings(scope.values.frame)).ok() else { return true };
@@ -152,7 +152,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elab) fn carrier_array_shape(&mut self, decl: DeclarationId, frame: usize) -> Option<(ArrayShape, ValueType)> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
-        let Some(array) = self.state.consts.typed_carrier_array(decl) else { return None };
+        let Some(array) = self.state.constants.typed_carrier_array(decl) else { return None };
         let shape = self.declared_shape(&array, frame, decl, "carriers")?;
         let CheckedType::Carrier { value, .. } = array.innermost() else { return None };
         match self.values().stored_type(value) {
@@ -166,7 +166,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The initial value of the array carrier `decl` (`init` written), folded: `[x; K]` is one element's value, every
     /// element starting at `x`; `[a, b, c]` an array constant of every element's. `None` after a diagnostic.
-    pub(super) fn array_init(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
+    pub(super) fn array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
         let file = self.state.design.declaration_data(decl).file;
         let node = self.state.design.expression_node(init).clone();
         // `[x; K]` of the innermost level: every element starts at `x`
@@ -175,14 +175,14 @@ impl DigitalLowering<'_, '_, '_> {
             repeated = elem;
         }
         if repeated != init && !matches!(self.state.design.expression_node(repeated).kind, BodyExpressionKind::Array(_)) {
-            let value = self.carrier_init(repeated, frame)?;
+            let value = self.carrier_initial_value(repeated, frame)?;
             return Some(self.values().ir_constant(value, element));
         }
         if shape.dims.len() > 1 {
             self.refuse(file, node.span, DigitalForm::InitialValueOfNestedArrayOfCarriers);
             return None;
         }
-        let value = self.carrier_init(init, frame)?;
+        let value = self.carrier_initial_value(init, frame)?;
         Some(match value {
             TypeConstant::Aggregate(id) => TypeConstant::Aggregate(id),
             other => TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), shape.count()), variant: None, parts: vec![other; shape.count() as usize] })),
@@ -193,28 +193,28 @@ impl DigitalLowering<'_, '_, '_> {
     /// value written is one generated element's, folded for each iteration with its loop variables bound, so every element
     /// starts at its own (§8.2.23). An element that is itself an array takes `[x; K]` or `[a, b, c]` as an array declared
     /// outside generation does. `None` after a diagnostic.
-    pub(super) fn generated_array_init(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType) -> Option<TypeConstant> {
+    pub(super) fn generated_array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType) -> Option<TypeConstant> {
         let iterations = self.state.structure.generated.of(decl)?.clone();
         let loops = self.generation_loops(decl).len();
         let inner = ArrayShape { dims: shape.dims[loops.min(shape.dims.len())..].to_vec() };
         let mut parts = Vec::with_capacity(shape.count() as usize);
         for iteration in &iterations {
             let bindings = self.structure().iteration_bindings(Some(iteration));
-            parts.extend(self.element_init_parts(decl, init, &inner, element, &bindings)?);
+            parts.extend(self.element_initial_value_parts(decl, init, &inner, element, &bindings)?);
         }
         Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })))
     }
 
     /// The initial values of the `inner.count()` carriers one generated element of `decl` holds, `init` folded over
     /// `bindings`: one value, or each element of an array element's own. `None` after a diagnostic.
-    fn element_init_parts(&mut self, decl: DeclarationId, init: BodyExpressionId, inner: &ArrayShape, element: &ValueType, bindings: &Bindings) -> Option<Vec<TypeConstant>> {
+    fn element_initial_value_parts(&mut self, decl: DeclarationId, init: BodyExpressionId, inner: &ArrayShape, element: &ValueType, bindings: &Bindings) -> Option<Vec<TypeConstant>> {
         let count = inner.count() as usize;
         let mut repeated = init;
         while let BodyExpressionKind::ArrayRepeat { element: elem, .. } = self.state.design.expression_node(repeated).kind.clone() {
             repeated = elem;
         }
         if inner.dims.is_empty() || (repeated != init && !matches!(self.state.design.expression_node(repeated).kind, BodyExpressionKind::Array(_))) {
-            let value = self.carrier_init_over(repeated, bindings)?;
+            let value = self.carrier_initial_value_over(repeated, bindings)?;
             return Some(vec![self.values().ir_constant(value, element); count]);
         }
         if inner.dims.len() > 1 {
@@ -222,7 +222,7 @@ impl DigitalLowering<'_, '_, '_> {
             self.elaboration.refuse(self.state.design.declaration_data(decl).file, span, DigitalForm::InitialValueOfNestedArrayOfCarriers);
             return None;
         }
-        match self.carrier_init_over(init, bindings)? {
+        match self.carrier_initial_value_over(init, bindings)? {
             TypeConstant::Aggregate(id) => Some(self.state.builder.aggregate_at(id).parts.clone()),
             other => Some(vec![self.values().ir_constant(other, element); count]),
         }
@@ -233,7 +233,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// a diagnostic.
     pub(in crate::elab) fn add_node_array(&mut self, decl: DeclarationId, role: piperine_ir::NodeRole, prefix: &str, frame: usize) -> Option<(crate::elab::digital::carrier_arrays::ArrayShape, piperine_ir::Terminal)> {
         let data = self.state.design.declaration_data(decl).clone();
-        let array = self.state.consts.typed_node_array(decl)?;
+        let array = self.state.constants.typed_node_array(decl)?;
         let shape = self.declared_shape(&array, frame, decl, "nodes")?;
         let name = format!("{prefix}{}", data.name.as_ref().map_or("", |n| n.text.as_str()));
         let first = self.state.digital.structure.nodes.len() as u32;
@@ -241,31 +241,31 @@ impl DigitalLowering<'_, '_, '_> {
             crate::pom::DeclarationKind::Signal(s) => s.initial_value,
             _ => None,
         };
-        let inits = self.node_array_init(decl, init, &shape, frame)?;
+        let inits = self.node_array_initial_value(decl, init, &shape, frame)?;
         for flat in 0..shape.count() {
             let element = format!("{name}{}", shape.subscripts(flat));
             let (mut spec, mut plan) = self.structure().lower_node_named(decl, role, &element, frame)?;
             spec.initial_value = inits[flat as usize];
-            plan.init = inits[flat as usize];
+            plan.initial_value = inits[flat as usize];
             self.state.digital.structure.nodes.push((spec, plan));
         }
         // an array of no node names no node: only its name is kept (§1.2.3)
         if shape.count() == 0 {
             self.record_empty_array(frame, decl);
         } else {
-            self.elaboration.state.digital.structure.node_arrays.push(NodeArray { name, first, count: shape.count() as u32, origin: self.state.locator.decl(decl) });
+            self.elaboration.state.digital.structure.node_arrays.push(NodeArray { name, first, count: shape.count() as u32, origin: self.state.locator.declaration(decl) });
         }
         Some((shape, piperine_ir::Terminal::Node(first)))
     }
 
     /// The initial potential of each node of the array `decl`: `[x; K]` gives every node `x`, `[a, b, c]` each its own,
     /// no initial value none. `None` after a diagnostic.
-    fn node_array_init(&mut self, decl: DeclarationId, init: Option<BodyExpressionId>, shape: &ArrayShape, frame: usize) -> Option<Vec<Option<piperine_ir::IrReal>>> {
+    fn node_array_initial_value(&mut self, decl: DeclarationId, init: Option<BodyExpressionId>, shape: &ArrayShape, frame: usize) -> Option<Vec<Option<piperine_ir::IrReal>>> {
         let count = shape.count() as usize;
         let Some(init) = init else { return Some(vec![None; count]) };
         let file = self.state.design.declaration_data(decl).file;
         let bindings = self.frame_bindings(frame);
-        let real = |this: &mut Self, expr: BodyExpressionId| match this.state.consts.value(expr, &bindings) {
+        let real = |this: &mut Self, expr: BodyExpressionId| match this.state.constants.value(expr, &bindings) {
             Ok(TypeConstant::Real(value)) => Some(value),
             Ok(_) => {
                 this.elaboration.refuse(file, this.state.design.expression_node(expr).span, DigitalForm::InitialValueOfArrayOfNodesThat);

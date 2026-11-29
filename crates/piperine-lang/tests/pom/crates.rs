@@ -21,7 +21,7 @@ impl CrateGraphs {
     }
 
     /// `app -> util` with the roots `app/lib.msl` and `util/lib.msl`, under `base`.
-    fn app_util(base: &std::path::Path) -> CrateGraph {
+    fn application_utility(base: &std::path::Path) -> CrateGraph {
         let mut g = CrateGraph::new();
         let app = g.add_crate("app", base.join("app/lib.msl")).unwrap();
         let util = g.add_crate("util", base.join("util/lib.msl")).unwrap();
@@ -29,7 +29,7 @@ impl CrateGraphs {
         g
     }
 
-    fn util_sources(builder: piperine_lang::pom::DesignBuilder) -> piperine_lang::pom::DesignBuilder {
+    fn utility_sources(builder: piperine_lang::pom::DesignBuilder) -> piperine_lang::pom::DesignBuilder {
         builder
             .source("app/lib.msl", "mod local;\n")
             .source("app/local.msl", "pub module Local() {}\n")
@@ -98,7 +98,7 @@ impl CrateResolutions {
         design.declaration(d).file().name().to_string()
     }
 
-    fn decl_of(res: Resolution) -> DeclarationId {
+    fn declaration_of(res: Resolution) -> DeclarationId {
         let Resolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
         d
     }
@@ -108,7 +108,7 @@ impl CrateResolutions {
     }
 
     /// Every resolution list of the paths written `text` (segments joined by `::`).
-    fn path_res(design: &Design, text: &str) -> Vec<Vec<Resolution>> {
+    fn path_resolution(design: &Design, text: &str) -> Vec<Vec<Resolution>> {
         (0..design.path_count())
             .map(|i| design.path_node(PathId(i as u32)))
             .filter(|p| p.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::") == text)
@@ -117,7 +117,7 @@ impl CrateResolutions {
     }
 
     /// The crate name of the declaration a resolution names.
-    fn krate_of(design: &Design, res: Resolution) -> String {
+    fn crate_name_of(design: &Design, res: Resolution) -> String {
         let Resolution::Declaration(d) = res else { panic!("{res:?} is not a declaration") };
         design.declaration(d).crate_name().name().to_string()
     }
@@ -259,7 +259,7 @@ fn prelude_items_resolve_without_an_import() {
     assert_eq!(found.len(), 2);
     for res in found {
         assert_eq!(CrateResolutions::declared_in(&design, res), "lib.msl");
-        assert_eq!(design.declaration(CrateResolutions::decl_of(res)).name(), Some("Bit"));
+        assert_eq!(design.declaration(CrateResolutions::declaration_of(res)).name(), Some("Bit"));
     }
 }
 
@@ -328,7 +328,7 @@ fn std_files_see_the_prelude() {
     let found = CrateResolutions::resolutions(&design, "Bit");
     assert_eq!(found.len(), 1);
     assert_eq!(CrateResolutions::declared_in(&design, found[0]), "lib.msl");
-    assert!(design.declaration(CrateResolutions::decl_of(found[0])).name() == Some("Bit"));
+    assert!(design.declaration(CrateResolutions::declaration_of(found[0])).name() == Some("Bit"));
 }
 
 // ---- PKG-04 AC 1 and 2, PKG-07 AC 1 and 2: the design holds its crates (T8) ----
@@ -421,7 +421,7 @@ fn declarations_and_files_know_their_crate() {
 
 #[test]
 fn graph_crates_become_design_crates_in_order() {
-    let design = CrateGraphs::util_sources(Design::builder()).crates(CrateGraphs::app_util(std::path::Path::new(""))).build();
+    let design = CrateGraphs::utility_sources(Design::builder()).crates(CrateGraphs::application_utility(std::path::Path::new(""))).build();
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     let crates = design.crates();
     assert_eq!(crates.iter().map(|c| c.name()).collect::<Vec<_>>(), ["app", "util", "std"]);
@@ -440,7 +440,7 @@ fn graph_crates_become_design_crates_in_order() {
 
 #[test]
 fn mod_files_load_beside_their_own_crate_root() {
-    let design = CrateGraphs::util_sources(Design::builder()).crates(CrateGraphs::app_util(std::path::Path::new(""))).build();
+    let design = CrateGraphs::utility_sources(Design::builder()).crates(CrateGraphs::application_utility(std::path::Path::new(""))).build();
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
     for (module, file, krate) in [("Local", "local.msl", "app"), ("Cell", "cells.msl", "util"), ("Deep", "deep.msl", "util")] {
         let m = design.module(module).unwrap();
@@ -450,7 +450,7 @@ fn mod_files_load_beside_their_own_crate_root() {
 
 #[test]
 fn an_unreadable_crate_root_is_one_e0161() {
-    let design = Design::builder().source("app/lib.msl", "module A() {}\n").crates(CrateGraphs::app_util(std::path::Path::new(""))).build();
+    let design = Design::builder().source("app/lib.msl", "module A() {}\n").crates(CrateGraphs::application_utility(std::path::Path::new(""))).build();
     let found: Vec<_> = design.diagnostics().iter().collect();
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].diagnostic.code, "E0161");
@@ -464,14 +464,14 @@ fn an_unreadable_crate_root_is_one_e0161() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("app")).unwrap();
     std::fs::write(dir.path().join("app/lib.msl"), "module A() {}\n").unwrap();
-    let disk = Design::load_crates(CrateGraphs::app_util(dir.path()));
+    let disk = Design::load_crates(CrateGraphs::application_utility(dir.path()));
     assert_eq!(CrateResolutions::codes(&disk), ["E0161"]);
     assert!(disk.diagnostics()[0].diagnostic.message.contains("util"));
 }
 
 #[test]
 fn every_crate_keeps_its_authored_tree() {
-    let design = CrateGraphs::util_sources(Design::builder()).crates(CrateGraphs::app_util(std::path::Path::new(""))).build();
+    let design = CrateGraphs::utility_sources(Design::builder()).crates(CrateGraphs::application_utility(std::path::Path::new(""))).build();
     for file in design.files() {
         assert_eq!(file.to_ast(), piperine_lang::msl::parser::SourceParser::parse(file.text()).file, "{}", file.name());
     }
@@ -504,8 +504,8 @@ fn disk_and_memory_graphs_build_the_same_design() {
         std::fs::create_dir_all(dir.path().join(path).parent().unwrap()).unwrap();
         std::fs::write(dir.path().join(path), text).unwrap();
     }
-    let disk = Design::load_crates(CrateGraphs::app_util(dir.path()));
-    let memory = CrateGraphs::util_sources(Design::builder()).crates(CrateGraphs::app_util(std::path::Path::new(""))).build();
+    let disk = Design::load_crates(CrateGraphs::application_utility(dir.path()));
+    let memory = CrateGraphs::utility_sources(Design::builder()).crates(CrateGraphs::application_utility(std::path::Path::new(""))).build();
     assert_eq!(disk.dump(), memory.dump());
     assert_eq!(disk.crates().iter().map(|c| (c.name().to_string(), c.files().len())).collect::<Vec<_>>(), memory.crates().iter().map(|c| (c.name().to_string(), c.files().len())).collect::<Vec<_>>());
     assert_eq!(CrateResolutions::codes(&disk), CrateResolutions::codes(&memory));
@@ -515,10 +515,10 @@ fn disk_and_memory_graphs_build_the_same_design() {
 fn a_dependency_name_starts_a_path() {
     let design = CrateGraphs::two("const X: u32 = util::K;\n", "pub const K: u32 = 1;\n", "util", None);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    let found = CrateResolutions::path_res(&design, "util::K");
+    let found = CrateResolutions::path_resolution(&design, "util::K");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0][0], Resolution::Declaration(design.crates()[1].root().declaration().id()), "the first segment is the root namespace of util");
-    assert_eq!(CrateResolutions::krate_of(&design, found[0][1]), "util");
+    assert_eq!(CrateResolutions::crate_name_of(&design, found[0][1]), "util");
     assert_eq!(design.declaration(match found[0][1] { Resolution::Declaration(d) => d, _ => unreachable!() }).name(), Some("K"));
 }
 
@@ -528,7 +528,7 @@ fn use_forms_of_a_dependency_resolve() {
     let app = "use util::a::*;\nuse util::a::{K as K2, L as L2};\nuse util as u;\nconst X: u32 = K + K2 + u::a::L + L2;\n";
     let design = CrateGraphs::two(app, util, "util", None);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    assert_eq!(CrateResolutions::krate_of(&design, CrateResolutions::path_res(&design, "u::a::L")[0][2]), "util");
+    assert_eq!(CrateResolutions::crate_name_of(&design, CrateResolutions::path_resolution(&design, "u::a::L")[0][2]), "util");
 }
 
 #[test]
@@ -545,10 +545,10 @@ fn an_instance_links_to_a_module_of_a_dependency() {
 fn crate_names_the_root_of_the_containing_crate() {
     let design = CrateGraphs::two("pub const A: u32 = 2;\n", "pub const A: u32 = 1;\npub mod m { pub const B: u32 = crate::A; }\n", "util", None);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    let found = CrateResolutions::path_res(&design, "crate::A");
+    let found = CrateResolutions::path_resolution(&design, "crate::A");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0][0], Resolution::Declaration(design.crates()[1].root().declaration().id()));
-    assert_eq!(CrateResolutions::krate_of(&design, found[0][1]), "util");
+    assert_eq!(CrateResolutions::crate_name_of(&design, found[0][1]), "util");
 }
 
 #[test]
@@ -556,7 +556,7 @@ fn a_renamed_dependency_resolves_by_its_dependency_name() {
     let util = "pub const K: u32 = 1;\n";
     let design = CrateGraphs::two("const X: u32 = cells::K;\n", util, "cells", None);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    assert_eq!(CrateResolutions::krate_of(&design, CrateResolutions::path_res(&design, "cells::K")[0][1]), "util");
+    assert_eq!(CrateResolutions::crate_name_of(&design, CrateResolutions::path_resolution(&design, "cells::K")[0][1]), "util");
     let design = CrateGraphs::two("const X: u32 = util::K;\n", util, "cells", None);
     assert_eq!(CrateResolutions::codes(&design), ["E0161"], "the crate's own name is not in scope");
 }
@@ -571,9 +571,9 @@ fn a_local_name_wins_over_a_dependency_in_a_path() {
         let design = CrateGraphs::two(app, util, "util", None);
         assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new(), "{app}");
         for text in ["util::K", "util::T"] {
-            let found = CrateResolutions::path_res(&design, text);
+            let found = CrateResolutions::path_resolution(&design, text);
             assert_eq!(found.len(), 1, "{text}");
-            assert_eq!(CrateResolutions::krate_of(&design, found[0][1]), "app", "{text} in {app}");
+            assert_eq!(CrateResolutions::crate_name_of(&design, found[0][1]), "app", "{text} in {app}");
         }
     }
 }
@@ -597,7 +597,7 @@ fn a_use_path_that_names_a_local_and_a_dependency_is_e0163() {
         assert!(at.starts_with("util") && app.contains(&format!("use {at}")), "the span is the `use` path: {at:?}");
         let help = d.help.as_deref().unwrap_or("");
         assert!(help.contains("package = \"") && help.contains("crate::util"), "{help}");
-        for res in CrateResolutions::path_res(&design, "util::K").into_iter().chain(CrateResolutions::path_res(&design, "util")).chain(CrateResolutions::path_res(&design, "util::*")) {
+        for res in CrateResolutions::path_resolution(&design, "util::K").into_iter().chain(CrateResolutions::path_resolution(&design, "util")).chain(CrateResolutions::path_resolution(&design, "util::*")) {
             assert!(res.iter().all(|r| *r == Resolution::Unresolved), "the use path stays unresolved: {res:?}");
         }
     }
@@ -637,10 +637,10 @@ fn only_a_type_namespace_local_clashes_with_a_dependency() {
     ] {
         let design = CrateGraphs::two(app, util, "util", None);
         assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new(), "{app}: {:?}", design.diagnostics());
-        let found: Vec<_> = CrateResolutions::path_res(&design, "util::K").into_iter().chain(CrateResolutions::path_res(&design, "K")).collect();
+        let found: Vec<_> = CrateResolutions::path_resolution(&design, "util::K").into_iter().chain(CrateResolutions::path_resolution(&design, "K")).collect();
         assert!(!found.is_empty(), "{app}");
         for res in found {
-            assert_eq!(CrateResolutions::krate_of(&design, *res.last().unwrap()), "util", "{app}: {res:?}");
+            assert_eq!(CrateResolutions::crate_name_of(&design, *res.last().unwrap()), "util", "{app}: {res:?}");
         }
     }
     // Every type-namespace item clashes in a `use` and wins in an ordinary path.
@@ -650,7 +650,7 @@ fn only_a_type_namespace_local_clashes_with_a_dependency() {
         let in_path = CrateGraphs::two(&format!("{local}\nconst X: u32 = util::K;\n"), util, "util", None);
         // The local item wins; `K` is not in it, which is an ordinary E0161 (not a clash).
         assert!(CrateResolutions::codes(&in_path).iter().all(|c| c == "E0161"), "{local}: {:?}", in_path.diagnostics());
-        assert_eq!(CrateResolutions::krate_of(&in_path, CrateResolutions::path_res(&in_path, "util::K")[0][0]), "app", "{local}");
+        assert_eq!(CrateResolutions::crate_name_of(&in_path, CrateResolutions::path_resolution(&in_path, "util::K")[0][0]), "app", "{local}");
     }
 }
 
@@ -678,7 +678,7 @@ fn an_import_that_reported_e0163_is_an_errored_binding_that_reports_once() {
 fn crate_prefix_names_the_local_one_in_a_clash() {
     let design = CrateGraphs::two("mod util { pub const K: u32 = 5; }\nuse crate::util::K;\nconst X: u32 = K;\n", "pub const K: u32 = 1;\n", "util", None);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    assert_eq!(CrateResolutions::krate_of(&design, CrateResolutions::path_res(&design, "K")[0][0]), "app");
+    assert_eq!(CrateResolutions::crate_name_of(&design, CrateResolutions::path_resolution(&design, "K")[0][0]), "app");
 }
 
 const STD_P: &str = "pub mod prelude { pub const P: u32 = 1; pub mod util { pub const K: u32 = 9; } }\n";
@@ -687,11 +687,11 @@ const STD_P: &str = "pub mod prelude { pub const P: u32 = 1; pub mod util { pub 
 fn std_is_a_dependency_of_every_crate() {
     let design = CrateGraphs::two("const X: u32 = std::prelude::P;\n", "pub const Y: u32 = std::prelude::P;\n", "util", Some(STD_P));
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    let found = CrateResolutions::path_res(&design, "std::prelude::P");
+    let found = CrateResolutions::path_resolution(&design, "std::prelude::P");
     assert_eq!(found.len(), 2);
     for res in found {
         assert_eq!(res[0], Resolution::Declaration(design.std_crate().root().declaration().id()));
-        assert_eq!(CrateResolutions::krate_of(&design, res[2]), "std");
+        assert_eq!(CrateResolutions::crate_name_of(&design, res[2]), "std");
     }
 }
 
@@ -699,19 +699,19 @@ fn std_is_a_dependency_of_every_crate() {
 fn the_prelude_reaches_every_crate() {
     let design = CrateGraphs::two("const X: u32 = P;\n", "pub const Y: u32 = P;\nmod deep { pub const Z: u32 = P; }\n", "util", Some(STD_P));
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    let found = CrateResolutions::path_res(&design, "P");
+    let found = CrateResolutions::path_resolution(&design, "P");
     assert_eq!(found.len(), 3);
     for res in found {
-        assert_eq!(CrateResolutions::krate_of(&design, res[0]), "std");
+        assert_eq!(CrateResolutions::crate_name_of(&design, res[0]), "std");
     }
     // A port `p: Bit` in the root crate, in a dependency and deep in a module reaches the nature.
     let std = "pub mod prelude { pub nature Bit { value: f64 } }\n";
     let design = CrateGraphs::two("module A(p: Bit) {}\n", "pub module B(p: Bit) {}\nmod deep { pub module C(p: Bit) {} }\n", "util", Some(std));
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
-    let found = CrateResolutions::path_res(&design, "Bit");
+    let found = CrateResolutions::path_resolution(&design, "Bit");
     assert_eq!(found.len(), 3);
     for res in found {
-        assert_eq!(CrateResolutions::krate_of(&design, res[0]), "std");
+        assert_eq!(CrateResolutions::crate_name_of(&design, res[0]), "std");
     }
 }
 
@@ -720,7 +720,7 @@ fn a_dependency_name_hides_a_prelude_item() {
     // `std::prelude` has a `pub mod util`, and `util` is also a dependency: the dependency wins.
     let design = CrateGraphs::two("const X: u32 = util::K;\n", "pub const K: u32 = 1;\n", "util", Some(STD_P));
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    assert_eq!(CrateResolutions::krate_of(&design, CrateResolutions::path_res(&design, "util::K")[0][1]), "util");
+    assert_eq!(CrateResolutions::crate_name_of(&design, CrateResolutions::path_resolution(&design, "util::K")[0][1]), "util");
 }
 
 #[test]
@@ -768,19 +768,19 @@ fn a_glob_of_a_dependency_brings_only_pub_items() {
     let util = "pub const A: u32 = 1;\nconst B: u32 = 2;\n";
     let design = CrateGraphs::chain("use util::*;\nconst X: u32 = A;\n", util, "");
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    assert_eq!(CrateResolutions::krate_of(&design, CrateResolutions::path_res(&design, "A")[0][0]), "util");
+    assert_eq!(CrateResolutions::crate_name_of(&design, CrateResolutions::path_resolution(&design, "A")[0][0]), "util");
     let design = CrateGraphs::chain("use util::*;\nconst Y: u32 = B;\n", util, "");
     assert_eq!(CrateResolutions::codes(&design), ["E0161"]);
 }
 
 #[test]
-fn a_pub_use_re_exports_across_crates() {
+fn a_pub_use_reexports_across_crates() {
     let deep = "pub const K: u32 = 1;\n";
     // app does not depend on deep: it reaches K through util's `pub use`, by path and by import.
     let design = CrateGraphs::chain("use util::K;\nconst X: u32 = K;\nconst Y: u32 = util::K;\n", "pub use deep::K;\n", deep);
     assert_eq!(CrateResolutions::codes(&design), Vec::<String>::new());
-    for res in CrateResolutions::path_res(&design, "K").into_iter().chain(CrateResolutions::path_res(&design, "util::K")) {
-        assert_eq!(CrateResolutions::krate_of(&design, *res.last().unwrap()), "deep");
+    for res in CrateResolutions::path_resolution(&design, "K").into_iter().chain(CrateResolutions::path_resolution(&design, "util::K")) {
+        assert_eq!(CrateResolutions::crate_name_of(&design, *res.last().unwrap()), "deep");
     }
     // Without `pub` the import is private to util.
     let design = CrateGraphs::chain("const X: u32 = util::K;\n", "use deep::K;\n", deep);

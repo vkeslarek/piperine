@@ -20,13 +20,13 @@ impl ConstEval<'_, '_> {
         };
         let res = self.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
         let Resolution::Declaration(decl) = res else {
-            return Err(ConstFault::Dynamic { expr, what: "a built-in name".to_string() });
+            return Err(ConstFault::Dynamic { expression: expr, what: "a built-in name".to_string() });
         };
         match &self.design.declaration_data(decl).kind {
-            DeclarationKind::Const(_) if self.open_constants.contains(&decl) => Err(ConstFault::Cyclic { expr, constant: decl }),
+            DeclarationKind::Const(_) if self.open_constants.contains(&decl) => Err(ConstFault::Cyclic { expression: expr, constant: decl }),
             DeclarationKind::Const(_) => self.fold_constant(decl).map_err(|fault| match fault {
                 // A trait's `const` without a value is outside the subset; anywhere else it is `E0188`.
-                ConstFault::NoValue { decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
+                ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
                 other => other,
             }),
             // a const parameter of the generic item being instantiated is bound to its argument (generics T33)
@@ -35,7 +35,7 @@ impl ConstEval<'_, '_> {
                 (Some(bound), _) => Ok(bound),
                 (None, Some(GenericValue::Const(ConstTerm::Value(count)))) => Ok(TypeConstant::Integer(*count)),
                 (None, Some(GenericValue::Const(ConstTerm::Bool(flag)))) => Ok(TypeConstant::Bool(*flag)),
-                _ => Err(ConstFault::UnboundParam { expr, param: decl }),
+                _ => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
             },
             DeclarationKind::Param(_) => match bindings.get(decl) {
                 // a composite param is an IR constant, which this evaluator's composites are not (`composite.rs`)
@@ -44,7 +44,7 @@ impl ConstEval<'_, '_> {
                     None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
                 },
                 Some(value) => Ok(value),
-                None => Err(ConstFault::UnboundParam { expr, param: decl }),
+                None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
             },
             // a module's bare name is the template `Name {}`, every param at its default (§8.4.1 amendment)
             DeclarationKind::Module(_) => self.template_literal(expr, decl, &[], bindings),
@@ -63,8 +63,8 @@ impl ConstEval<'_, '_> {
             // A value input the caller binds to a constant (`structural.rs`, a selector through an input).
             DeclarationKind::Port(_) if let Some(TypeConstant::Aggregate(_)) = bindings.get(decl) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
             DeclarationKind::Port(_) if let Some(value) = bindings.get(decl) => Ok(value),
-            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expr, what: "a carrier".to_string() }),
-            DeclarationKind::Port(_) | DeclarationKind::Signal(_) => Err(ConstFault::Dynamic { expr, what: "a node".to_string() }),
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
             _ => Err(ConstFault::refused(expr, ConstantForm::NameInConstExpression)),
         }
     }
@@ -75,11 +75,11 @@ impl ConstEval<'_, '_> {
     /// value: the fault names the `let`. A `let` that reads itself is one too.
     pub(super) fn body_let(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(value) = Self::body_let_value(self.design, decl) else {
-            return Err(ConstFault::Dynamic { expr, what: "a name with no value yet".to_string() });
+            return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
         };
         let name = self.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         if self.open_lets.contains(&decl) {
-            return Err(ConstFault::Dynamic { expr, what: format!("the `let` `{name}`, which reads itself") });
+            return Err(ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads itself") });
         }
         self.open_lets.push(decl);
         let outer = std::mem::take(&mut self.locals);
@@ -88,7 +88,7 @@ impl ConstEval<'_, '_> {
         self.locals = outer;
         self.open_lets.pop();
         result.map_err(|fault| match fault {
-            ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expr, what: format!("the `let` `{name}`, which reads {what}") },
+            ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },
             other => other,
         })
     }

@@ -28,7 +28,7 @@ impl<'d> Locator<'d> {
     }
 
     /// The origin of a declaration: the start of its span.
-    pub(in crate::elab) fn decl(&self, decl: DeclarationId) -> IrOrigin {
+    pub(in crate::elab) fn declaration(&self, decl: DeclarationId) -> IrOrigin {
         let data = self.design.declaration_data(decl);
         self.origin(data.file, data.span)
     }

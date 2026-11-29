@@ -67,7 +67,7 @@ impl NodeSource {
     /// The params of the source instance this source sets, each with its value.
     fn params(&self) -> [(HostSourceParam, f64); 4] {
         let (magnitude, phase) = self.ac.unwrap_or((0.0, 0.0));
-        [(HostSourceParam::V0, self.dc), (HostSourceParam::V1, self.dc), (HostSourceParam::Magnitude, magnitude), (HostSourceParam::Phase, phase)]
+        [(HostSourceParam::Voltage0, self.dc), (HostSourceParam::Voltage1, self.dc), (HostSourceParam::Magnitude, magnitude), (HostSourceParam::Phase, phase)]
     }
 
     /// `E0802` when a value of the source is not a finite number or the corners do not increase
@@ -96,7 +96,7 @@ impl NodeSource {
                 break;
             }
             let (next_time, next_value) = self.corners.get(k + 1).copied().unwrap_or((time + 1.0, *value));
-            for (param, value) in [(HostSourceParam::T0, *time), (HostSourceParam::V0, *value), (HostSourceParam::T1, next_time), (HostSourceParam::V1, next_value)] {
+            for (param, value) in [(HostSourceParam::Time0, *time), (HostSourceParam::Voltage0, *value), (HostSourceParam::Time1, next_time), (HostSourceParam::Voltage1, next_value)] {
                 sets.push(SegmentSet { param, value, at: *time });
             }
         }
@@ -193,7 +193,7 @@ impl Session {
             return Err(Failure::Host { code: "E0802", message: format!("the jump of `{port}` to {value} is not a finite number") });
         }
         let instance = self.source_instance(&name);
-        for param in [HostSourceParam::V0, HostSourceParam::V1] {
+        for param in [HostSourceParam::Voltage0, HostSourceParam::Voltage1] {
             self.set_at(&format!("{instance}.{}", param.name()), value, at)?;
         }
         Ok(())

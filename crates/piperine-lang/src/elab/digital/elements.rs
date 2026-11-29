@@ -69,14 +69,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// The element `expr` names when it is `x[i]` (or `g[r][c]`) of an array of carriers of this module, or the handle
     /// bound to one.
     pub(in crate::elab) fn element_lookup(&mut self, scope: &mut Scope, expr: BodyExpressionId) -> Lookup {
-        let mut at = self.peel_parens(expr);
+        let mut at = self.peel_parentheses(expr);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
             if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
                 return Lookup::No;
             }
             indexes.push(index);
-            at = self.peel_parens(inner);
+            at = self.peel_parentheses(inner);
         }
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = self.generated_carrier_levels(scope, at);
@@ -108,7 +108,7 @@ impl DigitalLowering<'_, '_, '_> {
                 decl
             }
         };
-        let Some(array) = self.state.consts.typed_carrier_array(decl) else { return Lookup::No };
+        let Some(array) = self.state.constants.typed_carrier_array(decl) else { return Lookup::No };
         let span = self.state.design.expression_node(expr).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
             self.element_of_empty_array(scope.values.file, span);
@@ -153,13 +153,13 @@ impl DigitalLowering<'_, '_, '_> {
         // an index over constants, the loop variables of generation and of unrolled loops included, is its constant
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         for index in indexes {
-            let folded = match self.state.consts.value(*index, &bindings) {
+            let folded = match self.state.constants.value(*index, &bindings) {
                 Ok(piperine_ir::TypeConstant::Integer(at)) => Some(self.emit(Expression::Integer(at), ValueType::UnsignedInteger(64), origin.clone())),
                 _ => None,
             };
             match folded {
                 Some(constant) => lowered.push(constant),
-                None => lowered.push(self.values().lower_expr(scope, *index)?),
+                None => lowered.push(self.values().lower_expression(scope, *index)?),
             }
         }
         let constants: Vec<Option<u64>> = lowered.iter().map(|e| self.constant_index(*e)).collect();
@@ -298,7 +298,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `recv`, or the expression the caller wrote for it when it is a handle bound by an inlined call (`self` of a method of
     /// `std`): the one whose source text a diagnostic can quote.
     fn receiver_as_written(&self, scope: &Scope, recv: BodyExpressionId) -> BodyExpressionId {
-        let peeled = self.peel_parens(recv);
+        let peeled = self.peel_parentheses(recv);
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(peeled).kind else { return recv };
         let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return recv };
         match scope.digital.handles.get(&decl) {
@@ -330,7 +330,7 @@ impl DigitalLowering<'_, '_, '_> {
         let mut flat = 0u64;
         for (index, length) in indexes.iter().zip(&shape.dims) {
             let span = self.state.design.expression_node(*index).span;
-            let folded = match self.state.consts.value(*index, &bindings) {
+            let folded = match self.state.constants.value(*index, &bindings) {
                 Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
                 _ => None,
             };
@@ -354,11 +354,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// names no array of nodes; `None` after a diagnostic: an index that does not fold after unrolling (QC4, `E0188`
     /// naming it), or a constant past the end (`E0104`).
     fn node_run(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Option<(u32, u64, bool)>> {
-        let mut at = self.peel_parens(arg);
+        let mut at = self.peel_parentheses(arg);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parens(inner);
+            at = self.peel_parentheses(inner);
         }
         indexes.reverse();
         // a name of this module, a field of a bundle of it (at the element of an array of bundles it names, in front of the written
@@ -406,7 +406,7 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         }
         for (index, length) in indexes.iter().zip(&shape.dims[implicit.len()..]) {
-            let folded = match self.state.consts.value(*index, &bindings) {
+            let folded = match self.state.constants.value(*index, &bindings) {
                 Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
                 _ => None,
             };
@@ -462,11 +462,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// is no part of an array of carriers; `Some(None)` after a diagnostic (an index that does not fold is `E0188`
     /// naming it, a constant past the end `E0104`).
     pub(in crate::elab) fn carrier_window(&mut self, scope: &Scope, arg: BodyExpressionId) -> Option<Option<(u32, Option<piperine_ir::CarrierWindow>)>> {
-        let mut at = self.peel_parens(arg);
+        let mut at = self.peel_parentheses(arg);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parens(inner);
+            at = self.peel_parentheses(inner);
         }
         indexes.reverse();
         // a field of an element of an array of bundles (`rx[k].valid`) is that element of its leaf (struct of arrays, `bundles.rs`)
@@ -481,7 +481,7 @@ impl DigitalLowering<'_, '_, '_> {
                 decl
             }
         };
-        let array = self.state.consts.typed_carrier_array(decl)?;
+        let array = self.state.constants.typed_carrier_array(decl)?;
         let span = self.state.design.expression_node(arg).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
             self.element_of_empty_array(scope.values.file, span);

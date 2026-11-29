@@ -26,7 +26,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The nature the node type `ty` is: the one it names, or the one the nature parameter it names takes in the
     /// instance being lowered.
-    pub(super) fn nature_decl_of(&self, ty: TypeId) -> Option<DeclarationId> {
+    pub(super) fn nature_declaration_of(&self, ty: TypeId) -> Option<DeclarationId> {
         self.state.design.nature_of(ty).or_else(|| match self.typed_written(ty)? {
             CheckedType::Node(nature) => Some(nature),
             _ => None,
@@ -71,9 +71,9 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Some(()) };
         let Some(condition) = data.where_ else { return Some(()) };
         let bindings = self.functions().instance_bindings(instance);
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-        let value = self.state.consts.value(condition, &bindings);
-        self.state.consts.set_substitution(outer);
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+        let value = self.state.constants.value(condition, &bindings);
+        self.state.constants.set_substitution(outer);
         match value {
             Ok(TypeConstant::Bool(false)) => {
                 let message = format!("the `where` of module `{}` is false for the instance", instance.name(self));
@@ -93,9 +93,9 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.structure.instance_param_plans.contains_key(instance) {
             return;
         }
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let plans = self.plan_module_params(module);
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         self.state.structure.instance_param_plans.insert(instance.clone(), plans);
     }
 

@@ -56,7 +56,7 @@ pub(in crate::elab) enum ArmCondition {
     If { condition: BodyExpressionId, holds: bool },
     /// The arm of a `match` on `scrutinee` whose pattern is `pat` (`None`: the last arm), reached
     /// when none of the patterns `earlier` matched.
-    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pat: Option<PatternId> },
+    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId> },
     /// An arm of `if let`, whose test is the pair of an `Option` read once.
     IfLet,
     /// An arm of a `match` with a guard: its test reads the names the pattern binds.
@@ -186,7 +186,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             open.extend(Self::operands_of(kind));
             if let Expression::Local(local) = kind {
-                open.extend(scope.values.local_inits.get(local).copied());
+                open.extend(scope.values.local_initializers.get(local).copied());
             }
         }
         reads
@@ -219,11 +219,11 @@ impl AnalogLowering<'_, '_, '_> {
         for guard in &scope.analog.guards.clone() {
             match guard {
                 ArmCondition::If { condition, holds } => {
-                    let test = self.values().lower_expr(&mut standalone, *condition)?;
-                    let origin = self.expr_origin(*condition);
+                    let test = self.values().lower_expression(&mut standalone, *condition)?;
+                    let origin = self.expression_origin(*condition);
                     tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
                 }
-                ArmCondition::MatchArm { scrutinee, earlier, pat } => tests.extend(self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat)?),
+                ArmCondition::MatchArm { scrutinee, earlier, pattern: pat } => tests.extend(self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat)?),
                 ArmCondition::IfLet => {
                     self.refuse_with(scope.values.file, span, ValueForm::UnderIfLet, [what.to_string()]);
                     return None;
@@ -240,7 +240,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut tests = tests.into_iter();
         let Some(first) = tests.next() else { return Some(None) };
-        let origin = self.state.values.expr_origins[first.index()].clone();
+        let origin = self.state.values.expression_origins[first.index()].clone();
         Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left: lhs, right: rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
     }
 }

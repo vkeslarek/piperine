@@ -171,7 +171,7 @@ fn contribution_and_commit_operators_are_single_tokens() {
 }
 
 #[test]
-fn keywords_reserved_vs_contextual() {
+fn keywords_reserved_versus_contextual() {
     // Appendix A.1 keyword table.
     let added = ["module", "nature", "signal", "on", "out", "flip", "after"];
     let rust_2024 = [
@@ -275,7 +275,7 @@ fn non_utf8_one_diagnostic() {
 }
 
 #[test]
-fn inherited_lexical_forms_lex() {
+fn inherited_lexical_forms_tokenize() {
     // Appendix A.1: identifiers, literals and the value syntax are Rust's.
     // Raw strings: one string token, spanning `r#*"` to the closing run.
     let (toks, diags) = Lexer::tokenize(r###"r"a\b" r#"q"q"# r##"x"#y"##"###);

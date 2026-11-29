@@ -74,7 +74,7 @@ impl StructureLowering<'_, '_, '_> {
         self.read_has_its_type(scope, expr, self.state.structure.frames[frame].module, item, &substitution)?;
         match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Param(_) => match self.state.structure.frames[frame].params.get(&item).copied() {
-                Some(value) => Some(self.values().constant_expr(value, ty, origin)),
+                Some(value) => Some(self.values().constant_expression(value, ty, origin)),
                 // a param whose given value does not fold is read in place (`reach/placement_params.rs`)
                 None if self.state.structure.frames[frame].deferred_params.contains_key(&item) => {
                     let entry = self.enter_frame(scope, frame);
@@ -161,11 +161,11 @@ impl StructureLowering<'_, '_, '_> {
     /// made the first time it is read.
     fn child_frame(&mut self, scope: &Scope, receiver: BodyExpressionId) -> Option<usize> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.peel_parens(receiver);
+        let mut at = self.peel_parentheses(receiver);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parens(expr);
+            at = self.peel_parentheses(expr);
         }
         indexes.reverse();
         let BodyExpressionKind::Field { expression: inner, name, resolution: res } = self.state.design.expression_node(at).kind.clone() else {
@@ -191,7 +191,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The reach frame of the placement the `let` binding `binding` of the module of the reach frame `parent` is, the iteration of its
     /// generation named by `indexes` (one for each `for` around it). `None` after a diagnostic.
     fn nested_child_frame(&mut self, scope: &Scope, parent: usize, binding: DeclarationId, indexes: &[BodyExpressionId], span: crate::msl::Span) -> Option<usize> {
-        let Some(call) = self.body_let_value(binding).map(|value| self.peel_parens(value)) else {
+        let Some(call) = self.body_let_value(binding).map(|value| self.peel_parentheses(value)) else {
             self.refuse(scope.values.file, span, ValueForm::FieldOfSomethingThatIsNotName);
             return None;
         };
@@ -224,10 +224,10 @@ impl StructureLowering<'_, '_, '_> {
             return Some(*frame);
         }
         // a placement of a reach frame is folded under that frame's generic arguments, not the body's (`GBlock<C>` placing `GBank<C>`)
-        let outer = (scope.values.frame != 0).then(|| self.elaboration.state.consts.set_substitution(self.state.structure.frames[scope.values.frame].substitution.clone()));
+        let outer = (scope.values.frame != 0).then(|| self.elaboration.state.constants.set_substitution(self.state.structure.frames[scope.values.frame].substitution.clone()));
         let made = self.make_placement_frame(scope, binding, key, span);
         if let Some(outer) = outer {
-            self.state.consts.set_substitution(outer);
+            self.state.constants.set_substitution(outer);
         }
         made
     }
@@ -325,10 +325,10 @@ impl StructureLowering<'_, '_, '_> {
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);
         let caller = scope.values.keys.overlaid(&scope.values.unrolled);
-        let outer = self.state.consts.set_substitution(substitution.clone());
+        let outer = self.state.constants.set_substitution(substitution.clone());
         let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer };
         let folded = self.fold_placement_params(module, &site);
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         Some(folded)
     }
 
@@ -340,9 +340,9 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         let Some(child) = self.state.structure.frames[frame].child else { return false };
-        let outer = self.elaboration.state.consts.set_substitution(self.state.structure.frames[frame].substitution.clone());
-        let found = self.state.consts.typed_node_array(decl).map(|array| (self.digital().declared_shape(&array, frame, decl, "nodes"), self.own_node_offset(frame, decl), array));
-        self.state.consts.set_substitution(outer);
+        let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let found = self.state.constants.typed_node_array(decl).map(|array| (self.digital().declared_shape(&array, frame, decl, "nodes"), self.own_node_offset(frame, decl), array));
+        self.state.constants.set_substitution(outer);
         let Some((Some(shape), Some(offset), array)) = found else { return false };
         let crate::types::CheckedType::Node(nature) = array.innermost().clone() else { return false };
         let Some(nature) = self.analog().nature(nature) else { return false };
@@ -350,9 +350,9 @@ impl StructureLowering<'_, '_, '_> {
         let first = self.state.digital.structure.nodes.len() as u32;
         for flat in 0..shape.count() {
             let element = format!("{}{name}{}", self.state.structure.frames[frame].prefix, shape.subscripts(flat));
-            let origin = self.state.locator.decl(decl);
+            let origin = self.state.locator.declaration(decl);
             let spec = BodyNode { name: element.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
-            let plan = NodePlan { name: element, role: NodeRole::Reached, nature, init: None, origin };
+            let plan = NodePlan { name: element, role: NodeRole::Reached, nature, initial_value: None, origin };
             self.state.digital.structure.nodes.push((spec, plan));
             self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Node { node: first + flat as u32, child_node: offset + flat as u32 } });
         }
@@ -377,7 +377,7 @@ impl StructureLowering<'_, '_, '_> {
             if earlier == decl {
                 return Some(offset);
             }
-            offset += match self.state.consts.typed_node_array(earlier) {
+            offset += match self.state.constants.typed_node_array(earlier) {
                 Some(array) => self.digital().shape_in(&array, frame)?.count() as u32,
                 None => 1,
             };
@@ -411,7 +411,7 @@ impl StructureLowering<'_, '_, '_> {
             match &self.state.design.declaration_data(child).kind {
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.carrier(child).is_none() => total += 1,
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.node_array(child).is_some() => {
-                    let array = self.state.consts.typed_node_array(child)?;
+                    let array = self.state.constants.typed_node_array(child)?;
                     total += self.digital().shape_in(&array, frame)?.count() as u32;
                 }
                 _ => {}
@@ -454,11 +454,11 @@ impl StructureLowering<'_, '_, '_> {
     /// (`E0188`), an instance the generation never made (`E0342`), or a part of a nested array of instances.
     pub(in crate::elab) fn receiver_placement(&mut self, scope: &Scope, receiver: BodyExpressionId) -> Option<(DeclarationId, PlacementKey)> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.peel_parens(receiver);
+        let mut at = self.peel_parentheses(receiver);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
             indexes.push(index);
-            at = self.peel_parens(expr);
+            at = self.peel_parentheses(expr);
         }
         indexes.reverse();
         let Some((binding, call)) = self.placement_bound_to(at) else {
@@ -468,7 +468,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut key = self.placement_key(scope, call);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         for index in indexes {
-            match self.state.consts.value(index, &bindings) {
+            match self.state.constants.value(index, &bindings) {
                 Ok(piperine_ir::TypeConstant::Integer(ordinal)) if ordinal >= 0 => key.iteration.push(ordinal as u64),
                 _ => {
                     let span = self.state.design.expression_node(index).span;
@@ -493,10 +493,10 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The `let` binding `receiver` names and the placement call that is its whole value.
     fn placement_bound_to(&self, receiver: BodyExpressionId) -> Option<(DeclarationId, BodyExpressionId)> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parens(receiver)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(receiver)).kind else { return None };
         let Some(Resolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
         let value = self.body_let_value(binding)?;
-        let call = self.peel_parens(value);
+        let call = self.peel_parentheses(value);
         self.placed_module(call, &self.state.structure.body_keys).map(|_| (binding, call))
     }
 
@@ -515,15 +515,15 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.types.carrier(decl).is_some() {
             return None;
         }
-        let nature = self.nature_decl_of(ty).and_then(|n| self.analog().nature(n))?;
+        let nature = self.nature_declaration_of(ty).and_then(|n| self.analog().nature(n))?;
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or("", |n| n.text.as_str()));
-        let origin = self.state.locator.decl(decl);
+        let origin = self.state.locator.declaration(decl);
         let (child, child_node) = match self.state.structure.frames[frame].child {
             Some(child) => (child, self.own_node_slot(self.state.structure.frames[frame].module, decl)?),
             None => self.nested_slot(frame, decl, ReachedKind::Node)?,
         };
         let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
-        let plan = NodePlan { name, role: NodeRole::Reached, nature, init: None, origin };
+        let plan = NodePlan { name, role: NodeRole::Reached, nature, initial_value: None, origin };
         self.state.digital.structure.nodes.push((spec, plan));
         let node = self.state.digital.structure.nodes.len() as u32 - 1;
         self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Node { node, child_node } });
@@ -546,7 +546,7 @@ impl StructureLowering<'_, '_, '_> {
             Some(child) => (child, self.own_carrier_slot(self.state.structure.frames[frame].module, decl)?),
             None => self.nested_slot(frame, decl, ReachedKind::Carrier)?,
         };
-        let carrier = Carrier { name, value_type: ty, role: CarrierRole::Reached, initial_value: None, origin: self.state.locator.decl(decl), count: None };
+        let carrier = Carrier { name, value_type: ty, role: CarrierRole::Reached, initial_value: None, origin: self.state.locator.declaration(decl), count: None };
         let index = self.digital().add_carrier(carrier);
         self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Carrier { carrier: index, child_carrier } });
         self.state.structure.frames[frame].carriers.insert(decl, index);
@@ -562,7 +562,7 @@ impl StructureLowering<'_, '_, '_> {
             return Some(index);
         }
         let data = self.state.design.declaration_data(decl).clone();
-        let Some(CheckedType::Carrier { nature, .. }) = self.state.consts.typed_carrier(decl) else {
+        let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl) else {
             self.refuse(data.file, data.span, ValueForm::DriveOfChildCarrierThatIsNot);
             return None;
         };
@@ -579,15 +579,15 @@ impl StructureLowering<'_, '_, '_> {
     /// The place `place` when it is `inst.name`, a resolved carrier of a placed child, lowered as a target of a drive: `None`
     /// when it is any other place, `Some(None)` after a diagnostic.
     pub(in crate::elab) fn reached_place_target(&mut self, scope: &Scope, place: BodyExpressionId) -> Option<Option<PlaceTarget>> {
-        let node = self.state.design.expression_node(self.peel_parens(place)).clone();
+        let node = self.state.design.expression_node(self.peel_parentheses(place)).clone();
         let BodyExpressionKind::Field { resolution: Resolution::Declaration(item), .. } = &node.kind else { return None };
         if !matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || self.state.types.carrier(*item).is_none() {
             return None;
         }
-        let target = self.reached_item(scope, self.peel_parens(place)).and_then(|(frame, item)| {
+        let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
             let CarrierRole::Resolved { driven, .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), ty: driven })
+            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), value_type: driven })
         });
         Some(target)
     }

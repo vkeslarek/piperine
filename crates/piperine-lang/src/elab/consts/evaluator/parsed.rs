@@ -28,7 +28,7 @@ impl ConstEval<'_, '_> {
             Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?,
             Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
         };
-        let table = |fault: TableFault| ConstFault::Table { expr, code: fault.code, message: fault.message };
+        let table = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
         let elements: Vec<TypeConstant> = match (intrinsic, &*element) {
             (Intrinsic::ParseTable, CheckedType::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
             (Intrinsic::ParseTable, CheckedType::Tuple(parts)) => {
@@ -66,13 +66,13 @@ impl ConstEval<'_, '_> {
                 };
                 let owner = self.design.declaration_data(self.design.expression_node(expr).owner).file;
                 let source = self.design.file_data(owner).path.clone();
-                let text = self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expr, fault })?;
+                let text = self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })?;
                 Ok((format!("`{path}`"), text))
             }
             BodyExpressionKind::Path(_) => match self.path_target(expr) {
                 Some(decl) if matches!(&self.design.declaration_data(decl).kind, DeclarationKind::Const(ConstData { value: Some(_), .. })) => {
                     let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &self.design.declaration_data(decl).kind else {
-                        return Err(ConstFault::NoValue { decl });
+                        return Err(ConstFault::NoValue { declaration: decl });
                     };
                     let value = *value;
                     self.text_of(value, bindings)

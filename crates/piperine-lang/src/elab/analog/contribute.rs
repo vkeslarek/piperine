@@ -24,7 +24,7 @@ use crate::types::Callee;
 #[derive(Clone, Copy)]
 struct Leaf {
     negated: bool,
-    expr: BodyExpressionId,
+    expression: BodyExpressionId,
     ddt: bool,
 }
 
@@ -62,7 +62,7 @@ impl AnalogLowering<'_, '_, '_> {
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty(), lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
-        out.push(self.stmt(Statement::Contribute { branch, quantity: role, addends }));
+        out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
     }
 
@@ -97,13 +97,13 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The signed leaves of `expr`, negated when `negated`, appended in source order.
     fn flatten(&self, rules: &LeafRules, expr: BodyExpressionId, negated: bool, out: &mut Vec<Leaf>) {
-        let inner = self.peel_parens(expr);
+        let inner = self.peel_parentheses(expr);
         if let Some(call) = self.whole_addend(rules, inner) {
-            out.push(Leaf { negated, expr: call, ddt: true });
+            out.push(Leaf { negated, expression: call, ddt: true });
             return;
         }
         if !self.holds_ddt_leaf(rules, inner) {
-            out.push(Leaf { negated, expr: inner, ddt: false });
+            out.push(Leaf { negated, expression: inner, ddt: false });
             return;
         }
         match &self.state.design.expression_node(inner).kind {
@@ -117,14 +117,14 @@ impl AnalogLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: operand } => self.flatten(rules, *operand, !negated, out),
             // `holds_ddt_leaf` is true only through the three forms above.
-            _ => out.push(Leaf { negated, expr: inner, ddt: false }),
+            _ => out.push(Leaf { negated, expression: inner, ddt: false }),
         }
     }
 
     /// Whether `expr` has a `ddt` call among the leaves of its top-level chain of `+`, `-` and
     /// unary `-`.
     fn holds_ddt_leaf(&self, rules: &LeafRules, expr: BodyExpressionId) -> bool {
-        let inner = self.peel_parens(expr);
+        let inner = self.peel_parentheses(expr);
         if self.whole_addend(rules, inner).is_some() {
             return true;
         }
@@ -149,7 +149,7 @@ impl AnalogLowering<'_, '_, '_> {
         while start < leaves.len() {
             let leaf = leaves[start];
             if leaf.ddt {
-                match self.ddt_value(scope, leaf.expr) {
+                match self.ddt_value(scope, leaf.expression) {
                     Some(value) => addends.push(Addend { operator: Operator::Ddt, negated: leaf.negated ^ reversed, value }),
                     None => ok = false,
                 }
@@ -171,7 +171,7 @@ impl AnalogLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(ddt).clone();
         let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
         let [x] = &args[..] else { return None };
-        self.values().lower_expr(scope, x.value)
+        self.values().lower_expression(scope, x.value)
     }
 
     /// One run of non-`ddt` leaves re-joined in order, signed relative to its first leaf: the
@@ -179,10 +179,10 @@ impl AnalogLowering<'_, '_, '_> {
     /// subtracted.
     fn direct_run(&mut self, scope: &mut Scope, run: &[Leaf]) -> Option<LoweredExpr> {
         let first = run[0];
-        let origin = self.expr_origin(first.expr);
-        let mut value = self.values().lower_expr(scope, first.expr);
+        let origin = self.expression_origin(first.expression);
+        let mut value = self.values().lower_expression(scope, first.expression);
         for leaf in &run[1..] {
-            let rhs = self.values().lower_expr(scope, leaf.expr);
+            let rhs = self.values().lower_expression(scope, leaf.expression);
             let op = if leaf.negated == first.negated { BinaryOp::Add } else { BinaryOp::Sub };
             value = match (value, rhs) {
                 (Some(lhs), Some(rhs)) => Some(self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ValueType::F64, origin.clone())),

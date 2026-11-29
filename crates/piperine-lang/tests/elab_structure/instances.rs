@@ -20,7 +20,7 @@ fn an_empty_module_is_an_empty_body() {
 }
 
 #[test]
-fn a_node_init_that_reads_a_param_is_folded_per_variant() {
+fn a_node_initial_value_that_reads_a_param_is_folded_per_variant() {
     // AS-15 AC 2 (it was `P0001` before `analog-structure` T34): the param is structural, so the body
     // variant `Top~p=1.0` holds the value of `p` as the node's initial value.
     let ir = SourceElaboration::ir("module Top() { p: f64 = 1.0; signal n: Electrical = p; }", "Top");
@@ -117,14 +117,14 @@ fn a_childs_own_signal_is_own_in_the_authored_child_and_real_in_the_instance_tab
 }
 
 #[test]
-fn a_node_init_is_recorded_on_body_and_design() {
+fn a_node_initial_value_is_recorded_on_body_and_design() {
     let ir = SourceElaboration::ir("module Top() { signal n: Electrical = 0.75; }", "Top");
     assert_eq!(ir.bodies().next().unwrap().nodes()[0].initial_value.map(|v| v.get()), Some(0.75));
     assert_eq!(ir.node_at("Top.n").unwrap().initial_value().map(|v| v.get()), Some(0.75));
 }
 
 #[test]
-fn an_unnamed_placement_is_module_hash_k() {
+fn an_unnamed_placement_is_module_hash_count() {
     let src = format!("{LEAF}module Top() {{ signal s: Electrical; let a = {{ Leaf {{ }}(s, gnd) }}; let named = Leaf {{ }}(s, gnd); let b = {{ Leaf {{ }}(s, gnd) }}; }}");
     let ir = SourceElaboration::ir(&src, "Top");
     assert_eq!(InstancePaths::instance_paths(&ir), ["Top", "Top.Leaf#0", "Top.named", "Top.Leaf#2"].map(String::from), "k counts the placements of the module in source order, named ones included");

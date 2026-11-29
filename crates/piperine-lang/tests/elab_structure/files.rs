@@ -202,7 +202,7 @@ impl Trees {
 
 
     /// The tree of the integer `value`.
-    pub fn int(value: i128) -> ConstTree {
+    pub fn integer(value: i128) -> ConstTree {
         ConstTree::Scalar(TypeConstant::Integer(value))
     }
 
@@ -281,16 +281,16 @@ fn parse_hex_reads_words_at_their_addresses() {
     scratch.write("full.hex", "// boot image\n@0 DE_AD /* between words */ BEEF 7 9 00ff 01 /* two\nlines */ 02 03\n");
     let root_full = scratch.write("full.msl", &IncludedSource::source("ROM", "[u32; 8]", "parse_hex", "full.hex"));
     let ConstTree::Composite { kind: CompositeKind::Array, parts } = PackageElaboration::folded(&root_full, "ROM").expect("the image folds") else { panic!("an array") };
-    assert_eq!(parts, [Trees::int(0xDEAD), Trees::int(0xBEEF), Trees::int(7), Trees::int(9), Trees::int(0xFF), Trees::int(1), Trees::int(2), Trees::int(3)]);
+    assert_eq!(parts, [Trees::integer(0xDEAD), Trees::integer(0xBEEF), Trees::integer(7), Trees::integer(9), Trees::integer(0xFF), Trees::integer(1), Trees::integer(2), Trees::integer(3)]);
     // the addresses move the next word: `@4` then `@2`
     scratch.write("moved.hex", "@4 0a 0b\n@0 01 02\n@2 03 04\n");
     let root_moved = scratch.write("moved.msl", &IncludedSource::source("ROM", "[u8; 6]", "parse_hex", "moved.hex"));
     let ConstTree::Composite { parts, .. } = PackageElaboration::folded(&root_moved, "ROM").expect("folds") else { panic!("an array") };
-    assert_eq!(parts, [Trees::int(1), Trees::int(2), Trees::int(3), Trees::int(4), Trees::int(0xa), Trees::int(0xb)]);
+    assert_eq!(parts, [Trees::integer(1), Trees::integer(2), Trees::integer(3), Trees::integer(4), Trees::integer(0xa), Trees::integer(0xb)]);
 }
 
 #[test]
-fn x_and_z_digits_are_e0706_integers_hold_no_unknown() {
+fn unknown_and_high_impedance_digits_are_e0706_integers_hold_no_unknown() {
     // PI-09 AC 2 and the §22.6.4 resolution (explicit-unknowns, MD-78: no integer holds an unknown level): a digit `x` or `z` is
     // `E0706` naming the file, the row and the word.
     let scratch = Scratch::new("hexunknown");
@@ -364,7 +364,7 @@ fn too_few_points_for_the_degree_is_e0704() {
 }
 
 #[test]
-fn a_one_row_table_under_d_is_e0704() {
+fn a_one_row_table_under_a_dimension_is_e0704() {
     // PI-10 edge case: one sample is no table under `D` either.
     let found = TableModelSource::refusals(&TableModelSource::table_model_source("(0.0, 1.0)", 1, "D"));
     assert_eq!(found[0].0, "E0704", "{found:?}");

@@ -17,13 +17,13 @@ use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 #[derive(Default)]
 pub(in crate::elab) struct ExpressionTables {
     /// The type of every IR expression added so far, by id.
-    pub(in crate::elab) expr_types: Vec<ValueType>,
+    pub(in crate::elab) expression_types: Vec<ValueType>,
     /// Whether each IR expression added so far is continuous (part III §8.2), by id.
-    pub(in crate::elab) expr_continuous: Vec<bool>,
+    pub(in crate::elab) expression_continuous: Vec<bool>,
     /// Whether each IR statement added so far reads a continuous value, by id.
-    pub(in crate::elab) stmt_continuous: Vec<bool>,
+    pub(in crate::elab) statement_continuous: Vec<bool>,
     /// The origin of every IR expression added so far, by id.
-    pub(in crate::elab) expr_origins: Vec<IrOrigin>,
+    pub(in crate::elab) expression_origins: Vec<IrOrigin>,
     /// The diverging expressions lowered so far (`exits.rs`).
     pub(in crate::elab) divergences: Divergences,
     /// The IR type each reached struct and enum has (`types.rs`).
@@ -57,7 +57,7 @@ pub(in crate::elab) struct ValueScope {
     pub(in crate::elab) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`selectors.rs`).
-    pub(in crate::elab) local_inits: BTreeMap<u32, LoweredExpr>,
+    pub(in crate::elab) local_initializers: BTreeMap<u32, LoweredExpr>,
     /// The loops the code being lowered sits in, innermost last (`control.rs`).
     pub(in crate::elab) loops: Vec<LoopFrame>,
     /// What a `return` of the function being lowered gives (`returns.rs`); `None` outside a function
@@ -85,7 +85,7 @@ impl ValueScope {
             keys: Bindings::new(),
             unrolled: Bindings::new(),
             let_sources: BTreeMap::new(),
-            local_inits: BTreeMap::new(),
+            local_initializers: BTreeMap::new(),
             loops: Vec::new(),
             result: None,
             decisions: 0,

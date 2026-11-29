@@ -157,7 +157,7 @@ fn payload_enums_build_and_match() {
 #[test]
 fn a_discriminant_that_does_not_fit_or_repeats_is_e0111() {
     // §1.3.7 and §2 rule 5: explicit discriminants count from 0 in order unless written, must fit the
-    // tag's levels (`N` of `#[repr(uN)]`, else `ceil(log2(V))`) and are never repeated.
+    // tag's levels (`N` of `#[repr(uN)]`, else `ceil(log2(StandardValue))`) and are never repeated.
     let clean = "#[derive(Repr)]\n#[repr(u8)]\nenum Op { Add = 0, Sub = 1, Mul = 0x80 }\nfn f(o: Op) -> u8 { o as u8 }";
     CheckedSource::assert_clean(&CheckedSource::source(clean, "let h = f;"));
     let narrow = "#[derive(Repr)]\n#[repr(u2)]\nenum Op { A = 0, B = 4 }\nfn f(o: Op) {}";
@@ -167,7 +167,7 @@ fn a_discriminant_that_does_not_fit_or_repeats_is_e0111() {
     // an implicit discriminant is the one before plus one: `B = 0` then `C` is 1 again
     let implicit = "#[derive(Repr)]\n#[repr(u8)]\nenum Op { A = 1, B = 0, C }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(implicit, "let h = f;"), "E0111", "`C` has the discriminant 1");
-    // without `#[repr]` the tag has `ceil(log2(V))` levels: two variants, one level, so 2 does not fit
+    // without `#[repr]` the tag has `ceil(log2(StandardValue))` levels: two variants, one level, so 2 does not fit
     let tag = "#[derive(Repr)]\nenum Op { A, B = 2 }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(tag, "let h = f;"), "E0111", "1 levels");
     // §1.3.7: a discriminant only where no variant has a field
@@ -281,7 +281,7 @@ fn an_enum_deriving_default_is_refused() {
 }
 
 #[test]
-fn the_rows_of_h5_to_h7_type_check() {
+fn the_rows_of_aggregate_method_to_aggregate_method_type_check() {
     // H.5 to H.7, every row by value (§1.4.6): an array's rows read a copy of it, `iter` yields `T`,
     // `first`/`last`/`get` give `Option<T>`, `contains(x: T)`, a closure takes `T`; `for` reads an
     // array's elements, a range and an adaptor chain (§1.8.9); `rev` only where H.7 rule 3 allows.
@@ -393,7 +393,7 @@ fn every_row_typed_by_its_contract_agrees_with_its_declared_signature() {
 }
 
 #[test]
-fn a_method_outside_appendix_h_is_e0161() {
+fn a_method_outside_appendix_methods_is_e0161() {
     // H rule 1: the catalogue of arrays, ranges and iterators is closed; `clone` is no method (§1.4.6).
     for (receiver, method) in [("[1u8, 2]", "push(3)"), ("[1u8, 2]", "clone()"), ("[1u8, 2]", "sort()"), ("(0u8..3)", "len()"), ("[1u8, 2].iter()", "next()"), ("[1u8, 2].iter()", "collect()")] {
         let found = CheckedSource::outcome(&CheckedSource::source("", &format!("let v = {receiver}.{method};")));

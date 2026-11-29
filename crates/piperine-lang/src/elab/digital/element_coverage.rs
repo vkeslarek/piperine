@@ -34,7 +34,7 @@ impl DigitalLowering<'_, '_, '_> {
                 continue;
             }
             // a scalar carrier is one element: a drive written inside generation is judged here as well
-            let (Some(carrier), Some(array)) = (self.state.structure.frames[0].carriers.get(&decl).copied(), self.state.consts.typed_carrier(decl)) else { continue };
+            let (Some(carrier), Some(array)) = (self.state.structure.frames[0].carriers.get(&decl).copied(), self.state.constants.typed_carrier(decl)) else { continue };
             let Some(shape) = self.shape_in(&array, 0) else { continue };
             let total = shape.count();
             if missing {

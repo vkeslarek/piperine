@@ -149,7 +149,7 @@ impl DigitalLowering<'_, '_, '_> {
         // a field of an array of bundles names its element before the field (`lanes[1].a`, `pom/bundles.rs`)
         let naming = self.state.design.element_naming(decl);
         let ElementReach::Run(first, end) = reach else { return naming.name("") };
-        let shape = self.state.consts.typed_carrier_array(decl).and_then(|array| self.shape_in(&array, 0));
+        let shape = self.state.constants.typed_carrier_array(decl).and_then(|array| self.shape_in(&array, 0));
         match shape {
             Some(shape) if end == first + 1 => naming.name(&shape.subscripts(first)),
             _ => naming.name(""),

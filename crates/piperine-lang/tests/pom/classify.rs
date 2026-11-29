@@ -1016,7 +1016,7 @@ module M(arr: [Bit; 2], one: Bit, grid: [[Bit; 2]; 2]) {
 }
 
 #[test]
-fn arg_and_field_handles_expose_name_value_target() {
+fn argument_and_field_handles_expose_name_value_target() {
     let src = "\
 module Resistor(p: Electrical, n: Electrical, tc: Option<f64>) { r: f64 = 1.0; }
 struct P { x: f64, y: f64 }

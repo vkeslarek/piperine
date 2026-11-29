@@ -16,7 +16,7 @@ use piperine_lang_fixtures::pom::PomSource;
 struct KindNames;
 
 impl KindNames {
-    fn expr_kind_name(k: &BodyExpressionKind) -> &'static str {
+    fn expression_kind_name(k: &BodyExpressionKind) -> &'static str {
         match k {
             BodyExpressionKind::Literal(_) => "Lit",
             BodyExpressionKind::Path(_) => "Path",
@@ -50,7 +50,7 @@ impl KindNames {
         }
     }
 
-    fn pat_kind_name(k: &BodyPatternKind) -> &'static str {
+    fn pattern_kind_name(k: &BodyPatternKind) -> &'static str {
         match k {
             BodyPatternKind::Wild => "Wild",
             BodyPatternKind::Rest => "Rest",
@@ -77,7 +77,7 @@ impl KindNames {
         }
     }
 
-    fn stmt_kind_name(k: &BodyStatementKind) -> &'static str {
+    fn statement_kind_name(k: &BodyStatementKind) -> &'static str {
         match k {
             BodyStatementKind::Let { .. } => "Let",
             BodyStatementKind::Expression { .. } => "Expr",
@@ -90,8 +90,8 @@ impl KindNames {
         }
     }
 
-    fn expr_kinds(d: &Design) -> BTreeSet<&'static str> {
-        (0..d.expression_count()).map(|i| KindNames::expr_kind_name(&d.expression_node(BodyExpressionId(i as u32)).kind)).collect()
+    fn expression_kinds(d: &Design) -> BTreeSet<&'static str> {
+        (0..d.expression_count()).map(|i| KindNames::expression_kind_name(&d.expression_node(BodyExpressionId(i as u32)).kind)).collect()
     }
 }
 
@@ -146,7 +146,7 @@ fn every_expression_form_has_its_kind() {
     for (expected, snippet) in forms {
         let design = PomSource::build(&format!("const X: u32 = {snippet};"));
         assert!(LoweringCodes::of(&design).is_empty(), "`{snippet}` must parse cleanly: {:?}", design.diagnostics());
-        let kinds = KindNames::expr_kinds(&design);
+        let kinds = KindNames::expression_kinds(&design);
         assert!(kinds.contains(expected), "`{snippet}` yields no {expected} node, only {kinds:?}");
         assert!(!kinds.contains("Error"), "`{snippet}` must not yield an Error node");
         seen.insert(expected);
@@ -155,7 +155,7 @@ fn every_expression_form_has_its_kind() {
     // The outermost node of a whole-value form is the form itself.
     let design = PomSource::build("const X: u32 = a + b;");
     let value = design.find("X").and_then(|d| d.as_const()).and_then(|c| c.value()).unwrap();
-    assert_eq!(KindNames::expr_kind_name(value.kind()), "Binary");
+    assert_eq!(KindNames::expression_kind_name(value.kind()), "Binary");
     assert_eq!(value.text(), "a + b");
 }
 
@@ -163,7 +163,7 @@ fn every_expression_form_has_its_kind() {
 fn error_expressions_become_error_nodes() {
     let design = PomSource::build("const X: u32 = emit!(1);");
     assert!(!design.diagnostics().is_empty());
-    assert!(KindNames::expr_kinds(&design).contains("Error"));
+    assert!(KindNames::expression_kinds(&design).contains("Error"));
 }
 
 #[test]
@@ -195,12 +195,12 @@ const X: u32 = {
 };";
     let design = PomSource::build(src);
     let stmts: BTreeSet<_> =
-        (0..design.statement_count()).map(|i| KindNames::stmt_kind_name(&design.statement_node(BodyStatementId(i as u32)).kind)).collect();
+        (0..design.statement_count()).map(|i| KindNames::statement_kind_name(&design.statement_node(BodyStatementId(i as u32)).kind)).collect();
     assert_eq!(
         stmts.into_iter().collect::<Vec<_>>(),
         ["Commit", "Contribution", "Empty", "Expr", "Item", "Let", "Reaction", "Signal"]
     );
-    let pats: BTreeSet<_> = (0..design.pattern_count()).map(|i| KindNames::pat_kind_name(&design.pattern_node(PatternId(i as u32)).kind)).collect();
+    let pats: BTreeSet<_> = (0..design.pattern_count()).map(|i| KindNames::pattern_kind_name(&design.pattern_node(PatternId(i as u32)).kind)).collect();
     assert_eq!(
         pats.into_iter().collect::<Vec<_>>(),
         ["Array", "Ident", "Lit", "Or", "Path", "Range", "Rest", "Struct", "Tuple", "TupleStruct", "Wild"]
@@ -251,7 +251,7 @@ digital for M {
 ";
 
 #[test]
-fn node_text_is_authored_text_and_enclosing_is_nearest_decl() {
+fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     // Specific, independently written expectations.
     let design = PomSource::build("const X: u32 = { let a = 1; a + 1 };");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
@@ -452,7 +452,7 @@ const X: u32 = {
 }
 
 #[test]
-fn fns_consts_metas_and_generics_round_trip() {
+fn functions_constants_metas_and_generics_round_trip() {
     for src in [
         "const A: u32 = 1;",
         "pub const A: u32 = 1;",
@@ -510,7 +510,7 @@ const WALK_SOURCES: [&str; 12] = [
 ];
 
 #[test]
-fn expr_children_and_parent_are_inverse() {
+fn expression_children_and_parent_are_inverse() {
     let mut with_children = 0;
     for src in WALK_SOURCES {
         let design = PomSource::build(src);
@@ -554,7 +554,7 @@ fn expr_children_and_parent_are_inverse() {
 }
 
 #[test]
-fn decl_exprs_is_preorder_over_the_body() {
+fn declaration_expressions_is_preorder_over_the_body() {
     let src = "\
 fn f(x: f64) -> f64 {
     let y = g(1.0);
@@ -604,7 +604,7 @@ fn check_reports_a_broken_parent_table() {
 }
 
 #[test]
-fn block_and_stmt_handles_walk_a_body() {
+fn block_and_statement_handles_walk_a_body() {
     let src = "fn f(a: f64) -> f64 { let b = g(a); if a > 0.0 { h(b); } b + 1.0 }\nfn e() { 1.0; }\nfn n() {}\nfn g(x: f64) -> f64 { x }\nfn h(x: f64) {}";
     let design = PomSource::build(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());

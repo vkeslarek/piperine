@@ -145,7 +145,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             Some(CheckedType::Option(_)) => {
                 let pair = self.values().lower_option(scope, init)?;
-                scope.analog.option_values.insert(binding, (pair.is, pair.val));
+                scope.analog.option_values.insert(binding, (pair.is, pair.value));
             }
             _ => self.set_expanded_name(scope, binding, init)?,
         }
@@ -155,7 +155,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The name `binding` holds the value of `source` from here on, and the constant it folds to, when it does.
     fn set_expanded_name(&mut self, scope: &mut Scope, binding: DeclarationId, source: BodyExpressionId) -> Option<()> {
         let folded = self.fold_scalar(scope, source);
-        let value = self.values().lower_expr(scope, source)?;
+        let value = self.values().lower_expression(scope, source)?;
         scope.analog.values.insert(binding, value);
         match folded {
             Some(constant) => scope.values.unrolled.bind(binding, constant),
@@ -168,11 +168,11 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// An expression statement, or the value of the body when `value`.
     fn run_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, value: bool, steps: &mut Vec<Step>, at: Span) -> Option<Flow> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         match &node.kind {
-            BodyExpressionKind::Return(Some(returned)) => Some(Flow::Done(self.values().lower_expr(scope, *returned)?)),
+            BodyExpressionKind::Return(Some(returned)) => Some(Flow::Done(self.values().lower_expression(scope, *returned)?)),
             BodyExpressionKind::Assign { .. } => {
                 self.run_assignment(scope, expr, ExpandedBody::Differentiated)?;
                 Some(Flow::Next)
@@ -194,7 +194,7 @@ impl AnalogLowering<'_, '_, '_> {
                 self.refuse(file, node.span, AnalogForm::BreakContinueOrReturnWithNoValue);
                 None
             }
-            _ if value => Some(Flow::Done(self.values().lower_expr(scope, expr)?)),
+            _ if value => Some(Flow::Done(self.values().lower_expression(scope, expr)?)),
             _ => {
                 self.refuse(file, node.span, AnalogForm::ExpressionStatementThatIsNoAssignmentIf);
                 None
@@ -206,7 +206,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elab) fn run_assignment(&mut self, scope: &mut Scope, assignment: BodyExpressionId, body: ExpandedBody) -> Option<()> {
         let node = self.state.design.expression_node(assignment).clone();
         let BodyExpressionKind::Assign { op, left: lhs, right: rhs } = node.kind else { return None };
-        let target = self.peel_parens(lhs);
+        let target = self.peel_parentheses(lhs);
         let named = match &self.state.design.expression_node(target).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(Resolution::Declaration(decl)) if scope.analog.values.contains_key(&decl) => Some(decl),
@@ -224,8 +224,8 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let old = scope.analog.values[&decl];
-        let operand = self.values().lower_expr(scope, rhs)?;
-        let (ty, origin) = (self.type_of(old), self.expr_origin(assignment));
+        let operand = self.values().lower_expression(scope, rhs)?;
+        let (ty, origin) = (self.type_of(old), self.expression_origin(assignment));
         let value = self.emit(Expression::Binary { operator: ValueLowering::binary_op(op), left: old, right: operand }, ty, origin);
         scope.analog.values.insert(decl, value);
         scope.values.unrolled.unbind(decl);
@@ -253,8 +253,8 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, AnalogForm::FnCalledInsideDdxThatForksInto);
             return None;
         }
-        let test = self.values().lower_expr(scope, cond)?;
-        let origin = self.expr_origin(cond);
+        let test = self.values().lower_expression(scope, cond)?;
+        let origin = self.expression_origin(cond);
         let before = Environment::of(scope);
         scope.values.decisions += 1;
         let mut taken = steps.clone();
@@ -289,7 +289,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `for i in lo..hi { body }` over bounds that fold: the body once per value of `i`, pushed on `steps`.
     pub(in crate::elab) fn unroll_expanded(&mut self, scope: &mut Scope, pat: crate::pom::PatternId, iter: BodyExpressionId, body: &BlockNode, steps: &mut Vec<Step>, span: Span, context: ExpandedBody) -> Option<()> {
-        let iter = self.peel_parens(iter);
+        let iter = self.peel_parentheses(iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
             self.refuse_with(scope.values.file, span, AnalogForm::ForThatIsNotOverRangeWith, [context.describes().to_string()]);
             return None;
@@ -311,7 +311,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse_with(scope.values.file, span, AnalogForm::ForOfMoreThanIterationsIn, [context.describes().to_string()]);
             return None;
         }
-        if self.body_exprs(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. })) {
+        if self.body_expressions(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. })) {
             self.refuse_with(scope.values.file, span, AnalogForm::BreakContinueOrNestedWhileInLoop, [context.describes().to_string()]);
             return None;
         }

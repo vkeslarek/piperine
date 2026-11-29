@@ -82,7 +82,7 @@ fn const_type_and_value() {
 }
 
 #[test]
-fn fn_abi_params_ret_body() {
+fn fn_abi_params_return_type_body() {
     use piperine_lang::pom::{Reflect, TypeKind};
     let text = "\
 #[derivative(f_dx)] extern \"C\" fn f(x: f64) -> f64;
@@ -514,7 +514,7 @@ fn params_type_default_where_required() {
 }
 
 #[test]
-fn signal_pub_type_init() {
+fn signal_pub_type_initial_value() {
     let design = PomSource::build("module S() { pub signal sn: Electrical = 0.0; signal hid: Bit; }");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("S").unwrap();

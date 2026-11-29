@@ -29,7 +29,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
         let suffix = self.trait_arguments_suffix(parent);
         // the type as written, under no substitution: the name of an instance is the same wherever it is asked
-        match self.state.consts.written_as_declared(owner.self_value_type) {
+        match self.state.constants.written_as_declared(owner.self_value_type) {
             Some(ty) => format!("{}.{own}{suffix}", ty.source_name(self.state.design)),
             None => match self.nature_target_name(parent) {
                 Some(nature) => format!("{nature}.{own}{suffix}"),
@@ -69,7 +69,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     #[inline(never)]
     pub(in crate::elab) fn trait_arguments_suffix(&self, owner: DeclarationId) -> String {
         let arguments = self.state.impls.impls().iter().find(|entry| entry.declaration == owner).map(|entry| entry.trait_arguments.clone()).unwrap_or_default();
-        let written: Vec<String> = arguments.iter().filter_map(|argument| self.state.consts.written_as_declared(*argument)).map(|ty| ty.source_name(self.state.design)).collect();
+        let written: Vec<String> = arguments.iter().filter_map(|argument| self.state.constants.written_as_declared(*argument)).map(|ty| ty.source_name(self.state.design)).collect();
         if written.is_empty() { String::new() } else { format!("::<{}>", written.join(", ")) }
     }
 }

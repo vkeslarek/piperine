@@ -95,7 +95,7 @@ impl FunctionLowering<'_, '_, '_> {
     fn fold_argument(&mut self, value: &GenericValue, file: FileId, span: Span) -> Option<ConcreteValue> {
         match value {
             GenericValue::Type(ty) => {
-                let ty = self.state.consts.substitution().apply(ty);
+                let ty = self.state.constants.substitution().apply(ty);
                 if ty.has_param() {
                     self.refuse(file, span, StructureForm::GenericArgumentThatIsStillParameter);
                     return None;
@@ -111,14 +111,14 @@ impl FunctionLowering<'_, '_, '_> {
     /// A const argument as a value: a number, a `bool`, a const parameter of the enclosing instance or an
     /// expression over them.
     fn fold_term(&mut self, term: &ConstTerm, file: FileId, span: Span) -> Option<ConcreteValue> {
-        match self.state.consts.substitution().apply_term(term) {
+        match self.state.constants.substitution().apply_term(term) {
             ConstTerm::Value(value) => Some(ConcreteValue::Const(value)),
             ConstTerm::Bool(value) => Some(ConcreteValue::Bool(value)),
             // an expression over const parameters folds the way the checker folds a length: syntactically, over their values
             ConstTerm::Expression(expr) if let Some(value) = self.state.types.fold_with(expr, self.enclosing_values()).and_then(|value| i128::try_from(value).ok()) => Some(ConcreteValue::Const(value)),
             ConstTerm::Expression(expr) => {
                 let bindings = self.enclosing_bindings();
-                match self.state.consts.value(expr, &bindings) {
+                match self.state.constants.value(expr, &bindings) {
                     Ok(TypeConstant::Integer(value)) => Some(ConcreteValue::Const(value)),
                     Ok(TypeConstant::Bool(value)) => Some(ConcreteValue::Bool(value)),
                     Ok(_) => {
@@ -140,7 +140,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer const arguments of the instance being lowered by parameter: what a syntactic fold of an expression reads.
     fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
-        let generic = self.state.consts.substitution().entries().filter_map(|(parameter, value)| match value {
+        let generic = self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
             GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
             _ => None,
         });
@@ -152,7 +152,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// The const parameters of the instance being lowered bound to their values.
     fn enclosing_bindings(&self) -> Bindings {
         let mut bindings = Bindings::new();
-        for (parameter, value) in self.state.consts.substitution().entries() {
+        for (parameter, value) in self.state.constants.substitution().entries() {
             match value {
                 GenericValue::Const(ConstTerm::Value(number)) => bindings.bind(parameter, TypeConstant::Integer(*number)),
                 GenericValue::Const(ConstTerm::Bool(flag)) => bindings.bind(parameter, TypeConstant::Bool(*flag)),
@@ -200,9 +200,9 @@ impl FunctionLowering<'_, '_, '_> {
     /// array lengths and the const expressions, for these arguments. `None` after a diagnostic.
     pub(in crate::elab) fn discharge(&mut self, instance: &Instance, bindings: &Bindings) -> Option<()> {
         // the `where` reads the instance's own type arguments (`A::WIDTH == B::WIDTH`)
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let discharged = self.discharge_under_substitution(instance, bindings);
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         discharged
     }
 
@@ -213,7 +213,7 @@ impl FunctionLowering<'_, '_, '_> {
         let mut holds = true;
         for obligation in self.state.types.obligations(instance.item).to_vec() {
             match obligation {
-                Obligation::Where { item, condition } => match self.state.consts.value(condition, bindings) {
+                Obligation::Where { item, condition } => match self.state.constants.value(condition, bindings) {
                     Ok(TypeConstant::Bool(true)) => {}
                     Ok(TypeConstant::Bool(false)) => {
                         let data = self.state.design.declaration_data(item);

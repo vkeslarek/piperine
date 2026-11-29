@@ -153,7 +153,7 @@ fn an_impl_resolve_makes_a_discrete_nature_resolved() {
     let source = Source::new(&format!("{TOTAL}module Top(a: Total) {{ signal s: Total; }}"));
     assert_eq!(source.carrier("a"), source.carrier("s"));
     assert!(matches!(source.carrier("s"), CheckedType::Carrier { value, .. } if *value == CheckedType::F64));
-    // a one-argument `impl Resolve<V>` has `X = V`
+    // a one-argument `impl Resolve<StandardValue>` has `X = StandardValue`
     let single = "nature Level { value: bool }\nimpl Resolve<bool> for Level { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
     Source::new(&format!("{single}module Top(a: Level) {{ }}")).checked();
 }
@@ -169,16 +169,16 @@ fn resolve_may_call_a_library_or_project_function() {
 
 #[test]
 fn an_impl_resolve_of_another_shape_is_e0203() {
-    // §4 rule 8: `N` discrete, `V` its `value`, `resolve` with one `N: usize` and one `[X; N]` that
-    // gives `V`; every other shape is `E0203` naming the nature, at the `impl`, with no carrier of it.
+    // §4 rule 8: `N` discrete, `StandardValue` its `value`, `resolve` with one `N: usize` and one `[X; N]` that
+    // gives `StandardValue`; every other shape is `E0203` naming the nature, at the `impl`, with no carrier of it.
     let wrong = [
-        // `V` is not the nature's value
+        // `StandardValue` is not the nature's value
         "nature Total { value: f64 }\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
         // a continuous nature
         "impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // the parameter is not `[X; N]`
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
-        // the result is not `V`
+        // the result is not `StandardValue`
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { true } }\nmodule Top() { }",
         // no const parameter
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve(d: [f64; 2]) -> f64 { 0.0 } }\nmodule Top() { }",
@@ -239,7 +239,7 @@ fn a_direction_on_a_resolved_port_is_e0310() {
 #[test]
 fn others_of_a_resolved_carrier_has_the_value_type() {
     // §5.2.7: `s.others()` reads the drives of a resolved carrier but the module's own; it has the
-    // nature's `value` type `V`, in a definition, in a reaction and in `analog`.
+    // nature's `value` type `StandardValue`, in a definition, in a reaction and in `analog`.
     let text = format!("{TOTAL}module Top(a: Total, in clk: Bit) {{ signal t: Bit<f64>; t = a.others() + 1.0; }}\ndigital for Top {{ on clk.rise() {{ let x: f64 = a.others(); }} }}");
     Source::new(&text).checked();
     let wrong = format!("{TOTAL}module Top(a: Total, in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ let x: bool = a.others(); }} }}");
@@ -281,7 +281,7 @@ const TWO_IMPLS: &str = "nature Counted { value: u8 }\nimpl Resolve<bool, u8> fo
 
 #[test]
 fn a_drive_picks_the_impl_of_its_type() {
-    // §5.2.15: the type of a definition or a commit picks the `impl Resolve<X, V>` whose `X` it is.
+    // §5.2.15: the type of a definition or a commit picks the `impl Resolve<X, StandardValue>` whose `X` it is.
     let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: bool; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
     let source = Source::new(&text);
     let types = source.checked();

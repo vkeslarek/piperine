@@ -1502,7 +1502,7 @@ Proof: run hygiene | test no_source_uses_a_removed_unknown_form ... ok
 Proof: run hygiene | test every_unknown_test_has_a_successor ... ok
 
 **C88** - `std` builds with no diagnostic and every Part VII fence is consecutive lines of its file (EU-20, AC 3; T23)
-Proof: run excerpts | test every_part_vii_fence_is_in_its_file ... ok
+Proof: run excerpts | test excerpts::every_part_seven_fence_is_in_its_file ... ok
 
 **C89** - The 7 twins print the bytes they printed before (EU-21, AC 1; T40)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok

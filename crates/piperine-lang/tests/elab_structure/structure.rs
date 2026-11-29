@@ -468,7 +468,7 @@ fn a_zero_potential_enabled_through_a_value_input_merges_the_nodes() {
 }
 
 #[test]
-fn the_stdlib_idt_is_the_generic_module_at_its_default_nature() {
+fn the_standard_library_idt_is_the_generic_module_at_its_default_nature() {
     // AS-05 AC 1 (Q2), generics T71: the stdlib `idt` of section 22.2.8 is generic (`idt<S: Nature = State>`) and is
     // placed at its default nature: its `signal y: S` is a node of `State` hoisted into the placing body
     let src = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> idt(1.0, 0.0); }";

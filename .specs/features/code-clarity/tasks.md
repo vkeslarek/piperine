@@ -3409,6 +3409,8 @@ T152 → T153 → T154 → T155
 
 **Commit**: `refactor(elab): spell out the abbreviated names`
 
+**Departures (T130)**: the 75 test functions of the map's `function` rows were renamed with `repoints/T130.tsv`; thirteen of them were cited only by closed features' `proofs*.md` under their old names, which a rename does not rewrite, so this paragraph cites the new names (`UnnamedTests::named_words` reads every `tasks*.md`): a_site_under_an_if_is_refused_not_incorrectly_lowered, frequency_analysis_and_bound_step_lower, the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input, division_by_zero_is_infinity_not_an_error, numeric_rows_lower_to_methods_and_checked_operations_to_pairs, the_standard_library_polynomial_helpers_fold, inherited_lexical_forms_tokenize, functions_constants_metas_and_generics_round_trip, construct_counts_58_constructs, frequency_analysis_kinds_and_bound_step_type, multiplicity_and_dtemp_bound_in_a_param_block_are_e0320_like_any_unknown_param, instance_name_types_as_the_pub_item, the_rows_of_aggregate_method_to_aggregate_method_type_check.
+
 ---
 
 ### T131: A bare type name takes its subject, front end

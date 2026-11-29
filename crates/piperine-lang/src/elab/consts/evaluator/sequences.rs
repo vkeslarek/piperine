@@ -18,7 +18,7 @@ impl ConstEval<'_, '_> {
                 (TypeConstant::Integer(first), TypeConstant::Integer(last)) => {
                     let end = if inclusive { last + 1 } else { last };
                     if end.saturating_sub(first) > (1 << 24) {
-                        return Err(ConstFault::Panic { expr, what: "an iteration over more than 2^24 values (§1 rule 11)".to_string() });
+                        return Err(ConstFault::Panic { expression: expr, what: "an iteration over more than 2^24 values (§1 rule 11)".to_string() });
                     }
                     Ok((first..end).map(|v| TypeConstant::Integer(v)).collect())
                 }

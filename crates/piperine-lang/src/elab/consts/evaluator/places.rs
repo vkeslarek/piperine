@@ -83,7 +83,7 @@ impl ConstEval<'_, '_> {
         let Some((&first, rest)) = positions.split_first() else { return Ok(value) };
         let (kind, mut parts) = self.parts_of(expr, whole, "an assignment into a value")?;
         let Some(part) = parts.get(first).copied() else {
-            return Err(ConstFault::Panic { expr, what: format!("the index {first} is out of range for an array of {} elements (§1.5.25)", parts.len()) });
+            return Err(ConstFault::Panic { expression: expr, what: format!("the index {first} is out of range for an array of {} elements (§1.5.25)", parts.len()) });
         };
         parts[first] = self.replaced(expr, part, rest, value)?;
         Ok(self.make(kind, parts))

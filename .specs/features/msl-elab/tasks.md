@@ -397,13 +397,13 @@ Proof: run instances | test paths_start_at_the_top_module ... ok
 Proof: run instances | test signals_are_nodes_and_ports_bind_the_parents ... ok
 
 **C17** - WHEN a node is declared with `= value` THEN the system SHALL record the value as the node's initial potential, on the body node and on the design node. (ELAB-03, AC 5; T4)
-Proof: run instances | test a_node_init_is_recorded_on_body_and_design ... ok
+Proof: run instances | test instances::a_node_initial_value_is_recorded_on_body_and_design ... ok
 
 **C18** - IF a node's `= value` reads a param THEN the system SHALL reject the model with `P0001` at the value. (ELAB-03, AC 6; T3)
 Proof: run instances | test a_node_init_that_reads_a_param_is_p0001 ... ok
 
 **C19** - IF a placement has no `let` of its own THEN the system SHALL name the instance `<module>#<k>` as §21 rule 3 states. (ELAB-03, AC 7; T4)
-Proof: run instances | test an_unnamed_placement_is_module_hash_k ... ok
+Proof: run instances | test instances::an_unnamed_placement_is_module_hash_count ... ok
 
 **C20** - IF a module places itself, directly or through other modules, THEN the system SHALL reject the model with `E0341` and SHALL name the module. (ELAB-03, AC 8; T4)
 Proof: run instances | test a_module_that_places_itself_is_e0341 ... ok
@@ -440,7 +440,7 @@ Proof: run unlowered | test a_site_or_contribution_under_if_is_p0001 ... ok
 Proof: run unlowered | test ddt_off_the_top_of_a_flow_contribution_is_p0001 ... ok
 
 **C31** - IF a placement sets `m` or `dtemp`, THEN the system SHALL reject the model with `E0320` (from the front end); IF a model places an `extern` module, THEN the system SHALL reject it with `P0001` at the `extern` declaration. (amendment (d), accepted by the orchestrator) (ELAB-06, AC 3; T8)
-Proof: run unlowered | test m_or_dtemp_at_a_placement_is_e0320 ... ok
+Proof: run instances | test refused_placements::multiplicity_or_dtemp_at_a_placement_is_e0320 ... ok
 
 **C32** - IF a module of the reachable set has a `digital` block THEN the system SHALL reject the model with `P0001` at the block. (ELAB-06, AC 4; T8)
 Proof: run unlowered | test a_digital_block_is_p0001 ... ok

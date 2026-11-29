@@ -23,7 +23,7 @@ impl Scope {
     /// `ddx` value) is a site or a branch of the body. The `limit` sites it made stay its own: a `limit` there is read
     /// at a solution (`at_solution`) or differentiated through, never evaluated.
     pub(in crate::elab) fn adopt_standalone(&mut self, standalone: &mut Scope) {
-        self.analog.stims = standalone.analog.stims.clone();
+        self.analog.stimuli = standalone.analog.stimuli.clone();
         self.analog.branches = standalone.analog.branches.clone();
         self.analog.flow_leaves.append(&mut standalone.analog.flow_leaves);
         self.analog.hoisted_steps.append(&mut standalone.analog.hoisted_steps);

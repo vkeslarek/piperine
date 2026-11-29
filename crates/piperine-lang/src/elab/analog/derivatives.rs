@@ -42,7 +42,7 @@ impl AnalogLowering<'_, '_, '_> {
             return self.has_one_argument(expr).then_some(expr);
         }
         let binding = self.read_binding(expr)?;
-        rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.peel_parens(v))).flatten()
+        rules.lets.contains(&binding).then(|| self.body_let_value(binding).map(|v| self.peel_parentheses(v))).flatten()
     }
 
     /// Whether the call `expr` takes exactly one argument (no `abstol`).
@@ -71,29 +71,29 @@ impl AnalogLowering<'_, '_, '_> {
         let mut leaves: BTreeSet<BodyExpressionId> = BTreeSet::new();
         for contribution in self.structure().written_contributions(module, &scope.values.keys).into_iter().filter(|c| c.conditions.is_empty()) {
             let mut found = Vec::new();
-            self.leaf_exprs(&rules, contribution.rhs, &mut found);
+            self.leaf_expressions(&rules, contribution.rhs, &mut found);
             leaves.extend(found);
         }
-        candidates.into_iter().filter(|binding| self.module_exprs(module).into_iter().filter(|e| self.read_binding(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
+        candidates.into_iter().filter(|binding| self.module_expressions(module).into_iter().filter(|e| self.read_binding(*e) == Some(*binding)).all(|e| leaves.contains(&e))).collect()
     }
 
     /// The binding a `let` child of a module declares, when its value is a bare call of `ddt`.
     fn ddt_let_binding(&self, child: DeclarationId) -> Option<DeclarationId> {
         let DeclarationKind::Let(l) = &self.state.design.declaration_data(child).kind else { return None };
         let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind else { return None };
-        let value = self.peel_parens(l.value);
+        let value = self.peel_parentheses(l.value);
         (self.is_ddt(value) && self.has_one_argument(value)).then_some(*binding)
     }
 
     /// The leaves of the top-level `+`/`-` chain of `expr` that are whole addends or names.
-    fn leaf_exprs(&self, rules: &LeafRules, expr: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
-        let inner = self.peel_parens(expr);
+    fn leaf_expressions(&self, rules: &LeafRules, expr: BodyExpressionId, out: &mut Vec<BodyExpressionId>) {
+        let inner = self.peel_parentheses(expr);
         match &self.state.design.expression_node(inner).kind {
             BodyExpressionKind::Binary { op: crate::pom::BinOp::Add | crate::pom::BinOp::Sub, left: lhs, right: rhs } => {
-                self.leaf_exprs(rules, *lhs, out);
-                self.leaf_exprs(rules, *rhs, out);
+                self.leaf_expressions(rules, *lhs, out);
+                self.leaf_expressions(rules, *rhs, out);
             }
-            BodyExpressionKind::Unary { op: crate::pom::SyntaxUnaryOp::Neg, expression: operand } => self.leaf_exprs(rules, *operand, out),
+            BodyExpressionKind::Unary { op: crate::pom::SyntaxUnaryOp::Neg, expression: operand } => self.leaf_expressions(rules, *operand, out),
             _ => out.push(inner),
         }
     }
@@ -109,9 +109,9 @@ impl AnalogLowering<'_, '_, '_> {
         let [state, rest @ ..] = args else { return None };
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.value_input = true;
-        let state = self.values().lower_expr(&mut standalone, *state)?;
+        let state = self.values().lower_expression(&mut standalone, *state)?;
         let abstol = match rest {
-            [tolerance] => Some(self.values().lower_expr(&mut standalone, *tolerance)?),
+            [tolerance] => Some(self.values().lower_expression(&mut standalone, *tolerance)?),
             _ => None,
         };
         scope.adopt_standalone(&mut standalone);
@@ -143,7 +143,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.digital.handles = scope.digital.handles.clone();
         standalone.values.unrolled = scope.values.unrolled.clone();
         // the stimulus sites and the branches of the enclosing scope stay numbered as they are: one the code adds is the next
-        standalone.analog.stims = scope.analog.stims.clone();
+        standalone.analog.stimuli = scope.analog.stimuli.clone();
         standalone.analog.branches = scope.analog.branches.clone();
         standalone
     }

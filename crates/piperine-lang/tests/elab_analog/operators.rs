@@ -114,7 +114,7 @@ fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expressi
 }
 
 #[test]
-fn a_delay_without_max_whose_td_varies_is_e0452() {
+fn a_delay_without_max_whose_delay_varies_is_e0452() {
     // AO-02 AC 5 (§14.6.2): without `max`, `td` is constant during an analysis: params, constants,
     // `temperature()`. A `td` that reads a probe or `now()` is `E0452` naming the placement (the
     // module); with a `max` any `td` is allowed.
@@ -201,7 +201,7 @@ fn a_field_type_conflict_across_trace_sites_is_e0605() {
 }
 
 #[test]
-fn a_definition_or_an_at_argument_reaching_freq_through_a_fn_is_refused_by_the_checker() {
+fn a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker() {
     // §8.2.5 and §13 rule 11 (GAPS §4.7): a definition and an `at` argument are discrete expressions, so one that
     // reads `freq()` through a `fn` is `E0336` and `E0442`, errors of the language, not a gap; the IR's
     // ambient-reads check is the backstop behind them.

@@ -81,7 +81,7 @@ impl NameResolutions {
         all.remove(0)
     }
 
-    fn decl(design: &Design, path: &str) -> Resolution {
+    fn declaration(design: &Design, path: &str) -> Resolution {
         Resolution::Declaration(design.find(path).unwrap_or_else(|| panic!("`{path}` is declared")).id())
     }
 
@@ -94,7 +94,7 @@ impl NameResolutions {
     }
 
     /// Every plain identifier pattern named `name`: its id, resolution and binding declaration.
-    fn ident_patterns(design: &Design, name: &str) -> Vec<(PatternId, Resolution, piperine_lang::pom::DeclarationId)> {
+    fn identifier_patterns(design: &Design, name: &str) -> Vec<(PatternId, Resolution, piperine_lang::pom::DeclarationId)> {
         (0..design.pattern_count())
             .filter_map(|i| {
                 let id = PatternId(i as u32);
@@ -134,7 +134,7 @@ impl BuiltinCatalogue {
 
     /// The first cell of every row of the table under the heading starting `heading` in Appendix H,
     /// without its backticks and generic arguments (`UInt<N>` gives `UInt`).
-    fn appendix_h_names(heading: &str) -> Vec<String> {
+    fn appendix_methods_names(heading: &str) -> Vec<String> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/appendix_h_library.md");
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let start = text.find(heading).unwrap_or_else(|| panic!("heading `{heading}`"));
@@ -244,22 +244,22 @@ use a::deep::g;
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     let root = Resolution::Declaration(design.root().id());
-    let ns_a = NameResolutions::decl(&design, "a");
+    let ns_a = NameResolutions::declaration(&design, "a");
     // Simple, with `super`: every segment resolves to what it names.
-    assert_eq!(NameResolutions::one(&design, "super::a::f"), [root, ns_a, NameResolutions::decl(&design, "a::f")]);
+    assert_eq!(NameResolutions::one(&design, "super::a::f"), [root, ns_a, NameResolutions::declaration(&design, "a::f")]);
     // Alias, with `crate`.
-    assert_eq!(NameResolutions::one(&design, "crate::a::K"), [root, ns_a, NameResolutions::decl(&design, "a::K")]);
+    assert_eq!(NameResolutions::one(&design, "crate::a::K"), [root, ns_a, NameResolutions::declaration(&design, "a::K")]);
     // Group leaves, and a glob's prefix names the namespace it imports.
-    assert_eq!(NameResolutions::one(&design, "super::a::S"), [root, ns_a, NameResolutions::decl(&design, "a::S")]);
-    let deep = [root, ns_a, NameResolutions::decl(&design, "a::deep")];
+    assert_eq!(NameResolutions::one(&design, "super::a::S"), [root, ns_a, NameResolutions::declaration(&design, "a::S")]);
+    let deep = [root, ns_a, NameResolutions::declaration(&design, "a::deep")];
     assert_eq!(NameResolutions::resolutions(&design, "super::a::deep"), [deep, deep]);
     // `self::` reaches an import of the same namespace; an alias is a name like any other.
-    assert_eq!(NameResolutions::one(&design, "self::f"), [NameResolutions::decl(&design, "b"), NameResolutions::decl(&design, "a::f")]);
-    assert_eq!(NameResolutions::one(&design, "Kay"), [NameResolutions::decl(&design, "a::K")]);
+    assert_eq!(NameResolutions::one(&design, "self::f"), [NameResolutions::declaration(&design, "b"), NameResolutions::declaration(&design, "a::f")]);
+    assert_eq!(NameResolutions::one(&design, "Kay"), [NameResolutions::declaration(&design, "a::K")]);
     // A `pub use` glob re-exports: `b::h` reaches `a::deep::h` from `c`.
-    assert_eq!(NameResolutions::one(&design, "super::b::h"), [root, NameResolutions::decl(&design, "b"), NameResolutions::decl(&design, "a::deep::h")]);
+    assert_eq!(NameResolutions::one(&design, "super::b::h"), [root, NameResolutions::declaration(&design, "b"), NameResolutions::declaration(&design, "a::deep::h")]);
     // A path relative to the namespace that writes it.
-    assert_eq!(NameResolutions::one(&design, "a::deep::g"), [ns_a, NameResolutions::decl(&design, "a::deep"), NameResolutions::decl(&design, "a::deep::g")]);
+    assert_eq!(NameResolutions::one(&design, "a::deep::g"), [ns_a, NameResolutions::declaration(&design, "a::deep"), NameResolutions::declaration(&design, "a::deep::g")]);
 }
 
 #[test]
@@ -319,17 +319,17 @@ use a::nothing;
     let errors = PreludeDesign::with_code(&design, "E0161");
     assert_eq!(errors.len(), 2, "{errors:?}");
     // The private item is linked, and one error says so at the import path.
-    assert_eq!(NameResolutions::one(&design, "a::secret"), [NameResolutions::decl(&design, "a"), NameResolutions::decl(&design, "a::secret")]);
+    assert_eq!(NameResolutions::one(&design, "a::secret"), [NameResolutions::declaration(&design, "a"), NameResolutions::declaration(&design, "a::secret")]);
     assert!(errors[0].diagnostic.message.contains("private"), "{:?}", errors[0]);
     assert_eq!(PreludeDesign::primary_text(&design, errors[0]), "a::secret");
     // Absent is another error: nothing to link.
-    assert_eq!(NameResolutions::one(&design, "a::nothing"), [NameResolutions::decl(&design, "a"), Resolution::Unresolved]);
+    assert_eq!(NameResolutions::one(&design, "a::nothing"), [NameResolutions::declaration(&design, "a"), Resolution::Unresolved]);
     assert!(!errors[1].diagnostic.message.contains("private"), "{:?}", errors[1]);
     assert_eq!(PreludeDesign::primary_text(&design, errors[1]), "a::nothing");
     // The public one and the accesses from inside the declaring namespace are clean.
-    assert_eq!(NameResolutions::one(&design, "a::open"), [NameResolutions::decl(&design, "a"), NameResolutions::decl(&design, "a::open")]);
-    assert_eq!(NameResolutions::one(&design, "super::secret"), [NameResolutions::decl(&design, "a"), NameResolutions::decl(&design, "a::secret")]);
-    assert_eq!(NameResolutions::one(&design, "self::secret"), [NameResolutions::decl(&design, "a"), NameResolutions::decl(&design, "a::secret")]);
+    assert_eq!(NameResolutions::one(&design, "a::open"), [NameResolutions::declaration(&design, "a"), NameResolutions::declaration(&design, "a::open")]);
+    assert_eq!(NameResolutions::one(&design, "super::secret"), [NameResolutions::declaration(&design, "a"), NameResolutions::declaration(&design, "a::secret")]);
+    assert_eq!(NameResolutions::one(&design, "self::secret"), [NameResolutions::declaration(&design, "a"), NameResolutions::declaration(&design, "a::secret")]);
 }
 
 #[test]
@@ -344,8 +344,8 @@ mod c { use super::dup as x; use super::only as y; }
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     // The local `dup` is found, not the glob's; the glob still supplies what is not local.
     let root = Resolution::Declaration(design.root().id());
-    assert_eq!(NameResolutions::one(&design, "super::dup"), [root, NameResolutions::decl(&design, "dup")]);
-    assert_eq!(NameResolutions::one(&design, "super::only"), [root, NameResolutions::decl(&design, "a::only")]);
+    assert_eq!(NameResolutions::one(&design, "super::dup"), [root, NameResolutions::declaration(&design, "dup")]);
+    assert_eq!(NameResolutions::one(&design, "super::only"), [root, NameResolutions::declaration(&design, "a::only")]);
 }
 
 #[test]
@@ -365,15 +365,15 @@ struct Holder<U: Tr = Pair> { u: U, e: Mode }
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
     let at = |path: &str, nth: usize| -> Resolution { NameResolutions::resolutions(&design, path).remove(nth)[0] };
-    assert_eq!(at("Volt", 0), NameResolutions::decl(&design, "Volt"));
-    assert_eq!(at("Mode", 0), NameResolutions::decl(&design, "Mode"));
-    assert_eq!(at("Pair", 0), NameResolutions::decl(&design, "Pair"));
+    assert_eq!(at("Volt", 0), NameResolutions::declaration(&design, "Volt"));
+    assert_eq!(at("Mode", 0), NameResolutions::declaration(&design, "Mode"));
+    assert_eq!(at("Pair", 0), NameResolutions::declaration(&design, "Pair"));
     // A trait as a bound, in a generic parameter list and a default.
     assert_eq!(NameResolutions::resolutions(&design, "Tr").len(), 3);
-    assert!(NameResolutions::resolutions(&design, "Tr").iter().all(|r| r[0] == NameResolutions::decl(&design, "Tr")));
+    assert!(NameResolutions::resolutions(&design, "Tr").iter().all(|r| r[0] == NameResolutions::declaration(&design, "Tr")));
     // A module is a type (section 3.4.5), also inside an array type.
     assert_eq!(NameResolutions::resolutions(&design, "Sub").len(), 2);
-    assert!(NameResolutions::resolutions(&design, "Sub").iter().all(|r| r[0] == NameResolutions::decl(&design, "Sub")));
+    assert!(NameResolutions::resolutions(&design, "Sub").iter().all(|r| r[0] == NameResolutions::declaration(&design, "Sub")));
     // A generic parameter resolves to its parameter declaration, not to an item.
     let n = design.module("M").unwrap().declaration().children().into_iter().find(|c| c.name() == Some("N")).unwrap();
     assert_eq!(NameResolutions::resolutions(&design, "N"), [[Resolution::Declaration(n.id())]]);
@@ -414,9 +414,9 @@ fn builtin_names_resolve_to_table_entries() {
     assert_eq!(exprs.language_items().item(temperature), Some(LanguageItem::Temperature));
     let shadow = PomSource::build("struct Option {}\nmod m { pub struct f64 {} }\nuse m::f64;\nfn g(a: Option, b: f64) {}");
     assert!(PreludeDesign::with_code(&shadow, "E0161").is_empty(), "{:?}", shadow.diagnostics());
-    assert_eq!(NameResolutions::one(&shadow, "Option"), [NameResolutions::decl(&shadow, "Option")]);
+    assert_eq!(NameResolutions::one(&shadow, "Option"), [NameResolutions::declaration(&shadow, "Option")]);
     let imported = NameResolutions::resolutions(&shadow, "f64");
-    assert_eq!(imported.last().unwrap(), &[NameResolutions::decl(&shadow, "m::f64")]);
+    assert_eq!(imported.last().unwrap(), &[NameResolutions::declaration(&shadow, "m::f64")]);
 }
 
 #[test]
@@ -432,12 +432,12 @@ impl Tr for S { fn make() -> Self { S { a: 1 } } }
     // In arena order: the trait's `Self`, then the inherent impl's, then the trait impl's.
     let selfs = NameResolutions::resolutions(&design, "Self");
     assert_eq!(selfs.len(), 3);
-    assert_eq!(selfs[0], [NameResolutions::decl(&design, "Tr")]);
-    assert_eq!(selfs[1], [NameResolutions::decl(&design, "S")]);
-    assert_eq!(selfs[2], [NameResolutions::decl(&design, "S")]);
+    assert_eq!(selfs[0], [NameResolutions::declaration(&design, "Tr")]);
+    assert_eq!(selfs[1], [NameResolutions::declaration(&design, "S")]);
+    assert_eq!(selfs[2], [NameResolutions::declaration(&design, "S")]);
     // The impl's own header: the trait and the self type.
     assert_eq!(NameResolutions::resolutions(&design, "Tr").len(), 1);
-    assert_eq!(NameResolutions::resolutions(&design, "Tr")[0], [NameResolutions::decl(&design, "Tr")]);
+    assert_eq!(NameResolutions::resolutions(&design, "Tr")[0], [NameResolutions::declaration(&design, "Tr")]);
     // `Self` outside an impl or a trait names nothing.
     let stray = PomSource::build("fn f() -> Self {}");
     assert_eq!(PreludeDesign::with_code(&stray, "E0161").len(), 1);
@@ -626,12 +626,12 @@ fn f() -> u32 { Mode::B(1); S::K + S::make() + S::X + Tr::run() }
         Resolution::Declaration(found.unwrap_or_else(|| panic!("`{name}` in an impl of `{outer}`")))
     };
     // A variant of an enum, with the enum as the first segment.
-    let mode = NameResolutions::decl(&design, "Mode");
+    let mode = NameResolutions::declaration(&design, "Mode");
     let variant = |n: &str| Resolution::Declaration(design.declaration_data(design.find("Mode").unwrap().id()).children.iter().copied().find(|c| design.declaration_data(*c).name.as_ref().is_some_and(|x| x.text == n)).unwrap());
     assert_eq!(NameResolutions::resolutions(&design, "Mode::A"), [[mode, variant("A")]]);
     assert_eq!(NameResolutions::resolutions(&design, "Mode::B"), [[mode, variant("B")]]);
     // An associated const or fn of an impl of the type, inherent or of a trait.
-    let s = NameResolutions::decl(&design, "S");
+    let s = NameResolutions::declaration(&design, "S");
     assert_eq!(NameResolutions::resolutions(&design, "S::K"), [[s, inner("S", "K")]]);
     assert_eq!(NameResolutions::resolutions(&design, "S::make"), [[s, inner("S", "make")]]);
     // The const of `impl Tr for S`, not the trait's declaration.
@@ -642,13 +642,13 @@ fn f() -> u32 { Mode::B(1); S::K + S::make() + S::X + Tr::run() }
     // `Trait::item` names the trait's own item.
     let tr = design.find("Tr").unwrap();
     let trait_run = tr.children().into_iter().find(|c| c.name() == Some("run")).unwrap();
-    assert_eq!(NameResolutions::resolutions(&design, "Tr::run"), [[NameResolutions::decl(&design, "Tr"), Resolution::Declaration(trait_run.id())]]);
+    assert_eq!(NameResolutions::resolutions(&design, "Tr::run"), [[NameResolutions::declaration(&design, "Tr"), Resolution::Declaration(trait_run.id())]]);
     // An item the type does not have is one error at the whole path.
     let missing = PomSource::build("struct S {}\nenum E { A }\nfn f() { S::nope; E::B; }");
     let errors = PreludeDesign::with_code(&missing, "E0161");
     let at: Vec<_> = errors.iter().map(|d| PreludeDesign::primary_text(&missing, d)).collect();
     assert_eq!(at, ["S::nope", "E::B"]);
-    assert_eq!(NameResolutions::one(&missing, "S::nope"), [NameResolutions::decl(&missing, "S"), Resolution::Unresolved]);
+    assert_eq!(NameResolutions::one(&missing, "S::nope"), [NameResolutions::declaration(&missing, "S"), Resolution::Unresolved]);
 }
 
 #[test]
@@ -681,12 +681,12 @@ fn k() { { use a::x as y; } y(); }
 fn h() { use a::nothing; }
 ";
     let design = PomSource::build(src);
-    let (ns_a, x) = (NameResolutions::decl(&design, "a"), NameResolutions::decl(&design, "a::x"));
+    let (ns_a, x) = (NameResolutions::declaration(&design, "a"), NameResolutions::declaration(&design, "a::x"));
     // Used before the `use` item in the same block: the item is block-wide.
     assert_eq!(NameResolutions::one(&design, "early"), [x]);
     assert_eq!(NameResolutions::resolutions(&design, "a::x"), [[ns_a, x], [ns_a, x]]);
-    assert_eq!(NameResolutions::one(&design, "Kay"), [NameResolutions::decl(&design, "a::K")]);
-    assert_eq!(NameResolutions::one(&design, "g"), [NameResolutions::decl(&design, "a::deep::g")]);
+    assert_eq!(NameResolutions::one(&design, "Kay"), [NameResolutions::declaration(&design, "a::K")]);
+    assert_eq!(NameResolutions::one(&design, "g"), [NameResolutions::declaration(&design, "a::deep::g")]);
     let e = design.declaration_data(design.find("a::E").unwrap().id()).children[0];
     assert_eq!(NameResolutions::one(&design, "P"), [Resolution::Declaration(e)]);
     // The name does not leave the block that imports it.
@@ -772,7 +772,7 @@ digital for M { on at(1.0) { let c = gnd; } }
 }
 
 #[test]
-fn m_and_dtemp_are_ordinary_names() {
+fn multiplicity_and_dtemp_are_ordinary_names() {
     // GN-25 AC 3 (generics phase D, replaces the three implicit-param tests): `m` and `dtemp` are no built-in rows; a
     // module's own param named `m` resolves to its declaration, and the bare name with no declaration is `E0161`, in a
     // module as anywhere else
@@ -816,8 +816,8 @@ const OPERATOR_TRAITS: [&str; 6] = ["BitAnd", "BitOr", "BitXor", "Not", "Shl", "
 
 #[test]
 fn catalogue_traits_and_types_resolve() {
-    let traits = BuiltinCatalogue::appendix_h_names("## H.8");
-    let types = BuiltinCatalogue::appendix_h_names("## H.9");
+    let traits = BuiltinCatalogue::appendix_methods_names("## H.8");
+    let types = BuiltinCatalogue::appendix_methods_names("## H.9");
     assert!(traits.len() >= 7 && types.len() >= 6, "{traits:?} {types:?}");
     // A derive name resolves like a bound: to the trait it names, a library trait of `std/traits.msl` or the model's own (D2).
     let derived = PomSource::with_traits("#[derive(Default)]\nstruct S { a: f64 }\n#[derive(PartialOrd, Debug, Hash, PartialEq, Repr)]\nstruct U;\ntrait Mine {}\n#[derive(Mine)]\nstruct V;\n");
@@ -865,7 +865,7 @@ fn catalogue_traits_and_types_resolve() {
 }
 
 #[test]
-fn builtin_table_matches_appendix_h() {
+fn builtin_table_matches_appendix_methods() {
     use std::collections::BTreeSet;
     let rows = |kind: BuiltinKind| -> BTreeSet<String> {
         piperine_lang::pom::BUILTINS.iter().filter(|b| b.kind == kind).map(|b| b.name.to_string()).collect()
@@ -874,7 +874,7 @@ fn builtin_table_matches_appendix_h() {
     // Traits: the language keeps `Nature` and `Fn`; Appendix H's list, `Repr`, `Resolve` and the operator traits are
     // declared in `std/traits.msl`.
     assert_eq!(rows(BuiltinKind::Trait), own(&["Nature", "Fn"]));
-    let mut declared: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.8").into_iter().collect();
+    let mut declared: BTreeSet<String> = BuiltinCatalogue::appendix_methods_names("## H.8").into_iter().collect();
     declared.extend(own(&["Repr", "Resolve"]));
     declared.extend(own(&OPERATOR_TRAITS));
     let design = PomSource::with_traits("");
@@ -886,7 +886,7 @@ fn builtin_table_matches_appendix_h() {
     // (`Analysis` is declared in `std/core.msl`, `Option` in `std/option.msl`).
     let types = rows(BuiltinKind::Type);
     assert!(design.std_crate().find("option::Option").is_some_and(|option| option.as_enum().is_some()), "`Option` is an enum of std");
-    let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.9").into_iter().filter(|name| name != "Option").collect();
+    let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_methods_names("## H.9").into_iter().filter(|name| name != "Option").collect();
     assert!(catalogue.is_subset(&types), "missing: {:?}", catalogue.difference(&types).collect::<Vec<_>>());
     let extra = own(&["uN", "iN", "fN", "usize", "isize", "Event"]);
     let unexplained: Vec<_> = types.iter().filter(|t| !catalogue.contains(*t) && !extra.contains(*t)).collect();
@@ -900,8 +900,8 @@ fn use_self_imports_the_namespace() {
     let src = "mod a { pub const K: f64 = 1.0; }\nuse a::{self, K};\nconst Z: f64 = a::K + K;\n";
     let design = PomSource::build(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    let k = NameResolutions::decl(&design, "a::K");
-    let ns_a = NameResolutions::decl(&design, "a");
+    let k = NameResolutions::declaration(&design, "a::K");
+    let ns_a = NameResolutions::declaration(&design, "a");
     // The `a::K` of the import and the one of the expression, and the bare `K`.
     for path in NameResolutions::resolutions(&design, "a::K") {
         assert_eq!(path, [ns_a, k]);
@@ -918,10 +918,10 @@ const Z: f64 = aa::K + n::J + JJ;
 ";
     let design = PomSource::build(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(NameResolutions::one(&design, "aa::K"), [NameResolutions::decl(&design, "a"), NameResolutions::decl(&design, "a::K")]);
-    assert_eq!(NameResolutions::one(&design, "JJ"), [NameResolutions::decl(&design, "a::n::J")]);
+    assert_eq!(NameResolutions::one(&design, "aa::K"), [NameResolutions::declaration(&design, "a"), NameResolutions::declaration(&design, "a::K")]);
+    assert_eq!(NameResolutions::one(&design, "JJ"), [NameResolutions::declaration(&design, "a::n::J")]);
     for path in NameResolutions::resolutions(&design, "n::J") {
-        assert_eq!(path, [NameResolutions::decl(&design, "a::n"), NameResolutions::decl(&design, "a::n::J")]);
+        assert_eq!(path, [NameResolutions::declaration(&design, "a::n"), NameResolutions::declaration(&design, "a::n::J")]);
     }
 }
 
@@ -981,7 +981,7 @@ fn member_through_a_builtin_bound_is_deferred() {
     // A member `Repr` has still resolves, beside another library bound.
     assert_eq!(NameResolutions::one(&design, "T::WIDTH")[1], Resolution::Declaration(design.std_crate().find("traits::Repr::WIDTH").unwrap().id()));
     // A user trait bound resolves to the trait's own item.
-    assert_eq!(NameResolutions::one(&design, "T::run")[1], NameResolutions::decl(&design, "Tr::run"));
+    assert_eq!(NameResolutions::one(&design, "T::run")[1], NameResolutions::declaration(&design, "Tr::run"));
 }
 
 // ---- E0162: one name per table per namespace (POL-04) ------------------------------------------
@@ -1044,7 +1044,7 @@ mod v { use super::a::*; use super::u::*; const Z: f64 = K; }
 ";
     let design = PomSource::build(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(NameResolutions::one(&design, "K"), [NameResolutions::decl(&design, "a::K")]);
+    assert_eq!(NameResolutions::one(&design, "K"), [NameResolutions::declaration(&design, "a::K")]);
 }
 
 #[test]
@@ -1068,7 +1068,7 @@ fn identifier_pattern_naming_none_is_a_path() {
     let src = "fn f(o: Option<u32>) -> Option<u32> { match o { None => None, Some(x) => Some(x) } }\n";
     let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    let found = NameResolutions::ident_patterns(&design, "None");
+    let found = NameResolutions::identifier_patterns(&design, "None");
     assert_eq!(found.len(), 1);
     let (_, res, binding) = found[0];
     // `None` is the unit variant `std/option.msl` declares (T111, S6)
@@ -1078,7 +1078,7 @@ fn identifier_pattern_naming_none_is_a_path() {
     // The arm's scope holds no name `None`: the body's `None` is the variant too.
     assert_eq!(NameResolutions::one(&design, "None"), [none]);
     // `x` stays a binding.
-    assert!(NameResolutions::is_binding(&design, NameResolutions::ident_patterns(&design, "x")[0].2));
+    assert!(NameResolutions::is_binding(&design, NameResolutions::identifier_patterns(&design, "x")[0].2));
 }
 
 #[test]
@@ -1099,12 +1099,12 @@ fn f(n: u32, e: E, u: U, a: Option<u32>) -> u32 {
     let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for (name, expected) in [
-        ("ZERO", NameResolutions::decl(&design, "ZERO")),
-        ("A", NameResolutions::decl(&design, "E::A")),
-        ("U", NameResolutions::decl(&design, "U")),
+        ("ZERO", NameResolutions::declaration(&design, "ZERO")),
+        ("A", NameResolutions::declaration(&design, "E::A")),
+        ("U", NameResolutions::declaration(&design, "U")),
         ("None", Resolution::Declaration(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"))),
     ] {
-        let found = NameResolutions::ident_patterns(&design, name);
+        let found = NameResolutions::identifier_patterns(&design, name);
         assert_eq!(found.len(), 1, "{name}");
         let (id, res, binding) = found[0];
         assert_eq!(res, expected, "{name}");
@@ -1133,14 +1133,14 @@ fn f(o: Option<u32>, e: E) -> u32 {
     let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for name in ["y", "m", "r", "whole", "nothing", "g", "B", "local"] {
-        for (_, res, binding) in NameResolutions::ident_patterns(&design, name) {
+        for (_, res, binding) in NameResolutions::identifier_patterns(&design, name) {
             assert_eq!(res, Resolution::Unresolved, "{name}");
             assert!(NameResolutions::is_binding(&design, binding), "{name}");
         }
     }
     // A later use resolves to the binding the pattern made.
     for name in ["whole", "nothing", "local"] {
-        let (_, _, binding) = *NameResolutions::ident_patterns(&design, name).last().unwrap();
+        let (_, _, binding) = *NameResolutions::identifier_patterns(&design, name).last().unwrap();
         let uses = NameResolutions::resolutions(&design, name);
         assert_eq!(uses.last().unwrap(), &[Resolution::Declaration(binding)], "{name}");
     }
@@ -1242,7 +1242,7 @@ fn is_intrinsic_reads_the_abi() {
 }
 
 #[test]
-fn extern_c_fn_is_not_intrinsic() {
+fn extern_abi_fn_is_not_intrinsic() {
     // STD-04 AC 5: no diagnostic, and not intrinsic.
     let design = PomSource::build("extern \"C\" fn g(x: f64) -> f64;\n");
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
@@ -1274,7 +1274,7 @@ fn self_assoc_resolves_through_repr_supertrait() {
     let member = design.std_crate().find("traits::Repr::WIDTH").expect("`Repr::WIDTH` is declared in std").id();
     // the model's own path comes first; `Repr` itself writes `Self::WIDTH` twice in `std/traits.msl`
     let res = NameResolutions::resolutions(&design, "Self::WIDTH").remove(0);
-    assert_eq!(res, [NameResolutions::decl(&design, "Known"), Resolution::Declaration(member)]);
+    assert_eq!(res, [NameResolutions::declaration(&design, "Known"), Resolution::Declaration(member)]);
 }
 
 #[test]
@@ -1282,7 +1282,7 @@ fn self_assoc_resolves_through_a_user_supertrait() {
     // STD-05 AC 2.
     let design = PomSource::build("trait Base { const K: u32 = 1; }\ntrait Sub: Base { fn k(self) -> u32 { Self::K } }\n");
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(NameResolutions::one(&design, "Self::K"), [NameResolutions::decl(&design, "Sub"), NameResolutions::decl(&design, "Base::K")]);
+    assert_eq!(NameResolutions::one(&design, "Self::K"), [NameResolutions::declaration(&design, "Sub"), NameResolutions::declaration(&design, "Base::K")]);
 }
 
 #[test]
@@ -1312,10 +1312,10 @@ fn blanket_method_resolves_on_a_carrier() {
     // STD-06 AC 1: no built-in, no nature impl, a blanket `impl<T: Repr> Known for T`.
     let design = PomSource::with_traits(&format!("{BLANKET}module M(p: Lvl) {{ let a = p.known(); }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::decl(&design, "Known::known"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::declaration(&design, "Known::known"));
     // An unbounded blanket `impl<T> Known for T` reads the same.
     let unbounded = PomSource::with_traits("trait Known { fn known(self) -> bool; }\nimpl<T> Known for T { fn known(self) -> bool { true } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let a = p.known(); }\n");
-    assert_eq!(PreludeDesign::member_resolution(&unbounded, "p.known()"), NameResolutions::decl(&unbounded, "Known::known"));
+    assert_eq!(PreludeDesign::member_resolution(&unbounded, "p.known()"), NameResolutions::declaration(&unbounded, "Known::known"));
 }
 
 #[test]
@@ -1330,9 +1330,9 @@ fn a_blanket_trait_out_of_scope_never_links() {
     }
     // Imported by name or by glob: in scope.
     let named = PomSource::with_traits(&format!("{}use a::Hidden;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
-    assert_eq!(PreludeDesign::member_resolution(&named, "p.zz()"), NameResolutions::decl(&named, "a::Hidden::zz"));
+    assert_eq!(PreludeDesign::member_resolution(&named, "p.zz()"), NameResolutions::declaration(&named, "a::Hidden::zz"));
     let glob = PomSource::with_traits(&format!("{}use a::*;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", body("pub ")));
-    assert_eq!(PreludeDesign::member_resolution(&glob, "p.zz()"), NameResolutions::decl(&glob, "a::Hidden::zz"));
+    assert_eq!(PreludeDesign::member_resolution(&glob, "p.zz()"), NameResolutions::declaration(&glob, "a::Hidden::zz"));
     // Declared in the namespace of the call, though the call sits in a nested module's namespace
     // that did not import it: not in scope there.
     let nested = PomSource::with_traits(&format!("{}mod b {{ module M(p: super::Lvl) {{ let x = p.zz(); }} }}\n", body("pub ")));
@@ -1359,7 +1359,7 @@ fn a_trait_imported_under_an_alias_is_in_scope() {
     // N2: `use a::Hidden as H;` binds `H`, and the trait's methods are in scope all the same.
     let src = format!("{}use a::Hidden as H;\nmodule M(p: Lvl) {{ let x = p.zz(); }}\n", "mod a { pub trait Hidden { fn zz(self) -> bool; } impl<T: Repr> Hidden for T { fn zz(self) -> bool { true } } }\nnature Lvl { value: f64 }\n");
     let design = PomSource::with_traits(&src);
-    assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::decl(&design, "a::Hidden::zz"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::declaration(&design, "a::Hidden::zz"));
 }
 
 #[test]
@@ -1370,7 +1370,7 @@ fn two_visible_blankets_keep_declaration_order() {
         "trait A { fn zz(self) -> bool; }\ntrait B { fn zz(self) -> bool; }\nimpl<T: Repr> A for T { fn zz(self) -> bool { true } }\nimpl<T: Repr> B for T { fn zz(self) -> bool { false } }\nnature Lvl { value: f64 }\nmodule M(p: Lvl) { let x = p.zz(); }\n",
     );
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::decl(&design, "A::zz"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "p.zz()"), NameResolutions::declaration(&design, "A::zz"));
 }
 
 #[test]
@@ -1378,7 +1378,7 @@ fn blanket_method_resolves_on_self_in_a_nature_impl() {
     // STD-06 AC 2.
     let design = PomSource::with_traits(&format!("{BLANKET}impl Lvl {{ fn again(self) -> bool {{ self.known() }} }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(PreludeDesign::member_resolution(&design, "self.known()"), NameResolutions::decl(&design, "Known::known"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "self.known()"), NameResolutions::declaration(&design, "Known::known"));
 }
 
 #[test]
@@ -1386,7 +1386,7 @@ fn a_nature_impl_wins_over_a_blanket() {
     // STD-06 AC 3.
     let design = PomSource::with_traits(&format!("{BLANKET}impl Lvl {{ fn known(self) -> bool {{ false }} }}\nmodule M(p: Lvl) {{ let a = p.known(); }}\n"));
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
-    assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::decl(&design, "impl Lvl.known"));
+    assert_eq!(PreludeDesign::member_resolution(&design, "p.known()"), NameResolutions::declaration(&design, "impl Lvl.known"));
 }
 
 #[test]
@@ -1425,7 +1425,7 @@ module M(p: Lvl) { let a = p.known(); let b = p.known_or(1.0); let c = p.is_know
 }
 
 #[test]
-fn k_b_resolves_to_std_constants() {
+fn boltzmann_constant_resolves_to_std_constants() {
     // STD-15 AC 2: a model naming `K_B` reaches the constant of `std::constants`.
     let design = Design::builder().source("top.msl", "const X: f64 = K_B;\n").build();
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());

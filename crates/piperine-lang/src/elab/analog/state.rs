@@ -31,7 +31,7 @@ pub(in crate::elab) struct AnalogScope {
     /// The `limit` sites met so far.
     pub(in crate::elab) limits: Vec<AnalogSite>,
     /// The `ac_stim` sites met so far.
-    pub(in crate::elab) stims: Vec<AnalogSite>,
+    pub(in crate::elab) stimuli: Vec<AnalogSite>,
     /// The branches the contributions name, in order of first contribution.
     pub(in crate::elab) branches: Vec<Branch>,
     /// How many closure bodies and `Option` method bodies the code being lowered sits in: a

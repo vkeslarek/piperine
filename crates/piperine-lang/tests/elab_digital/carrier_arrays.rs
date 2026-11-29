@@ -34,7 +34,7 @@ impl Read<'_> {
 }
 
 #[test]
-fn arrays_of_carriers_and_nodes_declare_one_carrier_and_k_nodes() {
+fn arrays_of_carriers_and_nodes_declare_one_carrier_and_count_nodes() {
     // CV-23 AC 1, CV-27 AC 1: `signal x: [N; K]` of a discrete nature is one carrier of `K` elements (no carrier per
     // element), `[x; K]` its initial value for every element, `[a, b, c]` one for each; an array of nodes is `K` nodes
     // named `bl[0]` to `bl[K-1]` and one `NodeArray`

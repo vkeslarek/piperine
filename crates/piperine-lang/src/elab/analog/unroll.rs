@@ -110,7 +110,7 @@ impl AnalogLowering<'_, '_, '_> {
         if !scope.analog.in_analog_block {
             return None;
         }
-        let node = self.state.design.expression_node(self.peel_parens(expr)).clone();
+        let node = self.state.design.expression_node(self.peel_parentheses(expr)).clone();
         let body = match &node.kind {
             BodyExpressionKind::For { body, .. } | BodyExpressionKind::While { body, .. } | BodyExpressionKind::Loop { body } => body.clone(),
             _ => return None,
@@ -120,7 +120,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.not_constant(scope, node.span, held, "a `while` or a `loop` has no trip count");
             return Some(false);
         };
-        let iter = self.peel_parens(*iter);
+        let iter = self.peel_parentheses(*iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
             self.not_constant(scope, node.span, held, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
@@ -152,16 +152,16 @@ impl AnalogLowering<'_, '_, '_> {
             },
             _ => false,
         };
-        if self.body_exprs(body).iter().any(node_element) {
+        if self.body_expressions(body).iter().any(node_element) {
             return Some(Held::NodeElement);
         }
         let delay = |expr: &BodyExpressionId| matches!(self.state.types.callee(*expr), Some(Callee::CoreModule(LanguageItem::Delay)));
-        self.body_exprs(body).iter().any(delay).then_some(Held::Delay)
+        self.body_expressions(body).iter().any(delay).then_some(Held::Delay)
     }
 
     /// The placements of hoisted modules inside `body`.
     fn placements_in(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
-        self.body_exprs(body).into_iter().filter(|e| self.hoisted_callee(*e).is_some()).collect()
+        self.body_expressions(body).into_iter().filter(|e| self.hoisted_callee(*e).is_some()).collect()
     }
 
     /// The placements of hoisted modules that `module` writes inside a loop: hoisted by the
@@ -192,7 +192,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// `E0351` when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
     fn trip_range(&mut self, scope: &Scope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, held: Held, span: Span) -> Option<(i128, i128)> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        let (low, high) = (self.state.consts.value(lo, &bindings), self.state.consts.value(hi, &bindings));
+        let (low, high) = (self.state.constants.value(lo, &bindings), self.state.constants.value(hi, &bindings));
         let (first, last) = match (low, high) {
             (Ok(TypeConstant::Integer(first)), Ok(TypeConstant::Integer(last))) => (first, last),
             (Err(fault @ ConstFault::Panic { .. }), _) | (_, Err(fault @ ConstFault::Panic { .. })) => {
@@ -223,7 +223,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// iteration appended to `out`; `false` after a diagnostic. Each iteration hoists its placements
     /// and derivative sites afresh: the body is a different expression there.
     fn unroll(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, variable: Option<DeclarationId>, (first, end): (i128, i128), body: &BlockNode) -> bool {
-        let inside = self.body_exprs(body);
+        let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
         for value in first..end {
@@ -242,7 +242,7 @@ impl AnalogLowering<'_, '_, '_> {
             };
             out.extend(stmts);
             if let Some(tail) = tail {
-                out.push(self.stmt(Statement::Expression(tail)));
+                out.push(self.statement(Statement::Expression(tail)));
             }
         }
         if let Some(variable) = variable {
@@ -261,7 +261,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(holds);
         }
         let bindings = self.unrolled_bindings(scope)?;
-        match self.state.consts.value(cond, &bindings) {
+        match self.state.constants.value(cond, &bindings) {
             Ok(TypeConstant::Bool(holds)) => Some(holds),
             _ => None,
         }
@@ -274,7 +274,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(selected);
         }
         let bindings = self.unrolled_bindings(scope)?;
-        let subject = self.state.consts.value(scrutinee, &bindings).ok()?;
+        let subject = self.state.constants.value(scrutinee, &bindings).ok()?;
         for (position, arm) in arms.iter().enumerate() {
             if arm.guard.is_some() {
                 return None;
@@ -299,7 +299,7 @@ impl AnalogLowering<'_, '_, '_> {
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return Vec::new() };
         let Some(body) = &f.body else { return Vec::new() };
         let mut found = Vec::new();
-        for expr in self.body_exprs(body) {
+        for expr in self.body_expressions(body) {
             if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. })
                 && let Some(Callee::Function(callee)) = self.state.types.callee(expr)
                 && !found.contains(&callee)
@@ -395,7 +395,7 @@ impl AnalogLowering<'_, '_, '_> {
         // The arguments are read where the call stands, before any parameter is rebound.
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
-        let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.consts.value(arg, &bindings).ok())).collect();
+        let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.constants.value(arg, &bindings).ok())).collect();
         let arguments = self.values().lower_arguments(scope, expr, function)?;
         let (saved_locals, saved_unrolled) = (scope.values.local_index.clone(), scope.values.unrolled.clone());
         let mut stmts = Vec::new();
@@ -410,7 +410,7 @@ impl AnalogLowering<'_, '_, '_> {
             if let Some(Some(value)) = folded.get(k) {
                 scope.values.unrolled.bind(*param, *value);
             }
-            stmts.push(self.stmt(Statement::Let { local, initial_value: init }));
+            stmts.push(self.statement(Statement::Let { local, initial_value: init }));
         }
         scope.analog.expanding.push(Expansion { function, decisions: scope.values.decisions });
         let lowered = crate::stack::Stack::deep(|| self.values().lower_statements(scope, &body.statements));
@@ -425,6 +425,6 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether `body` holds an exit an expansion cannot place: `return` or `?`.
     fn expands_forms_it_cannot(&self, body: &BlockNode) -> bool {
-        self.body_exprs(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
+        self.body_expressions(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
     }
 }

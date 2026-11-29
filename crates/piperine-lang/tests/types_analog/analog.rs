@@ -179,7 +179,7 @@ fn bound_step_out_of_analog_is_refused_by_its_class_e0450() {
 }
 
 #[test]
-fn freq_analysis_kinds_and_bound_step_type() {
+fn frequency_analysis_kinds_and_bound_step_type() {
     // FIX-09 to FIX-11 (§14.4, §14.10): `freq()` is an `f64`, `analysis(kind)` a `bool` for each
     // of `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`, and `bound_step(dt)` a statement
     // of `analog` that takes one `f64`.

@@ -7,7 +7,7 @@ use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// `expr` without the parentheses around it.
-    pub(in crate::elab) fn peel_parens(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
+    pub(in crate::elab) fn peel_parentheses(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(expr).kind {
             expr = *inner;
         }
@@ -91,7 +91,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Every expression owned by `module` or by one of its behaviors.
-    pub(in crate::elab) fn module_exprs(&self, module: DeclarationId) -> Vec<BodyExpressionId> {
+    pub(in crate::elab) fn module_expressions(&self, module: DeclarationId) -> Vec<BodyExpressionId> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let behaviors = &data.behaviors;
         let inside = |mut owner: DeclarationId| loop {
@@ -107,7 +107,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Every expression of `body`, nested ones included.
-    pub(in crate::elab) fn body_exprs(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+    pub(in crate::elab) fn body_expressions(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
         let mut inside = Vec::new();
         for expr in crate::pom::BodyWalk::new(self.state.design).block_expressions(body) {
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
@@ -152,7 +152,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The `impl Resolve` of `nature` the first drive of the resolved carrier `decl` picked. A carrier of a nature parameter
-    /// bound by `Resolve<X, V>` picked the bound (the checker saw no concrete nature): the instance's nature answers with its
+    /// bound by `Resolve<X, StandardValue>` picked the bound (the checker saw no concrete nature): the instance's nature answers with its
     /// `impl` whose drive type is `X`. `None` when no drive picked one.
     pub(in crate::elab) fn concrete_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<DeclarationId> {
         let picked = self.state.types.carrier_drive_impls(decl).first().copied()?;
@@ -186,7 +186,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// a generic type bounded by `Fn(..)` (`s(5.0)` with `s: C`) places the module of the template the param holds in the frame
     /// being lowered.
     pub(in crate::elab) fn hoisted_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        self.placed_module(call, self.state.consts.frame_params()).filter(|m| self.is_hoisted(*m))
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m))
     }
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier
@@ -224,7 +224,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         if !self.is_module_param(*via) {
             return None;
         }
-        keys.get(*via).and_then(|number| self.state.consts.templates().get(number)).map(|template| template.module)
+        keys.get(*via).and_then(|number| self.state.constants.templates().get(number)).map(|template| template.module)
     }
 
     /// Whether a placement of `module` is hoisted into the body that places it (Appendix C.1.1): it

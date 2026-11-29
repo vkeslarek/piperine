@@ -191,7 +191,7 @@ impl Fixture {
 
 impl Removed {
     const fn removed(row: &'static str, src: &'static str, code: &'static str, message: &'static str, help: &'static str) -> Removed {
-        Removed { row, src, code, message, help }
+        Removed { row, source: src, code, message, help }
     }
 }
 
@@ -220,7 +220,7 @@ fn nesting_without_delimiters_is_also_bounded() {
 }
 
 #[test]
-fn plus_gt_and_commit_inside_an_expression_report_e0907() {
+fn plus_greater_than_and_commit_inside_an_expression_report_e0907() {
     // Appendix A.5 rule 6 / A.6: neither token is an expression operator.
     for (src, at) in [("let x = a +> b;", 10), ("f(a <- b)", 4), ("c = (a +> b);", 7)] {
         let wrapped = format!("{{ {src} }}");
@@ -1000,7 +1000,7 @@ fn forms_outside_the_grammar_are_parse_errors() {
 /// and a phrase its help holds (it names what to write instead).
 struct Removed {
     row: &'static str,
-    src: &'static str,
+    source: &'static str,
     code: &'static str,
     message: &'static str,
     help: &'static str,
@@ -1064,12 +1064,12 @@ fn removed_rust_forms_report_targeted_messages() {
     // POL-09 AC 5: one diagnostic per use, the code of its row, a message that
     // names the form and a help that names what to write instead.
     for r in REMOVED {
-        let parsed = SourceParser::parse(r.src);
-        assert_eq!(parsed.diagnostics.len(), 1, "{}: {:?}", r.src, parsed.diagnostics);
+        let parsed = SourceParser::parse(r.source);
+        assert_eq!(parsed.diagnostics.len(), 1, "{}: {:?}", r.source, parsed.diagnostics);
         let d = &parsed.diagnostics[0];
-        assert_eq!(d.code, r.code, "{}", r.src);
-        assert!(d.message.contains(r.message), "{}: message {:?} lacks {:?}", r.src, d.message, r.message);
-        assert!(d.help.as_deref().is_some_and(|h| h.contains(r.help)), "{}: help {:?} lacks {:?}", r.src, d.help, r.help);
+        assert_eq!(d.code, r.code, "{}", r.source);
+        assert!(d.message.contains(r.message), "{}: message {:?} lacks {:?}", r.source, d.message, r.message);
+        assert!(d.help.as_deref().is_some_and(|h| h.contains(r.help)), "{}: help {:?} lacks {:?}", r.source, d.help, r.help);
     }
     // The existing spans of `type` and `static` hold: the keyword.
     assert_eq!(ParsedFaults::codes("type A = u8;"), [("E0903", Span::new(0, 4))]);
@@ -1094,7 +1094,7 @@ fn removed_rust_forms_report_targeted_messages() {
 }
 
 #[test]
-fn every_b36_row_has_a_fixture() {
+fn every_error_code_row_has_a_fixture() {
     // POL-09 AC 6: one fixture at least per row of B.3.6, matched by the first cell.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/appendix_b_grammar.md");
     let text = std::fs::read_to_string(path).expect("appendix B is UTF-8");

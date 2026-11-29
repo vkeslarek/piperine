@@ -45,7 +45,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The node expression `expr` names once every choice in it is folded: itself when it is no choice.
     fn fold_choice(&mut self, within: &mut ChoiceScope, expr: BodyExpressionId) -> Option<BodyExpressionId> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::If { condition: cond, then, else_ } => match self.choice_value(within, cond) {
                 Ok(TypeConstant::Bool(true)) => self.fold_block(within, &then),
@@ -74,7 +74,7 @@ impl AnalogLowering<'_, '_, '_> {
             let (binding, init) = (*binding, *init);
             if matches!(self.typed_local(binding), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
                 within.nodes.insert(binding, init);
-            } else if let Ok(value) = self.state.consts.value(init, &within.bindings) {
+            } else if let Ok(value) = self.state.constants.value(init, &within.bindings) {
                 within.bindings.bind(binding, value);
             }
         }
@@ -88,7 +88,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// params and constants is one).
     fn choice_value(&mut self, within: &mut ChoiceScope, expr: BodyExpressionId) -> Result<TypeConstant, crate::elab::consts::ConstFault> {
         self.bind_read_lets(within, expr);
-        self.state.consts.value_in_a_scope_of_its_own(expr, &within.bindings)
+        self.state.constants.value_in_a_scope_of_its_own(expr, &within.bindings)
     }
 
     /// Binds every `let` `expr` reads that is not bound yet to the constant of its initializer, the `let`s that initializer reads
@@ -108,7 +108,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             let Some(init) = self.let_initializer(local) else { continue };
             self.bind_read_lets(within, init);
-            if let Ok(value) = self.state.consts.value(init, &within.bindings) {
+            if let Ok(value) = self.state.constants.value(init, &within.bindings) {
                 within.bindings.bind(local, value);
             }
         }
@@ -141,7 +141,7 @@ impl AnalogLowering<'_, '_, '_> {
                 self.bind_read_lets(within, child);
             }
         }
-        self.state.consts.local_after(at, &stmts[from..to], local, &within.bindings)
+        self.state.constants.local_after(at, &stmts[from..to], local, &within.bindings)
     }
 
     /// The body of the arm of a `match` over `scrutinee` that its constant selects: the first whose pattern holds and whose guard

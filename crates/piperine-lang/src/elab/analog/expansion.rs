@@ -126,10 +126,10 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `expand` under the substitution of the instance, when there is one.
     fn expand_under(&mut self, scope: &mut Scope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<LoweredExpr> {
-        let outer = substitution.map(|substitution| self.state.consts.set_substitution(substitution));
+        let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
         let expanded = self.expand(scope, call, function, &slots);
         if let Some(outer) = outer {
-            self.state.consts.set_substitution(outer);
+            self.state.constants.set_substitution(outer);
         }
         expanded
     }
@@ -206,7 +206,7 @@ impl AnalogLowering<'_, '_, '_> {
                 },
                 (_, Some(arg)) => {
                     let folded = self.fold_scalar(scope, arg);
-                    Argument::Value { param: *param, value: self.values().lower_expr(scope, arg)?, folded }
+                    Argument::Value { param: *param, value: self.values().lower_expression(scope, arg)?, folded }
                 }
             };
             arguments.push(argument);
@@ -218,7 +218,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// scalar constant here.
     pub(super) fn fold_scalar(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        match self.state.consts.value(expr, &bindings) {
+        match self.state.constants.value(expr, &bindings) {
             Ok(constant @ (TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => Some(constant),
             _ => None,
         }

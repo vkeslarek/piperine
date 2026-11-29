@@ -12,17 +12,17 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The type the checker gave `expr`, with the generic parameters of the instance being lowered
     /// replaced by their arguments: the one read of the type table of an expression (`ConstEval::typed`).
     pub(in crate::elab) fn typed(&self, expr: BodyExpressionId) -> Option<CheckedType> {
-        self.state.consts.typed(expr).map(|ty| self.with_hand_written_widths(&ty))
+        self.state.constants.typed(expr).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The type of the binding `binding` under the substitution.
     pub(in crate::elab) fn typed_local(&self, binding: DeclarationId) -> Option<CheckedType> {
-        self.state.consts.typed_local(binding).map(|ty| self.with_hand_written_widths(&ty))
+        self.state.constants.typed_local(binding).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The type the type node `ty` writes, under the substitution.
     pub(in crate::elab) fn typed_written(&self, ty: crate::pom::TypeId) -> Option<CheckedType> {
-        self.state.consts.typed_written(ty).map(|ty| self.with_hand_written_widths(&ty))
+        self.state.constants.typed_written(ty).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The IR type of a type of the subset; `None` when no value has it in the IR.
@@ -36,7 +36,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         match ty {
             CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
                 let element = Box::new(self.with_hand_written_widths(element));
-                let width = match self.state.consts.substitution().get(*parameter) {
+                let width = match self.state.constants.substitution().get(*parameter) {
                     Some(GenericValue::Type(given)) => self.level_count(given),
                     _ => None,
                 };

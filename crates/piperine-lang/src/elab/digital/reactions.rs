@@ -17,19 +17,19 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(target) = &target {
             self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
         }
-        let wanted = target.as_ref().map(|t| t.ty.clone());
+        let wanted = target.as_ref().map(|t| t.value_type.clone());
         let value = match &wanted {
             Some(ty) => self.values().lower_stored(scope, value, ty),
-            None => self.values().lower_expr(scope, value),
+            None => self.values().lower_expression(scope, value),
         };
         let after = match after {
-            Some(after) => self.values().lower_expr(scope, after).map(Some),
+            Some(after) => self.values().lower_expression(scope, after).map(Some),
             None => Some(None),
         };
         match (target, value, after) {
             (Some(target), Some(value), Some(after)) => {
                 self.state.digital.structure.committed.insert(target.carrier);
-                out.push(self.stmt(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
+                out.push(self.statement(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
                 true
             }
             _ => false,

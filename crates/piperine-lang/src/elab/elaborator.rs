@@ -134,7 +134,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// `Constant::Wide` and `Expr::Wide` the elaboration emitted names the entry it was made as
     /// (`consts/numbers.rs`).
     fn sync_wides(&mut self) {
-        for data in self.state.consts.take_new_wides() {
+        for data in self.state.constants.take_new_wides() {
             self.state.builder.wide(data);
         }
     }
@@ -283,7 +283,7 @@ mod tests {
         elaboration.state.structure.frames = vec![Frame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
         let origin = piperine_ir::IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 };
-        elaboration.values().constant_expr(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
+        elaboration.values().constant_expression(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
         let codes: Vec<&str> = elaboration.state.diagnostics.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);
         let found = &elaboration.state.diagnostics[0];

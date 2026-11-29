@@ -87,7 +87,7 @@ impl ConstEval<'_, '_> {
     }
 
     fn panic(expr: BodyExpressionId, what: &str) -> ConstFault {
-        ConstFault::Panic { expr, what: what.to_string() }
+        ConstFault::Panic { expression: expr, what: what.to_string() }
     }
 
     /// A literal of a number width: a float read in its own format from its text (A.8 rule 8,
@@ -471,7 +471,7 @@ impl ConstEval<'_, '_> {
         let Some(width) = self.width(expr) else {
             return Err(ConstFault::refused(expr, ConstantForm::IntegerOperatorOutsideIntegerType));
         };
-        let panic = |what: &str| Err(ConstFault::Panic { expr, what: what.to_string() });
+        let panic = |what: &str| Err(ConstFault::Panic { expression: expr, what: what.to_string() });
         let value = match op {
             BinOp::Add => a.wrapping_add(b),
             BinOp::Sub => a.wrapping_sub(b),

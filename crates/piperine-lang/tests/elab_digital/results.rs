@@ -52,16 +52,16 @@ impl ResultReading {
     }
 
     /// Every expression a reaction's statements reach.
-    fn reaction_exprs(ir: &Ir, body: &Body, k: usize) -> Vec<ExpressionId> {
+    fn reaction_expressions(ir: &Ir, body: &Body, k: usize) -> Vec<ExpressionId> {
         body.reactions()[k].statements.iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| ResultReading::reach(ir, e)).collect()
     }
 
     /// Every expression the `analog` block reaches.
-    fn analog_exprs(ir: &Ir, body: &Body) -> Vec<ExpressionId> {
+    fn analog_expressions(ir: &Ir, body: &Body) -> Vec<ExpressionId> {
         body.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| ResultReading::reach(ir, e)).collect()
     }
 
-    fn ps_children_are_empty(ir: &Ir) -> bool {
+    fn power_switch_children_are_empty(ir: &Ir) -> bool {
         ResultReading::body(ir, "PowerSwitch").children().is_empty()
     }
 }
@@ -124,13 +124,13 @@ fn value_inputs_are_substituted_at_each_read() {
     let ir = SourceElaboration::ir(&ResultSources::power_switch(&["p"]), "Top");
     let ps = ResultReading::body(&ir, "PowerSwitch");
     let x = ResultReading::index_of(&ps, "gate.x");
-    let analog = ResultReading::analog_exprs(&ir, &ps);
+    let analog = ResultReading::analog_expressions(&ir, &ps);
     assert!(analog.iter().any(|e| ir.expression(*e) == &Expression::Carrier(x)), "`x` reads `gate.x`");
     assert!(analog.iter().any(|e| ir.expression(*e) == &Expression::Environment(ValueEnvironment::Time)) && analog.iter().any(|e| ir.expression(*e) == &Expression::Environment(ValueEnvironment::Static)), "the result reads `now()` and `is_static()`");
     let tsw = ps.params().iter().position(|p| p.name == "tsw").expect("tsw") as u32;
     // `dt <- if to > y { tr.unwrap_or(0.0) } else if to < y { tf.unwrap_or(0.0) } else { 0.0 }`.
     let dt = ResultReading::index_of(&ps, "gate.dt");
-    let commits_of_dt: Vec<ExpressionId> = ps.reactions().iter().enumerate().flat_map(|(k, _)| ResultReading::reaction_exprs(&ir, &ps, k)).filter(|e| matches!(ir.expression(*e), Expression::Block { .. })).flat_map(|b| {
+    let commits_of_dt: Vec<ExpressionId> = ps.reactions().iter().enumerate().flat_map(|(k, _)| ResultReading::reaction_expressions(&ir, &ps, k)).filter(|e| matches!(ir.expression(*e), Expression::Block { .. })).flat_map(|b| {
         let Expression::Block { statements: stmts, .. } = ir.expression(b) else { return Vec::new() };
         stmts.iter().filter_map(|s| match ir.statement(*s) {
             Statement::Commit { carrier, value, .. } if *carrier == dt => Some(*value),
@@ -190,7 +190,7 @@ fn a_result_module_gets_no_body_and_no_instance() {
     let ir = SourceElaboration::ir(&ResultSources::power_switch(&["p"]), "Top");
     assert!(ir.bodies().all(|b| b.name() != "transition"), "no body for `transition`");
     assert_eq!(ir.instances().map(|i| i.path().to_string()).collect::<Vec<_>>(), ["Top", "Top.p"], "no instance for `gate`");
-    assert!(ResultReading::ps_children_are_empty(&ir));
+    assert!(ResultReading::power_switch_children_are_empty(&ir));
     let ir = SourceElaboration::ir(A2D, "Top");
     assert!(ir.bodies().all(|b| b.name() != "above" && b.name() != "init"));
     assert_eq!(ir.instances().count(), 2);
@@ -216,7 +216,7 @@ fn an_expression_at_a_discrete_input_drives_the_hoisted_carrier() {
 }
 
 #[test]
-fn the_stdlib_d2a_gives_transition_the_level_of_its_input() {
+fn the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input() {
     // msl-digital T66, as part VII 22.4.1 writes `D2A` since explicit-unknowns T23 (replaces
     // `the_stdlib_d2a_reads_its_match_scrutinee_at_each_test`, which held `match d.known() { Some(true) => 1.0,
     // Some(false) => 0.0, None => 0.5 }`): `transition` gets `if d { 1.0 } else { 0.0 }` at its discrete input, a
@@ -253,7 +253,7 @@ fn at_now_and_static_lower_to_their_nodes() {
     assert!(at[0].1.is_some(), "`dt > 0.0` guards it");
     // The edge reaction commits `t0 <- now()`; the two others run under `if static()` and
     // `if !static()` (their guards read the analysis).
-    let reads: Vec<&Expression> = (0..ps.reactions().len()).flat_map(|k| ResultReading::reaction_exprs(&ir, &ps, k)).map(|e| ir.expression(e)).collect();
+    let reads: Vec<&Expression> = (0..ps.reactions().len()).flat_map(|k| ResultReading::reaction_expressions(&ir, &ps, k)).map(|e| ir.expression(e)).collect();
     assert!(reads.contains(&&Expression::Environment(ValueEnvironment::Time)) && reads.contains(&&Expression::Environment(ValueEnvironment::Static)));
     let text = ir.print_structural();
     assert!(text.contains("if static() { gate.y0 <- gate.x; gate.y1 <- gate.x }"), "{text}");
@@ -390,7 +390,7 @@ fn an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves() {
     let ir = SourceElaboration::ir(&src, "Top");
     let top = ResultReading::body(&ir, "Top");
     let printed = ir.print_structural();
-    assert!(!ResultReading::reaction_exprs(&ir, &top, 0).is_empty() && printed.contains("some <- h.x.is") && printed.contains("n <- if h.x.is"), "the reaction reads the two halves of the result:\n{printed}");
+    assert!(!ResultReading::reaction_expressions(&ir, &top, 0).is_empty() && printed.contains("some <- h.x.is") && printed.contains("n <- if h.x.is"), "the reaction reads the two halves of the result:\n{printed}");
 }
 
 #[test]

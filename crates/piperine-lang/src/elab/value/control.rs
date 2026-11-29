@@ -33,7 +33,7 @@ impl ValueLowering<'_, '_, '_> {
         let slot = &mut scope.values.locals[local as usize];
         slot.value_type = ty;
         slot.mutable = true;
-        out.push(self.stmt(Statement::Let { local, initial_value: init }));
+        out.push(self.statement(Statement::Let { local, initial_value: init }));
         true
     }
 
@@ -50,20 +50,20 @@ impl ValueLowering<'_, '_, '_> {
         if op.is_some()
             && let Some(Callee::Method(function)) = self.state.types.callee(expr)
         {
-            let origin = self.expr_origin(expr);
+            let origin = self.expression_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
-            out.push(self.stmt(Statement::Assign { place, operator: None, value }));
+            out.push(self.statement(Statement::Assign { place, operator: None, value }));
             return true;
         }
-        let Some(value) = self.lower_expr(scope, rhs) else { return false };
+        let Some(value) = self.lower_expression(scope, rhs) else { return false };
         let op = op.map(Self::binary_op);
-        out.push(self.stmt(Statement::Assign { place, operator: op, value }));
+        out.push(self.statement(Statement::Assign { place, operator: op, value }));
         true
     }
 
     /// An assignment where a value is read (`if c { x = 1.0 }` without braces, a match arm): a
     /// block of the one statement, of type `()`.
-    pub(super) fn lower_assignment_expr(&mut self, scope: &mut Scope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_assignment_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut stmts = Vec::new();
         if !self.lower_assignment(scope, &mut stmts, expr) {
             return None;
@@ -73,7 +73,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The IR local an assignment's target names: a `let mut` or deferred local.
     pub(super) fn assigned_local(&mut self, scope: &Scope, target: BodyExpressionId) -> Option<u32> {
-        let node = self.state.design.expression_node(self.peel_parens(target)).clone();
+        let node = self.state.design.expression_node(self.peel_parentheses(target)).clone();
         let BodyExpressionKind::Path(path) = &node.kind else {
             self.refuse(scope.values.file, node.span, ValueForm::AssignmentToFieldOrElement);
             return None;
@@ -100,7 +100,7 @@ impl ValueLowering<'_, '_, '_> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
-        let cond = self.lower_expr(scope, cond)?;
+        let cond = self.lower_expression(scope, cond)?;
         let body = self.lower_loop_body(scope, body)?;
         Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
     }
@@ -117,7 +117,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let (mut stmts, tail) = lowered?;
         if let Some(tail) = tail {
-            stmts.push(self.stmt(Statement::Expression(tail)));
+            stmts.push(self.statement(Statement::Expression(tail)));
         }
         Some(stmts)
     }
@@ -135,12 +135,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `for k in low..high { body }` (or `..=`) over an integer range: a `ForRange`.
     pub(super) fn lower_for(&mut self, scope: &mut Scope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
-        let node = self.state.design.expression_node(self.peel_parens(iter)).clone();
+        let node = self.state.design.expression_node(self.peel_parentheses(iter)).clone();
         // an array, an iterator chain or a named range runs as the loop of `iterators.rs`
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = node.kind else {
             return self.lower_sequence_for(scope, pat, iter, body, origin);
         };
-        let (low, high) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, hi)?);
+        let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
         let (variable, binding) = self.for_variable(scope, pat)?;
         scope.values.locals[variable as usize].value_type = self.type_of(low);
         let copy = self.assignable_copy(scope, binding, variable);
@@ -173,7 +173,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         let value = match value {
-            Some(value) => Some(self.lower_expr(scope, value)?),
+            Some(value) => Some(self.lower_expression(scope, value)?),
             None => None,
         };
         Some(self.emit_exit(Expression::Break(value), origin))

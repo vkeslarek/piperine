@@ -239,7 +239,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The constant of `expr` over `values`, or `None` after a diagnostic.
     fn fold_generation(&mut self, expr: crate::pom::BodyExpressionId, values: &Bindings, what: &str) -> Option<TypeConstant> {
-        match self.state.consts.value(expr, values) {
+        match self.state.constants.value(expr, values) {
             Ok(value) => Some(value),
             Err(fault) => {
                 self.const_fault(&fault, what);
@@ -289,7 +289,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elab) fn generated_items_complete(&mut self, decl: DeclarationId) -> bool {
         let Some(elaborated) = self.state.structure.generated.of(decl).map(Vec::len) else { return true };
         let loops = self.generation_loops(decl).len();
-        let typed = self.state.consts.typed_carrier(decl).or_else(|| self.state.consts.typed_node_array(decl));
+        let typed = self.state.constants.typed_carrier(decl).or_else(|| self.state.constants.typed_node_array(decl));
         let frame = self.state.structure.generated.frame;
         let Some(shape) = typed.and_then(|ty| self.digital().shape_in(&ty, frame)) else { return true };
         let trips: u64 = shape.dims.iter().take(loops).product();

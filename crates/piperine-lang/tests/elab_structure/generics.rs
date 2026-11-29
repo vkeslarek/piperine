@@ -13,9 +13,9 @@ use piperine_lang_fixtures::elaboration_forms::IrReading;
 
 
 /// The source files of `piperine_lang::elab`.
-struct ElabSources;
+struct ElaborationSources;
 
-impl ElabSources {
+impl ElaborationSources {
     /// Every `.rs` file below `src/elab`, with its path relative to the crate.
     fn files() -> Vec<(PathBuf, String)> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/elab");
@@ -44,7 +44,7 @@ fn the_elaborator_reads_types_only_through_the_substitution() {
     // binding and a written type only through `typed`, `typed_local` and `typed_written`, which apply the substitution
     // of the instance being lowered; the three raw reads live in `ConstEval` (`elab/consts/`) and nowhere else
     let mut direct: Vec<String> = Vec::new();
-    for (path, text) in ElabSources::files() {
+    for (path, text) in ElaborationSources::files() {
         for (number, line) in text.lines().enumerate() {
             let reads = [".types.ty(", ".types.local(", ".types.written("].iter().any(|read| line.contains(read));
             if reads && !(path.starts_with("src/elab/consts/evaluator.rs") || path.starts_with("src/elab/consts/evaluator")) {
@@ -53,7 +53,7 @@ fn the_elaborator_reads_types_only_through_the_substitution() {
         }
     }
     assert!(direct.is_empty(), "a direct read of the type table outside `ConstEval`:\n{}", direct.join("\n"));
-    let consts = ElabSources::files().into_iter().find(|(path, _)| path.ends_with("elab/consts/evaluator.rs")).map(|(_, text)| text).unwrap_or_default();
+    let consts = ElaborationSources::files().into_iter().find(|(path, _)| path.ends_with("elab/consts/evaluator.rs")).map(|(_, text)| text).unwrap_or_default();
     for helper in ["fn typed(", "fn typed_local(", "fn typed_written("] {
         assert!(consts.contains(helper), "ConstEval has `{helper}`");
     }

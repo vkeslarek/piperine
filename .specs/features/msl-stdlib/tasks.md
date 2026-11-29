@@ -816,7 +816,7 @@ Proof: run resolve | test intrinsic_fn_with_a_body_is_e0125 ... ok
 Proof: run resolve | test is_intrinsic_reads_the_abi ... ok
 
 **C24** - WHEN a file of any crate declares `extern "C" fn g(x: f64) -> f64;` THEN the POM report no diagnostic and `is_intrinsic()` be false. (STD-04, AC 5)
-Proof: run resolve | test extern_c_fn_is_not_intrinsic ... ok
+Proof: run docs | test resolve::extern_abi_fn_is_not_intrinsic ... ok
 
 **C25** - WHEN a model calls an intrinsic function of `std` THEN the POM classify the call `CallClass::Function` and resolve the callee to that declaration. (STD-04, AC 6)
 Proof: run resolve | test a_call_to_an_intrinsic_resolves ... ok
@@ -879,7 +879,7 @@ Proof: run std | test every_index_item_is_pub ... ok
 Proof: run std | test std_declares_no_core_name ... ok
 
 **C45** - The six constants of `std::constants` have the values of the table of §1: `Q` 1.602176634e-19, `K_B` 1.380649e-23, `EPS0` 8.8541878128e-12, `PI` and `E` equal to Rust's `f64` constants, `inf` written `1.0 / 0.0`. (STD-08, AC 7)
-Proof: run std | test constants_have_the_values_of_s1 ... ok
+Proof: run excerpts | test library::constants_have_the_values_of_the_standard ... ok
 
 **C46** - The modules `zi_np`, `zi_zd` and `zi_zp` each place exactly one `zi_nd`, and `laplace_np`, `laplace_zd` and `laplace_zp` exactly one `laplace_nd`. (STD-08, AC 8)
 Proof: run std | test root_forms_place_their_coefficient_form ... ok
@@ -942,13 +942,13 @@ Proof: run std | test a_replaced_std_without_an_item_is_e0161 ... ok
 Proof: run std | test transient_is_the_kind_and_tran_the_module ... ok
 
 **C66** - WHEN a fence of Part VII has the class `rust` THEN its text, with trailing whitespace of each line and leading and trailing blank lines removed, occur as consecutive whole lines of the `std` file its section maps to. (STD-11, AC 1)
-Proof: run excerpts | test every_part_vii_fence_is_in_its_file ... ok
+Proof: run excerpts | test excerpts::every_part_seven_fence_is_in_its_file ... ok
 
 **C67** - WHEN a fence of Part VII declares a module `Pi` or `MeasuredDiode`, or names `boot.hex`, THEN the fence have the class `rust,fragment`. (STD-11, AC 2)
-Proof: run excerpts | test part_vii_examples_are_fragments ... ok
+Proof: run excerpts | test excerpts::part_seven_examples_are_fragments ... ok
 
 **C68** - The guard count the fences it checked and fail when that count is under 45. (STD-11, AC 3)
-Proof: run excerpts | test the_forward_guard_covers_part_vii ... ok
+Proof: run excerpts | test excerpts::the_forward_guard_covers_part_seven ... ok
 
 **C69** - IF a `rust` fence of Part VII is not in its file THEN the guard fail and name the spec line of the fence and its first line that has no match. (STD-11, AC 4)
 Proof: run excerpts | test a_missing_fence_is_named ... ok
@@ -963,7 +963,7 @@ Proof: run excerpts | test every_std_item_is_in_a_fence ... ok
 Proof: run excerpts | test every_std_behavior_block_is_in_a_fence ... ok
 
 **C73** - The fences of §1, §4 and §11 that show `Q` to `inf`, the four natures and `Short` show them with `pub`. (STD-12, AC 3)
-Proof: run excerpts | test prelude_items_outside_part_vii_are_shown_pub ... ok
+Proof: run excerpts | test excerpts::prelude_items_outside_part_seven_are_shown_pub ... ok
 
 **C74** - IF an item of `std` is in no fence THEN the guard fail and name the `std` file, the line and the item. (STD-12, AC 4)
 Proof: run excerpts | test a_missing_item_is_named ... ok
@@ -1011,7 +1011,7 @@ Proof: run galleries | test every_gallery_lists_a_std_item ... ok
 Proof: run resolve | test the_constants_are_not_builtin ... ok
 
 **C89** - WHEN a model names `K_B` THEN the POM resolve it to `Resolution::Decl` of the constant of `std::constants`. (STD-15, AC 2)
-Proof: run resolve | test k_b_resolves_to_std_constants ... ok
+Proof: run docs | test resolve::boltzmann_constant_resolves_to_std_constants ... ok
 
 **C90** - The built-in table hold a row `Transient` of kind `Variant` and no row `Tran`. (STD-15, AC 3)
 Proof: run excerpts | test library::transient_is_the_kind_and_tran_the_module ... ok
@@ -1050,7 +1050,7 @@ Proof: run std | test std_root_comment_names_the_namespaces ... ok
 Proof: run book | test the_book_source_is_in_docs_book ... ok
 
 **C102** - WHEN `python3 docs/book/build.py` runs THEN it write `docs/book/index.html`, and that file be ignored by git. (STD-18, AC 2)
-Proof: run book | test build_py_writes_an_ignored_index ... ok
+Proof: run book | test book::build_python_writes_an_ignored_index ... ok
 
 **C103** - The file `docs/book/content.html` hold a chapter with the id `core-std` and the title "Core and standard library", placed after the chapter `packages`, and the chapter numbers be consecutive from 1. (STD-18, AC 3)
 Proof: run book | test the_core_std_chapter_follows_packages ... ok

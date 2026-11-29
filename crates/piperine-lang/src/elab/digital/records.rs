@@ -50,7 +50,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// statements appended to `out`, and `Some(false)` after a diagnostic. `None` for any other
     /// expression.
     pub(in crate::elab) fn lower_record_statement(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
-        let expr = self.peel_parens(expr);
+        let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let writer = self.reserved_writer(expr);
         match &node.kind {
@@ -92,7 +92,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             let DeclarationKind::Fn(f) = &self.state.design.declaration_data(at).kind else { continue };
             let Some(body) = &f.body else { continue };
-            for expr in self.body_exprs(body) {
+            for expr in self.body_expressions(body) {
                 if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. }) {
                     continue;
                 }
@@ -215,10 +215,10 @@ impl DigitalLowering<'_, '_, '_> {
             // `emit` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
             // written where the statement executes (`traces.rs`)
             let site = self.state.digital.structure.traces.len() as u32;
-            self.elaboration.state.digital.structure.traces.push(TraceSite { stream: index as u32, origin: self.expr_origin(expr) });
-            out.push(self.stmt(Statement::Trace { site, fields: lowered }));
+            self.elaboration.state.digital.structure.traces.push(TraceSite { stream: index as u32, origin: self.expression_origin(expr) });
+            out.push(self.statement(Statement::Trace { site, fields: lowered }));
         } else if ok {
-            out.push(self.stmt(Statement::Emit { stream: index as u32, fields: lowered }));
+            out.push(self.statement(Statement::Emit { stream: index as u32, fields: lowered }));
         }
         ok
     }
@@ -229,14 +229,14 @@ impl DigitalLowering<'_, '_, '_> {
         let (field_name, value) = match field {
             SiteField::Written { name, value } => (name, value),
             SiteField::Raised(name) => {
-                let origin = self.expr_origin(expr);
+                let origin = self.expression_origin(expr);
                 let raised = self.emit(Expression::Bool(true), ValueType::Bool, origin);
                 return Some(self.value_field(index, name, raised));
             }
             SiteField::Bound(BoundField { name, value: BoundValue::Text(text) }) => return Some(EmitField::Text { name, text }),
             SiteField::Bound(BoundField { name, value: BoundValue::Local(local) }) => {
                 let ty = scope.values.locals[local as usize].value_type.clone();
-                let origin = self.expr_origin(expr);
+                let origin = self.expression_origin(expr);
                 let read = self.emit(Expression::Local(local), ty, origin);
                 return Some(self.value_field(index, name, read));
             }
@@ -278,12 +278,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// text, or a `str` param of an inlined function bound to one.
     pub(in crate::elab) fn text_of(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<String> {
         let design = self.state.design;
-        match &design.expression_node(self.peel_parens(expr)).kind {
+        match &design.expression_node(self.peel_parentheses(expr)).kind {
             BodyExpressionKind::Literal(lit) => lit.str_value(),
             BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(Resolution::Declaration(decl)) => match &design.declaration_data(decl).kind {
                     DeclarationKind::Const(constant) => match constant.value {
-                        Some(value) if design.included_path(value).is_some() => self.state.consts.text(decl).ok().map(|text| text.to_string()),
+                        Some(value) if design.included_path(value).is_some() => self.state.constants.text(decl).ok().map(|text| text.to_string()),
                         Some(value) => self.text_of(scope, value),
                         None => None,
                     },
@@ -329,7 +329,7 @@ impl DigitalLowering<'_, '_, '_> {
         let Some((stmts, value)) = self.inline_emitting_parts(scope, function, args) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
-            out.push(self.stmt(Statement::Expression(value)));
+            out.push(self.statement(Statement::Expression(value)));
         }
         true
     }
@@ -396,7 +396,7 @@ impl DigitalLowering<'_, '_, '_> {
             return true;
         }
         let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let Some(value) = self.values().lower_expr(scope, arg) else { return false };
+        let Some(value) = self.values().lower_expression(scope, arg) else { return false };
         let local = self.store_local(scope, out, format!("{function_name}.{param_name}"), value);
         scope.values.local_index.insert(param, local);
         true
@@ -417,7 +417,7 @@ impl DigitalLowering<'_, '_, '_> {
         let local = scope.values.locals.len() as u32;
         let ty = self.type_of(value);
         scope.values.locals.push(piperine_ir::Local { name, value_type: ty, mutable: false });
-        out.push(self.stmt(Statement::Let { local, initial_value: value }));
+        out.push(self.statement(Statement::Let { local, initial_value: value }));
         local
     }
 
@@ -427,7 +427,7 @@ impl DigitalLowering<'_, '_, '_> {
         let Some((stmts, value)) = self.inline_variadic_parts(scope, call) else { return false };
         out.extend(stmts);
         if let Some(value) = value {
-            out.push(self.stmt(Statement::Expression(value)));
+            out.push(self.statement(Statement::Expression(value)));
         }
         true
     }
@@ -453,9 +453,9 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         }
         let (mut out, body) = self.bind_variadic_arguments(scope, call, function)?;
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let lowered = self.values().lower_statements(scope, &body.statements);
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         let (stmts, value) = lowered?;
         out.extend(stmts);
         Some((out, value))
@@ -544,7 +544,7 @@ impl DigitalLowering<'_, '_, '_> {
                     None
                 }
             },
-            _ => self.values().lower_expr(scope, value),
+            _ => self.values().lower_expression(scope, value),
         }
     }
 }

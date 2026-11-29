@@ -265,7 +265,7 @@ fn a_placement_records_its_carrier_bindings() {
 }
 
 #[test]
-fn a_net_takes_the_init_of_its_declaring_carrier() {
+fn a_net_takes_the_initial_value_of_its_declaring_carrier() {
     // C172 (ir-rust F-B2): a net's init is the folded initial value of the carrier that declares
     // it; a carrier handed to a child's `out` port has none. A child's `out` port with an initial value does not give the parent's
     // net one: the child's own carrier holds it (§5.2.6).
@@ -692,7 +692,7 @@ fn every_ir_passes_check() {
 }
 
 #[test]
-fn the_m1_goldens_are_unchanged() {
+fn the_core_goldens_are_unchanged() {
     // DIG-07 AC 2, C62: the seven M1 twins of `tests/e2e/twins/` elaborate to the text pinned in
     // `tests/fixtures/elab/*.txt`, which this feature never edits. `diode_rev` came after the
     // other six were pinned: its fixture is its print at the feature's base (`9aa03fe8`, the

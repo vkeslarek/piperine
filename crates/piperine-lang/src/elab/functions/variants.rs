@@ -171,7 +171,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// Each lowering leaves the expressions of the one before unused.
     fn lower_variant(&mut self, id: FunctionId, function: DeclarationId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
         // the body of an instance reads the type table through its own arguments; the caller's come back after
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(function, arguments));
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, arguments));
         let lowered = loop {
             let Some(spec) = self.lower_function(function, arguments, half) else { break None };
             if !self.state.functions.variants.recursive.contains(&id) || spec.return_type == self.state.functions.variants.assumed[id.index()] {
@@ -179,7 +179,7 @@ impl FunctionLowering<'_, '_, '_> {
             }
             self.state.functions.variants.assumed[id.index()] = spec.return_type.clone();
         };
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         lowered
     }
 

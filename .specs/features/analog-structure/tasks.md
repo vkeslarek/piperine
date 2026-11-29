@@ -1162,7 +1162,7 @@ Proof: run sreach | test the_parent_reads_a_pub_carrier_of_its_child ... ok
 Proof: run sreach | test the_parent_reads_a_pub_param_and_a_pub_let_of_its_child ... ok
 
 **C55** - `inst.name` on an item that is not `pub` is `E0343` naming it. (AS-11, AC 5; T29)
-Proof: run typestruct | test inst_name_of_an_item_that_is_not_pub_is_e0343 ... ok
+Proof: run typestruct | test structure::instance_name_of_an_item_that_is_not_pub_is_e0343 ... ok
 
 **C56** - A commit to or a definition of a child's carrier is `E0222` naming it. (AS-11, AC 6; T29)
 Proof: run typestruct | test a_commit_to_a_childs_carrier_is_e0222 ... ok

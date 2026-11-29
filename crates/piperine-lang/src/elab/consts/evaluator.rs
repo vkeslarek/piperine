@@ -34,7 +34,7 @@ use super::{Bindings, ConstFault, Exit};
 pub struct ConstEval<'d, 't> {
     design: &'d Design,
     types: &'t Types<'d>,
-    consts: BTreeMap<DeclarationId, TypeConstant>,
+    constants: BTreeMap<DeclarationId, TypeConstant>,
     evaluations: usize,
     locals: BTreeMap<DeclarationId, TypeConstant>,
     depth: usize,
@@ -184,7 +184,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, consts: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), fn_values: BTreeMap::new(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elab::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), fn_values: BTreeMap::new(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elab::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -204,7 +204,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub fn text(&mut self, decl: DeclarationId) -> Result<Arc<str>, ConstFault> {
         let data = self.design.declaration_data(decl);
         let DeclarationKind::Const(ConstData { value: Some(expr), .. }) = &data.kind else {
-            return Err(ConstFault::NoValue { decl });
+            return Err(ConstFault::NoValue { declaration: decl });
         };
         let expr = *expr;
         let Some(literal) = self.design.included_path(expr) else {
@@ -214,7 +214,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
         };
         let source = self.design.file_data(data.file).path.clone();
-        self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expr, fault })
+        self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })
     }
 
     /// The value of a `const` item, folded the first time it is asked for.
@@ -223,7 +223,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         if self.composite_of(value).is_some() {
             return Err(match &self.design.declaration_data(decl).kind {
                 DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::refused(*expr, ConstantForm::CompositeValueWhereScalarIsRequired),
-                _ => ConstFault::NoValue { decl },
+                _ => ConstFault::NoValue { declaration: decl },
             });
         }
         Ok(value)
@@ -231,11 +231,11 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What a `const` item folds to, a composite included, folded the first time it is asked for.
     pub(super) fn fold_constant(&mut self, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
-        if let Some(value) = self.consts.get(&decl) {
+        if let Some(value) = self.constants.get(&decl) {
             return Ok(*value);
         }
         let DeclarationKind::Const(ConstData { value: Some(expr), .. }) = &self.design.declaration_data(decl).kind else {
-            return Err(ConstFault::NoValue { decl });
+            return Err(ConstFault::NoValue { declaration: decl });
         };
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
@@ -246,11 +246,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.locals = outer;
         self.fn_values = outer_functions;
         let value = value.map_err(|fault| match fault {
-            ConstFault::Dynamic { expr, what } => ConstFault::NotConstant { expr, constant: decl, what },
+            ConstFault::Dynamic { expression: expr, what } => ConstFault::NotConstant { expression: expr, constant: decl, what },
             other => other,
         })?;
         self.evaluations += 1;
-        self.consts.insert(decl, value);
+        self.constants.insert(decl, value);
         Ok(value)
     }
 

@@ -15,16 +15,16 @@ use piperine_lang_fixtures::spec_corpus::SpecCorpus;
 struct BookHtml;
 
 impl BookHtml {
-    fn repo() -> PathBuf {
+    fn repository() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    fn book_dir() -> PathBuf {
-        BookHtml::repo().join("docs/book")
+    fn book_directory() -> PathBuf {
+        BookHtml::repository().join("docs/book")
     }
 
     fn content() -> String {
-        std::fs::read_to_string(BookHtml::book_dir().join("content.html")).expect("docs/book/content.html exists")
+        std::fs::read_to_string(BookHtml::book_directory().join("content.html")).expect("docs/book/content.html exists")
     }
 
     /// The five entities the Book's source uses, decoded.
@@ -153,7 +153,7 @@ impl EmbeddedPrelude {
 #[test]
 fn the_book_source_is_in_docs_book() {
     for file in ["content.html", "template.html", "build.py"] {
-        assert!(BookHtml::book_dir().join(file).is_file(), "docs/book/{file} exists");
+        assert!(BookHtml::book_directory().join(file).is_file(), "docs/book/{file} exists");
     }
     let ids = BookHtml::chapter_ids(&BookHtml::content());
     for id in ["welcome", "language", "types", "generics", "values", "natures", "modules", "analog", "digital", "mixed", "packages", "errors", "pom", "cheatsheet"] {
@@ -162,14 +162,14 @@ fn the_book_source_is_in_docs_book() {
 }
 
 #[test]
-fn build_py_writes_an_ignored_index() {
-    let index = BookHtml::book_dir().join("index.html");
+fn build_python_writes_an_ignored_index() {
+    let index = BookHtml::book_directory().join("index.html");
     let _ = std::fs::remove_file(&index);
-    let status = Command::new("python3").arg("docs/book/build.py").current_dir(BookHtml::repo()).status().expect("python3 is installed: the Book check never skips");
+    let status = Command::new("python3").arg("docs/book/build.py").current_dir(BookHtml::repository()).status().expect("python3 is installed: the Book check never skips");
     assert!(status.success(), "python3 docs/book/build.py exits 0");
     let html = std::fs::read_to_string(&index).expect("build.py wrote docs/book/index.html");
     assert!(html.contains("<section id=\"welcome\""), "the output holds the chapters");
-    let ignored = Command::new("git").args(["check-ignore", "-q", "docs/book/index.html"]).current_dir(BookHtml::repo()).status().expect("git is installed");
+    let ignored = Command::new("git").args(["check-ignore", "-q", "docs/book/index.html"]).current_dir(BookHtml::repository()).status().expect("git is installed");
     assert!(ignored.success(), "git ignores docs/book/index.html");
 }
 

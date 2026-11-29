@@ -27,7 +27,7 @@ use crate::types::{Callee, CheckedType};
 #[derive(Clone)]
 pub(in crate::elab) struct FunctionResult {
     /// The IR type of the value returned: the half's type for an `Option` result.
-    pub(in crate::elab) ty: ValueType,
+    pub(in crate::elab) value_type: ValueType,
     /// Which half of an `Option` result this variant returns.
     pub(in crate::elab) half: Half,
     /// The payload of an `Option` result.
@@ -41,7 +41,7 @@ pub(super) struct InlineExit {
     /// The temporaries holding the flag and the payload, and the flag that says a `return` ran inside a
     /// loop of the body.
     is: u32,
-    val: u32,
+    value: u32,
     flag: u32,
     /// How many loops `scope.loops` holds at the body of the inlined function: a `return` above that
     /// depth is inside a loop of its own and sets `flag` before it breaks.
@@ -74,14 +74,14 @@ impl ValueLowering<'_, '_, '_> {
             (None, _) => declared.as_ref().and_then(|t| self.value_type(t)).unwrap_or(ValueType::Unit),
         };
         if self.returns_early(body) {
-            scope.values.result = Some(FunctionResult { ty: base, half, payload: payload.clone() });
+            scope.values.result = Some(FunctionResult { value_type: base, half, payload: payload.clone() });
         }
         let lowered = match &payload {
             Some(_) => self.lower_half_block(scope, file, body, half)?,
             None => self.lower_block(scope, file, &body.statements, body.span)?,
         };
         match scope.values.result.clone() {
-            Some(result) => Some(self.fit_to(lowered, &result.ty)),
+            Some(result) => Some(self.fit_to(lowered, &result.value_type)),
             None => Some(lowered),
         }
     }
@@ -107,7 +107,7 @@ impl ValueLowering<'_, '_, '_> {
         let (mut stmts, last) = self.lower_statements(scope, statements)?;
         // a block-like statement just before the tail (`for k in .. { }`, `if c { .. }`) comes back as the value of the slice: it still runs
         if let Some(last) = last {
-            stmts.push(self.stmt(Statement::Expression(last)));
+            stmts.push(self.statement(Statement::Expression(last)));
         }
         let value = match tail {
             Some(tail) => {
@@ -126,7 +126,7 @@ impl ValueLowering<'_, '_, '_> {
     fn half_of(pair: &Pair, half: Half) -> LoweredExpr {
         match half {
             Half::Presence => pair.is,
-            _ => pair.val,
+            _ => pair.value,
         }
     }
 
@@ -139,7 +139,7 @@ impl ValueLowering<'_, '_, '_> {
                 return None;
             };
             let pair = self.lower_option(scope, value)?;
-            return self.leave_inlined(scope, pair.is, pair.val, origin);
+            return self.leave_inlined(scope, pair.is, pair.value, origin);
         }
         let Some(result) = scope.values.result.clone() else {
             self.refuse(scope.values.file, span, ValueForm::ReturnOutsideFunctionThatReturnsEarly);
@@ -150,7 +150,7 @@ impl ValueLowering<'_, '_, '_> {
                 let pair = self.lower_option(scope, value)?;
                 Some(Self::half_of(&pair, result.half))
             }
-            (Some(value), None) => Some(self.lower_expr(scope, value)?),
+            (Some(value), None) => Some(self.lower_expression(scope, value)?),
             (None, _) => None,
         };
         Some(self.emit_exit(Expression::Return(lowered), origin))
@@ -178,9 +178,9 @@ impl ValueLowering<'_, '_, '_> {
             },
         };
         let exit = self.emit_exit(Expression::Return(Some(empty)), origin.clone());
-        let base = self.type_of(pair.val);
+        let base = self.type_of(pair.value);
         let exit = self.fit_to(exit, &base);
-        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: exit }, base, origin))
+        Some(self.emit(Expression::If { condition: pair.is, then: pair.value, otherwise: exit }, base, origin))
     }
 
     /// The pair `(f.is(args), f.val(args))` of a call of a function that returns an `Option`: the
@@ -194,19 +194,19 @@ impl ValueLowering<'_, '_, '_> {
         let arguments = instance.as_ref().map(|instance| instance.arguments.clone()).unwrap_or_default();
         if self.digital().is_inlined(function) {
             let Some(instance) = instance else { return self.lower_inlined_option_call(scope, expr, function) };
-            let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
+            let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
             let inlined = self.lower_inlined_option_call(scope, expr, function);
-            self.state.consts.set_substitution(outer);
+            self.state.constants.set_substitution(outer);
             return inlined;
         }
-        let origin = self.expr_origin(expr);
+        let origin = self.expression_origin(expr);
         let first = self.lower_arguments(scope, expr, function)?;
         let (presence, is_ty) = self.functions().request_instance(function, arguments.clone(), Half::Presence)?;
         let (payload, val_ty) = self.functions().request_instance(function, arguments, Half::Payload)?;
         let second = self.lower_arguments(scope, expr, function)?;
         let is = self.emit(Expression::Call { function: presence, arguments: first }, is_ty, origin.clone());
         let val = self.emit(Expression::Call { function: payload, arguments: second }, val_ty, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 
     /// A call of an inlined function that returns an `Option` (§19 rule 10): the body runs once. Its
@@ -217,7 +217,7 @@ impl ValueLowering<'_, '_, '_> {
     /// runs inside a `loop` that ends with a `break`: its `return` and `?` assign the temporaries and
     /// break out (`leave_inlined`). `None` after a diagnostic.
     fn lower_inlined_option_call(&mut self, scope: &mut Scope, expr: BodyExpressionId, function: DeclarationId) -> Option<Pair> {
-        let origin = self.expr_origin(expr);
+        let origin = self.expression_origin(expr);
         let span = self.state.design.expression_node(expr).span;
         let BodyExpressionKind::Call { arguments: args, .. } = self.state.design.expression_node(expr).kind.clone() else { return None };
         let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
@@ -242,9 +242,9 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = self.lower_statements(scope, &body.statements[..body.statements.len() - 1]).and_then(|(mut inner, last)| {
             // a block-like statement just before the tail (`if c { .. }`) comes back as the value of the slice
             if let Some(last) = last {
-                inner.push(self.stmt(Statement::Expression(last)));
+                inner.push(self.statement(Statement::Expression(last)));
                 if scope.values.inline_exits.last_mut().is_some_and(|frame| std::mem::take(&mut frame.loop_flagged)) {
-                    let origin = self.expr_origin(tail);
+                    let origin = self.expression_origin(tail);
                     inner.push(self.leave_if_inlined_return_ran(scope, origin));
                 }
             }
@@ -259,19 +259,19 @@ impl ValueLowering<'_, '_, '_> {
             Some(frame) => {
                 let mut body = inner;
                 body.push(self.assign_local(frame.is, pair.is));
-                body.push(self.assign_local(frame.val, pair.val));
+                body.push(self.assign_local(frame.value, pair.value));
                 let leave = self.emit_exit(Expression::Break(None), origin.clone());
-                body.push(self.stmt(Statement::Expression(leave)));
+                body.push(self.statement(Statement::Expression(leave)));
                 let looped = self.emit(Expression::Loop { body }, ValueType::Unit, origin.clone());
                 stmts.push(self.assign_flag(frame.flag, false, &origin));
-                stmts.push(self.stmt(Statement::Expression(looped)));
-                (frame.is, frame.val)
+                stmts.push(self.statement(Statement::Expression(looped)));
+                (frame.is, frame.value)
             }
             None => {
                 stmts.extend(inner);
                 let is_local = self.declare_temporary(scope, "option.is", pair.is, &origin)?;
-                let val_local = self.declare_temporary(scope, "option.val", pair.val, &origin)?;
-                for (local, value) in [(is_local, pair.is), (val_local, pair.val)] {
+                let val_local = self.declare_temporary(scope, "option.val", pair.value, &origin)?;
+                for (local, value) in [(is_local, pair.is), (val_local, pair.value)] {
                     stmts.push(self.assign_local(local, value));
                 }
                 (is_local, val_local)
@@ -282,7 +282,7 @@ impl ValueLowering<'_, '_, '_> {
         let read_is = self.emit(Expression::Local(is_local), is_ty.clone(), origin.clone());
         let is = self.emit(Expression::Block { statements: stmts, value: Some(read_is) }, is_ty, origin.clone());
         let val = self.emit(Expression::Local(val_local), val_ty, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 
     /// The temporaries of an inlined `Option` function that leaves early: its flag and payload, of the
@@ -303,7 +303,7 @@ impl ValueLowering<'_, '_, '_> {
         let is = self.declare_typed(scope, "option.is", ValueType::Bool, origin)?;
         let val = self.declare_typed(scope, "option.val", payload, origin)?;
         let flag = self.declare_typed(scope, "option.left", ValueType::Bool, origin)?;
-        Some(InlineExit { is, val, flag, depth: scope.values.loops.len() + 1, flag_uses: 0, loop_flagged: false })
+        Some(InlineExit { is, value: val, flag, depth: scope.values.loops.len() + 1, flag_uses: 0, loop_flagged: false })
     }
 
     /// `return pair` or the `None` of a `?` inside an inlined `Option` function: the pair is assigned to
@@ -311,7 +311,7 @@ impl ValueLowering<'_, '_, '_> {
     /// its statements test). Diverges. `None` after a diagnostic.
     fn leave_inlined(&mut self, scope: &mut Scope, is: LoweredExpr, val: LoweredExpr, origin: IrOrigin) -> Option<LoweredExpr> {
         let frame = scope.values.inline_exits.last()?.clone();
-        let mut stmts = vec![self.assign_local(frame.is, is), self.assign_local(frame.val, val)];
+        let mut stmts = vec![self.assign_local(frame.is, is), self.assign_local(frame.value, val)];
         if scope.values.loops.len() > frame.depth {
             stmts.push(self.assign_flag(frame.flag, true, &origin));
             if let Some(top) = scope.values.inline_exits.last_mut() {
@@ -328,16 +328,16 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_inlined_try(&mut self, scope: &mut Scope, inner: BodyExpressionId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let pair = self.lower_option(scope, inner)?;
         let frame = scope.values.inline_exits.last()?.clone();
-        let payload = scope.values.locals[frame.val as usize].value_type.clone();
+        let payload = scope.values.locals[frame.value as usize].value_type.clone();
         let none = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
         let Some(zero) = self.zero(&payload, origin.clone()) else {
             self.refuse(scope.values.file, span, ValueForm::WherePayloadHasNoZeroInIr);
             return None;
         };
         let exit = self.leave_inlined(scope, none, zero, origin.clone())?;
-        let base = self.type_of(pair.val);
+        let base = self.type_of(pair.value);
         let exit = self.fit_to(exit, &base);
-        Some(self.emit(Expression::If { condition: pair.is, then: pair.val, otherwise: exit }, base, origin))
+        Some(self.emit(Expression::If { condition: pair.is, then: pair.value, otherwise: exit }, base, origin))
     }
 
     /// After a loop of an inlined body in which a `return` ran: `if left { break }`, which leaves the next
@@ -349,7 +349,7 @@ impl ValueLowering<'_, '_, '_> {
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
         let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let test = self.emit(Expression::If { condition: read, then: leave, otherwise: nothing }, ValueType::Unit, origin);
-        self.stmt(Statement::Expression(test))
+        self.statement(Statement::Expression(test))
     }
 
     /// The statement `flag = raised;`.
@@ -360,7 +360,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The statement `local = value;`.
     fn assign_local(&mut self, local: u32, value: LoweredExpr) -> StatementId {
-        self.stmt(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value })
+        self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value })
     }
 
     /// A new mutable local `name` of the type of `value`, declared with the zero of it in
@@ -376,7 +376,7 @@ impl ValueLowering<'_, '_, '_> {
         let init = self.zero(&ty, origin.clone())?;
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: name.to_string(), value_type: ty, mutable: true });
-        let declaration = self.stmt(Statement::Let { local, initial_value: init });
+        let declaration = self.statement(Statement::Let { local, initial_value: init });
         scope.values.pending.push(declaration);
         Some(local)
     }
@@ -404,7 +404,7 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, ValueForm::MethodOnNatureThatReturnsOption);
             return None;
         }
-        let origin = self.expr_origin(expr);
+        let origin = self.expression_origin(expr);
         let receiver_type = self.typed(receiver)?;
         let instance = if self.is_generic_impl_item(function) {
             let Some(values) = self.state.types.impl_arguments(function, &receiver_type) else {
@@ -418,9 +418,9 @@ impl ValueLowering<'_, '_, '_> {
             Vec::new()
         };
         let lower_all = |this: &mut Self, scope: &mut Scope| -> Option<Vec<LoweredExpr>> {
-            let mut lowered = vec![this.lower_expr(scope, receiver)?];
+            let mut lowered = vec![this.lower_expression(scope, receiver)?];
             for argument in arguments {
-                lowered.push(this.lower_expr(scope, *argument)?);
+                lowered.push(this.lower_expression(scope, *argument)?);
             }
             Some(lowered)
         };
@@ -430,6 +430,6 @@ impl ValueLowering<'_, '_, '_> {
         let second = lower_all(self, scope)?;
         let is = self.emit(Expression::Call { function: presence, arguments: first }, is_ty, origin.clone());
         let val = self.emit(Expression::Call { function: payload, arguments: second }, val_ty, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 }

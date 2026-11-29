@@ -32,7 +32,7 @@ enum Built {
 
 impl Built {
     /// The expression building the value from its parts.
-    fn expr(self, parts: Vec<LoweredExpr>) -> Expression {
+    fn expression(self, parts: Vec<LoweredExpr>) -> Expression {
         match self {
             Built::Struct(ty) => Expression::StructOf { value_type: ty, fields: parts },
             Built::Variant(ty, variant) => Expression::VariantOf { value_type: ty, variant, fields: parts },
@@ -42,13 +42,13 @@ impl Built {
 
 impl ValueLowering<'_, '_, '_> {
     /// The struct or variant declaration `callee` names, when it builds one.
-    pub(super) fn constructed_decl(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
+    pub(super) fn constructed_declaration(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(callee).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(Resolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
                 _ => None,
             },
-            BodyExpressionKind::Parenthesized(inner) => self.constructed_decl(*inner),
+            BodyExpressionKind::Parenthesized(inner) => self.constructed_declaration(*inner),
             _ => None,
         }
     }
@@ -68,7 +68,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,
     /// evaluated in the order written (§1.3.11). `None` after a diagnostic.
-    pub(super) fn lower_struct_expr(&mut self, scope: &mut Scope, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_struct_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let owner = match self.typed(expr) {
             Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
@@ -89,7 +89,7 @@ impl ValueLowering<'_, '_, '_> {
             };
             written.push((index?, init.value));
         }
-        self.assemble(scope, &written, &wanted, &ty, origin, |parts| built.expr(parts))
+        self.assemble(scope, &written, &wanted, &ty, origin, |parts| built.expression(parts))
     }
 
     /// `Name(a, b)`: a tuple struct or a variant with positional fields built by a call, its arguments
@@ -97,7 +97,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_constructor_call(&mut self, scope: &mut Scope, args: &[BodyExpressionId], owner: DeclarationId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let (built, wanted) = self.built_by(owner, &ty)?;
         let written: Vec<(usize, BodyExpressionId)> = args.iter().copied().enumerate().collect();
-        self.assemble(scope, &written, &wanted, &ty, origin, |parts| built.expr(parts))
+        self.assemble(scope, &written, &wanted, &ty, origin, |parts| built.expression(parts))
     }
 
     /// A unit struct named as a value: the one value of its type.
@@ -143,7 +143,7 @@ impl ValueLowering<'_, '_, '_> {
             let part_ty = self.type_of(init);
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("field${local}"), value_type: part_ty.clone(), mutable: false });
-            stmts.push(self.stmt(Statement::Let { local, initial_value: init }));
+            stmts.push(self.statement(Statement::Let { local, initial_value: init }));
             reads[*index] = Some(self.emit(Expression::Local(local), part_ty, origin.clone()));
         }
         let reads: Vec<LoweredExpr> = reads.into_iter().collect::<Option<_>>()?;
@@ -166,10 +166,10 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn lower_stored(&mut self, scope: &mut Scope, value: BodyExpressionId, wanted: &ValueType) -> Option<LoweredExpr> {
         if let ValueType::Option(_) = wanted {
             let pair = self.lower_option(scope, value)?;
-            let origin = self.expr_origin(value);
-            return Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.val }, wanted.clone(), origin));
+            let origin = self.expression_origin(value);
+            return Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, wanted.clone(), origin));
         }
-        self.lower_expr(scope, value)
+        self.lower_expression(scope, value)
     }
 
     /// One part lowered.
@@ -178,13 +178,13 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(option @ ValueType::Option(_)) = wanted {
             return self.lower_stored(scope, value, option);
         }
-        self.lower_expr(scope, value)
+        self.lower_expression(scope, value)
     }
 
     /// `recv.name`, the field of a struct or the component of a tuple, as a value of type `ty`.
     pub(super) fn lower_field_value(&mut self, scope: &mut Scope, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let index = self.field_index(&self.typed(recv)?, name)?;
-        let base = self.lower_expr(scope, recv)?;
+        let base = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Field { expression: base, index }, ty, origin))
     }
 
@@ -207,7 +207,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The place an assignment's target names: a local and the fields and elements below it. `None`
     /// after a diagnostic.
     pub(super) fn place_of(&mut self, scope: &mut Scope, target: BodyExpressionId) -> Option<Place> {
-        let peeled = self.peel_parens(target);
+        let peeled = self.peel_parentheses(target);
         let node = self.state.design.expression_node(peeled).clone();
         match &node.kind {
             BodyExpressionKind::Field { expression: expr, name, .. } => {
@@ -226,7 +226,7 @@ impl ValueLowering<'_, '_, '_> {
                     return None;
                 }
                 let mut place = self.place_of(scope, *expr)?;
-                let index = self.lower_expr(scope, *index)?;
+                let index = self.lower_expression(scope, *index)?;
                 place.path.push(Projection::Index(index));
                 Some(place)
             }
@@ -253,7 +253,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_array(&mut self, scope: &mut Scope, items: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut parts = Vec::with_capacity(items.len());
         for item in items {
-            parts.push(self.lower_expr(scope, *item)?);
+            parts.push(self.lower_expression(scope, *item)?);
         }
         let element = match parts.first() {
             Some(first) => self.type_of(*first),
@@ -268,14 +268,14 @@ impl ValueLowering<'_, '_, '_> {
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
     pub(super) fn lower_array_repeat(&mut self, scope: &mut Scope, element: BodyExpressionId, length: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
-        let value = self.lower_expr(scope, element)?;
+        let value = self.lower_expression(scope, element)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
     }
 
     /// The value of the constant `expr` as a count. `None` after a diagnostic.
     fn const_count(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<u64> {
-        match self.state.consts.integer(expr).and_then(|count| u64::try_from(count).ok()) {
+        match self.state.constants.integer(expr).and_then(|count| u64::try_from(count).ok()) {
             Some(count) => Some(count),
             None => {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::LengthOrBoundThatIsNotInteger);
@@ -294,7 +294,7 @@ impl ValueLowering<'_, '_, '_> {
             Lookup::Failed => return None,
             Lookup::No => {}
         }
-        let whole = self.lower_expr(scope, base)?;
+        let whole = self.lower_expression(scope, base)?;
         let ValueType::Array(element, length) = self.type_of(whole) else {
             self.refuse(scope.values.file, span, ValueForm::IndexOfValueThatIsNotArray);
             return None;
@@ -302,7 +302,7 @@ impl ValueLowering<'_, '_, '_> {
         if let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(index).kind.clone() {
             return self.lower_range_index(scope, span, whole, (*element).clone(), length, (lo, hi, inclusive), origin);
         }
-        let at = self.lower_expr(scope, index)?;
+        let at = self.lower_expression(scope, index)?;
         Some(self.emit(Expression::Index { expression: whole, index: at }, *element, origin))
     }
 
