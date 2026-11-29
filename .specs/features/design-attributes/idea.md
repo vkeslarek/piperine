@@ -33,6 +33,16 @@ Uses named so far:
 2. **Generate schematics** from a design: each device module carries its symbol, each port its symbol pin.
 3. **Much later**, generate an initial PCB layout: each device carries a footprint and pin mapping.
 
+## User decisions (2026-11-29)
+
+- **Position:** before `device-plugins` (confirmed).
+- **What `std` declares — the minimum:** `#[spice]`, `#[schematic_symbol(…)]` and `#[schematic_port(…)]` (with the `SchematicSymbol` vocabulary they need). Everything else — `#[layout(…)]`, footprints, other tool vocabularies — **comes from libraries**, which declare their own attributes.
+- **A library must be able to attach attributes to items it does not own**, including native/`std` items (e.g. a layout library gives `std::spice::Resistor` a footprint, or a schematic library gives a symbol to a module of another package). The user does not know yet whether this is a trait, something else, or a new form — the spec must answer it. Candidates to weigh:
+  1. **Trait implementation as the attachment.** An attribute's data is a trait the library declares (`trait Footprint { const FOOTPRINT: …; }`) and the library writes `impl Footprint for std::spice::Resistor { … }` — reuses coherence rules (who may implement what for whom, §3.7.7), no new syntax; `#[schematic_symbol(…)]` on the item would then be sugar for an impl of a std trait.
+  2. **Out-of-line attribute blocks.** A form like `#[schematic_port("P")] for Resistor::p;` that a library writes elsewhere; needs its own coherence rule (one owner per attribute and item).
+  3. **Attribute overlays in the package manifest or a side file** — data, not MSL; simplest for tools, weakest for type checking.
+  The spec should prefer the option that adds no special case (option 1 fits "builtins follow user-item rules" best) and state the coherence rule: what happens when two libraries attach the same attribute to the same item.
+
 ## Why it is a language matter
 
 MSL today has exactly three attributes (`#[derive(…)]`, `#[derivative(…)]`, `#[link(…)]`), each with meaning built into the compiler, and an attribute on a parameter is `E0900`. What the user describes needs:
