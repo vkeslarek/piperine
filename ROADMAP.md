@@ -68,6 +68,8 @@ code (user, 2026-11-18 and 2026-11-21).
 
 ### After the review
 
+**Order after the code-clarity review** (user, 2026-11-29): 1. `device-abi-simplification` (approved, `.specs/features/device-abi-simplification/`); 2. `digital-performance` ("super importante" — moved ahead of the models); 3. `spice-models` (`std::spice`, approved, 148 tasks on `feature/spice-models`). The `///` doc-comment tasks of code-clarity (T141–T147, T151) are suspended for a cheaper model (user, 2026-11-29).
+
 | Feature | What it delivers | State |
 | --- | --- | --- |
 | `transient-performance` | Faster transients: only observable landings, the tested landing and jump steps, stamps reused, no instant at an idle step, T25's tick epoch. The buck's start went from 804 136 steps / 151.9 s to 210 188 / ~27 s | **delivered** — verified (round 4) and merged (user, 2026-11-22) |
