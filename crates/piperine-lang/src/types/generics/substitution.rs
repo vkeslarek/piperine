@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{DeclId, DeclKind, ExprId, GenericParamData, ExprKind, FileId, GenericArgNode, GenericArgsNode, LitKind, PathId, Resolution, StmtKind, TypeId, TypeKind, UnOp};
+use crate::pom::{DeclId, DeclKind, ExprId, GenericParamData, ExprKind, FileId, GenericArgNode, GenericArgsNode, LiteralKind, PathId, Resolution, StmtKind, TypeId, TypeKind, SyntaxUnaryOp};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
@@ -319,15 +319,15 @@ impl GenericsSolver<'_, '_> {
         let node = self.state.design.expr_node(expr).clone();
         match &node.kind {
             ExprKind::Lit(lit) => match &lit.kind {
-                LitKind::Bool(value) => return Some(ConstTerm::Bool(*value)),
-                LitKind::Int(_) => {
+                LiteralKind::Bool(value) => return Some(ConstTerm::Bool(*value)),
+                LiteralKind::Integer(_) => {
                     if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
                         return i128::try_from(value).ok().map(ConstTerm::Value);
                     }
                 }
                 _ => {}
             },
-            ExprKind::Unary { op: UnOp::Neg, expr: inner } => {
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: inner } => {
                 if let Some(ConstTerm::Value(value)) = self.const_term(*inner, file) {
                     return Some(ConstTerm::Value(-value));
                 }

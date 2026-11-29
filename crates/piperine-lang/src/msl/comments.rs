@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 
 use super::ast::File;
-use super::lexer::{Lexer, Punct, Token};
+use super::lexer::{Lexer, Punctuation, Token};
 use super::print::{Close, Hooks, Printer, Shape};
 use super::span::Span;
 
@@ -39,7 +39,7 @@ impl Comments {
     /// The plain comments of `src`. The tokens, the doc comments and the
     /// diagnostics of the lexer are not changed by this list.
     pub fn of(src: &str) -> Comments {
-        let (_, _, spans) = Lexer::lex_with_comments(src);
+        let (_, _, spans) = Lexer::tokenize_with_comments(src);
         let list = spans
             .into_iter()
             .map(|span| {
@@ -111,7 +111,7 @@ impl Attached {
     /// The span of the closing delimiter a container of the printer names:
     /// the `)`, `]` or `}` there, the end of the file, or `None`.
     pub(crate) fn close(&self, close: Close) -> Option<Span> {
-        let delimiter = |t: &Token| matches!(t, Token::Punct(Punct::RParen | Punct::RBracket | Punct::RBrace));
+        let delimiter = |t: &Token| matches!(t, Token::Punctuation(Punctuation::RightParenthesis | Punctuation::RightBracket | Punctuation::RightBrace));
         let token = match close {
             Close::End => return Some(Span::new(self.len, self.len)),
             Close::Unknown => return None,
@@ -119,7 +119,7 @@ impl Attached {
             Close::After(at) => self
                 .tokens
                 .iter()
-                .find(|(t, s)| s.start >= at && !matches!(t, Token::Punct(Punct::Comma | Punct::Semi))),
+                .find(|(t, s)| s.start >= at && !matches!(t, Token::Punctuation(Punctuation::Comma | Punctuation::Semi))),
         };
         token.filter(|(t, _)| delimiter(t)).map(|(_, s)| *s)
     }
@@ -163,7 +163,7 @@ impl Comments {
     pub fn attach(&self, file: &File, src: &str) -> Attached {
         let layout = Layout::default();
         Printer::new(&layout).file(file);
-        let (tokens, _, _) = Lexer::lex_with_comments(src);
+        let (tokens, _, _) = Lexer::tokenize_with_comments(src);
         let mut attached = Attached { anchors: Vec::new(), verbatim: Vec::new(), tokens, len: src.len() };
         let kids = layout.kids.into_inner();
         let members = layout.members.into_inner();
@@ -211,7 +211,7 @@ impl Attached {
 
         if let (true, Some((token, p))) = (same_line, prev) {
             // The node ends at the previous token, or right before it when that is its `,` or `;`.
-            let before_separator = matches!(token, Token::Punct(Punct::Comma | Punct::Semi))
+            let before_separator = matches!(token, Token::Punctuation(Punctuation::Comma | Punctuation::Semi))
                 .then(|| n.checked_sub(2).map(|i| self.tokens[i].1.end))
                 .flatten();
             let ends = kids.iter().filter(|k| k.end == p.end || Some(k.end) == before_separator).collect();

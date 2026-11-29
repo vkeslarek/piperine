@@ -15,7 +15,7 @@ use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildVa
 use crate::elab::structure::body::NodePlan;
 use crate::elab::consts::Bindings;
 use crate::refusal::forms::{DigitalForm, ValueForm};
-use crate::pom::{DeclId, DeclKind, Dir, ExprId};
+use crate::pom::{DeclId, DeclKind, Direction, ExprId};
 use crate::types::{Length, Nominal, Ty};
 
 /// What a body holds besides its analog block, in the order the IR numbers it.
@@ -233,8 +233,8 @@ impl DigitalLowering<'_, '_, '_> {
         let (role, init) = match &data.kind {
             // A hoisted module's carriers are signals of the enclosing body: its `in` value input
             // is driven by the caller's expression (`hoist.rs`).
-            DeclKind::Port(p) if frame != 0 => (CarrierRole::Signal, if p.dir == Some(Dir::Out) { p.default } else { None }),
-            DeclKind::Port(p) => (if p.dir == Some(Dir::Out) { CarrierRole::Out } else { CarrierRole::In }, p.default),
+            DeclKind::Port(p) if frame != 0 => (CarrierRole::Signal, if p.dir == Some(Direction::Out) { p.default } else { None }),
+            DeclKind::Port(p) => (if p.dir == Some(Direction::Out) { CarrierRole::Out } else { CarrierRole::In }, p.default),
             DeclKind::Signal(s) => (CarrierRole::Signal, s.init),
             _ => return None,
         };

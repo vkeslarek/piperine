@@ -214,7 +214,7 @@ impl StdItems {
                     .docs
                     .iter()
                     .map(|d| d.span.0.start)
-                    .chain(item.meta.attrs.iter().map(|a| a.span.0.start))
+                    .chain(item.meta.attributes.iter().map(|a| a.span.0.start))
                     .chain([item.span.0.start])
                     .min()
                     .expect("an item has a span");

@@ -55,12 +55,12 @@ impl ConstEval<'_, '_> {
         let holds = |value: bool| Ok(TypeConstant::Bool(value));
         match op {
             BinOp::Eq | BinOp::Ne => holds(self.equal(a, b) == (op == BinOp::Eq)),
-            BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => match self.ordering(a, b) {
+            BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual => match self.ordering(a, b) {
                 None => holds(false),
                 Some(order) => holds(match op {
-                    BinOp::Lt => order.is_lt(),
-                    BinOp::Le => order.is_le(),
-                    BinOp::Gt => order.is_gt(),
+                    BinOp::LessThan => order.is_lt(),
+                    BinOp::LessEqual => order.is_le(),
+                    BinOp::GreaterThan => order.is_gt(),
                     _ => order.is_ge(),
                 }),
             },

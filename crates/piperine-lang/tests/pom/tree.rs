@@ -67,7 +67,7 @@ fn inline_mod_is_a_namespace() {
 
 #[test]
 fn const_type_and_value() {
-    use piperine_lang::pom::{ExprKind, LitKind, TypeKind};
+    use piperine_lang::pom::{ExprKind, LiteralKind, TypeKind};
     let design = PomSource::build("const N: u32 = 8;\nfn f() {}");
     assert!(design.diagnostics().is_empty());
     let n = design.find("N").and_then(|d| d.as_const()).expect("constant N");
@@ -76,7 +76,7 @@ fn const_type_and_value() {
     assert!(matches!(n.ty().kind(), TypeKind::Path(_)));
     let value = n.value().expect("a value expression");
     assert_eq!(value.text(), "8");
-    assert!(matches!(value.kind(), ExprKind::Lit(l) if l.kind == LitKind::Int("8".into())));
+    assert!(matches!(value.kind(), ExprKind::Lit(l) if l.kind == LiteralKind::Integer("8".into())));
     assert_eq!(value.enclosing(), n.decl());
     assert!(design.find("f").unwrap().as_const().is_none());
 }
@@ -211,7 +211,7 @@ module Md(
 
 #[test]
 fn attribute_arguments_are_exposed() {
-    use piperine_lang::pom::LitKind;
+    use piperine_lang::pom::LiteralKind;
     let text = "\
 #[link(\"bsim4.osdi\", model = \"bsim4\")]
 #[derive(Repr, Clone)]
@@ -228,8 +228,8 @@ const M: u32 = 2;
     assert_eq!(link.name(), "link");
     let positional = link.positional();
     assert_eq!(positional.len(), 1);
-    assert_eq!(positional[0].kind, LitKind::Str { text: "bsim4.osdi".into(), raw_hashes: None });
-    assert_eq!(link.named("model").map(|l| &l.kind), Some(&LitKind::Str { text: "bsim4".into(), raw_hashes: None }));
+    assert_eq!(positional[0].kind, LiteralKind::Str { text: "bsim4.osdi".into(), raw_hash_count: None });
+    assert_eq!(link.named("model").map(|l| &l.kind), Some(&LiteralKind::Str { text: "bsim4".into(), raw_hash_count: None }));
     assert!(link.named("other").is_none());
     assert_eq!(link.text(), "#[link(\"bsim4.osdi\", model = \"bsim4\")]");
 
@@ -246,7 +246,7 @@ const M: u32 = 2;
 
 #[test]
 fn struct_fields_and_enum_variants() {
-    use piperine_lang::pom::{Dir, FieldsForm};
+    use piperine_lang::pom::{Direction, FieldsForm};
     let text = "\
 struct S<T> { pub in a: u32, out valid: Bit, c: T }
 struct P(u8, u16);
@@ -262,7 +262,7 @@ enum E { A, Data(u8) = 3, Named { x: u8, y: u16 } }
     assert_eq!(s.bundle(), Some(false), "a classified non-bundle struct carries Some(false)");
     let fields = s.fields();
     assert_eq!(fields.iter().map(|f| f.name()).collect::<Vec<_>>(), [Some("a"), Some("valid"), Some("c")]);
-    assert_eq!(fields.iter().map(|f| f.dir()).collect::<Vec<_>>(), [Some(Dir::In), Some(Dir::Out), None]);
+    assert_eq!(fields.iter().map(|f| f.dir()).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
     assert_eq!(fields.iter().map(|f| f.is_pub()).collect::<Vec<_>>(), [true, false, false]);
     assert_eq!(fields.iter().map(|f| f.ty().text()).collect::<Vec<_>>(), ["u32", "Bit", "T"]);
     assert_eq!(fields[1].declared_in(), Some(s.decl()));
@@ -416,14 +416,14 @@ nature Empty { flow: F { access: f } }
 
 #[test]
 fn ports_in_order_with_direction_type_default() {
-    use piperine_lang::pom::Dir;
+    use piperine_lang::pom::Direction;
     let design = PomSource::build("module M(in a: Bit, out b: Bit<u8>, c: Electrical, d: f64 = 2.0) {}");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("M").expect("module M");
     let ports = m.ports();
     assert_eq!(ports.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("a"), Some("b"), Some("c"), Some("d")]);
     assert_eq!(ports.iter().map(|p| p.index()).collect::<Vec<_>>(), [0, 1, 2, 3]);
-    assert_eq!(ports.iter().map(|p| p.direction()).collect::<Vec<_>>(), [Some(Dir::In), Some(Dir::Out), None, None]);
+    assert_eq!(ports.iter().map(|p| p.direction()).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None, None]);
     assert_eq!(ports.iter().map(|p| p.ty().text()).collect::<Vec<_>>(), ["Bit", "Bit<u8>", "Electrical", "f64"]);
     assert_eq!(ports.iter().map(|p| p.default().map(|e| e.text())).collect::<Vec<_>>(), [None, None, None, Some("2.0")]);
     assert_eq!(m.port("c"), Some(ports[2]));

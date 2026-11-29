@@ -512,7 +512,7 @@ fn multiple_errors_in_source_order_with_partial_ast() {
     assert!(r.diagnostics.iter().all(|d| d.code == "E0900"), "{:?}", r.diagnostics);
     assert!(spans.windows(2).all(|w| w[0].start < w[1].start), "source order");
 
-    use piperine_lang::msl::ast::{ExprKind, ItemKind, StmtKind};
+    use piperine_lang::msl::ast::{SyntaxExpressionKind, ItemKind, SyntaxStatementKind};
     let fns: Vec<&str> = r
         .file
         .items
@@ -530,8 +530,8 @@ fn multiple_errors_in_source_order_with_partial_ast() {
         unreachable!()
     };
     let body = b.body.as_ref().unwrap();
-    assert!(matches!(&body.stmts[0].kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Error)));
-    assert!(matches!(body.stmts[1].kind, StmtKind::Let { .. }));
+    assert!(matches!(&body.statements[0].kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)));
+    assert!(matches!(body.statements[1].kind, SyntaxStatementKind::Let { .. }));
 
     // Errors inside one block are each reported, and the function stays.
     let r = SourceParser::parse("fn f() { let = 1; x +; let ok = 3; }");
@@ -898,9 +898,9 @@ fn commit_target_must_be_a_place() {
         let piperine_lang::msl::ast::BehaviorBody::Digital(items) = &b.body else { panic!() };
         let piperine_lang::msl::ast::DigitalItemKind::Reaction(r) = &items[0].kind else { panic!("{items:?}") };
         assert!(
-            matches!(&r.body.stmts[0].kind, piperine_lang::msl::ast::StmtKind::Commit { place, .. } if place.span.0.end - place.span.0.start == lhs.len()),
+            matches!(&r.body.statements[0].kind, piperine_lang::msl::ast::SyntaxStatementKind::Commit { place, .. } if place.span.0.end - place.span.0.start == lhs.len()),
             "{lhs}: {:?}",
-            r.body.stmts
+            r.body.statements
         );
     }
     for lhs in ["q", "q[0]", "st.n", "a.b[2].c"] {
@@ -1275,7 +1275,7 @@ fn bad_where_list_is_one_diagnostic() {
 fn statement_errors_recover_inside_the_block() {
     // POL-16 AC 2: a bad statement is skipped to its `;`; the block, its
     // item and the statements after it survive.
-    use piperine_lang::msl::ast::{ExprKind, ItemKind, StmtKind};
+    use piperine_lang::msl::ast::{SyntaxExpressionKind, ItemKind, SyntaxStatementKind};
     let src = "fn f() { let a = ; foo(; let c = 3; }";
     let r = SourceParser::parse(src);
     let first_semi = src.find(';').unwrap();
@@ -1293,16 +1293,16 @@ fn statement_errors_recover_inside_the_block() {
     assert_eq!(r.file.items.len(), 1, "{:?}", r.file.items);
     let ItemKind::Fn(f) = &r.file.items[0].kind else { panic!("{:?}", r.file.items[0].kind) };
     let body = f.body.as_ref().expect("the function keeps its body");
-    let lets: Vec<_> = body.stmts.iter().filter(|s| matches!(s.kind, StmtKind::Let { init: Some(_), .. })).collect();
-    assert_eq!(lets.len(), 1, "{:?}", body.stmts);
+    let lets: Vec<_> = body.statements.iter().filter(|s| matches!(s.kind, SyntaxStatementKind::Let { initial_value: Some(_), .. })).collect();
+    assert_eq!(lets.len(), 1, "{:?}", body.statements);
     assert_eq!(lets[0].span.0, Span::new(let_c, let_c + "let c = 3;".len()));
     // The statements that failed are error nodes, in place.
     let errors = body
-        .stmts
+        .statements
         .iter()
-        .filter(|s| matches!(&s.kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Error)))
+        .filter(|s| matches!(&s.kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)))
         .count();
-    assert!(errors >= 1, "{:?}", body.stmts);
+    assert!(errors >= 1, "{:?}", body.statements);
 }
 
 #[test]

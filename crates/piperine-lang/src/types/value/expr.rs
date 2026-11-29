@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arg, BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, FnParamData, GenericParamData, LanguageItem, LitKind, PatKind, Resolution, StmtId, StmtKind, StructClass, UnOp};
+use crate::pom::{Arg, BinOp, BlockNode, ExprNode, FileId, BuiltinKind, DeclKind, ExprId, ExprKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, PatKind, Resolution, StmtId, StmtKind, StructClass, SyntaxUnaryOp};
 use crate::stack::Stack;
 
 use crate::types::check::Context;
@@ -77,7 +77,7 @@ impl ExpressionTyping<'_, '_> {
             ExprKind::Closure { .. } => self.closure(expr, expected),
             ExprKind::If { cond, then, else_: Some(else_) } => self.if_as(*cond, then, *else_, expected, code),
             // `100` where an `f64` is required: an integer literal never converts (§1 rule 7).
-            ExprKind::Lit(lit) if matches!(&lit.kind, LitKind::Int(text) if !FloatText::is(text)) && expected.is_float() => {
+            ExprKind::Lit(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) && expected.is_float() => {
                 self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "an integer literal");
                 Some(expected.clone())
             }
@@ -98,24 +98,24 @@ impl ExpressionTyping<'_, '_> {
                 _ => self.some(expr, args, None),
             },
             // An integer literal where an integer type is expected takes that type (§1 rule 7).
-            ExprKind::Lit(lit) if expected.is_integer() && matches!(&lit.kind, LitKind::Int(text) if !FloatText::is(text)) => {
-                let LitKind::Int(text) = &lit.kind else { return None };
+            ExprKind::Lit(lit) if expected.is_integer() && matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) => {
+                let LiteralKind::Integer(text) = &lit.kind else { return None };
                 self.integer_literal(file, node.span, text, Some(expected), false)
             }
             // `1.5` where a float type is expected takes that type (§1.4.2); one past the type's range is `E0909`.
-            ExprKind::Lit(lit) if expected.is_float() && matches!(&lit.kind, LitKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()) => {
-                let LitKind::Float { raw, .. } = &lit.kind else { return None };
+            ExprKind::Lit(lit) if expected.is_float() && matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()) => {
+                let LiteralKind::Float { raw, .. } = &lit.kind else { return None };
                 self.check_float_literal(file, node.span, raw, expected);
                 Some(expected.clone())
             }
             // `-1.5` where a float type other than `f64` is expected: the minus takes the expected type.
-            ExprKind::Unary { op: UnOp::Neg, expr: operand } if expected.is_other_float() && self.bare_float_literal(*operand) => {
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } if expected.is_other_float() && self.bare_float_literal(*operand) => {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
             // `-256` where an `i16` is expected: the minus takes the expected type, and a literal
             // operand may reach the magnitude of the type's minimum.
-            ExprKind::Unary { op: UnOp::Neg, expr: operand } if expected.is_integer() => {
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } if expected.is_integer() => {
                 self.negated_integer_as(file, *operand, expected);
                 Some(expected.clone())
             }
@@ -132,7 +132,7 @@ impl ExpressionTyping<'_, '_> {
                 self.shift_amount(*rhs);
                 Some(expected.clone())
             }
-            ExprKind::Unary { op: UnOp::Not, expr: operand } if expected.is_integer() => {
+            ExprKind::Unary { op: SyntaxUnaryOp::Not, expr: operand } if expected.is_integer() => {
                 self.check_as(*operand, expected, code);
                 Some(expected.clone())
             }
@@ -233,7 +233,7 @@ impl ExpressionTyping<'_, '_> {
                 }
                 self.infer(*inner)
             }
-            ExprKind::Unary { op: UnOp::Neg, expr: operand } => {
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } => {
                 if let Some(text) = self.integer_literal_text(*operand) {
                     let span = self.state.design.expr_node(*operand).span;
                     let ty = self.integer_literal(file, span, &text, None, true);
@@ -255,7 +255,7 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            ExprKind::Unary { op: UnOp::Not, expr: operand } => {
+            ExprKind::Unary { op: SyntaxUnaryOp::Not, expr: operand } => {
                 // An `Event` operand is judged here, as `E0440`, not as an `Event` out of place.
                 self.state.values.event_slot = Some(*operand);
                 match self.infer(*operand) {
@@ -328,8 +328,8 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expr(lhs);
         let span = self.state.design.expr_node(whole).span;
         match op {
-            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
-                let comparison = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual => {
+                let comparison = matches!(op, BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual);
                 let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
                     Some(t) => t,
                     None => Ty::F64,
@@ -454,7 +454,7 @@ impl ExpressionTyping<'_, '_> {
         if lhs_read != rhs_read {
             return if lhs_read { (rhs, lhs) } else { (lhs, rhs) };
         }
-        let bare = |this: &mut Self, e: ExprId| this.expressions().integer_literal_text(e).is_some_and(|t| NumberLiteral::new(&t).int_suffix_text().is_empty()) || this.expressions().open_literal_local(e).is_some();
+        let bare = |this: &mut Self, e: ExprId| this.expressions().integer_literal_text(e).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty()) || this.expressions().open_literal_local(e).is_some();
         // a bare float literal takes the type of the other operand (`2.0 * b` with `b: f16`), unless that operand is a bare integer
         // literal: `1 + 1.0` is typed from the float, so the integer literal is the one that does not convert
         if bare(self, lhs) && !bare(self, rhs) || self.bare_float_literal(lhs) && !self.bare_float_literal(rhs) && !bare(self, rhs) { (rhs, lhs) } else { (lhs, rhs) }
@@ -548,30 +548,30 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The type of a literal of `kind` written at `span` of `file`, with no type expected of it (§1.4).
-    fn literal(&mut self, kind: &LitKind, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
+    fn literal(&mut self, kind: &LiteralKind, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
         match kind {
             // §1.4.2: a suffix gives the type; an SI-suffixed literal is always an `f64` (A.2 rule 1)
-            LitKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix() == "f32" => {
+            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix() == "f32" => {
                 self.check_float_literal(file, span, raw, &Ty::F32);
                 Some(Ty::F32)
             }
             // an unsuffixed literal with no expected type is an `f64`: one past `f64`'s range is `E0909` (A.8 rule 8, QD5)
-            LitKind::Float { raw, .. } => {
+            LiteralKind::Float { raw, .. } => {
                 if NumberLiteral::new(raw).float_suffix().is_empty() {
                     self.check_float_literal(file, span, raw, &Ty::F64);
                 }
                 Some(Ty::F64)
             }
-            LitKind::Bool(_) => Some(Ty::Bool),
-            LitKind::Int(text) if FloatText::is(text) => {
+            LiteralKind::Bool(_) => Some(Ty::Bool),
+            LiteralKind::Integer(text) if FloatText::is(text) => {
                 let ty = FloatText::suffix(text);
                 if let Some(ty) = &ty {
                     self.check_float_literal(file, span, text, ty);
                 }
                 ty
             }
-            LitKind::Int(text) => self.integer_literal(file, span, text, None, false),
-            LitKind::Str { .. } => Some(Ty::Str),
+            LiteralKind::Integer(text) => self.integer_literal(file, span, text, None, false),
+            LiteralKind::Str { .. } => Some(Ty::Str),
         }
     }
 
@@ -580,7 +580,7 @@ impl ExpressionTyping<'_, '_> {
     /// range is `E0909`; a suffix outside the subset (`u128`, `f32`) is `P0001` naming it. With
     /// `negated` the literal is the operand of a unary `-`.
     pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&Ty>, negated: bool) -> Option<Ty> {
-        let suffix = NumberLiteral::new(text).int_suffix_text();
+        let suffix = NumberLiteral::new(text).integer_suffix_text();
         let ty = match suffix {
             "" => expected.cloned().unwrap_or(Ty::Int(32)),
             _ => {
@@ -604,7 +604,7 @@ impl ExpressionTyping<'_, '_> {
         {
             return Some(ty);
         }
-        let value = NumberLiteral::new(text).int_value();
+        let value = NumberLiteral::new(text).integer_value();
         if let (Some(value), Some(max)) = (value, ty.literal_max(negated))
             && value > max
         {
@@ -620,7 +620,7 @@ impl ExpressionTyping<'_, '_> {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.integer_literal_text(*inner),
             ExprKind::Lit(lit) => match &lit.kind {
-                LitKind::Int(text) if !FloatText::is(text) => Some(text.clone()),
+                LiteralKind::Integer(text) if !FloatText::is(text) => Some(text.clone()),
                 _ => None,
             },
             _ => None,
@@ -639,7 +639,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether `expr` is an integer literal with no suffix: its type comes from its position.
     pub(super) fn integer_literal_waits(&self, expr: ExprId) -> bool {
-        self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).int_suffix_text().is_empty())
+        self.integer_literal_text(expr).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty())
     }
 
     /// The resolution of the callee of the call `expr`.

@@ -30,13 +30,13 @@ impl Lowerer<'_> {
 
     /// A nature: generics, then one `Quantity` per quantity field, as
     /// children of the nature (the current owner).
-    pub(crate) fn nature_decl(&mut self, n: &ast::NatureDecl) -> DeclKind {
+    pub(crate) fn nature_decl(&mut self, n: &ast::NatureDeclaration) -> DeclKind {
         self.generics(&n.generics);
         let fields = n
             .fields
             .iter()
             .map(|f| match &f.kind {
-                ast::NatureFieldKind::Quantity { which, name: ident, attrs } => {
+                ast::NatureFieldKind::Quantity { which, name: ident, attributes: attrs } => {
                     let id = self.new_declaration(DeclKind::Error, Some(ident), f.span.0, false);
                     let (attrs, meta) =
                         self.within(id, |lw| (attrs.iter().map(|a| lw.field_init(a)).collect(), lw.meta(&f.meta)));
@@ -54,14 +54,14 @@ impl Lowerer<'_> {
     }
 
     /// A module: generics, ports, then the body items, as children.
-    pub(crate) fn module_decl(&mut self, m: &ast::ModuleDecl) -> DeclKind {
+    pub(crate) fn module_decl(&mut self, m: &ast::SyntaxModuleDeclaration) -> DeclKind {
         self.generics(&m.generics);
         for p in &m.ports {
             let id = self.new_declaration(DeclKind::Error, Some(&p.name), p.span.0, false);
             let (kind, meta) = self.within(id, |lw| {
                 let data = PortData {
-                    dir: p.dir,
-                    ty: lw.ty(&p.ty),
+                    dir: p.directory,
+                    ty: lw.ty(&p.value_type),
                     default: p.default.as_ref().map(|e| lw.expr(e)),
                     kind: PortKind::Unknown,
                 };
@@ -71,7 +71,7 @@ impl Lowerer<'_> {
             decl.kind = kind;
             decl.meta = meta;
         }
-        let ret = m.ret.as_ref().map(|t| self.ty(t));
+        let ret = m.return_type.as_ref().map(|t| self.ty(t));
         let where_ = m.where_.as_ref().map(|e| self.expr(e));
         for item in &m.body {
             self.module_item(item);
@@ -96,43 +96,43 @@ impl Lowerer<'_> {
 
     fn module_item_kind(&mut self, kind: &ast::ModuleItemKind) -> DeclKind {
         match kind {
-            ast::ModuleItemKind::Param { ty, default, where_, .. } => DeclKind::Param(ParamData {
+            ast::ModuleItemKind::Param { value_type: ty, default, where_, .. } => DeclKind::Param(ParamData {
                 ty: self.ty(ty),
                 default: default.as_ref().map(|e| self.expr(e)),
                 where_: where_.as_ref().map(|e| self.expr(e)),
             }),
-            ast::ModuleItemKind::Signal { ty, init, .. } => {
+            ast::ModuleItemKind::Signal { value_type: ty, initial_value: init, .. } => {
                 DeclKind::Signal(SignalData { ty: self.ty(ty), init: init.as_ref().map(|e| self.expr(e)) })
             }
-            ast::ModuleItemKind::Let { pat, value } => {
+            ast::ModuleItemKind::Let { pattern: pat, value } => {
                 let pat = self.pat(pat, crate::pom::decl::BindingOrigin::BodyLet);
                 DeclKind::Let(LetData { pat, value: self.expr(value) })
             }
-            ast::ModuleItemKind::Def { place, value, after } => DeclKind::Definition(DefinitionData {
+            ast::ModuleItemKind::Definition { place, value, after } => DeclKind::Definition(DefinitionData {
                 place: self.expr(place),
                 value: self.expr(value),
                 after: after.as_ref().map(|e| self.expr(e)),
             }),
-            ast::ModuleItemKind::Gen(g) => self.generation_kind(g, Self::module_item),
+            ast::ModuleItemKind::Generation(g) => self.generation_kind(g, Self::module_item),
             ast::ModuleItemKind::Error => DeclKind::Error,
         }
     }
 
     /// The payload of a generation: its items are lowered by `item` as
     /// children of the generation (the current owner), held exactly once.
-    fn generation_kind<X>(&mut self, g: &ast::Gen<X>, item: fn(&mut Self, &X) -> DeclId) -> DeclKind {
+    fn generation_kind<X>(&mut self, g: &ast::SyntaxGeneration<X>, item: fn(&mut Self, &X) -> DeclId) -> DeclKind {
         let data = match &g.kind {
-            ast::GenKind::For { pat, iter, body } => {
+            ast::GenerationKind::For { pattern: pat, iter, body } => {
                 let pat = self.pat(pat, crate::pom::decl::BindingOrigin::GenFor);
                 let iter = self.expr(iter);
                 GenerationData::For { pat, iter, body: body.iter().map(|x| item(self, x)).collect() }
             }
-            ast::GenKind::If { cond, then, else_ } => {
+            ast::GenerationKind::If { condition: cond, then, else_ } => {
                 let cond = self.expr(cond);
                 let then = then.iter().map(|x| item(self, x)).collect();
                 let else_ = else_.as_ref().map(|e| match &**e {
-                    ast::GenElse::Block(items) => GenElseNode::Block(items.iter().map(|x| item(self, x)).collect()),
-                    ast::GenElse::If(nested) => GenElseNode::If(self.generation(nested, item)),
+                    ast::GenerationElse::Block(items) => GenElseNode::Block(items.iter().map(|x| item(self, x)).collect()),
+                    ast::GenerationElse::If(nested) => GenElseNode::If(self.generation(nested, item)),
                 });
                 GenerationData::If { cond, then, else_ }
             }
@@ -141,7 +141,7 @@ impl Lowerer<'_> {
     }
 
     /// A `Generation` declaration as the last child of the owner.
-    fn generation<X>(&mut self, g: &ast::Gen<X>, item: fn(&mut Self, &X) -> DeclId) -> DeclId {
+    fn generation<X>(&mut self, g: &ast::SyntaxGeneration<X>, item: fn(&mut Self, &X) -> DeclId) -> DeclId {
         let id = self.new_declaration(DeclKind::Error, None, g.span.0, false);
         let kind = self.within(id, |lw| lw.generation_kind(g, item));
         self.design.decl_mut(id).kind = kind;
@@ -168,7 +168,7 @@ impl Lowerer<'_> {
     fn digital_item(&mut self, item: &ast::DigitalItem) -> DeclId {
         let id = match &item.kind {
             ast::DigitalItemKind::Reaction(r) => self.reaction(r, item.span.0),
-            ast::DigitalItemKind::Gen(g) => self.generation(g, Self::digital_item),
+            ast::DigitalItemKind::Generation(g) => self.generation(g, Self::digital_item),
             ast::DigitalItemKind::Error => self.new_declaration(DeclKind::Error, None, item.span.0, false),
         };
         let meta = self.within(id, |lw| lw.meta(&item.meta));

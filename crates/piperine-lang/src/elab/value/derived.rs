@@ -60,10 +60,10 @@ impl ValueLowering<'_, '_, '_> {
                 let equal = self.options_equal(&operands);
                 self.negated(equal, &origin)
             }
-            BinOp::Lt => self.option_below(&operands, Side::Left),
-            BinOp::Gt => self.option_below(&operands, Side::Right),
-            BinOp::Le => self.option_not_above(&operands, Side::Left),
-            BinOp::Ge => self.option_not_above(&operands, Side::Right),
+            BinOp::LessThan => self.option_below(&operands, Side::Left),
+            BinOp::GreaterThan => self.option_below(&operands, Side::Right),
+            BinOp::LessEqual => self.option_not_above(&operands, Side::Left),
+            BinOp::GreaterEqual => self.option_not_above(&operands, Side::Right),
             _ => {
                 self.refuse(scope.values.file, span, GenericsForm::OperatorOtherThanComparisonOnOptions);
                 return None;

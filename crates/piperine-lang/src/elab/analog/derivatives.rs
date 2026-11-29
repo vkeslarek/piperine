@@ -93,7 +93,7 @@ impl AnalogLowering<'_, '_, '_> {
                 self.leaf_exprs(rules, *lhs, out);
                 self.leaf_exprs(rules, *rhs, out);
             }
-            ExprKind::Unary { op: crate::pom::UnOp::Neg, expr: operand } => self.leaf_exprs(rules, *operand, out),
+            ExprKind::Unary { op: crate::pom::SyntaxUnaryOp::Neg, expr: operand } => self.leaf_exprs(rules, *operand, out),
             _ => out.push(inner),
         }
     }

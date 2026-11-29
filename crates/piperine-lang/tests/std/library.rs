@@ -471,30 +471,30 @@ mod f64_eval {
 
         pub fn block(b: &Block, env: &mut BTreeMap<String, V>) -> V {
             let mut last = V::F(f64::NAN);
-            for stmt in &b.stmts {
+            for stmt in &b.statements {
                 match &stmt.kind {
-                    StmtKind::Let { pat, init: Some(init), .. } => {
-                        let PatKind::Ident { name, .. } = &pat.kind else { panic!("a plain `let` name") };
+                    SyntaxStatementKind::Let { pattern: pat, initial_value: Some(init), .. } => {
+                        let SyntaxPatternKind::Identifier { name, .. } = &pat.kind else { panic!("a plain `let` name") };
                         let v = BodyEvaluator::expr(init, env);
                         env.insert(name.name.clone(), v);
                     }
-                    StmtKind::Expr { expr: e, semi: false } => last = BodyEvaluator::expr(e, env),
+                    SyntaxStatementKind::Expression { expression: e, semi: false } => last = BodyEvaluator::expr(e, env),
                     other => panic!("unsupported statement {other:?}"),
                 }
             }
             last
         }
 
-        pub fn expr(e: &Expr, env: &mut BTreeMap<String, V>) -> V {
+        pub fn expr(e: &SyntaxExpression, env: &mut BTreeMap<String, V>) -> V {
             match &e.kind {
-                ExprKind::Lit(Lit { kind: LitKind::Float { value, .. }, .. }) => V::F(*value),
-                ExprKind::Lit(Lit { kind: LitKind::Int(t), .. }) => V::F(t.parse().expect("an integer literal")),
-                ExprKind::Path(p) if p.segments.len() == 1 => *env.get(&p.segments[0].ident.name).unwrap_or_else(|| panic!("unbound `{}`", p.segments[0].ident.name)),
-                ExprKind::Paren(inner) => BodyEvaluator::expr(inner, env),
-                ExprKind::Block(b) => BodyEvaluator::block(b, env),
-                ExprKind::Unary { op: UnOp::Not, expr: inner } => V::B(!BodyEvaluator::truth(BodyEvaluator::expr(inner, env))),
-                ExprKind::Unary { op: UnOp::Neg, expr: inner } => V::F(-BodyEvaluator::num(BodyEvaluator::expr(inner, env))),
-                ExprKind::MethodCall { recv, method, args, .. } if args.is_empty() => {
+                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { value, .. }, .. }) => V::F(*value),
+                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Integer(t), .. }) => V::F(t.parse().expect("an integer literal")),
+                SyntaxExpressionKind::Path(p) if p.segments.len() == 1 => *env.get(&p.segments[0].identifier.name).unwrap_or_else(|| panic!("unbound `{}`", p.segments[0].identifier.name)),
+                SyntaxExpressionKind::Parenthesized(inner) => BodyEvaluator::expr(inner, env),
+                SyntaxExpressionKind::Block(b) => BodyEvaluator::block(b, env),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Not, expression: inner } => V::B(!BodyEvaluator::truth(BodyEvaluator::expr(inner, env))),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: inner } => V::F(-BodyEvaluator::num(BodyEvaluator::expr(inner, env))),
+                SyntaxExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } if args.is_empty() => {
                     let x = BodyEvaluator::num(BodyEvaluator::expr(recv, env));
                     V::F(match method.name.as_str() {
                         "abs" => x.abs(),
@@ -502,14 +502,14 @@ mod f64_eval {
                         other => panic!("unsupported method {other}"),
                     })
                 }
-                ExprKind::If { cond, then, else_ } => {
+                SyntaxExpressionKind::If { condition: cond, then, else_ } => {
                     if BodyEvaluator::truth(BodyEvaluator::expr(cond, env)) {
                         BodyEvaluator::block(then, env)
                     } else {
                         BodyEvaluator::expr(else_.as_deref().expect("an `else`"), env)
                     }
                 }
-                ExprKind::Binary { op, lhs, rhs } => {
+                SyntaxExpressionKind::Binary { op, left: lhs, right: rhs } => {
                     let (l, r) = (BodyEvaluator::expr(lhs, env), BodyEvaluator::expr(rhs, env));
                     match op {
                         BinOp::And => V::B(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
@@ -518,10 +518,10 @@ mod f64_eval {
                         BinOp::Sub => V::F(BodyEvaluator::num(l) - BodyEvaluator::num(r)),
                         BinOp::Mul => V::F(BodyEvaluator::num(l) * BodyEvaluator::num(r)),
                         BinOp::Div => V::F(BodyEvaluator::num(l) / BodyEvaluator::num(r)),
-                        BinOp::Lt => V::B(BodyEvaluator::num(l) < BodyEvaluator::num(r)),
-                        BinOp::Le => V::B(BodyEvaluator::num(l) <= BodyEvaluator::num(r)),
-                        BinOp::Gt => V::B(BodyEvaluator::num(l) > BodyEvaluator::num(r)),
-                        BinOp::Ge => V::B(BodyEvaluator::num(l) >= BodyEvaluator::num(r)),
+                        BinOp::LessThan => V::B(BodyEvaluator::num(l) < BodyEvaluator::num(r)),
+                        BinOp::LessEqual => V::B(BodyEvaluator::num(l) <= BodyEvaluator::num(r)),
+                        BinOp::GreaterThan => V::B(BodyEvaluator::num(l) > BodyEvaluator::num(r)),
+                        BinOp::GreaterEqual => V::B(BodyEvaluator::num(l) >= BodyEvaluator::num(r)),
                         other => panic!("unsupported operator {other:?}"),
                     }
                 }

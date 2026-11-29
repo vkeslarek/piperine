@@ -59,10 +59,10 @@ impl RefusedForm {
             BinOp::Or => ValueForm::OperatorLogicalOr.into(),
             BinOp::Eq => ValueForm::OperatorEqual.into(),
             BinOp::Ne => ValueForm::OperatorNotEqual.into(),
-            BinOp::Lt => ValueForm::OperatorLess.into(),
-            BinOp::Le => ValueForm::OperatorLessOrEqual.into(),
-            BinOp::Gt => ValueForm::OperatorGreater.into(),
-            BinOp::Ge => ValueForm::OperatorGreaterOrEqual.into(),
+            BinOp::LessThan => ValueForm::OperatorLess.into(),
+            BinOp::LessEqual => ValueForm::OperatorLessOrEqual.into(),
+            BinOp::GreaterThan => ValueForm::OperatorGreater.into(),
+            BinOp::GreaterEqual => ValueForm::OperatorGreaterOrEqual.into(),
         }
     }
 

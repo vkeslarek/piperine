@@ -37,7 +37,7 @@ enum GreaterThanFamily {
 #[derive(Clone)]
 enum Prefix {
     /// `-x` or `!x`.
-    Operator(UnOp),
+    Operator(SyntaxUnaryOp),
     /// `&x`, `&&x`, `&mut x` or `*x`.
     Reference,
 }
@@ -46,15 +46,15 @@ enum Prefix {
 #[derive(Clone)]
 enum Postfix {
     /// `x.name` or `x.0`.
-    Field(Ident),
+    Field(Identifier),
     /// `x.0.1`: the lexer reads `0.1` as one float, so it is split here.
-    Field2(Ident, Ident),
+    Field2(Identifier, Identifier),
     /// `x.name::<T>(args)`.
-    Method(Ident, Option<GenericArgs>, Vec<Arg>),
+    Method(Identifier, Option<GenericArguments>, Vec<SyntaxArgument>),
     /// `f(args)`, with an instance's `{ .. }` param block where the context admits one.
-    Call(Vec<Arg>, Option<Vec<FieldInit>>),
+    Call(Vec<SyntaxArgument>, Option<Vec<SyntaxFieldInitializer>>),
     /// `x[i]`.
-    Index(Expr),
+    Index(SyntaxExpression),
     /// `x?`.
     Try,
 }
@@ -63,18 +63,18 @@ enum Postfix {
 #[derive(Clone)]
 enum ArrayTail {
     /// `; n`: the repeat count.
-    Repeat(Expr),
+    Repeat(SyntaxExpression),
     /// `, b, c`: the other elements, none for `[a]`.
-    List(Vec<Expr>),
+    List(Vec<SyntaxExpression>),
 }
 
 /// What ends the left side of a simple statement.
 #[derive(Clone)]
 enum StatementTail {
     /// `+> rhs;`.
-    Contribution(Expr),
+    Contribution(SyntaxExpression),
     /// `<- value [after delay];`.
-    Commit(Expr, Option<Expr>),
+    Commit(SyntaxExpression, Option<SyntaxExpression>),
     /// `;`.
     Semi,
     /// The block's closing `}`: the last statement, with no `;`.
@@ -84,46 +84,46 @@ enum StatementTail {
 impl ExpressionGrammar {
     /// Parse `src` as one braced block `{ stmt* }`.
     pub fn parse_block(src: &str) -> Parsed<Block> {
-        let (tokens, diags) = SourceParser::lex_limited(src);
+        let (tokens, diags) = SourceParser::tokenize_limited(src);
         let input = TokenInput::over(&tokens, src.len());
         let h = Handles::declare();
         ParseDiagnostics::finish(crate::stack::Stack::deep(|| h.block.clone().then_ignore(end()).parse(input).into_output_errors()), diags, &tokens)
     }
 
     /// Parse `src` as one expression.
-    pub fn parse(src: &str) -> Parsed<Expr> {
-        let (tokens, diags) = SourceParser::lex_limited(src);
+    pub fn parse(src: &str) -> Parsed<SyntaxExpression> {
+        let (tokens, diags) = SourceParser::tokenize_limited(src);
         let input = TokenInput::over(&tokens, src.len());
         let h = Handles::declare();
-        ParseDiagnostics::finish(crate::stack::Stack::deep(|| h.expr.clone().then_ignore(end()).parse(input).into_output_errors()), diags, &tokens)
+        ParseDiagnostics::finish(crate::stack::Stack::deep(|| h.expression.clone().then_ignore(end()).parse(input).into_output_errors()), diags, &tokens)
     }
 
     /// An expression node of `kind` over `span`.
-    fn node(kind: ExprKind, span: Span) -> Expr {
-        Expr { kind, span: Loc(span) }
+    fn node(kind: SyntaxExpressionKind, span: Span) -> SyntaxExpression {
+        SyntaxExpression { kind, span: Location(span) }
     }
 
     // ---- `>`-family operators -----------------------------------------------------------------
 
     /// One `>` token, as its span.
     fn greater_than<'a, I: In<'a>>() -> impl Parser<'a, I, Span, Extra<'a>> + Clone {
-        just(Token::Punct(Punct::Gt)).map_with(|_, e| e.span())
+        just(Token::Punctuation(Punctuation::GreaterThan)).map_with(|_, e| e.span())
     }
 
     /// One `=` token, as its span.
     fn equals<'a, I: In<'a>>() -> impl Parser<'a, I, Span, Extra<'a>> + Clone {
-        just(Token::Punct(Punct::Eq)).map_with(|_, e| e.span())
+        just(Token::Punctuation(Punctuation::Eq)).map_with(|_, e| e.span())
     }
 
     /// After `as T`, `<` and `<<` open generic arguments, never a comparison or
     /// a shift (Rust rejects `a as u8 < b`).
     fn not_before_angle<'a, I: In<'a>>() -> impl Parser<'a, I, (), Extra<'a>> + Clone {
-        any().filter(|t: &Token| !matches!(t, Token::Punct(Punct::Lt | Punct::Shl))).rewind().ignored().or(end())
+        any().filter(|t: &Token| !matches!(t, Token::Punctuation(Punctuation::LessThan | Punctuation::Shl))).rewind().ignored().or(end())
     }
 
     /// Succeeds, consuming nothing, when the next token is not `punct`.
-    fn not_before<'a, I: In<'a>>(punct: Punct) -> impl Parser<'a, I, (), Extra<'a>> + Clone {
-        any().filter(move |t: &Token| *t != Token::Punct(punct)).rewind().ignored()
+    fn not_before<'a, I: In<'a>>(punct: Punctuation) -> impl Parser<'a, I, (), Extra<'a>> + Clone {
+        any().filter(move |t: &Token| *t != Token::Punctuation(punct)).rewind().ignored()
     }
 
     /// Fail unless the spans touch: the tokens were written as one operator.
@@ -146,8 +146,8 @@ impl ExpressionGrammar {
     fn greater_than_operator<'a, I: In<'a>>(want: GreaterThanFamily) -> P<'a, I, GreaterThanFamily> {
         match want {
             GreaterThanFamily::Greater => Self::greater_than()
-                .then_ignore(Self::not_before(Punct::Gt))
-                .then_ignore(Self::not_before(Punct::Eq))
+                .then_ignore(Self::not_before(Punctuation::GreaterThan))
+                .then_ignore(Self::not_before(Punctuation::Eq))
                 .to(GreaterThanFamily::Greater)
                 .boxed(),
             GreaterThanFamily::GreaterOrEqual => Self::greater_than()
@@ -157,7 +157,7 @@ impl ExpressionGrammar {
             GreaterThanFamily::ShiftRight => Self::greater_than()
                 .then(Self::greater_than())
                 .try_map(|(a, b), sp| Self::touching(&[a, b], sp, ">>"))
-                .then_ignore(Self::not_before(Punct::Eq))
+                .then_ignore(Self::not_before(Punctuation::Eq))
                 .to(GreaterThanFamily::ShiftRight)
                 .boxed(),
             GreaterThanFamily::ShiftRightAssign => Self::greater_than()
@@ -171,29 +171,29 @@ impl ExpressionGrammar {
     // ---- node builders ------------------------------------------------------------------------
 
     /// The node of a postfix form applied to `lhs`.
-    fn apply_postfix<'a, I: In<'a>>(lhs: Expr, form: Postfix, e: &mut MapExtra<'a, '_, I, Extra<'a>>) -> Expr {
+    fn apply_postfix<'a, I: In<'a>>(lhs: SyntaxExpression, form: Postfix, e: &mut MapExtra<'a, '_, I, Extra<'a>>) -> SyntaxExpression {
         let kind = match form {
-            Postfix::Field(name) => ExprKind::Field { expr: Box::new(lhs), name },
+            Postfix::Field(name) => SyntaxExpressionKind::Field { expression: Box::new(lhs), name },
             Postfix::Field2(first, second) => {
-                let inner = Expr {
-                    span: Loc(lhs.span.0.to(first.span.0)),
-                    kind: ExprKind::Field { expr: Box::new(lhs), name: first },
+                let inner = SyntaxExpression {
+                    span: Location(lhs.span.0.to(first.span.0)),
+                    kind: SyntaxExpressionKind::Field { expression: Box::new(lhs), name: first },
                 };
-                ExprKind::Field { expr: Box::new(inner), name: second }
+                SyntaxExpressionKind::Field { expression: Box::new(inner), name: second }
             }
             Postfix::Method(method, generics, args) => {
-                ExprKind::MethodCall { recv: Box::new(lhs), method, generics, args }
+                SyntaxExpressionKind::MethodCall { receiver: Box::new(lhs), method, generics, arguments: args }
             }
-            Postfix::Call(args, params) => ExprKind::Call { callee: Box::new(lhs), args, params },
-            Postfix::Index(i) => ExprKind::Index { expr: Box::new(lhs), index: Box::new(i) },
-            Postfix::Try => ExprKind::Try(Box::new(lhs)),
+            Postfix::Call(args, params) => SyntaxExpressionKind::Call { callee: Box::new(lhs), arguments: args, params },
+            Postfix::Index(i) => SyntaxExpressionKind::Index { expression: Box::new(lhs), index: Box::new(i) },
+            Postfix::Try => SyntaxExpressionKind::Try(Box::new(lhs)),
         };
         Self::node(kind, e.span())
     }
 
     /// The node of a binary operation.
-    fn binary<'a, I: In<'a>>(lhs: Expr, op: BinOp, rhs: Expr, e: &mut MapExtra<'a, '_, I, Extra<'a>>) -> Expr {
-        Self::node(ExprKind::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) }, e.span())
+    fn binary<'a, I: In<'a>>(lhs: SyntaxExpression, op: BinOp, rhs: SyntaxExpression, e: &mut MapExtra<'a, '_, I, Extra<'a>>) -> SyntaxExpression {
+        Self::node(SyntaxExpressionKind::Binary { op, left: Box::new(lhs), right: Box::new(rhs) }, e.span())
     }
 
     // ---- the expression, level by level -------------------------------------------------------
@@ -204,8 +204,8 @@ impl ExpressionGrammar {
     pub(crate) fn expression<'a, I: In<'a>>(
         handles: &Handles<'a, I>,
         allow_struct: bool,
-        me: Rec<'a, I, Expr>,
-    ) -> P<'a, I, Expr> {
+        me: Rec<'a, I, SyntaxExpression>,
+    ) -> P<'a, I, SyntaxExpression> {
         let atom = Self::atom(handles, allow_struct, me.clone());
         let operand = Self::operators(handles, atom, allow_struct);
         Self::assignment(Self::range(operand), me)
@@ -213,12 +213,12 @@ impl ExpressionGrammar {
 
     /// `lhs = rhs` and the compound assignments, right-associative through `me`; a range alone
     /// otherwise.
-    fn assignment<'a, I: In<'a>>(range: P<'a, I, Expr>, me: Rec<'a, I, Expr>) -> P<'a, I, Expr> {
+    fn assignment<'a, I: In<'a>>(range: P<'a, I, SyntaxExpression>, me: Rec<'a, I, SyntaxExpression>) -> P<'a, I, SyntaxExpression> {
         range
             .then(Self::assignment_operator().then(me).or_not())
             .map_with(|(lhs, tail), e| match tail {
                 None => lhs,
-                Some((op, rhs)) => Self::node(ExprKind::Assign { op, lhs: Box::new(lhs), rhs: Box::new(rhs) }, e.span()),
+                Some((op, rhs)) => Self::node(SyntaxExpressionKind::Assign { op, left: Box::new(lhs), right: Box::new(rhs) }, e.span()),
             })
             .boxed()
     }
@@ -226,26 +226,26 @@ impl ExpressionGrammar {
     /// `=` (no operator) or a compound assignment's operator.
     fn assignment_operator<'a, I: In<'a>>() -> impl Parser<'a, I, Option<BinOp>, Extra<'a>> + Clone {
         choice((
-            TokenInput::punctuation(Punct::Eq).to(None),
-            TokenInput::punctuation(Punct::PlusEq).to(Some(BinOp::Add)),
-            TokenInput::punctuation(Punct::MinusEq).to(Some(BinOp::Sub)),
-            TokenInput::punctuation(Punct::StarEq).to(Some(BinOp::Mul)),
-            TokenInput::punctuation(Punct::SlashEq).to(Some(BinOp::Div)),
-            TokenInput::punctuation(Punct::PercentEq).to(Some(BinOp::Rem)),
-            TokenInput::punctuation(Punct::CaretEq).to(Some(BinOp::BitXor)),
-            TokenInput::punctuation(Punct::AndEq).to(Some(BinOp::BitAnd)),
-            TokenInput::punctuation(Punct::OrEq).to(Some(BinOp::BitOr)),
-            TokenInput::punctuation(Punct::ShlEq).to(Some(BinOp::Shl)),
+            TokenInput::punctuation(Punctuation::Eq).to(None),
+            TokenInput::punctuation(Punctuation::PlusEq).to(Some(BinOp::Add)),
+            TokenInput::punctuation(Punctuation::MinusEq).to(Some(BinOp::Sub)),
+            TokenInput::punctuation(Punctuation::StarEq).to(Some(BinOp::Mul)),
+            TokenInput::punctuation(Punctuation::SlashEq).to(Some(BinOp::Div)),
+            TokenInput::punctuation(Punctuation::PercentEq).to(Some(BinOp::Rem)),
+            TokenInput::punctuation(Punctuation::CaretEq).to(Some(BinOp::BitXor)),
+            TokenInput::punctuation(Punctuation::AndEq).to(Some(BinOp::BitAnd)),
+            TokenInput::punctuation(Punctuation::OrEq).to(Some(BinOp::BitOr)),
+            TokenInput::punctuation(Punctuation::ShlEq).to(Some(BinOp::Shl)),
             Self::greater_than_operator(GreaterThanFamily::ShiftRightAssign).to(Some(BinOp::Shr)),
         ))
     }
 
     /// `..`, `a..`, `..b`, `a..b` and the `..=` forms over two operands; an operand alone otherwise.
-    fn range<'a, I: In<'a>>(operand: P<'a, I, Expr>) -> P<'a, I, Expr> {
+    fn range<'a, I: In<'a>>(operand: P<'a, I, SyntaxExpression>) -> P<'a, I, SyntaxExpression> {
         let prefix_range = Self::range_operator()
             .then(operand.clone().or_not())
             .map_with(|(inclusive, hi), e| {
-                Self::node(ExprKind::Range { lo: None, hi: hi.map(Box::new), inclusive }, e.span())
+                Self::node(SyntaxExpressionKind::Range { low: None, high: hi.map(Box::new), inclusive }, e.span())
             })
             .boxed();
         let infix_range = operand
@@ -254,7 +254,7 @@ impl ExpressionGrammar {
             .map_with(|(lo, tail), e| match tail {
                 None => lo,
                 Some((inclusive, hi)) => {
-                    Self::node(ExprKind::Range { lo: Some(Box::new(lo)), hi: hi.map(Box::new), inclusive }, e.span())
+                    Self::node(SyntaxExpressionKind::Range { low: Some(Box::new(lo)), high: hi.map(Box::new), inclusive }, e.span())
                 }
             })
             .boxed();
@@ -263,46 +263,46 @@ impl ExpressionGrammar {
 
     /// `..=` (true) or `..` (false).
     fn range_operator<'a, I: In<'a>>() -> impl Parser<'a, I, bool, Extra<'a>> + Clone {
-        choice((TokenInput::punctuation(Punct::DotDotEq).to(true), TokenInput::punctuation(Punct::DotDot).to(false)))
+        choice((TokenInput::punctuation(Punctuation::DotDotEq).to(true), TokenInput::punctuation(Punctuation::DotDot).to(false)))
     }
 
     /// Every level from `||` down to postfix: one Pratt parser over the atom.
     ///
     /// One precedence-climbing loop replaces a parser per precedence level, so
     /// a nesting level costs one frame chain rather than a dozen (T16).
-    fn operators<'a, I: In<'a>>(handles: &Handles<'a, I>, atom: P<'a, I, Expr>, allow_struct: bool) -> P<'a, I, Expr> {
-        let cast = TokenInput::keyword(Kw::As).ignore_then(handles.ty.clone()).then_ignore(Self::not_before_angle());
+    fn operators<'a, I: In<'a>>(handles: &Handles<'a, I>, atom: P<'a, I, SyntaxExpression>, allow_struct: bool) -> P<'a, I, SyntaxExpression> {
+        let cast = TokenInput::keyword(Keyword::As).ignore_then(handles.value_type.clone()).then_ignore(Self::not_before_angle());
         atom.pratt((
             postfix(15, Self::postfix_operator(handles, allow_struct), Self::apply_postfix::<I>),
-            prefix(14, Self::unary_operator(), |op, rhs: Expr, e| match op {
-                Prefix::Operator(op) => Self::node(ExprKind::Unary { op, expr: Box::new(rhs) }, e.span()),
+            prefix(14, Self::unary_operator(), |op, rhs: SyntaxExpression, e| match op {
+                Prefix::Operator(op) => Self::node(SyntaxExpressionKind::Unary { op, expression: Box::new(rhs) }, e.span()),
                 Prefix::Reference => rhs,
             }),
-            postfix(13, cast, |lhs: Expr, ty, e| Self::node(ExprKind::Cast { expr: Box::new(lhs), ty }, e.span())),
+            postfix(13, cast, |lhs: SyntaxExpression, ty, e| Self::node(SyntaxExpressionKind::Cast { expression: Box::new(lhs), value_type: ty }, e.span())),
             infix(left(12), Self::product_operator(), Self::binary::<I>),
             infix(left(11), Self::sum_operator(), Self::binary::<I>),
             infix(left(10), Self::shift_operator(), Self::binary::<I>),
-            infix(left(9), Self::binary_operator(Punct::And, BinOp::BitAnd), Self::binary::<I>),
-            infix(left(8), Self::binary_operator(Punct::Caret, BinOp::BitXor), Self::binary::<I>),
-            infix(left(7), Self::binary_operator(Punct::Or, BinOp::BitOr), Self::binary::<I>),
+            infix(left(9), Self::binary_operator(Punctuation::And, BinOp::BitAnd), Self::binary::<I>),
+            infix(left(8), Self::binary_operator(Punctuation::Caret, BinOp::BitXor), Self::binary::<I>),
+            infix(left(7), Self::binary_operator(Punctuation::Or, BinOp::BitOr), Self::binary::<I>),
             infix(none(6), Self::comparison_operator(), Self::binary::<I>),
-            infix(left(5), Self::binary_operator(Punct::AndAnd, BinOp::And), Self::binary::<I>),
-            infix(left(4), Self::binary_operator(Punct::OrOr, BinOp::Or), Self::binary::<I>),
+            infix(left(5), Self::binary_operator(Punctuation::AndAnd, BinOp::And), Self::binary::<I>),
+            infix(left(4), Self::binary_operator(Punctuation::OrOr, BinOp::Or), Self::binary::<I>),
         ))
         .boxed()
     }
 
     /// The token `punct` read as the binary operator `op`.
-    fn binary_operator<'a, I: In<'a>>(punct: Punct, op: BinOp) -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
+    fn binary_operator<'a, I: In<'a>>(punct: Punctuation, op: BinOp) -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
         TokenInput::punctuation(punct).to(op)
     }
 
     /// `-`, `!`, or a removed reference form (B.3.6), reported at the operator and read as the operand.
     fn unary_operator<'a, I: In<'a>>() -> impl Parser<'a, I, Prefix, Extra<'a>> + Clone {
         choice((
-            TokenInput::punctuation(Punct::Minus).to(Prefix::Operator(UnOp::Neg)),
-            TokenInput::punctuation(Punct::Not).to(Prefix::Operator(UnOp::Not)),
-            choice((TokenInput::reference_head(), TokenInput::punctuation(Punct::Star).map_with(|_, e| e.span()))).validate(|head, _, emitter| {
+            TokenInput::punctuation(Punctuation::Minus).to(Prefix::Operator(SyntaxUnaryOp::Neg)),
+            TokenInput::punctuation(Punctuation::Not).to(Prefix::Operator(SyntaxUnaryOp::Not)),
+            choice((TokenInput::reference_head(), TokenInput::punctuation(Punctuation::Star).map_with(|_, e| e.span()))).validate(|head, _, emitter| {
                 emitter.emit(ParseDiagnostics::removed("references and borrows", head));
                 Prefix::Reference
             }),
@@ -312,21 +312,21 @@ impl ExpressionGrammar {
     /// `*`, `/`, `%`.
     fn product_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
         choice((
-            Self::binary_operator(Punct::Star, BinOp::Mul),
-            Self::binary_operator(Punct::Slash, BinOp::Div),
-            Self::binary_operator(Punct::Percent, BinOp::Rem),
+            Self::binary_operator(Punctuation::Star, BinOp::Mul),
+            Self::binary_operator(Punctuation::Slash, BinOp::Div),
+            Self::binary_operator(Punctuation::Percent, BinOp::Rem),
         ))
     }
 
     /// `+`, `-`.
     fn sum_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
-        choice((Self::binary_operator(Punct::Plus, BinOp::Add), Self::binary_operator(Punct::Minus, BinOp::Sub)))
+        choice((Self::binary_operator(Punctuation::Plus, BinOp::Add), Self::binary_operator(Punctuation::Minus, BinOp::Sub)))
     }
 
     /// `<<`, `>>`.
     fn shift_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
         choice((
-            Self::binary_operator(Punct::Shl, BinOp::Shl),
+            Self::binary_operator(Punctuation::Shl, BinOp::Shl),
             Self::greater_than_operator(GreaterThanFamily::ShiftRight).to(BinOp::Shr),
         ))
     }
@@ -334,12 +334,12 @@ impl ExpressionGrammar {
     /// `==`, `!=`, `<=`, `<`, `>=`, `>`.
     fn comparison_operator<'a, I: In<'a>>() -> impl Parser<'a, I, BinOp, Extra<'a>> + Clone {
         choice((
-            Self::binary_operator(Punct::EqEq, BinOp::Eq),
-            Self::binary_operator(Punct::Ne, BinOp::Ne),
-            Self::binary_operator(Punct::Le, BinOp::Le),
-            Self::binary_operator(Punct::Lt, BinOp::Lt),
-            Self::greater_than_operator(GreaterThanFamily::GreaterOrEqual).to(BinOp::Ge),
-            Self::greater_than_operator(GreaterThanFamily::Greater).to(BinOp::Gt),
+            Self::binary_operator(Punctuation::EqEq, BinOp::Eq),
+            Self::binary_operator(Punctuation::Ne, BinOp::Ne),
+            Self::binary_operator(Punctuation::LessEqual, BinOp::LessEqual),
+            Self::binary_operator(Punctuation::LessThan, BinOp::LessThan),
+            Self::greater_than_operator(GreaterThanFamily::GreaterOrEqual).to(BinOp::GreaterEqual),
+            Self::greater_than_operator(GreaterThanFamily::Greater).to(BinOp::GreaterThan),
         ))
     }
 
@@ -348,36 +348,36 @@ impl ExpressionGrammar {
     /// A postfix form: `.field`, `.method(..)`, a call, an index or `?`.
     fn postfix_operator<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool) -> P<'a, I, Postfix> {
         let index = handles
-            .expr
+            .expression
             .clone()
-            .delimited_by(TokenInput::punctuation(Punct::LBracket), TokenInput::punctuation(Punct::RBracket))
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBracket), TokenInput::punctuation(Punctuation::RightBracket))
             .map(Postfix::Index);
         TokenInput::first_of(vec![
             Self::method_or_field(handles).boxed(),
             Self::call(handles, allow_struct).boxed(),
             index.boxed(),
-            TokenInput::punctuation(Punct::Question).to(Postfix::Try).boxed(),
+            TokenInput::punctuation(Punctuation::Question).to(Postfix::Try).boxed(),
         ])
     }
 
     /// `(a, name: b)`: a call's arguments, each optionally named.
-    fn arguments<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<Arg>, Extra<'a>> + Clone + use<'a, I> {
-        let forwarded = TokenInput::punctuation(Punct::DotDot).ignore_then(TokenInput::identifier()).map_with(|name, e| Arg {
+    fn arguments<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<SyntaxArgument>, Extra<'a>> + Clone + use<'a, I> {
+        let forwarded = TokenInput::punctuation(Punctuation::DotDot).ignore_then(TokenInput::identifier()).map_with(|name, e| SyntaxArgument {
             name: None,
             forward: true,
-            value: Expr { span: name.span, kind: ExprKind::Path(Path { segments: vec![PathSeg { ident: name.clone(), args: None }], span: name.span }) },
-            span: Loc(e.span()),
+            value: SyntaxExpression { span: name.span, kind: SyntaxExpressionKind::Path(Path { segments: vec![SyntaxPathSegment { identifier: name.clone(), arguments: None }], span: name.span }) },
+            span: Location(e.span()),
         });
         let written = TokenInput::identifier()
-            .then_ignore(TokenInput::punctuation(Punct::Colon))
+            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .or_not()
-            .then(handles.expr.clone())
-            .map_with(|(name, value), e| Arg { name, forward: false, value, span: Loc(e.span()) });
+            .then(handles.expression.clone())
+            .map_with(|(name, value), e| SyntaxArgument { name, forward: false, value, span: Location(e.span()) });
         choice((forwarded, written))
-            .separated_by(TokenInput::punctuation(Punct::Comma))
+            .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .allow_trailing()
             .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punct::LParen), TokenInput::punctuation(Punct::RParen))
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis))
     }
 
     /// `(args)`, followed by an instance's `{ .. }` param block where `allow_struct` admits one.
@@ -388,11 +388,11 @@ impl ExpressionGrammar {
 
     /// `.name`, `.name(args)`, `.0` or `.0.1`.
     fn method_or_field<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Postfix, Extra<'a>> + Clone + use<'a, I> {
-        let tuple_index = select! { Token::Int(s) => s }
-            .map_with(|name, e| Ident { name, raw: false, span: Loc(e.span()) });
-        TokenInput::punctuation(Punct::Dot).ignore_then(TokenInput::first_of(vec![
+        let tuple_index = select! { Token::Integer(s) => s }
+            .map_with(|name, e| Identifier { name, raw: false, span: Location(e.span()) });
+        TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::first_of(vec![
             TokenInput::identifier()
-                .then(TypeGrammar::generic_args(handles, true).or_not())
+                .then(TypeGrammar::generic_arguments(handles, true).or_not())
                 .then(Self::arguments(handles))
                 .map(|((name, g), a)| Postfix::Method(name, g, a))
                 .boxed(),
@@ -402,7 +402,7 @@ impl ExpressionGrammar {
     }
 
     /// `0.1` after a dot: two tuple indexes lexed as one float.
-    fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Ident, Ident), Extra<'a>> + Clone {
+    fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Identifier, Identifier), Extra<'a>> + Clone {
         select! { Token::Float { raw, .. } => raw }.try_map(|raw: String, span: Span| {
             match raw.split_once('.') {
                 Some((a, b))
@@ -412,8 +412,8 @@ impl ExpressionGrammar {
                 {
                     let mid = span.start + a.len();
                     Ok((
-                        Ident { name: a.to_string(), raw: false, span: Loc(Span::new(span.start, mid)) },
-                        Ident { name: b.to_string(), raw: false, span: Loc(Span::new(mid + 1, span.end)) },
+                        Identifier { name: a.to_string(), raw: false, span: Location(Span::new(span.start, mid)) },
+                        Identifier { name: b.to_string(), raw: false, span: Location(Span::new(mid + 1, span.end)) },
                     ))
                 }
                 _ => Err(Rich::custom(
@@ -428,10 +428,10 @@ impl ExpressionGrammar {
 
     /// The operand of the operators: a literal, a macro form, a group, an array, a block-like
     /// expression, a jump, a closure or a path.
-    fn atom<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool, me: Rec<'a, I, Expr>) -> P<'a, I, Expr> {
+    fn atom<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool, me: Rec<'a, I, SyntaxExpression>) -> P<'a, I, SyntaxExpression> {
         // A malformed token already reported by the lexer.
-        let error_atom = just(Token::Error).map_with(|_, e| Self::node(ExprKind::Error, e.span()));
-        let continue_expression = TokenInput::keyword(Kw::Continue).map_with(|_, e| Self::node(ExprKind::Continue, e.span()));
+        let error_atom = just(Token::Error).map_with(|_, e| Self::node(SyntaxExpressionKind::Error, e.span()));
+        let continue_expression = TokenInput::keyword(Keyword::Continue).map_with(|_, e| Self::node(SyntaxExpressionKind::Continue, e.span()));
         // A slice of boxed alternatives, not a tuple: a tuple `choice` keeps every
         // alternative's temporaries in one stack frame (60 KiB in a debug build).
         TokenInput::first_of(vec![
@@ -453,39 +453,39 @@ impl ExpressionGrammar {
     }
 
     /// `(e)` or a tuple `(a, b)`, `(a,)`, `()`.
-    fn parenthesized<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
+    fn parenthesized<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
         handles
-            .expr
+            .expression
             .clone()
-            .separated_by(TokenInput::punctuation(Punct::Comma))
+            .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .collect::<Vec<_>>()
-            .then(TokenInput::punctuation(Punct::Comma).or_not())
-            .delimited_by(TokenInput::punctuation(Punct::LParen), TokenInput::punctuation(Punct::RParen))
+            .then(TokenInput::punctuation(Punctuation::Comma).or_not())
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis))
             .map_with(|(mut items, trailing), e| {
                 if items.len() == 1 && trailing.is_none() {
-                    Self::node(ExprKind::Paren(Box::new(items.remove(0))), e.span())
+                    Self::node(SyntaxExpressionKind::Parenthesized(Box::new(items.remove(0))), e.span())
                 } else {
-                    Self::node(ExprKind::Tuple(items), e.span())
+                    Self::node(SyntaxExpressionKind::Tuple(items), e.span())
                 }
             })
     }
 
     /// `[e; n]`, `[a, b]` or `[]`: the first element is parsed once.
-    fn array<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
+    fn array<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
         handles
-            .expr
+            .expression
             .clone()
             .then(Self::array_tail(handles))
             .or_not()
-            .delimited_by(TokenInput::punctuation(Punct::LBracket), TokenInput::punctuation(Punct::RBracket))
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBracket), TokenInput::punctuation(Punctuation::RightBracket))
             .map_with(|first, e| match first {
-                None => Self::node(ExprKind::Array(Vec::new()), e.span()),
+                None => Self::node(SyntaxExpressionKind::Array(Vec::new()), e.span()),
                 Some((elem, ArrayTail::Repeat(len))) => {
-                    Self::node(ExprKind::ArrayRepeat { elem: Box::new(elem), len: Box::new(len) }, e.span())
+                    Self::node(SyntaxExpressionKind::ArrayRepeat { element: Box::new(elem), len: Box::new(len) }, e.span())
                 }
                 Some((first, ArrayTail::List(mut rest))) => {
                     rest.insert(0, first);
-                    Self::node(ExprKind::Array(rest), e.span())
+                    Self::node(SyntaxExpressionKind::Array(rest), e.span())
                 }
             })
     }
@@ -493,13 +493,13 @@ impl ExpressionGrammar {
     /// What follows an array literal's first element.
     fn array_tail<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, ArrayTail, Extra<'a>> + Clone + use<'a, I> {
         choice((
-            TokenInput::punctuation(Punct::Semi).ignore_then(handles.expr.clone()).map(ArrayTail::Repeat),
-            TokenInput::punctuation(Punct::Comma)
+            TokenInput::punctuation(Punctuation::Semi).ignore_then(handles.expression.clone()).map(ArrayTail::Repeat),
+            TokenInput::punctuation(Punctuation::Comma)
                 .ignore_then(
                     handles
-                        .expr
+                        .expression
                         .clone()
-                        .separated_by(TokenInput::punctuation(Punct::Comma))
+                        .separated_by(TokenInput::punctuation(Punctuation::Comma))
                         .allow_trailing()
                         .collect::<Vec<_>>(),
                 )
@@ -510,109 +510,109 @@ impl ExpressionGrammar {
 
     /// `{ name: value, .. }`: a struct literal's fields or an instance's param block. A field is
     /// `name: value`, or the shorthand `name` for `name: name`.
-    fn field_values<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<FieldInit>, Extra<'a>> + Clone + use<'a, I> {
+    fn field_values<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<SyntaxFieldInitializer>, Extra<'a>> + Clone + use<'a, I> {
         let field = ItemGrammar::rejected_meta(handles)
             .ignore_then(TokenInput::identifier())
-            .then(TokenInput::punctuation(Punct::Colon).ignore_then(handles.expr.clone()).or_not())
+            .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(handles.expression.clone()).or_not())
             .map_with(|(name, value), e| {
                 let shorthand = value.is_none();
-                let value = value.unwrap_or_else(|| Expr {
+                let value = value.unwrap_or_else(|| SyntaxExpression {
                     span: name.span,
-                    kind: ExprKind::Path(Path {
-                        segments: vec![PathSeg { ident: name.clone(), args: None }],
+                    kind: SyntaxExpressionKind::Path(Path {
+                        segments: vec![SyntaxPathSegment { identifier: name.clone(), arguments: None }],
                         span: name.span,
                     }),
                 });
-                FieldInit { name, value, shorthand, span: Loc(e.span()) }
+                SyntaxFieldInitializer { name, value, shorthand, span: Location(e.span()) }
             });
         field
-            .separated_by(TokenInput::punctuation(Punct::Comma))
+            .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .allow_trailing()
             .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punct::LBrace), TokenInput::punctuation(Punct::RBrace))
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
     }
 
     /// A path, or a struct literal `Path { .. }` where `allow_struct` admits one.
-    fn path_expression<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool) -> P<'a, I, Expr> {
+    fn path_expression<'a, I: In<'a>>(handles: &Handles<'a, I>, allow_struct: bool) -> P<'a, I, SyntaxExpression> {
         let path = TypeGrammar::path(handles, true);
         if allow_struct {
             path.then(Self::field_values(handles).or_not())
                 .map_with(|(path, fields), e| match fields {
-                    Some(fields) => Self::node(ExprKind::Struct { path, fields }, e.span()),
-                    None => Self::node(ExprKind::Path(path), e.span()),
+                    Some(fields) => Self::node(SyntaxExpressionKind::Struct { path, fields }, e.span()),
+                    None => Self::node(SyntaxExpressionKind::Path(path), e.span()),
                 })
                 .boxed()
         } else {
-            path.map_with(|path, e| Self::node(ExprKind::Path(path), e.span())).boxed()
+            path.map_with(|path, e| Self::node(SyntaxExpressionKind::Path(path), e.span())).boxed()
         }
     }
 
     /// Any `name!(..)` is a macro: E0901, then the group is skipped; the help of `emit!(` and `include_str!(` names
     /// the function that replaced it.
-    fn macro_call<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
+    fn macro_call<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
         TypeGrammar::path(handles, true)
-            .then_ignore(TokenInput::punctuation(Punct::Not))
+            .then_ignore(TokenInput::punctuation(Punctuation::Not))
             .then_ignore(Recovery::skip_group())
             .validate(|_, e, emitter| {
                 emitter.emit(ParseDiagnostics::macro_error(e.span()));
-                Self::node(ExprKind::Error, e.span())
+                Self::node(SyntaxExpressionKind::Error, e.span())
             })
     }
 
     /// `<T as Tr>::f`: a removed form (B.3.6), reported once.
-    fn qualified_path<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
+    fn qualified_path<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
         TypeGrammar::qualified_path(handles).validate(|_, e, emitter| {
             emitter.emit(ParseDiagnostics::removed("qualified paths", e.span()));
-            Self::node(ExprKind::Error, e.span())
+            Self::node(SyntaxExpressionKind::Error, e.span())
         })
     }
 
     /// `break` with an optional value.
-    fn break_expression<'a, I: In<'a>>(me: Rec<'a, I, Expr>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone {
-        TokenInput::keyword(Kw::Break)
+    fn break_expression<'a, I: In<'a>>(me: Rec<'a, I, SyntaxExpression>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone {
+        TokenInput::keyword(Keyword::Break)
             .ignore_then(me.or_not())
-            .map_with(|v, e| Self::node(ExprKind::Break(v.map(Box::new)), e.span()))
+            .map_with(|v, e| Self::node(SyntaxExpressionKind::Break(v.map(Box::new)), e.span()))
     }
 
     /// `return` with an optional value.
-    fn return_expression<'a, I: In<'a>>(me: Rec<'a, I, Expr>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone {
-        TokenInput::keyword(Kw::Return)
+    fn return_expression<'a, I: In<'a>>(me: Rec<'a, I, SyntaxExpression>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone {
+        TokenInput::keyword(Keyword::Return)
             .ignore_then(me.or_not())
-            .map_with(|v, e| Self::node(ExprKind::Return(v.map(Box::new)), e.span()))
+            .map_with(|v, e| Self::node(SyntaxExpressionKind::Return(v.map(Box::new)), e.span()))
     }
 
     /// `move |a, b: T| -> R { .. }` / `|x| x + 1` / `|| 0`.
-    fn closure<'a, I: In<'a>>(handles: &Handles<'a, I>, me: Rec<'a, I, Expr>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::keyword(Kw::Move)
+    fn closure<'a, I: In<'a>>(handles: &Handles<'a, I>, me: Rec<'a, I, SyntaxExpression>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
+        TokenInput::keyword(Keyword::Move)
             .map_with(|_, e| e.span())
-            .validate(|at, _, emitter| emitter.emit(ReservedMarker::report(Kw::Move, at)))
+            .validate(|at, _, emitter| emitter.emit(ReservedMarker::report(Keyword::Move, at)))
             .or_not()
             .then(Self::closure_parameters(handles))
             .then(TokenInput::first_of(vec![
-                TokenInput::punctuation(Punct::Arrow)
-                    .ignore_then(handles.ty.clone())
+                TokenInput::punctuation(Punctuation::Arrow)
+                    .ignore_then(handles.value_type.clone())
                     .then(handles.block.clone().map_with(|b: Block, e| {
-                        Self::node(ExprKind::Block(b), e.span())
+                        Self::node(SyntaxExpressionKind::Block(b), e.span())
                     }))
                     .map(|(ty, body)| (Some(ty), body))
                     .boxed(),
                 me.map(|body| (None, body)).boxed(),
             ]))
-            .map_with(|((_, params), (ret, body)), e| Self::node(ExprKind::Closure { params, ret, body: Box::new(body) }, e.span()))
+            .map_with(|((_, params), (ret, body)), e| Self::node(SyntaxExpressionKind::Closure { params, return_type: ret, body: Box::new(body) }, e.span()))
     }
 
     /// `||` or `|a, b: T|`.
     fn closure_parameters<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Vec<ClosureParam>, Extra<'a>> + Clone + use<'a, I> {
         let parameter = PatternGrammar::binding(handles)
-            .then(TokenInput::punctuation(Punct::Colon).ignore_then(handles.ty.clone()).or_not())
-            .map_with(|(pat, ty), e| ClosureParam { pat, ty, span: Loc(e.span()) });
+            .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(handles.value_type.clone()).or_not())
+            .map_with(|(pat, ty), e| ClosureParam { pattern: pat, value_type: ty, span: Location(e.span()) });
         choice((
-            TokenInput::punctuation(Punct::OrOr).to(Vec::new()),
+            TokenInput::punctuation(Punctuation::OrOr).to(Vec::new()),
             parameter
-                .separated_by(TokenInput::punctuation(Punct::Comma))
+                .separated_by(TokenInput::punctuation(Punctuation::Comma))
                 .allow_trailing()
                 .collect::<Vec<_>>()
-                .delimited_by(TokenInput::punctuation(Punct::Or), TokenInput::punctuation(Punct::Or)),
+                .delimited_by(TokenInput::punctuation(Punctuation::Or), TokenInput::punctuation(Punctuation::Or)),
         ))
     }
 
@@ -620,10 +620,10 @@ impl ExpressionGrammar {
 
     /// `if`, `match`, `while`, `loop`, `for` and a plain block: expressions that
     /// end at their closing brace, so a statement needs no `;` after them.
-    pub(crate) fn block_like<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, Expr> {
-        let loop_expression = TokenInput::keyword(Kw::Loop)
+    pub(crate) fn block_like<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
+        let loop_expression = TokenInput::keyword(Keyword::Loop)
             .ignore_then(handles.block.clone())
-            .map_with(|body, e| Self::node(ExprKind::Loop { body }, e.span()));
+            .map_with(|body, e| Self::node(SyntaxExpressionKind::Loop { body }, e.span()));
         TokenInput::first_of(vec![
             Self::if_expression(handles).boxed(),
             Self::match_expression(handles).boxed(),
@@ -635,93 +635,93 @@ impl ExpressionGrammar {
     }
 
     /// A block as an expression.
-    fn block_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        handles.block.clone().map_with(|b: Block, e| Self::node(ExprKind::Block(b), e.span()))
+    fn block_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
+        handles.block.clone().map_with(|b: Block, e| Self::node(SyntaxExpressionKind::Block(b), e.span()))
     }
 
     /// `let pat = expr` or an expression, with no struct literal at the top.
-    fn condition<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, Expr> {
+    fn condition<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
         TokenInput::first_of(vec![
-            TokenInput::keyword(Kw::Let)
-                .ignore_then(handles.pat.clone())
-                .then_ignore(TokenInput::punctuation(Punct::Eq))
-                .then(handles.expr_ns.clone())
-                .map_with(|(pat, e), sp| Self::node(ExprKind::Let { pat, expr: Box::new(e) }, sp.span()))
+            TokenInput::keyword(Keyword::Let)
+                .ignore_then(handles.pattern.clone())
+                .then_ignore(TokenInput::punctuation(Punctuation::Eq))
+                .then(handles.expression_namespace.clone())
+                .map_with(|(pat, e), sp| Self::node(SyntaxExpressionKind::Let { pattern: pat, expression: Box::new(e) }, sp.span()))
                 .boxed(),
-            handles.expr_ns.clone().boxed(),
+            handles.expression_namespace.clone().boxed(),
         ])
     }
 
     /// `if cond { .. }`, with an `else` block or an `else if` chain.
-    fn if_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
+    fn if_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
         let condition = Self::condition(handles);
         let block = handles.block.clone();
         let block_expression = Self::block_expression(handles);
         recursive(move |if_expression| {
-            TokenInput::keyword(Kw::If)
+            TokenInput::keyword(Keyword::If)
                 .ignore_then(condition.clone())
                 .then(block.clone())
-                .then(TokenInput::keyword(Kw::Else).ignore_then(TokenInput::first_of(vec![if_expression.boxed(), block_expression.clone().boxed()])).or_not())
+                .then(TokenInput::keyword(Keyword::Else).ignore_then(TokenInput::first_of(vec![if_expression.boxed(), block_expression.clone().boxed()])).or_not())
                 .map_with(|((cond, then), else_), e| {
-                    Self::node(ExprKind::If { cond: Box::new(cond), then, else_: else_.map(Box::new) }, e.span())
+                    Self::node(SyntaxExpressionKind::If { condition: Box::new(cond), then, else_: else_.map(Box::new) }, e.span())
                 })
         })
     }
 
     /// `match scrutinee { arm* }`.
-    fn match_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
+    fn match_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
         let arms = Self::match_arm(handles)
             .repeated()
             .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punct::LBrace), TokenInput::punctuation(Punct::RBrace));
-        TokenInput::keyword(Kw::Match)
-            .ignore_then(handles.expr_ns.clone())
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
+        TokenInput::keyword(Keyword::Match)
+            .ignore_then(handles.expression_namespace.clone())
             .then(arms)
             .map_with(|(scrutinee, arms), e| {
-                Self::node(ExprKind::Match { scrutinee: Box::new(scrutinee), arms }, e.span())
+                Self::node(SyntaxExpressionKind::Match { scrutinee: Box::new(scrutinee), arms }, e.span())
             })
     }
 
     /// `pat [if guard] => body`, the comma optional after a block-like body.
     fn match_arm<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Arm, Extra<'a>> + Clone + use<'a, I> {
         ItemGrammar::meta(handles)
-            .then(handles.pat.clone())
-            .then(TokenInput::keyword(Kw::If).ignore_then(handles.expr.clone()).or_not())
-            .then_ignore(TokenInput::punctuation(Punct::FatArrow))
+            .then(handles.pattern.clone())
+            .then(TokenInput::keyword(Keyword::If).ignore_then(handles.expression.clone()).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::FatArrow))
             .then(choice((
                 // A block-like body needs no comma.
-                Self::block_expression(handles).then_ignore(TokenInput::punctuation(Punct::Comma).or_not()),
+                Self::block_expression(handles).then_ignore(TokenInput::punctuation(Punctuation::Comma).or_not()),
                 handles
-                    .expr
+                    .expression
                     .clone()
-                    .then_ignore(choice((TokenInput::punctuation(Punct::Comma), TokenInput::punctuation(Punct::RBrace).rewind()))),
+                    .then_ignore(choice((TokenInput::punctuation(Punctuation::Comma), TokenInput::punctuation(Punctuation::RightBrace).rewind()))),
             )))
             .map_with(|(((meta, pat), guard), body), e| Arm {
                 meta,
-                pat,
+                pattern: pat,
                 guard,
                 body,
-                span: Loc(e.span()),
+                span: Location(e.span()),
             })
     }
 
     /// `while cond { .. }`.
-    fn while_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::keyword(Kw::While)
+    fn while_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
+        TokenInput::keyword(Keyword::While)
             .ignore_then(Self::condition(handles))
             .then(handles.block.clone())
-            .map_with(|(cond, body), e| Self::node(ExprKind::While { cond: Box::new(cond), body }, e.span()))
+            .map_with(|(cond, body), e| Self::node(SyntaxExpressionKind::While { condition: Box::new(cond), body }, e.span()))
     }
 
     /// `for pat in iter { .. }`.
-    fn for_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Expr, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::keyword(Kw::For)
+    fn for_expression<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone + use<'a, I> {
+        TokenInput::keyword(Keyword::For)
             .ignore_then(PatternGrammar::binding(handles))
-            .then_ignore(TokenInput::keyword(Kw::In))
-            .then(handles.expr_ns.clone())
+            .then_ignore(TokenInput::keyword(Keyword::In))
+            .then(handles.expression_namespace.clone())
             .then(handles.block.clone())
             .map_with(|((pat, iter), body), e| {
-                Self::node(ExprKind::For { pat, iter: Box::new(iter), body }, e.span())
+                Self::node(SyntaxExpressionKind::For { pattern: pat, iter: Box::new(iter), body }, e.span())
             })
     }
 
@@ -732,17 +732,17 @@ impl ExpressionGrammar {
         Self::statement(handles)
             .repeated()
             .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punct::LBrace), TokenInput::punctuation(Punct::RBrace))
-            .map_with(|stmts, e| Block { stmts, span: Loc(e.span()) })
+            .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
+            .map_with(|stmts, e| Block { statements: stmts, span: Location(e.span()) })
             .boxed()
     }
 
     /// One statement: `let`, `;`, a block-like expression, an expression
     /// statement, a `contribution` (`e +> e;`) or a `commit` (`place <- e
     /// [after e];`). The last statement of a block may omit its `;`.
-    pub(crate) fn statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, Stmt> {
+    pub(crate) fn statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, SyntaxStatement> {
         // Every form but an item takes outer docs and attributes (Rust's `stmt`).
-        let empty = TokenInput::punctuation(Punct::Semi).map_with(|_, e| Self::statement_node(StmtKind::Empty, e.span()));
+        let empty = TokenInput::punctuation(Punctuation::Semi).map_with(|_, e| Self::statement_node(SyntaxStatementKind::Empty, e.span()));
         let with_meta = ItemGrammar::meta(handles)
             .then(TokenInput::first_of(vec![
                 empty.boxed(),
@@ -752,45 +752,45 @@ impl ExpressionGrammar {
                 Self::block_like_statement(handles).boxed(),
                 Self::simple_statement(handles).boxed(),
             ]))
-            .map(|(meta, mut s): (Meta, Stmt)| {
+            .map(|(meta, mut s): (Meta, SyntaxStatement)| {
                 s.meta = meta;
                 s
             });
         let statement = TokenInput::first_of(vec![Self::item_statement(handles).boxed(), with_meta.boxed()])
             .labelled("statement")
             .boxed();
-        Recovery::recover(statement, false, |span| Stmt {
+        Recovery::recover(statement, false, |span| SyntaxStatement {
             meta: Meta::default(),
-            kind: StmtKind::Expr { expr: Expr { kind: ExprKind::Error, span: Loc(span) }, semi: true },
-            span: Loc(span),
+            kind: SyntaxStatementKind::Expression { expression: SyntaxExpression { kind: SyntaxExpressionKind::Error, span: Location(span) }, semi: true },
+            span: Location(span),
         })
     }
 
     /// A statement node of `kind` over `span`, with no docs or attributes yet.
-    fn statement_node(kind: StmtKind, span: Span) -> Stmt {
-        Stmt { meta: Meta::default(), kind, span: Loc(span) }
+    fn statement_node(kind: SyntaxStatementKind, span: Span) -> SyntaxStatement {
+        SyntaxStatement { meta: Meta::default(), kind, span: Location(span) }
     }
 
     /// `let pat [: T] [= init [else { .. }]];`.
-    fn let_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Stmt, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::keyword(Kw::Let)
+    fn let_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
+        TokenInput::keyword(Keyword::Let)
             .ignore_then(PatternGrammar::binding(handles))
-            .then(TokenInput::punctuation(Punct::Colon).ignore_then(handles.ty.clone()).or_not())
+            .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(handles.value_type.clone()).or_not())
             .then(
-                TokenInput::punctuation(Punct::Eq)
-                    .ignore_then(handles.expr.clone())
+                TokenInput::punctuation(Punctuation::Eq)
+                    .ignore_then(handles.expression.clone())
                     // `else` is matched without listing it among the expected tokens: it is
                     // rare enough that an error after `let x = 1` names `;` first.
-                    .then(select! { Token::Kw(Kw::Else) => () }.ignore_then(handles.block.clone()).or_not())
+                    .then(select! { Token::Keyword(Keyword::Else) => () }.ignore_then(handles.block.clone()).or_not())
                     .or_not(),
             )
-            .then_ignore(TokenInput::punctuation(Punct::Semi))
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
             .map_with(|((pat, ty), tail), e| {
                 let (init, else_) = match tail {
                     Some((init, else_)) => (Some(init), else_),
                     None => (None, None),
                 };
-                Self::statement_node(StmtKind::Let { pat, ty, init, else_ }, e.span())
+                Self::statement_node(SyntaxStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ }, e.span())
             })
     }
 
@@ -800,35 +800,35 @@ impl ExpressionGrammar {
     fn starts_block_like(t: &Token) -> bool {
         matches!(
             t,
-            Token::Kw(Kw::If | Kw::Match | Kw::While | Kw::Loop | Kw::For)
-                | Token::Punct(Punct::LBrace)
+            Token::Keyword(Keyword::If | Keyword::Match | Keyword::While | Keyword::Loop | Keyword::For)
+                | Token::Punctuation(Punctuation::LeftBrace)
         )
     }
 
     /// A block-like expression as a statement, its `;` optional.
-    fn block_like_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Stmt, Extra<'a>> + Clone + use<'a, I> {
+    fn block_like_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         any()
             .filter(Self::starts_block_like)
             .rewind()
             .ignore_then(Self::block_like(handles))
-            .then(TokenInput::punctuation(Punct::Semi).or_not())
-            .map_with(|(expr, semi), e| Self::statement_node(StmtKind::Expr { expr, semi: semi.is_some() }, e.span()))
+            .then(TokenInput::punctuation(Punctuation::Semi).or_not())
+            .map_with(|(expr, semi), e| Self::statement_node(SyntaxStatementKind::Expression { expression: expr, semi: semi.is_some() }, e.span()))
     }
 
     /// An expression, then what ends the statement: `+> rhs;`, `<- value [after e];`, `;`, or the
     /// block's `}`.
-    fn simple_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Stmt, Extra<'a>> + Clone + use<'a, I> {
+    fn simple_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         any()
             .filter(|t: &Token| !Self::starts_block_like(t))
             .rewind()
-            .ignore_then(handles.expr.clone())
+            .ignore_then(handles.expression.clone())
             .then(Self::statement_tail(handles))
             .map_with(|(lhs, tail), e| {
                 let kind = match tail {
-                    StatementTail::Contribution(rhs) => StmtKind::Contribution { lhs, rhs },
-                    StatementTail::Commit(value, after) => StmtKind::Commit { place: lhs, value, after },
-                    StatementTail::Semi => StmtKind::Expr { expr: lhs, semi: true },
-                    StatementTail::Last => StmtKind::Expr { expr: lhs, semi: false },
+                    StatementTail::Contribution(rhs) => SyntaxStatementKind::Contribution { left: lhs, right: rhs },
+                    StatementTail::Commit(value, after) => SyntaxStatementKind::Commit { place: lhs, value, after },
+                    StatementTail::Semi => SyntaxStatementKind::Expression { expression: lhs, semi: true },
+                    StatementTail::Last => SyntaxStatementKind::Expression { expression: lhs, semi: false },
                 };
                 Self::statement_node(kind, e.span())
             })
@@ -836,58 +836,58 @@ impl ExpressionGrammar {
 
     /// What ends a simple statement.
     fn statement_tail<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, StatementTail> {
-        let semi = TokenInput::punctuation(Punct::Semi);
+        let semi = TokenInput::punctuation(Punctuation::Semi);
         TokenInput::first_of(vec![
-            TokenInput::punctuation(Punct::PlusGt)
-                .ignore_then(handles.expr.clone())
+            TokenInput::punctuation(Punctuation::PlusGreaterThan)
+                .ignore_then(handles.expression.clone())
                 .then_ignore(semi.clone())
                 .map(StatementTail::Contribution)
                 .boxed(),
-            TokenInput::punctuation(Punct::LtMinus)
-                .ignore_then(handles.expr.clone())
-                .then(TokenInput::keyword(Kw::After).ignore_then(handles.expr.clone()).or_not())
+            TokenInput::punctuation(Punctuation::LessThanMinus)
+                .ignore_then(handles.expression.clone())
+                .then(TokenInput::keyword(Keyword::After).ignore_then(handles.expression.clone()).or_not())
                 .then_ignore(semi.clone())
                 .map(|(v, after)| StatementTail::Commit(v, after))
                 .boxed(),
             semi.to(StatementTail::Semi).boxed(),
-            TokenInput::punctuation(Punct::RBrace).rewind().to(StatementTail::Last).boxed(),
+            TokenInput::punctuation(Punctuation::RightBrace).rewind().to(StatementTail::Last).boxed(),
         ])
     }
 
     /// `signal name: T [= init];`: a module and `digital` form, parsed here so a context check can
     /// name it where it is not allowed.
-    fn signal_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Stmt, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::keyword(Kw::Signal)
+    fn signal_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
+        TokenInput::keyword(Keyword::Signal)
             .ignore_then(TokenInput::identifier())
-            .then_ignore(TokenInput::punctuation(Punct::Colon))
-            .then(TypeGrammar::sigtype(handles))
-            .then(TokenInput::punctuation(Punct::Eq).ignore_then(handles.expr.clone()).or_not())
-            .then_ignore(TokenInput::punctuation(Punct::Semi))
-            .map_with(|((name, ty), init), e| Self::statement_node(StmtKind::Signal { name, ty, init }, e.span()))
+            .then_ignore(TokenInput::punctuation(Punctuation::Colon))
+            .then(TypeGrammar::signal_type(handles))
+            .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(handles.expression.clone()).or_not())
+            .then_ignore(TokenInput::punctuation(Punctuation::Semi))
+            .map_with(|((name, ty), init), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init }, e.span()))
     }
 
     /// `on event { .. }`: a module and `digital` form, parsed here so a context check can name it
     /// where it is not allowed.
-    fn reaction_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Stmt, Extra<'a>> + Clone + use<'a, I> {
-        TokenInput::keyword(Kw::On)
-            .ignore_then(handles.expr_ns.clone())
+    fn reaction_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
+        TokenInput::keyword(Keyword::On)
+            .ignore_then(handles.expression_namespace.clone())
             .then(handles.block.clone())
-            .map_with(|(event, body), e| Self::statement_node(StmtKind::Reaction(Reaction { event, body }), e.span()))
+            .map_with(|(event, body), e| Self::statement_node(SyntaxStatementKind::Reaction(Reaction { event, body }), e.span()))
     }
 
     /// A Rust item inside a block: it starts with an item keyword, after any doc comments and
     /// attributes (which are then the item's own).
-    fn item_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Stmt, Extra<'a>> + Clone + use<'a, I> {
+    fn item_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         let item_keyword = any().filter(|t: &Token| {
             matches!(
                 t,
-                Token::Kw(Kw::Const | Kw::Fn | Kw::Use | Kw::Struct | Kw::Enum | Kw::Impl | Kw::Trait | Kw::Mod | Kw::Module | Kw::Pub | Kw::Extern | Kw::Type | Kw::Static)
+                Token::Keyword(Keyword::Const | Keyword::Fn | Keyword::Use | Keyword::Struct | Keyword::Enum | Keyword::Impl | Keyword::Trait | Keyword::Mod | Keyword::Module | Keyword::Pub | Keyword::Extern | Keyword::Type | Keyword::Static)
             )
         });
         ItemGrammar::meta(handles)
             .ignore_then(item_keyword)
             .rewind()
             .ignore_then(handles.item.clone())
-            .map_with(|item, e| Self::statement_node(StmtKind::Item(Box::new(item)), e.span()))
+            .map_with(|item, e| Self::statement_node(SyntaxStatementKind::Item(Box::new(item)), e.span()))
     }
 }

@@ -123,8 +123,8 @@ impl CrateGraph {
         if name == "std" {
             return false;
         }
-        let (tokens, diagnostics) = Lexer::lex(name);
-        diagnostics.is_empty() && matches!(tokens.as_slice(), [(Token::Ident(text), _)] if text == name)
+        let (tokens, diagnostics) = Lexer::tokenize(name);
+        diagnostics.is_empty() && matches!(tokens.as_slice(), [(Token::Identifier(text), _)] if text == name)
     }
 
     /// The name of the crate whose root file is `path`: the file stem, with every character that is

@@ -17,19 +17,19 @@ impl Lowerer<'_> {
     /// are owned by the current owner.
     pub(crate) fn meta(&mut self, meta: &ast::Meta) -> Meta {
         let attrs = meta
-            .attrs
+            .attributes
             .iter()
             .map(|a| {
                 let path = self.path(&a.path);
                 let input = match &a.input {
-                    ast::AttrInput::None => AttrInputNode::None,
-                    ast::AttrInput::Eq(e) => AttrInputNode::Eq(self.expr(e)),
-                    ast::AttrInput::List(args) => AttrInputNode::List(
+                    ast::AttributeInput::None => AttrInputNode::None,
+                    ast::AttributeInput::Eq(e) => AttrInputNode::Eq(self.expr(e)),
+                    ast::AttributeInput::List(args) => AttrInputNode::List(
                         args.iter()
                             .map(|arg| match arg {
-                                ast::AttrArg::Path(p) => AttrArgNode::Path(self.path(p)),
-                                ast::AttrArg::Lit(l) => AttrArgNode::Lit(l.clone()),
-                                ast::AttrArg::NameValue(n, l) => AttrArgNode::NameValue(Self::name(n), l.clone()),
+                                ast::AttributeArgument::Path(p) => AttrArgNode::Path(self.path(p)),
+                                ast::AttributeArgument::Literal(l) => AttrArgNode::Lit(l.clone()),
+                                ast::AttributeArgument::NameValue(n, l) => AttrArgNode::NameValue(Self::name(n), l.clone()),
                             })
                             .collect(),
                     ),

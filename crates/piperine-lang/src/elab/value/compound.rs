@@ -26,7 +26,7 @@ use super::patterns::Subject;
 use crate::elab::analog::selectors::ArmCondition;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::{PatternForm, ValueForm};
-use crate::pom::{Arm, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LanguageItem, LitKind, PatId, PatKind, Resolution};
+use crate::pom::{Arm, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LanguageItem, LiteralKind, PatId, PatKind, Resolution};
 use crate::types::{Method, Ty};
 
 /// What one `match` arm asks: its test, guard included, and the names it binds.
@@ -94,7 +94,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn simple_read(&self, expr: ExprId) -> bool {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.simple_read(*inner),
-            ExprKind::Lit(lit) => matches!(lit.kind, LitKind::Int(_) | LitKind::Float { .. } | LitKind::Bool(_)),
+            ExprKind::Lit(lit) => matches!(lit.kind, LiteralKind::Integer(_) | LiteralKind::Float { .. } | LiteralKind::Bool(_)),
             ExprKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Decl(d)) if matches!(self.state.design.decl_data(d).kind, DeclKind::Param(_) | DeclKind::FnParam(_) | DeclKind::Binding(_) | DeclKind::Const(_) | DeclKind::Variant(_))),
             _ => false,
         }

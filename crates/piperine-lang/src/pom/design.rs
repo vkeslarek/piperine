@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{Arg, ExprKind, ExprNode, Lit, LitKind, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
+use super::body::{Arg, ExprKind, ExprNode, Literal, LiteralKind, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
 use super::decl::{DeclData, DeclKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
@@ -153,7 +153,7 @@ impl PartialEq for NameTables {
 
 impl Design {
     /// The path literal of `expr` when it is a call of `std`'s `include_str` (§20): `include_str("path")`.
-    pub fn included_path(&self, expr: ExprId) -> Option<&Lit> {
+    pub fn included_path(&self, expr: ExprId) -> Option<&Literal> {
         let ExprKind::Call { callee, args, .. } = &self.expr_node(expr).kind else { return None };
         let ExprKind::Path(path) = &self.expr_node(*callee).kind else { return None };
         let Some(Resolution::Decl(function)) = self.path_node(*path).segments.last().map(|segment| segment.res) else { return None };
@@ -162,7 +162,7 @@ impl Design {
         }
         match args.as_slice() {
             [Arg { name: None, forward: false, value, .. }] => match &self.expr_node(*value).kind {
-                ExprKind::Lit(literal) if matches!(literal.kind, LitKind::Str { .. }) => Some(literal),
+                ExprKind::Lit(literal) if matches!(literal.kind, LiteralKind::Str { .. }) => Some(literal),
                 _ => None,
             },
             _ => None,

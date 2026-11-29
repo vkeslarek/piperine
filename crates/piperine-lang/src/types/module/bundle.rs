@@ -7,7 +7,7 @@
 use super::ModuleTyping;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::Ty;
-use crate::msl::ast::Dir;
+use crate::msl::ast::Direction;
 use crate::msl::Span;
 use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclId, DeclKind, ExprId, ExprKind, FieldInit, FileId, Resolution, StructClass};
 
@@ -77,7 +77,7 @@ impl ModuleTyping<'_, '_> {
     /// the `out` ports of the module it names.
     fn hand_over_fields(&mut self, source: &BundlePlace, bundle: DeclId, view: BundleView, place: ExprId, file: FileId, span: Span) {
         for leaf in self.state.design.bundle_leaves(source.decl).to_vec() {
-            if leaf.nested || self.state.design.direction_at(bundle, view, &leaf.path) != Some(Dir::Out) {
+            if leaf.nested || self.state.design.direction_at(bundle, view, &leaf.path) != Some(Direction::Out) {
                 continue;
             }
             if !matches!(self.leaf_type(leaf.decl).as_ref().map(Ty::innermost), Some(Ty::Carrier { .. })) {
@@ -106,7 +106,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         if let Some((decl, Ty::Carrier { .. })) = given
-            && view.field_direction(data.dir) == Some(Dir::Out)
+            && view.field_direction(data.dir) == Some(Direction::Out)
         {
             self.hand_over(decl, field.value, self.state.design.expr_node(field.value).span, file);
         }
@@ -139,7 +139,7 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0251", span, message, "field of another type");
             return;
         }
-        if matches!(&self.state.design.decl_data(target.decl).kind, DeclKind::Port(p) if p.dir == Some(Dir::Out)) && matches!(found.innermost(), Ty::Carrier { .. }) {
+        if matches!(&self.state.design.decl_data(target.decl).kind, DeclKind::Port(p) if p.dir == Some(Direction::Out)) && matches!(found.innermost(), Ty::Carrier { .. }) {
             let element = self.carriers().element_of_indexes(given.decl, &given.elements);
             self.hand_over_element(given.decl, element, place, span, file);
         }
@@ -210,7 +210,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         if let Some((decl, Ty::Carrier { .. })) = given
-            && matches!(&self.state.design.decl_data(leaf.decl).kind, DeclKind::Port(p) if p.dir == Some(Dir::Out))
+            && matches!(&self.state.design.decl_data(leaf.decl).kind, DeclKind::Port(p) if p.dir == Some(Direction::Out))
         {
             self.hand_over(decl, field.value, self.state.design.expr_node(field.value).span, file);
         }

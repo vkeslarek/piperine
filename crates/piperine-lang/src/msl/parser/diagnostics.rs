@@ -52,9 +52,9 @@ impl ParseDiagnostics {
                 d
             }
             RichReason::ExpectedFound { found: Some(t), .. }
-                if matches!(&**t, Token::Punct(Punct::PlusGt | Punct::LtMinus)) =>
+                if matches!(&**t, Token::Punctuation(Punctuation::PlusGreaterThan | Punctuation::LessThanMinus)) =>
             {
-                let op = if matches!(&**t, Token::Punct(Punct::PlusGt)) { "+>" } else { "<-" };
+                let op = if matches!(&**t, Token::Punctuation(Punctuation::PlusGreaterThan)) { "+>" } else { "<-" };
                 Diagnostic::new(
                     "E0907",
                     format!("`{op}` inside an expression"),
@@ -68,12 +68,12 @@ impl ParseDiagnostics {
             }
             // A form Part I §1 rule 2 leaves out, wherever it is found.
             RichReason::ExpectedFound { found: Some(t), .. }
-                if matches!(&**t, Token::Kw(Kw::Unsafe | Kw::Async | Kw::Await | Kw::Dyn)) =>
+                if matches!(&**t, Token::Keyword(Keyword::Unsafe | Keyword::Async | Keyword::Await | Keyword::Dyn)) =>
             {
                 ParseDiagnostics::name_error(&t, span)
             }
             // A Rust keyword no production of the language accepts anywhere.
-            RichReason::ExpectedFound { found: Some(t), .. } if matches!(&**t, Token::Kw(k) if ParseDiagnostics::unused_keyword(*k)) => {
+            RichReason::ExpectedFound { found: Some(t), .. } if matches!(&**t, Token::Keyword(k) if ParseDiagnostics::unused_keyword(*k)) => {
                 ParseDiagnostics::name_error(&t, span)
             }
             RichReason::ExpectedFound { found: Some(t), .. } if ParseDiagnostics::names_expected(e, &t) => ParseDiagnostics::name_error(&t, span),
@@ -100,14 +100,14 @@ impl ParseDiagnostics {
 
     /// A token that continues an expression: an operator or a postfix form.
     pub(crate) fn is_operator(t: &Token) -> bool {
-        use Punct::*;
+        use Punctuation::*;
         matches!(
             t,
-            Token::Kw(Kw::As)
-                | Token::Punct(
+            Token::Keyword(Keyword::As)
+                | Token::Punctuation(
                     Plus | Minus | Star | Slash | Percent | Caret | And | Or | AndAnd | OrOr | Shl | PlusEq
                         | MinusEq | StarEq | SlashEq | PercentEq | CaretEq | AndEq | OrEq | ShlEq | Eq
-                        | EqEq | Ne | Gt | Lt | Le | Not | Dot | DotDot | DotDotEq | Question | LParen | LBracket
+                        | EqEq | Ne | GreaterThan | LessThan | LessEqual | Not | Dot | DotDot | DotDotEq | Question | LeftParenthesis | LeftBracket
                 )
         )
     }
@@ -125,7 +125,7 @@ impl ParseDiagnostics {
                 RichPattern::Token(t) => {
                     if ParseDiagnostics::is_operator(t) {
                         operators += 1;
-                    } else if matches!(**t, Token::Punct(Punct::Semi | Punct::Comma | Punct::RParen | Punct::RBracket | Punct::RBrace | Punct::LBrace)) {
+                    } else if matches!(**t, Token::Punctuation(Punctuation::Semi | Punctuation::Comma | Punctuation::RightParenthesis | Punctuation::RightBracket | Punctuation::RightBrace | Punctuation::LeftBrace)) {
                         ranked.push((0, t.to_string()));
                     } else {
                         ranked.push((2, t.to_string()));
@@ -258,8 +258,8 @@ impl ParseDiagnostics {
     /// The closing delimiter that matches an opener.
     pub(crate) fn closer_of(t: &Token) -> &'static str {
         match t {
-            Token::Punct(Punct::LParen) => ")",
-            Token::Punct(Punct::LBracket) => "]",
+            Token::Punctuation(Punctuation::LeftParenthesis) => ")",
+            Token::Punctuation(Punctuation::LeftBracket) => "]",
             _ => "}",
         }
     }
@@ -269,8 +269,8 @@ impl ParseDiagnostics {
     /// that matches no opener is left to the parser (`unmatched`).
     pub(crate) fn unclosed_delimiters(tokens: &[(Token, Span)], src_len: usize) -> Vec<Diagnostic> {
         let kind = |t: &Token| match t {
-            Token::Punct(Punct::LParen | Punct::RParen) => 0,
-            Token::Punct(Punct::LBracket | Punct::RBracket) => 1,
+            Token::Punctuation(Punctuation::LeftParenthesis | Punctuation::RightParenthesis) => 0,
+            Token::Punctuation(Punctuation::LeftBracket | Punctuation::RightBracket) => 1,
             _ => 2,
         };
         let report = |open: usize, found: Option<&Token>, at: Span| {
@@ -319,7 +319,7 @@ impl ParseDiagnostics {
             while end < tokens.len() && is_doc(&tokens[end].0) {
                 end += 1;
             }
-            let dangling = tokens.get(end).is_none_or(|(t, _)| matches!(t, Token::Punct(Punct::RBrace) | Token::Kw(Kw::Else)));
+            let dangling = tokens.get(end).is_none_or(|(t, _)| matches!(t, Token::Punctuation(Punctuation::RightBrace) | Token::Keyword(Keyword::Else)));
             if dangling {
                 let span = Span::new(tokens[i].1.start, tokens[end - 1].1.end);
                 diags.push(
@@ -336,24 +336,24 @@ impl ParseDiagnostics {
 
     /// A Rust strict or reserved keyword that no production of MSL uses (E0903
     /// wherever one is found); `unsafe`, `async`, `await` and `dyn` are E0101.
-    pub(crate) fn unused_keyword(k: Kw) -> bool {
-        use Kw::*;
+    pub(crate) fn unused_keyword(k: Keyword) -> bool {
+        use Keyword::*;
         matches!(
             k,
-            Type | Static | Mut | Ref | Move | Abstract | Become | Box | Do | Final | Macro | Override | Priv
-                | Typeof | Unsized | Virtual | Yield | Try | Gen
+            Type | Static | Mut | Ref | Move | Abstract | Become | Box | Do | Final | Macro | Override | Private
+                | TypeOf | Unsized | Virtual | Yield | Try | Generation
         )
     }
 
     /// The seven keywords the language adds, the only words with a raw identifier (A.1 rule 5).
-    pub(crate) fn added_keyword(k: Kw) -> bool {
-        use Kw::*;
+    pub(crate) fn added_keyword(k: Keyword) -> bool {
+        use Keyword::*;
         matches!(k, Module | Nature | Signal | On | Out | Flip | After)
     }
 
     /// A keyword found where a name was expected.
     pub(crate) fn names_expected(e: &Err<'_>, found: &Token) -> bool {
-        matches!(found, Token::Kw(_))
+        matches!(found, Token::Keyword(_))
             && e.expected().any(|p| matches!(p, RichPattern::Label(l) if NAME_LABELS.contains(&&**l)))
     }
 
@@ -361,7 +361,7 @@ impl ParseDiagnostics {
     /// leaves out, `E0903` for a reserved word.
     pub(crate) fn name_error(found: &Token, span: Span) -> Diagnostic {
         match found {
-            Token::Kw(Kw::Unsafe | Kw::Async | Kw::Await | Kw::Dyn) => Diagnostic::new(
+            Token::Keyword(Keyword::Unsafe | Keyword::Async | Keyword::Await | Keyword::Dyn) => Diagnostic::new(
                 "E0101",
                 format!("{found} is not part of the language"),
                 span,
@@ -370,8 +370,8 @@ impl ParseDiagnostics {
             .with_help("Part I §1 rule 2 lists the forms left out"),
             other => {
                 let help = match other {
-                    Token::Kw(k) if ReservedMarker::of(*k).is_some() => ReservedMarker::of(*k).map_or_else(String::new, |m| m.help.to_string()),
-                    Token::Kw(k) if ParseDiagnostics::added_keyword(*k) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", other.to_string().trim_matches('`')),
+                    Token::Keyword(k) if ReservedMarker::of(*k).is_some() => ReservedMarker::of(*k).map_or_else(String::new, |m| m.help.to_string()),
+                    Token::Keyword(k) if ParseDiagnostics::added_keyword(*k) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", other.to_string().trim_matches('`')),
                     _ => "choose another name".to_string(),
                 };
                 Diagnostic::new(

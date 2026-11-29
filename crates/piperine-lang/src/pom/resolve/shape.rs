@@ -5,7 +5,7 @@
 //! a port the classifier made one.
 
 use super::super::body::{GenericArgNode, GenericArgsNode, TypeKind};
-use super::super::decl::{DeclKind, Dir, FieldData, FieldsForm};
+use super::super::decl::{DeclKind, Direction, FieldData, FieldsForm};
 use super::super::design::Design;
 use super::super::ids::{DeclId, FileId, TypeId};
 use super::super::resolution::{NatureKind, PortKind, Resolution};
@@ -183,7 +183,7 @@ impl<'design> BundleShape<'design> {
         }
         if let DeclKind::Port(port) = &data.kind
             && port.kind == PortKind::Bundle
-            && port.dir == Some(Dir::Out)
+            && port.dir == Some(Direction::Out)
         {
             self.report_port_out(decl, out);
         }

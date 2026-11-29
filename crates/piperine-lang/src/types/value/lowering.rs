@@ -2,7 +2,7 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
-use crate::msl::lexer::Kw;
+use crate::msl::lexer::Keyword;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
 
@@ -53,7 +53,7 @@ impl ExpressionTyping<'_, '_> {
         let node = design.type_node(ty);
         let TypeKind::Path(path) = &node.kind else { return None };
         let segments = &design.path_node(*path).segments;
-        if segments.len() != 1 || segments[0].name.text != Kw::SelfUpper.as_str() || segments[0].args.is_some() {
+        if segments.len() != 1 || segments[0].name.text != Keyword::SelfUpper.as_str() || segments[0].args.is_some() {
             return None;
         }
         let nearest = std::iter::successors(Some(node.owner), |at| design.decl_data(*at).parent)

@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::body::{ExprKind, TypeKind};
-use super::decl::{DeclKind, Dir};
+use super::decl::{DeclKind, Direction};
 use super::design::Design;
 use super::ids::{DeclId, ExprId, TypeId};
 use super::resolution::Resolution;
@@ -26,9 +26,9 @@ pub enum BundleView {
 
 impl BundleView {
     /// The view of a port written `dir name: ty` (§7 rules 3 to 5): `in` an observer, `flip` a consumer, else a producer.
-    pub(crate) fn of_port(design: &Design, dir: Option<Dir>, ty: TypeId) -> BundleView {
+    pub(crate) fn of_port(design: &Design, dir: Option<Direction>, ty: TypeId) -> BundleView {
         match (dir, &design.type_node(ty).kind) {
-            (Some(Dir::In), _) => BundleView::Observer,
+            (Some(Direction::In), _) => BundleView::Observer,
             (_, TypeKind::Flip(_)) => BundleView::Consumer,
             _ => BundleView::Producer,
         }
@@ -55,12 +55,12 @@ impl BundleView {
 
     /// The direction a field written with `written` has under this view (§7 rules 3 to 6): a field without
     /// direction has none in any view.
-    pub fn field_direction(self, written: Option<Dir>) -> Option<Dir> {
+    pub fn field_direction(self, written: Option<Direction>) -> Option<Direction> {
         let written = written?;
         match self {
             BundleView::Producer => Some(written),
-            BundleView::Consumer => Some(if written == Dir::Out { Dir::In } else { Dir::Out }),
-            BundleView::Observer => Some(Dir::In),
+            BundleView::Consumer => Some(if written == Direction::Out { Direction::In } else { Direction::Out }),
+            BundleView::Observer => Some(Direction::In),
         }
     }
 }
@@ -325,7 +325,7 @@ impl Design {
 
     /// The direction the field at `path` (`valid`, `inner.x`) of the bundle `struct` `bundle` has under `view`, a nested bundle field
     /// written `flip` reversing the view below it (§7 rules 3 to 5); `None` for a field with no direction, or that is not there.
-    pub(crate) fn direction_at(&self, bundle: DeclId, view: BundleView, path: &str) -> Option<Dir> {
+    pub(crate) fn direction_at(&self, bundle: DeclId, view: BundleView, path: &str) -> Option<Direction> {
         let (head, rest) = match path.split_once('.') {
             Some((head, rest)) => (head, Some(rest)),
             None => (path, None),
@@ -344,7 +344,7 @@ impl Design {
     /// The field the bundle leaf `leaf` stands for, as its `struct` writes it: the field's name and the direction written before it
     /// (`in` for `rx.ready` of a `flip Pipe` whose `struct` writes `in ready`, whatever the view makes it). `None` for a declaration
     /// that is no leaf.
-    pub(crate) fn leaf_field(&self, leaf: DeclId) -> Option<(String, Option<Dir>)> {
+    pub(crate) fn leaf_field(&self, leaf: DeclId) -> Option<(String, Option<Direction>)> {
         let owner = self.leaf_owner(leaf)?;
         let path = self.bundle_leaves(owner).iter().find(|planned| planned.decl == leaf)?.path.clone();
         let mut ty = match &self.decl_data(owner).kind {

@@ -88,14 +88,14 @@ impl Hooks for Canonical {
 }
 
 /// One child of a container: its source range and its layout.
-struct Kid<'k> {
+struct SyntaxChild<'k> {
     extent: Span,
     lay: Box<dyn Fn() -> String + 'k>,
 }
 
-impl<'k> Kid<'k> {
-    fn new(extent: Span, lay: impl Fn() -> String + 'k) -> Kid<'k> {
-        Kid { extent, lay: Box::new(lay) }
+impl<'k> SyntaxChild<'k> {
+    fn new(extent: Span, lay: impl Fn() -> String + 'k) -> SyntaxChild<'k> {
+        SyntaxChild { extent, lay: Box::new(lay) }
     }
 }
 
@@ -179,7 +179,7 @@ impl<'h> Printer<'h> {
         match operator {
             Add => "+", Sub => "-", Mul => "*", Div => "/", Rem => "%", BitXor => "^", BitAnd => "&",
             BitOr => "|", Shl => "<<", Shr => ">>", And => "&&", Or => "||", Eq => "==", Ne => "!=",
-            Lt => "<", Le => "<=", Gt => ">", Ge => ">=",
+            LessThan => "<", LessEqual => "<=", GreaterThan => ">", GreaterEqual => ">=",
         }
     }
 
@@ -189,10 +189,10 @@ impl<'h> Printer<'h> {
     }
 
     /// The direction keyword of a port, with its trailing space; nothing when it has none.
-    pub(super) fn direction(direction: &Option<Dir>) -> &'static str {
+    pub(super) fn direction(direction: &Option<Direction>) -> &'static str {
         match direction {
-            Some(Dir::In) => "in ",
-            Some(Dir::Out) => "out ",
+            Some(Direction::In) => "in ",
+            Some(Direction::Out) => "out ",
             None => "",
         }
     }
@@ -203,18 +203,18 @@ impl<'h> Printer<'h> {
     }
 
     /// The source range of a node with its documentation and attributes.
-    fn extent(meta: &Meta, span: Loc) -> Span {
+    fn extent(meta: &Meta, span: Location) -> Span {
         let start = meta
             .docs
             .iter()
             .map(|d| d.span.0.start)
-            .chain(meta.attrs.iter().map(|a| a.span.0.start))
+            .chain(meta.attributes.iter().map(|a| a.span.0.start))
             .fold(span.0.start, usize::min);
         Span::new(start, span.0.end)
     }
 
     /// The `}` a node's span ends with.
-    fn last_brace(span: Loc) -> Option<usize> {
+    fn last_brace(span: Location) -> Option<usize> {
         span.0.end.checked_sub(1)
     }
 
@@ -240,7 +240,7 @@ impl<'h> Printer<'h> {
         if !file.inner_docs.is_empty() && !file.items.is_empty() {
             out.push('\n');
         }
-        let kids = file.items.iter().map(|i| Kid::new(Self::extent(&i.meta, i.span), move || self.item(i))).collect();
+        let kids = file.items.iter().map(|i| SyntaxChild::new(Self::extent(&i.meta, i.span), move || self.item(i))).collect();
         let (items, item_spans) = self.children(kids, "", Shape::Items);
         let spans: Vec<Span> = file.inner_docs.iter().map(|d| d.span.0).chain(item_spans).collect();
         let items: Vec<String> = items.into_iter().map(|(_, t)| t).collect();
@@ -256,7 +256,7 @@ impl<'h> Printer<'h> {
 
     /// The children of a container, each with its extent and final text (the
     /// terminator `term` added), and their extents.
-    fn children(&self, kids: Vec<Kid<'_>>, term: &str, shape: Shape) -> (Vec<(Span, String)>, Vec<Span>) {
+    fn children(&self, kids: Vec<SyntaxChild<'_>>, term: &str, shape: Shape) -> (Vec<(Span, String)>, Vec<Span>) {
         let spans: Vec<Span> = kids.iter().map(|k| k.extent).collect();
         let mut out = Vec::with_capacity(kids.len());
         let mut prev = None;
@@ -274,7 +274,7 @@ impl<'h> Printer<'h> {
 
     /// The lines of a braced container: its children, then what goes before
     /// its closing delimiter (`at`, when a span gives it).
-    fn lines(&self, kids: Vec<Kid<'_>>, term: &str, at: Option<usize>) -> Vec<String> {
+    fn lines(&self, kids: Vec<SyntaxChild<'_>>, term: &str, at: Option<usize>) -> Vec<String> {
         let (out, spans) = self.children(kids, term, Shape::Lines);
         let mut lines: Vec<String> = out.into_iter().map(|(_, t)| t).collect();
         lines.extend(self.hooks.inside(Self::close(at, &spans), &spans, Shape::Lines));
@@ -283,7 +283,7 @@ impl<'h> Printer<'h> {
 
     /// `open items close`: on one line when it fits, one item per line
     /// otherwise (and whenever the hooks add to an item or before `close`).
-    fn list(&self, open: &str, kids: Vec<Kid<'_>>, close_: &str) -> String {
+    fn list(&self, open: &str, kids: Vec<SyntaxChild<'_>>, close_: &str) -> String {
         let spans: Vec<Span> = kids.iter().map(|k| k.extent).collect();
         let items: Vec<String> = kids.iter().map(|k| (k.lay)()).collect();
         let (lines, added) = self.list_lines(&items, &spans);
@@ -313,7 +313,7 @@ impl<'h> Printer<'h> {
         (lines, added)
     }
 
-    fn ident(&self, i: &Ident) -> String {
+    fn identifier(&self, i: &Identifier) -> String {
         i.spelled()
     }
 
@@ -322,23 +322,23 @@ impl<'h> Printer<'h> {
         for d in &m.docs {
             out.push_str(&format!("{}\n", Self::documentation_comment(d, "/")));
         }
-        for a in &m.attrs {
-            out.push_str(&format!("{}\n", self.attr(a)));
+        for a in &m.attributes {
+            out.push_str(&format!("{}\n", self.attribute(a)));
         }
         out
     }
 
-    fn attr(&self, a: &Attr) -> String {
+    fn attribute(&self, a: &SyntaxAttribute) -> String {
         let input = match &a.input {
-            AttrInput::None => String::new(),
-            AttrInput::Eq(e) => format!(" = {}", self.expr(e)),
-            AttrInput::List(args) => {
+            AttributeInput::None => String::new(),
+            AttributeInput::Eq(e) => format!(" = {}", self.expression(e)),
+            AttributeInput::List(args) => {
                 let items: Vec<String> = args
                     .iter()
                     .map(|a| match a {
-                        AttrArg::Path(p) => self.path(p),
-                        AttrArg::Lit(l) => self.lit(l),
-                        AttrArg::NameValue(n, l) => format!("{} = {}", n.spelled(), self.lit(l)),
+                        AttributeArgument::Path(p) => self.path(p),
+                        AttributeArgument::Literal(l) => self.literal(l),
+                        AttributeArgument::NameValue(n, l) => format!("{} = {}", n.spelled(), self.literal(l)),
                     })
                     .collect();
                 format!("({})", items.join(", "))
@@ -352,7 +352,7 @@ impl<'h> Printer<'h> {
     fn path(&self, p: &Path) -> String {
         p.segments
             .iter()
-            .map(|s| format!("{}{}", s.ident.spelled(), s.args.as_ref().map_or(String::new(), |g| self.generic_args(g))))
+            .map(|s| format!("{}{}", s.identifier.spelled(), s.arguments.as_ref().map_or(String::new(), |g| self.generic_arguments(g))))
             .collect::<Vec<_>>()
             .join("::")
     }

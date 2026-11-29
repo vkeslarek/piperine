@@ -4,7 +4,7 @@
 //! classes (A.1) and the lexical error codes of A.6 (`E0902`, `E0905`).
 //! Requirement MSLP-01 (spec AC 1-7) and the non-UTF-8 edge of MSLP-06.
 
-use piperine_lang::msl::lexer::{Lexer, Punct, Token};
+use piperine_lang::msl::lexer::{Lexer, Punctuation, Token};
 use piperine_lang::msl::{Diagnostic, Span};
 
 /// Lexes a source text and reads its tokens and diagnostics.
@@ -12,7 +12,7 @@ struct LexerSource;
 
 impl LexerSource {
     fn tokens(src: &str) -> Vec<Token> {
-        let (toks, diags) = Lexer::lex(src);
+        let (toks, diags) = Lexer::tokenize(src);
         assert!(diags.is_empty(), "unexpected diagnostics for {src:?}: {diags:?}");
         toks.into_iter().map(|(t, _)| t).collect()
     }
@@ -24,11 +24,11 @@ impl LexerSource {
     }
 
     fn diagnostics(src: &str) -> Vec<Diagnostic> {
-        Lexer::lex(src).1
+        Lexer::tokenize(src).1
     }
 
     fn only_code(src: &str, code: &str, span: Span) {
-        let (toks, diags) = Lexer::lex(src);
+        let (toks, diags) = Lexer::tokenize(src);
         assert_eq!(diags.len(), 1, "{src:?}: {diags:?}");
         assert_eq!(diags[0].code, code, "{src:?}");
         assert_eq!(diags[0].span(), span, "{src:?}");
@@ -36,12 +36,12 @@ impl LexerSource {
         assert_eq!(toks.len(), 1, "{src:?}: {toks:?}");
     }
 
-    fn literal(src: &str) -> piperine_lang::msl::ast::Lit {
-        use piperine_lang::msl::ast::ExprKind;
+    fn literal(src: &str) -> piperine_lang::msl::ast::Literal {
+        use piperine_lang::msl::ast::SyntaxExpressionKind;
         let (expr, diags) = piperine_lang::msl::parser::ExpressionGrammar::parse(src);
         let _ = diags;
         match expr.expect("an expression").kind {
-            ExprKind::Lit(l) => l,
+            SyntaxExpressionKind::Literal(l) => l,
             other => panic!("{src}: not a literal: {other:?}"),
         }
     }
@@ -52,11 +52,11 @@ struct ExpectedToken;
 
 impl ExpectedToken {
     fn plain(text: &str) -> Token {
-        Token::Str { text: text.to_string(), raw_hashes: None }
+        Token::Str { text: text.to_string(), raw_hash_count: None }
     }
 
     fn raw(text: &str, hashes: u8) -> Token {
-        Token::Str { text: text.to_string(), raw_hashes: Some(hashes) }
+        Token::Str { text: text.to_string(), raw_hash_count: Some(hashes) }
     }
 
     fn float(value: f64, raw: &str) -> Token {
@@ -89,19 +89,19 @@ fn si_literal_scaled_value_and_raw_text() {
     // Underscores are part of DEC_DIGITS.
     assert_eq!(LexerSource::one_token("1_000k"), ExpectedToken::float(1e6, "1_000k"));
     // Rule 3: a letter followed by identifier characters is a type suffix.
-    assert_eq!(LexerSource::one_token("1u8"), Token::Int("1u8".to_string()));
+    assert_eq!(LexerSource::one_token("1u8"), Token::Integer("1u8".to_string()));
     assert_eq!(LexerSource::one_token("1f64"), ExpectedToken::float(1.0, "1f64"));
     assert_eq!(LexerSource::one_token("1u"), ExpectedToken::float(1e-6, "1u"));
     // Rule 7: a leading `-` is the negation operator.
-    assert_eq!(LexerSource::tokens("-1k"), vec![Token::Punct(Punct::Minus), ExpectedToken::float(1000.0, "1k")]);
+    assert_eq!(LexerSource::tokens("-1k"), vec![Token::Punctuation(Punctuation::Minus), ExpectedToken::float(1000.0, "1k")]);
     // Plain literals stay plain.
-    assert_eq!(LexerSource::one_token("42"), Token::Int("42".to_string()));
+    assert_eq!(LexerSource::one_token("42"), Token::Integer("42".to_string()));
     assert_eq!(LexerSource::one_token("1.5"), ExpectedToken::float(1.5, "1.5"));
     assert_eq!(LexerSource::one_token("1e-3"), ExpectedToken::float(1e-3, "1e-3"));
     // A range and a method call on an integer are not floats.
     assert_eq!(
         LexerSource::tokens("1..2"),
-        vec![Token::Int("1".into()), Token::Punct(Punct::DotDot), Token::Int("2".into())]
+        vec![Token::Integer("1".into()), Token::Punctuation(Punctuation::DotDot), Token::Integer("2".into())]
     );
     // An exponent with no digits is an invalid literal, as in Rust.
     assert_eq!(LexerSource::diagnostics("1e+x")[0].code, "E0900");
@@ -134,40 +134,40 @@ fn dropped_token_class_reports_e0905() {
     }
     // The lifetime of a reference is part of the removed reference form (B.3.6): one E0905 and no
     // token, so the reference reports itself.
-    let (toks, diags) = Lexer::lex("&'static str");
-    assert_eq!(toks.into_iter().map(|(t, _)| t).collect::<Vec<_>>(), vec![Token::Punct(Punct::And), Token::Ident("str".into())]);
+    let (toks, diags) = Lexer::tokenize("&'static str");
+    assert_eq!(toks.into_iter().map(|(t, _)| t).collect::<Vec<_>>(), vec![Token::Punctuation(Punctuation::And), Token::Identifier("str".into())]);
     assert_eq!(diags.len(), 1);
 }
 
 #[test]
 fn contribution_and_commit_operators_are_single_tokens() {
     // Appendix A.5: longest match, one token each.
-    assert_eq!(LexerSource::one_token("+>"), Token::Punct(Punct::PlusGt));
-    assert_eq!(LexerSource::one_token("<-"), Token::Punct(Punct::LtMinus));
+    assert_eq!(LexerSource::one_token("+>"), Token::Punctuation(Punctuation::PlusGreaterThan));
+    assert_eq!(LexerSource::one_token("<-"), Token::Punctuation(Punctuation::LessThanMinus));
     // Rule 3: `a<-b` is a commit; `a < -b` is a comparison.
     assert_eq!(
         LexerSource::tokens("a<-b"),
-        vec![Token::Ident("a".into()), Token::Punct(Punct::LtMinus), Token::Ident("b".into())]
+        vec![Token::Identifier("a".into()), Token::Punctuation(Punctuation::LessThanMinus), Token::Identifier("b".into())]
     );
     assert_eq!(
         LexerSource::tokens("a < -b"),
         vec![
-            Token::Ident("a".into()),
-            Token::Punct(Punct::Lt),
-            Token::Punct(Punct::Minus),
-            Token::Ident("b".into()),
+            Token::Identifier("a".into()),
+            Token::Punctuation(Punctuation::LessThan),
+            Token::Punctuation(Punctuation::Minus),
+            Token::Identifier("b".into()),
         ]
     );
     // Rule 5: `a+>b` is `a`, `+>`, `b`.
     assert_eq!(
         LexerSource::tokens("a+>b"),
-        vec![Token::Ident("a".into()), Token::Punct(Punct::PlusGt), Token::Ident("b".into())]
+        vec![Token::Identifier("a".into()), Token::Punctuation(Punctuation::PlusGreaterThan), Token::Identifier("b".into())]
     );
     // Neighbours keep their own longest match.
-    assert_eq!(LexerSource::one_token("+="), Token::Punct(Punct::PlusEq));
-    assert_eq!(LexerSource::one_token("->"), Token::Punct(Punct::Arrow));
-    assert_eq!(LexerSource::one_token("<="), Token::Punct(Punct::Le));
-    assert_eq!(LexerSource::one_token("<<="), Token::Punct(Punct::ShlEq));
+    assert_eq!(LexerSource::one_token("+="), Token::Punctuation(Punctuation::PlusEq));
+    assert_eq!(LexerSource::one_token("->"), Token::Punctuation(Punctuation::Arrow));
+    assert_eq!(LexerSource::one_token("<="), Token::Punctuation(Punctuation::LessEqual));
+    assert_eq!(LexerSource::one_token("<<="), Token::Punctuation(Punctuation::ShlEq));
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn keywords_reserved_vs_contextual() {
     ];
     for word in added.iter().chain(rust_2024.iter()) {
         match LexerSource::one_token(word) {
-            Token::Kw(k) => assert_eq!(k.as_str(), *word),
+            Token::Keyword(k) => assert_eq!(k.as_str(), *word),
             other => panic!("{word:?} should be a reserved keyword, got {other:?}"),
         }
     }
@@ -195,13 +195,13 @@ fn keywords_reserved_vs_contextual() {
         "analog", "digital", "potential", "flow", "value", "resolve", "gnd", "settle",
         "inf", "emit", "include_str", "macro_rules", "union", "u8", "str_", "outer",
     ] {
-        assert_eq!(LexerSource::one_token(word), Token::Ident(word.to_string()), "{word}");
+        assert_eq!(LexerSource::one_token(word), Token::Identifier(word.to_string()), "{word}");
     }
     // `Unknown` is no token (explicit-unknowns, EU-02): an identifier like any other; `_` is the wildcard.
-    assert_eq!(LexerSource::one_token("Unknown"), Token::Ident("Unknown".into()));
-    assert_eq!(LexerSource::one_token("unknown"), Token::Ident("unknown".into()));
-    assert_eq!(LexerSource::one_token("_"), Token::Punct(Punct::Underscore));
-    assert_eq!(LexerSource::one_token("_x"), Token::Ident("_x".into()));
+    assert_eq!(LexerSource::one_token("Unknown"), Token::Identifier("Unknown".into()));
+    assert_eq!(LexerSource::one_token("unknown"), Token::Identifier("unknown".into()));
+    assert_eq!(LexerSource::one_token("_"), Token::Punctuation(Punctuation::Underscore));
+    assert_eq!(LexerSource::one_token("_x"), Token::Identifier("_x".into()));
 }
 
 #[test]
@@ -213,13 +213,13 @@ fn doc_comments_are_tokens() {
         vec![
             Token::DocOuter(" outer doc".into()),
             Token::DocInner(" inner doc".into()),
-            Token::Ident("x".into()),
+            Token::Identifier("x".into()),
         ]
     );
     // Rust rule: four slashes is an ordinary comment.
-    assert_eq!(LexerSource::tokens("//// not doc\ny"), vec![Token::Ident("y".into())]);
+    assert_eq!(LexerSource::tokens("//// not doc\ny"), vec![Token::Identifier("y".into())]);
     // Block comments nest, as in Rust.
-    assert_eq!(LexerSource::tokens("/* a /* b */ c */ z"), vec![Token::Ident("z".into())]);
+    assert_eq!(LexerSource::tokens("/* a /* b */ c */ z"), vec![Token::Identifier("z".into())]);
     // Block doc comments are doc tokens too, as in Rust: `/** */` outer,
     // `/*! */` inner; `/***`, `/**/` and `/* */` are plain comments.
     assert_eq!(
@@ -227,11 +227,11 @@ fn doc_comments_are_tokens() {
         vec![
             Token::DocOuterBlock(" a ".into()),
             Token::DocInnerBlock(" b ".into()),
-            Token::Ident("x".into()),
+            Token::Identifier("x".into()),
         ]
     );
     // The doc token's span covers the whole comment line.
-    let (toks, _) = Lexer::lex("/// hi\nx");
+    let (toks, _) = Lexer::tokenize("/// hi\nx");
     assert_eq!(toks[0].1, Span::new(0, 6));
     assert_eq!(toks[1].1, Span::new(7, 8));
 }
@@ -241,21 +241,21 @@ fn unterminated_comment_and_string_one_diagnostic() {
     // Appendix A / MSLP-01 AC 7: one diagnostic at the opening position,
     // and lexing continues to end of file without another one.
     let src = "a /* never closed\nb c";
-    let (toks, diags) = Lexer::lex(src);
+    let (toks, diags) = Lexer::tokenize(src);
     assert_eq!(diags.len(), 1, "{diags:?}");
     assert_eq!(diags[0].span().start, 2);
-    assert_eq!(toks[0].0, Token::Ident("a".into()));
+    assert_eq!(toks[0].0, Token::Identifier("a".into()));
     // The rest of the file is inside the comment: only `a` was lexed.
     assert_eq!(toks.len(), 1, "{toks:?}");
 
     let src = "x = \"never closed\ny";
-    let (toks, diags) = Lexer::lex(src);
+    let (toks, diags) = Lexer::tokenize(src);
     assert_eq!(diags.len(), 1, "{diags:?}");
     assert_eq!(diags[0].span().start, 4);
     // `x`, `=`, then one error token standing for the string, which
     // swallowed the rest of the file.
     let kinds: Vec<&Token> = toks.iter().map(|(t, _)| t).collect();
-    assert_eq!(kinds, vec![&Token::Ident("x".into()), &Token::Punct(Punct::Eq), &Token::Error]);
+    assert_eq!(kinds, vec![&Token::Identifier("x".into()), &Token::Punctuation(Punctuation::Eq), &Token::Error]);
 
     // A terminated string with an escaped quote is fine.
     assert_eq!(LexerSource::tokens(r#""a\"b""#), vec![ExpectedToken::plain(r#"a\"b"#)]);
@@ -264,12 +264,12 @@ fn unterminated_comment_and_string_one_diagnostic() {
 #[test]
 fn non_utf8_one_diagnostic() {
     // MSLP-06: invalid UTF-8 yields one diagnostic and no tokens.
-    let (toks, diags) = Lexer::lex_bytes(b"let x = \xff\xfe;");
+    let (toks, diags) = Lexer::tokenize_bytes(b"let x = \xff\xfe;");
     assert!(toks.is_empty());
     assert_eq!(diags.len(), 1, "{diags:?}");
     assert_eq!(diags[0].span().start, 8);
     // Valid UTF-8 bytes lex like the string.
-    let (toks, diags) = Lexer::lex_bytes("x".as_bytes());
+    let (toks, diags) = Lexer::tokenize_bytes("x".as_bytes());
     assert!(diags.is_empty());
     assert_eq!(toks.len(), 1);
 }
@@ -278,7 +278,7 @@ fn non_utf8_one_diagnostic() {
 fn inherited_lexical_forms_lex() {
     // Appendix A.1: identifiers, literals and the value syntax are Rust's.
     // Raw strings: one string token, spanning `r#*"` to the closing run.
-    let (toks, diags) = Lexer::lex(r###"r"a\b" r#"q"q"# r##"x"#y"##"###);
+    let (toks, diags) = Lexer::tokenize(r###"r"a\b" r#"q"q"# r##"x"#y"##"###);
     assert!(diags.is_empty(), "{diags:?}");
     assert_eq!(toks.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>(), vec![
         ExpectedToken::raw("a\\\\b", 0),
@@ -297,11 +297,11 @@ fn inherited_lexical_forms_lex() {
     assert_eq!(LexerSource::tokens("1..2").len(), 3);
     assert_eq!(LexerSource::tokens("1.max").len(), 3);
     // Non-ASCII identifiers, and a byte order mark that is not a token.
-    assert_eq!(LexerSource::one_token("café"), Token::Ident("café".into()));
-    assert_eq!(LexerSource::one_token("µ"), Token::Ident("µ".into()));
-    let (toks, diags) = Lexer::lex("\u{FEFF}x");
+    assert_eq!(LexerSource::one_token("café"), Token::Identifier("café".into()));
+    assert_eq!(LexerSource::one_token("µ"), Token::Identifier("µ".into()));
+    let (toks, diags) = Lexer::tokenize("\u{FEFF}x");
     assert!(diags.is_empty());
-    assert_eq!(toks, vec![(Token::Ident("x".into()), Span::new(3, 4))]);
+    assert_eq!(toks, vec![(Token::Identifier("x".into()), Span::new(3, 4))]);
 }
 
 #[test]
@@ -310,24 +310,24 @@ fn raw_identifier_of_an_added_keyword_is_an_identifier() {
     // is one raw identifier token holding the word without the prefix.
     for word in ["module", "nature", "signal", "on", "out", "flip", "after"] {
         let src = format!("r#{word}");
-        let (toks, diags) = Lexer::lex(&src);
+        let (toks, diags) = Lexer::tokenize(&src);
         assert!(diags.is_empty(), "{src}: {diags:?}");
         assert_eq!(toks.len(), 1, "{src}: {toks:?}");
-        assert_eq!(toks[0].0, Token::RawIdent(word.to_string()), "{src}");
+        assert_eq!(toks[0].0, Token::RawIdentifier(word.to_string()), "{src}");
         assert_eq!(toks[0].1, Span::new(0, src.len()), "{src}");
     }
     // The raw-string openers keep lexing as strings.
     assert_eq!(LexerSource::one_token("r#\"a\"#"), ExpectedToken::raw("a", 1));
     assert_eq!(LexerSource::one_token("r\"a\""), ExpectedToken::raw("a", 0));
     // A bare added keyword is still a keyword.
-    assert!(matches!(LexerSource::one_token("out"), Token::Kw(_)));
+    assert!(matches!(LexerSource::one_token("out"), Token::Keyword(_)));
 }
 
 #[test]
 fn float_literal_out_of_range_is_e0909() {
     // POL-13 AC 2, A.2 rule 8: an SI-suffixed literal is an `f64`, so its range is the lexer's; an unsuffixed one is read in
     // the format of its position, so `1e999` lexes clean (the checker refuses it as an `f64`, and `f128` holds it).
-    let (toks, diags) = Lexer::lex("1e999");
+    let (toks, diags) = Lexer::tokenize("1e999");
     assert!(diags.is_empty() && toks.len() == 1, "an unsuffixed float is no lexer error: {diags:?}");
     let big = "9".repeat(310);
     let src = format!("{big}T");
@@ -348,7 +348,7 @@ fn integer_literal_out_of_range_is_e0909() {
         "255u8", "128i8", "1u1", "340282366920938463463374607431768211455", "0xffu8",
         "0xffffffffffffffffffffffffffffffff",
     ] {
-        assert!(matches!(LexerSource::one_token(src), Token::Int(_)), "{src}");
+        assert!(matches!(LexerSource::one_token(src), Token::Integer(_)), "{src}");
     }
 }
 
@@ -360,13 +360,13 @@ fn invalid_string_escape_is_e0900() {
         (r#""ab\x9""#, Span::new(3, 6)),
         (r#""\u{110000}""#, Span::new(1, 11)),
     ] {
-        let (_, diags) = Lexer::lex(src);
+        let (_, diags) = Lexer::tokenize(src);
         assert_eq!(diags.len(), 1, "{src}: {diags:?}");
         assert_eq!(diags[0].code, "E0900", "{src}");
         assert_eq!(diags[0].span(), span, "{src}");
     }
     // Two bad escapes, two diagnostics; the defined ones are clean.
-    assert_eq!(Lexer::lex(r#""\q\z""#).1.len(), 2);
+    assert_eq!(Lexer::tokenize(r#""\q\z""#).1.len(), 2);
     assert!(
         LexerSource::diagnostics(r#""\n\r\t\\\0\'\"\x41\u{1F600}\u{41}""#).is_empty(),
         "every Rust escape is defined"
@@ -381,16 +381,16 @@ fn literal_accessors_return_cooked_values() {
     assert_eq!(LexerSource::literal(r#""a\tb\n\u{41}\x42""#).str_value().as_deref(), Some("a\tb\nAB"));
     assert_eq!(LexerSource::literal(r##"r#"a"b\c"#"##).str_value().as_deref(), Some(r#"a"b\c"#));
     assert_eq!(LexerSource::literal("1").str_value(), None);
-    assert_eq!(LexerSource::literal("0xFF").int_value(), Some(255));
-    assert_eq!(LexerSource::literal("0b1010_1u8").int_value(), Some(0b10101));
-    assert_eq!(LexerSource::literal("0o17").int_value(), Some(15));
-    assert_eq!(LexerSource::literal("1_000_000i32").int_value(), Some(1_000_000));
-    assert_eq!(LexerSource::literal("340282366920938463463374607431768211455").int_value(), Some(u128::MAX));
-    assert_eq!(LexerSource::literal("1.5").int_value(), None);
+    assert_eq!(LexerSource::literal("0xFF").integer_value(), Some(255));
+    assert_eq!(LexerSource::literal("0b1010_1u8").integer_value(), Some(0b10101));
+    assert_eq!(LexerSource::literal("0o17").integer_value(), Some(15));
+    assert_eq!(LexerSource::literal("1_000_000i32").integer_value(), Some(1_000_000));
+    assert_eq!(LexerSource::literal("340282366920938463463374607431768211455").integer_value(), Some(u128::MAX));
+    assert_eq!(LexerSource::literal("1.5").integer_value(), None);
     // A literal E0909 rejects has no value.
-    assert_eq!(LexerSource::literal("256u8").int_value(), None);
-    assert_eq!(LexerSource::literal("340282366920938463463374607431768211456").int_value(), None);
-    assert_eq!(LexerSource::literal("128i8").int_value(), Some(128));
+    assert_eq!(LexerSource::literal("256u8").integer_value(), None);
+    assert_eq!(LexerSource::literal("340282366920938463463374607431768211456").integer_value(), None);
+    assert_eq!(LexerSource::literal("128i8").integer_value(), Some(128));
     assert_eq!(LexerSource::literal("255u8").suffix(), Some("u8"));
     assert_eq!(LexerSource::literal("0xffi64").suffix(), Some("i64"));
     assert_eq!(LexerSource::literal("7").suffix(), None);

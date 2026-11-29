@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub use crate::msl::ast::{BehaviorKind, BinOp, Dir, Lit, LitKind, UnOp};
+pub use crate::msl::ast::{BehaviorKind, BinOp, Direction, Literal, LiteralKind, SyntaxUnaryOp};
 pub use crate::msl::ast::Quantity as QuantityRole;
 
 use super::decl::Name;
@@ -185,9 +185,9 @@ pub struct BlockNode {
 /// One variant per `ast::ExprKind` variant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ExprKind {
-    Lit(Lit),
+    Lit(Literal),
     Path(PathId),
-    Unary { op: UnOp, expr: ExprId },
+    Unary { op: SyntaxUnaryOp, expr: ExprId },
     Binary { op: BinOp, lhs: ExprId, rhs: ExprId },
     /// `lhs = rhs` (`op: None`) or `lhs += rhs`.
     Assign { op: Option<BinOp>, lhs: ExprId, rhs: ExprId },

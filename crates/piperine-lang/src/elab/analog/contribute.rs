@@ -17,7 +17,7 @@ use crate::elab::elaborator::Scope;
 use super::selectors::ContributionRecord;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{self, BinOp, ExprId, ExprKind, LanguageItem, UnOp};
+use crate::pom::{self, BinOp, ExprId, ExprKind, LanguageItem, SyntaxUnaryOp};
 use crate::types::Callee;
 
 /// A signed leaf of the top-level chain of a contribution's right side.
@@ -115,7 +115,7 @@ impl AnalogLowering<'_, '_, '_> {
                 self.flatten(rules, *lhs, negated, out);
                 self.flatten(rules, *rhs, !negated, out);
             }
-            ExprKind::Unary { op: UnOp::Neg, expr: operand } => self.flatten(rules, *operand, !negated, out),
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } => self.flatten(rules, *operand, !negated, out),
             // `holds_ddt_leaf` is true only through the three forms above.
             _ => out.push(Leaf { negated, expr: inner, ddt: false }),
         }
@@ -130,7 +130,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         match &self.state.design.expr_node(inner).kind {
             ExprKind::Binary { op: BinOp::Add | BinOp::Sub, lhs, rhs } => self.holds_ddt_leaf(rules, *lhs) || self.holds_ddt_leaf(rules, *rhs),
-            ExprKind::Unary { op: UnOp::Neg, expr: operand } => self.holds_ddt_leaf(rules, *operand),
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr: operand } => self.holds_ddt_leaf(rules, *operand),
             _ => false,
         }
     }

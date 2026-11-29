@@ -15,7 +15,7 @@ impl Lowerer<'_> {
     pub(crate) fn new_declaration(
         &mut self,
         kind: DeclKind,
-        name: Option<&ast::Ident>,
+        name: Option<&ast::Identifier>,
         span: Span,
         public: bool,
     ) -> DeclId {
@@ -94,7 +94,7 @@ impl Lowerer<'_> {
 
     /// `const NAME: ty = value;` (the owner is the constant itself).
     pub(crate) fn const_item(&mut self, c: &ast::ConstItem) -> DeclKind {
-        let ty = self.ty(&c.ty);
+        let ty = self.ty(&c.value_type);
         let value = c.value.as_ref().map(|v| self.expr(v));
         DeclKind::Const(ConstData { ty, value })
     }
@@ -111,7 +111,7 @@ impl Lowerer<'_> {
     }
 
     /// The name an item declares, when it declares one.
-    fn item_name(kind: &ast::ItemKind) -> Option<&ast::Ident> {
+    fn item_name(kind: &ast::ItemKind) -> Option<&ast::Identifier> {
         match kind {
             ast::ItemKind::Fn(f) => Some(&f.name),
             ast::ItemKind::Struct(s) => Some(&s.name),

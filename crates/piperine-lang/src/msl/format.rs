@@ -89,7 +89,7 @@ impl Formatter {
 /// The hooks that put comments back where [`Attached`] anchors them, and
 /// count how often each comment is printed.
 struct Placement<'a> {
-    src: &'a str,
+    source: &'a str,
     comments: &'a [Comment],
     attached: &'a Attached,
     /// The source with every comment byte replaced by `c`: whitespace outside comments.
@@ -108,7 +108,7 @@ impl<'a> Placement<'a> {
         for c in comments {
             mask[c.span.range()].fill(b'c');
         }
-        let (tokens, _) = Lexer::lex(src);
+        let (tokens, _) = Lexer::tokenize(src);
         let protected = tokens
             .iter()
             .map(|(_, s)| *s)
@@ -116,7 +116,7 @@ impl<'a> Placement<'a> {
             .filter(|s| src[s.range()].contains('\n'))
             .collect();
         let mut placement = Placement {
-            src,
+            source: src,
             comments,
             attached,
             mask,
@@ -156,7 +156,7 @@ impl<'a> Placement<'a> {
     /// trailing whitespace outside comments; line breaks inside a string or a
     /// comment are kept as written.
     fn reindented(&self, extent: Span) -> String {
-        let src = self.src;
+        let src = self.source;
         let line_start = src[..extent.start].rfind('\n').map_or(0, |i| i + 1);
         let base = src[line_start..].chars().take_while(|c| *c == ' ' || *c == '\t').count();
         let inner = |at: usize| self.protected.iter().any(|s| s.start < at && at < s.end);

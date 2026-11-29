@@ -112,7 +112,7 @@ impl CarrierTyping<'_, '_> {
             self.coded(file, "E0222", span, format!("the target of a {what} is a node, not a discrete carrier (§8.2.10)"), "a node, not a carrier");
             return None;
         }
-        if direction == Some(crate::msl::ast::Dir::In) {
+        if direction == Some(crate::msl::ast::Direction::In) {
             self.coded(file, "E0222", span, format!("the target of a {what} is an `in` port: a module never writes its own input (§5.2.5)"), "an `in` port");
             return None;
         }

@@ -325,7 +325,7 @@ impl StructureLowering<'_, '_, '_> {
             if self.state.types.carrier(*port).is_some() {
                 match self.lower_carrier_argument(scope, name, *port, arg.value) {
                     Some((carrier, window)) => {
-                        if matches!(&self.state.design.decl_data(*port).kind, DeclKind::Port(data) if data.dir == Some(crate::pom::Dir::Out)) {
+                        if matches!(&self.state.design.decl_data(*port).kind, DeclKind::Port(data) if data.dir == Some(crate::pom::Direction::Out)) {
                             self.state.digital.structure.handed.push((carrier, window));
                             let span = self.state.design.expr_node(arg.value).span;
                             let reach = crate::elab::digital::drive_overlaps::ElementReach::of_window(window);
@@ -420,7 +420,7 @@ impl StructureLowering<'_, '_, '_> {
             return found;
         }
         match &self.state.design.decl_data(port).kind {
-            DeclKind::Port(p) if p.dir == Some(crate::pom::Dir::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
+            DeclKind::Port(p) if p.dir == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
             // The checker refuses an expression at an `out` port first (`E0314`).
             _ => {
                 self.refuse(scope.values.file, node.span, StructureForm::ExpressionAtOutCarrierPort);

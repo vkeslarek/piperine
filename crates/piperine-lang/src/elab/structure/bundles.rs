@@ -11,7 +11,7 @@ use crate::elab::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elab::digital::elements::Lookup;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::DigitalForm;
-use crate::pom::{BundlePlace, DeclId, DeclKind, Dir, ExprId, ExprKind, Resolution, StructClass};
+use crate::pom::{BundlePlace, DeclId, DeclKind, Direction, ExprId, ExprKind, Resolution, StructClass};
 
 /// What a placement binds at the ports of the child so far: the terminals of its node ports, the carriers of its carrier ports
 /// and the window of an array of them each is given, each in port order.
@@ -189,7 +189,7 @@ impl StructureLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoCarrier);
             return false;
         };
-        if matches!(&self.state.design.decl_data(port).kind, DeclKind::Port(data) if data.dir == Some(Dir::Out)) {
+        if matches!(&self.state.design.decl_data(port).kind, DeclKind::Port(data) if data.dir == Some(Direction::Out)) {
             self.state.digital.structure.handed.push((carrier, window));
             let reach = ElementReach::of_window(window);
             self.state.digital.structure.drive_sites.push(DriveSite { carrier, reach, fields: Vec::new(), way: DriveWay::Handed, file: scope.values.file, span });

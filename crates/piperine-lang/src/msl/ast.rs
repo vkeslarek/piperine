@@ -1,8 +1,8 @@
 //! The MSL syntax tree: one node per Appendix B.3 production, plus the Rust
 //! 2024 value forms the language inherits (`docs/spec/index.md` §0.4).
 //!
-//! Every node carries its source range in a [`Loc`]. `Loc` compares equal to
-//! any other `Loc`, so `==` on nodes is *structural*: that is what the
+//! Every node carries its source range in a [`Location`]. `Location` compares equal to
+//! any other `Location`, so `==` on nodes is *structural*: that is what the
 //! printer's round-trip test needs (a printed tree cannot reproduce the
 //! original spans). Compare spans explicitly through `span.0`.
 //!
@@ -11,23 +11,23 @@
 //! | B.3 production | Node |
 //! | --- | --- |
 //! | `item` | [`Item`] / [`ItemKind`] |
-//! | `nature_decl` | [`NatureDecl`] |
+//! | `nature_decl` | [`NatureDeclaration`] |
 //! | `nature_field` | [`NatureField`] / [`NatureFieldKind`] |
 //! | `struct_field` | [`Field`] (carrier fields make a bundle: the type is a [`Type`]) |
 //! | `impl_block`, `impl_item` | [`ImplBlock`], [`ImplItem`] |
-//! | `fn_decl`, `fn_param` | [`FnDecl`], [`FnParam`] |
-//! | `call`, `method_call`, `instance`, `callee` | [`ExprKind::Call`] (`params` is `Some` for an instance), [`ExprKind::MethodCall`]; the callee is any [`Expr`] |
-//! | `template` | [`ExprKind::Struct`] (name resolution tells a template from a struct expression) |
-//! | `module_decl`, `port`, `dir` | [`ModuleDecl`], [`Port`], [`Dir`] |
+//! | `fn_decl`, `fn_param` | [`FnDeclaration`], [`FnParam`] |
+//! | `call`, `method_call`, `instance`, `callee` | [`SyntaxExpressionKind::Call`] (`params` is `Some` for an instance), [`SyntaxExpressionKind::MethodCall`]; the callee is any [`SyntaxExpression`] |
+//! | `template` | [`SyntaxExpressionKind::Struct`] (name resolution tells a template from a struct expression) |
+//! | `module_decl`, `port`, `dir` | [`SyntaxModuleDeclaration`], [`Port`], [`Direction`] |
 //! | `sigtype` | [`Type`] with [`TypeKind::Flip`] and [`TypeKind::Array`] |
 //! | `module_item`, `param`, `signal_decl` | [`ModuleItem`] / [`ModuleItemKind`] |
 //! | `behavior_block`, `names` | [`BehaviorBlock`], [`BehaviorKind`] |
 //! | `digital_item`, `reaction` | [`DigitalItem`] / [`DigitalItemKind`], [`Reaction`] |
-//! | `gen<X>` | [`Gen`] / [`GenKind`] / [`GenElse`] |
-//! | `contribution`, `commit` | [`StmtKind::Contribution`], [`StmtKind::Commit`] |
-//! | `place` | an [`Expr`] built of paths, fields and indexes |
-//! | `attr_*` | [`Attr`] / [`AttrInput`] |
-//! | `stmt`, `expr`, `type`, `pat`, `block`, `generics`, `generic_args`, `path`, `const_item` | [`Stmt`], [`Expr`], [`Type`], [`Pat`], [`Block`], [`Generics`], [`GenericArgs`], [`Path`], [`ConstItem`] |
+//! | `gen<X>` | [`SyntaxGeneration`] / [`GenerationKind`] / [`GenerationElse`] |
+//! | `contribution`, `commit` | [`SyntaxStatementKind::Contribution`], [`SyntaxStatementKind::Commit`] |
+//! | `place` | an [`SyntaxExpression`] built of paths, fields and indexes |
+//! | `attr_*` | [`SyntaxAttribute`] / [`AttributeInput`] |
+//! | `stmt`, `expr`, `type`, `pat`, `block`, `generics`, `generic_args`, `path`, `const_item` | [`SyntaxStatement`], [`SyntaxExpression`], [`Type`], [`SyntaxPattern`], [`Block`], [`Generics`], [`GenericArguments`], [`Path`], [`ConstItem`] |
 
 use serde::{Deserialize, Serialize};
 
@@ -35,19 +35,19 @@ use super::span::Span;
 
 /// A node's source range. Equality ignores it; see the module docs.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-pub struct Loc(pub Span);
+pub struct Location(pub Span);
 
-impl PartialEq for Loc {
-    fn eq(&self, _: &Loc) -> bool {
+impl PartialEq for Location {
+    fn eq(&self, _: &Location) -> bool {
         true
     }
 }
 
-impl Eq for Loc {}
+impl Eq for Location {}
 
-impl From<Span> for Loc {
-    fn from(s: Span) -> Loc {
-        Loc(s)
+impl From<Span> for Location {
+    fn from(s: Span) -> Location {
+        Location(s)
     }
 }
 
@@ -59,7 +59,7 @@ pub struct File {
     /// `//!` comments at the top of the file.
     pub inner_docs: Vec<Doc>,
     pub items: Vec<Item>,
-    pub span: Loc,
+    pub span: Location,
 }
 
 /// A doc comment: `///` or `//!` (the text after the marker) or, with
@@ -68,20 +68,20 @@ pub struct File {
 pub struct Doc {
     pub text: String,
     pub block: bool,
-    pub span: Loc,
+    pub span: Location,
 }
 
 /// An identifier with its range. Contextual keywords are identifiers.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Ident {
+pub struct Identifier {
     /// The name, without any `r#` prefix.
     pub name: String,
     /// Written `r#name`.
     pub raw: bool,
-    pub span: Loc,
+    pub span: Location,
 }
 
-impl Ident {
+impl Identifier {
     /// The name as written: `r#out` for a raw identifier.
     pub fn spelled(&self) -> String {
         if self.raw { format!("r#{}", self.name) } else { self.name.clone() }
@@ -92,75 +92,75 @@ impl Ident {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Meta {
     pub docs: Vec<Doc>,
-    pub attrs: Vec<Attr>,
+    pub attributes: Vec<SyntaxAttribute>,
 }
 
 /// `#[path]`, `#[path(args)]` or `#[path = expr]`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Attr {
+pub struct SyntaxAttribute {
     pub path: Path,
-    pub input: AttrInput,
-    pub span: Loc,
+    pub input: AttributeInput,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum AttrInput {
+pub enum AttributeInput {
     None,
     /// `#[doc = "text"]`
-    Eq(Expr),
+    Eq(SyntaxExpression),
     /// `#[derive(Repr, Clone)]`, `#[link("x.osdi", model = "bsim4")]`
-    List(Vec<AttrArg>),
+    List(Vec<AttributeArgument>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum AttrArg {
+pub enum AttributeArgument {
     Path(Path),
-    Lit(Lit),
-    NameValue(Ident, Lit),
+    Literal(Literal),
+    NameValue(Identifier, Literal),
 }
 
 // ---- paths, generics, types -------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Path {
-    pub segments: Vec<PathSeg>,
-    pub span: Loc,
+    pub segments: Vec<SyntaxPathSegment>,
+    pub span: Location,
 }
 
 /// One path segment; `self`, `Self`, `super` and `crate` are segments too.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PathSeg {
-    pub ident: Ident,
+pub struct SyntaxPathSegment {
+    pub identifier: Identifier,
     /// `Bit<u8>`, `idt::<Heat>` (a turbofish prints the same) or `Fn(Cell)`.
-    pub args: Option<GenericArgs>,
+    pub arguments: Option<GenericArguments>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum GenericArgs {
-    Angle { args: Vec<GenericArg>, turbofish: bool, span: Loc },
+pub enum GenericArguments {
+    Angle { arguments: Vec<GenericArgument>, after_double_colon: bool, span: Location },
     /// The `Fn(P) -> R` bound sugar.
-    Paren { inputs: Vec<Type>, output: Option<Box<Type>>, span: Loc },
+    Parenthesized { inputs: Vec<Type>, output: Option<Box<Type>>, span: Location },
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum GenericArg {
+pub enum GenericArgument {
     Type(Type),
     /// A const argument: a literal or a `{ block }`.
-    Const(Expr),
+    Const(SyntaxExpression),
 }
 
 /// `<T: Repr = bool, const A: u32>` on a declaration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Generics {
     pub params: Vec<GenericParam>,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GenericParam {
-    pub name: Ident,
+    pub name: Identifier,
     pub kind: GenericParamKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -168,26 +168,26 @@ pub enum GenericParamKind {
     /// A type or nature parameter: bounds and default.
     Type { bounds: Vec<Path>, default: Option<Type> },
     /// `const A: u32 = 4`.
-    Const { ty: Type, default: Option<Expr> },
+    Const { value_type: Type, default: Option<SyntaxExpression> },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Type {
     pub kind: TypeKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeKind {
     Path(Path),
     /// `[T; N]`: `len` is a const expression.
-    Array { elem: Box<Type>, len: Box<Expr> },
+    Array { element: Box<Type>, len: Box<SyntaxExpression> },
     /// `(A, B)`; the empty tuple is `()`.
     Tuple(Vec<Type>),
     /// `flip T`: reverses every direction of a bundle type.
     Flip(Box<Type>),
     /// `fn(A, B) -> R`: a function-pointer type (`ret` is `None` for `fn()`).
-    FnPtr { params: Vec<Type>, ret: Option<Box<Type>> },
+    FnPointer { params: Vec<Type>, return_type: Option<Box<Type>> },
     /// `_`
     Infer,
 }
@@ -195,90 +195,90 @@ pub enum TypeKind {
 // ---- patterns ---------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pat {
-    pub kind: PatKind,
-    pub span: Loc,
+pub struct SyntaxPattern {
+    pub kind: SyntaxPatternKind,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum PatKind {
+pub enum SyntaxPatternKind {
     /// `_`
     Wild,
     /// `..` inside a tuple, array or tuple-struct pattern.
     Rest,
     /// `x`, `x @ p`.
-    Ident { name: Ident, sub: Option<Box<Pat>> },
-    /// A literal, possibly negated: the expression is a `Lit` or a `Unary` of one.
-    Lit(Box<Expr>),
+    Identifier { name: Identifier, sub: Option<Box<SyntaxPattern>> },
+    /// A literal, possibly negated: the expression is a `Literal` or a `Unary` of one.
+    Literal(Box<SyntaxExpression>),
     /// A path naming a constant or a unit variant: `Phase::Liquid`.
     Path(Path),
-    Tuple(Vec<Pat>),
+    Tuple(Vec<SyntaxPattern>),
     /// `Some(x)`, `Phase::Data(n)`.
-    TupleStruct { path: Path, pats: Vec<Pat> },
+    TupleStruct { path: Path, patterns: Vec<SyntaxPattern> },
     /// `Data { n }`, `Point { x: 0, .. }`.
-    Struct { path: Path, fields: Vec<FieldPat>, rest: bool },
+    Struct { path: Path, fields: Vec<FieldPattern>, rest: bool },
     /// `a | b`
-    Or(Vec<Pat>),
+    Or(Vec<SyntaxPattern>),
     /// `lo..hi`, `lo..=hi`
-    Range { lo: Option<Box<Expr>>, hi: Option<Box<Expr>>, inclusive: bool },
+    Range { low: Option<Box<SyntaxExpression>>, high: Option<Box<SyntaxExpression>>, inclusive: bool },
     /// `[a, b, ..]`: an array pattern.
-    Array(Vec<Pat>),
+    Array(Vec<SyntaxPattern>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FieldPat {
-    pub name: Ident,
+pub struct FieldPattern {
+    pub name: Identifier,
     /// `None` is the shorthand `Point { x }`.
-    pub pat: Option<Pat>,
-    pub span: Loc,
+    pub pattern: Option<SyntaxPattern>,
+    pub span: Location,
 }
 
 // ---- expressions ------------------------------------------------------------------------------
 
 #[derive(Debug, PartialEq)]
-pub struct Expr {
-    pub kind: ExprKind,
-    pub span: Loc,
+pub struct SyntaxExpression {
+    pub kind: SyntaxExpressionKind,
+    pub span: Location,
 }
 
 /// A flat chain of up to `MAX_CHAIN` links is a tree that deep: cloning an
 /// expression grows the stack along it (the derived impls of the children
 /// come back through here).
-impl Clone for Expr {
+impl Clone for SyntaxExpression {
     fn clone(&self) -> Self {
-        crate::stack::Stack::deep(|| Expr { kind: self.kind.clone(), span: self.span })
+        crate::stack::Stack::deep(|| SyntaxExpression { kind: self.kind.clone(), span: self.span })
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Lit {
-    pub kind: LitKind,
-    pub span: Loc,
+pub struct Literal {
+    pub kind: LiteralKind,
+    pub span: Location,
 }
 
-impl Lit {
+impl Literal {
     /// The ABI string of an item whose body or value the core provides (`extern "intrinsic"`, §3 rule 10): accepted in the
     /// crate `std` only.
     pub const INTRINSIC_ABI: &'static str = "intrinsic";
 
     /// Whether this literal is the ABI string `"intrinsic"`.
     pub fn is_intrinsic_abi(&self) -> bool {
-        matches!(&self.kind, LitKind::Str { text, .. } if text == Self::INTRINSIC_ABI)
+        matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::INTRINSIC_ABI)
     }
 
     /// The value of a string literal: escapes processed, a raw string verbatim.
     /// `None` for another kind of literal or a string with an undefined escape.
     pub fn str_value(&self) -> Option<String> {
-        let LitKind::Str { text, .. } = &self.kind else { return None };
+        let LiteralKind::Str { text, .. } = &self.kind else { return None };
         let (value, bad) = super::lexer::Lexer::unescape(text);
         bad.is_empty().then_some(value)
     }
 
     /// The value of an integer literal (any radix, underscores and suffix
     /// removed); `None` for another kind of literal or one `E0909` rejects.
-    pub fn int_value(&self) -> Option<u128> {
+    pub fn integer_value(&self) -> Option<u128> {
         match &self.kind {
-            LitKind::Int(text) => super::lexer::NumberLiteral::new(text).int_value(),
+            LiteralKind::Integer(text) => super::lexer::NumberLiteral::new(text).integer_value(),
             _ => None,
         }
     }
@@ -287,8 +287,8 @@ impl Lit {
     /// SI letter; `None` when there is none.
     pub fn suffix(&self) -> Option<&str> {
         let suffix = match &self.kind {
-            LitKind::Int(text) => super::lexer::NumberLiteral::new(text).int_suffix_text(),
-            LitKind::Float { raw, .. } => super::lexer::NumberLiteral::new(raw).float_suffix(),
+            LiteralKind::Integer(text) => super::lexer::NumberLiteral::new(text).integer_suffix_text(),
+            LiteralKind::Float { raw, .. } => super::lexer::NumberLiteral::new(raw).float_suffix(),
             _ => "",
         };
         (!suffix.is_empty()).then_some(suffix)
@@ -296,53 +296,53 @@ impl Lit {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(from = "LitKindRepr", into = "LitKindRepr")]
-pub enum LitKind {
+#[serde(from = "LiteralKindRepr", into = "LiteralKindRepr")]
+pub enum LiteralKind {
     /// The text, type suffix included.
-    Int(String),
+    Integer(String),
     /// The value (SI suffix applied) and the original text. Serialized as
     /// the text alone: the value is a function of it and is recomputed on read.
     Float { value: f64, raw: String },
     /// The text between the quotes, escapes unprocessed; a raw string holds
     /// its body with backslash and quote escaped, and its number of `#`.
-    Str { text: String, raw_hashes: Option<u8> },
+    Str { text: String, raw_hash_count: Option<u8> },
     Bool(bool),
 }
 
-/// The serialized shape of a [`LitKind`]: every variant as is, a float as its
+/// The serialized shape of a [`LiteralKind`]: every variant as is, a float as its
 /// text only (a JSON number cannot hold `inf`, and the text is the truth).
 #[derive(Serialize, Deserialize)]
-pub enum LitKindRepr {
-    Int(String),
+pub enum LiteralKindRepr {
+    Integer(String),
     Float { raw: String },
-    Str { text: String, raw_hashes: Option<u8> },
+    Str { text: String, raw_hash_count: Option<u8> },
     Bool(bool),
 }
 
-impl From<LitKindRepr> for LitKind {
-    fn from(r: LitKindRepr) -> Self {
+impl From<LiteralKindRepr> for LiteralKind {
+    fn from(r: LiteralKindRepr) -> Self {
         match r {
-            LitKindRepr::Int(t) => LitKind::Int(t),
-            LitKindRepr::Float { raw } => LitKind::Float { value: super::lexer::NumberLiteral::new(&raw).float_value(), raw },
-            LitKindRepr::Str { text, raw_hashes } => LitKind::Str { text, raw_hashes },
-            LitKindRepr::Bool(b) => LitKind::Bool(b),
+            LiteralKindRepr::Integer(t) => LiteralKind::Integer(t),
+            LiteralKindRepr::Float { raw } => LiteralKind::Float { value: super::lexer::NumberLiteral::new(&raw).float_value(), raw },
+            LiteralKindRepr::Str { text, raw_hash_count: raw_hashes } => LiteralKind::Str { text, raw_hash_count: raw_hashes },
+            LiteralKindRepr::Bool(b) => LiteralKind::Bool(b),
         }
     }
 }
 
-impl From<LitKind> for LitKindRepr {
-    fn from(k: LitKind) -> Self {
+impl From<LiteralKind> for LiteralKindRepr {
+    fn from(k: LiteralKind) -> Self {
         match k {
-            LitKind::Int(t) => LitKindRepr::Int(t),
-            LitKind::Float { raw, .. } => LitKindRepr::Float { raw },
-            LitKind::Str { text, raw_hashes } => LitKindRepr::Str { text, raw_hashes },
-            LitKind::Bool(b) => LitKindRepr::Bool(b),
+            LiteralKind::Integer(t) => LiteralKindRepr::Integer(t),
+            LiteralKind::Float { raw, .. } => LiteralKindRepr::Float { raw },
+            LiteralKind::Str { text, raw_hash_count: raw_hashes } => LiteralKindRepr::Str { text, raw_hash_count: raw_hashes },
+            LiteralKind::Bool(b) => LiteralKindRepr::Bool(b),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UnOp {
+pub enum SyntaxUnaryOp {
     Neg,
     Not,
 }
@@ -350,85 +350,85 @@ pub enum UnOp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BinOp {
     Add, Sub, Mul, Div, Rem, BitXor, BitAnd, BitOr, Shl, Shr,
-    And, Or, Eq, Ne, Lt, Le, Gt, Ge,
+    And, Or, Eq, Ne, LessThan, LessEqual, GreaterThan, GreaterEqual,
 }
 
 /// An argument: positional, `name: value` after the positional ones, or `..name` (§3.2.15).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Arg {
-    pub name: Option<Ident>,
+pub struct SyntaxArgument {
+    pub name: Option<Identifier>,
     /// Written `..name`: `value` is the path `name`, passed whole as the named variadic of the call. The authored
-    /// form is kept, as `FieldInit::shorthand` keeps its own.
+    /// form is kept, as `SyntaxFieldInitializer::shorthand` keeps its own.
     pub forward: bool,
-    pub value: Expr,
-    pub span: Loc,
+    pub value: SyntaxExpression,
+    pub span: Location,
 }
 
 /// `name: value` in a struct expression, a template or an instance's param block.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FieldInit {
-    pub name: Ident,
-    pub value: Expr,
+pub struct SyntaxFieldInitializer {
+    pub name: Identifier,
+    pub value: SyntaxExpression,
     /// Written `{ r }` for `{ r: r }`: the authored form is kept.
     pub shorthand: bool,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Arm {
     pub meta: Meta,
-    pub pat: Pat,
-    pub guard: Option<Expr>,
-    pub body: Expr,
-    pub span: Loc,
+    pub pattern: SyntaxPattern,
+    pub guard: Option<SyntaxExpression>,
+    pub body: SyntaxExpression,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClosureParam {
-    pub pat: Pat,
-    pub ty: Option<Type>,
-    pub span: Loc,
+    pub pattern: SyntaxPattern,
+    pub value_type: Option<Type>,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum ExprKind {
-    Lit(Lit),
+pub enum SyntaxExpressionKind {
+    Literal(Literal),
     Path(Path),
-    Unary { op: UnOp, expr: Box<Expr> },
-    Binary { op: BinOp, lhs: Box<Expr>, rhs: Box<Expr> },
+    Unary { op: SyntaxUnaryOp, expression: Box<SyntaxExpression> },
+    Binary { op: BinOp, left: Box<SyntaxExpression>, right: Box<SyntaxExpression> },
     /// `lhs = rhs` (`op: None`) or `lhs += rhs`.
-    Assign { op: Option<BinOp>, lhs: Box<Expr>, rhs: Box<Expr> },
-    Cast { expr: Box<Expr>, ty: Type },
+    Assign { op: Option<BinOp>, left: Box<SyntaxExpression>, right: Box<SyntaxExpression> },
+    Cast { expression: Box<SyntaxExpression>, value_type: Type },
     /// `callee(args)`. `params` is the `{ name: value }` block of an instance;
     /// whether the callee names a module is decided by name resolution.
-    Call { callee: Box<Expr>, args: Vec<Arg>, params: Option<Vec<FieldInit>> },
-    MethodCall { recv: Box<Expr>, method: Ident, generics: Option<GenericArgs>, args: Vec<Arg> },
+    Call { callee: Box<SyntaxExpression>, arguments: Vec<SyntaxArgument>, params: Option<Vec<SyntaxFieldInitializer>> },
+    MethodCall { receiver: Box<SyntaxExpression>, method: Identifier, generics: Option<GenericArguments>, arguments: Vec<SyntaxArgument> },
     /// `e.name`; a tuple index `e.0` has the digits as its name.
-    Field { expr: Box<Expr>, name: Ident },
-    Index { expr: Box<Expr>, index: Box<Expr> },
-    Range { lo: Option<Box<Expr>>, hi: Option<Box<Expr>>, inclusive: bool },
+    Field { expression: Box<SyntaxExpression>, name: Identifier },
+    Index { expression: Box<SyntaxExpression>, index: Box<SyntaxExpression> },
+    Range { low: Option<Box<SyntaxExpression>>, high: Option<Box<SyntaxExpression>>, inclusive: bool },
     /// `(e)`, kept so the printer reproduces the grouping.
-    Paren(Box<Expr>),
+    Parenthesized(Box<SyntaxExpression>),
     /// `(a, b)`; the unit value is `()`.
-    Tuple(Vec<Expr>),
-    Array(Vec<Expr>),
-    ArrayRepeat { elem: Box<Expr>, len: Box<Expr> },
+    Tuple(Vec<SyntaxExpression>),
+    Array(Vec<SyntaxExpression>),
+    ArrayRepeat { element: Box<SyntaxExpression>, len: Box<SyntaxExpression> },
     /// `Path { name: value, .. }`: a struct expression, a bundle literal or a template.
-    Struct { path: Path, fields: Vec<FieldInit> },
+    Struct { path: Path, fields: Vec<SyntaxFieldInitializer> },
     Block(Block),
-    If { cond: Box<Expr>, then: Block, else_: Option<Box<Expr>> },
+    If { condition: Box<SyntaxExpression>, then: Block, else_: Option<Box<SyntaxExpression>> },
     /// `let pat = expr` in a condition.
-    Let { pat: Pat, expr: Box<Expr> },
-    Match { scrutinee: Box<Expr>, arms: Vec<Arm> },
-    While { cond: Box<Expr>, body: Block },
+    Let { pattern: SyntaxPattern, expression: Box<SyntaxExpression> },
+    Match { scrutinee: Box<SyntaxExpression>, arms: Vec<Arm> },
+    While { condition: Box<SyntaxExpression>, body: Block },
     Loop { body: Block },
-    For { pat: Pat, iter: Box<Expr>, body: Block },
-    Break(Option<Box<Expr>>),
+    For { pattern: SyntaxPattern, iter: Box<SyntaxExpression>, body: Block },
+    Break(Option<Box<SyntaxExpression>>),
     Continue,
-    Return(Option<Box<Expr>>),
-    Closure { params: Vec<ClosureParam>, ret: Option<Type>, body: Box<Expr> },
+    Return(Option<Box<SyntaxExpression>>),
+    Closure { params: Vec<ClosureParam>, return_type: Option<Type>, body: Box<SyntaxExpression> },
     /// `e?`
-    Try(Box<Expr>),
+    Try(Box<SyntaxExpression>),
     /// A malformed expression already reported by a diagnostic.
     Error,
 }
@@ -437,37 +437,37 @@ pub enum ExprKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
-    pub stmts: Vec<Stmt>,
-    pub span: Loc,
+    pub statements: Vec<SyntaxStatement>,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Stmt {
+pub struct SyntaxStatement {
     /// Outer doc comments and attributes before the statement (an item
     /// statement keeps its own on the item).
     pub meta: Meta,
-    pub kind: StmtKind,
-    pub span: Loc,
+    pub kind: SyntaxStatementKind,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum StmtKind {
+pub enum SyntaxStatementKind {
     /// `let pat: ty = init else { diverge };` (`else_` only with an `init`).
-    Let { pat: Pat, ty: Option<Type>, init: Option<Expr>, else_: Option<Block> },
+    Let { pattern: SyntaxPattern, value_type: Option<Type>, initial_value: Option<SyntaxExpression>, else_: Option<Block> },
     /// An expression statement. `semi: false` on the last statement of a
     /// block is the block's value.
-    Expr { expr: Expr, semi: bool },
+    Expression { expression: SyntaxExpression, semi: bool },
     /// A Rust item inside a block (`const`, `fn`, `use`, ...).
     Item(Box<Item>),
     /// `probe +> value;` (B.3 `contribution`).
-    Contribution { lhs: Expr, rhs: Expr },
+    Contribution { left: SyntaxExpression, right: SyntaxExpression },
     /// `place <- value [after delay];` (B.3 `commit`).
-    Commit { place: Expr, value: Expr, after: Option<Expr> },
+    Commit { place: SyntaxExpression, value: SyntaxExpression, after: Option<SyntaxExpression> },
     /// A lone `;`.
     Empty,
     /// `signal name: type = init;`, a module-body form. Parsed in any block
     /// so a context check can report it where it is not allowed.
-    Signal { name: Ident, ty: Type, init: Option<Expr> },
+    Signal { name: Identifier, value_type: Type, initial_value: Option<SyntaxExpression> },
     /// `on event { .. }`, a `digital` form, parsed for the same reason.
     Reaction(Reaction),
 }
@@ -479,37 +479,37 @@ pub struct Item {
     pub meta: Meta,
     pub public: bool,
     pub kind: ItemKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemKind {
-    Fn(FnDecl),
-    Struct(StructDecl),
-    Enum(EnumDecl),
+    Fn(FnDeclaration),
+    Struct(StructDeclaration),
+    Enum(EnumDeclaration),
     Impl(ImplBlock),
-    Trait(TraitDecl),
+    Trait(TraitDeclaration),
     Const(ConstItem),
     Use(UseTree),
     Mod(ModItem),
-    Nature(NatureDecl),
-    Module(ModuleDecl),
+    Nature(NatureDeclaration),
+    Module(SyntaxModuleDeclaration),
     Behavior(BehaviorBlock),
     /// A malformed item already reported by a diagnostic (a macro definition).
     Error,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FnDecl {
+pub struct FnDeclaration {
     pub is_const: bool,
     /// `extern "C" fn`: the ABI string.
-    pub abi: Option<Lit>,
-    pub name: Ident,
+    pub abi: Option<Literal>,
+    pub name: Identifier,
     pub generics: Option<Generics>,
     pub params: Vec<FnParam>,
-    pub ret: Option<Type>,
+    pub return_type: Option<Type>,
     /// `where expr`: a boolean const expression.
-    pub where_: Option<Expr>,
+    pub where_: Option<SyntaxExpression>,
     /// `None` for a declaration ending in `;` (an `extern` function).
     pub body: Option<Block>,
 }
@@ -517,16 +517,16 @@ pub struct FnDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub enum FnParam {
     /// `self`
-    SelfValue(Loc),
-    Named { name: Ident, ty: Type, span: Loc },
+    SelfValue(Location),
+    Named { name: Identifier, value_type: Type, span: Location },
     /// `..name: F`: the named variadic (§3.2.11), written with its two dots.
-    Variadic { name: Ident, ty: Type, span: Loc },
+    Variadic { name: Identifier, value_type: Type, span: Location },
     /// A malformed parameter already reported by a diagnostic (`E0143`).
-    Error(Loc),
+    Error(Location),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Dir {
+pub enum Direction {
     In,
     Out,
 }
@@ -544,27 +544,27 @@ pub enum Fields {
 pub struct Field {
     pub meta: Meta,
     pub public: bool,
-    pub dir: Option<Dir>,
+    pub directory: Option<Direction>,
     /// `None` in a tuple field.
-    pub name: Option<Ident>,
-    pub ty: Type,
+    pub name: Option<Identifier>,
+    pub value_type: Type,
     /// `= value` after the type of an `in` or `out` field of a bundle: the initial value of the carrier that field becomes on the side that drives it.
-    pub init: Option<Expr>,
-    pub span: Loc,
+    pub initial_value: Option<SyntaxExpression>,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct StructDecl {
+pub struct StructDeclaration {
     /// `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10).
-    pub abi: Option<Lit>,
-    pub name: Ident,
+    pub abi: Option<Literal>,
+    pub name: Identifier,
     pub generics: Option<Generics>,
     pub fields: Fields,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct EnumDecl {
-    pub name: Ident,
+pub struct EnumDeclaration {
+    pub name: Identifier,
     pub generics: Option<Generics>,
     pub variants: Vec<Variant>,
 }
@@ -572,10 +572,10 @@ pub struct EnumDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
     pub meta: Meta,
-    pub name: Ident,
+    pub name: Identifier,
     pub fields: Fields,
-    pub discriminant: Option<Expr>,
-    pub span: Loc,
+    pub discriminant: Option<SyntaxExpression>,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -583,7 +583,7 @@ pub struct ImplBlock {
     pub generics: Option<Generics>,
     /// `impl Trait for Type`: the trait, when `for` is present.
     pub trait_: Option<Path>,
-    pub self_ty: Type,
+    pub self_value_type: Type,
     pub items: Vec<ImplItem>,
 }
 
@@ -592,18 +592,18 @@ pub struct ImplItem {
     pub meta: Meta,
     pub public: bool,
     pub kind: ImplItemKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ImplItemKind {
-    Fn(FnDecl),
+    Fn(FnDeclaration),
     Const(ConstItem),
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct TraitDecl {
-    pub name: Ident,
+pub struct TraitDeclaration {
+    pub name: Identifier,
     pub generics: Option<Generics>,
     pub supertraits: Vec<Path>,
     pub items: Vec<ImplItem>,
@@ -612,28 +612,28 @@ pub struct TraitDecl {
 /// `const NAME: ty = value;`; the value is absent in a trait.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConstItem {
-    pub name: Ident,
-    pub ty: Type,
-    pub value: Option<Expr>,
+    pub name: Identifier,
+    pub value_type: Type,
+    pub value: Option<SyntaxExpression>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UseTree {
-    pub path: Vec<Ident>,
+    pub path: Vec<Identifier>,
     pub kind: UseKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UseKind {
-    Simple { alias: Option<Ident> },
+    Simple { alias: Option<Identifier> },
     Glob,
     Group(Vec<UseTree>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModItem {
-    pub name: Ident,
+    pub name: Identifier,
     /// `None` for `mod name;`.
     pub items: Option<Vec<Item>>,
 }
@@ -641,8 +641,8 @@ pub struct ModItem {
 // ---- natures, modules, behavior ---------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct NatureDecl {
-    pub name: Ident,
+pub struct NatureDeclaration {
+    pub name: Identifier,
     pub generics: Option<Generics>,
     pub fields: Vec<NatureField>,
 }
@@ -651,7 +651,7 @@ pub struct NatureDecl {
 pub struct NatureField {
     pub meta: Meta,
     pub kind: NatureFieldKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -663,34 +663,34 @@ pub enum Quantity {
 #[derive(Debug, Clone, PartialEq)]
 pub enum NatureFieldKind {
     /// `potential: Voltage { access: v, units: "V" }`
-    Quantity { which: Quantity, name: Ident, attrs: Vec<FieldInit> },
+    Quantity { which: Quantity, name: Identifier, attributes: Vec<SyntaxFieldInitializer> },
     /// `value: T`
     Value(Type),
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ModuleDecl {
+pub struct SyntaxModuleDeclaration {
     /// `extern "osdi" module`: the ABI string.
-    pub abi: Option<Lit>,
-    pub name: Ident,
+    pub abi: Option<Literal>,
+    pub name: Identifier,
     pub generics: Option<Generics>,
     pub ports: Vec<Port>,
     /// `-> T`
-    pub ret: Option<Type>,
-    pub where_: Option<Expr>,
+    pub return_type: Option<Type>,
+    pub where_: Option<SyntaxExpression>,
     pub body: Vec<ModuleItem>,
     /// A trailing expression: the module's result.
-    pub result: Option<Expr>,
+    pub result: Option<SyntaxExpression>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Port {
     pub meta: Meta,
-    pub dir: Option<Dir>,
-    pub name: Ident,
-    pub ty: Type,
-    pub default: Option<Expr>,
-    pub span: Loc,
+    pub directory: Option<Direction>,
+    pub name: Identifier,
+    pub value_type: Type,
+    pub default: Option<SyntaxExpression>,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -698,40 +698,40 @@ pub struct ModuleItem {
     pub meta: Meta,
     pub public: bool,
     pub kind: ModuleItemKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModuleItemKind {
     /// `name: ty = default where cond;`
-    Param { name: Ident, ty: Type, default: Option<Expr>, where_: Option<Expr> },
+    Param { name: Identifier, value_type: Type, default: Option<SyntaxExpression>, where_: Option<SyntaxExpression> },
     /// `signal name: sigtype = init;`
-    Signal { name: Ident, ty: Type, init: Option<Expr> },
-    Let { pat: Pat, value: Expr },
+    Signal { name: Identifier, value_type: Type, initial_value: Option<SyntaxExpression> },
+    Let { pattern: SyntaxPattern, value: SyntaxExpression },
     /// `place = value after delay;`
-    Def { place: Expr, value: Expr, after: Option<Expr> },
-    Gen(Gen<ModuleItem>),
+    Definition { place: SyntaxExpression, value: SyntaxExpression, after: Option<SyntaxExpression> },
+    Generation(SyntaxGeneration<ModuleItem>),
     /// A malformed item already reported by a diagnostic.
     Error,
 }
 
 /// `gen<X>`: generation `for`/`if` over params, repeating a production `X`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Gen<X> {
-    pub kind: GenKind<X>,
-    pub span: Loc,
+pub struct SyntaxGeneration<X> {
+    pub kind: GenerationKind<X>,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum GenKind<X> {
-    For { pat: Pat, iter: Expr, body: Vec<X> },
-    If { cond: Expr, then: Vec<X>, else_: Option<Box<GenElse<X>>> },
+pub enum GenerationKind<X> {
+    For { pattern: SyntaxPattern, iter: SyntaxExpression, body: Vec<X> },
+    If { condition: SyntaxExpression, then: Vec<X>, else_: Option<Box<GenerationElse<X>>> },
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum GenElse<X> {
+pub enum GenerationElse<X> {
     Block(Vec<X>),
-    If(Gen<X>),
+    If(SyntaxGeneration<X>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -744,7 +744,7 @@ pub enum BehaviorKind {
 pub struct BehaviorBlock {
     pub kind: BehaviorKind,
     /// `analog<N, M>`: the generic names of the module, in order.
-    pub names: Vec<Ident>,
+    pub names: Vec<Identifier>,
     /// The module the block belongs to, with its generic arguments.
     pub target: Path,
     pub body: BehaviorBody,
@@ -752,7 +752,7 @@ pub struct BehaviorBlock {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum BehaviorBody {
-    Analog(Vec<Stmt>),
+    Analog(Vec<SyntaxStatement>),
     Digital(Vec<DigitalItem>),
 }
 
@@ -760,13 +760,13 @@ pub enum BehaviorBody {
 pub struct DigitalItem {
     pub meta: Meta,
     pub kind: DigitalItemKind,
-    pub span: Loc,
+    pub span: Location,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DigitalItemKind {
     Reaction(Reaction),
-    Gen(Gen<DigitalItem>),
+    Generation(SyntaxGeneration<DigitalItem>),
     /// A malformed item already reported by a diagnostic (`E0434`).
     Error,
 }
@@ -774,6 +774,6 @@ pub enum DigitalItemKind {
 /// `on event { statements and commits }`
 #[derive(Debug, Clone, PartialEq)]
 pub struct Reaction {
-    pub event: Expr,
+    pub event: SyntaxExpression,
     pub body: Block,
 }

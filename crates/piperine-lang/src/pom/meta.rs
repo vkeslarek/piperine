@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::Lit;
+use super::body::Literal;
 use super::decl::Name;
 use super::ids::{ExprId, FileId, PathId};
 use crate::msl::Span;
@@ -49,6 +49,6 @@ pub enum AttrInputNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AttrArgNode {
     Path(PathId),
-    Lit(Lit),
-    NameValue(Name, Lit),
+    Lit(Literal),
+    NameValue(Name, Literal),
 }

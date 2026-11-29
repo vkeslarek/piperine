@@ -122,7 +122,7 @@ impl CarrierTyping<'_, '_> {
         let ty = port_ty.and_then(|t| self.port_type(t)).map(|ty| self.modules().generated_read(place, decl, ty))?;
         match ty {
             Ty::Carrier { value, .. } => {
-                if direction == Some(crate::msl::ast::Dir::In) {
+                if direction == Some(crate::msl::ast::Direction::In) {
                     return self.not_drivable(file, node.span, what, "an `in` port: a module never writes its own input (§5.2.5)");
                 }
                 self.state.result.exprs[place.index()] = Some((*value).clone());

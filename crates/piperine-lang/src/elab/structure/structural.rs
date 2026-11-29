@@ -27,7 +27,7 @@ use super::body::ModulePlan;
 use crate::elab::elaborator::Elaboration;
 use crate::elab::elaborator::Scope;
 use piperine_ir::Terminal;
-use crate::pom::{Arm, FileId, DeclId, DeclKind, Design, ExprId, ExprKind, PatId, PatKind, Resolution, StmtId, StmtKind, UnOp};
+use crate::pom::{Arm, FileId, DeclId, DeclKind, Design, ExprId, ExprKind, PatId, PatKind, Resolution, StmtId, StmtKind, SyntaxUnaryOp};
 use crate::types::Types;
 
 /// A body to lower: a module and the values of its key params, one text per key param in the
@@ -154,7 +154,7 @@ impl<'a, 'd> ParamReads<'a, 'd> {
             ExprKind::Lit(_) => true,
             // the bounds of a generation range, or of the range an array length is
             ExprKind::Range { lo, hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, depth, params)),
-            ExprKind::Paren(inner) | ExprKind::Cast { expr: inner, .. } | ExprKind::Unary { op: UnOp::Neg | UnOp::Not, expr: inner } => self.collect(*inner, depth, params),
+            ExprKind::Paren(inner) | ExprKind::Cast { expr: inner, .. } | ExprKind::Unary { op: SyntaxUnaryOp::Neg | SyntaxUnaryOp::Not, expr: inner } => self.collect(*inner, depth, params),
             ExprKind::Binary { lhs, rhs, .. } => self.collect(*lhs, depth, params) && self.collect(*rhs, depth, params),
             ExprKind::MethodCall { recv, args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
             ExprKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.res) {

@@ -20,7 +20,7 @@ impl Lowerer<'_> {
                     bounds: bounds.iter().map(|b| lw.path(b)).collect(),
                     default: default.as_ref().map(|t| lw.ty(t)),
                 },
-                ast::GenericParamKind::Const { ty, default } => GenericParamData::Const {
+                ast::GenericParamKind::Const { value_type: ty, default } => GenericParamData::Const {
                     ty: lw.ty(ty),
                     default: default.as_ref().map(|e| lw.expr(e)),
                 },
@@ -31,12 +31,12 @@ impl Lowerer<'_> {
 
     /// A function: generics, then parameters, then the body, all children of
     /// the function declaration (the current owner).
-    pub(crate) fn fn_decl(&mut self, f: &ast::FnDecl) -> DeclKind {
+    pub(crate) fn fn_decl(&mut self, f: &ast::FnDeclaration) -> DeclKind {
         self.generics(&f.generics);
         for p in &f.params {
             self.fn_param(p);
         }
-        let ret = f.ret.as_ref().map(|t| self.ty(t));
+        let ret = f.return_type.as_ref().map(|t| self.ty(t));
         let where_ = f.where_.as_ref().map(|e| self.expr(e));
         let body = f.body.as_ref().map(|b| self.block(b));
         DeclKind::Fn(FnData { is_const: f.is_const, abi: f.abi.clone(), ret, where_, body })
@@ -45,15 +45,15 @@ impl Lowerer<'_> {
     fn fn_param(&mut self, p: &ast::FnParam) {
         match p {
             ast::FnParam::SelfValue(loc) => {
-                let name = ast::Ident { name: "self".to_string(), raw: false, span: *loc };
+                let name = ast::Identifier { name: "self".to_string(), raw: false, span: *loc };
                 self.new_declaration(DeclKind::FnParam(FnParamData::SelfValue), Some(&name), loc.0, false);
             }
-            ast::FnParam::Named { name, ty, span } => {
+            ast::FnParam::Named { name, value_type: ty, span } => {
                 let id = self.new_declaration(DeclKind::Error, Some(name), span.0, false);
                 let ty = self.within(id, |lw| lw.ty(ty));
                 self.design.decl_mut(id).kind = DeclKind::FnParam(FnParamData::Named { ty });
             }
-            ast::FnParam::Variadic { name, ty, span } => {
+            ast::FnParam::Variadic { name, value_type: ty, span } => {
                 let id = self.new_declaration(DeclKind::Error, Some(name), span.0, false);
                 let ty = self.within(id, |lw| lw.ty(ty));
                 self.design.decl_mut(id).kind = DeclKind::FnParam(FnParamData::Variadic { ty });
@@ -65,14 +65,14 @@ impl Lowerer<'_> {
     }
 
     /// A struct: generics, then fields, as children of the struct.
-    pub(crate) fn struct_decl(&mut self, s: &ast::StructDecl) -> DeclKind {
+    pub(crate) fn struct_decl(&mut self, s: &ast::StructDeclaration) -> DeclKind {
         self.generics(&s.generics);
         let form = self.fields(&s.fields);
         DeclKind::Struct(StructData { form, abi: s.abi.clone(), bundle: None })
     }
 
     /// An enum: generics, then one `Variant` per variant.
-    pub(crate) fn enum_decl(&mut self, e: &ast::EnumDecl) -> DeclKind {
+    pub(crate) fn enum_decl(&mut self, e: &ast::EnumDeclaration) -> DeclKind {
         self.generics(&e.generics);
         for v in &e.variants {
             let id = self.new_declaration(DeclKind::Error, Some(&v.name), v.span.0, false);
@@ -98,7 +98,7 @@ impl Lowerer<'_> {
         for f in list {
             let id = self.new_declaration(DeclKind::Error, f.name.as_ref(), f.span.0, f.public);
             let (kind, meta) = self.within(id, |lw| {
-                (DeclKind::Field(FieldData { dir: f.dir, ty: lw.ty(&f.ty), init: f.init.as_ref().map(|init| lw.expr(init)) }), lw.meta(&f.meta))
+                (DeclKind::Field(FieldData { dir: f.directory, ty: lw.ty(&f.value_type), init: f.initial_value.as_ref().map(|init| lw.expr(init)) }), lw.meta(&f.meta))
             });
             let decl = self.design.decl_mut(id);
             decl.kind = kind;
@@ -108,7 +108,7 @@ impl Lowerer<'_> {
     }
 
     /// A trait: generics, then its items, as children of the trait.
-    pub(crate) fn trait_decl(&mut self, t: &ast::TraitDecl) -> DeclKind {
+    pub(crate) fn trait_decl(&mut self, t: &ast::TraitDeclaration) -> DeclKind {
         self.generics(&t.generics);
         let supertraits = t.supertraits.iter().map(|p| self.path(p)).collect();
         self.impl_items(&t.items);
@@ -119,7 +119,7 @@ impl Lowerer<'_> {
     pub(crate) fn impl_decl(&mut self, i: &ast::ImplBlock) -> DeclKind {
         self.generics(&i.generics);
         let trait_ = i.trait_.as_ref().map(|p| self.path(p));
-        let self_ty = self.ty(&i.self_ty);
+        let self_ty = self.ty(&i.self_value_type);
         self.impl_items(&i.items);
         DeclKind::Impl(ImplData { trait_, self_ty })
     }

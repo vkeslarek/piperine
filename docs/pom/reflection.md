@@ -551,7 +551,7 @@ A field of a struct or of a variant.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `dir(self)` | `Option<Dir>` | The direction word written before the name. |
+| `dir(self)` | `Option<Direction>` | The direction word written before the name. |
 | `ty(self)` | `Type<'d>` | The declared type. |
 | `init(self)` | `Option<Expr<'d>>` | The initial value written after the type, `= value`. |
 
@@ -776,7 +776,7 @@ One port of a module.
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `index(self)` | `usize` | The 0-based position among the module's ports. |
-| `direction(self)` | `Option<Dir>` | `In`, `Out` or none when no word is written. |
+| `direction(self)` | `Option<Direction>` | `In`, `Out` or none when no word is written. |
 | `ty(self)` | `Type<'d>` | The declared type, as written. |
 | `default(self)` | `Option<Expr<'d>>` | The `= expr` default of the port (a driven carrier or value input). |
 | `kind(self)` | `PortKind` | The classification of the port (`Unknown` until classified). |
@@ -785,7 +785,7 @@ One port of a module.
 | `writers(self)` | `Vec<Writer<'d>>` | Every definition and commit whose place is rooted at this port, or ends in this port as a member of an instance (`c.p`), in source order. |
 
 ```rust
-use piperine_lang::pom::{Design, Dir, PortKind, Reflect};
+use piperine_lang::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -795,7 +795,7 @@ module M(in a: Bit, out y: Bit = false, bus: Bus, k: f64) {}
 let design = Design::builder().source("top.msl", src).build();
 let m = design.module("M").unwrap();
 let a = m.port("a").unwrap();
-assert_eq!(a.direction(), Some(Dir::In));
+assert_eq!(a.direction(), Some(Direction::In));
 assert_eq!(a.kind(), PortKind::Carrier);
 assert_eq!(a.nature(), design.nature("Bit"));
 assert_eq!(a.ty().text(), "Bit");

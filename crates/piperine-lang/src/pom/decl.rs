@@ -4,12 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BlockNode, BehaviorKind, FieldInit, Lit, QuantityRole};
+use super::body::{BlockNode, BehaviorKind, FieldInit, Literal, QuantityRole};
 use super::resolution::{NatureKind, PortKind};
 use super::meta::Meta;
 use super::ids::{DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
 use crate::msl::Span;
-pub use crate::msl::ast::Dir;
+pub use crate::msl::ast::Direction;
 
 /// An identifier as written, with its range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,7 +174,7 @@ pub struct ConstData {
 pub struct FnData {
     pub is_const: bool,
     /// `extern "C" fn`: the ABI string.
-    pub abi: Option<Lit>,
+    pub abi: Option<Literal>,
     pub ret: Option<TypeId>,
     pub where_: Option<ExprId>,
     /// None for a declaration ending in `;`.
@@ -184,7 +184,7 @@ pub struct FnData {
 impl FnData {
     /// Whether the function is `extern "intrinsic"`: a function whose body the simulator provides (§3 rule 10).
     pub fn is_intrinsic(&self) -> bool {
-        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 }
 
@@ -216,7 +216,7 @@ pub enum FieldsForm {
 pub struct StructData {
     pub form: FieldsForm,
     /// `extern "intrinsic" struct`: the ABI string (§3 rule 10).
-    pub abi: Option<Lit>,
+    pub abi: Option<Literal>,
     /// Classification slot: none until the classification pass sets it.
     pub bundle: Option<bool>,
 }
@@ -225,14 +225,14 @@ impl StructData {
     /// Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides and that no struct
     /// expression makes (§3 rule 10).
     pub fn is_intrinsic(&self) -> bool {
-        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 }
 
 /// `dir name: ty`; the name is absent in a tuple field.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldData {
-    pub dir: Option<Dir>,
+    pub dir: Option<Direction>,
     pub ty: TypeId,
     /// `= value` of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it.
     pub init: Option<ExprId>,
@@ -301,7 +301,7 @@ pub struct QuantityData {
 /// generics, ports and body items are children, in that order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleData {
-    pub abi: Option<Lit>,
+    pub abi: Option<Literal>,
     pub ret: Option<TypeId>,
     pub where_: Option<ExprId>,
     /// The trailing expression: the module's result.
@@ -318,14 +318,14 @@ pub struct ModuleData {
 impl ModuleData {
     /// Whether the module is `extern "intrinsic"`: a core module whose body the simulator provides (§14, §8.5.8).
     pub fn is_intrinsic(&self) -> bool {
-        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 }
 
 /// `dir name: ty = default`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortData {
-    pub dir: Option<Dir>,
+    pub dir: Option<Direction>,
     pub ty: TypeId,
     pub default: Option<ExprId>,
     /// Classification slot: unknown until the classification pass sets it.

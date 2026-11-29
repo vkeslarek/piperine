@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 
 
-use piperine_lang::msl::lexer::{Kw, Lexer, Punct, Token};
+use piperine_lang::msl::lexer::{Keyword, Lexer, Punctuation, Token};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecCorpus};
 use piperine_lang_fixtures::spec_tables::SpecTables;
 
@@ -103,12 +103,12 @@ impl Specification {
         let (mut called, mut declared) = (BTreeMap::new(), BTreeSet::new());
         // A `compile_fail` fence shows what is rejected; it catalogues nothing.
         for block in SpecCorpus::corpus().into_iter().filter(|b| b.class != BlockClass::CompileFail) {
-            let (tokens, _) = Lexer::lex(&block.text);
+            let (tokens, _) = Lexer::tokenize(&block.text);
             for w in tokens.windows(3) {
-                if let (Token::Punct(Punct::Dot), Token::Ident(n), Token::Punct(Punct::LParen)) = (&w[0].0, &w[1].0, &w[2].0) {
+                if let (Token::Punctuation(Punctuation::Dot), Token::Identifier(n), Token::Punctuation(Punctuation::LeftParenthesis)) = (&w[0].0, &w[1].0, &w[2].0) {
                     called.entry(n.clone()).or_insert_with(|| format!("{}:{}", block.file, block.line));
                 }
-                if let (Token::Kw(Kw::Fn), Token::Ident(n)) = (&w[0].0, &w[1].0) {
+                if let (Token::Keyword(Keyword::Fn), Token::Identifier(n)) = (&w[0].0, &w[1].0) {
                     declared.insert(n.clone());
                 }
             }

@@ -30,7 +30,7 @@ tree one level at a time.
 | `template` | `Path { f: v }` naming a module | `ExprKind::Struct` with `StructClass::Template` | `Expr` | `Instance::via`, `Instance::via_template` |
 | `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `Module` | `design.module("M")` |
 | `port` | `in a: Bit = false` | `PortData` | `Port` | `Module::ports`, `Module::port(name)` |
-| `dir` | `in` / `out` | `Dir` | `Port`, `Field` | `Port::direction` |
+| `dir` | `in` / `out` | `Direction` | `Port`, `Field` | `Port::direction` |
 | `sigtype` | `flip Bit`, `[Bit; 4]` | `TypeKind` (`Path`, `Array`, `Flip`) | `Type` | `Port::ty`, `Signal::ty`, `Signal::nature` |
 | `module_item` | a param, signal, `let`, definition or generation in a body | `DeclKind` under the `ModuleData` | `Decl` | `Module::items` |
 | `param` | `r: f64 = 1k where r > 0.0;` | `ParamData` | `Param` | `Module::params`, `Module::param(name)` |
@@ -57,10 +57,10 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 2 | `nature` | `NatureData`, `Nature`; `design.nature(name)` |
 | 3 | `signal` | `SignalData`, `Signal`; `Module::signals`, `Module::signal` |
 | 4 | `on` | `ReactionData`, `Reaction`; `Behavior::reactions` |
-| 5 | `out` | `Dir` (`Dir::Out`); `Port::direction`, `Field::dir` |
+| 5 | `out` | `Direction` (`Direction::Out`); `Port::direction`, `Field::dir` |
 | 6 | `flip` | `TypeKind::Flip`; `Type::kind` |
 | 7 | `after` | `DefinitionData::after`, `StmtKind::Commit`; `Definition::after`, `Commit::after` |
-| 8 | `in` (new use) | `Dir` (`Dir::In`); `Port::direction`, `Field::dir` |
+| 8 | `in` (new use) | `Direction` (`Direction::In`); `Port::direction`, `Field::dir` |
 | 9 | `extern` (new use) | `ModuleData::abi`; `Module::abi` |
 | 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `Module::analog_blocks` |
 | 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `Module::digital_blocks` |
@@ -177,7 +177,7 @@ module Vco(in vctl: Electrical, out clk: Bit, f0: f64 = 1M, kvco: f64 = 1M) {
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Dir, PortKind, Reflect};
+use piperine_lang::pom::{Design, Direction, PortKind, Reflect};
 
 let src = r#"
 nature Electrical { potential: V { access: v, units: "V", abstol: 1u }, flow: I { access: i, units: "A", abstol: 1p } }
@@ -190,7 +190,7 @@ let design = Design::builder().source("top.msl", src).build();
 let vco = design.module("Vco").unwrap();
 // The three first are ports (carriers); `f0` and `kvco` are value ports: parameters.
 assert_eq!(vco.ports().len(), 4);
-assert_eq!(vco.port("vctl").unwrap().direction(), Some(Dir::In));
+assert_eq!(vco.port("vctl").unwrap().direction(), Some(Direction::In));
 assert_eq!(vco.port("vctl").unwrap().kind(), PortKind::Carrier);
 assert_eq!(vco.port("f0").unwrap().kind(), PortKind::ValueInput);
 assert_eq!(vco.port("f0").unwrap().default().unwrap().text(), "1M");
@@ -353,7 +353,7 @@ struct Stream { valid: Bit, in ready: Bit, data: [Bit; 8] }
 ```
 
 ```rust
-use piperine_lang::pom::{Design, Dir, Reflect};
+use piperine_lang::pom::{Design, Direction, Reflect};
 
 let src = r#"
 nature Bit { value: bool }
@@ -363,7 +363,7 @@ struct Plain { x: f64 }
 let design = Design::builder().source("top.msl", src).build();
 let stream = design.structs()[0];
 assert!(stream.is_bundle());                       // it has carrier fields
-assert_eq!(stream.fields()[1].dir(), Some(Dir::In));
+assert_eq!(stream.fields()[1].dir(), Some(Direction::In));
 assert!(!design.structs()[1].is_bundle());         // only values
 ```
 

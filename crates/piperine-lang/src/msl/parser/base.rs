@@ -7,7 +7,7 @@ use chumsky::recursive::{Indirect, Recursive};
 
 use crate::msl::ast::*;
 use crate::msl::diag::Diagnostic;
-use crate::msl::lexer::{Kw, Token};
+use crate::msl::lexer::{Keyword, Token};
 use crate::msl::span::Span;
 
 use super::{ExpressionGrammar, ItemGrammar, PatternGrammar, TypeGrammar};
@@ -57,28 +57,28 @@ pub(crate) const REMOVED_FORMS: &[RemovedForm] = &[
 /// form to write instead.
 pub(crate) struct ReservedMarker {
     /// The reserved word.
-    pub word: Kw,
+    pub word: Keyword,
     /// What to write in its place.
     pub help: &'static str,
 }
 
 /// The markers, one row each.
 pub(crate) const RESERVED_MARKERS: &[ReservedMarker] = &[
-    ReservedMarker { word: Kw::Mut, help: "write the plain form `let x`: every local may be assigned" },
-    ReservedMarker { word: Kw::Ref, help: "write the plain name: a pattern binds a copy" },
-    ReservedMarker { word: Kw::Move, help: "write `|x| e`: a closure captures by value" },
+    ReservedMarker { word: Keyword::Mut, help: "write the plain form `let x`: every local may be assigned" },
+    ReservedMarker { word: Keyword::Ref, help: "write the plain name: a pattern binds a copy" },
+    ReservedMarker { word: Keyword::Move, help: "write `|x| e`: a closure captures by value" },
 ];
 
 impl ReservedMarker {
     /// The marker for a keyword, when it is one.
-    pub(crate) fn of(word: Kw) -> Option<&'static ReservedMarker> {
+    pub(crate) fn of(word: Keyword) -> Option<&'static ReservedMarker> {
         RESERVED_MARKERS.iter().find(|m| m.word == word)
     }
 
     /// `E0903` at the word `word` found at `span`, with the help of its row.
-    pub(crate) fn report(word: Kw, span: Span) -> Err<'static> {
+    pub(crate) fn report(word: Keyword, span: Span) -> Err<'static> {
         let help = Self::of(word).map_or("choose another name", |m| m.help);
-        Rich::custom(span, Custom { code: "E0903", message: format!("{} is a reserved keyword", Token::Kw(word)), help: Some(help.into()) })
+        Rich::custom(span, Custom { code: "E0903", message: format!("{} is a reserved keyword", Token::Keyword(word)), help: Some(help.into()) })
     }
 }
 
@@ -105,14 +105,14 @@ impl<'a, I> In<'a> for I where I: ValueInput<'a, Token = Token, Span = Span> {}
 /// The mutually recursive parsers, declared up front and defined once.
 #[derive(Clone)]
 pub(crate) struct Handles<'a, I: In<'a>> {
-    pub ty: Rec<'a, I, Type>,
+    pub value_type: Rec<'a, I, Type>,
     /// A pattern, alternatives (`a | b`) included.
-    pub pat: Rec<'a, I, Pat>,
+    pub pattern: Rec<'a, I, SyntaxPattern>,
     /// A pattern with no top-level alternative: `let`, parameters, `for`.
-    pub pat1: Rec<'a, I, Pat>,
-    pub expr: Rec<'a, I, Expr>,
+    pub pattern1: Rec<'a, I, SyntaxPattern>,
+    pub expression: Rec<'a, I, SyntaxExpression>,
     /// An expression that refuses a struct literal at the top level.
-    pub expr_ns: Rec<'a, I, Expr>,
+    pub expression_namespace: Rec<'a, I, SyntaxExpression>,
     pub block: Rec<'a, I, Block>,
     pub item: Rec<'a, I, Item>,
 }
@@ -121,23 +121,23 @@ impl<'a, I: In<'a>> Handles<'a, I> {
     /// The mutually recursive parsers, declared and then defined once each.
     pub(crate) fn declare() -> Handles<'a, I> {
         let mut h = Handles {
-            ty: Recursive::declare(),
-            pat: Recursive::declare(),
-            pat1: Recursive::declare(),
-            expr: Recursive::declare(),
-            expr_ns: Recursive::declare(),
+            value_type: Recursive::declare(),
+            pattern: Recursive::declare(),
+            pattern1: Recursive::declare(),
+            expression: Recursive::declare(),
+            expression_namespace: Recursive::declare(),
             block: Recursive::declare(),
             item: Recursive::declare(),
         };
         let p = TypeGrammar::definition(&h);
-        h.ty.define(p);
+        h.value_type.define(p);
         let (pat, pat1) = PatternGrammar::definition(&h);
-        h.pat.define(pat);
-        h.pat1.define(pat1);
-        let p = ExpressionGrammar::expression(&h, true, h.expr.clone());
-        h.expr.define(p);
-        let p = ExpressionGrammar::expression(&h, false, h.expr_ns.clone());
-        h.expr_ns.define(p);
+        h.pattern.define(pat);
+        h.pattern1.define(pat1);
+        let p = ExpressionGrammar::expression(&h, true, h.expression.clone());
+        h.expression.define(p);
+        let p = ExpressionGrammar::expression(&h, false, h.expression_namespace.clone());
+        h.expression_namespace.define(p);
         let p = ExpressionGrammar::block(&h);
         h.block.define(p);
         let p = ItemGrammar::definition(&h);

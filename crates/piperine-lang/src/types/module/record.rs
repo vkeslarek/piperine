@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::ReservedStream;
 
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LitKind, Resolution};
+use crate::pom::{Arg, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LiteralKind, Resolution};
 use crate::types::RecordArgument;
 
 use crate::types::check::Context;
@@ -78,7 +78,7 @@ impl ModuleTyping<'_, '_> {
     fn stream_literal(&self, args: &[Arg]) -> Option<String> {
         let first = args.first().filter(|arg| arg.name.is_none() && !arg.forward)?;
         match &self.state.design.expr_node(first.value).kind {
-            ExprKind::Lit(lit) if matches!(lit.kind, LitKind::Str { .. }) => lit.str_value(),
+            ExprKind::Lit(lit) if matches!(lit.kind, LiteralKind::Str { .. }) => lit.str_value(),
             _ => None,
         }
     }

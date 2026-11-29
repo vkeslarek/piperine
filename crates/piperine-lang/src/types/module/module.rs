@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use crate::refusal::RefusedForm;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Arg, DeclId, DeclKind, Dir, ExprId, ExprKind, FieldInit, FileId, LetData, ParamData, PatKind, PortData, Resolution, SignalData, StructClass, TypeId};
+use crate::pom::{Arg, DeclId, DeclKind, Direction, ExprId, ExprKind, FieldInit, FileId, LetData, ParamData, PatKind, PortData, Resolution, SignalData, StructClass, TypeId};
 
 use crate::types::check::Context;
 use super::ModuleTyping;
@@ -45,7 +45,7 @@ impl ModuleTyping<'_, '_> {
         let Some(default) = port.default else { return };
         match (&ty, port.dir) {
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
-            (Some(array @ Ty::Array(..)), Some(crate::msl::ast::Dir::Out | crate::msl::ast::Dir::In)) if array.is_carrier_element() && matches!(array.innermost(), Ty::Carrier { .. }) => {
+            (Some(array @ Ty::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), Ty::Carrier { .. }) => {
                 self.carriers().initial_reads(default);
                 let value = array.read_value();
                 self.within(Context::Const, |this| this.expressions().check_as(default, &value, "E0210"));
@@ -61,7 +61,7 @@ impl ModuleTyping<'_, '_> {
                 self.expressions().infer(default);
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
-            (Some(Ty::Carrier { value, .. }), Some(crate::msl::ast::Dir::Out | crate::msl::ast::Dir::In)) => {
+            (Some(Ty::Carrier { value, .. }), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) => {
                 self.carriers().initial_reads(default);
                 self.within(Context::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
@@ -320,14 +320,14 @@ impl ModuleTyping<'_, '_> {
     /// port stay handed over, so the failure is reported once, at the placement, and not again as a carrier nothing drives
     /// (§5.2.6; the placement's own diagnostic is the cause).
     fn keep_handed_after_failure(&mut self, module: DeclId, args: &[Arg]) {
-        let outs: Vec<Option<crate::msl::ast::Dir>> = self.state.design.decl_data(module).children.iter().filter_map(|c| match &self.state.design.decl_data(*c).kind {
+        let outs: Vec<Option<crate::msl::ast::Direction>> = self.state.design.decl_data(module).children.iter().filter_map(|c| match &self.state.design.decl_data(*c).kind {
             DeclKind::Port(p) => Some(p.dir),
             _ => None,
         }).collect();
         let bound = crate::pom::PortArguments::bind(self.state.design, module, args);
         for (index, dir) in outs.into_iter().enumerate() {
             let Some(arg) = bound.at(index) else { continue };
-            if dir != Some(crate::msl::ast::Dir::Out) {
+            if dir != Some(crate::msl::ast::Direction::Out) {
                 continue;
             }
             if let Some((decl, Ty::Carrier { .. })) = self.carriers().declared_port(arg.value) {
@@ -376,7 +376,7 @@ impl ModuleTyping<'_, '_> {
     /// count (`E0312`), or for a module with value inputs or a result, from the required ones to
     /// all of them, a trailing `Option` input being left out as `None` (`E0141`).
     fn connections(&mut self, expr: ExprId, module: DeclId, args: &[Arg], file: FileId) {
-        let ports: Vec<(DeclId, TypeId, Option<crate::msl::ast::Dir>)> = self.state.design.decl_data(module).children.iter().filter_map(|c| match &self.state.design.decl_data(*c).kind {
+        let ports: Vec<(DeclId, TypeId, Option<crate::msl::ast::Direction>)> = self.state.design.decl_data(module).children.iter().filter_map(|c| match &self.state.design.decl_data(*c).kind {
             DeclKind::Port(p) => Some((*c, p.ty, p.dir)),
             _ => None,
         }).collect();
@@ -468,7 +468,7 @@ impl ModuleTyping<'_, '_> {
     /// One argument at a carrier port holding `value`. At an `in` port a carrier of the same
     /// type or a discrete expression (an anonymous definition, §8.2.9); at an `out` port a
     /// carrier the parent may hand to one driver, and nothing else (§8.1.11).
-    fn connect_carrier(&mut self, arg: ExprId, dir: Option<crate::msl::ast::Dir>, port: &Ty) {
+    fn connect_carrier(&mut self, arg: ExprId, dir: Option<crate::msl::ast::Direction>, port: &Ty) {
         let file = self.file_of_expr(arg);
         let span = self.state.design.expr_node(arg).span;
         let carrier = self.carriers().declared_port(arg);
@@ -484,14 +484,14 @@ impl ModuleTyping<'_, '_> {
                 if held != port {
                     let message = format!("a carrier of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
                     self.coded(file, "E0251", span, message, "carrier of another type");
-                } else if dir == Some(crate::msl::ast::Dir::Out) {
+                } else if dir == Some(crate::msl::ast::Direction::Out) {
                     self.hand_over(*decl, arg, span, file);
                 }
             }
             // an array of carriers where one carrier goes: the shape differs (§8.1.10)
             (Some((_, held @ Ty::Array(..))), _) if held.is_carrier_element() => self.shape_mismatch(file, span, &held, port),
             (Some(_), _) => {}
-            (None, Some(crate::msl::ast::Dir::Out)) => {
+            (None, Some(crate::msl::ast::Direction::Out)) => {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
                 self.coded(file, "E0314", span, message, "expression at an `out` port");
             }
@@ -510,7 +510,7 @@ impl ModuleTyping<'_, '_> {
     /// parent or an `out` port of the parent (an `in` port is not the parent's to hand over,
     /// `E0314`). The drive is the instance's from here on.
     pub(super) fn hand_over(&mut self, decl: DeclId, arg: ExprId, span: Span, file: FileId) {
-        if matches!(&self.state.design.decl_data(decl).kind, DeclKind::Port(p) if p.dir == Some(crate::msl::ast::Dir::In)) {
+        if matches!(&self.state.design.decl_data(decl).kind, DeclKind::Port(p) if p.dir == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
@@ -525,7 +525,7 @@ impl ModuleTyping<'_, '_> {
     /// the expression that names the bundle: one written inside generation reaches the carrier in the iterations elaboration
     /// takes only.
     pub(super) fn hand_over_element(&mut self, decl: DeclId, element: crate::types::carrier::element_target::Element, place: ExprId, span: Span, file: FileId) {
-        if matches!(&self.state.design.decl_data(decl).kind, DeclKind::Port(p) if p.dir == Some(crate::msl::ast::Dir::In)) {
+        if matches!(&self.state.design.decl_data(decl).kind, DeclKind::Port(p) if p.dir == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
@@ -536,7 +536,7 @@ impl ModuleTyping<'_, '_> {
 
     /// One argument at an array port (§8.1.10): an array of carriers (or of nodes) of the port's shape, or a part of
     /// a nested one that has it. Another length or shape is `E0313` naming both; another element type `E0251`.
-    fn connect_array(&mut self, arg: ExprId, dir: Option<crate::msl::ast::Dir>, port: &Ty) {
+    fn connect_array(&mut self, arg: ExprId, dir: Option<crate::msl::ast::Direction>, port: &Ty) {
         let file = self.file_of_expr(arg);
         let span = self.state.design.expr_node(arg).span;
         let carrier = self.carriers().declared_port(arg);
@@ -548,12 +548,12 @@ impl ModuleTyping<'_, '_> {
                 } else if !self.same_elements(&held, port) {
                     let message = format!("an array of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
                     self.coded(file, "E0251", span, message, "array of another type");
-                } else if dir == Some(crate::msl::ast::Dir::Out) {
+                } else if dir == Some(crate::msl::ast::Direction::Out) {
                     self.hand_over(decl, arg, span, file);
                 }
             }
             Some((_, held)) => self.shape_mismatch(file, span, &held, port),
-            None if dir == Some(crate::msl::ast::Dir::Out) => {
+            None if dir == Some(crate::msl::ast::Direction::Out) => {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
                 self.coded(file, "E0314", span, message, "expression at an `out` port");
             }
@@ -660,7 +660,7 @@ impl ModuleTyping<'_, '_> {
             let item = self.state.design.decl_data(decl).clone();
             let is_carrier = match &item.kind {
                 DeclKind::Signal(_) => true,
-                DeclKind::Port(port) => port.dir == Some(crate::msl::ast::Dir::Out),
+                DeclKind::Port(port) => port.dir == Some(crate::msl::ast::Direction::Out),
                 _ => false,
             };
             let Some(held) = self.state.result.carriers.get(&decl).cloned() else { continue };
@@ -701,8 +701,8 @@ impl ModuleTyping<'_, '_> {
             let help = match self.state.design.leaf_field(decl) {
                 Some((field, dir)) => {
                     let written = match dir {
-                        Some(Dir::In) => "in ",
-                        Some(Dir::Out) => "out ",
+                        Some(Direction::In) => "in ",
+                        Some(Direction::Out) => "out ",
                         None => "",
                     };
                     format!("write `= value` after the type of the field `{written}{field}` in its `struct` (the initial value of the carrier on the side that drives the field, §7 rule 10), or carry an `Option<{found}>`")

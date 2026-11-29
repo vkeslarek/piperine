@@ -19,7 +19,7 @@ use crate::elab::analog::selectors::ArmCondition;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BinOp, CallClass, DeclId, DeclKind, ExprId, ExprKind, FileId, LitKind, PatKind, Resolution, StmtId, StmtKind, UnOp};
+use crate::pom::{BinOp, CallClass, DeclId, DeclKind, ExprId, ExprKind, FileId, LiteralKind, PatKind, Resolution, StmtId, StmtKind, SyntaxUnaryOp};
 use crate::types::{Callee, Method, Ty};
 
 /// The IR type of a type of the subset.
@@ -153,7 +153,7 @@ impl ValueLowering<'_, '_, '_> {
             ExprKind::Binary { lhs, rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
             ExprKind::Unary { op, expr: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
             ExprKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne), lhs, rhs } if matches!(self.typed(*lhs), Some(Ty::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
-            ExprKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge), lhs, rhs } if matches!(self.typed(*lhs), Some(Ty::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
+            ExprKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual), lhs, rhs } if matches!(self.typed(*lhs), Some(Ty::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
             ExprKind::Binary { op, lhs, rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             ExprKind::If { cond, then, else_ } if matches!(self.state.design.expr_node(*cond).kind, ExprKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, None, origin),
             // A condition that reads only key params and constants is folded: only the arm it
@@ -210,10 +210,10 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A unary `-` or `!`.
-    fn lower_unary(&mut self, scope: &mut Scope, op: UnOp, operand: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_unary(&mut self, scope: &mut Scope, op: SyntaxUnaryOp, operand: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let op = match op {
-            UnOp::Neg => UnaryOp::Neg,
-            UnOp::Not => UnaryOp::Not,
+            SyntaxUnaryOp::Neg => UnaryOp::Neg,
+            SyntaxUnaryOp::Not => UnaryOp::Not,
         };
         let operand = self.lower_expr(scope, operand)?;
         Some(self.emit(Expression::Unary { operator: op, expression: operand }, ty, origin))
@@ -746,10 +746,10 @@ impl ValueLowering<'_, '_, '_> {
             BinOp::Sub => BinaryOp::Sub,
             BinOp::Mul => BinaryOp::Mul,
             BinOp::Div => BinaryOp::Div,
-            BinOp::Lt => BinaryOp::LessThan,
-            BinOp::Le => BinaryOp::LessEqual,
-            BinOp::Gt => BinaryOp::GreaterThan,
-            BinOp::Ge => BinaryOp::GreaterEqual,
+            BinOp::LessThan => BinaryOp::LessThan,
+            BinOp::LessEqual => BinaryOp::LessEqual,
+            BinOp::GreaterThan => BinaryOp::GreaterThan,
+            BinOp::GreaterEqual => BinaryOp::GreaterEqual,
             BinOp::Eq => BinaryOp::Eq,
             BinOp::Ne => BinaryOp::Ne,
             BinOp::And => BinaryOp::And,
@@ -773,10 +773,10 @@ impl ValueLowering<'_, '_, '_> {
     /// `if` is kept as written.
     fn constant_form(&self, expr: ExprId) -> bool {
         match &self.state.design.expr_node(expr).kind {
-            ExprKind::Lit(lit) => matches!(lit.kind, LitKind::Int(_) | LitKind::Float { .. } | LitKind::Bool(_)),
+            ExprKind::Lit(lit) => matches!(lit.kind, LiteralKind::Integer(_) | LiteralKind::Float { .. } | LiteralKind::Bool(_)),
             ExprKind::Paren(inner) => self.constant_form(*inner),
             ExprKind::Path(path) => self.state.types.width(expr).is_some() || matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Decl(d)) if matches!(self.state.design.decl_data(d).kind, DeclKind::Const(_) | DeclKind::Variant(_))),
-            ExprKind::Unary { op: UnOp::Neg | UnOp::Not, expr: operand } => self.constant_form(*operand),
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg | SyntaxUnaryOp::Not, expr: operand } => self.constant_form(*operand),
             ExprKind::Binary { lhs, rhs, .. } => self.constant_form(*lhs) && self.constant_form(*rhs),
             ExprKind::Cast { expr: operand, .. } => self.constant_form(*operand),
             ExprKind::MethodCall { recv, args, .. } => self.state.types.method(expr).is_some() && self.constant_form(*recv) && args.iter().all(|a| self.constant_form(a.value)),

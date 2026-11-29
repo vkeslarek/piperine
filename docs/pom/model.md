@@ -540,7 +540,7 @@ Read through the handle `Field` (see [Reflection](reflection.md#field)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `dir` | `Option<Dir>` | The direction written before the name. |
+| `dir` | `Option<Direction>` | The direction written before the name. |
 | `ty` | `TypeId` | The declared type. |
 | `init` | `Option<ExprId>` | The `= value` after the type of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it, the producer for `out`, the `flip` consumer for `in` (§7 rule 10). |
 
@@ -667,7 +667,7 @@ Read through the handle `Port` (see [Reflection](reflection.md#port)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `dir` | `Option<Dir>` | The direction word (`in`, `out`, `inout`) when written. |
+| `dir` | `Option<Direction>` | The direction word (`in`, `out`, `inout`) when written. |
 | `ty` | `TypeId` | The declared type. |
 | `default` | `Option<ExprId>` | The default expression. |
 | `kind` | `PortKind` | Classification slot: unknown until the classification pass sets it. |
@@ -1777,7 +1777,7 @@ Shape: `Neg`, `Not`.
 
 Shape: `Add`, `Sub`, `Mul`, `Div`, `Rem`, `BitXor`, `BitAnd`, `BitOr`, `Shl`, `Shr`, `And`, `Or`, `Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`.
 
-### `Dir`
+### `Direction`
 
 *enum*. A port or field direction.
 

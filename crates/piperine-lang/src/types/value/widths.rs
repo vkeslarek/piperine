@@ -7,7 +7,7 @@ use piperine_numbers::format::{BinaryFormat, FloatClass};
 
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{ExprId, ExprKind, FileId, LitKind};
+use crate::pom::{ExprId, ExprKind, FileId, LiteralKind};
 
 use crate::types::Ty;
 use super::ExpressionTyping;
@@ -56,7 +56,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn bare_float_literal(&self, expr: ExprId) -> bool {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.bare_float_literal(*inner),
-            ExprKind::Lit(lit) => matches!(&lit.kind, LitKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()),
+            ExprKind::Lit(lit) => matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()),
             _ => false,
         }
     }

@@ -3,14 +3,14 @@
 use super::{Behavior, Decl, Expr, Instance, Nature, Pat, Reflect, Type};
 use crate::pom::body::{BehaviorKind, TypeKind};
 use crate::pom::decl::{
-    BindingData, BindingOrigin, DeclKind, DefinitionData, Dir, GenElseNode, GenerationData, LetData,
+    BindingData, BindingOrigin, DeclKind, DefinitionData, Direction, GenElseNode, GenerationData, LetData,
     ModuleData, ParamData, PortData, SignalData,
 };
 use crate::pom::bundles::BundleView;
 use crate::pom::design::Design;
 use crate::pom::ids::DeclId;
 use crate::pom::resolution::{PortKind, Resolution};
-use crate::pom::body::LitKind;
+use crate::pom::body::LiteralKind;
 use crate::pom::language_items::LanguageItem;
 
 
@@ -172,7 +172,7 @@ impl<'d> Module<'d> {
     pub fn abi(self) -> Option<&'d str> {
         match &self.data().abi {
             Some(l) => match &l.kind {
-                LitKind::Str { text, .. } => Some(text.as_str()),
+                LiteralKind::Str { text, .. } => Some(text.as_str()),
                 _ => None,
             },
             None => None,
@@ -182,7 +182,7 @@ impl<'d> Module<'d> {
     /// Is this an `extern "intrinsic" module`: a core module whose body the simulator provides, declared only in the crate
     /// `std` (`ddt`, `cross`, §14)?
     pub fn is_intrinsic(self) -> bool {
-        self.data().abi.as_ref().is_some_and(crate::pom::body::Lit::is_intrinsic_abi)
+        self.data().abi.as_ref().is_some_and(crate::pom::body::Literal::is_intrinsic_abi)
     }
 }
 
@@ -210,7 +210,7 @@ impl<'d> Port<'d> {
         }
     }
 
-    pub fn direction(self) -> Option<Dir> {
+    pub fn direction(self) -> Option<Direction> {
         self.data().dir
     }
 

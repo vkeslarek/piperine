@@ -3,8 +3,8 @@
 
 use super::body::{Block, Expr, Path, SourceFile, Type};
 use super::{Decl, Reflect};
-use crate::pom::body::{Lit, LitKind};
-use crate::pom::decl::{NamespaceData, NamespaceOrigin, ConstData, DeclKind, Dir, FieldData, FieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, VariantData};
+use crate::pom::body::{Literal, LiteralKind};
+use crate::pom::decl::{NamespaceData, NamespaceOrigin, ConstData, DeclKind, Direction, FieldData, FieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, VariantData};
 
 /// `const NAME: ty = value;`
 #[derive(Clone, Copy)]
@@ -78,7 +78,7 @@ impl<'d> Function<'d> {
     pub fn abi(self) -> Option<&'d str> {
         match &self.data().abi {
             Some(l) => match &l.kind {
-                LitKind::Str { text, .. } => Some(text.as_str()),
+                LiteralKind::Str { text, .. } => Some(text.as_str()),
                 _ => None,
             },
             None => None,
@@ -87,7 +87,7 @@ impl<'d> Function<'d> {
 
     /// Is this an `extern "intrinsic" fn`: an item the engine implements, declared only in the crate `std`?
     pub fn is_intrinsic(self) -> bool {
-        self.data().abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.data().abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 
     pub fn generics(self) -> Vec<GenericParam<'d>> {
@@ -321,7 +321,7 @@ impl<'d> Field<'d> {
         }
     }
 
-    pub fn dir(self) -> Option<Dir> {
+    pub fn dir(self) -> Option<Direction> {
         self.data().dir
     }
 

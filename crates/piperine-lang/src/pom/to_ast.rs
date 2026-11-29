@@ -78,20 +78,20 @@ impl<'d> Rebuild<'d> {
     fn meta(&self, meta: &Meta) -> ast::Meta {
         ast::Meta {
             docs: meta.docs.iter().map(|d| self.doc(d)).collect(),
-            attrs: meta
+            attributes: meta
                 .attrs
                 .iter()
-                .map(|a| ast::Attr {
+                .map(|a| ast::SyntaxAttribute {
                     path: self.path(a.path),
                     input: match &a.input {
-                        AttrInputNode::None => ast::AttrInput::None,
-                        AttrInputNode::Eq(e) => ast::AttrInput::Eq(self.expr(*e)),
-                        AttrInputNode::List(args) => ast::AttrInput::List(
+                        AttrInputNode::None => ast::AttributeInput::None,
+                        AttrInputNode::Eq(e) => ast::AttributeInput::Eq(self.expr(*e)),
+                        AttrInputNode::List(args) => ast::AttributeInput::List(
                             args.iter()
                                 .map(|arg| match arg {
-                                    AttrArgNode::Path(p) => ast::AttrArg::Path(self.path(*p)),
-                                    AttrArgNode::Lit(l) => ast::AttrArg::Lit(l.clone()),
-                                    AttrArgNode::NameValue(n, l) => ast::AttrArg::NameValue(Self::ident(n), l.clone()),
+                                    AttrArgNode::Path(p) => ast::AttributeArgument::Path(self.path(*p)),
+                                    AttrArgNode::Lit(l) => ast::AttributeArgument::Literal(l.clone()),
+                                    AttrArgNode::NameValue(n, l) => ast::AttributeArgument::NameValue(Self::ident(n), l.clone()),
                                 })
                                 .collect(),
                         ),
@@ -109,26 +109,26 @@ impl<'d> Rebuild<'d> {
         ast::Path {
             segments: segments
                 .iter()
-                .map(|s| ast::PathSeg { ident: Self::ident(&s.name), args: s.args.as_ref().map(|a| self.generic_args(a)) })
+                .map(|s| ast::SyntaxPathSegment { identifier: Self::ident(&s.name), arguments: s.args.as_ref().map(|a| self.generic_args(a)) })
                 .collect(),
             span: Self::loc(*span),
         }
     }
 
-    fn generic_args(&self, g: &GenericArgsNode) -> ast::GenericArgs {
+    fn generic_args(&self, g: &GenericArgsNode) -> ast::GenericArguments {
         match g {
-            GenericArgsNode::Angle { args, turbofish, span } => ast::GenericArgs::Angle {
-                args: args
+            GenericArgsNode::Angle { args, turbofish, span } => ast::GenericArguments::Angle {
+                arguments: args
                     .iter()
                     .map(|a| match a {
-                        GenericArgNode::Type(t) => ast::GenericArg::Type(self.ty(*t)),
-                        GenericArgNode::Const(e) => ast::GenericArg::Const(self.expr(*e)),
+                        GenericArgNode::Type(t) => ast::GenericArgument::Type(self.ty(*t)),
+                        GenericArgNode::Const(e) => ast::GenericArgument::Const(self.expr(*e)),
                     })
                     .collect(),
-                turbofish: *turbofish,
+                after_double_colon: *turbofish,
                 span: Self::loc(*span),
             },
-            GenericArgsNode::Paren { inputs, output, span } => ast::GenericArgs::Paren {
+            GenericArgsNode::Paren { inputs, output, span } => ast::GenericArguments::Parenthesized {
                 inputs: inputs.iter().map(|t| self.ty(*t)).collect(),
                 output: output.map(|t| Box::new(self.ty(t))),
                 span: Self::loc(*span),
@@ -141,12 +141,12 @@ impl<'d> Rebuild<'d> {
         let kind = match &node.kind {
             TypeKind::Path(p) => ast::TypeKind::Path(self.path(*p)),
             TypeKind::Array { elem, len } => {
-                ast::TypeKind::Array { elem: Box::new(self.ty(*elem)), len: Box::new(self.expr(*len)) }
+                ast::TypeKind::Array { element: Box::new(self.ty(*elem)), len: Box::new(self.expr(*len)) }
             }
             TypeKind::Tuple(items) => ast::TypeKind::Tuple(items.iter().map(|t| self.ty(*t)).collect()),
-            TypeKind::FnPtr { params, ret } => ast::TypeKind::FnPtr {
+            TypeKind::FnPtr { params, ret } => ast::TypeKind::FnPointer {
                 params: params.iter().map(|t| self.ty(*t)).collect(),
-                ret: ret.map(|r| Box::new(self.ty(r))),
+                return_type: ret.map(|r| Box::new(self.ty(r))),
             },
             TypeKind::Flip(inner) => ast::TypeKind::Flip(Box::new(self.ty(*inner))),
             TypeKind::Infer => ast::TypeKind::Infer,
@@ -156,137 +156,137 @@ impl<'d> Rebuild<'d> {
 
     // ---- patterns -------------------------------------------------------------------------
 
-    fn pat(&self, id: PatId) -> ast::Pat {
+    fn pat(&self, id: PatId) -> ast::SyntaxPattern {
         let node = self.design.pat_node(id);
         let pats = |items: &[PatId]| items.iter().map(|p| self.pat(*p)).collect::<Vec<_>>();
         let kind = match &node.kind {
-            PatKind::Wild => ast::PatKind::Wild,
-            PatKind::Rest => ast::PatKind::Rest,
-            PatKind::Ident { name, sub, .. } => ast::PatKind::Ident { name: Self::ident(name), sub: sub.map(|s| Box::new(self.pat(s))) },
-            PatKind::Lit(e) => ast::PatKind::Lit(Box::new(self.expr(*e))),
-            PatKind::Path(p) => ast::PatKind::Path(self.path(*p)),
-            PatKind::Tuple(items) => ast::PatKind::Tuple(pats(items)),
+            PatKind::Wild => ast::SyntaxPatternKind::Wild,
+            PatKind::Rest => ast::SyntaxPatternKind::Rest,
+            PatKind::Ident { name, sub, .. } => ast::SyntaxPatternKind::Identifier { name: Self::ident(name), sub: sub.map(|s| Box::new(self.pat(s))) },
+            PatKind::Lit(e) => ast::SyntaxPatternKind::Literal(Box::new(self.expr(*e))),
+            PatKind::Path(p) => ast::SyntaxPatternKind::Path(self.path(*p)),
+            PatKind::Tuple(items) => ast::SyntaxPatternKind::Tuple(pats(items)),
             PatKind::TupleStruct { path, pats: items } => {
-                ast::PatKind::TupleStruct { path: self.path(*path), pats: pats(items) }
+                ast::SyntaxPatternKind::TupleStruct { path: self.path(*path), patterns: pats(items) }
             }
-            PatKind::Struct { path, fields, rest } => ast::PatKind::Struct {
+            PatKind::Struct { path, fields, rest } => ast::SyntaxPatternKind::Struct {
                 path: self.path(*path),
                 fields: fields.iter().map(|f| self.field_pat(f)).collect(),
                 rest: *rest,
             },
-            PatKind::Or(items) => ast::PatKind::Or(pats(items)),
-            PatKind::Range { lo, hi, inclusive } => ast::PatKind::Range {
-                lo: lo.map(|e| Box::new(self.expr(e))),
-                hi: hi.map(|e| Box::new(self.expr(e))),
+            PatKind::Or(items) => ast::SyntaxPatternKind::Or(pats(items)),
+            PatKind::Range { lo, hi, inclusive } => ast::SyntaxPatternKind::Range {
+                low: lo.map(|e| Box::new(self.expr(e))),
+                high: hi.map(|e| Box::new(self.expr(e))),
                 inclusive: *inclusive,
             },
-            PatKind::Array(items) => ast::PatKind::Array(pats(items)),
+            PatKind::Array(items) => ast::SyntaxPatternKind::Array(pats(items)),
         };
-        ast::Pat { kind, span: Self::loc(node.span) }
+        ast::SyntaxPattern { kind, span: Self::loc(node.span) }
     }
 
-    fn field_pat(&self, f: &FieldPatNode) -> ast::FieldPat {
-        ast::FieldPat { name: Self::ident(&f.name), pat: f.pat.map(|p| self.pat(p)), span: Self::loc(f.span) }
+    fn field_pat(&self, f: &FieldPatNode) -> ast::FieldPattern {
+        ast::FieldPattern { name: Self::ident(&f.name), pattern: f.pat.map(|p| self.pat(p)), span: Self::loc(f.span) }
     }
 
     // ---- expressions ----------------------------------------------------------------------
 
-    fn arg(&self, a: &Arg) -> ast::Arg {
-        ast::Arg { name: a.name.as_ref().map(Self::ident), forward: a.forward, value: self.expr(a.value), span: Self::loc(a.span) }
+    fn arg(&self, a: &Arg) -> ast::SyntaxArgument {
+        ast::SyntaxArgument { name: a.name.as_ref().map(Self::ident), forward: a.forward, value: self.expr(a.value), span: Self::loc(a.span) }
     }
 
-    fn field_init(&self, f: &FieldInit) -> ast::FieldInit {
-        ast::FieldInit { name: Self::ident(&f.name), value: self.expr(f.value), shorthand: f.shorthand, span: Self::loc(f.span) }
+    fn field_init(&self, f: &FieldInit) -> ast::SyntaxFieldInitializer {
+        ast::SyntaxFieldInitializer { name: Self::ident(&f.name), value: self.expr(f.value), shorthand: f.shorthand, span: Self::loc(f.span) }
     }
 
-    fn boxed(&self, id: ExprId) -> Box<ast::Expr> {
+    fn boxed(&self, id: ExprId) -> Box<ast::SyntaxExpression> {
         Box::new(self.expr(id))
     }
 
-    fn opt_boxed(&self, id: Option<ExprId>) -> Option<Box<ast::Expr>> {
+    fn opt_boxed(&self, id: Option<ExprId>) -> Option<Box<ast::SyntaxExpression>> {
         id.map(|e| self.boxed(e))
     }
 
-    fn expr(&self, id: ExprId) -> ast::Expr {
+    fn expr(&self, id: ExprId) -> ast::SyntaxExpression {
         crate::stack::Stack::deep(|| self.expr_inner(id))
     }
 
-    fn expr_inner(&self, id: ExprId) -> ast::Expr {
+    fn expr_inner(&self, id: ExprId) -> ast::SyntaxExpression {
         let node = self.design.expr_node(id);
         let exprs = |items: &[ExprId]| items.iter().map(|e| self.expr(*e)).collect::<Vec<_>>();
         let kind = match &node.kind {
-            ExprKind::Lit(l) => ast::ExprKind::Lit(l.clone()),
-            ExprKind::Path(p) => ast::ExprKind::Path(self.path(*p)),
-            ExprKind::Unary { op, expr } => ast::ExprKind::Unary { op: *op, expr: self.boxed(*expr) },
+            ExprKind::Lit(l) => ast::SyntaxExpressionKind::Literal(l.clone()),
+            ExprKind::Path(p) => ast::SyntaxExpressionKind::Path(self.path(*p)),
+            ExprKind::Unary { op, expr } => ast::SyntaxExpressionKind::Unary { op: *op, expression: self.boxed(*expr) },
             ExprKind::Binary { op, lhs, rhs } => {
-                ast::ExprKind::Binary { op: *op, lhs: self.boxed(*lhs), rhs: self.boxed(*rhs) }
+                ast::SyntaxExpressionKind::Binary { op: *op, left: self.boxed(*lhs), right: self.boxed(*rhs) }
             }
             ExprKind::Assign { op, lhs, rhs } => {
-                ast::ExprKind::Assign { op: *op, lhs: self.boxed(*lhs), rhs: self.boxed(*rhs) }
+                ast::SyntaxExpressionKind::Assign { op: *op, left: self.boxed(*lhs), right: self.boxed(*rhs) }
             }
-            ExprKind::Cast { expr, ty } => ast::ExprKind::Cast { expr: self.boxed(*expr), ty: self.ty(*ty) },
-            ExprKind::Call { callee, args, params, .. } => ast::ExprKind::Call {
+            ExprKind::Cast { expr, ty } => ast::SyntaxExpressionKind::Cast { expression: self.boxed(*expr), value_type: self.ty(*ty) },
+            ExprKind::Call { callee, args, params, .. } => ast::SyntaxExpressionKind::Call {
                 callee: self.boxed(*callee),
-                args: args.iter().map(|a| self.arg(a)).collect(),
+                arguments: args.iter().map(|a| self.arg(a)).collect(),
                 params: params.as_ref().map(|ps| ps.iter().map(|f| self.field_init(f)).collect()),
             },
-            ExprKind::MethodCall { recv, method, generics, args, .. } => ast::ExprKind::MethodCall {
-                recv: self.boxed(*recv),
+            ExprKind::MethodCall { recv, method, generics, args, .. } => ast::SyntaxExpressionKind::MethodCall {
+                receiver: self.boxed(*recv),
                 method: Self::ident(method),
                 generics: generics.as_ref().map(|g| self.generic_args(g)),
-                args: args.iter().map(|a| self.arg(a)).collect(),
+                arguments: args.iter().map(|a| self.arg(a)).collect(),
             },
-            ExprKind::Field { expr, name, .. } => ast::ExprKind::Field { expr: self.boxed(*expr), name: Self::ident(name) },
+            ExprKind::Field { expr, name, .. } => ast::SyntaxExpressionKind::Field { expression: self.boxed(*expr), name: Self::ident(name) },
             ExprKind::Index { expr, index } => {
-                ast::ExprKind::Index { expr: self.boxed(*expr), index: self.boxed(*index) }
+                ast::SyntaxExpressionKind::Index { expression: self.boxed(*expr), index: self.boxed(*index) }
             }
             ExprKind::Range { lo, hi, inclusive } => {
-                ast::ExprKind::Range { lo: self.opt_boxed(*lo), hi: self.opt_boxed(*hi), inclusive: *inclusive }
+                ast::SyntaxExpressionKind::Range { low: self.opt_boxed(*lo), high: self.opt_boxed(*hi), inclusive: *inclusive }
             }
-            ExprKind::Paren(inner) => ast::ExprKind::Paren(self.boxed(*inner)),
-            ExprKind::Tuple(items) => ast::ExprKind::Tuple(exprs(items)),
-            ExprKind::Array(items) => ast::ExprKind::Array(exprs(items)),
+            ExprKind::Paren(inner) => ast::SyntaxExpressionKind::Parenthesized(self.boxed(*inner)),
+            ExprKind::Tuple(items) => ast::SyntaxExpressionKind::Tuple(exprs(items)),
+            ExprKind::Array(items) => ast::SyntaxExpressionKind::Array(exprs(items)),
             ExprKind::ArrayRepeat { elem, len } => {
-                ast::ExprKind::ArrayRepeat { elem: self.boxed(*elem), len: self.boxed(*len) }
+                ast::SyntaxExpressionKind::ArrayRepeat { element: self.boxed(*elem), len: self.boxed(*len) }
             }
-            ExprKind::Struct { path, fields, .. } => ast::ExprKind::Struct {
+            ExprKind::Struct { path, fields, .. } => ast::SyntaxExpressionKind::Struct {
                 path: self.path(*path),
                 fields: fields.iter().map(|f| self.field_init(f)).collect(),
             },
-            ExprKind::Block(b) => ast::ExprKind::Block(self.block(b)),
-            ExprKind::If { cond, then, else_ } => ast::ExprKind::If {
-                cond: self.boxed(*cond),
+            ExprKind::Block(b) => ast::SyntaxExpressionKind::Block(self.block(b)),
+            ExprKind::If { cond, then, else_ } => ast::SyntaxExpressionKind::If {
+                condition: self.boxed(*cond),
                 then: self.block(then),
                 else_: self.opt_boxed(*else_),
             },
-            ExprKind::Let { pat, expr } => ast::ExprKind::Let { pat: self.pat(*pat), expr: self.boxed(*expr) },
-            ExprKind::Match { scrutinee, arms } => ast::ExprKind::Match {
+            ExprKind::Let { pat, expr } => ast::SyntaxExpressionKind::Let { pattern: self.pat(*pat), expression: self.boxed(*expr) },
+            ExprKind::Match { scrutinee, arms } => ast::SyntaxExpressionKind::Match {
                 scrutinee: self.boxed(*scrutinee),
                 arms: arms.iter().map(|a| self.arm(a)).collect(),
             },
-            ExprKind::While { cond, body } => ast::ExprKind::While { cond: self.boxed(*cond), body: self.block(body) },
-            ExprKind::Loop { body } => ast::ExprKind::Loop { body: self.block(body) },
+            ExprKind::While { cond, body } => ast::SyntaxExpressionKind::While { condition: self.boxed(*cond), body: self.block(body) },
+            ExprKind::Loop { body } => ast::SyntaxExpressionKind::Loop { body: self.block(body) },
             ExprKind::For { pat, iter, body } => {
-                ast::ExprKind::For { pat: self.pat(*pat), iter: self.boxed(*iter), body: self.block(body) }
+                ast::SyntaxExpressionKind::For { pattern: self.pat(*pat), iter: self.boxed(*iter), body: self.block(body) }
             }
-            ExprKind::Break(v) => ast::ExprKind::Break(self.opt_boxed(*v)),
-            ExprKind::Continue => ast::ExprKind::Continue,
-            ExprKind::Return(v) => ast::ExprKind::Return(self.opt_boxed(*v)),
-            ExprKind::Closure { params, ret, body } => ast::ExprKind::Closure {
+            ExprKind::Break(v) => ast::SyntaxExpressionKind::Break(self.opt_boxed(*v)),
+            ExprKind::Continue => ast::SyntaxExpressionKind::Continue,
+            ExprKind::Return(v) => ast::SyntaxExpressionKind::Return(self.opt_boxed(*v)),
+            ExprKind::Closure { params, ret, body } => ast::SyntaxExpressionKind::Closure {
                 params: params.iter().map(|p| self.closure_param(p)).collect(),
-                ret: ret.map(|t| self.ty(t)),
+                return_type: ret.map(|t| self.ty(t)),
                 body: self.boxed(*body),
             },
-            ExprKind::Try(inner) => ast::ExprKind::Try(self.boxed(*inner)),
-            ExprKind::Error => ast::ExprKind::Error,
+            ExprKind::Try(inner) => ast::SyntaxExpressionKind::Try(self.boxed(*inner)),
+            ExprKind::Error => ast::SyntaxExpressionKind::Error,
         };
-        ast::Expr { kind, span: Self::loc(node.span) }
+        ast::SyntaxExpression { kind, span: Self::loc(node.span) }
     }
 
     fn arm(&self, a: &Arm) -> ast::Arm {
         ast::Arm {
             meta: self.meta(&a.meta),
-            pat: self.pat(a.pat),
+            pattern: self.pat(a.pat),
             guard: a.guard.map(|g| self.expr(g)),
             body: self.expr(a.body),
             span: Self::loc(a.span),
@@ -294,42 +294,42 @@ impl<'d> Rebuild<'d> {
     }
 
     fn closure_param(&self, p: &ClosureParam) -> ast::ClosureParam {
-        ast::ClosureParam { pat: self.pat(p.pat), ty: p.ty.map(|t| self.ty(t)), span: Self::loc(p.span) }
+        ast::ClosureParam { pattern: self.pat(p.pat), value_type: p.ty.map(|t| self.ty(t)), span: Self::loc(p.span) }
     }
 
     // ---- statements -----------------------------------------------------------------------
 
     fn block(&self, b: &BlockNode) -> ast::Block {
-        ast::Block { stmts: b.stmts.iter().map(|s| self.stmt(*s)).collect(), span: Self::loc(b.span) }
+        ast::Block { statements: b.stmts.iter().map(|s| self.stmt(*s)).collect(), span: Self::loc(b.span) }
     }
 
-    fn stmt(&self, id: StmtId) -> ast::Stmt {
+    fn stmt(&self, id: StmtId) -> ast::SyntaxStatement {
         let node = self.design.stmt_node(id);
         let kind = match &node.kind {
-            StmtKind::Let { pat, ty, init, else_ } => ast::StmtKind::Let {
-                pat: self.pat(*pat),
-                ty: ty.map(|t| self.ty(t)),
-                init: init.map(|e| self.expr(e)),
+            StmtKind::Let { pat, ty, init, else_ } => ast::SyntaxStatementKind::Let {
+                pattern: self.pat(*pat),
+                value_type: ty.map(|t| self.ty(t)),
+                initial_value: init.map(|e| self.expr(e)),
                 else_: else_.as_ref().map(|b| self.block(b)),
             },
-            StmtKind::Expr { expr, semi } => ast::StmtKind::Expr { expr: self.expr(*expr), semi: *semi },
-            StmtKind::Item(d) => ast::StmtKind::Item(Box::new(self.item(*d))),
+            StmtKind::Expr { expr, semi } => ast::SyntaxStatementKind::Expression { expression: self.expr(*expr), semi: *semi },
+            StmtKind::Item(d) => ast::SyntaxStatementKind::Item(Box::new(self.item(*d))),
             StmtKind::Contribution { lhs, rhs } => {
-                ast::StmtKind::Contribution { lhs: self.expr(*lhs), rhs: self.expr(*rhs) }
+                ast::SyntaxStatementKind::Contribution { left: self.expr(*lhs), right: self.expr(*rhs) }
             }
-            StmtKind::Commit { place, value, after } => ast::StmtKind::Commit {
+            StmtKind::Commit { place, value, after } => ast::SyntaxStatementKind::Commit {
                 place: self.expr(*place),
                 value: self.expr(*value),
                 after: after.map(|e| self.expr(e)),
             },
-            StmtKind::Empty => ast::StmtKind::Empty,
+            StmtKind::Empty => ast::SyntaxStatementKind::Empty,
             StmtKind::Signal(d) => {
                 let DeclKind::Signal(s) = &self.data(*d).kind else { unreachable!("a Signal statement holds a Signal") };
-                ast::StmtKind::Signal { name: Self::ident(self.name(*d)), ty: self.ty(s.ty), init: s.init.map(|e| self.expr(e)) }
+                ast::SyntaxStatementKind::Signal { name: Self::ident(self.name(*d)), value_type: self.ty(s.ty), initial_value: s.init.map(|e| self.expr(e)) }
             }
-            StmtKind::Reaction(d) => ast::StmtKind::Reaction(self.reaction(*d)),
+            StmtKind::Reaction(d) => ast::SyntaxStatementKind::Reaction(self.reaction(*d)),
         };
-        ast::Stmt { meta: self.meta(&node.meta), kind, span: Self::loc(node.span) }
+        ast::SyntaxStatement { meta: self.meta(&node.meta), kind, span: Self::loc(node.span) }
     }
 
     fn reaction(&self, d: DeclId) -> ast::Reaction {
@@ -360,7 +360,7 @@ impl<'d> Rebuild<'d> {
                         default: default.map(|t| self.ty(t)),
                     },
                     GenericParamData::Const { ty, default } => {
-                        ast::GenericParamKind::Const { ty: self.ty(*ty), default: default.map(|e| self.expr(e)) }
+                        ast::GenericParamKind::Const { value_type: self.ty(*ty), default: default.map(|e| self.expr(e)) }
                     }
                 },
                 span: Self::loc(data.span),
@@ -372,29 +372,29 @@ impl<'d> Rebuild<'d> {
 
     fn const_item(&self, d: DeclId) -> ast::ConstItem {
         let DeclKind::Const(c) = &self.data(d).kind else { unreachable!("caller matched Const") };
-        ast::ConstItem { name: Self::ident(self.name(d)), ty: self.ty(c.ty), value: c.value.map(|e| self.expr(e)) }
+        ast::ConstItem { name: Self::ident(self.name(d)), value_type: self.ty(c.ty), value: c.value.map(|e| self.expr(e)) }
     }
 
-    fn fn_decl(&self, d: DeclId) -> ast::FnDecl {
+    fn fn_decl(&self, d: DeclId) -> ast::FnDeclaration {
         let DeclKind::Fn(f) = &self.data(d).kind else { unreachable!("caller matched Fn") };
         let params = self.children_of(d, |c, data| match &data.kind {
             DeclKind::FnParam(FnParamData::SelfValue) => Some(ast::FnParam::SelfValue(Self::loc(data.span))),
             DeclKind::FnParam(FnParamData::Named { ty }) => {
-                Some(ast::FnParam::Named { name: Self::ident(self.name(c)), ty: self.ty(*ty), span: Self::loc(data.span) })
+                Some(ast::FnParam::Named { name: Self::ident(self.name(c)), value_type: self.ty(*ty), span: Self::loc(data.span) })
             }
             DeclKind::FnParam(FnParamData::Variadic { ty }) => {
-                Some(ast::FnParam::Variadic { name: Self::ident(self.name(c)), ty: self.ty(*ty), span: Self::loc(data.span) })
+                Some(ast::FnParam::Variadic { name: Self::ident(self.name(c)), value_type: self.ty(*ty), span: Self::loc(data.span) })
             }
             DeclKind::FnParam(FnParamData::Error) => Some(ast::FnParam::Error(Self::loc(data.span))),
             _ => None,
         });
-        ast::FnDecl {
+        ast::FnDeclaration {
             is_const: f.is_const,
             abi: f.abi.clone(),
             name: Self::ident(self.name(d)),
             generics: self.generics(d),
             params,
-            ret: f.ret.map(|t| self.ty(t)),
+            return_type: f.ret.map(|t| self.ty(t)),
             where_: f.where_.map(|e| self.expr(e)),
             body: f.body.as_ref().map(|b| self.block(b)),
         }
@@ -416,13 +416,13 @@ impl<'d> Rebuild<'d> {
         let kind = match &data.kind {
             DeclKind::Const(_) => ast::ItemKind::Const(self.const_item(d)),
             DeclKind::Fn(_) => ast::ItemKind::Fn(self.fn_decl(d)),
-            DeclKind::Struct(s) => ast::ItemKind::Struct(ast::StructDecl {
+            DeclKind::Struct(s) => ast::ItemKind::Struct(ast::StructDeclaration {
                 abi: s.abi.clone(),
                 name: Self::ident(self.name(d)),
                 generics: self.generics(d),
                 fields: self.fields(d, s.form),
             }),
-            DeclKind::Enum(_) => ast::ItemKind::Enum(ast::EnumDecl {
+            DeclKind::Enum(_) => ast::ItemKind::Enum(ast::EnumDeclaration {
                 name: Self::ident(self.name(d)),
                 generics: self.generics(d),
                 variants: self.children_of(d, |c, v| match &v.kind {
@@ -436,7 +436,7 @@ impl<'d> Rebuild<'d> {
                     _ => None,
                 }),
             }),
-            DeclKind::Trait(t) => ast::ItemKind::Trait(ast::TraitDecl {
+            DeclKind::Trait(t) => ast::ItemKind::Trait(ast::TraitDeclaration {
                 name: Self::ident(self.name(d)),
                 generics: self.generics(d),
                 supertraits: t.supertraits.iter().map(|p| self.path(*p)).collect(),
@@ -445,7 +445,7 @@ impl<'d> Rebuild<'d> {
             DeclKind::Impl(i) => ast::ItemKind::Impl(ast::ImplBlock {
                 generics: self.generics(d),
                 trait_: i.trait_.map(|p| self.path(p)),
-                self_ty: self.ty(i.self_ty),
+                self_value_type: self.ty(i.self_ty),
                 items: self.impl_items(d),
             }),
             DeclKind::Use(u) => ast::ItemKind::Use(Self::use_tree(&u.tree)),
@@ -456,7 +456,7 @@ impl<'d> Rebuild<'d> {
                     NamespaceOrigin::External { .. } | NamespaceOrigin::Root => None,
                 },
             }),
-            DeclKind::Nature(n) => ast::ItemKind::Nature(ast::NatureDecl {
+            DeclKind::Nature(n) => ast::ItemKind::Nature(ast::NatureDeclaration {
                 name: Self::ident(self.name(d)),
                 generics: self.generics(d),
                 fields: n.fields.iter().map(|f| self.nature_field(f)).collect(),
@@ -476,10 +476,10 @@ impl<'d> Rebuild<'d> {
             DeclKind::Field(fd) => Some(ast::Field {
                 meta: self.meta(&f.meta),
                 public: f.public,
-                dir: fd.dir,
+                directory: fd.dir,
                 name: f.name.as_ref().map(Self::ident),
-                ty: self.ty(fd.ty),
-                init: fd.init.map(|init| self.expr(init)),
+                value_type: self.ty(fd.ty),
+                initial_value: fd.init.map(|init| self.expr(init)),
                 span: Self::loc(f.span),
             }),
             _ => None,
@@ -513,7 +513,7 @@ impl<'d> Rebuild<'d> {
                     kind: ast::NatureFieldKind::Quantity {
                         which: qd.role,
                         name: Self::ident(self.name(*q)),
-                        attrs: qd.attrs.iter().map(|a| self.field_init(a)).collect(),
+                        attributes: qd.attrs.iter().map(|a| self.field_init(a)).collect(),
                     },
                     span: Self::loc(data.span),
                 }
@@ -528,24 +528,24 @@ impl<'d> Rebuild<'d> {
 
     // ---- modules and behavior -------------------------------------------------------------
 
-    fn module_decl(&self, d: DeclId, m: &super::decl::ModuleData) -> ast::ModuleDecl {
+    fn module_decl(&self, d: DeclId, m: &super::decl::ModuleData) -> ast::SyntaxModuleDeclaration {
         let ports = self.children_of(d, |c, p| match &p.kind {
             DeclKind::Port(pd) => Some(ast::Port {
                 meta: self.meta(&p.meta),
-                dir: pd.dir,
+                directory: pd.dir,
                 name: Self::ident(self.name(c)),
-                ty: self.ty(pd.ty),
+                value_type: self.ty(pd.ty),
                 default: pd.default.map(|e| self.expr(e)),
                 span: Self::loc(p.span),
             }),
             _ => None,
         });
-        ast::ModuleDecl {
+        ast::SyntaxModuleDeclaration {
             abi: m.abi.clone(),
             name: Self::ident(self.name(d)),
             generics: self.generics(d),
             ports,
-            ret: m.ret.map(|t| self.ty(t)),
+            return_type: m.ret.map(|t| self.ty(t)),
             where_: m.where_.map(|e| self.expr(e)),
             body: self.children_of(d, |c, data| self.module_item(c, data)),
             result: m.result.map(|e| self.expr(e)),
@@ -558,22 +558,22 @@ impl<'d> Rebuild<'d> {
         let kind = match &data.kind {
             DeclKind::Param(p) => ast::ModuleItemKind::Param {
                 name: Self::ident(self.name(c)),
-                ty: self.ty(p.ty),
+                value_type: self.ty(p.ty),
                 default: p.default.map(|e| self.expr(e)),
                 where_: p.where_.map(|e| self.expr(e)),
             },
             DeclKind::Signal(s) => ast::ModuleItemKind::Signal {
                 name: Self::ident(self.name(c)),
-                ty: self.ty(s.ty),
-                init: s.init.map(|e| self.expr(e)),
+                value_type: self.ty(s.ty),
+                initial_value: s.init.map(|e| self.expr(e)),
             },
-            DeclKind::Let(l) => ast::ModuleItemKind::Let { pat: self.pat(l.pat), value: self.expr(l.value) },
-            DeclKind::Definition(def) => ast::ModuleItemKind::Def {
+            DeclKind::Let(l) => ast::ModuleItemKind::Let { pattern: self.pat(l.pat), value: self.expr(l.value) },
+            DeclKind::Definition(def) => ast::ModuleItemKind::Definition {
                 place: self.expr(def.place),
                 value: self.expr(def.value),
                 after: def.after.map(|e| self.expr(e)),
             },
-            DeclKind::Generation(_) => ast::ModuleItemKind::Gen(self.generation(c, &|x| self.module_item_of(x))),
+            DeclKind::Generation(_) => ast::ModuleItemKind::Generation(self.generation(c, &|x| self.module_item_of(x))),
             DeclKind::Error => ast::ModuleItemKind::Error,
             _ => return None,
         };
@@ -585,26 +585,26 @@ impl<'d> Rebuild<'d> {
     }
 
     /// `gen<X>`: a generation, its items rebuilt by `item`.
-    fn generation<X>(&self, d: DeclId, item: &dyn Fn(DeclId) -> X) -> ast::Gen<X> {
+    fn generation<X>(&self, d: DeclId, item: &dyn Fn(DeclId) -> X) -> ast::SyntaxGeneration<X> {
         let data = self.data(d);
         let DeclKind::Generation(g) = &data.kind else { unreachable!("caller matched Generation") };
         let items = |ids: &[DeclId]| ids.iter().map(|i| item(*i)).collect::<Vec<_>>();
         let kind = match g {
             GenerationData::For { pat, iter, body } => {
-                ast::GenKind::For { pat: self.pat(*pat), iter: self.expr(*iter), body: items(body) }
+                ast::GenerationKind::For { pattern: self.pat(*pat), iter: self.expr(*iter), body: items(body) }
             }
-            GenerationData::If { cond, then, else_ } => ast::GenKind::If {
-                cond: self.expr(*cond),
+            GenerationData::If { cond, then, else_ } => ast::GenerationKind::If {
+                condition: self.expr(*cond),
                 then: items(then),
                 else_: else_.as_ref().map(|e| {
                     Box::new(match e {
-                        GenElseNode::Block(ids) => ast::GenElse::Block(items(ids)),
-                        GenElseNode::If(nested) => ast::GenElse::If(self.generation(*nested, item)),
+                        GenElseNode::Block(ids) => ast::GenerationElse::Block(items(ids)),
+                        GenElseNode::If(nested) => ast::GenerationElse::If(self.generation(*nested, item)),
                     })
                 }),
             },
         };
-        ast::Gen { kind, span: Self::loc(data.span) }
+        ast::SyntaxGeneration { kind, span: Self::loc(data.span) }
     }
 
     fn behavior(&self, d: DeclId, b: &super::decl::BehaviorData) -> ast::BehaviorBlock {
@@ -625,7 +625,7 @@ impl<'d> Rebuild<'d> {
     fn digital_item(&self, c: DeclId, data: &DeclData) -> Option<ast::DigitalItem> {
         let kind = match &data.kind {
             DeclKind::Reaction(_) => ast::DigitalItemKind::Reaction(self.reaction(c)),
-            DeclKind::Generation(_) => ast::DigitalItemKind::Gen(self.generation(c, &|x| self.digital_item_of(x))),
+            DeclKind::Generation(_) => ast::DigitalItemKind::Generation(self.generation(c, &|x| self.digital_item_of(x))),
             DeclKind::Error => ast::DigitalItemKind::Error,
             _ => return None,
         };
@@ -637,13 +637,13 @@ impl<'d> Rebuild<'d> {
     }
 
     /// A span as the location the syntax tree carries.
-    fn loc(span: Span) -> ast::Loc {
-        ast::Loc(span)
+    fn loc(span: Span) -> ast::Location {
+        ast::Location(span)
     }
 
     /// A name as an identifier of the syntax tree.
-    fn ident(name: &Name) -> ast::Ident {
-        ast::Ident { name: name.text.clone(), raw: name.raw, span: Self::loc(name.span) }
+    fn ident(name: &Name) -> ast::Identifier {
+        ast::Identifier { name: name.text.clone(), raw: name.raw, span: Self::loc(name.span) }
     }
 
     /// A `use` tree of the design as a syntax-tree one.

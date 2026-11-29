@@ -2,7 +2,7 @@
 
 use super::{Decl, Expr, Path, Reflect};
 use crate::msl::Span;
-use crate::pom::body::Lit;
+use crate::pom::body::Literal;
 use crate::pom::meta::{AttrArgNode, AttrInputNode, AttrNode};
 
 /// An attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
@@ -55,7 +55,7 @@ impl<'d> Attr<'d> {
     }
 
     /// The literal arguments written without a name, in order.
-    pub fn positional(self) -> Vec<&'d Lit> {
+    pub fn positional(self) -> Vec<&'d Literal> {
         match &self.node.input {
             AttrInputNode::List(args) => args
                 .iter()
@@ -83,7 +83,7 @@ impl<'d> Attr<'d> {
     }
 
     /// The value of the argument `name = lit`.
-    pub fn named(self, name: &str) -> Option<&'d Lit> {
+    pub fn named(self, name: &str) -> Option<&'d Literal> {
         match &self.node.input {
             AttrInputNode::List(args) => args.iter().find_map(|a| match a {
                 AttrArgNode::NameValue(n, l) if n.text == name => Some(l),

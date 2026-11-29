@@ -5,7 +5,7 @@
 //! of `docs/spec/part_i_values.md`, cited at each assertion.
 
 
-use piperine_lang::pom::{DeclId, Design, ExprId, ExprKind, LitKind, Reflect};
+use piperine_lang::pom::{DeclId, Design, ExprId, ExprKind, LiteralKind, Reflect};
 use piperine_lang::types::{Ty, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -20,7 +20,7 @@ impl IntegerLiteral {
             .map(|i| ExprId(i as u32))
             .find(|e| {
                 let node = design.expr_node(*e);
-                matches!(&node.kind, ExprKind::Lit(l) if matches!(l.kind, LitKind::Int(_))) && &src[node.span.range()] == text
+                matches!(&node.kind, ExprKind::Lit(l) if matches!(l.kind, LiteralKind::Integer(_))) && &src[node.span.range()] == text
             })
             .unwrap_or_else(|| panic!("no integer literal `{text}`"))
     }

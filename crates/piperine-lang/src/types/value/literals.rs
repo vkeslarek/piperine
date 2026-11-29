@@ -24,7 +24,7 @@ impl ExpressionTyping<'_, '_> {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.integer_literal_value(*inner),
             ExprKind::Lit(lit) => match &lit.kind {
-                crate::pom::LitKind::Int(text) => NumberLiteral::new(text).int_value(),
+                crate::pom::LiteralKind::Integer(text) => NumberLiteral::new(text).integer_value(),
                 _ => None,
             },
             _ => None,

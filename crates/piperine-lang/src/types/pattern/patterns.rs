@@ -8,7 +8,7 @@
 use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LitKind, Name, PatId, PatKind, Resolution, UnOp};
+use crate::pom::{BlockNode, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LiteralKind, Name, PatId, PatKind, Resolution, SyntaxUnaryOp};
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers};
@@ -260,11 +260,11 @@ impl PatternTyping<'_, '_> {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.literal_number(*inner),
             ExprKind::Lit(lit) => match &lit.kind {
-                LitKind::Int(text) => crate::msl::lexer::NumberLiteral::new(text).int_value().and_then(|v| i128::try_from(v).ok()).map(Number::Int),
-                LitKind::Float { value, .. } => Some(Number::Float(*value)),
+                LiteralKind::Integer(text) => crate::msl::lexer::NumberLiteral::new(text).integer_value().and_then(|v| i128::try_from(v).ok()).map(Number::Int),
+                LiteralKind::Float { value, .. } => Some(Number::Float(*value)),
                 _ => None,
             },
-            ExprKind::Unary { op: UnOp::Neg, expr } => match self.literal_number(*expr)? {
+            ExprKind::Unary { op: SyntaxUnaryOp::Neg, expr } => match self.literal_number(*expr)? {
                 Number::Int(v) => Some(Number::Int(-v)),
                 Number::Float(v) => Some(Number::Float(-v)),
             },
@@ -319,8 +319,8 @@ impl PatternTyping<'_, '_> {
     /// the checker can list.
     fn literal_covers(&self, expr: ExprId) -> Covers {
         match &self.state.design.expr_node(expr).kind {
-            ExprKind::Lit(lit) if matches!(lit.kind, LitKind::Bool(_)) => match lit.kind {
-                LitKind::Bool(b) => Covers::Bool(b),
+            ExprKind::Lit(lit) if matches!(lit.kind, LiteralKind::Bool(_)) => match lit.kind {
+                LiteralKind::Bool(b) => Covers::Bool(b),
                 _ => Covers::Opaque,
             },
             _ => match self.literal_number(expr) {

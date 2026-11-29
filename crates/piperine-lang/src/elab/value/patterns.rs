@@ -20,7 +20,7 @@ use crate::elab::elaborator::Scope;
 use crate::elab::analog::selectors::ArmCondition;
 use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LitKind, PatId, PatKind, Resolution, StmtId, StmtKind};
+use crate::pom::{BlockNode, DeclId, DeclKind, ExprId, ExprKind, FileId, LanguageItem, LiteralKind, PatId, PatKind, Resolution, StmtId, StmtKind};
 use crate::types::Ty;
 
 /// The scrutinee of a `match`, as each test reads it.
@@ -337,7 +337,7 @@ impl ValueLowering<'_, '_, '_> {
     fn bool_literal(&self, expr: ExprId) -> Option<bool> {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Lit(lit) => match lit.kind {
-                LitKind::Bool(b) => Some(b),
+                LiteralKind::Bool(b) => Some(b),
                 _ => None,
             },
             ExprKind::Paren(inner) => self.bool_literal(*inner),

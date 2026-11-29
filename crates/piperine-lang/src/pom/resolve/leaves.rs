@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use super::super::body::{ExprKind, ExprNode, GenericArgNode, GenericArgsNode, PathNode, TypeKind, TypeNode};
 use super::super::bundles::{BundleLeaf, BundleView};
-use super::super::decl::{DeclData, DeclKind, Dir, GenericParamData, Name, PortData, SignalData};
+use super::super::decl::{DeclData, DeclKind, Direction, GenericParamData, Name, PortData, SignalData};
 use super::super::design::Design;
 use super::super::ids::{DeclId, ExprId, TypeId};
 use super::super::meta::Meta;
@@ -173,7 +173,7 @@ impl<'design> LeafResolution<'design> {
             // (an `out` field at a producer, an `in` field at a `flip` consumer), and every directed leaf of a signal, which carries the
             // field whichever side drives it
             let drives = match owner_data.kind {
-                DeclKind::Port(_) => direction == Some(Dir::Out),
+                DeclKind::Port(_) => direction == Some(Direction::Out),
                 _ => direction.is_some(),
             };
             let initial = written.init.filter(|_| nested.is_none() && drives);

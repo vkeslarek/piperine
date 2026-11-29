@@ -504,7 +504,7 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<(NatureData, QuantityData, NatureFieldNode, ModuleData, PortData, ParamData, SignalData, LetData)>();
     StorageBound::serde::<(BindingData, BindingOrigin, DefinitionData, GenerationData, GenElseNode, BehaviorData, ReactionData)>();
     StorageBound::serde::<(ExprNode, ExprKind, StmtNode, StmtKind, PatNode, PatKind, TypeNode, TypeKind, PathNode, PathSegment)>();
-    StorageBound::serde::<(Arg, Arm, BlockNode, ClosureParam, FieldInit, FieldPatNode, GenericArgNode, GenericArgsNode, Lit, LitKind)>();
+    StorageBound::serde::<(Arg, Arm, BlockNode, ClosureParam, FieldInit, FieldPatNode, GenericArgNode, GenericArgsNode, Literal, LiteralKind)>();
     StorageBound::serde::<(Resolution, DeferReason, CallClass, StructClass, PortKind, NatureKind, BuiltinId)>();
     StorageBound::serde::<(Meta, Doc, AttrNode, AttrInputNode, AttrArgNode, Import, Index, ReferenceId, WriterId)>();
 }
@@ -757,7 +757,7 @@ fn float_literals_round_trip_through_json() {
     // The values are those of the text.
     let value = |d: &Design, name: &str| match d.find(name).and_then(|c| c.as_const()).and_then(|c| c.value()).map(|e| e.kind().clone()) {
         Some(piperine_lang::pom::ExprKind::Lit(l)) => match l.kind {
-            piperine_lang::pom::LitKind::Float { value, .. } => value,
+            piperine_lang::pom::LiteralKind::Float { value, .. } => value,
             other => panic!("not a float: {other:?}"),
         },
         other => panic!("not a literal: {other:?}"),
@@ -771,19 +771,19 @@ fn float_literals_round_trip_through_json() {
 
 #[test]
 fn float_literal_is_serialized_from_its_text() {
-    use piperine_lang::pom::LitKind;
-    let lit = LitKind::Float { value: 1500.0, raw: "1.5k".to_string() };
+    use piperine_lang::pom::LiteralKind;
+    let lit = LiteralKind::Float { value: 1500.0, raw: "1.5k".to_string() };
     let json = serde_json::to_string(&lit).unwrap();
     assert!(json.contains("1.5k"), "{json}");
     assert!(!json.contains("value") && !json.contains("1500"), "no numeric value is stored: {json}");
-    let back: LitKind = serde_json::from_str(&json).unwrap();
+    let back: LiteralKind = serde_json::from_str(&json).unwrap();
     assert_eq!(back, lit, "the value is recomputed from the text");
     // The value is a function of the text: a stored number cannot disagree with it.
-    let doctored: LitKind = serde_json::from_str(&json.replace("1.5k", "2u")).unwrap();
-    assert_eq!(doctored, LitKind::Float { value: 2e-6, raw: "2u".to_string() });
+    let doctored: LiteralKind = serde_json::from_str(&json.replace("1.5k", "2u")).unwrap();
+    assert_eq!(doctored, LiteralKind::Float { value: 2e-6, raw: "2u".to_string() });
     // Other literal kinds keep their form.
-    for other in [LitKind::Int("5u8".into()), LitKind::Bool(true), LitKind::Str { text: "a".into(), raw_hashes: Some(1) }] {
-        let again: LitKind = serde_json::from_str(&serde_json::to_string(&other).unwrap()).unwrap();
+    for other in [LiteralKind::Integer("5u8".into()), LiteralKind::Bool(true), LiteralKind::Str { text: "a".into(), raw_hash_count: Some(1) }] {
+        let again: LiteralKind = serde_json::from_str(&serde_json::to_string(&other).unwrap()).unwrap();
         assert_eq!(again, other);
     }
 }
