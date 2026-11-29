@@ -1,7 +1,7 @@
 //! Scope: the bits of a param that folded to NaN (the `msl-fixes` fix round, `GAPS.md` closed by params-and-io): the plan
 //! gives the pin the library's own NaN, `f64::NAN`, whatever bits the elaborator's `0.0 / 0.0` has.
 
-use piperine_ir::{BodySpec, Constant, InstanceSpec, Ir, IrBuilder, Origin, Param, Real, ValueType};
+use piperine_ir::{BodySpec, TypeConstant, InstanceSpec, Ir, IrBuilder, IrOrigin, BodyParam, IrReal, ValueType};
 use piperine_plan::BodyPlan;
 
 /// A body with one `f64` param whose default is `value`.
@@ -10,11 +10,11 @@ struct NanBody;
 impl NanBody {
     /// The IR of `Top` with the param `lo` defaulting to `value`.
     fn ir(value: f64) -> Ir {
-        let origin = Origin { file: "nan.msl".into(), line: 1, col: 1 };
+        let origin = IrOrigin { file: "nan.msl".into(), line: 1, column: 1 };
         let mut builder = IrBuilder::new();
-        let param = Param { name: "lo".into(), ty: ValueType::F64, default: Some(Constant::Real(Real::new(value))), check: None, structural: false, origin: origin.clone() };
-        let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] });
-        let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![Constant::Real(Real::new(value))], origin });
+        let param = BodyParam { name: "lo".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(value))), check: None, structural: false, origin: origin.clone() };
+        let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+        let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(IrReal::new(value))], origin });
         builder.finish(top)
     }
 }

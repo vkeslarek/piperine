@@ -9,7 +9,7 @@
 use super::ValueLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{AggregateData, Constant, Derives, FieldsForm, TypeData, TypeId, TypeKind, ValueType, VariantData};
+use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::pom::{DeclId, DeclKind, FieldsForm as SourceForm, LanguageItem, Reflect};
 use crate::types::{FieldType, Length, Nominal, Ty};
@@ -18,9 +18,9 @@ use crate::types::{FieldType, Length, Nominal, Ty};
 #[derive(Debug, Default)]
 pub(in crate::elab) struct TypeArena {
     /// The arena index of each declaration.
-    ids: BTreeMap<DeclId, TypeId>,
+    ids: BTreeMap<DeclId, IrTypeId>,
     /// The arena index of each instance of a generic struct or enum, by its declaration and arguments (`Pair<f64>`).
-    instances: BTreeMap<Nominal, TypeId>,
+    instances: BTreeMap<Nominal, IrTypeId>,
     /// The IR types of the fields of each arena entry, by arena index: one list for a struct, one
     /// per variant for an enum.
     shapes: Vec<Vec<Vec<ValueType>>>,
@@ -29,43 +29,43 @@ pub(in crate::elab) struct TypeArena {
 impl TypeArena {
     /// The arena over `decls`, numbered in their order.
     fn over(decls: &[DeclId]) -> TypeArena {
-        TypeArena { ids: decls.iter().enumerate().map(|(index, decl)| (*decl, TypeId(index as u32))).collect(), instances: BTreeMap::new(), shapes: Vec::new() }
+        TypeArena { ids: decls.iter().enumerate().map(|(index, decl)| (*decl, IrTypeId(index as u32))).collect(), instances: BTreeMap::new(), shapes: Vec::new() }
     }
 
     /// The entry of the instance `nominal` of a generic struct or enum, `None` before it is registered.
-    fn instance_id(&self, nominal: &Nominal) -> Option<TypeId> {
+    fn instance_id(&self, nominal: &Nominal) -> Option<IrTypeId> {
         self.instances.get(nominal).copied()
     }
 
     /// The entry of the type `nominal` names: the declaration's own, or its instance when it has arguments.
-    fn nominal_id(&self, nominal: &Nominal) -> Option<TypeId> {
+    fn nominal_id(&self, nominal: &Nominal) -> Option<IrTypeId> {
         if nominal.arguments.is_empty() { self.id_of(nominal.decl) } else { self.instance_id(nominal) }
     }
 
     /// The IR types of the fields of the arena struct `id`, in declaration order.
-    pub(in crate::elab) fn field_types(&self, id: TypeId) -> &[ValueType] {
+    pub(in crate::elab) fn field_types(&self, id: IrTypeId) -> &[ValueType] {
         self.shapes.get(id.index()).and_then(|shape| shape.first()).map_or(&[], Vec::as_slice)
     }
 
     /// The IR types of the fields of variant `variant` of the arena enum `id`.
     /// Whether the enum `id` has no field in any variant: a value of it is its tag.
-    pub(in crate::elab) fn is_unit_only(&self, id: TypeId) -> bool {
+    pub(in crate::elab) fn is_unit_only(&self, id: IrTypeId) -> bool {
         self.shapes.get(id.index()).is_some_and(|variants| variants.iter().all(Vec::is_empty))
     }
 
     /// The types of the fields of variant `variant` of the enum `id`, in order; none for a variant of no
     /// field or an entry the arena does not hold.
-    pub(in crate::elab) fn variant_field_types(&self, id: TypeId, variant: u32) -> &[ValueType] {
+    pub(in crate::elab) fn variant_field_types(&self, id: IrTypeId, variant: u32) -> &[ValueType] {
         self.shapes.get(id.index()).and_then(|shape| shape.get(variant as usize)).map_or(&[], Vec::as_slice)
     }
 
     /// Every instance of the generic struct or enum `decl` in the arena, with its entry.
-    pub(super) fn instances_of(&self, decl: DeclId) -> Vec<(Nominal, TypeId)> {
+    pub(super) fn instances_of(&self, decl: DeclId) -> Vec<(Nominal, IrTypeId)> {
         self.instances.iter().filter(|(nominal, _)| nominal.decl == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
     }
 
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.
-    pub(super) fn id_of(&self, decl: DeclId) -> Option<TypeId> {
+    pub(super) fn id_of(&self, decl: DeclId) -> Option<IrTypeId> {
         self.ids.get(&decl).copied()
     }
 
@@ -86,10 +86,10 @@ impl TypeArena {
 impl ValueLowering<'_, '_, '_> {
     /// A folded value as the IR holds one of type `ty`: the constant evaluator names a unit variant
     /// by its position, which the IR holds as a composite constant of the variant.
-    pub(in crate::elab) fn ir_constant(&mut self, value: Constant, ty: &ValueType) -> Constant {
+    pub(in crate::elab) fn ir_constant(&mut self, value: TypeConstant, ty: &ValueType) -> TypeConstant {
         match (value, ty) {
-            (Constant::Int(position), ValueType::Enum(_)) => {
-                Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty: ty.clone(), variant: Some(position as u32), parts: Vec::new() }))
+            (TypeConstant::Integer(position), ValueType::Enum(_)) => {
+                TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty.clone(), variant: Some(position as u32), parts: Vec::new() }))
             }
             (other, _) => other,
         }
@@ -105,7 +105,7 @@ impl ValueLowering<'_, '_, '_> {
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
         let instances = self.reached_instances(&decls);
         for (position, nominal) in instances.iter().enumerate() {
-            self.state.values.type_arena.instances.insert(nominal.clone(), TypeId((decls.len() + position) as u32));
+            self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((decls.len() + position) as u32));
         }
         for decl in decls {
             let data = self.type_data(decl, &crate::types::Substitution::new());
@@ -145,10 +145,10 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Adds the arena entry `data`, after the ones before it.
-    fn add_type_entry(&mut self, data: TypeData) -> TypeId {
+    fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
         let shape = match &data.kind {
-            TypeKind::Struct { fields, .. } => vec![fields.iter().map(|(_, ty)| ty.clone()).collect()],
-            TypeKind::Enum { variants, .. } => variants.iter().map(|v| v.fields.iter().map(|(_, ty)| ty.clone()).collect()).collect(),
+            ModelTypeKind::Struct { fields, .. } => vec![fields.iter().map(|(_, ty)| ty.clone()).collect()],
+            ModelTypeKind::Enum { variants, .. } => variants.iter().map(|v| v.fields.iter().map(|(_, ty)| ty.clone()).collect()).collect(),
         };
         self.state.values.type_arena.shapes.push(shape);
         self.state.builder.type_data(data)
@@ -201,18 +201,18 @@ impl ValueLowering<'_, '_, '_> {
         let data = self.state.design.decl_data(decl);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let kind = match &data.kind {
-            DeclKind::Struct(s) => TypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
+            DeclKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
             _ => self.enum_kind(decl, substitution),
         };
         TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.decl(decl), kind, derives: self.derives_of(decl), instance: None, repr: Default::default() }
     }
 
     /// The source's way of writing fields as the IR's.
-    fn fields_form(form: SourceForm) -> FieldsForm {
+    fn fields_form(form: SourceForm) -> TypeFieldsForm {
         match form {
-            SourceForm::Named => FieldsForm::Named,
-            SourceForm::Tuple => FieldsForm::Tuple,
-            SourceForm::Unit => FieldsForm::Unit,
+            SourceForm::Named => TypeFieldsForm::Named,
+            SourceForm::Tuple => TypeFieldsForm::Tuple,
+            SourceForm::Unit => TypeFieldsForm::Unit,
         }
     }
 
@@ -245,7 +245,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The tag and the variants of the enum `decl`.
-    fn enum_kind(&self, decl: DeclId, substitution: &crate::types::Substitution) -> TypeKind {
+    fn enum_kind(&self, decl: DeclId, substitution: &crate::types::Substitution) -> ModelTypeKind {
         let tag = self.state.types.enum_tag(decl);
         let variants = self.state.design.decl_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Variant(_)));
         let variants = variants
@@ -254,13 +254,13 @@ impl ValueLowering<'_, '_, '_> {
                 let data = self.state.design.decl_data(variant);
                 let form = match &data.kind {
                     DeclKind::Variant(v) => Self::fields_form(v.form),
-                    _ => FieldsForm::Unit,
+                    _ => TypeFieldsForm::Unit,
                 };
                 let discriminant = tag.and_then(|t| t.discriminants.get(index).copied()).unwrap_or(index as i128);
-                VariantData { name: data.name.as_ref().map_or_else(String::new, |n| n.text.clone()), discriminant, form, fields: self.field_list(variant, substitution) }
+                TypeVariantData { name: data.name.as_ref().map_or_else(String::new, |n| n.text.clone()), discriminant, form, fields: self.field_list(variant, substitution) }
             })
             .collect();
-        TypeKind::Enum { tag_levels: tag.map_or(0, |t| t.tag_levels), variants }
+        ModelTypeKind::Enum { tag_levels: tag.map_or(0, |t| t.tag_levels), variants }
     }
 
     /// The traits `decl` derives. Every value of the language is copied where it is used (§1.4.6),

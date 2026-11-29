@@ -2,7 +2,7 @@
 //! in first-use order, so the ids do not depend on anything but the source.
 
 use super::AnalogLowering;
-use piperine_ir::{Constant, NatureId, Quantity, Real};
+use piperine_ir::{TypeConstant, NatureId, IrQuantity, IrReal};
 
 use crate::elab::consts::Bindings;
 use crate::refusal::forms::AnalogForm;
@@ -57,7 +57,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `E0205` (Part II §4 rule 10): the two `access` names of one nature are equal. Reported at the
     /// flow quantity's name, naming the access function and the nature.
-    fn check_access_names(&mut self, nature: DeclId, potential: &Quantity, flow: Option<&Quantity>) {
+    fn check_access_names(&mut self, nature: DeclId, potential: &IrQuantity, flow: Option<&IrQuantity>) {
         let Some(flow) = flow else { return };
         if potential.access.is_empty() || potential.access != flow.access {
             return;
@@ -79,14 +79,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// The first quantity of `role` a nature declares: its name, access function, units and
     /// absolute tolerance. An attribute outside `access`, `units`, `abstol`, one of the wrong type
     /// and an `abstol` that is not positive are `E0204` (Part II §4 rule 9).
-    fn quantity(&mut self, nature: DeclId, role: QuantityRole) -> Option<Quantity> {
+    fn quantity(&mut self, nature: DeclId, role: QuantityRole) -> Option<IrQuantity> {
         let quantity = self.quantity_declaration(nature, role)?;
         let data = self.state.design.decl_data(quantity).clone();
         let DeclKind::Quantity(q) = &data.kind else { return None };
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut access = String::new();
         let mut units = String::new();
-        let mut abstol = Real::new(0.0);
+        let mut abstol = IrReal::new(0.0);
         for attr in &q.attrs {
             let attribute = attr.name.text.as_str();
             let value_span = self.state.design.expr_node(attr.value).span;
@@ -100,14 +100,14 @@ impl AnalogLowering<'_, '_, '_> {
                     _ => self.quantity_attribute_fault(data.file, value_span, attribute, "must be a string literal"),
                 },
                 "abstol" => match self.state.consts.value(attr.value, &Bindings::new()) {
-                    Ok(Constant::Real(value)) if value.get() > 0.0 => abstol = value,
-                    Ok(Constant::Real(_)) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be greater than zero"),
+                    Ok(TypeConstant::Real(value)) if value.get() > 0.0 => abstol = value,
+                    Ok(TypeConstant::Real(_)) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be greater than zero"),
                     Ok(_) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be a const `f64`"),
                     Err(fault) => self.const_fault(&fault, "an `abstol`"),
                 },
                 other => self.quantity_attribute_fault(data.file, attr.name.span, other, "is not one of `access`, `units`, `abstol`"),
             }
         }
-        Some(Quantity { name, access, units, abstol })
+        Some(IrQuantity { name, access, units, abstol })
     }
 }

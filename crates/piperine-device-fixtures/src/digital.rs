@@ -13,7 +13,7 @@ use piperine_abi::caller::Handle;
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::raw::{
-    Cell, Created, Eval as RawEval, Field, Instance, Layout, List, Module, Note, React as RawReact, Shape, Statement, Str,
+    Cell, Created, Eval as RawEval, Field, Instance, Layout, List, Module, Note, React as RawReact, Shape, ShapeStatement, Str,
     Value, cell, global, leaf, part, pin_flag, reaction_flag, role, statement_flag, status,
 };
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
@@ -773,7 +773,7 @@ impl Odd {
         let events: Vec<u32> = (0..3).map(|k| s.pin(PinSpec::event(&format!("e{k}"), role::PORT))).collect();
         for (k, e) in events.iter().enumerate() {
             let later = if k == 0 {
-                Statement { flags: statement_flag::LATER, min_after: 1e-9, ..DeviceParts::statement(out, 1, 0) }
+                ShapeStatement { flags: statement_flag::LATER, min_after: 1e-9, ..DeviceParts::statement(out, 1, 0) }
             } else {
                 DeviceParts::statement(out, 1, 0)
             };
@@ -1131,7 +1131,7 @@ impl LaterDelayed {
         s.reaction(ReactionSpec {
             name: "later",
             on: vec![go],
-            writes: vec![Statement { flags: statement_flag::LATER, min_after: 1e-9, ..DeviceParts::statement(out, 1, 0) }],
+            writes: vec![ShapeStatement { flags: statement_flag::LATER, min_after: 1e-9, ..DeviceParts::statement(out, 1, 0) }],
             ..ReactionSpec::default()
         });
         s.freeze()
@@ -1382,8 +1382,8 @@ impl DeviceParts {
     }
 
     /// The statement that writes `len` bytes of pin `pin` with `flags` and no minimum delay.
-    fn statement(pin: u32, len: u32, flags: u32) -> Statement {
-        Statement { pin, offset: 0, len, flags, min_after: 0.0 }
+    fn statement(pin: u32, len: u32, flags: u32) -> ShapeStatement {
+        ShapeStatement { pin, offset: 0, len, flags, min_after: 0.0 }
     }
 
     /// The `u32` held in a `COUNT` pin's bytes.

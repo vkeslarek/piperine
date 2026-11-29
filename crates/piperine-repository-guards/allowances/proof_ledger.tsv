@@ -13,7 +13,6 @@ code-clarity	C19	run variadics names no test a_bang_form_is_a_parse_error
 code-clarity	C19	run variadics names no test a_user_function_declares_and_calls_a_named_variadic
 code-clarity	C19	run variadics names no test a_user_wrapper_forwards_its_fields
 code-clarity	C19	run variadics names no test an_optional_parameter_wins_over_a_field_of_its_name
-code-clarity	C2	run structure names no test no_file_is_named_mod_rs
 code-clarity	C20	run stddecl names no test every_builtin_is_declared_in_std
 code-clarity	C20	run stddecl names no test every_method_of_appendix_h_is_declared_in_std
 code-clarity	C20	run stddecl names no test include_str_is_a_std_function

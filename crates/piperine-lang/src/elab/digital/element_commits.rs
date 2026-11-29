@@ -6,7 +6,7 @@
 //! element its own drive; one that does not fold is `E0188` naming it (QC4).
 
 use super::DigitalLowering;
-use piperine_ir::{CommitTarget, ExprId as LoweredExpr, Projection, ValueType};
+use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::RefusedForm;
@@ -58,7 +58,7 @@ impl DigitalLowering<'_, '_, '_> {
         // a resolved carrier is written with the type of its drive, not the one it reads (§5.2.15)
         let mut ty = match &carried.role {
             piperine_ir::CarrierRole::Resolved { driven, .. } => driven.clone(),
-            _ => carried.ty.clone(),
+            _ => carried.value_type.clone(),
         };
         let mut steps = steps.into_iter().peekable();
         let (mut element, mut constant) = (None, None);

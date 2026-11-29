@@ -8,7 +8,7 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 #[derive(PartialEq, PartialOrd)]
 struct P { x: f64, y: u8 }
 #[derive(Repr, PartialEq, PartialOrd)]
-enum Level { Low, Mid(u8), High { a: u8, b: u8 } }
+enum Level { Low, Mid(u8), High { a: u8, bit: u8 } }
 #[derive(PartialEq, Default)]
 struct Slots { a: Option<u8> }
 #[derive(PartialEq, PartialOrd)]
@@ -33,10 +33,10 @@ fn array_lt() -> bool { [1u8, 2, 3] < [1u8, 3, 0] }
 fn array_gt() -> bool { [1u8, 2, 3] > [1u8, 3, 0] }
 
 fn enum_eq() -> bool { Level::Mid(3) == Level::Mid(3) }
-fn enum_ne_variant() -> bool { Level::Mid(3) != Level::High { a: 3, b: 0 } }
+fn enum_ne_variant() -> bool { Level::Mid(3) != Level::High { a: 3, bit: 0 } }
 fn enum_lt_discriminant() -> bool { Level::Low < Level::Mid(0) }
-fn enum_lt_variant_over_fields() -> bool { Level::Mid(200) < Level::High { a: 0, b: 0 } }
-fn enum_lt_fields() -> bool { Level::High { a: 1, b: 9 } < Level::High { a: 2, b: 0 } }
+fn enum_lt_variant_over_fields() -> bool { Level::Mid(200) < Level::High { a: 0, bit: 0 } }
+fn enum_lt_fields() -> bool { Level::High { a: 1, bit: 9 } < Level::High { a: 2, bit: 0 } }
 fn enum_gt_payload() -> bool { Level::Mid(5) > Level::Mid(4) }
 
 fn option_none_lowest() -> bool { let a: Option<u8> = None; a < Some(0u8) }

@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Derives, FieldsForm, FunctionId, Ir, ReprForm, TypeData, TypeId, TypeKind, ValueType, VariantData};
+use piperine_ir::{Derives, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::Error;
 use crate::print::{RealLift, Text, ExpressionPrinter};
@@ -45,20 +45,20 @@ impl<'a> TypeItems<'a> {
         }
         let mut lifted = BTreeSet::new();
         for body in ir.bodies() {
-            for param in body.params().iter().filter(|param| ir.is_composite_value(&param.ty)) {
-                Self::collect_aggregates(ir, &param.ty, &mut lifted);
+            for param in body.params().iter().filter(|param| ir.is_composite_value(&param.value_type)) {
+                Self::collect_aggregates(ir, &param.value_type, &mut lifted);
             }
         }
         // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15)
         let mut pinned = lifted.clone();
         for body in ir.bodies() {
             for param in body.params() {
-                Self::collect_aggregates(ir, &param.ty, &mut pinned);
+                Self::collect_aggregates(ir, &param.value_type, &mut pinned);
             }
         }
         let mut items = TypeItems { ir, names, optional, lifted, pinned };
         let held = std::mem::take(&mut items.lifted);
-        items.lifted = held.into_iter().filter(|index| items.holds_real(&Self::as_value(ir, TypeId(*index as u32)))).collect();
+        items.lifted = held.into_iter().filter(|index| items.holds_real(&Self::as_value(ir, IrTypeId(*index as u32)))).collect();
         items
     }
 
@@ -70,8 +70,8 @@ impl<'a> TypeItems<'a> {
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 if found.insert(id.index()) {
                     match &ir.type_data(*id).kind {
-                        TypeKind::Struct { fields, .. } => fields.iter().for_each(|(_, field)| Self::collect_aggregates(ir, field, found)),
-                        TypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| &v.fields).for_each(|(_, field)| Self::collect_aggregates(ir, field, found)),
+                        ModelTypeKind::Struct { fields, .. } => fields.iter().for_each(|(_, field)| Self::collect_aggregates(ir, field, found)),
+                        ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| &v.fields).for_each(|(_, field)| Self::collect_aggregates(ir, field, found)),
                     }
                 }
             }
@@ -80,7 +80,7 @@ impl<'a> TypeItems<'a> {
     }
 
     /// The Rust name of type `id`.
-    pub fn name(&self, id: TypeId) -> &str {
+    pub fn name(&self, id: IrTypeId) -> &str {
         &self.names[id.index()]
     }
 
@@ -103,49 +103,49 @@ impl<'a> TypeItems<'a> {
                     return false;
                 }
                 match &self.ir.type_data(*id).kind {
-                    TypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited)),
-                    TypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited))),
+                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited)),
+                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited))),
                 }
             }
-            ValueType::Bool | ValueType::Unit | ValueType::UInt(_) | ValueType::Int(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
+            ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
         }
     }
 
     /// One Rust item per entry of the arena, in arena order.
     pub fn items(&self) -> Result<Vec<String>, Error> {
-        (0..self.ir.types().len()).map(|index| self.item(TypeId(index as u32))).collect()
+        (0..self.ir.types().len()).map(|index| self.item(IrTypeId(index as u32))).collect()
     }
 
     /// The item of type `id`: its doc comment, derives and definition.
-    fn item(&self, id: TypeId) -> Result<String, Error> {
+    fn item(&self, id: IrTypeId) -> Result<String, Error> {
         let data = self.ir.type_data(id);
         let generic = if self.holds_real(&Self::as_value(self.ir, id)) { "<R>" } else { "" };
         let fields = ExpressionPrinter::of_type(self.ir, data, false);
         let mut t = Text::new();
-        let kind = if matches!(data.kind, TypeKind::Struct { .. }) { "a struct" } else { "an enum" };
-        t.line(&format!("/// MSL `{}`, {kind}, written at {}:{}:{}.", data.path, data.origin.file, data.origin.line, data.origin.col));
+        let kind = if matches!(data.kind, ModelTypeKind::Struct { .. }) { "a struct" } else { "an enum" };
+        t.line(&format!("/// MSL `{}`, {kind}, written at {}:{}:{}.", data.path, data.origin.file, data.origin.line, data.origin.column));
         t.line("#[allow(dead_code)]");
         if let Some(derive) = Self::derive_line(&self.derives_of(id)) {
             t.line(&derive);
         }
         let name = self.name(id);
         match &data.kind {
-            TypeKind::Struct { form, fields: list } => {
+            ModelTypeKind::Struct { form, fields: list } => {
                 let parts = self.fields(&fields, data, list)?;
                 match form {
-                    FieldsForm::Named => {
+                    TypeFieldsForm::Named => {
                         t.line(&format!("pub struct {name}{generic} {{"));
                         t.indented(|t| parts.iter().for_each(|(field, ty)| t.line(&format!("pub {field}: {ty},"))));
                         t.line("}");
                     }
-                    FieldsForm::Tuple => {
+                    TypeFieldsForm::Tuple => {
                         let types: Vec<String> = parts.iter().map(|(_, ty)| format!("pub {ty}")).collect();
                         t.line(&format!("pub struct {name}{generic}({});", types.join(", ")));
                     }
-                    FieldsForm::Unit => t.line(&format!("pub struct {name};")),
+                    TypeFieldsForm::Unit => t.line(&format!("pub struct {name};")),
                 }
             }
-            TypeKind::Enum { variants, .. } => {
+            ModelTypeKind::Enum { variants, .. } => {
                 // Rust allows a written discriminant only where no variant holds a field.
                 let explicit = variants.iter().all(|v| v.fields.is_empty()) && variants.iter().all(|v| isize::try_from(v.discriminant).is_ok());
                 t.line(&format!("pub enum {name}{generic} {{"));
@@ -154,10 +154,10 @@ impl<'a> TypeItems<'a> {
                     let parts = self.fields(&fields, data, &variant.fields)?;
                     let label = Text::ident(&variant.name);
                     let tail = match variant.form {
-                        FieldsForm::Unit if explicit => format!(" = {}", variant.discriminant),
-                        FieldsForm::Unit => String::new(),
-                        FieldsForm::Tuple => format!("({})", parts.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>().join(", ")),
-                        FieldsForm::Named => format!(" {{ {} }}", parts.iter().map(|(field, ty)| format!("{field}: {ty}")).collect::<Vec<_>>().join(", ")),
+                        TypeFieldsForm::Unit if explicit => format!(" = {}", variant.discriminant),
+                        TypeFieldsForm::Unit => String::new(),
+                        TypeFieldsForm::Tuple => format!("({})", parts.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>().join(", ")),
+                        TypeFieldsForm::Named => format!(" {{ {} }}", parts.iter().map(|(field, ty)| format!("{field}: {ty}")).collect::<Vec<_>>().join(", ")),
                     };
                     lines.push(format!("{label}{tail},"));
                 }
@@ -173,7 +173,7 @@ impl<'a> TypeItems<'a> {
         if data.derives.repr || !data.repr.is_derived() || self.pinned.contains(&id.index()) {
             text.push('\n');
             text.push_str(&self.carried_impls(id)?);
-        } else if self.optional.contains(&id.index()) && !(data.derives.default && matches!(data.kind, TypeKind::Struct { .. })) {
+        } else if self.optional.contains(&id.index()) && !(data.derives.default && matches!(data.kind, ModelTypeKind::Struct { .. })) {
             // `None` unpacks to the default of the payload (`Option::unwrap_or_default`)
             text.push('\n');
             text.push_str(&self.default_impl(id, &ExpressionPrinter::of_type(self.ir, data, true))?);
@@ -183,7 +183,7 @@ impl<'a> TypeItems<'a> {
 
     /// The derives type `id` is printed with: its own, and `Clone, Copy, PartialEq` when a param pin holds it (a type needs no `Repr`
     /// to be a param, §8.1.15, so the derives its pin needs do not come from the source).
-    fn derives_of(&self, id: TypeId) -> Derives {
+    fn derives_of(&self, id: IrTypeId) -> Derives {
         let mut derives = self.ir.type_data(id).derives;
         if self.pinned.contains(&id.index()) {
             derives.clone = true;
@@ -221,10 +221,10 @@ impl<'a> TypeItems<'a> {
     }
 
     /// The value type of arena entry `id`.
-    fn as_value(ir: &Ir, id: TypeId) -> ValueType {
+    fn as_value(ir: &Ir, id: IrTypeId) -> ValueType {
         match ir.type_data(id).kind {
-            TypeKind::Struct { .. } => ValueType::Struct(id),
-            TypeKind::Enum { .. } => ValueType::Enum(id),
+            ModelTypeKind::Struct { .. } => ValueType::Struct(id),
+            ModelTypeKind::Enum { .. } => ValueType::Enum(id),
         }
     }
 }
@@ -244,14 +244,14 @@ struct Shape {
 
 impl TypeItems<'_> {
     /// The head of an impl for type `id`: the name, at `f64` where the type holds a real.
-    fn head(&self, id: TypeId) -> String {
+    fn head(&self, id: IrTypeId) -> String {
         if self.holds_real(&Self::as_value(self.ir, id)) { format!("{}<f64>", self.name(id)) } else { self.name(id).to_string() }
     }
 
     /// `impl rt::pin::Carried` for type `id` (a struct concatenates its fields, first lowest; an
     /// enum lays out its tag, then the widest payload, padded with false levels, §2), and a
     /// `Default` unless the source derives one (a pin whose tag names no variant decodes as the default; `try_from_levels` is `None`).
-    fn carried_impls(&self, id: TypeId) -> Result<String, Error> {
+    fn carried_impls(&self, id: IrTypeId) -> Result<String, Error> {
         let data = self.ir.type_data(id);
         let derives = &self.derives_of(id);
         if !(derives.clone && derives.copy && derives.partial_eq) {
@@ -267,13 +267,13 @@ impl TypeItems<'_> {
         t.indented(|t| {
             written = match (&data.repr, &data.kind) {
                 (ReprForm::HandWritten { width, encode, decode }, _) => self.hand_written_carried(t, id, *width, *encode, *decode),
-                (ReprForm::Derived, TypeKind::Struct { form, fields }) => self.struct_carried(t, &printer, id, *form, fields),
-                (ReprForm::Derived, TypeKind::Enum { tag_levels, variants }) => self.enum_carried(t, &printer, id, *tag_levels, variants),
+                (ReprForm::Derived, ModelTypeKind::Struct { form, fields }) => self.struct_carried(t, &printer, id, *form, fields),
+                (ReprForm::Derived, ModelTypeKind::Enum { tag_levels, variants }) => self.enum_carried(t, &printer, id, *tag_levels, variants),
             };
         });
         written?;
         t.line("}");
-        let derived_default = derives.default && matches!(data.kind, TypeKind::Struct { .. });
+        let derived_default = derives.default && matches!(data.kind, ModelTypeKind::Struct { .. });
         if !derived_default {
             t.line("");
             t.line(&self.default_impl(id, &printer)?);
@@ -282,19 +282,19 @@ impl TypeItems<'_> {
     }
 
     /// The constructor of fields at `f64`: pieces of `Name { a: x, b: y }`, `Name(x, y)` or `Name`.
-    fn shape(&self, printer: &ExpressionPrinter<'_>, data: &TypeData, name: String, form: FieldsForm, fields: &[(String, ValueType)]) -> Result<Shape, Error> {
+    fn shape(&self, printer: &ExpressionPrinter<'_>, data: &TypeData, name: String, form: TypeFieldsForm, fields: &[(String, ValueType)]) -> Result<Shape, Error> {
         let types = fields.iter().map(|(field, ty)| printer.rust_type(ty, &format!("type {} field {field}", data.path))).collect::<Result<Vec<_>, _>>()?;
         let labels: Vec<String> = fields.iter().map(|(field, _)| Self::label(field)).collect();
         let bound: Vec<String> = (0..fields.len()).map(|k| Text::generated(&format!("field{k}"))).collect();
         let pattern = match form {
-            FieldsForm::Unit => name.clone(),
-            FieldsForm::Tuple => format!("{name}({})", bound.join(", ")),
-            FieldsForm::Named => format!("{name} {{ {} }}", labels.iter().zip(&bound).map(|(label, b)| format!("{label}: {b}")).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Unit => name.clone(),
+            TypeFieldsForm::Tuple => format!("{name}({})", bound.join(", ")),
+            TypeFieldsForm::Named => format!("{name} {{ {} }}", labels.iter().zip(&bound).map(|(label, b)| format!("{label}: {b}")).collect::<Vec<_>>().join(", ")),
         };
         let build = move |values: &[String]| match form {
-            FieldsForm::Unit => name.clone(),
-            FieldsForm::Tuple => format!("{name}({})", values.join(", ")),
-            FieldsForm::Named => format!("{name} {{ {} }}", labels.iter().zip(values).map(|(label, value)| format!("{label}: {value}")).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Unit => name.clone(),
+            TypeFieldsForm::Tuple => format!("{name}({})", values.join(", ")),
+            TypeFieldsForm::Named => format!("{name} {{ {} }}", labels.iter().zip(values).map(|(label, value)| format!("{label}: {value}")).collect::<Vec<_>>().join(", ")),
         };
         Ok(Shape { types, pattern, build: Box::new(build) })
     }
@@ -315,7 +315,7 @@ impl TypeItems<'_> {
     /// integer, level `k` being bit `k`. A `None` from `decode` is returned to the caller: it is
     /// `try_from_levels`'s result, and `decode` and `from_levels`, which cannot fail, give the
     /// type's default as an enum does for a tag that names no variant. No flag moves with the levels.
-    fn hand_written_carried(&self, t: &mut Text, id: TypeId, width: u32, encode: FunctionId, decode: FunctionId) -> Result<(), Error> {
+    fn hand_written_carried(&self, t: &mut Text, id: IrTypeId, width: u32, encode: FunctionId, decode: FunctionId) -> Result<(), Error> {
         let data = self.ir.type_data(id);
         let unsupported = |form: String| Error::Unsupported { form, path: format!("type {}", data.path), origin: data.origin.clone() };
         if !(1..=64).contains(&width) {
@@ -373,7 +373,7 @@ impl TypeItems<'_> {
     }
 
     /// The associated items of a struct's `Carried`: the fields concatenated, the first lowest.
-    fn struct_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: TypeId, form: FieldsForm, fields: &[(String, ValueType)]) -> Result<(), Error> {
+    fn struct_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId, form: TypeFieldsForm, fields: &[(String, ValueType)]) -> Result<(), Error> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
         let shape = self.shape(printer, data, self.name(id).to_string(), form, fields)?;
@@ -414,7 +414,7 @@ impl TypeItems<'_> {
     }
 
     /// The associated items of an enum's `Carried`: the tag, then the widest payload.
-    fn enum_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: TypeId, tag_levels: u32, variants: &[VariantData]) -> Result<(), Error> {
+    fn enum_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId, tag_levels: u32, variants: &[TypeVariantData]) -> Result<(), Error> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
         let tag_bytes = Self::tag_bytes(tag_levels);
@@ -523,14 +523,14 @@ impl TypeItems<'_> {
 
     /// `impl Default` for a type that does not derive one: every field its default; an enum is its
     /// first variant (an unknown value is the default, and an enum has none of its own, H.8 rule 4).
-    fn default_impl(&self, id: TypeId, printer: &ExpressionPrinter<'_>) -> Result<String, Error> {
+    fn default_impl(&self, id: IrTypeId, printer: &ExpressionPrinter<'_>) -> Result<String, Error> {
         let data = self.ir.type_data(id);
         let generic = self.holds_real(&Self::as_value(self.ir, id));
         let (impl_head, ty) = if generic { ("impl<R: Default> Default".to_string(), format!("{}<R>", self.name(id))) } else { ("impl Default".to_string(), self.name(id).to_string()) };
         let defaults = |count: usize| vec!["Default::default()".to_string(); count];
         let built = match &data.kind {
-            TypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields.len())),
-            TypeKind::Enum { variants, .. } => {
+            ModelTypeKind::Struct { form, fields } => (self.shape(printer, data, self.name(id).to_string(), *form, fields)?.build)(&defaults(fields.len())),
+            ModelTypeKind::Enum { variants, .. } => {
                 let first = variants.first().ok_or_else(|| Error::Unsupported { form: format!("the enum {} without a variant", data.path), path: format!("type {}", data.path), origin: data.origin.clone() })?;
                 let name = format!("{}::{}", self.name(id), Text::ident(&first.name));
                 (self.shape(printer, data, name, first.form, &first.fields)?.build)(&defaults(first.fields.len()))

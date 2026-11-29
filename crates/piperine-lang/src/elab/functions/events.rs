@@ -24,7 +24,7 @@ use crate::refusal::forms::EventFunctionForm;
 use crate::msl::Span;
 use crate::pom::{Arm, DeclId, DeclKind, ExprId, ExprKind, StmtId, StmtKind};
 use crate::types::{Callee, Substitution, Ty};
-use piperine_ir::{Constant, Expr, ValueType};
+use piperine_ir::{TypeConstant, Expression, ValueType};
 
 
 impl FunctionLowering<'_, '_, '_> {
@@ -149,7 +149,7 @@ impl FunctionLowering<'_, '_, '_> {
         while let Some(step) = steps.pop() {
             let flow = match step {
                 Step::Iterate(variable, value) => {
-                    scope.values.unrolled.bind(variable, Constant::Int(value));
+                    scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
                     Flow::Next
                 }
                 Step::Leave(variable) => {
@@ -267,7 +267,7 @@ impl FunctionLowering<'_, '_, '_> {
         let mut lowered = self.values().lower_expr(scope, cond)?;
         if negated {
             let origin = self.expr_origin(cond);
-            lowered = self.emit(Expr::Unary { op: piperine_ir::UnaryOp::Not, expr: lowered }, ValueType::Bool, origin);
+            lowered = self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: lowered }, ValueType::Bool, origin);
         }
         let span = self.state.design.expr_node(cond).span;
         self.digital().add_conjunct(scope, lowered, locals, span, disjunct)

@@ -16,7 +16,7 @@
 //! the body's own nodes and carriers, and is used as it is.
 
 use crate::elab::structure::StructureLowering;
-use piperine_ir::{BodyNode, Carrier, CarrierRole, ExprId as LoweredExpr, NodeRole, Origin, Reach, ReachedItem, Terminal, ValueType};
+use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, NodeRole, IrOrigin, Reach, ReachedItem, Terminal, ValueType};
 
 use crate::refusal::forms::ValueForm;
 use crate::elab::structure::body::NodePlan;
@@ -67,7 +67,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// A field read `c.x` as a value: the carrier, the param or the `let` of the child it names.
-    pub(in crate::elab) fn lower_field(&mut self, scope: &mut Scope, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_field(&mut self, scope: &mut Scope, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         let (frame, item) = self.reached_item(scope, expr)?;
         let substitution = self.state.structure.frames[frame].substitution.clone();
@@ -351,7 +351,7 @@ impl StructureLowering<'_, '_, '_> {
         for flat in 0..shape.count() {
             let element = format!("{}{name}{}", self.state.structure.frames[frame].prefix, shape.subscripts(flat));
             let origin = self.state.locator.decl(decl);
-            let spec = BodyNode { name: element.clone(), nature, role: NodeRole::Reached, init: None, origin: origin.clone() };
+            let spec = BodyNode { name: element.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
             let plan = NodePlan { name: element, role: NodeRole::Reached, nature, init: None, origin };
             self.state.digital.structure.nodes.push((spec, plan));
             self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Node { node: first + flat as u32, child_node: offset + flat as u32 } });
@@ -469,7 +469,7 @@ impl StructureLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         for index in indexes {
             match self.state.consts.value(index, &bindings) {
-                Ok(piperine_ir::Constant::Int(ordinal)) if ordinal >= 0 => key.iteration.push(ordinal as u64),
+                Ok(piperine_ir::TypeConstant::Integer(ordinal)) if ordinal >= 0 => key.iteration.push(ordinal as u64),
                 _ => {
                     let span = self.state.design.expr_node(index).span;
                     self.digital().not_folded(scope, span, "the index of a generated instance");
@@ -522,7 +522,7 @@ impl StructureLowering<'_, '_, '_> {
             Some(child) => (child, self.own_node_slot(self.state.structure.frames[frame].module, decl)?),
             None => self.nested_slot(frame, decl, ReachedKind::Node)?,
         };
-        let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, init: None, origin: origin.clone() };
+        let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
         let plan = NodePlan { name, role: NodeRole::Reached, nature, init: None, origin };
         self.state.digital.structure.nodes.push((spec, plan));
         let node = self.state.digital.structure.nodes.len() as u32 - 1;
@@ -546,7 +546,7 @@ impl StructureLowering<'_, '_, '_> {
             Some(child) => (child, self.own_carrier_slot(self.state.structure.frames[frame].module, decl)?),
             None => self.nested_slot(frame, decl, ReachedKind::Carrier)?,
         };
-        let carrier = Carrier { name, ty, role: CarrierRole::Reached, init: None, origin: self.state.locator.decl(decl), count: None };
+        let carrier = Carrier { name, value_type: ty, role: CarrierRole::Reached, initial_value: None, origin: self.state.locator.decl(decl), count: None };
         let index = self.digital().add_carrier(carrier);
         self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Carrier { carrier: index, child_carrier } });
         self.state.structure.frames[frame].carriers.insert(decl, index);

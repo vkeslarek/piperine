@@ -17,7 +17,7 @@
 //!   first hop's module that names it (`Elaboration::nested_slot`).
 
 use crate::elab::structure::StructureLowering;
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use crate::refusal::forms::ValueForm;
 use crate::elab::consts::Bindings;
@@ -223,7 +223,7 @@ impl StructureLowering<'_, '_, '_> {
         within.values.keys = self.frame_bindings(parent);
         if let Some(iteration) = iteration {
             for (variable, value) in &iteration.values {
-                within.values.unrolled.bind(*variable, Constant::Int(*value));
+                within.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
             }
             within.digital.ordinals = iteration.ordinals.clone();
         }
@@ -309,7 +309,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut ordinals = Vec::new();
         for index in indexes {
             match self.state.consts.value(*index, &bindings) {
-                Ok(Constant::Int(ordinal)) if ordinal >= 0 => ordinals.push(ordinal as u64),
+                Ok(TypeConstant::Integer(ordinal)) if ordinal >= 0 => ordinals.push(ordinal as u64),
                 _ => {
                     let span = self.state.design.expr_node(*index).span;
                     self.digital().not_folded(scope, span, "the index of a generated instance");

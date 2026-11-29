@@ -74,6 +74,12 @@ impl StructureRules {
         text
     }
 
+    /// The Rust files of the workspace named `mod.rs`: a module with children is `x.rs` beside `x/`
+    /// (Q6), so the tab of an editor says what the file is.
+    pub fn mod_rs_files(tree: &SourceTree) -> Vec<String> {
+        tree.files().iter().filter(|file| file.path().file_name().is_some_and(|name| name == "mod.rs")).map(|file| file.path().display().to_string()).collect()
+    }
+
     /// No module is named `utils`, `helpers`, `misc` or `common` outside test support.
     pub fn empty_module_names(scan: &ItemScan) -> Findings {
         let mut findings = Findings::new();
@@ -83,5 +89,21 @@ impl StructureRules {
             }
         }
         findings
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_named_mod_rs_is_found_and_a_module_file_beside_its_directory_is_not() {
+        let tree = SourceTree::of_sources(&[
+            ("crates/demo/src/lib.rs", "pub mod math;\n"),
+            ("crates/demo/src/math.rs", "pub mod linear;\n"),
+            ("crates/demo/src/math/linear.rs", ""),
+            ("crates/demo/src/old/mod.rs", ""),
+        ]);
+        assert_eq!(StructureRules::mod_rs_files(&tree), vec!["crates/demo/src/old/mod.rs".to_string()]);
     }
 }

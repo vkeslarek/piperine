@@ -10,7 +10,7 @@
 //! `P0001` naming it (D6).
 
 use super::AnalogLowering;
-use piperine_ir::{DelaySite, Env, Expr, ExprId as LoweredExpr, Origin, ValueType};
+use piperine_ir::{DelaySite, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
@@ -20,9 +20,9 @@ use crate::pom::ExprId;
 impl AnalogLowering<'_, '_, '_> {
     /// A `delay` call read as a value: `Expr::Delay(k)`. The site is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_delay(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_delay(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&call).copied() {
-            return Some(self.emit(Expr::Delay(site), ValueType::F64, origin));
+            return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
         }
         let span = self.state.design.expr_node(call).span;
         let [input, time, rest @ ..] = args else { return None };
@@ -47,7 +47,7 @@ impl AnalogLowering<'_, '_, '_> {
         let site = self.state.digital.structure.delays.len() as u32;
         self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].delays.insert(call, site);
-        Some(self.emit(Expr::Delay(site), ValueType::F64, origin))
+        Some(self.emit(Expression::Delay(site), ValueType::F64, origin))
     }
 
     /// Whether the lowered expression `expr` is constant during an analysis (§14.4.1): it reads
@@ -59,10 +59,10 @@ impl AnalogLowering<'_, '_, '_> {
             if !seen.insert(e) {
                 continue;
             }
-            let Some(kind) = self.state.builder.expr_kind(e) else { return false };
+            let Some(kind) = self.state.builder.expression_kind(e) else { return false };
             match kind {
-                Expr::Real(_) | Expr::Bool(_) | Expr::Int(_) | Expr::Unit | Expr::Param(_) | Expr::SessionParameter { .. } | Expr::Env(Env::Temperature | Env::TemperatureGiven | Env::Analysis(_)) => {}
-                Expr::Probe { .. } | Expr::Flow { .. } | Expr::Env(_) | Expr::Carrier(_) | Expr::Previous(_) | Expr::Fired(_) | Expr::Derivative(_) | Expr::Delay(_) | Expr::Noise(_) | Expr::Stim { .. } | Expr::Limit { .. } | Expr::Local(_) => return false,
+                Expression::Real(_) | Expression::Bool(_) | Expression::Integer(_) | Expression::Unit | Expression::Param(_) | Expression::SessionParameter { .. } | Expression::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) => {}
+                Expression::Probe { .. } | Expression::Flow { .. } | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::Limit { .. } | Expression::Local(_) => return false,
                 _ => {}
             }
             open.extend(kind.operands());

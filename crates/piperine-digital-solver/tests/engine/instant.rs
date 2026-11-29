@@ -502,7 +502,7 @@ impl Driver {
 
     /// A driver of `commits` to a pin of `layout`.
     fn on(layout: &'static piperine_abi::raw::Layout<'static>, commits: Vec<Vec<u8>>) -> piperine_abi::caller::Handle {
-        use piperine_abi::raw::{Statement, role};
+        use piperine_abi::raw::{ShapeStatement, role};
         use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf};
         let mut shape = ShapeBuf::new();
         let go = shape.pin(PinSpec::event("go", role::PORT));
@@ -510,7 +510,7 @@ impl Driver {
         shape.reaction(ReactionSpec {
             name: "drive",
             on: vec![go],
-            writes: commits.iter().map(|value| Statement { pin: out, offset: 0, len: value.len() as u32, flags: 0, min_after: 0.0 }).collect(),
+            writes: commits.iter().map(|value| ShapeStatement { pin: out, offset: 0, len: value.len() as u32, flags: 0, min_after: 0.0 }).collect(),
             ..ReactionSpec::default()
         });
         let driver: &'static Driver = Box::leak(Box::new(Driver { commits, shape: shape.freeze() }));

@@ -1,10 +1,10 @@
 //! Resolved nets in the IR (resolved-nets RN-03): a carrier of role `Resolved { driven }` reads the resolved value of
-//! type `V` and is written with the driven type `X`, `Expr::Others` reads what the other drives resolve to,
-//! `Expr::Resolve` combines the present drives of a resolver body through one instance of `resolve` per count, a net's
+//! type `V` and is written with the driven type `X`, `Expression::Others` reads what the other drives resolve to,
+//! `Expression::Resolve` combines the present drives of a resolver body through one instance of `resolve` per count, a net's
 //! `Resolution` names its resolver, drives and holders, and `Ir::check` refuses each form that does not fit.
 
 use piperine_ir::{
-    BodyId, BodySpec, Broken, Carrier, Child, CarrierRole, Drive, Expr, ExprId, FunctionId, FunctionSpec, Holder, InstanceId, InstanceSpec, Ir, IrBuilder, Local, NetSpec, Origin, Resolution, ValueType,
+    BodyId, BodySpec, Broken, Carrier, Child, CarrierRole, Drive, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Holder, InstanceId, InstanceSpec, Ir, IrBuilder, Local, BuildNetSpec, IrOrigin, IrResolution, ValueType,
 };
 
 /// The designs of the resolved-nets tests: a source, a resolver, and the instances of the `Resolve` that join them.
@@ -13,8 +13,8 @@ struct ResolvedNets;
 impl ResolvedNets {
     const FILE: &'static str = "count.msl";
 
-    fn origin(line: u32) -> Origin {
-        Origin { file: ResolvedNets::FILE.into(), line, col: 5 }
+    fn origin(line: u32) -> IrOrigin {
+        IrOrigin { file: ResolvedNets::FILE.into(), line, column: 5 }
     }
 
     fn spec(name: &str) -> BodySpec {
@@ -25,15 +25,15 @@ impl ResolvedNets {
             nodes: vec![],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],
         }
     }
 
-    fn expr(b: &mut IrBuilder, kind: Expr, ty: ValueType, line: u32) -> ExprId {
-        b.expr(kind, ty, ResolvedNets::origin(line))
+    fn expression(b: &mut IrBuilder, kind: Expression, value_type: ValueType, line: u32) -> ExpressionId {
+        b.expression(kind, value_type, ResolvedNets::origin(line))
     }
 
     /// `resolve::<k>` of the nature, for each `k` in `0..=2`: it takes `[bool; k]` and returns `u8`; `returns` is the
@@ -41,13 +41,13 @@ impl ResolvedNets {
     fn instances(b: &mut IrBuilder, wrong: Option<(usize, ValueType)>) -> Vec<FunctionId> {
         (0..=2usize)
             .map(|count| {
-                let ret = wrong.as_ref().filter(|(at, _)| *at == count).map_or(ValueType::UInt(8), |(_, ty)| ty.clone());
-                let body = ResolvedNets::expr(b, Expr::Int(0), ret.clone(), 2);
-                b.function(FunctionSpec {
+                let return_type = wrong.as_ref().filter(|(at, _)| *at == count).map_or(ValueType::UnsignedInteger(8), |(_, value_type)| value_type.clone());
+                let body = ResolvedNets::expression(b, Expression::Integer(0), return_type.clone(), 2);
+                b.function(BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: ResolvedNets::origin(2),
-                    params: vec![Local { name: "drives".into(), ty: ValueType::Array(Box::new(ValueType::Bool), count as u64), mutable: false }],
-                    ret,
+                    params: vec![Local { name: "drives".into(), value_type: ValueType::Array(Box::new(ValueType::Bool), count as u64), mutable: false }],
+                    return_type,
                     locals: vec![],
                     body,
                 })
@@ -60,23 +60,23 @@ impl ResolvedNets {
     fn resolver(b: &mut IrBuilder, by_count: Vec<FunctionId>, drives: Vec<u32>) -> BodyId {
         let body = b.body(ResolvedNets::spec("Count$resolve~2"));
         for name in ["d0", "d1"] {
-            b.carrier(body, Carrier { name: name.into(), ty: ValueType::Bool, role: CarrierRole::In, init: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
+            b.carrier(body, Carrier { name: name.into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
         }
-        b.carrier(body, Carrier { name: "v".into(), ty: ValueType::UInt(8), role: CarrierRole::Out, init: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
-        let value = ResolvedNets::expr(b, Expr::Resolve { by_count, drives, except: None }, ValueType::UInt(8), 3);
+        b.carrier(body, Carrier { name: "v".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Out, initial_value: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
+        let value = ResolvedNets::expression(b, Expression::Resolve { by_count, drives, except: None }, ValueType::UnsignedInteger(8), 3);
         b.drive(body, Drive { carrier: 2, value, after: None, origin: ResolvedNets::origin(3), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
 
     /// The holder body `Source`: `w` is resolved (value `u8`, driven `bool`), driven with `true`, and `seen` follows
     /// `w.others()`.
-    fn source(b: &mut IrBuilder, driven: ValueType, drive_value: Expr, drive_ty: ValueType) -> BodyId {
+    fn source(b: &mut IrBuilder, driven: ValueType, drive_value: Expression, drive_ty: ValueType) -> BodyId {
         let body = b.body(ResolvedNets::spec("Source"));
-        b.carrier(body, Carrier { name: "w".into(), ty: ValueType::UInt(8), role: CarrierRole::Resolved { driven, port: true }, init: None, origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
-        b.carrier(body, Carrier { name: "seen".into(), ty: ValueType::UInt(8), role: CarrierRole::Signal, init: Some(piperine_ir::Constant::Int(0)), origin: ResolvedNets::origin(5), count: None }).expect("a body this builder handed out");
-        let drive = ResolvedNets::expr(b, drive_value, drive_ty, 4);
+        b.carrier(body, Carrier { name: "w".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Resolved { driven, port: true }, initial_value: None, origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
+        b.carrier(body, Carrier { name: "seen".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Signal, initial_value: Some(piperine_ir::TypeConstant::Integer(0)), origin: ResolvedNets::origin(5), count: None }).expect("a body this builder handed out");
+        let drive = ResolvedNets::expression(b, drive_value, drive_ty, 4);
         b.drive(body, Drive { carrier: 0, value: drive, after: None, origin: ResolvedNets::origin(4), element: None, path: vec![] }).expect("a body this builder handed out");
-        let others = ResolvedNets::expr(b, Expr::Others(0), ValueType::UInt(8), 5);
+        let others = ResolvedNets::expression(b, Expression::Others(0), ValueType::UnsignedInteger(8), 5);
         b.drive(body, Drive { carrier: 1, value: others, after: None, origin: ResolvedNets::origin(5), element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
@@ -91,22 +91,22 @@ impl ResolvedNets {
     /// writes.
     fn design_held(mut b: IrBuilder, source: BodyId, resolver: BodyId, holders: &dyn Fn(InstanceId) -> Vec<Option<Holder>>) -> Ir {
         let top = b.next_instance_id();
-        let value = b.net(NetSpec { path: "Source.w".into(), ty: ValueType::UInt(8), declared_by: top, init: None, origin: ResolvedNets::origin(4) });
-        let seen = b.net(NetSpec { path: "Source.seen".into(), ty: ValueType::UInt(8), declared_by: top, init: Some(piperine_ir::Constant::Int(0)), origin: ResolvedNets::origin(5) });
-        let drive = |b: &mut IrBuilder, k: u32| b.net(NetSpec { path: format!("Source.w$drive{k}"), ty: ValueType::Bool, declared_by: top, init: None, origin: ResolvedNets::origin(4) });
+        let value = b.net(BuildNetSpec { path: "Source.w".into(), value_type: ValueType::UnsignedInteger(8), declared_by: top, initial_value: None, origin: ResolvedNets::origin(4) });
+        let seen = b.net(BuildNetSpec { path: "Source.seen".into(), value_type: ValueType::UnsignedInteger(8), declared_by: top, initial_value: Some(piperine_ir::TypeConstant::Integer(0)), origin: ResolvedNets::origin(5) });
+        let drive = |b: &mut IrBuilder, k: u32| b.net(BuildNetSpec { path: format!("Source.w$drive{k}"), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: ResolvedNets::origin(4) });
         let (first, second) = (drive(&mut b, 0), drive(&mut b, 1));
-        let others = b.net(NetSpec { path: "Source.w$others0".into(), ty: ValueType::UInt(8), declared_by: top, init: None, origin: ResolvedNets::origin(4) });
+        let others = b.net(BuildNetSpec { path: "Source.w$others0".into(), value_type: ValueType::UnsignedInteger(8), declared_by: top, initial_value: None, origin: ResolvedNets::origin(4) });
         let root = b.instance(InstanceSpec { path: "Source".into(), name: "Source".into(), body: source, parent: None, nodes: vec![], params: vec![], origin: ResolvedNets::origin(1) });
         b.bind_nets(root, vec![value, seen]).unwrap();
         let child = b.instance(InstanceSpec { path: "Source.w$resolve".into(), name: "w$resolve".into(), body: resolver, parent: Some(root), nodes: vec![], params: vec![], origin: ResolvedNets::origin(4) });
         b.bind_nets(child, vec![first, second, value]).unwrap();
-        b.resolve_net(value, Resolution { resolver: child, driven: ValueType::Bool, drives: vec![first, second], holders: holders(root), others: vec![(0, others)] }).unwrap();
+        b.resolve_net(value, IrResolution { resolver: child, driven: ValueType::Bool, drives: vec![first, second], holders: holders(root), others: vec![(0, others)] }).unwrap();
         b.finish(root)
     }
 
     /// The whole design with the drive written as `drive_value` of type `drive_ty` for a carrier driven with `driven`,
     /// and the `Resolve` of the resolver given by `by_count` over `drives`.
-    fn checked(driven: ValueType, drive_value: Expr, drive_ty: ValueType, wrong: Option<(usize, ValueType)>, drives: Vec<u32>) -> (Ir, Vec<Broken>) {
+    fn checked(driven: ValueType, drive_value: Expression, drive_ty: ValueType, wrong: Option<(usize, ValueType)>, drives: Vec<u32>) -> (Ir, Vec<Broken>) {
         let mut b = IrBuilder::new();
         let by_count = ResolvedNets::instances(&mut b, wrong);
         let resolver = ResolvedNets::resolver(&mut b, by_count, drives);
@@ -126,7 +126,7 @@ impl NetHolders {
         let mut b = IrBuilder::new();
         let by_count = ResolvedNets::instances(&mut b, None);
         let resolver = ResolvedNets::resolver(&mut b, by_count, vec![0, 1]);
-        let source = ResolvedNets::source(&mut b, ValueType::Bool, Expr::Bool(true), ValueType::Bool);
+        let source = ResolvedNets::source(&mut b, ValueType::Bool, Expression::Bool(true), ValueType::Bool);
         ResolvedNets::design_held(b, source, resolver, holders).check()
     }
 }
@@ -135,7 +135,7 @@ impl NetHolders {
 fn a_resolved_net_is_built_checked_and_printed() {
     // RN-03: a `Resolved` carrier is driven with its driven type, `others()` reads the value type, `Resolve` is typed by
     // its instances' result, and the net records its resolver, drives and holders.
-    let (ir, broken) = ResolvedNets::checked(ValueType::Bool, Expr::Bool(true), ValueType::Bool, None, vec![0, 1]);
+    let (ir, broken) = ResolvedNets::checked(ValueType::Bool, Expression::Bool(true), ValueType::Bool, None, vec![0, 1]);
     assert_eq!(broken, vec![], "a well formed resolved net");
 
     let printed = ir.to_string();
@@ -162,25 +162,25 @@ fn a_resolved_net_is_built_checked_and_printed() {
 #[test]
 fn a_resolve_with_a_missing_count_or_another_type_is_refused() {
     // RN-03: `by_count` has one instance per count `0..=drives`, each taking `[X; k]` and returning `V`.
-    let (_, short) = ResolvedNets::checked(ValueType::Bool, Expr::Bool(true), ValueType::Bool, None, vec![0, 1, 1]);
+    let (_, short) = ResolvedNets::checked(ValueType::Bool, Expression::Bool(true), ValueType::Bool, None, vec![0, 1, 1]);
     assert!(short.iter().any(|e| e.what.contains("names 3 instances of the function for 3 drives; it needs one per count 0..=3")), "a missing count: {short:#?}");
 
-    let (_, other) = ResolvedNets::checked(ValueType::Bool, Expr::Bool(true), ValueType::Bool, Some((1, ValueType::F64)), vec![0, 1]);
+    let (_, other) = ResolvedNets::checked(ValueType::Bool, Expression::Bool(true), ValueType::Bool, Some((1, ValueType::F64)), vec![0, 1]);
     assert!(other.iter().any(|e| e.what.contains("instance 1 (`resolve~1`) returns f64")), "an instance of another result type: {other:#?}");
 
-    let (_, mixed) = ResolvedNets::checked(ValueType::Bool, Expr::Bool(true), ValueType::Bool, None, vec![0, 2]);
+    let (_, mixed) = ResolvedNets::checked(ValueType::Bool, Expression::Bool(true), ValueType::Bool, None, vec![0, 2]);
     assert!(mixed.iter().any(|e| e.what.contains("`resolve` drives hold two types, bool and u8")), "drives of two types: {mixed:#?}");
 
     // a drive of a resolved carrier writes the driven type, not the value type
-    let (_, wrong_drive) = ResolvedNets::checked(ValueType::Bool, Expr::Int(1), ValueType::UInt(8), None, vec![0, 1]);
+    let (_, wrong_drive) = ResolvedNets::checked(ValueType::Bool, Expression::Integer(1), ValueType::UnsignedInteger(8), None, vec![0, 1]);
     assert!(wrong_drive.iter().any(|e| e.what.contains("the value of a drive must be bool, found u8")), "a drive of the value type is refused: {wrong_drive:#?}");
 
     // `others()` reads a resolved carrier only
     let mut b = IrBuilder::new();
     let by_count = ResolvedNets::instances(&mut b, None);
     let resolver = ResolvedNets::resolver(&mut b, by_count, vec![0, 1]);
-    let source = ResolvedNets::source(&mut b, ValueType::Bool, Expr::Bool(true), ValueType::Bool);
-    let signal_others = ResolvedNets::expr(&mut b, Expr::Others(1), ValueType::UInt(8), 6);
+    let source = ResolvedNets::source(&mut b, ValueType::Bool, Expression::Bool(true), ValueType::Bool);
+    let signal_others = ResolvedNets::expression(&mut b, Expression::Others(1), ValueType::UnsignedInteger(8), 6);
     b.drive(source, Drive { carrier: 1, value: signal_others, after: None, origin: ResolvedNets::origin(6), element: None, path: vec![] }).expect("a body this builder handed out");
     let broken = ResolvedNets::design(b, source, resolver).check();
     assert!(broken.iter().any(|e| e.what.contains("`others()` of carrier 1, which is not a resolved carrier")), "others() of a signal: {broken:#?}");
@@ -195,16 +195,16 @@ impl Placement {
     fn broken(port: bool, bound: Vec<Option<u32>>) -> Vec<Broken> {
         let mut b = IrBuilder::new();
         let holder = b.body(ResolvedNets::spec("Holder"));
-        b.carrier(holder, Carrier { name: "a".into(), ty: ValueType::Bool, role: CarrierRole::In, init: None, origin: ResolvedNets::origin(2), count: None }).expect("a body this builder handed out");
-        b.carrier(holder, Carrier { name: "w".into(), ty: ValueType::UInt(8), role: CarrierRole::Resolved { driven: ValueType::Bool, port }, init: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
+        b.carrier(holder, Carrier { name: "a".into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: ResolvedNets::origin(2), count: None }).expect("a body this builder handed out");
+        b.carrier(holder, Carrier { name: "w".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Resolved { driven: ValueType::Bool, port }, initial_value: None, origin: ResolvedNets::origin(3), count: None }).expect("a body this builder handed out");
         let parent = b.body(BodySpec { children: vec![Child { name: "h".into(), body: holder, nodes: vec![], params: vec![], origin: ResolvedNets::origin(5) }], ..ResolvedNets::spec("Parent") });
-        b.carrier(parent, Carrier { name: "x".into(), ty: ValueType::Bool, role: CarrierRole::Signal, init: Some(piperine_ir::Constant::Bool(false)), origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
-        b.carrier(parent, Carrier { name: "y".into(), ty: ValueType::UInt(8), role: CarrierRole::Signal, init: Some(piperine_ir::Constant::Int(0)), origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
+        b.carrier(parent, Carrier { name: "x".into(), value_type: ValueType::Bool, role: CarrierRole::Signal, initial_value: Some(piperine_ir::TypeConstant::Bool(false)), origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
+        b.carrier(parent, Carrier { name: "y".into(), value_type: ValueType::UnsignedInteger(8), role: CarrierRole::Signal, initial_value: Some(piperine_ir::TypeConstant::Integer(0)), origin: ResolvedNets::origin(4), count: None }).expect("a body this builder handed out");
         b.bind_child_carriers(parent, 0, bound).expect("a body this builder handed out");
         let top = b.next_instance_id();
-        let net = |b: &mut IrBuilder, path: &str, ty: ValueType, init: piperine_ir::Constant| b.net(NetSpec { path: path.into(), ty, declared_by: top, init: Some(init), origin: ResolvedNets::origin(4) });
-        let x = net(&mut b, "Parent.x", ValueType::Bool, piperine_ir::Constant::Bool(false));
-        let y = net(&mut b, "Parent.y", ValueType::UInt(8), piperine_ir::Constant::Int(0));
+        let net = |b: &mut IrBuilder, path: &str, value_type: ValueType, initial_value: piperine_ir::TypeConstant| b.net(BuildNetSpec { path: path.into(), value_type, declared_by: top, initial_value: Some(initial_value), origin: ResolvedNets::origin(4) });
+        let x = net(&mut b, "Parent.x", ValueType::Bool, piperine_ir::TypeConstant::Bool(false));
+        let y = net(&mut b, "Parent.y", ValueType::UnsignedInteger(8), piperine_ir::TypeConstant::Integer(0));
         let root = b.instance(InstanceSpec { path: "Parent".into(), name: "Parent".into(), body: parent, parent: None, nodes: vec![], params: vec![], origin: ResolvedNets::origin(1) });
         b.bind_nets(root, vec![x, y]).unwrap();
         let child = b.instance(InstanceSpec { path: "Parent.h".into(), name: "h".into(), body: holder, parent: Some(root), nodes: vec![], params: vec![], origin: ResolvedNets::origin(5) });

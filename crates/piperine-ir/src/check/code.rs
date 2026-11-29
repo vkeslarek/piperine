@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::walk::{CodeWalk, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
-use crate::ids::{ExprId, FunctionId};
+use crate::ids::{ExpressionId, FunctionId};
 use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Projection, ValueType};
 
 impl TypeCheck<'_> {
@@ -23,7 +23,7 @@ impl TypeCheck<'_> {
         let mut graph: Vec<BTreeSet<FunctionId>> = Vec::new();
         for function in &ir.functions {
             let mut walk = CodeWalk::new(Owner::of_function(function), function.params.len());
-            self.require_type(&walk, function.body, &function.ret);
+            self.require_type(&walk, function.body, &function.return_type);
             self.walk_from(&mut walk, WalkStep::Expression(function.body, WalkPosition::top()));
             graph.push(walk.calls);
         }
@@ -43,8 +43,8 @@ impl TypeCheck<'_> {
         self.child_param_values(body);
         if let Some(analog) = &body.analog {
             let mut walk = CodeWalk::new(Owner::of_body(ir, body, true, format!("body {}", body.name)), 0);
-            for &stmt in analog {
-                self.walk_from(&mut walk, WalkStep::Statement(stmt, WalkPosition::top(), true));
+            for &statement in analog {
+                self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
             }
             self.site_uses(&walk);
             analog_calls.extend(walk.calls);
@@ -54,12 +54,12 @@ impl TypeCheck<'_> {
         self.primitive_inputs(body);
         for (k, reaction) in body.reactions.iter().enumerate() {
             let mut owner = Owner::of_body(ir, body, false, format!("body {} reaction {k}", body.name));
-            owner.locals = reaction.locals.iter().map(|l| l.ty.clone()).collect();
+            owner.locals = reaction.locals.iter().map(|l| l.value_type.clone()).collect();
             owner.mutable = reaction.locals.iter().map(|l| l.mutable).collect();
             owner.reaction = true;
             let mut walk = CodeWalk::new(owner, 0);
-            for &stmt in &reaction.stmts {
-                self.walk_from(&mut walk, WalkStep::Statement(stmt, WalkPosition::top(), false));
+            for &statement in &reaction.statements {
+                self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), false));
             }
         }
     }
@@ -72,11 +72,11 @@ impl TypeCheck<'_> {
             let Some(child) = body.children.get(ci) else { continue };
             let callee = ir.bodies.get(child.body.index());
             for (p, value) in list {
-                let ChildValue::Expr(e) = value else { continue };
+                let ChildValue::Expression(e) = value else { continue };
                 let Some(param) = callee.and_then(|b| b.params.get(*p as usize)) else { continue };
                 let item = format!("body {} child {} param {}", body.name, child.name, param.name);
                 let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, item.clone()), 0);
-                self.require_type(&walk, *e, &param.ty);
+                self.require_type(&walk, *e, &param.value_type);
                 self.walk_from(&mut walk, WalkStep::Expression(*e, WalkPosition::top()));
                 ClassCheck { reader: self.reader, findings: &mut *self.findings }.parent_reads(&item, *e);
             }
@@ -92,7 +92,7 @@ impl TypeCheck<'_> {
             if let Some(c) = body.carriers.get(drive.carrier as usize) {
                 let held = match &c.role {
                     CarrierRole::Resolved { driven, .. } => driven,
-                    _ => &c.ty,
+                    _ => &c.value_type,
                 };
                 if let Some(written) = self.drive_type(&walk, &drive.origin, drive.carrier, held, drive.element, &drive.path) {
                     self.carried(&walk, drive.value, &written, "the value of a drive");
@@ -119,7 +119,7 @@ impl TypeCheck<'_> {
             guarded.event = Some(k as u32);
             let mut walk = CodeWalk::new(guarded, 0);
             match event.source {
-                EventSource::Cross { e, ttol, etol } => {
+                EventSource::Cross { expression: e, ttol, etol } => {
                     for id in [e].into_iter().chain(ttol).chain(etol) {
                         self.walk_from(&mut walk, WalkStep::Expression(id, WalkPosition::top()));
                     }
@@ -148,11 +148,11 @@ impl TypeCheck<'_> {
             self.walk_from(&mut walk, WalkStep::Expression(enabled, WalkPosition::top()));
         }
         for (k, site) in body.derivatives.iter().enumerate() {
-            let roots: Vec<ExprId> = [site.state].into_iter().chain(site.abstol).collect();
+            let roots: Vec<ExpressionId> = [site.state].into_iter().chain(site.abstol).collect();
             self.value_input(body, format!("body {} derivative {k}", body.name), &roots);
         }
         for (k, site) in body.delays.iter().enumerate() {
-            let roots: Vec<ExprId> = [site.input, site.time].into_iter().chain(site.maximum).collect();
+            let roots: Vec<ExpressionId> = [site.input, site.time].into_iter().chain(site.maximum).collect();
             self.value_input(body, format!("body {} delay {k}", body.name), &roots);
         }
         for (k, source) in body.noise_sources.iter().enumerate() {
@@ -162,7 +162,7 @@ impl TypeCheck<'_> {
 
     /// The `f64` values of one primitive of `body`, named `item`, walked as one owner's code that
     /// may read an `ac_stim` site.
-    fn value_input(&mut self, body: &BodyData, item: String, roots: &[ExprId]) {
+    fn value_input(&mut self, body: &BodyData, item: String, roots: &[ExpressionId]) {
         let owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
         let mut walk = CodeWalk::new(owner, 0);
         for &root in roots {

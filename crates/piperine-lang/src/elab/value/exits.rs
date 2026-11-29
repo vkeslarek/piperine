@@ -7,14 +7,14 @@
 use super::ValueLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{Expr, ExprId as LoweredExpr, Stmt, StmtId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Statement, StatementId as LoweredStmt, ValueType};
 
 
 /// How a diverging expression was built.
 #[derive(Clone)]
 enum Divergence {
     /// The exit itself: its `break`, `continue` or `return` node.
-    Exit(Expr),
+    Exit(Expression),
     /// A block whose last expression diverges; `stmts` are those before it.
     Block { stmts: Vec<LoweredStmt>, tail: LoweredExpr },
     /// An `if` whose two arms both diverge.
@@ -36,8 +36,8 @@ impl Divergences {
     }
 
     /// Remembers that statement `stmt` is `Stmt::Expr(expr)` of a diverging expression.
-    pub(in crate::elab) fn note_statement(&mut self, stmt: LoweredStmt, statement: &Stmt) {
-        if let Stmt::Expr(expr) = statement
+    pub(in crate::elab) fn note_statement(&mut self, stmt: LoweredStmt, statement: &Statement) {
+        if let Statement::Expression(expr) = statement
             && self.diverges(*expr)
         {
             self.statements.insert(stmt.index(), *expr);
@@ -47,14 +47,14 @@ impl Divergences {
 
 impl ValueLowering<'_, '_, '_> {
     /// A `break`, `continue` or `return` node `exit`, typed `()` until a position asks for more.
-    pub(super) fn emit_exit(&mut self, exit: Expr, origin: piperine_ir::Origin) -> LoweredExpr {
+    pub(super) fn emit_exit(&mut self, exit: Expression, origin: piperine_ir::IrOrigin) -> LoweredExpr {
         let lowered = self.emit(exit.clone(), ValueType::Unit, origin);
         self.state.values.divergences.expressions.insert(lowered.index(), Divergence::Exit(exit));
         lowered
     }
 
     /// Remembers that `expr` diverges and was made of `exit`.
-    pub(super) fn note_exit(&mut self, expr: LoweredExpr, exit: Expr) {
+    pub(super) fn note_exit(&mut self, expr: LoweredExpr, exit: Expression) {
         self.state.values.divergences.expressions.insert(expr.index(), Divergence::Exit(exit));
     }
 
@@ -91,11 +91,11 @@ impl ValueLowering<'_, '_, '_> {
             Divergence::Exit(exit) => self.emit(exit, ty.clone(), origin),
             Divergence::Block { stmts, tail } => {
                 let tail = self.fit_to(tail, ty);
-                self.emit(Expr::Block { stmts, value: Some(tail) }, ty.clone(), origin)
+                self.emit(Expression::Block { statements: stmts, value: Some(tail) }, ty.clone(), origin)
             }
             Divergence::Branch { cond, then, otherwise } => {
                 let (then, otherwise) = (self.fit_to(then, ty), self.fit_to(otherwise, ty));
-                self.emit(Expr::If { cond, then, otherwise }, ty.clone(), origin)
+                self.emit(Expression::If { condition: cond, then, otherwise }, ty.clone(), origin)
             }
         }
     }

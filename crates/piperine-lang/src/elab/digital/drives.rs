@@ -4,7 +4,7 @@
 //! parent named `<instance>.<port>`, its drive, and the child's port bound to it (DIG-09 AC 3).
 
 use super::DigitalLowering;
-use piperine_ir::{Carrier, CarrierRole, Drive, ExprId as LoweredExpr, ValueType};
+use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
 
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
@@ -23,7 +23,7 @@ impl DigitalLowering<'_, '_, '_> {
             let DeclKind::Definition(definition) = &data.kind else { continue };
             let mut iteration_scope = Scope::sub_scope(scope);
             for (variable, value) in &iteration.values {
-                iteration_scope.values.unrolled.bind(*variable, piperine_ir::Constant::Int(*value));
+                iteration_scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
             }
             iteration_scope.digital.ordinals = iteration.ordinals.clone();
             let scope = &iteration_scope;
@@ -113,7 +113,7 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expr_origin(value);
         let (lowered, _) = self.lower_drive_value(scope, value, None, Some(&ty))?;
         let name = format!("{}{instance}.{port_name}", self.state.structure.frames[scope.values.frame].prefix);
-        let carrier = self.add_carrier(Carrier { name, ty, role: CarrierRole::Signal, init: None, origin: origin.clone(), count: None });
+        let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count: None });
         self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] });
         Some(carrier)
     }

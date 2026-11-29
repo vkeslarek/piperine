@@ -170,12 +170,12 @@ mod tests {
             ("writes", offset_of!(Reaction, writes), 88),
             ("elements", offset_of!(Reaction, elements), 112),
         ]);
-        LayoutChecks::check("Statement", (size_of::<Statement>(), 24), (align_of::<Statement>(), 8), &[
-            ("pin", offset_of!(Statement, pin), 0),
-            ("offset", offset_of!(Statement, offset), 4),
-            ("len", offset_of!(Statement, len), 8),
-            ("flags", offset_of!(Statement, flags), 12),
-            ("min_after", offset_of!(Statement, min_after), 16),
+        LayoutChecks::check("Statement", (size_of::<ShapeStatement>(), 24), (align_of::<ShapeStatement>(), 8), &[
+            ("pin", offset_of!(ShapeStatement, pin), 0),
+            ("offset", offset_of!(ShapeStatement, offset), 4),
+            ("len", offset_of!(ShapeStatement, len), 8),
+            ("flags", offset_of!(ShapeStatement, flags), 12),
+            ("min_after", offset_of!(ShapeStatement, min_after), 16),
         ]);
         LayoutChecks::check("Eval", (size_of::<Eval>(), 48), (align_of::<Eval>(), 8), &[
             ("size", offset_of!(Eval, size), 0),

@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// The source files of a crate, read from the manifest directory its test passes (`env!("CARGO_MANIFEST_DIR")`).
+/// The source files of a crate, read from the manifest directory its test passes (`environment!("CARGO_MANIFEST_DIR")`).
 pub struct RustSources;
 
 impl RustSources {

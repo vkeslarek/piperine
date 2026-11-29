@@ -19,7 +19,7 @@
 use super::StructureLowering;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use piperine_ir::{BodyId, Constant};
+use piperine_ir::{BodyId, TypeConstant};
 
 use crate::elab::consts::Bindings;
 use crate::elab::functions::instances::Instance;
@@ -731,7 +731,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elab) fn folded_condition(&mut self, keys: &Bindings, placements: &[ExprId], cond: ExprId) -> Option<bool> {
         let bindings = self.fold_bindings(keys, placements, cond)?;
         match self.state.consts.value(cond, &bindings) {
-            Ok(Constant::Bool(holds)) => Some(holds),
+            Ok(TypeConstant::Bool(holds)) => Some(holds),
             _ => None,
         }
     }
@@ -803,7 +803,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether the pattern `pat` accepts the constant `subject`; `None` for a pattern that binds
     /// or destructures, which no fold can decide.
-    pub(in crate::elab) fn constant_pattern_holds(&mut self, keys: &Bindings, pat: PatId, subject: Constant) -> Option<bool> {
+    pub(in crate::elab) fn constant_pattern_holds(&mut self, keys: &Bindings, pat: PatId, subject: TypeConstant) -> Option<bool> {
         match self.state.design.pat_node(pat).kind.clone() {
             PatKind::Wild => Some(true),
             PatKind::Lit(expr) => Some(self.state.consts.value(expr, keys).ok()? == subject),
@@ -835,29 +835,29 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The value of a `const` or a unit variant a pattern names (its tag); `None` for any other name.
-    fn named_constant(&mut self, res: Resolution) -> Option<Constant> {
+    fn named_constant(&mut self, res: Resolution) -> Option<TypeConstant> {
         let Resolution::Decl(decl) = res else { return None };
         match self.state.design.decl_data(decl).kind {
             DeclKind::Const(_) => self.state.consts.constant(decl).ok(),
-            DeclKind::Variant(_) => crate::elab::value::compound::EnumLayout::variant_tag(self.state.design, decl).map(Constant::Int),
+            DeclKind::Variant(_) => crate::elab::value::compound::EnumLayout::variant_tag(self.state.design, decl).map(TypeConstant::Integer),
             _ => None,
         }
     }
 
     /// `subject >= bound` for two integers or two reals.
-    fn at_least(subject: Constant, bound: Constant) -> Option<bool> {
+    fn at_least(subject: TypeConstant, bound: TypeConstant) -> Option<bool> {
         match (subject, bound) {
-            (Constant::Int(a), Constant::Int(b)) => Some(a >= b),
-            (Constant::Real(a), Constant::Real(b)) => Some(a.get() >= b.get()),
+            (TypeConstant::Integer(a), TypeConstant::Integer(b)) => Some(a >= b),
+            (TypeConstant::Real(a), TypeConstant::Real(b)) => Some(a.get() >= b.get()),
             _ => None,
         }
     }
 
     /// `subject <= bound` (`<` when not `inclusive`) for two integers or two reals.
-    fn at_most(subject: Constant, bound: Constant, inclusive: bool) -> Option<bool> {
+    fn at_most(subject: TypeConstant, bound: TypeConstant, inclusive: bool) -> Option<bool> {
         match (subject, bound) {
-            (Constant::Int(a), Constant::Int(b)) => Some(if inclusive { a <= b } else { a < b }),
-            (Constant::Real(a), Constant::Real(b)) => Some(if inclusive { a.get() <= b.get() } else { a.get() < b.get() }),
+            (TypeConstant::Integer(a), TypeConstant::Integer(b)) => Some(if inclusive { a <= b } else { a < b }),
+            (TypeConstant::Real(a), TypeConstant::Real(b)) => Some(if inclusive { a.get() <= b.get() } else { a.get() < b.get() }),
             _ => None,
         }
     }
@@ -890,7 +890,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether `expr` folds to the real zero.
     fn is_constant_zero(&mut self, expr: ExprId) -> bool {
-        matches!(self.state.consts.value(expr, &Bindings::new()), Ok(Constant::Real(value)) if value.get() == 0.0)
+        matches!(self.state.consts.value(expr, &Bindings::new()), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
     }
 
     /// The branches (sorted pairs of ends) whose flow an expression of `module`, or of a module it
@@ -986,7 +986,7 @@ impl Overrides {
 impl StructureLowering<'_, '_, '_> {
     /// The value the host bound before the run (`overrides`) to the key param `plans[index]` of the instance `path` of `module`,
     /// of the type of the param's default; `None` when it bound none or after a diagnostic.
-    pub(super) fn host_override(&mut self, module: DeclId, path: &str, plans: &[super::body::ParamPlan], index: usize, at: (FileId, crate::msl::Span)) -> Option<Constant> {
+    pub(super) fn host_override(&mut self, module: DeclId, path: &str, plans: &[super::body::ParamPlan], index: usize, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
         let key = plans[index].decl;
         if !self.state.structure.keys.is_key(module, key) {
             return None;
@@ -1008,9 +1008,9 @@ impl StructureLowering<'_, '_, '_> {
                     None
                 }
             },
-            (Given::Number(given), Some(Constant::Bool(_))) => Some(Constant::Bool(*given != 0.0)),
-            (Given::Number(given), Some(Constant::Int(_))) => Some(Constant::Int(*given as i128)),
-            (Given::Number(given), _) => Some(Constant::Real(piperine_ir::Real::new(*given))),
+            (Given::Number(given), Some(TypeConstant::Bool(_))) => Some(TypeConstant::Bool(*given != 0.0)),
+            (Given::Number(given), Some(TypeConstant::Integer(_))) => Some(TypeConstant::Integer(*given as i128)),
+            (Given::Number(given), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(*given))),
         }
     }
 }

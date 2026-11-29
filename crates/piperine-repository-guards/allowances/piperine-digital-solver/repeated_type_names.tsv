@@ -7,9 +7,7 @@ crates/piperine-digital-solver/src/engine.rs::Mode	1
 crates/piperine-digital-solver/src/engine.rs::Outcome	1
 crates/piperine-digital-solver/src/engine.rs::Shadow	1
 crates/piperine-digital-solver/src/landing.rs::LandingCause	1
-crates/piperine-digital-solver/src/net.rs::NetId	1
 crates/piperine-digital-solver/src/net.rs::NetKind	1
-crates/piperine-digital-solver/src/net.rs::NetSpec	1
 crates/piperine-digital-solver/src/observe.rs::Observation	1
 crates/piperine-digital-solver/src/plan.rs::Analysis	1
 crates/piperine-digital-solver/src/plan.rs::Binding	1

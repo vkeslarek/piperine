@@ -9,7 +9,7 @@ pub type ParamIndex = u32;
 
 /// What a dependency query is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Target {
+pub enum DependencyTarget {
     /// The direct addends contributed to a branch, whatever its quantity: the resistive part.
     Flow(BranchIndex),
     /// The `ddt` addends contributed to a branch: the reactive part.
@@ -17,7 +17,7 @@ pub enum Target {
     /// A `limit` site: its input, its function and its seed.
     Limit(SiteIndex),
     /// An `ac_stim` site: its magnitude and phase.
-    Stim(SiteIndex),
+    Stimulus(SiteIndex),
     /// The `where` expression of a param; empty when the param has none.
     Check(ParamIndex),
     /// The value of a drive (`Body::drives`), by index.
@@ -32,7 +32,7 @@ pub enum Target {
     At(u32),
     /// Everything a reaction (`Body::reactions`) reads.
     Reaction(u32),
-    /// The step of a `bound_step` site (`Stmt::BoundStep::site`); empty for a site the body
+    /// The step of a `bound_step` site (`Statement::BoundStep::site`); empty for a site the body
     /// does not have.
     BoundStep(u32),
     /// The `ttol` of a `Cross` event; empty when the event has none or is not a `Cross`.

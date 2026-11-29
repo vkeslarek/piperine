@@ -380,7 +380,7 @@ fn an_override_of_a_key_param_lowers_its_variant() {
         let m = ir.instance_at("Top.m").expect("m");
         assert_eq!(m.body().name(), "Sw~short=0.0", "{entry}");
         assert_eq!(m.body().branches()[0].kind, BranchKind::Flow, "{entry}");
-        assert_eq!(m.param(0), Some(&piperine_ir::Constant::Real(piperine_ir::Real::new(0.0))), "{entry}");
+        assert_eq!(m.param(0), Some(&piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), "{entry}");
     }
     let plain = Elaborator::new(&design).run_with("Top", &Overrides::new(&[("Top.m.nothing".to_string(), 0.0)])).expect("elaborates");
     assert_eq!(plain.instance_at("Top.m").expect("m").body().name(), "Sw~short=1.0", "the default variant: the binding names no key param");
@@ -501,9 +501,9 @@ fn a_param_value_let_may_read_another_let() {
     let src = "module Leaf() { c: f64 = 1.0; }\nmodule Top() { r: f64 = 2.0; let a = r * 3.0; let b = a + 1.0; let leaf = Leaf { c: b }(); }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ir.bodies().find(|b| b.name() == "Top").expect("the body Top");
-    assert!(matches!(top.child_params(0), [(0, piperine_ir::ChildValue::Expr(_))]), "the value is an expression over the param: {:?}", top.child_params(0));
+    assert!(matches!(top.child_params(0), [(0, piperine_ir::ChildValue::Expression(_))]), "the value is an expression over the param: {:?}", top.child_params(0));
     let leaf = ir.instances().find(|i| i.path() == "Top.leaf").expect("the instance Top.leaf");
-    assert_eq!(leaf.params(), [piperine_ir::Constant::Real(piperine_ir::Real::new(7.0))], "the instance holds the value for r = 2.0");
+    assert_eq!(leaf.params(), [piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(7.0))], "the instance holds the value for r = 2.0");
 }
 
 #[test]

@@ -16,7 +16,7 @@
 
 use super::AnalogLowering;
 use crate::elab::value::ValueLowering;
-use piperine_ir::{Constant, Expr, ExprId as LoweredExpr};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr};
 
 use super::expansion::Environment;
 use crate::elab::elaborator::Scope;
@@ -86,7 +86,7 @@ impl AnalogLowering<'_, '_, '_> {
         while let Some(step) = steps.pop() {
             let flow = match step {
                 Step::Iterate(variable, value) => {
-                    scope.values.unrolled.bind(variable, Constant::Int(value));
+                    scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
                     Flow::Next
                 }
                 Step::Leave(variable) => {
@@ -226,7 +226,7 @@ impl AnalogLowering<'_, '_, '_> {
         let old = scope.analog.values[&decl];
         let operand = self.values().lower_expr(scope, rhs)?;
         let (ty, origin) = (self.type_of(old), self.expr_origin(assignment));
-        let value = self.emit(Expr::Binary { op: ValueLowering::binary_op(op), lhs: old, rhs: operand }, ty, origin);
+        let value = self.emit(Expression::Binary { operator: ValueLowering::binary_op(op), left: old, right: operand }, ty, origin);
         scope.analog.values.insert(decl, value);
         scope.values.unrolled.unbind(decl);
         Some(())
@@ -271,7 +271,7 @@ impl AnalogLowering<'_, '_, '_> {
         scope.values.decisions -= 1;
         let (first, second) = (first?, second?);
         let ty = self.type_of(first);
-        Some(Flow::Done(self.emit(Expr::If { cond: test, then: first, otherwise: second }, ty, origin)))
+        Some(Flow::Done(self.emit(Expression::If { condition: test, then: first, otherwise: second }, ty, origin)))
     }
 
     /// The `else` of an `if`: a block, or the `if` of an `else if`.
@@ -302,7 +302,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let (Some(Constant::Int(first)), Some(Constant::Int(last))) = (self.fold_scalar(scope, lo), self.fold_scalar(scope, hi)) else {
+        let (Some(TypeConstant::Integer(first)), Some(TypeConstant::Integer(last))) = (self.fold_scalar(scope, lo), self.fold_scalar(scope, hi)) else {
             self.refuse_with(scope.values.file, span, AnalogForm::ForWhoseBoundsDoNotFoldTo, [context.describes().to_string()]);
             return None;
         };

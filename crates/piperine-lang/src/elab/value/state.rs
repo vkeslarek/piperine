@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use piperine_ir::{ExprId as LoweredExpr, Local, Origin, StmtId as LoweredStmt, ValueType};
+use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
 
 use crate::elab::consts::Bindings;
 use super::control::LoopFrame;
@@ -23,7 +23,7 @@ pub(in crate::elab) struct ExpressionTables {
     /// Whether each IR statement added so far reads a continuous value, by id.
     pub(in crate::elab) stmt_continuous: Vec<bool>,
     /// The origin of every IR expression added so far, by id.
-    pub(in crate::elab) expr_origins: Vec<Origin>,
+    pub(in crate::elab) expr_origins: Vec<IrOrigin>,
     /// The diverging expressions lowered so far (`exits.rs`).
     pub(in crate::elab) divergences: Divergences,
     /// The IR type each reached struct and enum has (`types.rs`).

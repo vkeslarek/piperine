@@ -13,7 +13,7 @@ use piperine_abi::caller::{Commit, Handle};
 use piperine_abi::device::{Eval, Factory, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, F64, HIGH};
 use piperine_abi::raw::{
-    Cell, DEFAULT, GROUND, Module, Partial, Shape, Statement, cell, op, part, pin_flag, role, status,
+    Cell, DEFAULT, GROUND, Module, Partial, Shape, ShapeStatement, cell, op, part, pin_flag, role, status,
 };
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec};
 use piperine_abi::thunk::Thunk;
@@ -206,7 +206,7 @@ impl GainFactory {
         s.reaction(ReactionSpec {
             name: "drive",
             on: vec![e],
-            writes: vec![Statement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: q, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.reaction(ReactionSpec { name: "stop", on: vec![e], ..ReactionSpec::default() });

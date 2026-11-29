@@ -138,7 +138,7 @@ fn a_named_lag_event_lands_within_ttol_of_the_computed_crossing() {
 }
 
 #[test]
-fn feedback_through_integ_decays_exponentially() {
+fn feedback_through_the_integrator_decays_exponentially() {
     // AS-10 AC 1: `let y = Integ(-y / 1m, 1.0, None);` is y' = -y / 1 ms with y(0) = ic = 1.0: `y` = 1.0
     // at the operating point and exp(-t / 1 ms) after it.
     let waveform = OutputProbe::new(ModulesModels::project()).transient("FeedbackBench", 5e-3, 10e-6);

@@ -3,7 +3,7 @@
 use piperine_abi::layout::{BIT, BYTE, F64};
 use piperine_abi::raw::{Field, Layout, List, Str, leaf, pin_flag, role};
 use piperine_abi::shape::{PinSpec, ShapeBuf};
-use piperine_ir::{Body, CarrierRole, Constant, Ir, Origin, ValueType};
+use piperine_ir::{Body, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
 
 use crate::array::ArrayPin;
 use crate::error::PlanError;
@@ -64,14 +64,14 @@ impl CarrierLayout {
             ValueType::F16 => Some(&U16),
             ValueType::F32 | ValueType::F128 => NumberLayout::static_layout(ty),
             // an integer wider than 64 bits is a `U64` array: its layout depends on its width
-            ValueType::UInt(n) | ValueType::Int(n) if n > 64 => None,
-            ValueType::UInt(n) => Some(match Self::width(n) {
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if n > 64 => None,
+            ValueType::UnsignedInteger(n) => Some(match Self::width(n) {
                 1 => &BYTE,
                 2 => &U16,
                 4 => &U32,
                 _ => &U64,
             }),
-            ValueType::Int(n) => Some(match Self::width(n) {
+            ValueType::Integer(n) => Some(match Self::width(n) {
                 1 => &I8,
                 2 => &I16,
                 4 => &I32,
@@ -89,23 +89,23 @@ impl CarrierLayout {
 
     /// [`bytes`](Self::bytes) of a value of `ty` in the design `ir`: an enum constant is its
     /// discriminant held as the tag.
-    pub fn bytes_in(ir: &Ir, ty: &ValueType, value: Constant) -> Option<Vec<u8>> {
+    pub fn bytes_in(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         match ir.discriminant(ty, value) {
-            Some(tag) => Self::bytes(&ir.carried(ty), Constant::Int(tag)),
+            Some(tag) => Self::bytes(&ir.carried(ty), TypeConstant::Integer(tag)),
             None => Self::bytes(&ir.carried(ty), value),
         }
     }
 
     /// The bytes of `value` held as `ty` (abi.md P3): the value little-endian at offset 0 and
     /// nothing else. `None` when `value` is not a value of `ty`.
-    pub fn bytes(ty: &ValueType, value: Constant) -> Option<Vec<u8>> {
+    pub fn bytes(ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
         let layout = Self::of(ty)?;
         let field = layout.fields.get(0)?;
         let value: Vec<u8> = match (ty, value) {
-            (ValueType::Bool, Constant::Bool(b)) => vec![u8::from(b)],
-            (ValueType::F64, Constant::Real(r)) => r.get().to_le_bytes().to_vec(),
-            (ValueType::F32 | ValueType::F16 | ValueType::F128, Constant::FloatBits(bits)) => NumberLayout::float_bytes(ty, bits)?,
-            (ValueType::UInt(_) | ValueType::Int(_), Constant::Int(v)) => {
+            (ValueType::Bool, TypeConstant::Bool(b)) => vec![u8::from(b)],
+            (ValueType::F64, TypeConstant::Real(r)) => r.get().to_le_bytes().to_vec(),
+            (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => NumberLayout::float_bytes(ty, bits)?,
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Integer(v)) => {
                 let (lo, hi) = ty.integer_range()?;
                 if v < lo || v > hi {
                     return None;
@@ -128,11 +128,11 @@ impl Digital {
         let first = s.shape().pins.len() as u32;
         let drives = body.resolve_drive_carriers();
         for (i, c) in body.carriers().iter().enumerate() {
-            let at = format!("{}:{}:{}", c.origin.file, c.origin.line, c.origin.col);
+            let at = format!("{}:{}:{}", c.origin.file, c.origin.line, c.origin.column);
             // a resolved carrier's initial value is its first drive's: it starts the drive pin (`resolved_pins`)
-            let init = match c.init.filter(|_| !matches!(c.role, CarrierRole::Resolved { .. })) {
-                Some(value) => ArrayPin::init(body.ir(), c, value).or_else(|| PinLayout::bytes_in(body.ir(), &c.ty, value)).ok_or_else(|| {
-                    PlanError::new(body.name(), format!("carrier {} at {at}: initial value {value:?} is not a value of {}", c.name, c.ty))
+            let init = match c.initial_value.filter(|_| !matches!(c.role, CarrierRole::Resolved { .. })) {
+                Some(value) => ArrayPin::init(body.ir(), c, value).or_else(|| PinLayout::bytes_in(body.ir(), &c.value_type, value)).ok_or_else(|| {
+                    PlanError::new(body.name(), format!("carrier {} at {at}: initial value {value:?} is not a value of {}", c.name, c.value_type))
                 })?,
                 None => Vec::new(),
             };
@@ -140,15 +140,15 @@ impl Digital {
             let flags = if init.is_empty() { 0 } else { pin_flag::HAS_INIT };
             // a drive of a `resolve` is read through the drive layout of its net: the driven type, then `driving`
             let pin = if drives.contains(&(i as u32)) {
-                let Some(layout) = DriveLayout::of(body.ir(), &c.ty) else {
-                    return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no drive net holds", c.name, c.ty)));
+                let Some(layout) = DriveLayout::of(body.ir(), &c.value_type) else {
+                    return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no drive net holds", c.name, c.value_type)));
                 };
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
                 s.pin(PinSpec { origin: &at, flags, init: &init, ..PinSpec::discrete(&c.name, pin_role, &abi) })
             } else {
-                let Some(layout) = PinLayout::in_ir(body.ir(), &c.ty) else {
-                    return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.ty)));
+                let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
+                    return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                 };
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
@@ -176,12 +176,12 @@ impl Digital {
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
                 // an initial value is the first drive at `(0, 0)`: the value then `driving` 1
-                let init = c.init.and_then(|value| layout.init_bytes(body.ir(), driven, value)).unwrap_or_default();
+                let init = c.initial_value.and_then(|value| layout.init_bytes(body.ir(), driven, value)).unwrap_or_default();
                 let flags = if init.is_empty() { pin_flag::RELAX } else { pin_flag::RELAX | pin_flag::HAS_INIT };
                 let drive = s.pin(PinSpec { origin: &at, flags, init: &init, ..PinSpec::discrete(&format!("{}.drive", c.name), role::PORT, &abi) });
                 let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {
-                    let Some(layout) = PinLayout::in_ir(body.ir(), &c.ty) else {
-                        return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.ty)));
+                    let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
+                        return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                     };
                     let fields = layout.fields();
                     let abi = layout.layout(&fields);
@@ -228,8 +228,8 @@ impl Digital {
     }
 
     /// `origin` as a shape writes it.
-    pub(super) fn at(o: &Origin) -> String {
-        format!("{}:{}:{}", o.file, o.line, o.col)
+    pub(super) fn at(o: &IrOrigin) -> String {
+        format!("{}:{}:{}", o.file, o.line, o.column)
     }
 
     /// The name of carrier `c` of `body`.
@@ -245,7 +245,7 @@ impl Digital {
             .map(|d| {
                 let element = d.element.filter(|_| d.after.is_none())?;
                 let carrier = body.carriers().get(d.carrier as usize)?;
-                let layout = PinLayout::in_ir(body.ir(), &carrier.ty)?;
+                let layout = PinLayout::in_ir(body.ir(), &carrier.value_type)?;
                 let fields = layout.fields();
                 let abi = layout.layout(&fields);
                 let name = format!("drive:{}[{element}]", carrier.name);

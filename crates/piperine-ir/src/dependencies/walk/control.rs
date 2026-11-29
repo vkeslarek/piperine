@@ -15,14 +15,14 @@
 
 use std::collections::BTreeSet;
 
-use super::{Class, Sources, Task, Value, Walk};
-use crate::ids::{ExprId, FunctionId};
-use crate::model::{BinaryOp, Expr};
+use super::{Class, Sources, Task, SourceValue, DependencyWalk};
+use crate::ids::{ExpressionId, FunctionId};
+use crate::model::{BinaryOp, Expression};
 
 /// One loop being walked: what decides its trip count and which locals its body assigns.
-pub(super) struct LoopFrame {
+pub(super) struct DependencyLoopFrame {
     /// The loop expression this frame walks.
-    id: ExprId,
+    id: ExpressionId,
     /// The depth of `Walk::scopes` the loop sits at: an assignment names a local of this owner
     /// only when it is walked at the same depth.
     depth: usize,
@@ -33,36 +33,36 @@ pub(super) struct LoopFrame {
     /// `while`, and the conditions a `break` or a `continue` sits under.
     exits: Sources,
     /// The join of the values the loop's `break`s carry.
-    broken: Option<Value>,
+    broken: Option<SourceValue>,
     /// The value of a range's variable: its bounds joined.
-    variable: Value,
+    variable: SourceValue,
     /// The locals of the loop's owner that the body assigns.
     assigned: BTreeSet<u32>,
 }
 
-impl LoopFrame {
+impl DependencyLoopFrame {
     /// The frame of loop `id`, entered at scope depth `depth` under `outer_conditions` conditions.
-    fn new(id: ExprId, depth: usize, outer_conditions: usize) -> Self {
-        LoopFrame { id, depth, outer_conditions, exits: Sources::default(), broken: None, variable: Value::constant(), assigned: BTreeSet::new() }
+    fn new(id: ExpressionId, depth: usize, outer_conditions: usize) -> Self {
+        DependencyLoopFrame { id, depth, outer_conditions, exits: Sources::default(), broken: None, variable: SourceValue::constant(), assigned: BTreeSet::new() }
     }
 }
 
-impl<'a> Walk<'a> {
+impl<'a> DependencyWalk<'a> {
     /// Whether a form's walk assigns a local, directly or in a part: its value is not memoized,
     /// since a memoized value would hide the assignment on the next visit.
-    pub(super) fn assigns(kind: &Expr) -> bool {
+    pub(super) fn assigns(kind: &Expression) -> bool {
         match kind {
-            Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } | Expr::If { .. } => true,
-            Expr::Block { stmts, .. } => !stmts.is_empty(),
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::If { .. } => true,
+            Expression::Block { statements, .. } => !statements.is_empty(),
             _ => false,
         }
     }
 
     /// A block, a loop pass or a closure ends: the locals it bound (`outside` holds none of them)
     /// go out of scope, while a local bound before it keeps what the code assigned to it.
-    pub(super) fn restore(&mut self, outside: Vec<Option<Value>>) {
+    pub(super) fn restore(&mut self, outside: Vec<Option<SourceValue>>) {
         let scope = self.scope();
-        let kept: Vec<Option<Value>> = scope.locals.iter().zip(outside).map(|(now, before)| before.and(now.clone())).collect();
+        let kept: Vec<Option<SourceValue>> = scope.locals.iter().zip(outside).map(|(now, before)| before.and(now.clone())).collect();
         if scope.locals != kept {
             scope.memo.clear();
             scope.locals = kept;
@@ -74,8 +74,8 @@ impl<'a> Walk<'a> {
     /// A place with projections (`s.f`, `a[i]`) writes part of the local: the old value stays joined
     /// in, and what the index expressions (`indices` of them, above the value on the stack) read
     /// joins the assigned value, for they choose which part changes.
-    pub(super) fn assign(&mut self, local: u32, op: Option<BinaryOp>, at: ExprId, indices: usize) {
-        let chosen = self.pop_n(indices);
+    pub(super) fn assign(&mut self, local: u32, op: Option<BinaryOp>, at: ExpressionId, indices: usize) {
+        let chosen = self.pop_count(indices);
         let mut assigned = self.pop();
         for index in &chosen {
             assigned.sources.join(&index.sources);
@@ -90,7 +90,7 @@ impl<'a> Walk<'a> {
         };
         let mut value = match op {
             None => assigned,
-            Some(op) => Walk::binary(op, old.clone(), assigned),
+            Some(op) => DependencyWalk::binary(op, old.clone(), assigned),
         };
         value.join(&old);
         let from = self.scope().enclosed_from;
@@ -104,16 +104,16 @@ impl<'a> Walk<'a> {
     }
 
     /// The loop `id` begins: its frame opens, a range's bounds are walked, then the first pass.
-    pub(super) fn begin_loop(&mut self, id: ExprId, next: &mut Vec<Task>) {
-        self.frames.push(LoopFrame::new(id, self.scopes.len(), self.enclosing.len()));
-        if let Expr::ForRange { low, high, .. } = &self.ir.exprs[id.index()].kind {
-            next.extend([Task::Expr(*low), Task::Expr(*high), Task::LoopBounds(id)]);
+    pub(super) fn begin_loop(&mut self, id: ExpressionId, next: &mut Vec<Task>) {
+        self.frames.push(DependencyLoopFrame::new(id, self.scopes.len(), self.enclosing.len()));
+        if let Expression::ForRange { low, high, .. } = &self.ir.expressions[id.index()].kind {
+            next.extend([Task::Expression(*low), Task::Expression(*high), Task::LoopBounds(id)]);
         }
         next.push(Task::LoopPass { id, before: None });
     }
 
     /// The frame of loop `id`; it is open while the loop's body is walked.
-    fn frame(&mut self, id: ExprId) -> &mut LoopFrame {
+    fn frame(&mut self, id: ExpressionId) -> &mut DependencyLoopFrame {
         match self.frames.iter().rposition(|frame| frame.id == id) {
             Some(position) => &mut self.frames[position],
             None => self.refuse(id, "a loop walked without its frame"),
@@ -122,17 +122,17 @@ impl<'a> Walk<'a> {
 
     /// The bounds of the range of loop `id` are on the stack: they decide the trip count and are
     /// the value of its variable.
-    pub(super) fn loop_bounds(&mut self, id: ExprId) {
+    pub(super) fn loop_bounds(&mut self, id: ExpressionId) {
         let high = self.pop();
         let low = self.pop();
-        let variable = Value::nonlinear([&low, &high]);
+        let variable = SourceValue::nonlinear([&low, &high]);
         let frame = self.frame(id);
         frame.exits.join(&variable.sources);
         frame.variable = variable;
     }
 
     /// The condition of the `while` `id` is on the stack: it decides the trip count.
-    pub(super) fn loop_condition(&mut self, id: ExprId) {
+    pub(super) fn loop_condition(&mut self, id: ExpressionId) {
         let condition = self.pop();
         let frame = self.frame(id);
         frame.exits.join(&condition.sources);
@@ -140,7 +140,7 @@ impl<'a> Walk<'a> {
 
     /// A pass over the body of `id` ended with the locals `before` held at its start (`None`
     /// before the first): walk the body again while a local changed, else the loop is over.
-    pub(super) fn loop_pass(&mut self, id: ExprId, before: Option<Vec<Option<Value>>>, next: &mut Vec<Task>) {
+    pub(super) fn loop_pass(&mut self, id: ExpressionId, before: Option<Vec<Option<SourceValue>>>, next: &mut Vec<Task>) {
         match before {
             Some(before) if self.scope().locals == before => self.end_loop(id),
             _ => self.start_pass(id, next),
@@ -148,27 +148,27 @@ impl<'a> Walk<'a> {
     }
 
     /// Schedules one more pass over the body of `id`, from the locals as they stand.
-    fn start_pass(&mut self, id: ExprId, next: &mut Vec<Task>) {
+    fn start_pass(&mut self, id: ExpressionId, next: &mut Vec<Task>) {
         let before = self.scope().locals.clone();
         // A value memoized in the last pass read the locals as that pass left them.
         self.scope().memo.clear();
         let ir = self.ir;
-        let kind = &ir.exprs[id.index()].kind;
+        let kind = &ir.expressions[id.index()].kind;
         match kind {
-            Expr::ForRange { local, .. } => {
+            Expression::ForRange { local, .. } => {
                 let variable = self.frame(id).variable.clone();
                 self.bind(*local, variable, id);
             }
-            Expr::While { cond, .. } => next.extend([Task::Expr(*cond), Task::LoopCondition(id)]),
+            Expression::While { condition: cond, .. } => next.extend([Task::Expression(*cond), Task::LoopCondition(id)]),
             _ => {}
         }
-        next.extend(kind.statements().iter().map(|&stmt| Task::Stmt(stmt)));
+        next.extend(kind.statements().iter().map(|&statement| Task::Statement(statement)));
         next.extend([Task::Restore(before.clone()), Task::LoopPass { id, before: Some(before) }]);
     }
 
     /// No local changed in the last pass: the frame closes. What decided the trip count reaches
     /// every local the body assigned and the loop's own value, which also joins its `break`s.
-    fn end_loop(&mut self, id: ExprId) {
+    fn end_loop(&mut self, id: ExpressionId) {
         let frame = match self.frames.pop() {
             Some(frame) if frame.id == id => frame,
             _ => self.refuse(id, "a loop closed out of order"),
@@ -178,7 +178,7 @@ impl<'a> Walk<'a> {
             value.sources.join(&frame.exits);
             self.bind(local, value, id);
         }
-        let mut value = frame.broken.unwrap_or_else(Value::constant);
+        let mut value = frame.broken.unwrap_or_else(SourceValue::constant);
         value.sources.join(&frame.exits);
         self.done(id, value);
     }
@@ -186,7 +186,7 @@ impl<'a> Walk<'a> {
     /// A `break` or `continue` at `at` (its value on the stack when `valued`) leaves the innermost
     /// loop of this owner: the conditions it sits under decide the trip count, and a value joins
     /// the loop's. The expression itself yields nothing (it never completes).
-    pub(super) fn escape(&mut self, at: ExprId, valued: bool) {
+    pub(super) fn escape(&mut self, at: ExpressionId, valued: bool) {
         let value = valued.then(|| self.pop());
         let depth = self.scopes.len();
         let Some(position) = self.frames.iter().rposition(|frame| frame.depth == depth) else {
@@ -204,13 +204,13 @@ impl<'a> Walk<'a> {
                 None => frame.broken = Some(value),
             }
         }
-        self.values.push(Value::constant());
+        self.values.push(SourceValue::constant());
     }
 
     /// A `return` at `at` (its value on the stack when `valued`) joins the function's result,
     /// read under the conditions it sits under inside the function.
-    pub(super) fn yield_value(&mut self, at: ExprId, valued: bool) {
-        let mut value = if valued { self.pop() } else { Value::constant() };
+    pub(super) fn yield_value(&mut self, at: ExpressionId, valued: bool) {
+        let mut value = if valued { self.pop() } else { SourceValue::constant() };
         let from = self.scope().enclosed_from;
         let conditions = self.enclosing.get(from..).unwrap_or_default().to_vec();
         value.under(&conditions);
@@ -222,21 +222,21 @@ impl<'a> Walk<'a> {
             Some(returned) => returned.join(&value),
             None => scope.returned = Some(value),
         }
-        self.values.push(Value::constant());
+        self.values.push(SourceValue::constant());
     }
 
     /// The walk of `function`'s body, called at `at` with `args`, ended (its value on the stack):
     /// the result is that value joined with what its `return`s carried. A recursion inside it read
     /// an approximation, so while the result still grows the body is walked again; a result that
     /// holds still is final (§3 rule 12: the lattice is finite and the join monotone).
-    pub(super) fn leave_call(&mut self, at: ExprId, function: FunctionId, args: Vec<Value>, next: &mut Vec<Task>) {
+    pub(super) fn leave_call(&mut self, at: ExpressionId, function: FunctionId, args: Vec<SourceValue>, next: &mut Vec<Task>) {
         let mut result = self.pop();
         if let Some(returned) = self.scopes.pop().and_then(|scope| scope.returned) {
             result.join(&returned);
         }
         self.calls.pop();
         if self.recursing.contains(&function) {
-            let known = self.approximate.get(&function).cloned().unwrap_or_else(Value::constant);
+            let known = self.approximate.get(&function).cloned().unwrap_or_else(SourceValue::constant);
             let mut grown = known.clone();
             grown.join(&result);
             if grown != known {

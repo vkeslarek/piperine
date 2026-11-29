@@ -3,30 +3,30 @@
 
 use std::collections::BTreeSet;
 
-use crate::ids::ExprId;
-use crate::model::{Ir, Stmt};
+use crate::ids::ExpressionId;
+use crate::model::{Ir, Statement};
 
 impl Ir {
-    /// The locals declared outside `e` that `e` assigns, in index order: every `Stmt::Assign`
+    /// The locals declared outside `e` that `e` assigns, in index order: every `Statement::Assign`
     /// target in `e` (a closure body, a loop body and a nested block included) except a local a
-    /// `Stmt::Let` inside `e` declares, which no code after `e` can see.
-    pub fn written_locals(&self, e: ExprId) -> Vec<u32> {
+    /// `Statement::Let` inside `e` declares, which no code after `e` can see.
+    pub fn written_locals(&self, e: ExpressionId) -> Vec<u32> {
         let (mut written, mut declared) = (BTreeSet::new(), BTreeSet::new());
         let mut stack = vec![e];
         while let Some(id) = stack.pop() {
-            let kind = self.expr(id);
+            let kind = self.expression(id);
             stack.extend(kind.operands());
-            for stmt in kind.statements() {
-                match self.stmt(*stmt) {
-                    Stmt::Assign { place, .. } => {
+            for statement in kind.statements() {
+                match self.statement(*statement) {
+                    Statement::Assign { place, .. } => {
                         written.insert(place.local);
                     }
-                    Stmt::Let { local, .. } => {
+                    Statement::Let { local, .. } => {
                         declared.insert(*local);
                     }
                     _ => {}
                 }
-                stack.extend(self.stmt(*stmt).operands());
+                stack.extend(self.statement(*statement).operands());
             }
         }
         written.difference(&declared).copied().collect()

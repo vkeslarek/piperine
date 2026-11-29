@@ -22,7 +22,7 @@
 use super::AnalogLowering;
 use std::collections::HashSet;
 
-use piperine_ir::{BranchKind, Condition, Expr, ExprId as LoweredExpr, QuantityRole, Terminal};
+use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
@@ -78,7 +78,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elab) fn enter_arm(scope: &mut Scope, condition: Option<LoweredExpr>, holds: bool) -> bool {
         match condition {
             Some(expr) => {
-                scope.analog.conditions.push(Condition { expr, holds });
+                scope.analog.conditions.push(Condition { expression: expr, holds });
                 true
             }
             None => false,
@@ -151,7 +151,7 @@ impl AnalogLowering<'_, '_, '_> {
             if scope.analog.branches[record.branch as usize].kind == BranchKind::Flow {
                 continue;
             }
-            let read = record.conditions.iter().find_map(|c| self.selector_reads(scope, c.expr).probe);
+            let read = record.conditions.iter().find_map(|c| self.selector_reads(scope, c.expression).probe);
             let Some(probe) = read else { continue };
             let name = self.branch_name(scope, record.branch as usize);
             let message = format!("a condition enclosing a contribution to the branch {name} reads {probe}: the kind of a branch with a potential contribution is constant during a solve (§11 rule 3)");
@@ -170,14 +170,14 @@ impl AnalogLowering<'_, '_, '_> {
             if !seen.insert(id) {
                 continue;
             }
-            let Some(kind) = self.state.builder.expr_kind(id) else { continue };
+            let Some(kind) = self.state.builder.expression_kind(id) else { continue };
             let found = match kind {
-                Expr::Probe { plus, minus } => Some(format!("the probe of ({}, {})", self.terminal_name(*plus), self.terminal_name(*minus))),
-                Expr::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch as usize))),
-                Expr::Derivative(_) => Some("a `ddt` result".to_string()),
-                Expr::Delay(_) => Some("a `delay` result".to_string()),
-                Expr::Noise(_) => Some("a `noise` value".to_string()),
-                Expr::Limit { .. } => Some("a `limit` value".to_string()),
+                Expression::Probe { plus, minus } => Some(format!("the probe of ({}, {})", self.terminal_name(*plus), self.terminal_name(*minus))),
+                Expression::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch as usize))),
+                Expression::Derivative(_) => Some("a `ddt` result".to_string()),
+                Expression::Delay(_) => Some("a `delay` result".to_string()),
+                Expression::Noise(_) => Some("a `noise` value".to_string()),
+                Expression::Limit { .. } => Some("a `limit` value".to_string()),
                 _ => None,
             };
             if found.is_some() {
@@ -185,7 +185,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return reads;
             }
             open.extend(Self::operands_of(kind));
-            if let Expr::Local(local) = kind {
+            if let Expression::Local(local) = kind {
                 open.extend(scope.values.local_inits.get(local).copied());
             }
         }
@@ -193,14 +193,14 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The operand expressions of the condition forms `selector_reads` follows.
-    fn operands_of(kind: &Expr) -> Vec<LoweredExpr> {
+    fn operands_of(kind: &Expression) -> Vec<LoweredExpr> {
         match kind {
-            Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => vec![*expr],
-            Expr::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
-            Expr::Unwrap { is, value, .. } => vec![*is, *value],
-            Expr::If { cond, then, otherwise } => vec![*cond, *then, *otherwise],
-            Expr::Call { args, .. } | Expr::Math { args, .. } => args.clone(),
-            Expr::Method { receiver, args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => vec![*expr],
+            Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
+            Expression::Unwrap { is, value, .. } => vec![*is, *value],
+            Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
+            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
             _ => Vec::new(),
         }
     }
@@ -221,7 +221,7 @@ impl AnalogLowering<'_, '_, '_> {
                 ArmCondition::If { condition, holds } => {
                     let test = self.values().lower_expr(&mut standalone, *condition)?;
                     let origin = self.expr_origin(*condition);
-                    tests.push(if *holds { test } else { self.emit(Expr::Unary { op: piperine_ir::UnaryOp::Not, expr: test }, piperine_ir::ValueType::Bool, origin) });
+                    tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
                 }
                 ArmCondition::MatchArm { scrutinee, earlier, pat } => tests.extend(self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat)?),
                 ArmCondition::IfLet => {
@@ -241,6 +241,6 @@ impl AnalogLowering<'_, '_, '_> {
         let mut tests = tests.into_iter();
         let Some(first) = tests.next() else { return Some(None) };
         let origin = self.state.values.expr_origins[first.index()].clone();
-        Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expr::Binary { op: piperine_ir::BinaryOp::And, lhs, rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
+        Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left: lhs, right: rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
     }
 }

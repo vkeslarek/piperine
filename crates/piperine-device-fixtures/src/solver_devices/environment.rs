@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Shape, Statement, ambient, cell, global, op, part, role};
+use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Shape, ShapeStatement, ambient, cell, global, op, part, role};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
@@ -138,7 +138,7 @@ impl EnvironmentShapes {
             writes: vec![pin(fg), pin(fs)],
             ..FunctionSpec::default()
         });
-        let st = |pin| Statement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
+        let st = |pin| ShapeStatement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
         s.reaction(ReactionSpec {
             name: "env",
             origin: ORIGIN,

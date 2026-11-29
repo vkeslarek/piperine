@@ -62,8 +62,8 @@ impl LeafEncoding<'_> {
     /// leaf's type; `None` when it is no such integer.
     fn integer(&self, input: &LeafInput) -> Option<Vec<u8>> {
         let (signed, width) = match self.integer_type()? {
-            ValueType::UInt(width) => (false, width),
-            ValueType::Int(width) => (true, width),
+            ValueType::UnsignedInteger(width) => (false, width),
+            ValueType::Integer(width) => (true, width),
             _ => return None,
         };
         let text = match input {
@@ -87,8 +87,8 @@ impl LeafEncoding<'_> {
     fn storage_type(&self) -> Option<ValueType> {
         let bits = 8 * u32::try_from(self.width()).ok()?;
         match self.leaf.leaf {
-            leaf::U8 | leaf::U16 | leaf::U32 | leaf::U64 => Some(ValueType::UInt(bits)),
-            leaf::I8 | leaf::I16 | leaf::I32 | leaf::I64 => Some(ValueType::Int(bits)),
+            leaf::U8 | leaf::U16 | leaf::U32 | leaf::U64 => Some(ValueType::UnsignedInteger(bits)),
+            leaf::I8 | leaf::I16 | leaf::I32 | leaf::I64 => Some(ValueType::Integer(bits)),
             _ => None,
         }
     }

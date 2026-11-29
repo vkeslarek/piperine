@@ -1,7 +1,7 @@
 //! The function of an `ac_stim` site (feature `ir-interp`, INT-11 AC 1): `RE = mag·cos(phase)`
 //! and `IM = mag·sin(phase)`, and exactly `RE = mag`, `IM = 0` when the site has no phase.
 
-use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, NodeRole, Operator, Origin, QuantityRole, Site, Stmt, Terminal};
+use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, AnalogSite, Statement, Terminal};
 
 use piperine_ir_fixtures::devices;
 use crate::models;
@@ -19,14 +19,14 @@ impl Lab {
         let el = Devices::electrical(&mut b);
         let mut e = Ex::new(&mut b, "phased.msl", 2, 9);
         let (m, p) = (e.real(mag), e.real(phase));
-        let stim = e.stim(0, m, Some(p));
-        let contribute = b.stmt(Stmt::Contribute {
+        let stim = e.stimulus(0, m, Some(p));
+        let contribute = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value: stim }],
         });
-        let at = |line: u32| Origin { file: "phased.msl".into(), line, col: 1 };
-        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at(1) };
+        let at = |line: u32| IrOrigin { file: "phased.msl".into(), line, column: 1 };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
         let body = b.body(BodySpec {
             name: "Phased".into(),
             origin: at(1),
@@ -34,7 +34,7 @@ impl Lab {
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![Site { name: "ac".into(), origin: at(2), enabled: None }],
+            stimuli: vec![AnalogSite { name: "ac".into(), origin: at(2), enabled: None }],
             locals: vec![],
             analog: Some(vec![contribute]),
             children: vec![],

@@ -8,7 +8,7 @@
 //! sample, and compared with every value the solver committed, bit for bit.
 #![cfg(unix)]
 
-use piperine_ir::{BinaryOp, BodyId, CarrierRole, Constant, Event, EventSource, IrBuilder, Local, Real, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, BodyId, CarrierRole, TypeConstant, Event, EventSource, IrBuilder, Local, IrReal, UnaryOp, ValueType};
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::buck_fixture::ByteInteger;
@@ -29,13 +29,13 @@ struct PidDesign;
 impl PidDesign {
     /// `if s < t0 { v0 } else if s < t1 { v1 } ... else { last }`, over the local `s` (a plain
     /// `u8`), the values built by `value`.
-    fn chain(x: &mut Dx<'_>, steps: &[(i128, i128)], last: i128, ty: &ValueType) -> piperine_ir::ExprId {
-        let make = |x: &mut Dx<'_>, v: i128| if *ty == BIT { x.boolean(v != 0) } else { x.int(v, ty.clone()) };
+    fn chain(x: &mut Dx<'_>, steps: &[(i128, i128)], last: i128, ty: &ValueType) -> piperine_ir::ExpressionId {
+        let make = |x: &mut Dx<'_>, v: i128| if *ty == BIT { x.boolean(v != 0) } else { x.integer(v, ty.clone()) };
         let mut tail = make(x, last);
         for (limit, value) in steps.iter().rev() {
             let s = x.local(0, ValueAliases::u(8));
-            let at = x.int(*limit, ValueAliases::u(8));
-            let below = x.bin(BinaryOp::Lt, s, at, BIT);
+            let at = x.integer(*limit, ValueAliases::u(8));
+            let below = x.bin(BinaryOp::LessThan, s, at, BIT);
             let v = make(x, *value);
             tail = x.if_(below, v, tail, ty.clone());
         }
@@ -65,20 +65,20 @@ impl PidDesign {
         let body = b.body(Buck::spec("Script", F, 1));
         let (u8_, u10) = (ValueAliases::u(8), ValueAliases::u(10));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("run", BIT, CarrierRole::Out, Some(Constant::Bool(PidReference::script(0).0)), F, 1, 30)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("target", u10.clone(), CarrierRole::Out, Some(Constant::Int(PidReference::script(0).1 as i128)), F, 1, 40)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("meas", u10.clone(), CarrierRole::Out, Some(Constant::Int(PidReference::script(0).2 as i128)), F, 1, 50)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("n", u8_.clone(), CarrierRole::Signal, Some(Constant::Int(0)), F, 2, 12)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("run", BIT, CarrierRole::Out, Some(TypeConstant::Bool(PidReference::script(0).0)), F, 1, 30)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("target", u10.clone(), CarrierRole::Out, Some(TypeConstant::Integer(PidReference::script(0).1 as i128)), F, 1, 40)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("meas", u10.clone(), CarrierRole::Out, Some(TypeConstant::Integer(PidReference::script(0).2 as i128)), F, 1, 50)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("n", u8_.clone(), CarrierRole::Signal, Some(TypeConstant::Integer(0)), F, 2, 12)).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 5, 12);
         let clk = x.carrier(0, BIT);
-        let low = x.un(UnaryOp::Not, clk, BIT);
+        let low = x.unary(UnaryOp::Not, clk, BIT);
         let fall = b.event(body, Event { source: EventSource::Changed(0), guard: Some(low), origin: Buck::origin(F, 5, 8) }).expect("a body this builder handed out");
         let mut x = Dx::new(b, F, 6, 17);
         let n = x.carrier(4, u8_.clone());
         let let_s = x.let_(0, n);
         x.at(7, 9);
         let s = x.local(0, u8_.clone());
-        let one = x.int(1, u8_.clone());
+        let one = x.integer(1, u8_.clone());
         let next = x.bin(BinaryOp::Add, s, one, u8_.clone());
         let commit_n = x.commit(4, next, None);
         x.at(8, 16);
@@ -90,19 +90,19 @@ impl PidDesign {
         x.at(10, 17);
         let meas = PidDesign::chain(&mut x, &[(40, 0), (80, 20), (110, 1023), (140, 0)], 100, &u10);
         let commit_meas = x.commit(3, meas, None);
-        let locals = vec![Local { name: "s".into(), ty: u8_, mutable: false }];
+        let locals = vec![Local { name: "s".into(), value_type: u8_, mutable: false }];
         Buck::reaction(b, body, vec![fall], vec![let_s, commit_n, commit_run, commit_target, commit_meas], locals, F, 5);
         body
     }
 
     fn design() -> BuiltDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::osc(&mut w.b);
+        let osc = Buck::oscillator(&mut w.b);
         let script_body = PidDesign::script_body(&mut w.b);
         let ramp = Buck::ref_ramp(&mut w.b);
         let pid = Buck::pid(&mut w.b);
         let (u10, u12) = (ValueAliases::u(10), ValueAliases::u(12));
-        w.place("osc", osc, vec![Constant::Real(Real::new(200e6))], &[("clk", BIT)]);
+        w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
         w.place("script", script_body, vec![], &[("clk", BIT), ("run", BIT), ("target", u10.clone()), ("meas", u10.clone()), ("script.n", ValueAliases::u(8))]);
         // tick, run, target, reference, at_target
         w.place("ramp", ramp, vec![], &[("clk", BIT), ("run", BIT), ("target", u10.clone()), ("reference", u10.clone()), ("at_target", BIT)]);

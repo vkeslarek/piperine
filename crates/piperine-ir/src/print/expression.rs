@@ -1,38 +1,38 @@
 //! The code of the tree: statements and expressions, written by an iterative walk.
 
-use crate::ids::{ExprId, StmtId};
+use crate::ids::{ExpressionId, StatementId};
 use crate::model::{
-    BinaryOp, CommitTarget, Drive, EmitField, Env, Expr, ExprData, Ir, LevelPart, Operator, Place, Projection, QuantityRole, Stmt, Terminal, UnaryOp, ValueType,
+    BinaryOp, CommitTarget, Drive, EmitField, ValueEnvironment, Expression, ExpressionData, Ir, LevelPart, Operator, Place, Projection, QuantityRole, Statement, Terminal, UnaryOp, ValueType,
 };
 use crate::typing::Typing;
 
-use super::{Piece, Printer, Scope};
+use super::{PrintPiece, IrPrinter, PrintScope};
 
-impl<'a> Printer<'a> {
+impl<'a> IrPrinter<'a> {
     /// A terminal by the name the scope gives it.
-    pub(super) fn terminal(scope: Scope<'_>, t: Terminal) -> String {
+    pub(super) fn terminal(scope: PrintScope<'_>, t: Terminal) -> String {
         match t {
             Terminal::Ground => "gnd".to_string(),
-            Terminal::Node(i) => scope.nodes.get(i as usize).map_or(format!("<bad node {i}>"), |n| Printer::name(&n.name)),
+            Terminal::Node(i) => scope.nodes.get(i as usize).map_or(format!("<bad node {i}>"), |n| IrPrinter::name(&n.name)),
             Terminal::Own(k) => format!("own{k}"),
         }
     }
 
     /// A carrier by the name the scope gives it.
-    pub(super) fn carrier(scope: Scope<'_>, i: u32) -> String {
-        scope.carriers.get(i as usize).map_or(format!("<bad carrier {i}>"), |c| Printer::name(&c.name))
+    pub(super) fn carrier(scope: PrintScope<'_>, i: u32) -> String {
+        scope.carriers.get(i as usize).map_or(format!("<bad carrier {i}>"), |c| IrPrinter::name(&c.name))
     }
 
     /// What a commit names inside its carrier, as pieces after the carrier's name: `[element]`, then `.k` for a field
     /// and `[index]` for an element of a value array.
-    pub(super) fn target(next: &mut Vec<Piece>, target: &CommitTarget) {
+    pub(super) fn target(next: &mut Vec<PrintPiece>, target: &CommitTarget) {
         if let Some(element) = target.element {
-            next.extend([Piece::Text("[".into()), Piece::Expr(element), Piece::Text("]".into())]);
+            next.extend([PrintPiece::Text("[".into()), PrintPiece::Expression(element), PrintPiece::Text("]".into())]);
         }
         for step in &target.path {
             match step {
-                Projection::Field(k) => next.push(Piece::Text(format!(".{k}"))),
-                Projection::Index(index) => next.extend([Piece::Text("[".into()), Piece::Expr(*index), Piece::Text("]".into())]),
+                Projection::Field(k) => next.push(PrintPiece::Text(format!(".{k}"))),
+                Projection::Index(index) => next.extend([PrintPiece::Text("[".into()), PrintPiece::Expression(*index), PrintPiece::Text("]".into())]),
             }
         }
     }
@@ -62,26 +62,26 @@ impl<'a> Printer<'a> {
     }
 
     /// An assignment target as pieces: the local, then `.k` for a field and `[index]` for an element.
-    pub(super) fn place(scope: Scope<'_>, place: &Place) -> Vec<Piece> {
-        let mut pieces = vec![Piece::Text(Printer::local(scope, place.local))];
+    pub(super) fn place(scope: PrintScope<'_>, place: &Place) -> Vec<PrintPiece> {
+        let mut pieces = vec![PrintPiece::Text(IrPrinter::local(scope, place.local))];
         for step in &place.path {
             match step {
-                Projection::Field(k) => pieces.push(Piece::Text(format!(".{k}"))),
-                Projection::Index(index) => pieces.extend([Piece::Text("[".into()), Piece::Expr(*index), Piece::Text("]".into())]),
+                Projection::Field(k) => pieces.push(PrintPiece::Text(format!(".{k}"))),
+                Projection::Index(index) => pieces.extend([PrintPiece::Text("[".into()), PrintPiece::Expression(*index), PrintPiece::Text("]".into())]),
             }
         }
         pieces
     }
 
     /// A local by the name the scope gives it.
-    pub(super) fn local(scope: Scope<'_>, i: u32) -> String {
-        scope.locals.get(i as usize).map_or(format!("<bad local {i}>"), |l| Printer::name(&l.name))
+    pub(super) fn local(scope: PrintScope<'_>, i: u32) -> String {
+        scope.locals.get(i as usize).map_or(format!("<bad local {i}>"), |l| IrPrinter::name(&l.name))
     }
 
     // ---- the tree of one statement or expression -------------------------------------------
 
     /// The text of `root`, written by an explicit stack.
-    pub(super) fn render(&mut self, scope: Scope<'_>, root: Piece) -> String {
+    pub(super) fn render(&mut self, scope: PrintScope<'_>, root: PrintPiece) -> String {
         if self.structural {
             // A statement is written out on its own: its numbering starts afresh.
             self.printed.clear();
@@ -93,18 +93,18 @@ impl<'a> Printer<'a> {
         let mut next = Vec::new();
         while let Some(piece) = stack.pop() {
             match piece {
-                Piece::Text(t) => text.push_str(&t),
-                Piece::Exit(id) => {
+                PrintPiece::Text(t) => text.push_str(&t),
+                PrintPiece::Exit(id) => {
                     self.on_stack.remove(&id);
                 }
-                Piece::Stmt(id) => self.stmt(scope, id, &mut next),
-                Piece::Expr(id) => self.expr(scope, id, &mut next),
-                Piece::Arm(id) => {
-                    let block = matches!(self.ir.exprs.get(id.index()).map(|e| &e.kind), Some(Expr::Block { .. }));
+                PrintPiece::Statement(id) => self.statement(scope, id, &mut next),
+                PrintPiece::Expression(id) => self.expression(scope, id, &mut next),
+                PrintPiece::Arm(id) => {
+                    let block = matches!(self.ir.expressions.get(id.index()).map(|e| &e.kind), Some(Expression::Block { .. }));
                     if block && !self.printed.contains(&id) {
-                        next.push(Piece::Expr(id));
+                        next.push(PrintPiece::Expression(id));
                     } else {
-                        next.extend([Piece::Text("{ ".into()), Piece::Expr(id), Piece::Text(" }".into())]);
+                        next.extend([PrintPiece::Text("{ ".into()), PrintPiece::Expression(id), PrintPiece::Text(" }".into())]);
                     }
                 }
             }
@@ -114,328 +114,328 @@ impl<'a> Printer<'a> {
         text
     }
 
-    /// Pushes the pieces of statement `id` onto the walk; one arm per `Stmt` form.
-    pub(super) fn stmt(&self, scope: Scope<'_>, id: StmtId, next: &mut Vec<Piece>) {
-        let Some(stmt) = self.ir.stmts.get(id.index()) else {
-            next.push(Piece::Text(format!("<bad stmt {}>", id.0)));
+    /// Pushes the pieces of statement `id` onto the walk; one arm per `Statement` form.
+    pub(super) fn statement(&self, scope: PrintScope<'_>, id: StatementId, next: &mut Vec<PrintPiece>) {
+        let Some(statement) = self.ir.statements.get(id.index()) else {
+            next.push(PrintPiece::Text(format!("<bad stmt {}>", id.0)));
             return;
         };
-        match stmt {
-            Stmt::Let { local, init } => {
-                next.push(Piece::Text(format!("let {} = ", Printer::local(scope, *local))));
-                next.push(Piece::Expr(*init));
+        match statement {
+            Statement::Let { local, initial_value } => {
+                next.push(PrintPiece::Text(format!("let {} = ", IrPrinter::local(scope, *local))));
+                next.push(PrintPiece::Expression(*initial_value));
             }
-            Stmt::Expr(e) => next.push(Piece::Expr(*e)),
-            Stmt::Assign { place, op, value } => {
-                let op = op.map_or(String::new(), |op| Printer::binary_op(op).to_string());
-                next.extend(Printer::place(scope, place));
-                next.push(Piece::Text(format!(" {op}= ")));
-                next.push(Piece::Expr(*value));
+            Statement::Expression(e) => next.push(PrintPiece::Expression(*e)),
+            Statement::Assign { place, operator: op, value } => {
+                let op = op.map_or(String::new(), |op| IrPrinter::binary_op(op).to_string());
+                next.extend(IrPrinter::place(scope, place));
+                next.push(PrintPiece::Text(format!(" {op}= ")));
+                next.push(PrintPiece::Expression(*value));
             }
-            Stmt::BoundStep { value, when, .. } => {
-                next.extend([Piece::Text("bound_step(".into()), Piece::Expr(*value), Piece::Text(")".into())]);
+            Statement::BoundStep { value, when, .. } => {
+                next.extend([PrintPiece::Text("bound_step(".into()), PrintPiece::Expression(*value), PrintPiece::Text(")".into())]);
                 if let Some(when) = when {
-                    next.extend([Piece::Text(" when ".into()), Piece::Expr(*when)]);
+                    next.extend([PrintPiece::Text(" when ".into()), PrintPiece::Expression(*when)]);
                 }
             }
-            Stmt::Contribute { branch, quantity, addends } => {
+            Statement::Contribute { branch, quantity, addends } => {
                 let q = if *quantity == QuantityRole::Flow { "flow" } else { "potential" };
-                next.push(Piece::Text(format!("b{branch}.{q} +> ")));
+                next.push(PrintPiece::Text(format!("b{branch}.{q} +> ")));
                 for (i, a) in addends.iter().enumerate() {
                     let sep = if i == 0 { "" } else { ", " };
                     let op = if a.operator == Operator::Direct { "direct" } else { "ddt" };
                     let neg = if a.negated { "neg " } else { "" };
-                    next.push(Piece::Text(format!("{sep}{neg}{op} ")));
-                    next.push(Piece::Expr(a.value));
+                    next.push(PrintPiece::Text(format!("{sep}{neg}{op} ")));
+                    next.push(PrintPiece::Expression(a.value));
                 }
             }
-            Stmt::Commit { carrier, value, after, target } => {
-                next.push(Piece::Text(Printer::carrier(scope, *carrier)));
+            Statement::Commit { carrier, value, after, target } => {
+                next.push(PrintPiece::Text(IrPrinter::carrier(scope, *carrier)));
                 if let Some(target) = target {
-                    Printer::target(next, target);
+                    IrPrinter::target(next, target);
                 }
-                next.push(Piece::Text(" <- ".into()));
-                next.push(Piece::Expr(*value));
+                next.push(PrintPiece::Text(" <- ".into()));
+                next.push(PrintPiece::Expression(*value));
                 if let Some(after) = after {
-                    next.extend([Piece::Text(" after ".into()), Piece::Expr(*after)]);
+                    next.extend([PrintPiece::Text(" after ".into()), PrintPiece::Expression(*after)]);
                 }
             }
-            Stmt::Trace { site, fields } => {
-                next.push(Piece::Text(format!("trace{site} {{")));
-                Printer::emit_fields(next, fields, &|field| format!("f{field}"));
-                next.push(Piece::Text("}".into()));
+            Statement::Trace { site, fields } => {
+                next.push(PrintPiece::Text(format!("trace{site} {{")));
+                IrPrinter::emit_fields(next, fields, &|field| format!("f{field}"));
+                next.push(PrintPiece::Text("}".into()));
             }
-            Stmt::Emit { stream, fields } => {
+            Statement::Emit { stream, fields } => {
                 let stream_plan = scope.streams.get(*stream as usize);
-                let name = stream_plan.map_or(format!("<bad stream {stream}>"), |s| Printer::name(&s.name));
-                next.push(Piece::Text(format!("emit {name}(")));
+                let name = stream_plan.map_or(format!("<bad stream {stream}>"), |s| IrPrinter::name(&s.name));
+                next.push(PrintPiece::Text(format!("emit {name}(")));
                 let field_name = |field: u32| {
-                    stream_plan.and_then(|s| s.fields.get(field as usize)).map_or("<bad field>".to_string(), |f| Printer::name(&f.name))
+                    stream_plan.and_then(|s| s.fields.get(field as usize)).map_or("<bad field>".to_string(), |f| IrPrinter::name(&f.name))
                 };
-                Printer::emit_fields(next, fields, &field_name);
-                next.push(Piece::Text(")".into()));
+                IrPrinter::emit_fields(next, fields, &field_name);
+                next.push(PrintPiece::Text(")".into()));
             }
         }
     }
 
-    /// The fields of a `trace` or an `emit`, separated by `, `: a value as `<name> = <expr>`, a text as
+    /// The fields of a `trace` or an `emit`, separated by `, `: a value as `<name> = <expression>`, a text as
     /// `<name> = "<text>"`; `value_name` names the field a value is written to.
-    fn emit_fields(next: &mut Vec<Piece>, fields: &[EmitField], value_name: &dyn Fn(u32) -> String) {
+    fn emit_fields(next: &mut Vec<PrintPiece>, fields: &[EmitField], value_name: &dyn Fn(u32) -> String) {
         for (i, f) in fields.iter().enumerate() {
             if i > 0 {
-                next.push(Piece::Text(", ".into()));
+                next.push(PrintPiece::Text(", ".into()));
             }
             match f {
                 EmitField::Value { field, value } => {
-                    next.push(Piece::Text(format!("{} = ", value_name(*field))));
-                    next.push(Piece::Expr(*value));
+                    next.push(PrintPiece::Text(format!("{} = ", value_name(*field))));
+                    next.push(PrintPiece::Expression(*value));
                 }
-                EmitField::Text { name, text } => next.push(Piece::Text(format!("{} = {text:?}", Printer::name(name)))),
+                EmitField::Text { name, text } => next.push(PrintPiece::Text(format!("{} = {text:?}", IrPrinter::name(name)))),
             }
         }
     }
 
     /// `items` separated by `, `.
-    pub(super) fn list(next: &mut Vec<Piece>, items: &[ExprId]) {
+    pub(super) fn list(next: &mut Vec<PrintPiece>, items: &[ExpressionId]) {
         for (i, &item) in items.iter().enumerate() {
             if i > 0 {
-                next.push(Piece::Text(", ".into()));
+                next.push(PrintPiece::Text(", ".into()));
             }
-            next.push(Piece::Expr(item));
+            next.push(PrintPiece::Expression(item));
         }
     }
 
     /// A loop body: `head { s0; s1 }`, the statements written in order.
-    pub(super) fn statements(next: &mut Vec<Piece>, head: &str, stmts: &[StmtId]) {
-        next.push(Piece::Text(if head.is_empty() { "{ ".to_string() } else { format!("{head} {{ ") }));
-        for (i, &s) in stmts.iter().enumerate() {
+    pub(super) fn statements(next: &mut Vec<PrintPiece>, head: &str, statements: &[StatementId]) {
+        next.push(PrintPiece::Text(if head.is_empty() { "{ ".to_string() } else { format!("{head} {{ ") }));
+        for (i, &s) in statements.iter().enumerate() {
             if i > 0 {
-                next.push(Piece::Text("; ".into()));
+                next.push(PrintPiece::Text("; ".into()));
             }
-            next.push(Piece::Stmt(s));
+            next.push(PrintPiece::Statement(s));
         }
-        next.push(Piece::Text(" }".into()));
+        next.push(PrintPiece::Text(" }".into()));
     }
 
-    /// Pushes the pieces of expression `id` onto the walk; one arm per `Expr` form.
-    pub(super) fn expr(&mut self, scope: Scope<'_>, id: ExprId, next: &mut Vec<Piece>) {
-        let Some(data) = self.ir.exprs.get(id.index()) else {
-            next.push(Piece::Text(format!("<bad expr {}>", id.0)));
+    /// Pushes the pieces of expression `id` onto the walk; one arm per `Expression` form.
+    pub(super) fn expression(&mut self, scope: PrintScope<'_>, id: ExpressionId, next: &mut Vec<PrintPiece>) {
+        let Some(data) = self.ir.expressions.get(id.index()) else {
+            next.push(PrintPiece::Text(format!("<bad expr {}>", id.0)));
             return;
         };
         if self.on_stack.contains(&id) {
-            next.push(Piece::Text(format!("<cycle {}>", self.reference(id))));
+            next.push(PrintPiece::Text(format!("<cycle {}>", self.reference(id))));
             return;
         }
         if !self.printed.insert(id) {
-            next.push(Piece::Text(self.reference(id)));
+            next.push(PrintPiece::Text(self.reference(id)));
             return;
         }
         let number = self.numbers.len();
         self.numbers.insert(id, number);
         self.on_stack.insert(id);
-        let text = |t: String| Piece::Text(t);
+        let text = |t: String| PrintPiece::Text(t);
         // The structural form writes a type its form does not imply.
-        let note = self.structural && self.implied(scope, data).as_ref() != Some(&data.ty);
+        let note = self.structural && self.implied(scope, data).as_ref() != Some(&data.value_type);
         if note {
             next.push(text("(".into()));
         }
         match &data.kind {
-            Expr::Real(r) => next.push(text(Printer::real(*r))),
-            Expr::Bool(b) => next.push(text(b.to_string())),
-            Expr::Unit => next.push(text("()".into())),
-            Expr::Local(i) => next.push(text(Printer::local(scope, *i))),
-            Expr::Param(i) => {
-                next.push(text(scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| Printer::name(&p.name))))
+            Expression::Real(r) => next.push(text(IrPrinter::real(*r))),
+            Expression::Bool(b) => next.push(text(b.to_string())),
+            Expression::Unit => next.push(text("()".into())),
+            Expression::Local(i) => next.push(text(IrPrinter::local(scope, *i))),
+            Expression::Param(i) => {
+                next.push(text(scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| IrPrinter::name(&p.name))))
             }
-            Expr::Unary { op, expr } => {
+            Expression::Unary { operator: op, expression } => {
                 let sym = if *op == UnaryOp::Neg { "(-" } else { "(!" };
-                next.extend([text(sym.into()), Piece::Expr(*expr), text(")".into())]);
+                next.extend([text(sym.into()), PrintPiece::Expression(*expression), text(")".into())]);
             }
-            Expr::Binary { op, lhs, rhs } => next.extend([
+            Expression::Binary { operator: op, left: lhs, right: rhs } => next.extend([
                 text("(".into()),
-                Piece::Expr(*lhs),
-                text(format!(" {} ", Printer::binary_op(*op))),
-                Piece::Expr(*rhs),
+                PrintPiece::Expression(*lhs),
+                text(format!(" {} ", IrPrinter::binary_op(*op))),
+                PrintPiece::Expression(*rhs),
                 text(")".into()),
             ]),
-            Expr::If { cond, then, otherwise } => next.extend([
+            Expression::If { condition: cond, then, otherwise } => next.extend([
                 text("if ".into()),
-                Piece::Expr(*cond),
+                PrintPiece::Expression(*cond),
                 text(" ".into()),
-                Piece::Arm(*then),
+                PrintPiece::Arm(*then),
                 text(" else ".into()),
-                Piece::Arm(*otherwise),
+                PrintPiece::Arm(*otherwise),
             ]),
-            Expr::Block { stmts, value } => {
+            Expression::Block { statements, value } => {
                 next.push(text("{ ".into()));
-                for (i, &s) in stmts.iter().enumerate() {
+                for (i, &s) in statements.iter().enumerate() {
                     if i > 0 {
                         next.push(text("; ".into()));
                     }
-                    next.push(Piece::Stmt(s));
+                    next.push(PrintPiece::Statement(s));
                 }
                 if let Some(v) = value {
-                    if !stmts.is_empty() {
+                    if !statements.is_empty() {
                         next.push(text("; ".into()));
                     }
-                    next.push(Piece::Expr(*v));
+                    next.push(PrintPiece::Expression(*v));
                 }
                 next.push(text(" }".into()));
             }
-            Expr::Call { function, args } => {
-                let name = self.ir.functions.get(function.index()).map_or("<bad function>".to_string(), |f| Printer::name(&f.name));
+            Expression::Call { function, arguments: args } => {
+                let name = self.ir.functions.get(function.index()).map_or("<bad function>".to_string(), |f| IrPrinter::name(&f.name));
                 next.push(text(format!("{name}(")));
-                Printer::list(next, args);
+                IrPrinter::list(next, args);
                 next.push(text(")".into()));
             }
-            Expr::Tuple(parts) => {
+            Expression::Tuple(parts) => {
                 next.push(text("(".into()));
-                Printer::list(next, parts);
+                IrPrinter::list(next, parts);
                 next.push(text(if parts.len() == 1 { ",)" } else { ")" }.into()));
             }
-            Expr::Array(parts) => {
+            Expression::Array(parts) => {
                 next.push(text("[".into()));
-                Printer::list(next, parts);
+                IrPrinter::list(next, parts);
                 next.push(text("]".into()));
             }
-            Expr::ArrayRepeat { element, count } => next.extend([text("[".into()), Piece::Expr(*element), text(format!("; {count}]"))]),
-            Expr::StructOf { ty, fields } => {
-                next.push(text(format!("{}(", self.type_name(*ty))));
-                Printer::list(next, fields);
+            Expression::ArrayRepeat { element, count } => next.extend([text("[".into()), PrintPiece::Expression(*element), text(format!("; {count}]"))]),
+            Expression::StructOf { value_type, fields } => {
+                next.push(text(format!("{}(", self.type_name(*value_type))));
+                IrPrinter::list(next, fields);
                 next.push(text(")".into()));
             }
-            Expr::VariantOf { ty, variant, fields } => {
-                next.push(text(format!("{}(", self.variant_name(*ty, *variant))));
-                Printer::list(next, fields);
+            Expression::VariantOf { value_type, variant, fields } => {
+                next.push(text(format!("{}(", self.variant_name(*value_type, *variant))));
+                IrPrinter::list(next, fields);
                 next.push(text(")".into()));
             }
-            Expr::Field { expr, index } => next.extend([Piece::Expr(*expr), text(format!(".{index}"))]),
-            Expr::Index { expr, index } => next.extend([Piece::Expr(*expr), text("[".into()), Piece::Expr(*index), text("]".into())]),
-            Expr::Length(expr) => next.extend([Piece::Expr(*expr), text(".len()".into())]),
-            Expr::IsVariant { expr, variant } => {
-                let ty = self.ir.exprs.get(expr.index()).map(|e| &e.ty);
-                let name = match ty {
+            Expression::Field { expression, index } => next.extend([PrintPiece::Expression(*expression), text(format!(".{index}"))]),
+            Expression::Index { expression, index } => next.extend([PrintPiece::Expression(*expression), text("[".into()), PrintPiece::Expression(*index), text("]".into())]),
+            Expression::Length(expression) => next.extend([PrintPiece::Expression(*expression), text(".len()".into())]),
+            Expression::IsVariant { expression, variant } => {
+                let value_type = self.ir.expressions.get(expression.index()).map(|e| &e.value_type);
+                let name = match value_type {
                     Some(ValueType::Enum(id)) => self.variant_name(*id, *variant),
                     _ => format!("<variant {variant}>"),
                 };
-                next.extend([text("matches!(".into()), Piece::Expr(*expr), text(format!(", {name})"))]);
+                next.extend([text("matches!(".into()), PrintPiece::Expression(*expression), text(format!(", {name})"))]);
             }
-            Expr::VariantField { expr, variant, field } => next.extend([Piece::Expr(*expr), text(format!(" as variant {variant} .{field}"))]),
-            Expr::OptionPack { is, value } => next.extend([text("option(".into()), Piece::Expr(*is), text(", ".into()), Piece::Expr(*value), text(")".into())]),
-            Expr::OptionPart { option, part } => next.extend([Piece::Expr(*option), text(if *part == LevelPart::Is { ".is" } else { ".value" }.into())]),
-            Expr::Default(ty) => next.push(text(format!("{ty}::default()"))),
-            Expr::Table { x, table, control } | Expr::TableSlope { x, table, control } => {
-                let name = if matches!(data.kind, Expr::Table { .. }) { "table" } else { "table_slope" };
-                next.extend([text(format!("{name}(")), Piece::Expr(*x), text(format!(", \"{}\", {})", control.text(), Printer::samples(table)))]);
+            Expression::VariantField { expression, variant, field } => next.extend([PrintPiece::Expression(*expression), text(format!(" as variant {variant} .{field}"))]),
+            Expression::OptionPack { is, value } => next.extend([text("option(".into()), PrintPiece::Expression(*is), text(", ".into()), PrintPiece::Expression(*value), text(")".into())]),
+            Expression::OptionPart { option, part } => next.extend([PrintPiece::Expression(*option), text(if *part == LevelPart::Is { ".is" } else { ".value" }.into())]),
+            Expression::Default(value_type) => next.push(text(format!("{value_type}::default()"))),
+            Expression::Table { abscissa: x, table, control } | Expression::TableSlope { abscissa: x, table, control } => {
+                let name = if matches!(data.kind, Expression::Table { .. }) { "table" } else { "table_slope" };
+                next.extend([text(format!("{name}(")), PrintPiece::Expression(*x), text(format!(", \"{}\", {})", control.text(), IrPrinter::samples(table)))]);
             }
-            Expr::Math { f, args } => {
-                next.push(text(format!("{}(", Printer::math_name(*f))));
-                Printer::list(next, args);
+            Expression::Math { function: f, arguments: args } => {
+                next.push(text(format!("{}(", IrPrinter::math_name(*f))));
+                IrPrinter::list(next, args);
                 next.push(text(")".into()));
             }
-            Expr::Closure { params, body } => {
-                let names: Vec<String> = params.iter().map(|p| Printer::local(scope, *p)).collect();
-                next.extend([text(format!("|{}| ", names.join(", "))), Piece::Expr(*body)]);
+            Expression::Closure { params, body } => {
+                let names: Vec<String> = params.iter().map(|p| IrPrinter::local(scope, *p)).collect();
+                next.extend([text(format!("|{}| ", names.join(", "))), PrintPiece::Expression(*body)]);
             }
-            Expr::Probe { plus, minus } => {
-                next.push(text(format!("probe({}, {})", Printer::terminal(scope, *plus), Printer::terminal(scope, *minus))))
+            Expression::Probe { plus, minus } => {
+                next.push(text(format!("probe({}, {})", IrPrinter::terminal(scope, *plus), IrPrinter::terminal(scope, *minus))))
             }
-            Expr::Env(Env::Analysis(kind)) => next.push(text(format!("analysis({kind:?})"))),
-            Expr::Env(env) => next.push(text(format!("{}()", Printer::env_name(*env)))),
-            Expr::Limit { site, x, f, seed } => {
-                next.extend([text(format!("limit L{site} (")), Piece::Expr(*x), text(", ".into()), Piece::Expr(*f)]);
+            Expression::Environment(ValueEnvironment::Analysis(kind)) => next.push(text(format!("analysis({kind:?})"))),
+            Expression::Environment(environment) => next.push(text(format!("{}()", IrPrinter::environment_name(*environment)))),
+            Expression::Limit { site, unlimited: x, limiter: f, seed } => {
+                next.extend([text(format!("limit L{site} (")), PrintPiece::Expression(*x), text(", ".into()), PrintPiece::Expression(*f)]);
                 if let Some(s) = seed {
-                    next.extend([text(", seed ".into()), Piece::Expr(*s)]);
+                    next.extend([text(", seed ".into()), PrintPiece::Expression(*s)]);
                 }
                 next.push(text(")".into()));
             }
-            Expr::Stim { site, mag, phase } => {
-                next.extend([text(format!("ac_stim S{site} (")), Piece::Expr(*mag)]);
+            Expression::Stimulus { site, magnitude: mag, phase } => {
+                next.extend([text(format!("ac_stim S{site} (")), PrintPiece::Expression(*mag)]);
                 if let Some(p) = phase {
-                    next.extend([text(", phase ".into()), Piece::Expr(*p)]);
+                    next.extend([text(", phase ".into()), PrintPiece::Expression(*p)]);
                 }
                 next.push(text(")".into()));
             }
             // An integer literal carries its type as a suffix: `5u9`, `-3i16`.
-            Expr::Int(v) => {
-                let suffix = if data.ty.is_integer() { data.ty.to_string() } else { String::new() };
+            Expression::Integer(v) => {
+                let suffix = if data.value_type.is_integer() { data.value_type.to_string() } else { String::new() };
                 next.push(text(format!("{v}{suffix}")));
             }
-            Expr::FloatBits(bits) => next.push(text(Printer::float_bits_text(&data.ty, *bits))),
-            Expr::Wide(id) => next.push(text(self.wide_text(*id))),
-            Expr::Cast { expr, to } => next.extend([text("(".into()), Piece::Expr(*expr), text(format!(" as {to})"))]),
-            Expr::Method { method, receiver, args } => {
-                next.extend([Piece::Expr(*receiver), text(format!(".{}(", Printer::method_name(*method)))]);
-                Printer::list(next, args);
+            Expression::FloatBits(bits) => next.push(text(IrPrinter::float_bits_text(&data.value_type, *bits))),
+            Expression::Wide(id) => next.push(text(self.wide_text(*id))),
+            Expression::Cast { expression, to } => next.extend([text("(".into()), PrintPiece::Expression(*expression), text(format!(" as {to})"))]),
+            Expression::Method { method, receiver, arguments: args } => {
+                next.extend([PrintPiece::Expression(*receiver), text(format!(".{}(", IrPrinter::method_name(*method)))]);
+                IrPrinter::list(next, args);
                 next.push(text(")".into()));
             }
-            Expr::Carrier(i) => next.push(text(Printer::carrier(scope, *i))),
-            Expr::Flow { branch } => next.push(text(format!("flow(b{branch})"))),
-            Expr::Previous(i) => next.push(text(format!("{}.prev()", Printer::carrier(scope, *i)))),
-            Expr::Others(i) => next.push(text(format!("{}.others()", Printer::carrier(scope, *i)))),
-            Expr::Resolve { by_count, drives, except } => {
-                let functions: Vec<String> = by_count.iter().map(|f| self.ir.functions.get(f.index()).map_or("<bad function>".to_string(), |f| Printer::name(&f.name))).collect();
-                let drives: Vec<String> = drives.iter().map(|c| Printer::carrier(scope, *c)).collect();
+            Expression::Carrier(i) => next.push(text(IrPrinter::carrier(scope, *i))),
+            Expression::Flow { branch } => next.push(text(format!("flow(b{branch})"))),
+            Expression::Previous(i) => next.push(text(format!("{}.prev()", IrPrinter::carrier(scope, *i)))),
+            Expression::Others(i) => next.push(text(format!("{}.others()", IrPrinter::carrier(scope, *i)))),
+            Expression::Resolve { by_count, drives, except } => {
+                let functions: Vec<String> = by_count.iter().map(|f| self.ir.functions.get(f.index()).map_or("<bad function>".to_string(), |f| IrPrinter::name(&f.name))).collect();
+                let drives: Vec<String> = drives.iter().map(|c| IrPrinter::carrier(scope, *c)).collect();
                 let except = except.map_or(String::new(), |k| format!(" except {k}"));
                 next.push(text(format!("resolve [{}] of ({}){except}", functions.join(", "), drives.join(", "))));
             }
-            Expr::CarrierElement { carrier, index } => {
-                next.extend([text(format!("{}[", Printer::carrier(scope, *carrier))), Piece::Expr(*index), text("]".into())])
+            Expression::CarrierElement { carrier, index } => {
+                next.extend([text(format!("{}[", IrPrinter::carrier(scope, *carrier))), PrintPiece::Expression(*index), text("]".into())])
             }
-            Expr::ElementPrevious { carrier, index } => {
-                next.extend([text(format!("{}[", Printer::carrier(scope, *carrier))), Piece::Expr(*index), text("].prev()".into())])
+            Expression::ElementPrevious { carrier, index } => {
+                next.extend([text(format!("{}[", IrPrinter::carrier(scope, *carrier))), PrintPiece::Expression(*index), text("].prev()".into())])
             }
-            Expr::ElementChanged { carrier, index } => {
-                next.extend([text(format!("{}[", Printer::carrier(scope, *carrier))), Piece::Expr(*index), text("].changed()".into())])
+            Expression::ElementChanged { carrier, index } => {
+                next.extend([text(format!("{}[", IrPrinter::carrier(scope, *carrier))), PrintPiece::Expression(*index), text("].changed()".into())])
             }
-            Expr::Derivative(k) => next.push(text(format!("rate(D{k})"))),
-            Expr::Delay(k) => next.push(text(format!("delay{k}.value"))),
-            Expr::Noise(k) => next.push(text(format!("noise{k}.value"))),
-            Expr::SessionParameter { parameter } => {
+            Expression::Derivative(k) => next.push(text(format!("rate(D{k})"))),
+            Expression::Delay(k) => next.push(text(format!("delay{k}.value"))),
+            Expression::Noise(k) => next.push(text(format!("noise{k}.value"))),
+            Expression::SessionParameter { parameter } => {
                 let name = scope.session_parameters.get(*parameter as usize).map_or(format!("<bad session parameter {parameter}>"), |p| format!("{:?}", p.name));
                 next.push(text(format!("simparam({name})")));
             }
-            Expr::ParamPrevious(i) => next.push(text(format!("{}.prev()", scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| Printer::name(&p.name))))),
-            Expr::Fired(e) => next.push(text(format!("fired(E{e})"))),
-            Expr::Same { a, b } => next.extend([text("same(".into()), Piece::Expr(*a), text(", ".into()), Piece::Expr(*b), text(")".into())]),
-            Expr::LevelCast { expr, to, tags } => {
+            Expression::ParamPrevious(i) => next.push(text(format!("{}.prev()", scope.params.get(*i as usize).map_or(format!("<bad param {i}>"), |p| IrPrinter::name(&p.name))))),
+            Expression::Fired(e) => next.push(text(format!("fired(E{e})"))),
+            Expression::Same { first: a, second: b } => next.extend([text("same(".into()), PrintPiece::Expression(*a), text(", ".into()), PrintPiece::Expression(*b), text(")".into())]),
+            Expression::LevelCast { expression, to, tags } => {
                 let tags = tags.as_ref().map(|t| format!(" in {t:?}")).unwrap_or_default();
-                next.extend([text(format!("cast::<{to}{tags}>(")), Piece::Expr(*expr), text(")".into())]);
+                next.extend([text(format!("cast::<{to}{tags}>(")), PrintPiece::Expression(*expression), text(")".into())]);
             }
-            Expr::Loop { body } => Printer::statements(next, "loop", body),
-            Expr::While { cond, body } => {
-                next.extend([text("while ".into()), Piece::Expr(*cond), text(" ".into())]);
-                Printer::statements(next, "", body);
+            Expression::Loop { body } => IrPrinter::statements(next, "loop", body),
+            Expression::While { condition: cond, body } => {
+                next.extend([text("while ".into()), PrintPiece::Expression(*cond), text(" ".into())]);
+                IrPrinter::statements(next, "", body);
             }
-            Expr::ForRange { local, low, high, inclusive, reverse, body } => {
+            Expression::ForRange { local, low, high, inclusive, reverse, body } => {
                 let range = if *inclusive { "..=" } else { ".." };
                 let (open, close) = if *reverse { ("(", ").rev()") } else { ("", "") };
-                next.extend([text(format!("for {} in {open}", Printer::local(scope, *local))), Piece::Expr(*low), text(range.into()), Piece::Expr(*high), text(format!("{close} "))]);
-                Printer::statements(next, "", body);
+                next.extend([text(format!("for {} in {open}", IrPrinter::local(scope, *local))), PrintPiece::Expression(*low), text(range.into()), PrintPiece::Expression(*high), text(format!("{close} "))]);
+                IrPrinter::statements(next, "", body);
             }
-            Expr::Break(value) => {
+            Expression::Break(value) => {
                 next.push(text("break".into()));
                 if let Some(value) = value {
-                    next.extend([text(" ".into()), Piece::Expr(*value)]);
+                    next.extend([text(" ".into()), PrintPiece::Expression(*value)]);
                 }
             }
-            Expr::Continue => next.push(text("continue".into())),
-            Expr::Return(value) => {
+            Expression::Continue => next.push(text("continue".into())),
+            Expression::Return(value) => {
                 next.push(text("return".into()));
                 if let Some(value) = value {
-                    next.extend([text(" ".into()), Piece::Expr(*value)]);
+                    next.extend([text(" ".into()), PrintPiece::Expression(*value)]);
                 }
             }
-            Expr::FunctionRef(function) => next.push(text(self.ir.functions.get(function.index()).map_or("<bad function>".to_string(), |f| Printer::name(&f.name)))),
-            Expr::CallValue { callee, args } => {
-                next.extend([Piece::Expr(*callee), text("(".into())]);
-                Printer::list(next, args);
+            Expression::FunctionRef(function) => next.push(text(self.ir.functions.get(function.index()).map_or("<bad function>".to_string(), |f| IrPrinter::name(&f.name)))),
+            Expression::CallValue { callee, arguments: args } => {
+                next.extend([PrintPiece::Expression(*callee), text("(".into())]);
+                IrPrinter::list(next, args);
                 next.push(text(")".into()));
             }
-            Expr::Unwrap { is, value, message } => {
+            Expression::Unwrap { is, value, message } => {
                 let name = if message.is_some() { "expect" } else { "unwrap" };
-                next.extend([text(format!("{name}(")), Piece::Expr(*is), text(", ".into()), Piece::Expr(*value)]);
+                next.extend([text(format!("{name}(")), PrintPiece::Expression(*is), text(", ".into()), PrintPiece::Expression(*value)]);
                 if let Some(message) = message {
                     next.push(text(format!(", {message:?}")));
                 }
@@ -443,14 +443,14 @@ impl<'a> Printer<'a> {
             }
         }
         if note {
-            next.push(text(format!(" : {})", data.ty)));
+            next.push(text(format!(" : {})", data.value_type)));
         }
-        next.push(Piece::Exit(id));
+        next.push(PrintPiece::Exit(id));
     }
 
     /// How a later use of `id` prints: its arena id in the full text, its number in this
     /// statement in the structural form.
-    pub(super) fn reference(&self, id: ExprId) -> String {
+    pub(super) fn reference(&self, id: ExpressionId) -> String {
         match self.numbers.get(&id) {
             Some(k) if self.structural => format!("^{k}"),
             _ => format!("e{}", id.0),
@@ -458,9 +458,9 @@ impl<'a> Printer<'a> {
     }
 
     /// The type of a block with `value`: the value's recorded type, `()` without one.
-    pub(super) fn block_type(ir: &Ir, value: &Option<ExprId>) -> ValueType {
+    pub(super) fn block_type(ir: &Ir, value: &Option<ExpressionId>) -> ValueType {
         match value {
-            Some(v) => ir.exprs.get(v.index()).map_or(ValueType::Unit, |e| e.ty.clone()),
+            Some(v) => ir.expressions.get(v.index()).map_or(ValueType::Unit, |e| e.value_type.clone()),
             None => ValueType::Unit,
         }
     }
@@ -468,81 +468,81 @@ impl<'a> Printer<'a> {
     /// The type an expression's form implies, given the recorded types of its operands; `None`
     /// when an id it needs is out of range or the operands fit no rule. An operand outside `f64`
     /// and `bool`, or an operator M1 does not have, selects the digital rules of `Typing`.
-    pub(super) fn implied(&self, scope: Scope<'_>, data: &ExprData) -> Option<ValueType> {
+    pub(super) fn implied(&self, scope: PrintScope<'_>, data: &ExpressionData) -> Option<ValueType> {
         let ir = self.ir;
-        let ty = |id: &ExprId| ir.exprs.get(id.index()).map(|e| e.ty.clone());
+        let value_type = |id: &ExpressionId| ir.expressions.get(id.index()).map(|e| e.value_type.clone());
         match &data.kind {
-            Expr::Int(_) => data.ty.is_integer().then(|| data.ty.clone()),
-            Expr::FloatBits(_) => data.ty.is_other_float().then(|| data.ty.clone()),
-            Expr::Wide(_) => data.ty.is_wide_integer().then(|| data.ty.clone()),
-            Expr::Cast { expr, to } => Typing::cast(&ty(expr)?, to),
-            Expr::Method { method, receiver, args } => {
-                let args: Option<Vec<ValueType>> = args.iter().map(ty).collect();
+            Expression::Integer(_) => data.value_type.is_integer().then(|| data.value_type.clone()),
+            Expression::FloatBits(_) => data.value_type.is_other_float().then(|| data.value_type.clone()),
+            Expression::Wide(_) => data.value_type.is_wide_integer().then(|| data.value_type.clone()),
+            Expression::Cast { expression, to } => Typing::cast(&value_type(expression)?, to),
+            Expression::Method { method, receiver, arguments: args } => {
+                let args: Option<Vec<ValueType>> = args.iter().map(value_type).collect();
                 let args = args?;
-                Typing::method(*method, &ty(receiver)?, &args.iter().collect::<Vec<_>>())
+                Typing::method(*method, &value_type(receiver)?, &args.iter().collect::<Vec<_>>())
             }
-            Expr::Same { a, b } => Typing::same(&ty(a)?, &ty(b)?),
-            Expr::LevelCast { expr, to, .. } => Typing::level_cast(&ty(expr)?, to, &ir.types),
-            Expr::Carrier(i) | Expr::Previous(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of_carrier(c)),
-            Expr::Others(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of(&c.ty)),
-            Expr::Resolve { by_count, .. } => by_count.first().and_then(|f| ir.functions.get(f.index())).map(|f| f.ret.clone()),
-            Expr::CarrierElement { carrier, .. } | Expr::ElementPrevious { carrier, .. } => {
-                scope.carriers.get(*carrier as usize).map(|c| Typing::read_of(&c.ty))
+            Expression::Same { first: a, second: b } => Typing::same(&value_type(a)?, &value_type(b)?),
+            Expression::LevelCast { expression, to, .. } => Typing::level_cast(&value_type(expression)?, to, &ir.types),
+            Expression::Carrier(i) | Expression::Previous(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of_carrier(c)),
+            Expression::Others(i) => scope.carriers.get(*i as usize).map(|c| Typing::read_of(&c.value_type)),
+            Expression::Resolve { by_count, .. } => by_count.first().and_then(|f| ir.functions.get(f.index())).map(|f| f.return_type.clone()),
+            Expression::CarrierElement { carrier, .. } | Expression::ElementPrevious { carrier, .. } => {
+                scope.carriers.get(*carrier as usize).map(|c| Typing::read_of(&c.value_type))
             }
-            Expr::ElementChanged { .. } => Some(ValueType::Bool),
-            Expr::Unary { op, expr } if ty(expr).is_some_and(|t| Typing::digital(&t)) => Typing::unary(*op, &ty(expr)?),
-            Expr::Binary { op, lhs, rhs }
-                if Typing::digital_op(*op) || [lhs, rhs].iter().any(|e| ty(e).is_some_and(|t| Typing::digital(&t))) =>
+            Expression::ElementChanged { .. } => Some(ValueType::Bool),
+            Expression::Unary { operator: op, expression } if value_type(expression).is_some_and(|t| Typing::digital(&t)) => Typing::unary(*op, &value_type(expression)?),
+            Expression::Binary { operator: op, left: lhs, right: rhs }
+                if Typing::digital_op(*op) || [lhs, rhs].iter().any(|e| value_type(e).is_some_and(|t| Typing::digital(&t))) =>
             {
-                Typing::binary(*op, &ty(lhs)?, &ty(rhs)?)
+                Typing::binary(*op, &value_type(lhs)?, &value_type(rhs)?)
             }
-            kind => self.implied_m1(scope, kind),
+            kind => self.implied_core(scope, kind),
         }
     }
 
     /// The M1 rule of `implied`, unchanged: every M1 golden print keeps its bytes.
-    pub(super) fn implied_m1(&self, scope: Scope<'_>, kind: &Expr) -> Option<ValueType> {
+    pub(super) fn implied_core(&self, scope: PrintScope<'_>, kind: &Expression) -> Option<ValueType> {
         let ir = self.ir;
-        let ty = |id: &ExprId| ir.exprs.get(id.index()).map(|e| e.ty.clone());
+        let value_type = |id: &ExpressionId| ir.expressions.get(id.index()).map(|e| e.value_type.clone());
         match kind {
-            Expr::Env(Env::Static | Env::Analysis(_) | Env::TemperatureGiven) | Expr::Fired(_) => Some(ValueType::Bool),
-            Expr::Real(_) | Expr::Math { .. } | Expr::Table { .. } | Expr::TableSlope { .. } | Expr::Probe { .. } | Expr::Env(_) | Expr::Limit { .. } | Expr::Stim { .. } | Expr::Flow { .. } | Expr::Derivative(_) | Expr::Delay(_) | Expr::Noise(_) => {
+            Expression::Environment(ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) | Expression::Fired(_) => Some(ValueType::Bool),
+            Expression::Real(_) | Expression::Math { .. } | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::Probe { .. } | Expression::Environment(_) | Expression::Limit { .. } | Expression::Stimulus { .. } | Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) => {
                 Some(ValueType::F64)
             }
-            Expr::SessionParameter { .. } => Some(ValueType::Option(Box::new(ValueType::F64))),
-            Expr::Bool(_) => Some(ValueType::Bool),
-            Expr::Unit => Some(ValueType::Unit),
-            Expr::Local(i) => scope.locals.get(*i as usize).map(|l| l.ty.clone()),
-            Expr::Param(i) | Expr::ParamPrevious(i) => scope.params.get(*i as usize).map(|p| p.ty.clone()),
-            Expr::Unary { op: UnaryOp::Neg, .. } => Some(ValueType::F64),
-            Expr::Unary { op: UnaryOp::Not, .. } => Some(ValueType::Bool),
-            Expr::Binary { op: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div, .. } => Some(ValueType::F64),
-            Expr::Binary { .. } => Some(ValueType::Bool),
-            Expr::If { then, .. } => ty(then),
-            Expr::Block { value, .. } => Some(Printer::block_type(ir, value)),
-            Expr::Call { function, .. } => ir.functions.get(function.index()).map(|f| f.ret.clone()),
-            Expr::Closure { params, body } => {
-                let params: Option<Vec<ValueType>> = params.iter().map(|p| scope.locals.get(*p as usize).map(|l| l.ty.clone())).collect();
-                Some(ValueType::Fn(params?, Box::new(ty(body)?)))
+            Expression::SessionParameter { .. } => Some(ValueType::Option(Box::new(ValueType::F64))),
+            Expression::Bool(_) => Some(ValueType::Bool),
+            Expression::Unit => Some(ValueType::Unit),
+            Expression::Local(i) => scope.locals.get(*i as usize).map(|l| l.value_type.clone()),
+            Expression::Param(i) | Expression::ParamPrevious(i) => scope.params.get(*i as usize).map(|p| p.value_type.clone()),
+            Expression::Unary { operator: UnaryOp::Neg, .. } => Some(ValueType::F64),
+            Expression::Unary { operator: UnaryOp::Not, .. } => Some(ValueType::Bool),
+            Expression::Binary { operator: BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div, .. } => Some(ValueType::F64),
+            Expression::Binary { .. } => Some(ValueType::Bool),
+            Expression::If { then, .. } => value_type(then),
+            Expression::Block { value, .. } => Some(IrPrinter::block_type(ir, value)),
+            Expression::Call { function, .. } => ir.functions.get(function.index()).map(|f| f.return_type.clone()),
+            Expression::Closure { params, body } => {
+                let params: Option<Vec<ValueType>> = params.iter().map(|p| scope.locals.get(*p as usize).map(|l| l.value_type.clone())).collect();
+                Some(ValueType::Fn(params?, Box::new(value_type(body)?)))
             }
-            Expr::Int(_) | Expr::FloatBits(_) | Expr::Wide(_) | Expr::Cast { .. } | Expr::Method { .. } => None,
-            Expr::Carrier(_) | Expr::Previous(_) | Expr::Others(_) | Expr::Resolve { .. } | Expr::CarrierElement { .. } | Expr::ElementPrevious { .. } | Expr::ElementChanged { .. } => None,
-            Expr::Same { .. } | Expr::LevelCast { .. } => None,
-            Expr::Unwrap { value, .. } => ty(value),
-            Expr::While { .. } | Expr::ForRange { .. } => Some(ValueType::Unit),
+            Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Cast { .. } | Expression::Method { .. } => None,
+            Expression::Carrier(_) | Expression::Previous(_) | Expression::Others(_) | Expression::Resolve { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => None,
+            Expression::Same { .. } | Expression::LevelCast { .. } => None,
+            Expression::Unwrap { value, .. } => value_type(value),
+            Expression::While { .. } | Expression::ForRange { .. } => Some(ValueType::Unit),
             // A diverging form fits any type, and a loop is typed by its breaks: both write theirs.
-            Expr::Loop { .. } | Expr::Break(_) | Expr::Continue | Expr::Return(_) => None,
-            Expr::FunctionRef(function) => ir.functions.get(function.index()).map(|f| ValueType::Fn(f.params.iter().map(|p| p.ty.clone()).collect(), Box::new(f.ret.clone()))),
-            Expr::CallValue { callee, .. } => match ty(callee)? {
-                ValueType::Fn(_, ret) => Some(*ret),
+            Expression::Loop { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) => None,
+            Expression::FunctionRef(function) => ir.functions.get(function.index()).map(|f| ValueType::Fn(f.params.iter().map(|p| p.value_type.clone()).collect(), Box::new(f.return_type.clone()))),
+            Expression::CallValue { callee, .. } => match value_type(callee)? {
+                ValueType::Fn(_, return_type) => Some(*return_type),
                 _ => None,
             },
             // The aggregate forms are typed by their arena entry: the structural form writes the type.
-            Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } => None,
-            Expr::Length(_) => Some(ValueType::UInt(64)),
-            Expr::IsVariant { .. } | Expr::OptionPart { part: LevelPart::Is, .. } => Some(ValueType::Bool),
-            Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } => None,
-            Expr::Default(ty) => Some(ty.clone()),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => None,
+            Expression::Length(_) => Some(ValueType::UnsignedInteger(64)),
+            Expression::IsVariant { .. } | Expression::OptionPart { part: LevelPart::Is, .. } => Some(ValueType::Bool),
+            Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } => None,
+            Expression::Default(value_type) => Some(value_type.clone()),
         }
     }
 }

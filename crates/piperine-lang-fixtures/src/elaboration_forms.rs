@@ -2,7 +2,7 @@
 //! : the source of a design of `Top` that calls, reacts
 //! or holds params, and what is read back from the IR it elaborates to.
 
-use piperine_ir::{Constant, Ir, TypeData};
+use piperine_ir::{TypeConstant, Ir, TypeData};
 
 use crate::elaboration::SourceElaboration;
 
@@ -52,7 +52,7 @@ impl IrReading {
     }
 
     /// The folded value of the `f64` param `name` of `Top`.
-    pub fn default_of(ir: &Ir, name: &str) -> Constant {
+    pub fn default_of(ir: &Ir, name: &str) -> TypeConstant {
         let top = ir.bodies().find(|b| b.name() == "Top").expect("Top");
         let param = top.params().iter().find(|p| p.name == name).unwrap_or_else(|| panic!("no param {name}"));
         param.default.unwrap_or_else(|| panic!("no default for {name}"))

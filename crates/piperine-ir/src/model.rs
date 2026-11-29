@@ -7,8 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{BodyId, InstanceId, NatureId, NetId, NodeId};
-use crate::real::Real;
+use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
+use crate::real::IrReal;
 
 mod analog;
 mod body;
@@ -17,29 +17,29 @@ mod function;
 mod types;
 mod value;
 
-pub use analog::{DelaySite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, Site, TraceSite};
-pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, Inflow, Local, Merge, NodeRole, Param, Reach, ReachedItem, Terminal};
-pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, Reaction, Stream, StreamField};
+pub use analog::{DelaySite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite};
+pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
+pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub use function::{FunctionData, GenericInstance};
-pub use types::{AggregateData, Constant, Derives, FieldsForm, ReprForm, TypeData, TypeKind, ValueType, VariantData, WideData};
-pub use value::{Addend, AnalysisKind, BinaryOp, Env, Expr, ExprData, Extrapolation, LevelPart, MathFn, Method, Operator, Place, Projection, QuantityRole, Stmt, TableControl, TableDegree, UnaryOp};
+pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData, WideData};
+pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, LevelPart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};
 
-/// A source position, printed `file:line:col`.
+/// A source position, printed `file:line:column`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Origin {
+pub struct IrOrigin {
     pub file: String,
     pub line: u32,
-    pub col: u32,
+    pub column: u32,
 }
 
 /// An elaborated design: every arena, owned by one value. Written only by `IrBuilder`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ir {
-    pub(crate) natures: Vec<NatureData>,
+    pub(crate) natures: Vec<IrNatureData>,
     pub(crate) bodies: Vec<BodyData>,
     pub(crate) functions: Vec<FunctionData>,
-    pub(crate) exprs: Vec<ExprData>,
-    pub(crate) stmts: Vec<Stmt>,
+    pub(crate) expressions: Vec<ExpressionData>,
+    pub(crate) statements: Vec<Statement>,
     pub(crate) instances: Vec<InstanceData>,
     pub(crate) nodes: Vec<NodeData>,
     pub(crate) top: InstanceId,
@@ -56,7 +56,7 @@ pub struct Ir {
     /// The composite constants: `Constant::Aggregate` names an entry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) aggregates: Vec<AggregateData>,
-    /// The constants of integer types wider than 64 bits: `Constant::Wide` and `Expr::Wide` name an entry.
+    /// The constants of integer types wider than 64 bits: `Constant::Wide` and `Expression::Wide` name an entry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) wides: Vec<WideData>,
 }
@@ -71,19 +71,19 @@ pub struct NodeAlias {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct NatureData {
+pub struct IrNatureData {
     pub(crate) name: String,
-    pub(crate) potential: Quantity,
-    pub(crate) flow: Option<Quantity>,
+    pub(crate) potential: IrQuantity,
+    pub(crate) flow: Option<IrQuantity>,
 }
 
 /// The potential or the flow quantity of a nature.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Quantity {
+pub struct IrQuantity {
     pub name: String,
     pub access: String,
     pub units: String,
-    pub abstol: Real,
+    pub abstol: IrReal,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,12 +94,12 @@ pub struct InstanceData {
     pub(crate) parent: Option<InstanceId>,
     pub(crate) children: Vec<InstanceId>,
     pub(crate) nodes: Vec<NodeRef>,
-    pub(crate) params: Vec<Constant>,
-    pub(crate) origin: Origin,
+    pub(crate) params: Vec<TypeConstant>,
+    pub(crate) origin: IrOrigin,
     /// One net per carrier of the body, ports and signals, in the body's order; empty when the
     /// body has no carrier.
     #[serde(default)]
-    pub(crate) nets: Vec<NetId>,
+    pub(crate) nets: Vec<IrNetId>,
 }
 
 /// What an instance binds to one node of its body.
@@ -114,21 +114,21 @@ pub struct NodeData {
     pub(crate) path: String,
     pub(crate) nature: NatureId,
     pub(crate) declared_by: InstanceId,
-    pub(crate) init: Option<Real>,
-    pub(crate) origin: Origin,
+    pub(crate) initial_value: Option<IrReal>,
+    pub(crate) origin: IrOrigin,
 }
 
 /// A discrete net of the design: the carriers bound to it hold one value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NetData {
     pub(crate) path: String,
-    pub(crate) ty: ValueType,
+    pub(crate) value_type: ValueType,
     pub(crate) declared_by: InstanceId,
-    pub(crate) init: Option<Constant>,
-    pub(crate) origin: Origin,
+    pub(crate) initial_value: Option<TypeConstant>,
+    pub(crate) origin: IrOrigin,
     /// What the net is made of when it is a resolved net: its drives and its resolver instance (RN-03).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) resolution: Option<Resolution>,
+    pub(crate) resolution: Option<IrResolution>,
 }
 
 /// The holder of one drive of a resolved net: a carrier of an instance. An instance whose two resolved carriers sit on one
@@ -145,15 +145,15 @@ pub struct Holder {
 /// the nets each holder reads `others()` through (RN-03). The value net is the net that holds this record; its type is
 /// the nature's `V`, each drive net's is `driven`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Resolution {
+pub struct IrResolution {
     /// The generated resolver instance (`<net path>$resolve`).
     pub resolver: InstanceId,
     /// The driven type `X` every drive of the net holds (§5.2.15).
     pub driven: ValueType,
     /// One drive net per drive, in instance-path order, the host's first (§4 rule 2).
-    pub drives: Vec<NetId>,
+    pub drives: Vec<IrNetId>,
     /// The carrier holding each drive, index for index with `drives` (`None`: the host).
     pub holders: Vec<Option<Holder>>,
     /// The others net of each holder that reads `others()`, by drive index.
-    pub others: Vec<(u32, NetId)>,
+    pub others: Vec<(u32, IrNetId)>,
 }

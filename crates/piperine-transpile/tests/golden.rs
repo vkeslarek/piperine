@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use piperine_ir::{
     Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, InstanceSpec, Ir, IrBuilder, NodeRole, Operator,
-    Origin, Param, QuantityRole, Stmt, Terminal, ValueType,
+    IrOrigin, BodyParam, QuantityRole, Statement, Terminal, ValueType,
 };
 use piperine_transpile::{Settings, Transpiler};
 
@@ -38,8 +38,8 @@ impl GoldenDesigns {
         vec![
             ("resistor", alone(Devices::resistor, "R", vec![1000.0])),
             ("capacitor", alone(Devices::capacitor, "C", vec![1e-9])),
-            ("vsource", alone(Devices::vsource, "V", vec![0.0, 0.0])),
-            ("isource", alone(Devices::isource, "I", vec![0.0, 0.0])),
+            ("vsource", alone(Devices::voltage_source, "V", vec![0.0, 0.0])),
+            ("isource", alone(Devices::current_source, "I", vec![0.0, 0.0])),
             ("diode", alone(Devices::diode, "D", vec![1e-14, 1.0, 0.0])),
         ]
     }
@@ -53,20 +53,20 @@ impl GoldenDesigns {
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let r = e.param(0);
         let value = e.binary(piperine_ir::BinaryOp::Div, v, r);
-        let stmt = b.stmt(Stmt::Contribute {
+        let stmt = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
         });
-        let at = |line: u32, col: u32| Origin { file: "loop.msl".into(), line, col };
-        let port = |name: &str, col| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at(1, col) };
+        let at = |line: u32, col: u32| IrOrigin { file: "loop.msl".into(), line, column: col };
+        let port = |name: &str, col| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1, col) };
         let body = b.body(BodySpec {
             name: "loop".into(),
             origin: at(1, 1),
-            params: vec![Param {
+            params: vec![BodyParam {
                 name: "type".into(),
-                ty: ValueType::F64,
-                default: Some(piperine_ir::Constant::Real(piperine_ir::Real::new(1.0))),
+                value_type: ValueType::F64,
+                default: Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0))),
                 check: None,
                 structural: false,
                 origin: at(2, 5),
@@ -74,7 +74,7 @@ impl GoldenDesigns {
             nodes: vec![port("fn", 12), port("in", 28)],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: Some(vec![stmt]),
             children: vec![],
@@ -229,12 +229,12 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let mut b = IrBuilder::new();
     let body = b.body(BodySpec {
         name: "Empty".into(),
-        origin: Origin { file: "empty.msl".into(), line: 1, col: 1 },
+        origin: IrOrigin { file: "empty.msl".into(), line: 1, column: 1 },
         params: vec![],
         nodes: vec![],
         branches: vec![],
         limits: vec![],
-        stims: vec![],
+        stimuli: vec![],
         locals: vec![],
         analog: None,
         children: vec![],
@@ -246,7 +246,7 @@ fn a_design_with_nothing_to_run_has_no_module() {
         parent: None,
         nodes: vec![],
         params: vec![],
-        origin: Origin { file: "empty.msl".into(), line: 1, col: 1 },
+        origin: IrOrigin { file: "empty.msl".into(), line: 1, column: 1 },
     });
     let ir = b.finish(top);
     let text = PrintedSource::source(ir.clone());

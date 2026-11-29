@@ -10,7 +10,7 @@
 
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
-use piperine_ir::{Constant, Expr, Ir, ValueType};
+use piperine_ir::{TypeConstant, Expression, Ir, ValueType};
 use piperine_numbers::convert::NumberConversion;
 use piperine_numbers::decimal::DecimalText;
 use piperine_numbers::format::BinaryFormat;
@@ -26,7 +26,7 @@ struct Reading;
 impl Reading {
     /// The `FloatBits` literals of `ir`, with the type of each.
     fn float_literals(ir: &Ir) -> Vec<(ValueType, u128)> {
-        ir.expression_types().zip(ir.expressions()).filter_map(|(ty, e)| if let Expr::FloatBits(bits) = e { Some((ty.clone(), *bits)) } else { None }).collect()
+        ir.expression_types().zip(ir.expressions()).filter_map(|(ty, e)| if let Expression::FloatBits(bits) = e { Some((ty.clone(), *bits)) } else { None }).collect()
     }
 
     /// The limbs of every wide constant of `ir`.
@@ -49,7 +49,7 @@ fn number_widths_lower_to_their_ir_types_and_constants() {
     assert!(literals.contains(&(ValueType::F128, 0x3ffb_9999_9999_9999_9999_9999_9999_999a)), "{literals:?}");
     for (name, ty) in [("single", ValueType::F32), ("half", ValueType::F16), ("quad", ValueType::F128)] {
         let function = ir.functions().find(|f| f.name() == name).expect(name);
-        assert_eq!(*function.ret(), ty, "{name}");
+        assert_eq!(*function.return_type(), ty, "{name}");
     }
 
     // a double-rounding literal: 1 + 2^-11 + 2^-40 is above the f16 midpoint between 1 and 1 + 2^-10; rounding it through the f64
@@ -70,15 +70,15 @@ fn number_widths_lower_to_their_ir_types_and_constants() {
     let wide = SourceElaboration::ir(&ElaborationForms::reaching("fn big() -> UInt<200> { 0x1_0000_0000_0000_0000_0000 }\nfn minus() -> Int<100> { -5 }", &["big()", "minus()"]), "Top");
     assert!(Reading::wide_limbs(&wide).contains(&vec![0, 0x1_0000, 0, 0]), "{:?}", Reading::wide_limbs(&wide));
     let big = wide.functions().find(|f| f.name() == "big").expect("big");
-    assert_eq!(*big.ret(), ValueType::UInt(200));
+    assert_eq!(*big.return_type(), ValueType::UnsignedInteger(200));
     let minus = wide.functions().find(|f| f.name() == "minus").expect("minus");
-    assert_eq!(*minus.ret(), ValueType::Int(100));
+    assert_eq!(*minus.return_type(), ValueType::Integer(100));
     assert!(Reading::wide_limbs(&wide).contains(&vec![u64::MAX - 4, u64::MAX]), "-5 as i100 is sign-extended to its limbs: {:?}", Reading::wide_limbs(&wide));
 
     // a param of a new type holds its default as the IR's constant of that type
     let params = SourceElaboration::ir(&ElaborationForms::with_params("", "a: f32 = 1.5; b: UInt<70> = 3;"), "Top");
-    assert_eq!(IrReading::default_of(&params, "a"), Constant::FloatBits(u128::from(1.5f32.to_bits())));
-    assert!(matches!(IrReading::default_of(&params, "b"), Constant::Wide(_)), "{:?}", IrReading::default_of(&params, "b"));
+    assert_eq!(IrReading::default_of(&params, "a"), TypeConstant::FloatBits(u128::from(1.5f32.to_bits())));
+    assert!(matches!(IrReading::default_of(&params, "b"), TypeConstant::Wide(_)), "{:?}", IrReading::default_of(&params, "b"));
 }
 
 /// A float format of the number widths and the library calls that give what a const context must fold.
@@ -158,7 +158,7 @@ struct Folds {
     /// The `name: type = expression;` of each param.
     params: Vec<String>,
     /// The constant expected of each, by param index.
-    expected: Vec<Constant>,
+    expected: Vec<TypeConstant>,
     /// The limbs expected of each param that holds a wide constant, by param index.
     wide: Vec<Option<Vec<u64>>>,
 }
@@ -169,7 +169,7 @@ impl Folds {
     }
 
     /// A param `p<k>: ty = expression` expected to hold `constant`.
-    fn expect(&mut self, ty: &str, expression: &str, constant: Constant) {
+    fn expect(&mut self, ty: &str, expression: &str, constant: TypeConstant) {
         self.params.push(format!("p{}: {ty} = {expression};", self.params.len()));
         self.expected.push(constant);
         self.wide.push(None);
@@ -177,7 +177,7 @@ impl Folds {
 
     /// A param expected to hold the wide constant of `limbs`.
     fn expect_wide(&mut self, ty: &str, expression: &str, limbs: Vec<u64>) {
-        self.expect(ty, expression, Constant::Bool(false));
+        self.expect(ty, expression, TypeConstant::Bool(false));
         *self.wide.last_mut().expect("a param") = Some(limbs);
     }
 
@@ -185,12 +185,12 @@ impl Folds {
     fn floats<T: Sample>(&mut self) {
         let name = T::NAME;
         let (a, b, c) = (T::decimal("2.5"), T::decimal("0.1"), T::decimal("-3.75"));
-        let float = |value: T| Constant::FloatBits(value.pattern());
+        let float = |value: T| TypeConstant::FloatBits(value.pattern());
         for (op, want) in [("+", a + b), ("-", a - b), ("*", a * b), ("/", a / b)] {
             self.expect(name, &format!("A {op} B"), float(want));
         }
         for (op, want) in [("<", a < b), (">=", a >= b), ("==", a == b), ("!=", a != b)] {
-            self.expect("bool", &format!("A {op} B"), Constant::Bool(want));
+            self.expect("bool", &format!("A {op} B"), TypeConstant::Bool(want));
         }
         self.expect(name, "-A", float(-a));
         self.expect(name, "A.min(B)", float(a.least(b)));
@@ -200,17 +200,17 @@ impl Folds {
         self.expect(name, "A.powi(3)", float(a.powi(3)));
         self.expect(name, "C.clamp(B, A)", float(c.clamped(b, a)));
         self.expect(name, "A.atan2(B)", float(a.atan2(b)));
-        self.expect("bool", "A.is_nan()", Constant::Bool(false));
+        self.expect("bool", "A.is_nan()", TypeConstant::Bool(false));
         // `as` rounds once from the source: to `f64`, from `f64`, to and from integers, to the other formats
         let from = |value: T, target: BinaryFormat| NumberConversion::float_to_float(T::FORMAT, value.pattern(), target);
-        self.expect("f64", "A as f64", Constant::Real(piperine_ir::Real::new(f64::from_bits(from(a, BinaryFormat::DOUBLE) as u64))));
+        self.expect("f64", "A as f64", TypeConstant::Real(piperine_ir::IrReal::new(f64::from_bits(from(a, BinaryFormat::DOUBLE) as u64))));
         self.expect(name, "1.1f64 as T", float(T::from_pattern(NumberConversion::float_to_float(BinaryFormat::DOUBLE, u128::from(1.1f64.to_bits()), T::FORMAT))));
-        self.expect("u8", "A as u8", Constant::Int(2));
-        self.expect("u8", "C as u8", Constant::Int(0));
+        self.expect("u8", "A as u8", TypeConstant::Integer(2));
+        self.expect("u8", "C as u8", TypeConstant::Integer(0));
         self.expect(name, "(0 - 7i32) as T", float(T::from_pattern(NumberConversion::integer_to_float(true, &[7], T::FORMAT))));
-        self.expect("f32", "A as f32", Constant::FloatBits(from(a, BinaryFormat::SINGLE)));
-        self.expect("f16", "A as f16", Constant::FloatBits(from(a, BinaryFormat::HALF)));
-        self.expect("f128", "A as f128", Constant::FloatBits(from(a, BinaryFormat::QUAD)));
+        self.expect("f32", "A as f32", TypeConstant::FloatBits(from(a, BinaryFormat::SINGLE)));
+        self.expect("f16", "A as f16", TypeConstant::FloatBits(from(a, BinaryFormat::HALF)));
+        self.expect("f128", "A as f128", TypeConstant::FloatBits(from(a, BinaryFormat::QUAD)));
         self.expect_wide("UInt<200>", "A as UInt<200>", vec![2, 0, 0, 0]);
         self.expect_wide("Int<100>", "C as Int<100>", vec![u64::MAX - 2, u64::MAX]);
     }
@@ -231,7 +231,7 @@ impl Folds {
             let got = param.default.expect("a default");
             let text = &self.params[index];
             match (limbs, got) {
-                (Some(limbs), Constant::Wide(id)) => assert_eq!(&ir.wide(id).limbs, limbs, "{ty}: {text}"),
+                (Some(limbs), TypeConstant::Wide(id)) => assert_eq!(&ir.wide(id).limbs, limbs, "{ty}: {text}"),
                 (Some(_), other) => panic!("{ty}: {text}: a wide constant is expected, found {other:?}"),
                 (None, got) => assert_eq!(got, *expected, "{ty}: {text}"),
             }
@@ -265,7 +265,7 @@ fn const_contexts_compute_every_width_as_the_run_does() {
     wide.expect_wide("UInt<200>", "WA >> 70u8", limbs(a.shift_right(70)));
     wide.expect_wide("UInt<200>", "!WB", limbs(!b));
     wide.expect_wide("UInt<200>", "WB.pow(3)", limbs(b.pow(3)));
-    wide.expect("bool", "WB < WA", Constant::Bool(b < a));
+    wide.expect("bool", "WB < WA", TypeConstant::Bool(b < a));
     wide.expect_wide("UInt<200>", "WA / WB", limbs(a.checked_divide(b).expect("a divisor")));
     wide.expect_wide("UInt<200>", "WA % WB", limbs(a.checked_remainder(b).expect("a divisor")));
     let (p, q) = (WideInt::<100, 2>::from_i128(-123_456_789_012_345_678_901_234_567), WideInt::<100, 2>::from_i128(98_765_432_109_876_543));
@@ -277,9 +277,9 @@ fn const_contexts_compute_every_width_as_the_run_does() {
     wide.expect_wide("Int<100>", "SP.abs()", signed(p.abs()));
     wide.expect_wide("Int<100>", "SP.rem_euclid(SQ)", signed(p.rem_euclid_checked(q).expect("a divisor")));
     wide.expect_wide("Int<100>", "SP.saturating_mul(SQ)", signed(p.saturating_mul(q)));
-    wide.expect("f64", "SP as f64", Constant::Real(piperine_ir::Real::new(f64::from_bits(NumberConversion::signed_to_float(p, BinaryFormat::DOUBLE) as u64))));
-    wide.expect("u8", "WA as u8", Constant::Int(i128::from(a.low_u64() as u8)));
-    wide.expect("f32", "WA as f32", Constant::FloatBits(NumberConversion::unsigned_to_float(a, BinaryFormat::SINGLE)));
+    wide.expect("f64", "SP as f64", TypeConstant::Real(piperine_ir::IrReal::new(f64::from_bits(NumberConversion::signed_to_float(p, BinaryFormat::DOUBLE) as u64))));
+    wide.expect("u8", "WA as u8", TypeConstant::Integer(i128::from(a.low_u64() as u8)));
+    wide.expect("f32", "WA as f32", TypeConstant::FloatBits(NumberConversion::unsigned_to_float(a, BinaryFormat::SINGLE)));
     // a literal is at most 128 bits (A.2 rule 8), so the typed consts are the operands
     let items = format!("const WA: UInt<200> = 0x{:032x}; const WB: UInt<200> = 7; const SP: Int<100> = -123456789012345678901234567; const SQ: Int<100> = 98765432109876543;", a.low_u128());
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(&items, &wide.params.join(" ")), "Top");
@@ -287,7 +287,7 @@ fn const_contexts_compute_every_width_as_the_run_does() {
     for (index, (expected, limbs)) in wide.expected.iter().zip(&wide.wide).enumerate() {
         let got = top.params().iter().find(|param| param.name == format!("p{index}")).and_then(|param| param.default).expect("a default");
         match (limbs, got) {
-            (Some(limbs), Constant::Wide(id)) => assert_eq!(&ir.wide(id).limbs, limbs, "{}", wide.params[index]),
+            (Some(limbs), TypeConstant::Wide(id)) => assert_eq!(&ir.wide(id).limbs, limbs, "{}", wide.params[index]),
             (Some(_), other) => panic!("{}: a wide constant is expected, found {other:?}", wide.params[index]),
             (None, got) => assert_eq!(got, *expected, "{}", wide.params[index]),
         }
@@ -300,12 +300,12 @@ fn a_const_fn_and_an_array_length_fold_over_the_new_widths() {
     // length is a wide const read as a count
     let items = "const fn twice(x: f16) -> f16 { x * 2.0 }\nconst fn square(x: UInt<100>) -> UInt<100> { x * x }\nconst H: f16 = 1.5;\nconst W: UInt<100> = 0x1_0000_0000;\nconst LEN: UInt<70> = 3;";
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "a: f16 = twice(H); b: UInt<100> = square(W); c: [f32; LEN as u64] = [1.0, 2.0, 3.0];"), "Top");
-    assert_eq!(IrReading::default_of(&ir, "a"), Constant::FloatBits(u128::from((<Float16 as Sample>::decimal("1.5") + <Float16 as Sample>::decimal("1.5")).to_bits())));
-    let Constant::Wide(id) = IrReading::default_of(&ir, "b") else { panic!("a wide default") };
+    assert_eq!(IrReading::default_of(&ir, "a"), TypeConstant::FloatBits(u128::from((<Float16 as Sample>::decimal("1.5") + <Float16 as Sample>::decimal("1.5")).to_bits())));
+    let TypeConstant::Wide(id) = IrReading::default_of(&ir, "b") else { panic!("a wide default") };
     assert_eq!(ir.wide(id).limbs, vec![0, 1], "2^32 squared is 2^64");
     let top = ir.bodies().find(|body| body.name() == "Top").expect("Top");
     let array = top.params().iter().find(|param| param.name == "c").expect("c");
-    assert_eq!(array.ty, ValueType::Array(Box::new(ValueType::F32), 3));
+    assert_eq!(array.value_type, ValueType::Array(Box::new(ValueType::F32), 3));
 }
 
 #[test]

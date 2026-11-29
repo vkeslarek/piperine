@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use piperine_ir::{Body, Expr, ExprId, Ir, Stmt, StmtId};
+use piperine_ir::{Body, Expression, ExpressionId, Ir, Statement, StatementId};
 
 use crate::print::{ExpressionPrinter, RecordPrinter};
 
@@ -20,26 +20,26 @@ pub struct TracePrinter;
 impl TracePrinter {
     /// The top-level statements of `body`'s `analog` block that are, or hold, a trace: the
     /// slice of `terms` keeps them whatever they read.
-    pub fn holders(body: Body<'_>) -> BTreeSet<StmtId> {
+    pub fn holders(body: Body<'_>) -> BTreeSet<StatementId> {
         let ir = body.ir();
         body.analog().unwrap_or(&[]).iter().copied().filter(|id| Self::holds(ir, *id)).collect()
     }
 
     /// Whether statement `root` is a trace or holds one in an expression.
-    fn holds(ir: &Ir, root: StmtId) -> bool {
+    fn holds(ir: &Ir, root: StatementId) -> bool {
         let mut stmts = vec![root];
-        let mut seen: HashSet<ExprId> = HashSet::new();
+        let mut seen: HashSet<ExpressionId> = HashSet::new();
         while let Some(s) = stmts.pop() {
-            if matches!(ir.stmt(s), Stmt::Trace { .. }) {
+            if matches!(ir.statement(s), Statement::Trace { .. }) {
                 return true;
             }
-            let mut exprs = ir.stmt(s).operands();
+            let mut exprs = ir.statement(s).operands();
             while let Some(e) = exprs.pop() {
                 if !seen.insert(e) {
                     continue;
                 }
-                match ir.expr(e) {
-                    Expr::Block { stmts: inner, value } => {
+                match ir.expression(e) {
+                    Expression::Block { statements: inner, value } => {
                         stmts.extend(inner);
                         exprs.extend(value);
                     }

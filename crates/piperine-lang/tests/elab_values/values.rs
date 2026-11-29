@@ -4,7 +4,7 @@
 //! compared with the compiled code's own integers (`piperine_transpile::rt`).
 
 
-use piperine_ir::{BinaryOp, Expr, ExprId, Ir, Method, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType};
 use piperine_transpile::rt::int::{Int, UInt};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::elaboration_forms::ElaborationForms;
@@ -16,26 +16,26 @@ struct Read<'a> {
 
 impl<'a> Read<'a> {
     /// The body expression of the function named `name`.
-    fn body_of(&self, name: &str) -> ExprId {
+    fn body_of(&self, name: &str) -> ExpressionId {
         self.ir.functions().find(|f| f.name() == name).unwrap_or_else(|| panic!("no function `{name}` in:\n{}", self.ir.print_structural())).body()
     }
 
     /// Every expression reachable from `root`, `root` first.
-    fn reach(&self, root: ExprId) -> Vec<ExprId> {
+    fn reach(&self, root: ExpressionId) -> Vec<ExpressionId> {
         let mut out = Vec::new();
         let mut stack = vec![root];
         while let Some(e) = stack.pop() {
             out.push(e);
-            match self.ir.expr(e) {
-                Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => stack.push(*expr),
-                Expr::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                Expr::Unwrap { is, value, .. } => stack.extend([*is, *value]),
-                Expr::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expr::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expr::Call { args, .. } | Expr::Math { args, .. } => stack.extend(args.iter().copied()),
-                Expr::Block { stmts, value } => {
+            match self.ir.expression(e) {
+                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
+                Expression::Block { statements: stmts, value } => {
                     for s in stmts {
-                        if let piperine_ir::Stmt::Let { init, .. } | piperine_ir::Stmt::Expr(init) = self.ir.stmt(*s) {
+                        if let piperine_ir::Statement::Let { initial_value: init, .. } | piperine_ir::Statement::Expression(init) = self.ir.statement(*s) {
                             stack.push(*init);
                         }
                     }
@@ -124,16 +124,16 @@ fn integers_lower_to_typed_ir() {
 
     // Node by node: `UInt`, `Int`, integer literals, the operators, `Cast` and `Method`.
     let rev3 = read.reach(read.body_of("rev3"));
-    assert_eq!(*ir.expr_type(rev3[0]), ValueType::UInt(3));
-    assert!(matches!(ir.expr(rev3[0]), Expr::Binary { op: BinaryOp::BitOr, .. }));
-    let ops_of = |name: &str| -> Vec<BinaryOp> { read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expr::Binary { op, .. } = ir.expr(e) { Some(*op) } else { None }).collect() };
+    assert_eq!(*ir.expression_type(rev3[0]), ValueType::UnsignedInteger(3));
+    assert!(matches!(ir.expression(rev3[0]), Expression::Binary { operator: BinaryOp::BitOr, .. }));
+    let ops_of = |name: &str| -> Vec<BinaryOp> { read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expression::Binary { operator: op, .. } = ir.expression(e) { Some(*op) } else { None }).collect() };
     let rev3_ops = ops_of("rev3");
     for op in [BinaryOp::BitAnd, BinaryOp::BitOr, BinaryOp::Shl, BinaryOp::Shr] {
         assert!(rev3_ops.contains(&op), "{op:?} in rev3");
     }
-    let literals: Vec<(i128, ValueType)> = rev3.iter().filter_map(|e| if let Expr::Int(v) = ir.expr(*e) { Some((*v, ir.expr_type(*e).clone())) } else { None }).collect();
-    assert!(literals.contains(&(1, ValueType::UInt(3))) && literals.contains(&(2, ValueType::UInt(3))), "an operand literal takes the other operand's type: {literals:?}");
-    assert!(literals.contains(&(2, ValueType::Int(32))), "a bare shift amount is an `i32` (§1 rule 7): {literals:?}");
+    let literals: Vec<(i128, ValueType)> = rev3.iter().filter_map(|e| if let Expression::Integer(v) = ir.expression(*e) { Some((*v, ir.expression_type(*e).clone())) } else { None }).collect();
+    assert!(literals.contains(&(1, ValueType::UnsignedInteger(3))) && literals.contains(&(2, ValueType::UnsignedInteger(3))), "an operand literal takes the other operand's type: {literals:?}");
+    assert!(literals.contains(&(2, ValueType::Integer(32))), "a bare shift amount is an `i32` (§1 rule 7): {literals:?}");
 
     let ops_text = read.function_text("ops");
     assert!(ops_text.contains("fn ops(a: i16, b: i16) -> i16"), "{ops_text}");
@@ -144,21 +144,21 @@ fn integers_lower_to_typed_ir() {
     }
 
     let bounded = read.reach(read.body_of("bounded"));
-    let methods: Vec<Method> = bounded.iter().filter_map(|e| if let Expr::Method { method, .. } = ir.expr(*e) { Some(*method) } else { None }).collect();
-    assert_eq!(methods, [Method::Max, Method::Min, Method::Clamp], "outermost first");
-    assert!(bounded.iter().all(|e| !matches!(ir.expr(*e), Expr::Method { .. }) || *ir.expr_type(*e) == ValueType::Int(16)), "each method gives the receiver's type");
+    let methods: Vec<ValueMethod> = bounded.iter().filter_map(|e| if let Expression::Method { method, .. } = ir.expression(*e) { Some(*method) } else { None }).collect();
+    assert_eq!(methods, [ValueMethod::Max, ValueMethod::Min, ValueMethod::Clamp], "outermost first");
+    assert!(bounded.iter().all(|e| !matches!(ir.expression(*e), Expression::Method { .. }) || *ir.expression_type(*e) == ValueType::Integer(16)), "each method gives the receiver's type");
     assert!(read.function_text("bounded").contains("x.clamp(-256i16, 255i16).min(x).max(-1i16)"), "{}", read.function_text("bounded"));
 
     let down = read.reach(read.body_of("down"));
-    assert!(matches!(ir.expr(down[0]), Expr::Cast { to: ValueType::UInt(8), .. }) && *ir.expr_type(down[0]) == ValueType::UInt(8));
-    assert!(down.iter().any(|e| matches!(ir.expr(*e), Expr::Method { method: Method::Floor, .. }) && *ir.expr_type(*e) == ValueType::F64));
+    assert!(matches!(ir.expression(down[0]), Expression::Cast { to: ValueType::UnsignedInteger(8), .. }) && *ir.expression_type(down[0]) == ValueType::UnsignedInteger(8));
+    assert!(down.iter().any(|e| matches!(ir.expression(*e), Expression::Method { method: ValueMethod::Floor, .. }) && *ir.expression_type(*e) == ValueType::F64));
     let up = read.reach(read.body_of("up"));
-    assert!(matches!(ir.expr(up[0]), Expr::Cast { to: ValueType::F64, .. }) && *ir.expr_type(up[0]) == ValueType::F64);
+    assert!(matches!(ir.expression(up[0]), Expression::Cast { to: ValueType::F64, .. }) && *ir.expression_type(up[0]) == ValueType::F64);
 
     // The function signatures carry the integer types.
     let dw = ir.functions().find(|f| f.name() == "dithered_width").expect("dithered_width");
-    assert_eq!(dw.params().iter().map(|p| p.ty.clone()).collect::<Vec<_>>(), [ValueType::UInt(12), ValueType::UInt(3)]);
-    assert_eq!(*dw.ret(), ValueType::UInt(9));
+    assert_eq!(dw.params().iter().map(|p| p.value_type.clone()).collect::<Vec<_>>(), [ValueType::UnsignedInteger(12), ValueType::UnsignedInteger(3)]);
+    assert_eq!(*dw.return_type(), ValueType::UnsignedInteger(9));
 }
 
 #[test]
@@ -176,11 +176,11 @@ fn integer_constants_fold() {
     let read = Read { ir: &ir };
     let folded = |name: &str| {
         let body = read.body_of(name);
-        (ir.expr(body).clone(), ir.expr_type(body).clone())
+        (ir.expression(body).clone(), ir.expression_type(body).clone())
     };
-    assert_eq!(folded("last"), (Expr::Int(399), ValueType::UInt(9)));
-    assert_eq!(folded("floor_e"), (Expr::Int(-256), ValueType::Int(16)));
-    assert_eq!(folded("widened"), (Expr::Int(800), ValueType::Int(32)), "a cast of a constant reads only constants: folded");
+    assert_eq!(folded("last"), (Expression::Integer(399), ValueType::UnsignedInteger(9)));
+    assert_eq!(folded("floor_e"), (Expression::Integer(-256), ValueType::Integer(16)));
+    assert_eq!(folded("widened"), (Expression::Integer(800), ValueType::Integer(32)), "a cast of a constant reads only constants: folded");
     assert!(read.function_text("wrap").contains("(count == 399u9)"), "{}", read.function_text("wrap"));
     let tail = read.function_text("tail");
     assert!(tail.contains("(next >= (off_at + 4u9))") && tail.contains("(next < 396u9)"), "{tail}");
@@ -199,34 +199,34 @@ struct Fold {
 fn folded_casts_shifts_and_sums_wrap_as_compiled_code_does() {
     let cases = [
         // G4: `as` from `f64` saturates to the target's range.
-        Fold { function: "fn f0() -> u8 { 300.0 as u8 }", ty: ValueType::UInt(8), spec: 255, compiled: i128::from(UInt::<8>::from_f64(300.0).get()) },
+        Fold { function: "fn f0() -> u8 { 300.0 as u8 }", ty: ValueType::UnsignedInteger(8), spec: 255, compiled: i128::from(UInt::<8>::from_f64(300.0).get()) },
         // G4: NaN gives 0.
-        Fold { function: "fn f1() -> u8 { (0.0 / 0.0) as u8 }", ty: ValueType::UInt(8), spec: 0, compiled: i128::from(UInt::<8>::from_f64(f64::NAN).get()) },
+        Fold { function: "fn f1() -> u8 { (0.0 / 0.0) as u8 }", ty: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from(UInt::<8>::from_f64(f64::NAN).get()) },
         // G5: `<<` by the width or more gives 0.
-        Fold { function: "fn f2() -> u8 { 1u8 << 9 }", ty: ValueType::UInt(8), spec: 0, compiled: i128::from((UInt::<8>::new(1) << Int::<32>::new(9)).get()) },
+        Fold { function: "fn f2() -> u8 { 1u8 << 9 }", ty: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from((UInt::<8>::new(1) << Int::<32>::new(9)).get()) },
         // G5: a signed `>>` by the width or more gives the sign.
-        Fold { function: "fn f3() -> i8 { -1i8 >> 9 }", ty: ValueType::Int(8), spec: -1, compiled: i128::from((Int::<8>::new(-1) >> Int::<32>::new(9)).get()) },
+        Fold { function: "fn f3() -> i8 { -1i8 >> 9 }", ty: ValueType::Integer(8), spec: -1, compiled: i128::from((Int::<8>::new(-1) >> Int::<32>::new(9)).get()) },
         // §1 rule 6: arithmetic wraps modulo 2^N.
-        Fold { function: "fn f4() -> u9 { 511u9 + 1 }", ty: ValueType::UInt(9), spec: 0, compiled: i128::from((UInt::<9>::new(511) + UInt::<9>::new(1)).get()) },
+        Fold { function: "fn f4() -> u9 { 511u9 + 1 }", ty: ValueType::UnsignedInteger(9), spec: 0, compiled: i128::from((UInt::<9>::new(511) + UInt::<9>::new(1)).get()) },
         // G4 on a signed target, both ends, and truncation toward zero.
-        Fold { function: "fn f5() -> i8 { -200.7 as i8 }", ty: ValueType::Int(8), spec: -128, compiled: i128::from(Int::<8>::from_f64(-200.7).get()) },
-        Fold { function: "fn f6() -> i8 { 126.9 as i8 }", ty: ValueType::Int(8), spec: 126, compiled: i128::from(Int::<8>::from_f64(126.9).get()) },
-        Fold { function: "fn f7() -> u8 { -3.9 as u8 }", ty: ValueType::UInt(8), spec: 0, compiled: i128::from(UInt::<8>::from_f64(-3.9).get()) },
+        Fold { function: "fn f5() -> i8 { -200.7 as i8 }", ty: ValueType::Integer(8), spec: -128, compiled: i128::from(Int::<8>::from_f64(-200.7).get()) },
+        Fold { function: "fn f6() -> i8 { 126.9 as i8 }", ty: ValueType::Integer(8), spec: 126, compiled: i128::from(Int::<8>::from_f64(126.9).get()) },
+        Fold { function: "fn f7() -> u8 { -3.9 as u8 }", ty: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from(UInt::<8>::from_f64(-3.9).get()) },
         // §1 rule 1: among integer types `as` truncates (300 mod 256) and extends by the sign.
-        Fold { function: "fn f8() -> u8 { 300 as u8 }", ty: ValueType::UInt(8), spec: 44, compiled: i128::from(Int::<32>::new(300).to_uint::<8>().get()) },
-        Fold { function: "fn f9() -> u16 { -1i8 as u16 }", ty: ValueType::UInt(16), spec: 65535, compiled: i128::from(Int::<8>::new(-1).to_uint::<16>().get()) },
+        Fold { function: "fn f8() -> u8 { 300 as u8 }", ty: ValueType::UnsignedInteger(8), spec: 44, compiled: i128::from(Int::<32>::new(300).to_uint::<8>().get()) },
+        Fold { function: "fn f9() -> u16 { -1i8 as u16 }", ty: ValueType::UnsignedInteger(16), spec: 65535, compiled: i128::from(Int::<8>::new(-1).to_uint::<16>().get()) },
         // §1 rule 6 in two's complement: -128 / -1 wraps to -128; `*` wraps.
-        Fold { function: "fn f10() -> i8 { -128i8 / -1 }", ty: ValueType::Int(8), spec: -128, compiled: i128::from((Int::<8>::new(-128) / Int::<8>::new(-1)).get()) },
-        Fold { function: "fn f11() -> u8 { 255u8 * 2 }", ty: ValueType::UInt(8), spec: 254, compiled: i128::from((UInt::<8>::new(255) * UInt::<8>::new(2)).get()) },
+        Fold { function: "fn f10() -> i8 { -128i8 / -1 }", ty: ValueType::Integer(8), spec: -128, compiled: i128::from((Int::<8>::new(-128) / Int::<8>::new(-1)).get()) },
+        Fold { function: "fn f11() -> u8 { 255u8 * 2 }", ty: ValueType::UnsignedInteger(8), spec: 254, compiled: i128::from((UInt::<8>::new(255) * UInt::<8>::new(2)).get()) },
         // `%` keeps the dividend's sign, as in Rust; `!` and unary `-` wrap.
-        Fold { function: "fn f12() -> i8 { -7i8 % 3 }", ty: ValueType::Int(8), spec: -1, compiled: i128::from((Int::<8>::new(-7) % Int::<8>::new(3)).get()) },
-        Fold { function: "fn f13() -> u4 { !0u4 }", ty: ValueType::UInt(4), spec: 15, compiled: i128::from((!UInt::<4>::new(0)).get()) },
-        Fold { function: "fn f14() -> u4 { -1u4 }", ty: ValueType::UInt(4), spec: 15, compiled: i128::from((-UInt::<4>::new(1)).get()) },
+        Fold { function: "fn f12() -> i8 { -7i8 % 3 }", ty: ValueType::Integer(8), spec: -1, compiled: i128::from((Int::<8>::new(-7) % Int::<8>::new(3)).get()) },
+        Fold { function: "fn f13() -> u4 { !0u4 }", ty: ValueType::UnsignedInteger(4), spec: 15, compiled: i128::from((!UInt::<4>::new(0)).get()) },
+        Fold { function: "fn f14() -> u4 { -1u4 }", ty: ValueType::UnsignedInteger(4), spec: 15, compiled: i128::from((-UInt::<4>::new(1)).get()) },
         // An unsigned `>>` by the width or more is 0; within the width it is logical.
-        Fold { function: "fn f15() -> u8 { 128u8 >> 8 }", ty: ValueType::UInt(8), spec: 0, compiled: i128::from((UInt::<8>::new(128) >> Int::<32>::new(8)).get()) },
-        Fold { function: "fn f16() -> i8 { -128i8 >> 7 }", ty: ValueType::Int(8), spec: -1, compiled: i128::from((Int::<8>::new(-128) >> Int::<32>::new(7)).get()) },
+        Fold { function: "fn f15() -> u8 { 128u8 >> 8 }", ty: ValueType::UnsignedInteger(8), spec: 0, compiled: i128::from((UInt::<8>::new(128) >> Int::<32>::new(8)).get()) },
+        Fold { function: "fn f16() -> i8 { -128i8 >> 7 }", ty: ValueType::Integer(8), spec: -1, compiled: i128::from((Int::<8>::new(-128) >> Int::<32>::new(7)).get()) },
         // `clamp`, `min`, `max` of constants.
-        Fold { function: "fn f17() -> i16 { 300i16.clamp(-256, 255) }", ty: ValueType::Int(16), spec: 255, compiled: i128::from(Int::<16>::new(300).clamp(Int::<16>::new(-256), Int::<16>::new(255)).get()) },
+        Fold { function: "fn f17() -> i16 { 300i16.clamp(-256, 255) }", ty: ValueType::Integer(16), spec: 255, compiled: i128::from(Int::<16>::new(300).clamp(Int::<16>::new(-256), Int::<16>::new(255)).get()) },
     ];
     let items: Vec<&str> = cases.iter().map(|c| c.function).collect();
     let calls: Vec<String> = (0..cases.len()).map(|k| format!("f{k}()")).collect();
@@ -236,7 +236,7 @@ fn folded_casts_shifts_and_sums_wrap_as_compiled_code_does() {
     for (k, case) in cases.iter().enumerate() {
         assert_eq!(case.spec, case.compiled, "{}: the compiled code's integers disagree with the specification", case.function);
         let body = read.body_of(&format!("f{k}"));
-        assert_eq!((ir.expr(body).clone(), ir.expr_type(body).clone()), (Expr::Int(case.spec), case.ty.clone()), "{}", case.function);
+        assert_eq!((ir.expression(body).clone(), ir.expression_type(body).clone()), (Expression::Integer(case.spec), case.ty.clone()), "{}", case.function);
     }
 }
 
@@ -285,14 +285,14 @@ fn an_enum_is_its_tag_and_a_match_is_an_if_chain() {
     // chain that reads its scrutinee once. The enums are the buck's (examples/buck/src/supervisor.msl)
     // and the stdlib's `Severity` (std/io.msl). `Mode`, `Fault` and `Severity` are IR enums since composite-values T48: a function's result and
     // parameter have the enum's arena type, `Hiccup` is `VariantOf` its 4th variant (discriminant 3).
-    let enum_named = |name: &str| ValueType::Enum(piperine_ir::TypeId(ir.types().iter().position(|t| t.name == name).unwrap_or_else(|| panic!("no type {name}")) as u32));
-    assert_eq!(*function("hiccup").ret(), enum_named("Mode"));
-    assert!(matches!(ir.expr(read.body_of("hiccup")), Expr::VariantOf { variant: 3, fields, .. } if fields.is_empty()));
-    assert_eq!(*function("clear").ret(), enum_named("Fault"));
-    assert!(matches!(ir.expr(read.body_of("clear")), Expr::VariantOf { variant: 0, fields, .. } if fields.is_empty()));
-    assert_eq!(function("warning").params()[0].ty, enum_named("Severity"));
+    let enum_named = |name: &str| ValueType::Enum(piperine_ir::IrTypeId(ir.types().iter().position(|t| t.name == name).unwrap_or_else(|| panic!("no type {name}")) as u32));
+    assert_eq!(*function("hiccup").return_type(), enum_named("Mode"));
+    assert!(matches!(ir.expression(read.body_of("hiccup")), Expression::VariantOf { variant: 3, fields, .. } if fields.is_empty()));
+    assert_eq!(*function("clear").return_type(), enum_named("Fault"));
+    assert!(matches!(ir.expression(read.body_of("clear")), Expression::VariantOf { variant: 0, fields, .. } if fields.is_empty()));
+    assert_eq!(function("warning").params()[0].value_type, enum_named("Severity"));
     assert!(read.function_text("warning").contains("(s == (Severity::Warning() : t"), "{}", read.function_text("warning"));
-    assert_eq!(function("next").params().iter().map(|p| p.ty.clone()).collect::<Vec<_>>(), [enum_named("Mode"), ValueType::Bool]);
+    assert_eq!(function("next").params().iter().map(|p| p.value_type.clone()).collect::<Vec<_>>(), [enum_named("Mode"), ValueType::Bool]);
 
     // The arms in order, each a variant test; an or-pattern is `||`; the last
     // arm is the final `else`; a param is read where it is.
@@ -310,7 +310,7 @@ fn an_enum_is_its_tag_and_a_match_is_an_if_chain() {
     // variant (composite-values T48; it cannot be carried, the checker says so by name).
     let src = ElaborationForms::reaching("#[derive(Repr, PartialEq)]\npub enum One { Only }\nfn only() -> One { One::Only }", &["only()"]);
     let ir = SourceElaboration::ir(&src, "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expr::VariantOf { variant: 0, fields, .. } if fields.is_empty())));
+    assert!(ir.expressions().any(|e| matches!(e, Expression::VariantOf { variant: 0, fields, .. } if fields.is_empty())));
 }
 
 #[test]
@@ -363,7 +363,7 @@ fn an_option_is_a_flag_and_a_payload() {
     }
 
     // `unwrap_or` of a literal `Some` is its payload; of a pair it is an `if` on the flag.
-    assert_eq!(ir.expr(read.body_of("literal")), &Expr::Int(3));
+    assert_eq!(ir.expression(read.body_of("literal")), &Expression::Integer(3));
     let pick = read.function_text("pick");
     assert!(pick.contains("if o.is { o.val } else { 5u8 }"), "{pick}");
     assert!(!text.contains("flagged"), "no value type carries a flag:\n{text}");
@@ -432,14 +432,14 @@ fn numeric_rows_lower_to_methods_and_checked_ops_to_pairs() {
     let text = ir.print_structural();
     assert!(!text.contains("Option"), "no IR type is an `Option`:\n{text}");
     let read = Read { ir: &ir };
-    let methods = |name: &str| -> Vec<(Method, ValueType)> {
-        let mut found: Vec<(Method, ValueType)> = read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expr::Method { method, .. } = ir.expr(e) { Some((*method, ir.expr_type(e).clone())) } else { None }).collect();
+    let methods = |name: &str| -> Vec<(ValueMethod, ValueType)> {
+        let mut found: Vec<(ValueMethod, ValueType)> = read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expression::Method { method, .. } = ir.expression(e) { Some((*method, ir.expression_type(e).clone())) } else { None }).collect();
         found.sort_by_key(|(m, _)| m.name());
         found
     };
-    use Method::*;
-    let real: Vec<Method> = methods("real").into_iter().map(|(m, _)| m).collect();
-    let mut want: Vec<Method> = vec![Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Sinh, Cosh, Tanh, Powf, Powi, Log10, Log2, Ceil, Round, Trunc, Fract, Signum, RemEuclid, Hypot, Floor, IsNan, IsFinite, IsInfinite];
+    use ValueMethod::*;
+    let real: Vec<ValueMethod> = methods("real").into_iter().map(|(m, _)| m).collect();
+    let mut want: Vec<ValueMethod> = vec![Sin, Cos, Tan, Asin, Acos, Atan, Atan2, Sinh, Cosh, Tanh, Powf, Powi, Log10, Log2, Ceil, Round, Trunc, Fract, Signum, RemEuclid, Hypot, Floor, IsNan, IsFinite, IsInfinite];
     want.sort_by_key(|m| m.name());
     assert_eq!(real, want);
     for (method, ty) in methods("real") {
@@ -450,10 +450,10 @@ fn numeric_rows_lower_to_methods_and_checked_ops_to_pairs() {
     for call in ["x.sin()", "x.atan2(y)", "x.powi(3i32)", "x.rem_euclid(y)", "x.is_nan()"] {
         assert!(real_text.contains(call), "`{call}` in:\n{real_text}");
     }
-    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expr(*e), Expr::Math { f: piperine_ir::MathFn::Exp, .. })), "`exp` stays `Math`");
+    assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Math { function: piperine_ir::MathFn::Exp, .. })), "`exp` stays `Math`");
 
-    let whole: Vec<Method> = methods("whole").into_iter().map(|(m, _)| m).collect();
-    let mut want: Vec<Method> = vec![IntAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
+    let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
+    let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
     want.sort_by_key(|m| m.name());
     assert_eq!(whole, want);
     let whole_text = read.function_text("whole");
@@ -471,7 +471,7 @@ fn numeric_rows_lower_to_methods_and_checked_ops_to_pairs() {
     ] {
         assert!(checked.contains(line), "`{line}` in:\n{checked}");
     }
-    let overflows: Vec<(Method, ValueType)> = methods("checked");
+    let overflows: Vec<(ValueMethod, ValueType)> = methods("checked");
     assert_eq!(overflows.iter().map(|(m, _)| *m).collect::<Vec<_>>(), [AddOverflows, MulOverflows, SubOverflows]);
     assert!(overflows.iter().all(|(_, ty)| *ty == ValueType::Bool));
 
@@ -481,9 +481,9 @@ fn numeric_rows_lower_to_methods_and_checked_ops_to_pairs() {
                   fn k3() -> i8 { (-128i8).abs() }\nfn k4() -> i8 { (-5i8).signum() }\nfn k5() -> i8 { (-7i8).rem_euclid(3) }\nfn k6() -> u8 { 16u8.saturating_mul(16) }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(folded, &["k0()", "k1()", "k2()", "k3()", "k4()", "k5()", "k6()"]), "Top");
     let read = Read { ir: &ir };
-    for (k, want, ty) in [(0, 0, ValueType::UInt(8)), (1, 255, ValueType::UInt(8)), (2, -128, ValueType::Int(8)), (3, -128, ValueType::Int(8)), (4, -1, ValueType::Int(8)), (5, 2, ValueType::Int(8)), (6, 255, ValueType::UInt(8))] {
+    for (k, want, ty) in [(0, 0, ValueType::UnsignedInteger(8)), (1, 255, ValueType::UnsignedInteger(8)), (2, -128, ValueType::Integer(8)), (3, -128, ValueType::Integer(8)), (4, -1, ValueType::Integer(8)), (5, 2, ValueType::Integer(8)), (6, 255, ValueType::UnsignedInteger(8))] {
         let body = read.body_of(&format!("k{k}"));
-        assert_eq!((ir.expr(body).clone(), ir.expr_type(body).clone()), (Expr::Int(want), ty), "k{k}");
+        assert_eq!((ir.expression(body).clone(), ir.expression_type(body).clone()), (Expression::Integer(want), ty), "k{k}");
     }
     // A constant `rem_euclid` by zero is a panic while a const expression is evaluated (`E0104`).
     let err = SourceElaboration::run(&ElaborationForms::reaching("fn f() -> u8 { 7u8.rem_euclid(0) }", &["f()"]), "Top").expect_err("rem_euclid by zero");
@@ -547,7 +547,7 @@ fn option_rows_lower_on_the_pair() {
     let read = Read { ir: &ir };
 
     // `unwrap` and `expect`: an `Unwrap` of the flag and the payload; `expect` carries its text.
-    let unwraps: Vec<Option<String>> = read.reach(read.body_of("unw")).into_iter().filter_map(|e| if let Expr::Unwrap { message, .. } = ir.expr(e) { Some(message.clone()) } else { None }).collect();
+    let unwraps: Vec<Option<String>> = read.reach(read.body_of("unw")).into_iter().filter_map(|e| if let Expression::Unwrap { message, .. } = ir.expression(e) { Some(message.clone()) } else { None }).collect();
     assert_eq!(unwraps.len(), 2);
     assert!(unwraps.contains(&None) && unwraps.contains(&Some("need the reading".to_string())), "{unwraps:?}");
     let unw_text = read.function_text("unw");

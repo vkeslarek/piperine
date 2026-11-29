@@ -11,7 +11,7 @@ fn an_empty_module_is_an_empty_body() {
     let body = ir.bodies().next().expect("one body");
     assert_eq!(body.name(), "Top");
     assert!(body.params().is_empty() && body.nodes().is_empty() && body.branches().is_empty());
-    assert!(body.limits().is_empty() && body.stims().is_empty() && body.locals().is_empty());
+    assert!(body.limits().is_empty() && body.stimuli().is_empty() && body.locals().is_empty());
     assert!(body.analog().is_none(), "no analog block, none lowered");
     assert!(body.children().is_empty());
     let top = ir.top();
@@ -25,7 +25,7 @@ fn a_node_init_that_reads_a_param_is_folded_per_variant() {
     // variant `Top~p=1.0` holds the value of `p` as the node's initial value.
     let ir = SourceElaboration::ir("module Top() { p: f64 = 1.0; signal n: Electrical = p; }", "Top");
     let top = ir.bodies().find(|b| b.name() == "Top~p=1.0").expect("the variant of p = 1.0");
-    assert_eq!(top.nodes().iter().map(|n| n.init).collect::<Vec<_>>(), [Some(piperine_ir::Real::new(1.0))], "n starts at the value of p");
+    assert_eq!(top.nodes().iter().map(|n| n.initial_value).collect::<Vec<_>>(), [Some(piperine_ir::IrReal::new(1.0))], "n starts at the value of p");
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn electrical_is_lowered_once_with_its_tolerances() {
 fn a_raw_signal_name_is_a_node_without_the_prefix() {
     let ir = SourceElaboration::ir("module Top() { signal r#out: Electrical = 0.5; }", "Top");
     let node = ir.node_at("Top.out").expect("the node `out`");
-    assert_eq!(node.init().map(|v| v.get()), Some(0.5));
+    assert_eq!(node.initial_value().map(|v| v.get()), Some(0.5));
     let body = ir.bodies().next().expect("one body");
     assert_eq!(body.nodes()[0].name, "out");
 }
@@ -119,8 +119,8 @@ fn a_childs_own_signal_is_own_in_the_authored_child_and_real_in_the_instance_tab
 #[test]
 fn a_node_init_is_recorded_on_body_and_design() {
     let ir = SourceElaboration::ir("module Top() { signal n: Electrical = 0.75; }", "Top");
-    assert_eq!(ir.bodies().next().unwrap().nodes()[0].init.map(|v| v.get()), Some(0.75));
-    assert_eq!(ir.node_at("Top.n").unwrap().init().map(|v| v.get()), Some(0.75));
+    assert_eq!(ir.bodies().next().unwrap().nodes()[0].initial_value.map(|v| v.get()), Some(0.75));
+    assert_eq!(ir.node_at("Top.n").unwrap().initial_value().map(|v| v.get()), Some(0.75));
 }
 
 #[test]
@@ -162,7 +162,7 @@ struct Placed;
 
 impl Placed {
     /// The value of the first param of the instance at `path`.
-    fn first_param(ir: &piperine_ir::Ir, path: &str) -> piperine_ir::Constant {
+    fn first_param(ir: &piperine_ir::Ir, path: &str) -> piperine_ir::TypeConstant {
         *ir.instance_at(path).unwrap_or_else(|| panic!("no instance {path}")).param(0).expect("the instance has a param")
     }
 }
@@ -173,7 +173,7 @@ fn a_placement_through_a_module_param_places_its_template() {
     // 30, the instance `Cell(x) { cs: 30.0 }` places
     let through = SourceElaboration::ir(&format!("{CELL}module Top() {{ cell: Cell = Cell {{ cs: 30.0 }}; signal x: Electrical; let c1 = cell(x); }}"), "Top");
     let direct = SourceElaboration::ir(&format!("{CELL}module Top() {{ signal x: Electrical; let c1 = Cell(x) {{ cs: 30.0 }}; }}"), "Top");
-    assert_eq!(Placed::first_param(&through, "Top.c1"), piperine_ir::Constant::Real(piperine_ir::Real::new(30.0)));
+    assert_eq!(Placed::first_param(&through, "Top.c1"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(30.0)));
     assert_eq!(Placed::first_param(&through, "Top.c1"), Placed::first_param(&direct, "Top.c1"));
     assert_eq!(through.instance_at("Top.c1").map(|i| i.body().name().to_string()), direct.instance_at("Top.c1").map(|i| i.body().name().to_string()));
 }
@@ -183,12 +183,12 @@ fn a_parent_binding_replaces_the_template() {
     // PI-04 AC 2: `Top { cell: Cell { cs: 10.0 } }` replaces the default template
     let src = format!("{CELL}module Top() {{ cell: Cell = Cell {{ cs: 30.0 }}; signal x: Electrical; let c1 = cell(x); }}\nmodule Parent() {{ let t = Top {{ cell: Cell {{ cs: 10.0 }} }}(); }}");
     let ir = SourceElaboration::ir(&src, "Parent");
-    assert_eq!(Placed::first_param(&ir, "Parent.t.c1"), piperine_ir::Constant::Real(piperine_ir::Real::new(10.0)));
+    assert_eq!(Placed::first_param(&ir, "Parent.t.c1"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(10.0)));
     // the same `Top` with its default places the other template: two templates, two bodies
     let both = format!("{CELL}module Top() {{ cell: Cell = Cell {{ cs: 30.0 }}; signal x: Electrical; let c1 = cell(x); }}\nmodule Parent() {{ let t = Top {{ cell: Cell {{ cs: 10.0 }} }}(); let u = Top(); }}");
     let ir = SourceElaboration::ir(&both, "Parent");
-    assert_eq!(Placed::first_param(&ir, "Parent.t.c1"), piperine_ir::Constant::Real(piperine_ir::Real::new(10.0)));
-    assert_eq!(Placed::first_param(&ir, "Parent.u.c1"), piperine_ir::Constant::Real(piperine_ir::Real::new(30.0)));
+    assert_eq!(Placed::first_param(&ir, "Parent.t.c1"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(10.0)));
+    assert_eq!(Placed::first_param(&ir, "Parent.u.c1"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(30.0)));
 }
 
 #[test]

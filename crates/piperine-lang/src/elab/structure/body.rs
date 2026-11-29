@@ -3,7 +3,7 @@
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, Constant, NatureId, NodeRole, Origin, Merge, Param, Real, Terminal, ValueType};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
 use crate::elab::digital::carriers::{Frame, Structure};
 use super::children::ChildPlan;
@@ -20,7 +20,7 @@ use crate::types::Ty;
 pub(super) struct ParamPlan {
     pub(in crate::elab) decl: DeclId,
     pub(in crate::elab) name: String,
-    pub(in crate::elab) default: Option<Constant>,
+    pub(in crate::elab) default: Option<TypeConstant>,
     /// A default that reads earlier params (`g: f64 = 1.0 / r`, §8.1.16): folded at each placement over the values the
     /// params before it take there, so `default` is `None`. Every param it reads is structural (`structural.rs`).
     pub(super) default_over_params: Option<ExprId>,
@@ -34,8 +34,8 @@ pub(in crate::elab) struct NodePlan {
     pub(in crate::elab) name: String,
     pub(in crate::elab) role: NodeRole,
     pub(in crate::elab) nature: NatureId,
-    pub(in crate::elab) init: Option<Real>,
-    pub(in crate::elab) origin: Origin,
+    pub(in crate::elab) init: Option<IrReal>,
+    pub(in crate::elab) origin: IrOrigin,
 }
 
 /// What placement reads of a lowered module: its nodes and carriers in body order, and
@@ -77,7 +77,7 @@ impl StructureLowering<'_, '_, '_> {
                 decl: *decl,
                 nature: *nature,
                 implementation: self.concrete_implementation(*decl, *nature),
-                drives: self.state.digital.structure.committed.contains(carrier) || self.state.digital.structure.drives.iter().any(|drive| drive.carrier == *carrier) || self.state.digital.structure.carriers[*carrier as usize].init.is_some(),
+                drives: self.state.digital.structure.committed.contains(carrier) || self.state.digital.structure.drives.iter().any(|drive| drive.carrier == *carrier) || self.state.digital.structure.carriers[*carrier as usize].initial_value.is_some(),
                 reads_others: self.state.digital.structure.others_read.contains(carrier),
             })
             .collect()
@@ -135,7 +135,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The default `plan` gives a param at a placement whose earlier params hold `bound`: the folded constant, or the default
     /// that reads earlier params folded over them (§8.1.16). `Ok(None)` for a param with no default.
-    pub(super) fn default_at(&mut self, plan: &ParamPlan, bound: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    pub(super) fn default_at(&mut self, plan: &ParamPlan, bound: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         match plan.default_over_params {
             Some(expr) => self.fold_param_value(expr, bound).map(Some),
             None => Ok(plan.default),
@@ -153,7 +153,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The default of a param `declared` with none written: `None` for an `Option` param (§3.2.10, PI-03 AC 1, explicit-unknowns
     /// EU-06 AC 1), so an instance that binds nothing reads the absent case. A required param (§8.1.17, `ParamRequirement`, the
     /// rule the checker's templates follow) has no default to give (explicit-unknowns D4: no numeric, `bool` or enum `Default`).
-    pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<Constant> {
+    pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<TypeConstant> {
         let written = self.typed_written(declared.ty)?;
         if crate::types::ParamRequirement::new(declared, Some(&written)).is_required() {
             return None;
@@ -234,7 +234,7 @@ impl StructureLowering<'_, '_, '_> {
             nodes: node_specs,
             branches: scope.analog.branches,
             limits: scope.analog.limits,
-            stims: scope.analog.stims,
+            stimuli: scope.analog.stims,
             locals: scope.values.locals,
             analog,
             children,
@@ -254,15 +254,15 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
     /// body's own params, and whether it fixes the body's structure.
-    fn lower_param(&mut self, scope: &mut Scope, module: DeclId, param: DeclId) -> Option<Param> {
+    fn lower_param(&mut self, scope: &mut Scope, module: DeclId, param: DeclId) -> Option<BodyParam> {
         let data = self.state.design.decl_data(param).clone();
         let DeclKind::Param(p) = &data.kind else { return None };
         let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.decl == param)?.clone();
         // A param of module type holds its template's number (`templates.rs`).
         let ty = if self.is_module_param(param) {
-            ValueType::UInt(32)
+            ValueType::UnsignedInteger(32)
         } else if let Some(length) = self.template_array_length(param) {
-            ValueType::Array(Box::new(ValueType::UInt(32)), length as u64)
+            ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), length as u64)
         } else { self.lower_param_type(data.file, p.ty)? };
         let check = match p.where_ {
             Some(cond) => Some(self.values().lower_expr(scope, cond)?),
@@ -277,7 +277,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(Param { name: plan.name, ty, default, check, structural, origin: self.state.locator.decl(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, structural, origin: self.state.locator.decl(param) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
@@ -377,16 +377,16 @@ impl StructureLowering<'_, '_, '_> {
         };
         let init = match init {
             Some(expr) => match self.elaboration.state.consts.value(expr, &self.frame_bindings(frame)) {
-                Ok(Constant::Real(value)) => Some(value),
-                Ok(Constant::Bool(_)) => {
+                Ok(TypeConstant::Real(value)) => Some(value),
+                Ok(TypeConstant::Bool(_)) => {
                     self.elaboration.refuse(data.file, self.state.design.expr_node(expr).span, StructureForm::BoolInitialValue);
                     return None;
                 }
-                Ok(Constant::Int(_) | Constant::FloatBits(_) | Constant::Wide(_)) => {
+                Ok(TypeConstant::Integer(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => {
                     self.elaboration.refuse(data.file, self.state.design.expr_node(expr).span, StructureForm::IntegerOrNumberWidthInitialValue);
                     return None;
                 }
-                Ok(Constant::Aggregate(_)) => {
+                Ok(TypeConstant::Aggregate(_)) => {
                     self.elaboration.refuse(data.file, self.state.design.expr_node(expr).span, StructureForm::CompositeInitialValue);
                     return None;
                 }
@@ -398,7 +398,7 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         let origin = self.state.locator.decl(decl);
-        let node = BodyNode { name: name.clone(), nature, role, init, origin: origin.clone() };
+        let node = BodyNode { name: name.clone(), nature, role, initial_value: init, origin: origin.clone() };
         Some((node, NodePlan { name, role, nature, init, origin }))
     }
 }

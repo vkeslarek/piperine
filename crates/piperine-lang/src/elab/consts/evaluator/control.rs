@@ -16,7 +16,7 @@
 use crate::types::{Callee, ConstTerm, GenericValue, Intrinsic};
 use std::collections::BTreeMap;
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use super::{Bindings, ConstEval, ConstFault, Exit};
 use crate::refusal::forms::{ConstantForm, ValueForm};
@@ -32,13 +32,13 @@ pub(super) enum FnValue {
     /// A `fn` item.
     Named(DeclId),
     /// A closure: the patterns of its parameters, its body, and what it captured.
-    Closure { params: Vec<PatId>, body: ExprId, captured: BTreeMap<DeclId, Constant>, functions: BTreeMap<DeclId, FnValue> },
+    Closure { params: Vec<PatId>, body: ExprId, captured: BTreeMap<DeclId, TypeConstant>, functions: BTreeMap<DeclId, FnValue> },
 }
 
 /// One argument of a call: its value, or the function it stands for.
 pub(super) struct Argument {
     /// The value; `None` for a function argument, which has none.
-    pub(super) value: Option<Constant>,
+    pub(super) value: Option<TypeConstant>,
     /// The function the argument is, when it is one.
     pub(super) function: Option<FnValue>,
 }
@@ -46,12 +46,12 @@ pub(super) struct Argument {
 /// What a loop's body did: the loop goes on, or it ends with a value.
 enum Flow {
     Next,
-    Done(Option<Constant>),
+    Done(Option<TypeConstant>),
 }
 
 impl ConstEval<'_, '_> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
-    pub(super) fn exec(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    pub(super) fn exec(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let kind = self.design.expr_node(expr).kind.clone();
         match &kind {
             ExprKind::Block(block) => self.exec_block(expr, &block.stmts, bindings),
@@ -69,13 +69,13 @@ impl ConstEval<'_, '_> {
     }
 
     /// `expr` as a value, for the forms of `exec` that may have none.
-    pub(super) fn exec_value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn exec_value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         self.exec(expr, bindings)?.ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))
     }
 
     /// `break`, `continue` or `return`, with its value evaluated: the fault the loop or function it
     /// leaves catches.
-    fn exit(&mut self, expr: ExprId, exit: Exit, value: Option<ExprId>, bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    fn exit(&mut self, expr: ExprId, exit: Exit, value: Option<ExprId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         self.leaving = match value {
             Some(value) => Some(self.fold(value, bindings)?),
             None => None,
@@ -85,7 +85,7 @@ impl ConstEval<'_, '_> {
 
     /// The statements of a block: the value of the last one when it is an expression without `;`,
     /// else `None`. A `let` binds into the locals, a function value into the function values.
-    pub(super) fn exec_block(&mut self, expr: ExprId, stmts: &[StmtId], bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    pub(super) fn exec_block(&mut self, expr: ExprId, stmts: &[StmtId], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut value = None;
         for stmt in stmts {
             value = None;
@@ -110,7 +110,7 @@ impl ConstEval<'_, '_> {
     /// assigns, §1.4.7). A statement that does not fold (a contribution, a `let` of a probe) runs no further: its `let` binds
     /// nothing and every local it assigns is forgotten, so a later read of one does not fold either. `None` when `local` has no scalar value
     /// then.
-    pub(in crate::elab) fn local_after(&mut self, at: ExprId, stmts: &[StmtId], local: DeclId, bindings: &Bindings) -> Option<Constant> {
+    pub(in crate::elab) fn local_after(&mut self, at: ExprId, stmts: &[StmtId], local: DeclId, bindings: &Bindings) -> Option<TypeConstant> {
         let outer = std::mem::take(&mut self.locals);
         let outer_functions = self.fn_values.clone();
         for stmt in stmts {
@@ -128,7 +128,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The value of `expr` over `bindings` with locals of its own: what it assigns (`{ s = !s; s }`) is gone once it is folded.
-    pub(in crate::elab) fn value_in_a_scope_of_its_own(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(in crate::elab) fn value_in_a_scope_of_its_own(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let outer = std::mem::take(&mut self.locals);
         let value = self.value(expr, bindings);
         self.locals = outer;
@@ -197,7 +197,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `if cond { then } else { else_ }`: the arm the condition takes.
-    fn exec_if(&mut self, expr: ExprId, cond: ExprId, then: &BlockNode, else_: Option<ExprId>, bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    fn exec_if(&mut self, expr: ExprId, cond: ExprId, then: &BlockNode, else_: Option<ExprId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         if self.condition(cond, bindings)? {
             return self.exec_block(expr, &then.stmts, bindings);
         }
@@ -208,7 +208,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `match scrutinee { arms }`: the first arm whose pattern matches and whose guard holds.
-    fn exec_match(&mut self, expr: ExprId, scrutinee: ExprId, arms: &[Arm], bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    fn exec_match(&mut self, expr: ExprId, scrutinee: ExprId, arms: &[Arm], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let subject = self.fold(scrutinee, bindings)?;
         for arm in arms {
             if !self.matches(arm.pat, subject, scrutinee, bindings)? {
@@ -242,7 +242,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `while cond { body }` and `while let pat = e { body }`: of no value.
-    fn exec_while(&mut self, expr: ExprId, cond: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    fn exec_while(&mut self, expr: ExprId, cond: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut trips = 0;
         loop {
             if !self.condition(cond, bindings)? {
@@ -255,7 +255,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `loop { body }`: its value is what its `break` carries.
-    fn exec_loop(&mut self, expr: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    fn exec_loop(&mut self, expr: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let mut trips = 0;
         loop {
             if let Flow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
@@ -266,7 +266,7 @@ impl ConstEval<'_, '_> {
 
     /// `for k in low..high { body }` and `..=`: the variable is the counter of each iteration; of no
     /// value. A `for` over anything but a range of integers is refused by name.
-    fn exec_for(&mut self, expr: ExprId, pat: PatId, iter: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<Constant>, ConstFault> {
+    fn exec_for(&mut self, expr: ExprId, pat: PatId, iter: ExprId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let iter = self.peel(iter);
         let ExprKind::Range { lo: Some(lo), hi: Some(hi), inclusive } = self.design.expr_node(iter).kind else {
             // an array, a named range or an iterator chain: its elements in order (`composite.rs`)
@@ -281,13 +281,13 @@ impl ConstEval<'_, '_> {
             }
             return Ok(None);
         };
-        let (Constant::Int(first), Constant::Int(last)) = (self.fold(lo, bindings)?, self.fold(hi, bindings)?) else {
+        let (TypeConstant::Integer(first), TypeConstant::Integer(last)) = (self.fold(lo, bindings)?, self.fold(hi, bindings)?) else {
             return Err(ConstFault::refused(iter, ConstantForm::ForRangeWhoseBoundsAreNotIntegers));
         };
         let end = if inclusive { last + 1 } else { last };
         let mut trips = 0;
         for value in first..end {
-            self.matches(pat, Constant::Int(value), iter, bindings)?;
+            self.matches(pat, TypeConstant::Integer(value), iter, bindings)?;
             if let Flow::Done(value) = self.iterate(expr, body, &mut trips, bindings)? {
                 return Ok(value);
             }
@@ -324,7 +324,7 @@ impl ConstEval<'_, '_> {
 
     /// Whether `value`, the value of `at`, matches `pat`; a match binds the names of the pattern
     /// into the locals.
-    pub(super) fn matches(&mut self, pat: PatId, value: Constant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn matches(&mut self, pat: PatId, value: TypeConstant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
         if let Some(result) = self.matches_composite(pat, value, at, bindings) {
             return result;
         }
@@ -379,25 +379,25 @@ impl ConstEval<'_, '_> {
     }
 
     /// Whether `value` is the constant `named`.
-    fn equals(&self, value: Constant, named: Constant) -> bool {
+    fn equals(&self, value: TypeConstant, named: TypeConstant) -> bool {
         value == named
     }
 
     /// `a` against `b` for two integers or two floats.
-    pub(super) fn order(a: Constant, b: Constant) -> Option<std::cmp::Ordering> {
+    pub(super) fn order(a: TypeConstant, b: TypeConstant) -> Option<std::cmp::Ordering> {
         match (a, b) {
-            (Constant::Int(a), Constant::Int(b)) => Some(a.cmp(&b)),
-            (Constant::Real(a), Constant::Real(b)) => a.get().partial_cmp(&b.get()),
+            (TypeConstant::Integer(a), TypeConstant::Integer(b)) => Some(a.cmp(&b)),
+            (TypeConstant::Real(a), TypeConstant::Real(b)) => a.get().partial_cmp(&b.get()),
             _ => None,
         }
     }
 
     /// The value of a `const` or a unit variant (its tag) a name resolves to; `None` for any other.
-    fn named_constant(&mut self, res: Resolution) -> Option<Constant> {
+    fn named_constant(&mut self, res: Resolution) -> Option<TypeConstant> {
         let Resolution::Decl(decl) = res else { return None };
         match self.design.decl_data(decl).kind {
             DeclKind::Const(_) => self.constant(decl).ok(),
-            DeclKind::Variant(_) => super::EnumLayout::variant_tag(self.design, decl).map(Constant::Int),
+            DeclKind::Variant(_) => super::EnumLayout::variant_tag(self.design, decl).map(TypeConstant::Integer),
             _ => None,
         }
     }
@@ -439,7 +439,7 @@ impl ConstEval<'_, '_> {
     /// A call of the function value `function` with `arguments`: a `fn` as any call of it, a
     /// closure with its captured locals and its parameters bound. `return` in a closure returns from
     /// it.
-    pub(super) fn apply_value(&mut self, expr: ExprId, function: FnValue, arguments: Vec<Argument>, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn apply_value(&mut self, expr: ExprId, function: FnValue, arguments: Vec<Argument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
             FnValue::Closure { params, body, captured, functions } => {
@@ -489,7 +489,7 @@ impl ConstEval<'_, '_> {
 
     /// The value a function or closure body gave: what it evaluated to, or what its `return`
     /// carried.
-    pub(super) fn returned(&mut self, expr: ExprId, result: Result<Option<Constant>, ConstFault>) -> Result<Constant, ConstFault> {
+    pub(super) fn returned(&mut self, expr: ExprId, result: Result<Option<TypeConstant>, ConstFault>) -> Result<TypeConstant, ConstFault> {
         let value = match result {
             Ok(value) => value,
             Err(ConstFault::Leaves { exit: Exit::Return, .. }) => self.leaving.take(),
@@ -500,7 +500,7 @@ impl ConstEval<'_, '_> {
 
     /// A call of a function of the reachable set, or of a function a local holds: its body
     /// evaluated over its arguments. Every other callee needs a run.
-    pub(super) fn call(&mut self, expr: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn call(&mut self, expr: ExprId, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         if let Some(Callee::Intrinsic(parser @ (Intrinsic::ParseTable | Intrinsic::ParseHex))) = self.types.callee(expr) {
             return self.parse_array(expr, parser, args, bindings);
         }
@@ -549,7 +549,7 @@ impl ConstEval<'_, '_> {
 
     /// The body of the function `function` evaluated for `arguments`; a function reads no param of
     /// the caller.
-    pub(super) fn apply_function(&mut self, expr: ExprId, function: DeclId, arguments: Vec<Argument>) -> Result<Constant, ConstFault> {
+    pub(super) fn apply_function(&mut self, expr: ExprId, function: DeclId, arguments: Vec<Argument>) -> Result<TypeConstant, ConstFault> {
         let data = self.design.decl_data(function);
         let DeclKind::Fn(f) = &data.kind else {
             return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction));

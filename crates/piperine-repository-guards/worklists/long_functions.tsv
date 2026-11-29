@@ -2,11 +2,11 @@ crates/piperine-api/src/probe.rs::Probe::resolve	-
 crates/piperine-interp/src/composite.rs::CompositeForms::walk	-
 crates/piperine-interp/src/device.rs::Interpreted::inputs	-
 crates/piperine-interp/src/walk/diagnostics.rs::Walk::form_name	kept: one arm per variant, every arm a one-line name
-crates/piperine-ir/src/deps/walk/expressions.rs::Walk::leaf_value	kept: one arm per variant
+crates/piperine-ir/src/dependencies/walk/expressions.rs::DependencyWalk::leaf_value	kept: one arm per variant
 crates/piperine-ir/src/differentiate.rs::Differentiation::method	-
-crates/piperine-ir/src/print/arenas.rs::Printer::form	kept: one arm per variant
-crates/piperine-ir/src/print/expression.rs::Printer::expr	kept: one arm per variant
-crates/piperine-ir/src/print/expression.rs::Printer::stmt	kept: one arm per variant
+crates/piperine-ir/src/print/arenas.rs::IrPrinter::form	kept: one arm per variant
+crates/piperine-ir/src/print/expression.rs::IrPrinter::expression	kept: one arm per variant
+crates/piperine-ir/src/print/expression.rs::IrPrinter::statement	kept: one arm per variant
 crates/piperine-ir/src/statements.rs::Statements::of	-
 crates/piperine-lang/src/elab/structure/body.rs::StructureLowering::lower_body_under_substitution	kept: the pass order of one body, each step a call into its concern
 crates/piperine-lang/src/elab/digital/carriers.rs::DigitalLowering::lower_carrier	kept: one carrier built in the order its parts depend on each other (role and initial value, nature, type, array shape, initializer, name), each stage reading the one before

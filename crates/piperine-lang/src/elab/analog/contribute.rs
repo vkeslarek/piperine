@@ -10,7 +10,7 @@
 //! derivative site (`derivatives.rs`).
 
 use super::AnalogLowering;
-use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, Expr, ExprId as LoweredExpr, Operator, QuantityRole, Stmt, StmtId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, Expression, ExpressionId as LoweredExpr, Operator, QuantityRole, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
 use super::derivatives::LeafRules;
 use crate::elab::elaborator::Scope;
@@ -62,7 +62,7 @@ impl AnalogLowering<'_, '_, '_> {
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty(), lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
-        out.push(self.stmt(Stmt::Contribute { branch, quantity: role, addends }));
+        out.push(self.stmt(Statement::Contribute { branch, quantity: role, addends }));
         true
     }
 
@@ -185,7 +185,7 @@ impl AnalogLowering<'_, '_, '_> {
             let rhs = self.values().lower_expr(scope, leaf.expr);
             let op = if leaf.negated == first.negated { BinaryOp::Add } else { BinaryOp::Sub };
             value = match (value, rhs) {
-                (Some(lhs), Some(rhs)) => Some(self.emit(Expr::Binary { op, lhs, rhs }, ValueType::F64, origin.clone())),
+                (Some(lhs), Some(rhs)) => Some(self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ValueType::F64, origin.clone())),
                 _ => None,
             };
         }

@@ -11,7 +11,7 @@ use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, BYTE, F64, HIGH, LOW};
 use piperine_abi::raw::{
-    Cell, DEFAULT, GROUND, Module, Partial, Shape, Statement, ambient, cell, global, op, part, pin_flag, role, statement_flag, watch,
+    Cell, DEFAULT, GROUND, Module, Partial, Shape, ShapeStatement, ambient, cell, global, op, part, pin_flag, role, statement_flag, watch,
 };
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
 use piperine_abi::thunk::module;
@@ -767,8 +767,8 @@ impl MixedParts {
     }
 
     /// The statement that writes `len` bytes of pin `pin` with `flags` and no minimum delay.
-    fn statement(pin: u32, len: u32, flags: u32) -> Statement {
-        Statement { pin, offset: 0, len, flags, min_after: 0.0 }
+    fn statement(pin: u32, len: u32, flags: u32) -> ShapeStatement {
+        ShapeStatement { pin, offset: 0, len, flags, min_after: 0.0 }
     }
 
     /// The term spec named `name` of operator `operator`, between pins `plus` and `minus`.

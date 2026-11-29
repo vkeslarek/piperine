@@ -8,7 +8,7 @@
 //! refuses one write undoes the writes already made: the set changes nothing.
 
 use piperine_interp::{Dual, Value as Walked, Walk};
-use piperine_ir::{Constant, Ir, ValueType};
+use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_plan::{Binding, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::abi::Value;
 use piperine_solver::prelude::ParamValue;
@@ -60,13 +60,13 @@ impl Derive for Evaluated<'_> {
         let mut values = Vec::new();
         let mut at = 0usize;
         for declared in parent.body().params() {
-            let width = PinLayout::in_ir(self.ir, &declared.ty).map(|layout| layout.size() as usize).ok_or_else(|| refused(&format!("the param `{}` of type {}", declared.name, declared.ty)))?;
+            let width = PinLayout::in_ir(self.ir, &declared.value_type).map(|layout| layout.size() as usize).ok_or_else(|| refused(&format!("the param `{}` of type {}", declared.name, declared.value_type)))?;
             let bytes = params.get(at..at + width).ok_or_else(|| format!("the parent `{}` holds {} bytes of params, fewer than its params need", binding.parent, params.len()))?;
-            values.push(match declared.ty {
+            values.push(match declared.value_type {
                 ValueType::F64 => Walked::Real(Dual::constant(f64::from_le_bytes(bytes.try_into().map_err(|_| refused("a malformed real"))?))),
                 ValueType::Bool => Walked::Bool(bytes.first().is_some_and(|byte| *byte != 0)),
                 // a param the expression does not read is left unread; one it reads is refused
-                _ if binding.reads.contains(&declared.name) => return Err(refused(&format!("the param `{}` of type {}", declared.name, declared.ty))),
+                _ if binding.reads.contains(&declared.name) => return Err(refused(&format!("the param `{}` of type {}", declared.name, declared.value_type))),
                 _ => Walked::Unread,
             });
             at += width;
@@ -98,7 +98,7 @@ impl PinBytes {
         match ty {
             ValueType::F64 => (bytes.try_into().map_or(f64::NAN, f64::from_le_bytes), None),
             ValueType::Bool => (f64::from(u8::from(bytes.first().is_some_and(|byte| *byte != 0))), None),
-            ValueType::Int(_) => {
+            ValueType::Integer(_) => {
                 let mut wide = [if bytes.last().is_some_and(|byte| byte & 0x80 != 0) { 0xff } else { 0 }; 16];
                 wide[..bytes.len().min(16)].copy_from_slice(&bytes[..bytes.len().min(16)]);
                 let value = i128::from_le_bytes(wide);
@@ -280,11 +280,11 @@ impl Params {
                     .params()
                     .iter()
                     .zip(instance.params())
-                    .filter(|(param, _)| ir.is_composite_value(&param.ty))
+                    .filter(|(param, _)| ir.is_composite_value(&param.value_type))
                     .filter_map(|(param, given)| {
-                        let layout = CompositeLayout::of(ir, &param.ty)?;
-                        let bytes = CompositeLayout::bytes(ir, &param.ty, *given)?;
-                        Some(CompositeParam { name: param.name.clone(), layout, shape: CellShape::of(ir, &param.ty), bytes })
+                        let layout = CompositeLayout::of(ir, &param.value_type)?;
+                        let bytes = CompositeLayout::bytes(ir, &param.value_type, *given)?;
+                        Some(CompositeParam { name: param.name.clone(), layout, shape: CellShape::of(ir, &param.value_type), bytes })
                     })
                     .collect(),
                 exacts: instance
@@ -292,10 +292,10 @@ impl Params {
                     .params()
                     .iter()
                     .zip(instance.params())
-                    .filter(|(param, _)| crate::number_cell::NumberCell::is_number_width(&param.ty))
-                    .filter_map(|(param, given)| Some(ExactParam { name: param.name.clone(), bytes: PinLayout::bytes_in(ir, &param.ty, *given)? }))
+                    .filter(|(param, _)| crate::number_cell::NumberCell::is_number_width(&param.value_type))
+                    .filter_map(|(param, given)| Some(ExactParam { name: param.name.clone(), bytes: PinLayout::bytes_in(ir, &param.value_type, *given)? }))
                     .collect(),
-                widths: instance.body().params().iter().map(|param| PinLayout::in_ir(ir, &param.ty).map_or(0, |layout| layout.size() as usize)).collect(),
+                widths: instance.body().params().iter().map(|param| PinLayout::in_ir(ir, &param.value_type).map_or(0, |layout| layout.size() as usize)).collect(),
                 params: instance
                     .body()
                     .params()
@@ -303,17 +303,17 @@ impl Params {
                     .zip(instance.params())
                     .map(|(param, given)| {
                         let value = match given {
-                            Constant::Real(r) => r.get(),
-                            Constant::Bool(b) => f64::from(u8::from(*b)),
-                            Constant::Int(v) => *v as f64,
+                            TypeConstant::Real(r) => r.get(),
+                            TypeConstant::Bool(b) => f64::from(u8::from(*b)),
+                            TypeConstant::Integer(v) => *v as f64,
                             // A unit enum is its tag (PI-02). The scalar table holds no leaf of a composite:
                             // its place is kept so the declaration order the derive functions read stays,
                             // and `get` reads none.
-                            Constant::Aggregate(_) => ir.discriminant(&param.ty, *given).map_or(f64::NAN, |tag| tag as f64),
+                            TypeConstant::Aggregate(_) => ir.discriminant(&param.value_type, *given).map_or(f64::NAN, |tag| tag as f64),
                             // A float of another width and a wide integer have no `f64` view either: the exact cell reads their bytes.
-                            Constant::FloatBits(_) | Constant::Wide(_) => f64::NAN,
+                            TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => f64::NAN,
                         };
-                        (param.name.clone(), param.ty.clone(), value)
+                        (param.name.clone(), param.value_type.clone(), value)
                     })
                     .collect(),
             })
@@ -584,7 +584,7 @@ impl Params {
 
 #[cfg(test)]
 mod tests {
-    use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, Expr, InstanceSpec, IrBuilder, Origin, Param, Real};
+    use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, Expression, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
 
     use super::*;
 
@@ -592,16 +592,16 @@ mod tests {
     struct ScaleChain;
 
     impl ScaleChain {
-        fn origin() -> Origin {
-            Origin { file: "params.rs".into(), line: 1, col: 1 }
+        fn origin() -> IrOrigin {
+            IrOrigin { file: "params.rs".into(), line: 1, column: 1 }
         }
 
-        fn param(name: &str) -> Param {
-            Param { name: name.into(), ty: ValueType::F64, default: Some(Constant::Real(Real::new(1.0))), check: None, structural: false, origin: ScaleChain::origin() }
+        fn param(name: &str) -> BodyParam {
+            BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, structural: false, origin: ScaleChain::origin() }
         }
 
-        fn body(b: &mut IrBuilder, name: &str, params: Vec<Param>, children: Vec<Child>) -> BodyId {
-            b.body(BodySpec { name: name.into(), origin: ScaleChain::origin(), params, nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children })
+        fn body(b: &mut IrBuilder, name: &str, params: Vec<BodyParam>, children: Vec<Child>) -> BodyId {
+            b.body(BodySpec { name: name.into(), origin: ScaleChain::origin(), params, nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children })
         }
 
         fn placed(name: &str, body: BodyId) -> Child {
@@ -609,10 +609,10 @@ mod tests {
         }
 
         fn scaled(b: &mut IrBuilder, owner: BodyId, scale: f64) {
-            let k = b.expr(Expr::Real(Real::new(scale)), ValueType::F64, ScaleChain::origin());
-            let p = b.expr(Expr::Param(0), ValueType::F64, ScaleChain::origin());
-            let product = b.expr(Expr::Binary { op: BinaryOp::Mul, lhs: p, rhs: k }, ValueType::F64, ScaleChain::origin());
-            b.child_param(owner, 0, 0, ChildValue::Expr(product)).expect("a body this builder handed out");
+            let k = b.expression(Expression::Real(IrReal::new(scale)), ValueType::F64, ScaleChain::origin());
+            let p = b.expression(Expression::Param(0), ValueType::F64, ScaleChain::origin());
+            let product = b.expression(Expression::Binary { operator: BinaryOp::Mul, left: p, right: k }, ValueType::F64, ScaleChain::origin());
+            b.child_param(owner, 0, 0, ChildValue::Expression(product)).expect("a body this builder handed out");
         }
 
         /// `Top { t }` places `Mid { rr: t * 3.0 }`, which places `Leaf { r: rr * 2.0 }`; the
@@ -625,7 +625,7 @@ mod tests {
             ScaleChain::scaled(&mut b, mid, 2.0);
             ScaleChain::scaled(&mut b, top, 3.0);
             let instance = |b: &mut IrBuilder, path: &str, name: &str, body, parent, v: f64| {
-                b.instance(InstanceSpec { path: path.into(), name: name.into(), body, parent, nodes: vec![], params: vec![Constant::Real(Real::new(v))], origin: ScaleChain::origin() })
+                b.instance(InstanceSpec { path: path.into(), name: name.into(), body, parent, nodes: vec![], params: vec![TypeConstant::Real(IrReal::new(v))], origin: ScaleChain::origin() })
             };
             let t = instance(&mut b, "Top", "Top", top, None, 1.0);
             let m = instance(&mut b, "Top.m", "m", mid, Some(t), 3.0);
@@ -727,7 +727,7 @@ mod tests {
         let params = Params::of(&ir);
         for instance in ir.instances() {
             for (param, given) in instance.body().params().iter().zip(instance.params()) {
-                let Constant::Real(r) = given else { panic!("a real") };
+                let TypeConstant::Real(r) = given else { panic!("a real") };
                 assert_eq!(params.get(instance.path(), &param.name), Some(r.get()), "{}.{}", instance.path(), param.name);
             }
         }

@@ -23,7 +23,7 @@
 //! or a function), so a value input of a hoisted module is judged by what its caller gave.
 
 use super::DigitalLowering;
-use piperine_ir::{BinaryOp, Event, EventSource, Expr, ExprId as LoweredExpr, Origin, Reaction, Stmt, ValueType};
+use piperine_ir::{BinaryOp, Event, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, DigitalReaction, Statement, ValueType};
 
 use super::elements::Lookup;
 use crate::elab::elaborator::Scope;
@@ -38,7 +38,7 @@ pub(in crate::elab) struct Disjunct {
     pub(in crate::elab) discrete: Vec<LoweredExpr>,
     /// The conjuncts that read a probe, `now()` or `is_static()`: the `if` around the body.
     pub(in crate::elab) continuous: Vec<LoweredExpr>,
-    pub(in crate::elab) origin: Origin,
+    pub(in crate::elab) origin: IrOrigin,
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -57,7 +57,7 @@ impl DigitalLowering<'_, '_, '_> {
                 }
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
                 for (variable, value) in &iteration.values {
-                    scope.values.unrolled.bind(*variable, piperine_ir::Constant::Int(*value));
+                    scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
                 }
                 scope.digital.ordinals = iteration.ordinals.clone();
                 self.lower_reaction(scope, child);
@@ -86,7 +86,7 @@ impl DigitalLowering<'_, '_, '_> {
                 on.push(self.add_event(d.source, &d.discrete, d.origin));
             }
             if let Some(stmts) = self.reaction_body(&mut head, &r.body.stmts, &wrap) {
-                self.state.digital.structure.reactions.push(Reaction { on, stmts, locals: head.values.locals, origin });
+                self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: head.values.locals, origin });
             }
             return;
         }
@@ -110,12 +110,12 @@ impl DigitalLowering<'_, '_, '_> {
         let guard = self.disjunction(&arms);
         let mut body = Scope::sub_scope(scope);
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.stmts, |_| guard) {
-            self.state.digital.structure.reactions.push(Reaction { on, stmts, locals: body.values.locals, origin });
+            self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
         }
     }
 
     /// Add the event of `source` guarded by the conjunction of `discrete`: its index.
-    pub(super) fn add_event(&mut self, source: EventSource, discrete: &[LoweredExpr], origin: Origin) -> u32 {
+    pub(super) fn add_event(&mut self, source: EventSource, discrete: &[LoweredExpr], origin: IrOrigin) -> u32 {
         let guard = self.conjunction(discrete);
         self.state.digital.structure.events.push(Event { source, guard, origin });
         self.state.digital.structure.events.len() as u32 - 1
@@ -127,7 +127,7 @@ impl DigitalLowering<'_, '_, '_> {
         let first = iter.next()?;
         Some(iter.fold(first, |acc, next| {
             let origin = self.ir_origin(next);
-            self.emit(Expr::Binary { op: BinaryOp::And, lhs: acc, rhs: next }, ValueType::Bool, origin)
+            self.emit(Expression::Binary { operator: BinaryOp::And, left: acc, right: next }, ValueType::Bool, origin)
         }))
     }
 
@@ -137,34 +137,34 @@ impl DigitalLowering<'_, '_, '_> {
         let first = iter.next()?;
         Some(iter.fold(first, |acc, next| {
             let origin = self.ir_origin(next);
-            self.emit(Expr::Binary { op: BinaryOp::Or, lhs: acc, rhs: next }, ValueType::Bool, origin)
+            self.emit(Expression::Binary { operator: BinaryOp::Or, left: acc, right: next }, ValueType::Bool, origin)
         }))
     }
 
     /// The origin an expression already added was given.
-    fn ir_origin(&self, expr: LoweredExpr) -> Origin {
+    fn ir_origin(&self, expr: LoweredExpr) -> IrOrigin {
         self.state.values.expr_origins[expr.index()].clone()
     }
 
     /// The body of a reaction in `scope`, under `if c₁ && c₂ …` when `wrap` holds continuous
     /// conjuncts. `None` after a diagnostic.
-    fn reaction_body(&mut self, scope: &mut Scope, stmts: &[StmtId], wrap: &[LoweredExpr]) -> Option<Vec<piperine_ir::StmtId>> {
+    fn reaction_body(&mut self, scope: &mut Scope, stmts: &[StmtId], wrap: &[LoweredExpr]) -> Option<Vec<piperine_ir::StatementId>> {
         self.reaction_body_under(scope, stmts, |this| this.conjunction(wrap))
     }
 
     /// The body of a reaction in `scope`, under `if cond` when `condition`, run once the body is
     /// lowered, gives one. `None` after a diagnostic.
-    fn reaction_body_under(&mut self, scope: &mut Scope, stmts: &[StmtId], condition: impl FnOnce(&mut Self) -> Option<LoweredExpr>) -> Option<Vec<piperine_ir::StmtId>> {
+    fn reaction_body_under(&mut self, scope: &mut Scope, stmts: &[StmtId], condition: impl FnOnce(&mut Self) -> Option<LoweredExpr>) -> Option<Vec<piperine_ir::StatementId>> {
         let (mut lowered, value) = self.values().lower_statements(scope, stmts)?;
         if let Some(value) = value {
-            lowered.push(self.stmt(Stmt::Expr(value)));
+            lowered.push(self.stmt(Statement::Expression(value)));
         }
         let Some(cond) = condition(self) else { return Some(lowered) };
         let origin = self.ir_origin(cond);
-        let then = self.emit(Expr::Block { stmts: lowered, value: None }, ValueType::Unit, origin.clone());
-        let otherwise = self.emit(Expr::Unit, ValueType::Unit, origin.clone());
-        let whole = self.emit(Expr::If { cond, then, otherwise }, ValueType::Unit, origin);
-        Some(vec![self.stmt(Stmt::Expr(whole))])
+        let then = self.emit(Expression::Block { statements: lowered, value: None }, ValueType::Unit, origin.clone());
+        let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+        let whole = self.emit(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, origin);
+        Some(vec![self.stmt(Statement::Expression(whole))])
     }
 
     /// The disjuncts of the head `expr`. `None` after a diagnostic.
@@ -210,7 +210,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The disjuncts of the method call `expr` on `recv` as an event (`c.changed()`, a method returning
     /// `Event`). `None` after a diagnostic.
-    fn method_event_disjuncts(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, origin: Origin, span: crate::msl::Span) -> Option<Vec<Disjunct>> {
+    fn method_event_disjuncts(&mut self, scope: &mut Scope, expr: ExprId, recv: ExprId, origin: IrOrigin, span: crate::msl::Span) -> Option<Vec<Disjunct>> {
         match self.state.types.builtin(expr) {
             Some(Builtin::Changed) if let Some(param) = self.param_of(scope, recv) => Some(vec![Disjunct { source: EventSource::ParamChanged(param), discrete: Vec::new(), continuous: Vec::new(), origin }]),
             Some(Builtin::Changed) if let Lookup::Found(element) = self.element_lookup(scope, recv) => {
@@ -232,7 +232,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The disjuncts of the call `expr` with `args` as an event (a function returning `Event`, `cross`, `at`, a module with an
     /// `Event` result). `None` after a diagnostic.
-    fn call_event_disjuncts(&mut self, scope: &mut Scope, expr: ExprId, args: &[crate::pom::Arg], origin: Origin, span: crate::msl::Span) -> Option<Vec<Disjunct>> {
+    fn call_event_disjuncts(&mut self, scope: &mut Scope, expr: ExprId, args: &[crate::pom::Arg], origin: IrOrigin, span: crate::msl::Span) -> Option<Vec<Disjunct>> {
         match self.state.types.callee(expr) {
             // A function that returns `Event` (§13 rule 7): inlined, its body's event standing here (`event_functions.rs`).
             Some(Callee::Function(function)) if self.functions().is_event_function(function) => self.functions().event_function_disjuncts(scope, expr, function),
@@ -248,7 +248,7 @@ impl DigitalLowering<'_, '_, '_> {
                 let watched = self.event_argument(scope, watched?)?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = self.tolerance(scope, etol)?;
-                Some(vec![Disjunct { source: EventSource::Cross { e: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
+                Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
             Some(Callee::CoreModule(LanguageItem::At)) => {
                 let time = self.event_argument(scope, args.first()?.value)?;
@@ -311,8 +311,8 @@ impl DigitalLowering<'_, '_, '_> {
     fn reads_local(&self, expr: LoweredExpr) -> bool {
         let mut pending = vec![expr];
         while let Some(next) = pending.pop() {
-            let Some(kind) = self.state.builder.expr_kind(next) else { continue };
-            if matches!(kind, Expr::Local(_)) {
+            let Some(kind) = self.state.builder.expression_kind(next) else { continue };
+            if matches!(kind, Expression::Local(_)) {
                 return true;
             }
             pending.extend(kind.operands());
@@ -427,28 +427,28 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A read of carrier `c`: its value.
-    pub(in crate::elab) fn carrier_read(&mut self, c: u32, origin: Origin) -> LoweredExpr {
+    pub(in crate::elab) fn carrier_read(&mut self, c: u32, origin: IrOrigin) -> LoweredExpr {
         let carrier = &self.state.digital.structure.carriers[c as usize];
         // an array of carriers read whole is the array of its elements' values (CV-24 AC 1)
         let ty = match carrier.count {
-            Some(count) => ValueType::Array(Box::new(carrier.ty.clone()), count),
-            None => carrier.ty.clone(),
+            Some(count) => ValueType::Array(Box::new(carrier.value_type.clone()), count),
+            None => carrier.value_type.clone(),
         };
-        self.emit(Expr::Carrier(c), ty, origin)
+        self.emit(Expression::Carrier(c), ty, origin)
     }
 
     /// `c.prev()`: the value of carrier `c` before its most recent change.
-    pub(in crate::elab) fn previous(&mut self, c: u32, origin: Origin) -> LoweredExpr {
-        let ty = self.state.digital.structure.carriers[c as usize].ty.clone();
-        self.emit(Expr::Previous(c), ty, origin)
+    pub(in crate::elab) fn previous(&mut self, c: u32, origin: IrOrigin) -> LoweredExpr {
+        let ty = self.state.digital.structure.carriers[c as usize].value_type.clone();
+        self.emit(Expression::Previous(c), ty, origin)
     }
 
     /// The read a built-in method is as a value: `c.prev()` is the carrier's previous value and `p.inflow()`
     /// the flow entering at a port; an edge is an event (`events.rs`), never a value.
-    pub(in crate::elab) fn lower_builtin_read(&mut self, scope: &mut Scope, expr: ExprId, builtin: Builtin, recv: ExprId, base: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_builtin_read(&mut self, scope: &mut Scope, expr: ExprId, builtin: Builtin, recv: ExprId, base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         match builtin {
-            Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expr::ParamPrevious(param), base, origin)),
+            Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 Lookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 Lookup::Failed => None,
@@ -461,9 +461,9 @@ impl DigitalLowering<'_, '_, '_> {
             // `s.others()`: the resolution of every drive but the body's own (§5.2.7)
             Builtin::Others => {
                 let carrier = self.carrier_of(scope, recv)?;
-                let value = self.state.digital.structure.carriers[carrier as usize].ty.clone();
+                let value = self.state.digital.structure.carriers[carrier as usize].value_type.clone();
                 self.state.digital.structure.others_read.insert(carrier);
-                Some(self.emit(Expr::Others(carrier), value, origin))
+                Some(self.emit(Expression::Others(carrier), value, origin))
             }
             // An event read is `fired(k)` (`event_reads.rs`, §13 rule 2) before it gets here; an
             // edge that reaches this arm stands where no event read does.

@@ -1,11 +1,11 @@
 //! The roots of a body's walk: its param checks, drives, events, sites and reactions, and the
 //! analog block. Each root is walked in a scope of its own, the analog block in one scope.
 
-use super::{Scope, Task, Walk};
-use crate::ids::ExprId;
+use super::{WalkScope, Task, DependencyWalk};
+use crate::ids::ExpressionId;
 use crate::model::{BodyData, EventSource, Ir};
 
-use super::super::{BodyDeps, Sources};
+use super::super::{BodyDependencies, Sources};
 
 /// The sources of the drives of a body: each value, and each `after` delay.
 struct DriveSources {
@@ -22,10 +22,10 @@ struct EventSources {
     times: Vec<Sources>,
 }
 
-impl<'a> Walk<'a> {
+impl<'a> DependencyWalk<'a> {
     /// The dependency walk of `data`: one entry per branch, site, param, drive, event and reaction.
-    pub(in crate::deps) fn body(ir: &'a Ir, data: &'a BodyData) -> BodyDeps {
-        let mut walk = Walk::empty(ir, data);
+    pub(in crate::dependencies) fn body(ir: &'a Ir, data: &'a BodyData) -> BodyDependencies {
+        let mut walk = DependencyWalk::empty(ir, data);
         let owner = format!("body {}", data.name);
         let checks = walk.param_checks(data, &owner);
         let drives = walk.drive_sources(data, &owner);
@@ -39,18 +39,18 @@ impl<'a> Walk<'a> {
         let reactions = walk.reaction_sources(data, &owner);
         walk.limit_conditions(data, &owner);
         walk.analog_block(data, owner);
-        BodyDeps {
+        BodyDependencies {
             flow: walk.flow,
             charge: walk.charge,
             affine: walk.affine,
             limits: walk.limits,
-            stims: walk.stims,
+            stimuli: walk.stimuli,
             checks,
             drives: drives.values,
             drive_afters: drives.afters,
             guards: events.guards,
             crosses: events.crosses,
-            ats: events.times,
+            times: events.times,
             reactions,
             caps: walk.caps,
             ttols: events.time_tolerances,
@@ -68,7 +68,7 @@ impl<'a> Walk<'a> {
     /// A walk with no scope yet, its per-branch and per-site tables sized for `data`.
     fn empty(ir: &'a Ir, data: &BodyData) -> Self {
         let branches = data.branches.len();
-        Walk {
+        DependencyWalk {
             ir,
             calls: Vec::new(),
             scopes: Vec::new(),
@@ -78,7 +78,7 @@ impl<'a> Walk<'a> {
             charge: vec![Sources::default(); branches],
             affine: vec![true; branches],
             limits: vec![Sources::default(); data.limits.len()],
-            stims: vec![Sources::default(); data.stims.len()],
+            stimuli: vec![Sources::default(); data.stimuli.len()],
             reads: None,
             caps: Vec::new(),
             traces: vec![Sources::default(); data.traces.len()],
@@ -91,11 +91,11 @@ impl<'a> Walk<'a> {
     }
 
     /// The sources `root` reads, walked in a fresh scope of `data`'s body; none for an absent root.
-    fn root_sources(&mut self, data: &BodyData, owner: &str, root: Option<ExprId>) -> Sources {
+    fn root_sources(&mut self, data: &BodyData, owner: &str, root: Option<ExpressionId>) -> Sources {
         match root {
             Some(expression) => {
-                self.scopes = vec![Scope::new(owner.to_string(), true, data.locals.len())];
-                self.run(Task::Expr(expression));
+                self.scopes = vec![WalkScope::new(owner.to_string(), true, data.locals.len())];
+                self.run(Task::Expression(expression));
                 self.pop().sources
             }
             None => Sources::default(),
@@ -123,7 +123,7 @@ impl<'a> Walk<'a> {
         let mut events = EventSources { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
         for event in &data.events {
             let cross = match event.source {
-                EventSource::Cross { e, .. } => Some(e),
+                EventSource::Cross { expression: e, .. } => Some(e),
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
             events.crosses.push(self.root_sources(data, owner, cross));
@@ -151,10 +151,10 @@ impl<'a> Walk<'a> {
     fn reaction_sources(&mut self, data: &BodyData, owner: &str) -> Vec<Sources> {
         let mut reactions = Vec::with_capacity(data.reactions.len());
         for reaction in &data.reactions {
-            self.scopes = vec![Scope::new(owner.to_string(), true, reaction.locals.len())];
+            self.scopes = vec![WalkScope::new(owner.to_string(), true, reaction.locals.len())];
             self.reads = Some(Sources::default());
-            for &stmt in &reaction.stmts {
-                self.run(Task::Stmt(stmt));
+            for &statement in &reaction.statements {
+                self.run(Task::Statement(statement));
             }
             reactions.push(self.reads.take().unwrap_or_default());
         }
@@ -173,9 +173,9 @@ impl<'a> Walk<'a> {
     /// The statements of the `analog` block, walked in one scope.
     fn analog_block(&mut self, data: &BodyData, owner: String) {
         if let Some(analog) = &data.analog {
-            self.scopes = vec![Scope::new(owner, true, data.locals.len())];
-            for &stmt in analog {
-                self.run(Task::Stmt(stmt));
+            self.scopes = vec![WalkScope::new(owner, true, data.locals.len())];
+            for &statement in analog {
+                self.run(Task::Statement(statement));
             }
         }
     }

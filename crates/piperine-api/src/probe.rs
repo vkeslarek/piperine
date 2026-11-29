@@ -118,7 +118,7 @@ impl Probe {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
                 if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
-                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), ty: declared.ty.clone() });
+                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), ty: declared.value_type.clone() });
                 }
             }
         }
@@ -171,26 +171,26 @@ impl Probe {
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
-    fn is_internal(net: &piperine_ir::Net<'_>) -> bool {
+    fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
         let declared = net.declared_by();
         declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
     /// them, every element in order (composite-values CV-28: `Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
-    fn net_type(net: &piperine_ir::Net<'_>) -> ValueType {
+    fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
         let declared = net.declared_by();
         let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
         match count {
-            Some(count) => ValueType::Array(Box::new(net.ty().clone()), count),
-            None => net.ty().clone(),
+            Some(count) => ValueType::Array(Box::new(net.value_type().clone()), count),
+            None => net.value_type().clone(),
         }
     }
 
     /// The probe of the discrete net `path` of type `ty`: a plain one for a scalar, a shaped one for an
     /// enum, a tuple, an array, a struct or an `Option`, which reads its parts and an enum's variant name.
     fn of_net(ir: &Ir, ty: &ValueType, path: String, leaf: Option<String>) -> Probe {
-        let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UInt(_) | ValueType::Int(_));
+        let scalar = matches!(ty, ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_));
         match CellShape::of(ir, ty) {
             Some(shape) if !scalar => Probe::Shaped { path, shape, leaf, written: None },
             _ => Probe::Net { ty: ir.carried(ty), path },
@@ -199,7 +199,7 @@ impl Probe {
 
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
-    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::Net<'ir>, String)> {
+    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
         let (base, tail) = match entry.find('[') {
             Some(at) => entry.split_at(at),
             None => (entry, ""),
@@ -245,10 +245,10 @@ impl Probe {
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
-        let mut declared: Vec<(&piperine_ir::Origin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
+        let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
-        declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.col));
+        declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
 

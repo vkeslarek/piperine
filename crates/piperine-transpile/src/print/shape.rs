@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use piperine_abi::layout::{BIT, BYTE, F64, NONE};
 use piperine_abi::raw::{
-    Cell, DEFAULT, Field, GROUND, Layout, Partial, Shape, Statement, ambient, cell, fn_flag, global, input,
+    Cell, DEFAULT, Field, GROUND, Layout, Partial, Shape, ShapeStatement, ambient, cell, fn_flag, global, input,
     kind, leaf, op, part, pin_flag, reaction_flag, role, statement_flag, watch,
 };
 
@@ -181,7 +181,7 @@ impl ShapePrinter {
                 t.line(&format!("on: vec![{}],", on.join(", ")));
                 let reads: Vec<Cell> = r.reads.iter().copied().collect();
                 self.cells(t, shape, "reads", &reads);
-                let statements: Vec<Statement> = r.writes.iter().copied().collect();
+                let statements: Vec<ShapeStatement> = r.writes.iter().copied().collect();
                 self.statements(t, shape, &statements);
                 Self::elements(t, &r.elements.iter().copied().collect::<Vec<u64>>());
                 t.line("..ReactionSpec::default()");
@@ -426,17 +426,17 @@ impl ShapePrinter {
     }
 
     /// `writes: vec![…],` one statement per line.
-    fn statements(&mut self, t: &mut Text, shape: &Shape<'_>, statements: &[Statement]) {
+    fn statements(&mut self, t: &mut Text, shape: &Shape<'_>, statements: &[ShapeStatement]) {
         if statements.is_empty() {
             t.line("writes: vec![],");
             return;
         }
-        self.uses.insert("piperine_abi::raw::Statement");
+        self.uses.insert("piperine_abi::raw::ShapeStatement");
         t.line("writes: vec![");
         t.indented(|t| {
             for s in statements {
                 t.line(&format!(
-                    "Statement {{ pin: {}, offset: {}, len: {}, flags: {}, min_after: {} }}, // {}",
+                    "ShapeStatement {{ pin: {}, offset: {}, len: {}, flags: {}, min_after: {} }}, // {}",
                     s.pin,
                     s.offset,
                     s.len,
@@ -454,7 +454,7 @@ impl ShapePrinter {
 mod tests {
     use piperine_abi::layout::{BIT, F64};
     use piperine_abi::raw::{
-        Cell, DEFAULT, Field, Layout, List, Shape, Statement, Str, cell, leaf, part, role, statement_flag, watch,
+        Cell, DEFAULT, Field, Layout, List, Shape, ShapeStatement, Str, cell, leaf, part, role, statement_flag, watch,
     };
     use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf, WatchSpec};
     use piperine_ir::IrBuilder;
@@ -506,7 +506,7 @@ mod tests {
     fn every_shape_entry_is_one_call_under_its_comment() {
         let mut b = IrBuilder::new();
         let diode = Devices::diode(&mut b);
-        let vsource = Devices::vsource(&mut b);
+        let vsource = Devices::voltage_source(&mut b);
         let top = Devices::alone(&mut b, diode, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
         for body in [diode, vsource] {
@@ -536,7 +536,7 @@ mod tests {
             origin: "dff.msl:4:5",
             on: vec![ev],
             reads: vec![Cell { kind: cell::PIN, index: x, part: part::VALUE }],
-            writes: vec![Statement { pin: clk, offset: 0, len: 1, flags: statement_flag::LATER, min_after: 1e-9 }],
+            writes: vec![ShapeStatement { pin: clk, offset: 0, len: 1, flags: statement_flag::LATER, min_after: 1e-9 }],
             ..ReactionSpec::default()
         });
         let frozen = s.freeze();

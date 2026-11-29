@@ -77,7 +77,7 @@ impl ParamText {
     pub fn read(ir: &Ir, path: &ParamPath, text: &str) -> Result<ParamText, Failure> {
         let ty = ir
             .instance_at(&path.instance)
-            .and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.ty.clone()))
+            .and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{}` names no param of the design", path.label()) })?;
         let reading = Reading { ir, label: path.label(), text: text.trim() };
         match &ty {
@@ -122,8 +122,8 @@ impl Reading<'_> {
             return Ok(cell.to_bytes());
         }
         let (signed, width) = match ty {
-            ValueType::UInt(width) => (false, *width),
-            ValueType::Int(width) => (true, *width),
+            ValueType::UnsignedInteger(width) => (false, *width),
+            ValueType::Integer(width) => (true, *width),
             other => return Err(self.refused(format!("a value of type {other} cannot be given as text"))),
         };
         WideCell::parse(signed, width, self.text).map(|cell| cell.to_bytes()).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty} in its range")))
@@ -191,7 +191,7 @@ impl Reading<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use piperine_ir::{BodySpec, Constant, InstanceSpec, IrBuilder, Origin, Param, Real};
+    use piperine_ir::{BodySpec, TypeConstant, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
 
     /// The readings of a text for a one-param design: the owner of the helpers the tests share.
     struct Texts;
@@ -200,10 +200,10 @@ mod tests {
         /// A design of `Top` with one param `p` of type `ty`.
         fn design(ty: ValueType) -> Ir {
             let mut builder = IrBuilder::new();
-            let origin = Origin { file: "t.msl".into(), line: 1, col: 1 };
-            let param = Param { name: "p".into(), ty, default: Some(Constant::Real(Real::new(0.0))), check: None, structural: false, origin: origin.clone() };
-            let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] });
-            let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![Constant::Int(0)], origin });
+            let origin = IrOrigin { file: "t.msl".into(), line: 1, column: 1 };
+            let param = BodyParam { name: "p".into(), value_type: ty, default: Some(TypeConstant::Real(IrReal::new(0.0))), check: None, structural: false, origin: origin.clone() };
+            let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+            let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Integer(0)], origin });
             builder.finish(top)
         }
 
@@ -216,13 +216,13 @@ mod tests {
     #[test]
     fn an_integer_literal_is_read_in_its_radix_and_range() {
         // D24: decimal, `0x`, `0b` and `_` read; the range of the type decides.
-        assert!(Texts::read(ValueType::UInt(8), "0x_ff").is_err(), "a `_` first among the digits is no literal");
+        assert!(Texts::read(ValueType::UnsignedInteger(8), "0x_ff").is_err(), "a `_` first among the digits is no literal");
         for (text, wanted) in [("6", 6), ("0x1F", 31), ("0b101", 5), ("1_000", 1000)] {
-            assert_eq!(Texts::read(ValueType::UInt(16), text).expect(text), ParamText::Whole(Scalar::Integer(wanted)), "{text}");
+            assert_eq!(Texts::read(ValueType::UnsignedInteger(16), text).expect(text), ParamText::Whole(Scalar::Integer(wanted)), "{text}");
         }
-        assert_eq!(Texts::read(ValueType::Int(8), "-128").expect("the lowest i8"), ParamText::Whole(Scalar::Integer(-128)));
+        assert_eq!(Texts::read(ValueType::Integer(8), "-128").expect("the lowest i8"), ParamText::Whole(Scalar::Integer(-128)));
         for refused in ["256", "1.5", "1e1", "-1", "six"] {
-            assert!(matches!(Texts::read(ValueType::UInt(8), refused), Err(Failure::Host { code: "E0802", .. })), "{refused}");
+            assert!(matches!(Texts::read(ValueType::UnsignedInteger(8), refused), Err(Failure::Host { code: "E0802", .. })), "{refused}");
         }
     }
 
@@ -230,8 +230,8 @@ mod tests {
     fn an_integer_above_2_pow_53_is_read_exactly() {
         // PI-01 AC 4, D24: the literal is the value; no `f64` round trip rounds it.
         let wanted = 9_007_199_254_740_993_i128;
-        assert_eq!(Texts::read(ValueType::UInt(64), "9007199254740993").expect("in range"), ParamText::Whole(Scalar::Integer(wanted)));
+        assert_eq!(Texts::read(ValueType::UnsignedInteger(64), "9007199254740993").expect("in range"), ParamText::Whole(Scalar::Integer(wanted)));
         assert_eq!(Scalar::Integer(wanted).exact_real(), None, "an `f64` cannot hold it");
-        assert_eq!(Texts::read(ValueType::UInt(64), "18446744073709551615").expect("the highest u64"), ParamText::Whole(Scalar::Integer(i128::from(u64::MAX))));
+        assert_eq!(Texts::read(ValueType::UnsignedInteger(64), "18446744073709551615").expect("the highest u64"), ParamText::Whole(Scalar::Integer(i128::from(u64::MAX))));
     }
 }

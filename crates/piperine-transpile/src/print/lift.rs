@@ -6,7 +6,7 @@
 use crate::Error;
 use crate::print::TypeItems;
 use crate::print::expression::widths::NumberTypes;
-use piperine_ir::{FieldsForm, Ir, TypeId, TypeKind, ValueType};
+use piperine_ir::{TypeFieldsForm, Ir, IrTypeId, ModelTypeKind, ValueType};
 
 /// Prints the lift of the types a design's composite params hold.
 pub struct RealLift<'r, 'ir> {
@@ -24,12 +24,12 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
     pub fn concrete_type(&self, ty: &ValueType) -> String {
         match ty {
             ValueType::F32 | ValueType::F16 | ValueType::F128 => NumberTypes::spelled(ty),
-            ValueType::UInt(n) | ValueType::Int(n) if *n > 64 => NumberTypes::spelled(ty),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n > 64 => NumberTypes::spelled(ty),
             ValueType::F64 => "f64".to_string(),
             ValueType::Bool => "bool".to_string(),
             ValueType::Unit => "()".to_string(),
-            ValueType::UInt(n) => format!("rt::UInt<{n}>"),
-            ValueType::Int(n) => format!("rt::Int<{n}>"),
+            ValueType::UnsignedInteger(n) => format!("rt::UInt<{n}>"),
+            ValueType::Integer(n) => format!("rt::Int<{n}>"),
             ValueType::Fn(..) => "()".to_string(),
             ValueType::Tuple(parts) => {
                 let parts: Vec<String> = parts.iter().map(|part| self.concrete_type(part)).collect();
@@ -62,12 +62,12 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
                 format!("({source}).map(|element{depth}_| {inner})")
             }
             ValueType::Struct(_) | ValueType::Enum(_) => format!("({source}).lift::<{real}>()"),
-            ValueType::Bool | ValueType::Unit | ValueType::UInt(_) | ValueType::Int(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => source.to_string(),
+            ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => source.to_string(),
         }
     }
 
     /// `impl Name<f64> { pub fn lift }` of the type `id`, which holds a real.
-    pub fn item(&self, id: TypeId) -> Result<String, Error> {
+    pub fn item(&self, id: IrTypeId) -> Result<String, Error> {
         let name = self.items.name(id);
         let data = self.ir.type_data(id);
         let mut lines = vec![
@@ -77,11 +77,11 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
             format!("    pub fn lift<S: rt::Real>(self) -> {name}<S> {{"),
         ];
         match &data.kind {
-            TypeKind::Struct { form, fields } => {
+            ModelTypeKind::Struct { form, fields } => {
                 let parts: Vec<String> = fields.iter().map(|(field, ty)| self.expr(ty, &format!("self.{}", Self::label(field)), "S", 0)).collect();
                 lines.push(format!("        {}", Self::build(name, *form, fields, &parts)));
             }
-            TypeKind::Enum { variants, .. } => {
+            ModelTypeKind::Enum { variants, .. } => {
                 lines.push("        match self {".to_string());
                 for variant in variants {
                     let bound: Vec<String> = (0..variant.fields.len()).map(|k| format!("field{k}_")).collect();
@@ -104,16 +104,16 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
     }
 
     /// `Path { a: x, b: y }`, `Path(x, y)` or `Path` over `values`.
-    fn build(path: &str, form: FieldsForm, fields: &[(String, ValueType)], values: &[String]) -> String {
+    fn build(path: &str, form: TypeFieldsForm, fields: &[(String, ValueType)], values: &[String]) -> String {
         match form {
-            FieldsForm::Unit => path.to_string(),
-            FieldsForm::Tuple => format!("{path}({})", values.join(", ")),
-            FieldsForm::Named => format!("{path} {{ {} }}", fields.iter().zip(values).map(|((field, _), value)| format!("{}: {value}", Self::label(field))).collect::<Vec<_>>().join(", ")),
+            TypeFieldsForm::Unit => path.to_string(),
+            TypeFieldsForm::Tuple => format!("{path}({})", values.join(", ")),
+            TypeFieldsForm::Named => format!("{path} {{ {} }}", fields.iter().zip(values).map(|((field, _), value)| format!("{}: {value}", Self::label(field))).collect::<Vec<_>>().join(", ")),
         }
     }
 
     /// The pattern of a variant binding each field to `bound`.
-    fn build_pattern(path: &str, form: FieldsForm, fields: &[(String, ValueType)], bound: &[String]) -> String {
+    fn build_pattern(path: &str, form: TypeFieldsForm, fields: &[(String, ValueType)], bound: &[String]) -> String {
         Self::build(path, form, fields, bound)
     }
 }

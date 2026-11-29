@@ -4,14 +4,14 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use piperine_ir::{Broken, Origin};
+use piperine_ir::{Broken, IrOrigin};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     /// The `Ir` fails `check()`: its entries, each naming an item and its origin.
     Rejected(Vec<Broken>),
     /// A form with no Rust lowering, found while printing.
-    Unsupported { form: String, path: String, origin: Origin },
+    Unsupported { form: String, path: String, origin: IrOrigin },
     /// No compiler where `PIPERINE_RUSTC` or `PATH` says.
     NoCompiler { looked_for: String },
     CompilerTooOld { found: String, required: &'static str },
@@ -26,7 +26,7 @@ pub enum Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let at = |o: &Origin| format!("{}:{}:{}", o.file, o.line, o.col);
+        let at = |o: &IrOrigin| format!("{}:{}:{}", o.file, o.line, o.column);
         match self {
             Error::Rejected(entries) => {
                 write!(f, "the IR fails check() with {} entries", entries.len())?;

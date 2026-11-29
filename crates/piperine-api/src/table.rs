@@ -54,7 +54,7 @@ impl Cell {
         let width = match ty {
             ValueType::F64 => 8,
             ValueType::Bool => 1,
-            ValueType::UInt(n) | ValueType::Int(n) if (1..=64).contains(n) => (*n as usize).div_ceil(8).next_power_of_two(),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if (1..=64).contains(n) => (*n as usize).div_ceil(8).next_power_of_two(),
             _ => return Err(wrong()),
         };
         if bytes.len() != width {
@@ -66,7 +66,7 @@ impl Cell {
         Ok(match ty {
             ValueType::F64 => Cell::Real(f64::from_bits(raw)),
             ValueType::Bool => Cell::Bool(raw != 0),
-            ValueType::Int(_) => {
+            ValueType::Integer(_) => {
                 let shift = 64 - 8 * width as u32;
                 Cell::Int(i128::from(((raw << shift) as i64) >> shift))
             }

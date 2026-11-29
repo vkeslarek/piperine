@@ -11,7 +11,7 @@
 //! order and a field is more than a read, each field is bound to a local first, in written order.
 
 use super::ValueLowering;
-use piperine_ir::{Expr, ExprId as LoweredExpr, LevelPart, Local, Origin, Place, Projection, Stmt, TypeId, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, LevelPart, Local, IrOrigin, Place, Projection, Statement, IrTypeId, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elab::digital::elements::Lookup;
@@ -25,17 +25,17 @@ use crate::types::{Nominal, Ty};
 #[derive(Clone, Copy)]
 enum Built {
     /// A struct.
-    Struct(TypeId),
+    Struct(IrTypeId),
     /// The variant at this position of an enum.
-    Variant(TypeId, u32),
+    Variant(IrTypeId, u32),
 }
 
 impl Built {
     /// The expression building the value from its parts.
-    fn expr(self, parts: Vec<LoweredExpr>) -> Expr {
+    fn expr(self, parts: Vec<LoweredExpr>) -> Expression {
         match self {
-            Built::Struct(ty) => Expr::StructOf { ty, fields: parts },
-            Built::Variant(ty, variant) => Expr::VariantOf { ty, variant, fields: parts },
+            Built::Struct(ty) => Expression::StructOf { value_type: ty, fields: parts },
+            Built::Variant(ty, variant) => Expression::VariantOf { value_type: ty, variant, fields: parts },
         }
     }
 }
@@ -68,7 +68,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,
     /// evaluated in the order written (§1.3.11). `None` after a diagnostic.
-    pub(super) fn lower_struct_expr(&mut self, scope: &mut Scope, expr: ExprId, path: crate::pom::PathId, fields: &[FieldInit], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_struct_expr(&mut self, scope: &mut Scope, expr: ExprId, path: crate::pom::PathId, fields: &[FieldInit], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let owner = match self.typed(expr) {
             Some(Ty::Struct(Nominal { decl, .. })) => decl,
             _ => match self.state.design.path_node(path).segments.last().map(|s| s.res) {
@@ -94,31 +94,31 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `Name(a, b)`: a tuple struct or a variant with positional fields built by a call, its arguments
     /// the fields in order.
-    pub(super) fn lower_constructor_call(&mut self, scope: &mut Scope, args: &[ExprId], owner: DeclId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_constructor_call(&mut self, scope: &mut Scope, args: &[ExprId], owner: DeclId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let (built, wanted) = self.built_by(owner, &ty)?;
         let written: Vec<(usize, ExprId)> = args.iter().copied().enumerate().collect();
         self.assemble(scope, &written, &wanted, &ty, origin, |parts| built.expr(parts))
     }
 
     /// A unit struct named as a value: the one value of its type.
-    pub(super) fn lower_unit_struct(&mut self, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_unit_struct(&mut self, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let ValueType::Struct(id) = &ty else { return None };
         let id = *id;
-        Some(self.emit(Expr::StructOf { ty: id, fields: Vec::new() }, ty, origin))
+        Some(self.emit(Expression::StructOf { value_type: id, fields: Vec::new() }, ty, origin))
     }
 
     /// `(a, b, ..)`: a tuple of its operands, lowest field first.
-    pub(super) fn lower_tuple(&mut self, scope: &mut Scope, items: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_tuple(&mut self, scope: &mut Scope, items: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let written: Vec<(usize, ExprId)> = items.iter().copied().enumerate().collect();
         let wanted = self.part_types(&ty);
-        self.assemble(scope, &written, &wanted, &ty, origin, Expr::Tuple)
+        self.assemble(scope, &written, &wanted, &ty, origin, Expression::Tuple)
     }
 
     /// The value `make` builds from the `count` parts of `written`, each `(declared index, expression)`
     /// listed in the order they are written and lowered in it. In declaration order, or when no
     /// part is more than a read, the parts are written where they are used; otherwise each is bound
     /// to a local in written order first, so the order they run in is the order they are written in.
-    fn assemble(&mut self, scope: &mut Scope, written: &[(usize, ExprId)], wanted: &[ValueType], ty: &ValueType, origin: Origin, make: impl FnOnce(Vec<LoweredExpr>) -> Expr) -> Option<LoweredExpr> {
+    fn assemble(&mut self, scope: &mut Scope, written: &[(usize, ExprId)], wanted: &[ValueType], ty: &ValueType, origin: IrOrigin, make: impl FnOnce(Vec<LoweredExpr>) -> Expression) -> Option<LoweredExpr> {
         let count = wanted.len();
         let mut parts: Vec<Option<LoweredExpr>> = vec![None; count];
         let mut ok = true;
@@ -142,13 +142,13 @@ impl ValueLowering<'_, '_, '_> {
             let init = parts[*index]?;
             let part_ty = self.type_of(init);
             let local = scope.values.locals.len() as u32;
-            scope.values.locals.push(Local { name: format!("field${local}"), ty: part_ty.clone(), mutable: false });
-            stmts.push(self.stmt(Stmt::Let { local, init }));
-            reads[*index] = Some(self.emit(Expr::Local(local), part_ty, origin.clone()));
+            scope.values.locals.push(Local { name: format!("field${local}"), value_type: part_ty.clone(), mutable: false });
+            stmts.push(self.stmt(Statement::Let { local, initial_value: init }));
+            reads[*index] = Some(self.emit(Expression::Local(local), part_ty, origin.clone()));
         }
         let reads: Vec<LoweredExpr> = reads.into_iter().collect::<Option<_>>()?;
         let built = self.emit(make(reads), ty.clone(), origin.clone());
-        Some(self.emit(Expr::Block { stmts, value: Some(built) }, ty.clone(), origin))
+        Some(self.emit(Expression::Block { statements: stmts, value: Some(built) }, ty.clone(), origin))
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
@@ -167,7 +167,7 @@ impl ValueLowering<'_, '_, '_> {
         if let ValueType::Option(_) = wanted {
             let pair = self.lower_option(scope, value)?;
             let origin = self.expr_origin(value);
-            return Some(self.emit(Expr::OptionPack { is: pair.is, value: pair.val }, wanted.clone(), origin));
+            return Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.val }, wanted.clone(), origin));
         }
         self.lower_expr(scope, value)
     }
@@ -182,10 +182,10 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `recv.name`, the field of a struct or the component of a tuple, as a value of type `ty`.
-    pub(super) fn lower_field_value(&mut self, scope: &mut Scope, recv: ExprId, name: &str, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_field_value(&mut self, scope: &mut Scope, recv: ExprId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let index = self.field_index(&self.typed(recv)?, name)?;
         let base = self.lower_expr(scope, recv)?;
-        Some(self.emit(Expr::Field { expr: base, index }, ty, origin))
+        Some(self.emit(Expression::Field { expression: base, index }, ty, origin))
     }
 
     /// The position of the field `name` of the struct or tuple type `ty`: a name for a named field, the
@@ -237,7 +237,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The type of the place `place` of the local it starts at: the local's type, then through each
     /// field and element. `None` when a step does not apply.
     pub(super) fn place_type(&self, scope: &Scope, place: &Place) -> Option<ValueType> {
-        let mut ty = scope.values.locals.get(place.local as usize)?.ty.clone();
+        let mut ty = scope.values.locals.get(place.local as usize)?.value_type.clone();
         for step in &place.path {
             ty = match (ty, step) {
                 (ValueType::Array(element, _), Projection::Index(_)) => *element,
@@ -250,7 +250,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `[a, b, ..]`: an array of its operands.
-    pub(super) fn lower_array(&mut self, scope: &mut Scope, items: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_array(&mut self, scope: &mut Scope, items: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut parts = Vec::with_capacity(items.len());
         for item in items {
             parts.push(self.lower_expr(scope, *item)?);
@@ -262,15 +262,15 @@ impl ValueLowering<'_, '_, '_> {
                 _ => return None,
             },
         };
-        Some(self.emit(Expr::Array(parts), ValueType::Array(Box::new(element), items.len() as u64), origin))
+        Some(self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), items.len() as u64), origin))
     }
 
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
-    pub(super) fn lower_array_repeat(&mut self, scope: &mut Scope, element: ExprId, length: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_array_repeat(&mut self, scope: &mut Scope, element: ExprId, length: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
         let value = self.lower_expr(scope, element)?;
         let element_type = self.type_of(value);
-        Some(self.emit(Expr::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
+        Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
     }
 
     /// The value of the constant `expr` as a count. `None` after a diagnostic.
@@ -286,7 +286,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `base[index]`: the element, or, for a range index with constant bounds, the array of the
     /// elements in range.
-    pub(super) fn lower_index(&mut self, scope: &mut Scope, expr: ExprId, base: ExprId, index: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_index(&mut self, scope: &mut Scope, expr: ExprId, base: ExprId, index: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         // one element of an array of carriers is read through the element, never through the array (`elements.rs`)
         match self.digital().element_lookup(scope, expr) {
@@ -303,12 +303,12 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_range_index(scope, span, whole, (*element).clone(), length, (lo, hi, inclusive), origin);
         }
         let at = self.lower_expr(scope, index)?;
-        Some(self.emit(Expr::Index { expr: whole, index: at }, *element, origin))
+        Some(self.emit(Expression::Index { expression: whole, index: at }, *element, origin))
     }
 
     /// `base[lo..hi]` as `[base[lo], .., base[hi - 1]]`: bounds are constants, a missing one is the
     /// array's own end, and a range outside the array is a panic at elaboration (§1 rule 11).
-    fn lower_range_index(&mut self, scope: &Scope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<ExprId>, Option<ExprId>, bool), origin: Origin) -> Option<LoweredExpr> {
+    fn lower_range_index(&mut self, scope: &Scope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<ExprId>, Option<ExprId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = range;
         let low = match lo {
             Some(lo) => self.const_count(scope, lo)?,
@@ -326,16 +326,16 @@ impl ValueLowering<'_, '_, '_> {
         }
         let parts: Vec<LoweredExpr> = (low..high)
             .map(|k| {
-                let at = self.emit(Expr::Int(i128::from(k)), ValueType::UInt(64), origin.clone());
-                self.emit(Expr::Index { expr: whole, index: at }, element.clone(), origin.clone())
+                let at = self.emit(Expression::Integer(i128::from(k)), ValueType::UnsignedInteger(64), origin.clone());
+                self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
             })
             .collect();
-        Some(self.emit(Expr::Array(parts), ValueType::Array(Box::new(element), high - low), origin))
+        Some(self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin))
     }
 
     /// The tests of a tuple, tuple-struct or struct pattern over `subject` of the aggregate type
     /// `base`: each sub-pattern over the field it names, the tests joined and the names kept.
-    pub(super) fn test_aggregate_pattern(&mut self, scope: &mut Scope, subject: &Subject, pat: PatId, base: &ValueType, origin: Origin) -> Option<PatternTest> {
+    pub(super) fn test_aggregate_pattern(&mut self, scope: &mut Scope, subject: &Subject, pat: PatId, base: &ValueType, origin: IrOrigin) -> Option<PatternTest> {
         let node = self.state.design.pat_node(pat).clone();
         let count = self.part_types(base).len();
         let fields: Vec<(u32, Option<PatId>, Option<DeclId>)> = match &node.kind {
@@ -348,7 +348,7 @@ impl ValueLowering<'_, '_, '_> {
         for (index, inner, binding) in fields {
             let whole = self.read_subject(scope, subject, origin.clone())?;
             let part_ty = self.part_types(base).get(index as usize)?.clone();
-            let field = self.emit(Expr::Field { expr: whole, index }, part_ty.clone(), origin.clone());
+            let field = self.emit(Expression::Field { expression: whole, index }, part_ty.clone(), origin.clone());
             if let Some(binding) = binding {
                 bindings.push((binding, field));
             }
@@ -369,17 +369,17 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The subject of a pattern over the field `field` of type `ty` of an aggregate: an `Option` field (held packed) is the pair of
     /// its flag and its payload, any other field the value itself.
-    fn field_subject(&mut self, field: LoweredExpr, ty: &ValueType, origin: &Origin) -> Subject {
+    fn field_subject(&mut self, field: LoweredExpr, ty: &ValueType, origin: &IrOrigin) -> Subject {
         let ValueType::Option(payload) = ty else { return Subject::Value(field) };
-        let is = self.emit(Expr::OptionPart { option: field, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let val = self.emit(Expr::OptionPart { option: field, part: LevelPart::Value }, (**payload).clone(), origin.clone());
+        let is = self.emit(Expression::OptionPart { option: field, part: LevelPart::Is }, ValueType::Bool, origin.clone());
+        let val = self.emit(Expression::OptionPart { option: field, part: LevelPart::Value }, (**payload).clone(), origin.clone());
         Subject::Shared { is, val }
     }
 
     /// `Variant(p, ..)` and `Variant { f: p, .. }` over an enum value: the value is that variant and each
     /// sub-pattern holds of the variant's field it names (§1.6.5). The fields are read only where
     /// the variant test holds, as the `&&` that joins them runs them. `None` after a diagnostic.
-    pub(super) fn test_variant_pattern(&mut self, scope: &mut Scope, subject: &Subject, pat: PatId, base: &ValueType, origin: Origin) -> Option<PatternTest> {
+    pub(super) fn test_variant_pattern(&mut self, scope: &mut Scope, subject: &Subject, pat: PatId, base: &ValueType, origin: IrOrigin) -> Option<PatternTest> {
         let node = self.state.design.pat_node(pat).clone();
         let ValueType::Enum(id) = base else { return None };
         let path = match &node.kind {
@@ -401,11 +401,11 @@ impl ValueLowering<'_, '_, '_> {
             PatKind::Struct { fields, .. } => self.named_fields(fields)?,
             _ => return None,
         };
-        let mut test = self.emit(Expr::IsVariant { expr: whole, variant: position }, ValueType::Bool, origin.clone());
+        let mut test = self.emit(Expression::IsVariant { expression: whole, variant: position }, ValueType::Bool, origin.clone());
         let mut bindings = Vec::new();
         for (index, inner, binding) in fields {
             let again = self.read_subject(scope, subject, origin.clone())?;
-            let field = self.emit(Expr::VariantField { expr: again, variant: position, field: index }, part_types.get(index as usize)?.clone(), origin.clone());
+            let field = self.emit(Expression::VariantField { expression: again, variant: position, field: index }, part_types.get(index as usize)?.clone(), origin.clone());
             if let Some(binding) = binding {
                 bindings.push((binding, field));
             }
@@ -423,7 +423,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `[a, b]`, `[first, .., last]` and `[head, rest @ ..]` over an array (§1.6.7): each sub-pattern
     /// over the element it names, `..` standing for the elements between and `rest @ ..` binding them
     /// as an array.
-    pub(super) fn test_array_pattern(&mut self, scope: &mut Scope, subject: &Subject, pats: &[PatId], base: &ValueType, origin: Origin) -> Option<PatternTest> {
+    pub(super) fn test_array_pattern(&mut self, scope: &mut Scope, subject: &Subject, pats: &[PatId], base: &ValueType, origin: IrOrigin) -> Option<PatternTest> {
         let ValueType::Array(element, length) = base else { return None };
         let arity = usize::try_from(*length).ok()?;
         let rest_at = pats.iter().position(|p| self.is_rest(*p));
@@ -436,7 +436,7 @@ impl ValueLowering<'_, '_, '_> {
                 if let PatKind::Ident { binding, .. } = self.state.design.pat_node(*pat).kind {
                     let whole = self.read_subject(scope, subject, origin.clone())?;
                     let parts: Vec<LoweredExpr> = (from..to).map(|k| self.element_read(whole, k as u64, element, &origin)).collect();
-                    let rest = self.emit(Expr::Array(parts), ValueType::Array(element.clone(), (to - from) as u64), origin.clone());
+                    let rest = self.emit(Expression::Array(parts), ValueType::Array(element.clone(), (to - from) as u64), origin.clone());
                     bindings.push((binding, rest));
                 }
                 continue;
@@ -460,9 +460,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Element `index` of the array value `whole`.
-    fn element_read(&mut self, whole: LoweredExpr, index: u64, element: &ValueType, origin: &Origin) -> LoweredExpr {
-        let at = self.emit(Expr::Int(i128::from(index)), ValueType::UInt(64), origin.clone());
-        self.emit(Expr::Index { expr: whole, index: at }, element.clone(), origin.clone())
+    fn element_read(&mut self, whole: LoweredExpr, index: u64, element: &ValueType, origin: &IrOrigin) -> LoweredExpr {
+        let at = self.emit(Expression::Integer(i128::from(index)), ValueType::UnsignedInteger(64), origin.clone());
+        self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
     }
 
     /// Whether `pat` is `..` or `name @ ..`.
@@ -476,7 +476,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `let pat = init;` of a tuple, tuple-struct or struct pattern: the value is bound once, each
     /// name takes its field (§1.7). `false` after a diagnostic.
-    pub(super) fn lower_destructuring_let(&mut self, scope: &mut Scope, out: &mut Vec<piperine_ir::StmtId>, pat: PatId, init: ExprId) -> bool {
+    pub(super) fn lower_destructuring_let(&mut self, scope: &mut Scope, out: &mut Vec<piperine_ir::StatementId>, pat: PatId, init: ExprId) -> bool {
         let Some((subject, prelude)) = self.subject_of(scope, init, false) else { return false };
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };

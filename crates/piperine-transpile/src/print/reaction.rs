@@ -22,7 +22,7 @@
 //! `Commits::arm` with the instant's `TIME`: one `REPLACE` firing of the timer's pin, `t - now`
 //! later, at the next microstep when `t` is now, never when `t` is past.
 
-use piperine_ir::{Env, EventSource};
+use piperine_ir::{ValueEnvironment, EventSource};
 use piperine_plan::{ReactionMode, ReactionPlan, Source, StatementPlan};
 
 use crate::Error;
@@ -36,7 +36,7 @@ struct ReactionLines<'a> {
     /// The statement lines, in order.
     lines: Vec<String>,
     /// The source position of the reaction, the drive or the event.
-    origin: piperine_ir::Origin,
+    origin: piperine_ir::IrOrigin,
 }
 
 impl<'a> DigitalPrinter<'a> {
@@ -65,7 +65,7 @@ impl<'a> DigitalPrinter<'a> {
         let forced = Self::forced_sources(plan);
         let mut binds = self.binds(&values, "cx_", &plan.reads, &forced)?;
         // `freq()` read through a function: no `FREQ` cell in a reaction, the value is 0 (§14.4.4)
-        let freq = ExpressionPrinter::env_name(Env::Freq);
+        let freq = ExpressionPrinter::env_name(ValueEnvironment::Frequency);
         if values.uses(freq) {
             binds.push(format!("let {freq} = 0.0;"));
         }
@@ -112,8 +112,8 @@ impl<'a> DigitalPrinter<'a> {
             return Err(self.reaction_unsupported(&format!("reaction {r}")));
         };
         let values = ExpressionPrinter::of_reaction(self.ir, self.body, r as usize).with_reads(self.reads());
-        let mut lines = Vec::with_capacity(reaction.stmts.len());
-        for s in &reaction.stmts {
+        let mut lines = Vec::with_capacity(reaction.statements.len());
+        for s in &reaction.statements {
             lines.push(values.stmt(*s)?);
         }
         Ok(ReactionLines { values, lines, origin: reaction.origin.clone() })

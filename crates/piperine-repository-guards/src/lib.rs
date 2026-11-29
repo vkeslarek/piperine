@@ -12,7 +12,8 @@
 //!   folder read and checked against the tests that exist;
 //! - `allowance`, `ownership_rules`, `structure_rules`: the ratchet guards, their allowance files
 //!   and the rules they judge;
-//! - `naming_rules`, `documentation_rules`: the glossary, the dictionary and the doc-comment rules;
+//! - `naming_rules`, `rename_map`, `documentation_rules`: the glossary, the dictionary, the map of names to rename
+//!   and the doc-comment rules;
 //! - `suite_census`, `worklist`, `worklist_rules`, `unnamed_tests`: the census of the suite and the
 //!   inventories that tasks give verdicts to;
 //! - `repoint`: the rewrite that keeps those proofs true while tests move, merge and are removed.
@@ -27,6 +28,7 @@ mod module_declaration;
 mod naming_rules;
 mod ownership_rules;
 mod proof_ledger;
+mod rename_map;
 mod repoint;
 mod scan_visitor;
 mod source_tree;
@@ -50,6 +52,7 @@ pub use ownership_rules::OwnershipRules;
 pub use structure_rules::StructureRules;
 pub use documentation_rules::DocumentationRules;
 pub use naming_rules::{Dictionary, Glossary, NameWords, NamingRules};
+pub use rename_map::{RenameMap, RenameRow};
 pub use suite_census::{CrateCensus, SuiteCensus};
 pub use worklist::Worklist;
 pub use worklist_rules::WorklistRules;

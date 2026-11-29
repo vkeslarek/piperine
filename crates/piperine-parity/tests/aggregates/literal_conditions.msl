@@ -8,10 +8,10 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 #[derive(PartialEq)]
 struct Pair { a: u8, b: bool }
 #[derive(PartialEq)]
-enum Shape { Dot, Rect { w: u8, h: u8 } }
+enum Shape { Dot, Rect { width: u8, height: u8 } }
 
 fn in_if(p: Pair) -> u8 { if p == (Pair { a: 3, b: false }) { 1 } else { 2 } }
-fn in_variant(s: Shape) -> u8 { if s == (Shape::Rect { w: 1, h: 2 }) { 1 } else { 2 } }
+fn in_variant(s: Shape) -> u8 { if s == (Shape::Rect { width: 1, height: 2 }) { 1 } else { 2 } }
 fn in_while() -> u8 {
     let n: u8 = 0;
     let p = Pair { a: 0, b: false };
@@ -23,11 +23,11 @@ module Rows(in clk: Bit, out f0: Bit<u8> = 0, out f1: Bit<u8> = 0, out f2: Bit<u
 digital for Rows {
     on clk.rise() {
         f0 <- in_if(Pair { a: 3, b: false });
-        f1 <- in_variant(Shape::Rect { w: 1, h: 3 });
+        f1 <- in_variant(Shape::Rect { width: 1, height: 3 });
         f2 <- in_while();
         let p = Pair { a: 3, b: false };
         if p == (Pair { a: 3, b: false }) { r0 <- 1; } else { r0 <- 2; }
-        if Shape::Dot == (Shape::Rect { w: 1, h: 2 }) { r1 <- 1; } else { r1 <- 2; }
+        if Shape::Dot == (Shape::Rect { width: 1, height: 2 }) { r1 <- 1; } else { r1 <- 2; }
     }
 }
 

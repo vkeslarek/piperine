@@ -7,9 +7,9 @@ use piperine_ir_fixtures::devices;
 
 use devices::{Devices, Ex};
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Deps, Env, ExprId,
-    FunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, Origin, Param, QuantityRole,
-    Site, Stmt, Target, Terminal, UnaryOp, ValueType,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Dependencies, ValueEnvironment, ExpressionId,
+    BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
+    AnalogSite, Statement, DependencyTarget, Terminal, UnaryOp, ValueType,
 };
 
 /// One device body alone in an IR, with a top instance on ground.
@@ -28,13 +28,13 @@ impl One {
 struct Want;
 
 impl Want {
-    fn deps(nodes: &[u32], params: &[u32], env: &[Env], limits: &[u32], stims: &[u32]) -> Deps {
-        Deps {
+    fn dependencies(nodes: &[u32], params: &[u32], environment: &[ValueEnvironment], limits: &[u32], stimuli: &[u32]) -> Dependencies {
+        Dependencies {
             nodes: nodes.to_vec(),
             params: params.to_vec(),
-            env: env.to_vec(),
+            environment: environment.to_vec(),
             limits: limits.to_vec(),
-            stims: stims.to_vec(),
+            stimuli: stimuli.to_vec(),
             delays: Vec::new(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
@@ -47,30 +47,30 @@ fn dependencies_follow_locals_and_calls() {
     // Resistor: i(p, n) +> v(p, n) / r.
     let (ir, id) = One::ir(Devices::resistor, vec![1000.0]);
     let r = ir.body(id);
-    assert_eq!(r.dependencies(Target::Flow(0)), Want::deps(&[0, 1], &[0], &[], &[], &[]));
-    assert_eq!(r.dependencies(Target::Charge(0)), Deps::default());
+    assert_eq!(r.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[0, 1], &[0], &[], &[], &[]));
+    assert_eq!(r.dependencies(DependencyTarget::Charge(0)), Dependencies::default());
     assert!(r.is_affine(0));
     // the `where r > 0.0` check reads r alone
-    assert_eq!(r.dependencies(Target::Check(0)), Want::deps(&[], &[0], &[], &[], &[]));
+    assert_eq!(r.dependencies(DependencyTarget::Check(0)), Want::dependencies(&[], &[0], &[], &[], &[]));
 
     // Capacitor: i(p, n) +> ddt(c * v(p, n)).
     let (ir, id) = One::ir(Devices::capacitor, vec![1e-12]);
     let c = ir.body(id);
-    assert_eq!(c.dependencies(Target::Charge(0)), Want::deps(&[0, 1], &[0], &[], &[], &[]));
-    assert_eq!(c.dependencies(Target::Flow(0)), Deps::default());
+    assert_eq!(c.dependencies(DependencyTarget::Charge(0)), Want::dependencies(&[0, 1], &[0], &[], &[], &[]));
+    assert_eq!(c.dependencies(DependencyTarget::Flow(0)), Dependencies::default());
 
     // Vsource: v(p, n) +> dc * source_scale() + ac_stim(ac); the potential branch's direct part.
-    let (ir, id) = One::ir(Devices::vsource, vec![1.0, 0.0]);
+    let (ir, id) = One::ir(Devices::voltage_source, vec![1.0, 0.0]);
     let v = ir.body(id);
-    assert_eq!(v.dependencies(Target::Flow(0)), Want::deps(&[], &[0, 1], &[Env::SourceScale], &[], &[0]));
-    assert_eq!(v.dependencies(Target::Charge(0)), Deps::default());
-    assert_eq!(v.dependencies(Target::Stim(0)), Want::deps(&[], &[1], &[], &[], &[]));
+    assert_eq!(v.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[], &[0, 1], &[ValueEnvironment::SourceScale], &[], &[0]));
+    assert_eq!(v.dependencies(DependencyTarget::Charge(0)), Dependencies::default());
+    assert_eq!(v.dependencies(DependencyTarget::Stimulus(0)), Want::dependencies(&[], &[1], &[], &[], &[]));
     assert!(v.is_affine(0));
 
     // Isource: the same reads on a flow branch.
-    let (ir, id) = One::ir(Devices::isource, vec![1.0, 0.0]);
+    let (ir, id) = One::ir(Devices::current_source, vec![1.0, 0.0]);
     let i = ir.body(id);
-    assert_eq!(i.dependencies(Target::Flow(0)), Want::deps(&[], &[0, 1], &[Env::SourceScale], &[], &[0]));
+    assert_eq!(i.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[], &[0, 1], &[ValueEnvironment::SourceScale], &[], &[0]));
 
     // Diode: the direct part reads the limit site, not the nodes behind it; `Temperature`
     // reaches it only through the callee `vt`, `n` only through the local `nvt`.
@@ -78,19 +78,19 @@ fn dependencies_follow_locals_and_calls() {
     let d = ir.body(id);
     let (is, n, cj0) = (0, 1, 2);
     assert_eq!(
-        d.dependencies(Target::Flow(0)),
-        Want::deps(&[], &[is, n], &[Env::Temperature, Env::Gmin, Env::TemperatureGiven], &[0], &[])
+        d.dependencies(DependencyTarget::Flow(0)),
+        Want::dependencies(&[], &[is, n], &[ValueEnvironment::Temperature, ValueEnvironment::Gmin, ValueEnvironment::TemperatureGiven], &[0], &[])
     );
     assert!(!d.is_affine(0));
-    assert_eq!(d.dependencies(Target::Charge(0)), Want::deps(&[], &[cj0], &[], &[0], &[]));
+    assert_eq!(d.dependencies(DependencyTarget::Charge(0)), Want::dependencies(&[], &[cj0], &[], &[0], &[]));
     // The limit site: its input v(a, k), its function (pnjlim over nvt and vcrit) and its seed.
     assert_eq!(
-        d.dependencies(Target::Limit(0)),
-        Want::deps(&[0, 1], &[is, n], &[Env::Temperature, Env::TemperatureGiven], &[], &[])
+        d.dependencies(DependencyTarget::Limit(0)),
+        Want::dependencies(&[0, 1], &[is, n], &[ValueEnvironment::Temperature, ValueEnvironment::TemperatureGiven], &[], &[])
     );
     // A param with no check depends on nothing.
-    let (ir, id) = One::ir(Devices::vsource, vec![1.0, 0.0]);
-    assert_eq!(ir.body(id).dependencies(Target::Check(0)), Deps::default());
+    let (ir, id) = One::ir(Devices::voltage_source, vec![1.0, 0.0]);
+    assert_eq!(ir.body(id).dependencies(DependencyTarget::Check(0)), Dependencies::default());
 }
 
 /// A two-port body whose single direct addend is built by `value`; params `k0`, `k1`, `k2`;
@@ -100,31 +100,31 @@ struct Row;
 impl Row {
     const FILE: &'static str = "row.msl";
 
-    fn origin() -> Origin {
-        Origin { file: Self::FILE.into(), line: 1, col: 1 }
+    fn origin() -> IrOrigin {
+        IrOrigin { file: Self::FILE.into(), line: 1, column: 1 }
     }
 
     /// `value` returns the statements before the contribution and the direct addend.
-    fn ir(value: impl FnOnce(&mut IrBuilder) -> (Vec<piperine_ir::StmtId>, ExprId)) -> Ir {
+    fn ir(value: impl FnOnce(&mut IrBuilder) -> (Vec<piperine_ir::StatementId>, ExpressionId)) -> Ir {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
-        let (mut stmts, value) = value(&mut b);
-        stmts.push(b.stmt(Stmt::Contribute {
+        let (mut statements, value) = value(&mut b);
+        statements.push(b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![Addend { operator: Operator::Direct, negated: false, value }],
         }));
-        let param = |name: &str| Param {
+        let param = |name: &str| BodyParam {
             name: name.into(),
-            ty: ValueType::F64,
+            value_type: ValueType::F64,
             default: None,
             check: None,
             structural: false,
             origin: Self::origin(),
         };
-        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: Self::origin() };
-        let local = |name: &str| Local { name: name.into(), ty: ValueType::F64, mutable: false };
-        let site = |name: &str| Site { name: name.into(), origin: Self::origin(), enabled: None };
+        let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
+        let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
+        let site = |name: &str| AnalogSite { name: name.into(), origin: Self::origin(), enabled: None };
         let body = b.body(BodySpec {
             name: "Row".into(),
             origin: Self::origin(),
@@ -132,37 +132,37 @@ impl Row {
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![site("l0"), site("l1")],
-            stims: vec![site("s0"), site("s1")],
+            stimuli: vec![site("s0"), site("s1")],
             locals: vec![local("x"), local("y"), local("new"), local("old")],
-            analog: Some(stmts),
+            analog: Some(statements),
             children: vec![],
         });
         let top = Devices::alone(&mut b, body, "Top", 1, vec![1.0, 2.0, 3.0]);
         b.finish(top)
     }
 
-    fn affine(value: impl FnOnce(&mut IrBuilder) -> (Vec<piperine_ir::StmtId>, ExprId)) -> bool {
+    fn affine(value: impl FnOnce(&mut IrBuilder) -> (Vec<piperine_ir::StatementId>, ExpressionId)) -> bool {
         let ir = Self::ir(value);
         ir.body(BodyId(0)).is_affine(0)
     }
 
-    fn ex(b: &mut IrBuilder) -> Ex<'_> {
+    fn expression_builder(b: &mut IrBuilder) -> Ex<'_> {
         Ex::new(b, Self::FILE, 1, 1)
     }
 
-    fn v(e: &mut Ex<'_>) -> ExprId {
+    fn value(e: &mut Ex<'_>) -> ExpressionId {
         e.probe(Terminal::Node(0), Terminal::Node(1))
     }
 
     /// `identity(x) = x`.
     fn identity(b: &mut IrBuilder) -> piperine_ir::FunctionId {
-        let x = Self::ex(b).local(0);
-        b.function(FunctionSpec {
+        let x = Self::expression_builder(b).local(0);
+        b.function(BuildFunctionSpec {
             name: "identity".into(),
             origin: Self::origin(),
-            params: vec![Local { name: "x".into(), ty: ValueType::F64, mutable: false }],
-            ret: ValueType::F64,
-            locals: vec![Local { name: "x".into(), ty: ValueType::F64, mutable: false }],
+            params: vec![Local { name: "x".into(), value_type: ValueType::F64, mutable: false }],
+            return_type: ValueType::F64,
+            locals: vec![Local { name: "x".into(), value_type: ValueType::F64, mutable: false }],
             body: x,
         })
     }
@@ -173,111 +173,111 @@ fn dependency_sets_have_a_fixed_order() {
     // Reads made in reverse order: v(n, p), then k2, k0; source_scale(), gmin(), temperature();
     // ac_stim site 1 before site 0.
     let ir = Row::ir(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let v = e.probe(Terminal::Node(1), Terminal::Node(0));
         let k2 = e.param(2);
         let k0 = e.param(0);
         let a = e.binary(BinaryOp::Mul, v, k2);
         let a = e.binary(BinaryOp::Mul, a, k0);
-        let s = e.env(Env::SourceScale);
-        let g = e.env(Env::Gmin);
-        let t = e.env(Env::Temperature);
+        let s = e.environment(ValueEnvironment::SourceScale);
+        let g = e.environment(ValueEnvironment::Gmin);
+        let t = e.environment(ValueEnvironment::Temperature);
         let a = e.binary(BinaryOp::Add, a, s);
         let a = e.binary(BinaryOp::Add, a, g);
         let a = e.binary(BinaryOp::Add, a, t);
         let one = e.real(1.0);
-        let s1 = e.stim(1, one, None);
+        let s1 = e.stimulus(1, one, None);
         let one = e.real(1.0);
-        let s0 = e.stim(0, one, None);
+        let s0 = e.stimulus(0, one, None);
         let a = e.binary(BinaryOp::Add, a, s1);
         (vec![], e.binary(BinaryOp::Add, a, s0))
     });
-    let deps = ir.body(BodyId(0)).dependencies(Target::Flow(0));
-    assert_eq!(deps.nodes, vec![0, 1]);
-    assert_eq!(deps.params, vec![0, 2]);
-    assert_eq!(deps.env, vec![Env::Temperature, Env::Gmin, Env::SourceScale]);
-    assert_eq!(deps.limits, Vec::<u32>::new());
-    assert_eq!(deps.stims, vec![0, 1]);
+    let dependencies = ir.body(BodyId(0)).dependencies(DependencyTarget::Flow(0));
+    assert_eq!(dependencies.nodes, vec![0, 1]);
+    assert_eq!(dependencies.params, vec![0, 2]);
+    assert_eq!(dependencies.environment, vec![ValueEnvironment::Temperature, ValueEnvironment::Gmin, ValueEnvironment::SourceScale]);
+    assert_eq!(dependencies.limits, Vec::<u32>::new());
+    assert_eq!(dependencies.stimuli, vec![0, 1]);
     // The same query twice gives the same value (the walk is memoized, not repeated differently).
-    assert_eq!(ir.body(BodyId(0)).dependencies(Target::Flow(0)), deps);
+    assert_eq!(ir.body(BodyId(0)).dependencies(DependencyTarget::Flow(0)), dependencies);
 }
 
 #[test]
 fn affine_means_probes_meet_only_linear_operators() {
     // `+`: v + v, and v + k0
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (Row::v(&mut e), Row::v(&mut e));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (Row::value(&mut e), Row::value(&mut e));
         (vec![], e.binary(BinaryOp::Add, l, r))
     }));
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (Row::v(&mut e), e.param(0));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (Row::value(&mut e), e.param(0));
         (vec![], e.binary(BinaryOp::Add, l, r))
     }));
     // `-`: k0 - v
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (e.param(0), Row::v(&mut e));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (e.param(0), Row::value(&mut e));
         (vec![], e.binary(BinaryOp::Sub, l, r))
     }));
     // unary `-`: -v
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let v = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let v = Row::value(&mut e);
         (vec![], e.unary(UnaryOp::Neg, v))
     }));
     // `*` by a constant, on either side: k0 * v, v * 2.0
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (e.param(0), Row::v(&mut e));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (e.param(0), Row::value(&mut e));
         (vec![], e.binary(BinaryOp::Mul, l, r))
     }));
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (Row::v(&mut e), e.real(2.0));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (Row::value(&mut e), e.real(2.0));
         (vec![], e.binary(BinaryOp::Mul, l, r))
     }));
     // `/` by a constant: v / (k0 * gmin()) — params and environment reads are constants
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let v = Row::v(&mut e);
-        let (k, g) = (e.param(0), e.env(Env::Gmin));
+        let mut e = Row::expression_builder(b);
+        let v = Row::value(&mut e);
+        let (k, g) = (e.param(0), e.environment(ValueEnvironment::Gmin));
         let d = e.binary(BinaryOp::Mul, k, g);
         (vec![], e.binary(BinaryOp::Div, v, d))
     }));
     // ... and through locals: let x = v; x * k0
     assert!(Row::affine(|b| {
-        let v = Row::v(&mut Row::ex(b));
-        let let_x = b.stmt(Stmt::Let { local: 0, init: v });
-        let mut e = Row::ex(b);
+        let v = Row::value(&mut Row::expression_builder(b));
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: v });
+        let mut e = Row::expression_builder(b);
         let (x, k) = (e.local(0), e.param(0));
         (vec![let_x], e.binary(BinaryOp::Mul, x, k))
     }));
     // `*` by a probe: v * v; also through a local
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (Row::v(&mut e), Row::v(&mut e));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (Row::value(&mut e), Row::value(&mut e));
         (vec![], e.binary(BinaryOp::Mul, l, r))
     }));
     assert!(!Row::affine(|b| {
-        let v = Row::v(&mut Row::ex(b));
-        let let_x = b.stmt(Stmt::Let { local: 0, init: v });
-        let mut e = Row::ex(b);
-        let (x, v) = (e.local(0), Row::v(&mut e));
+        let v = Row::value(&mut Row::expression_builder(b));
+        let let_x = b.statement(Statement::Let { local: 0, initial_value: v });
+        let mut e = Row::expression_builder(b);
+        let (x, v) = (e.local(0), Row::value(&mut e));
         (vec![let_x], e.binary(BinaryOp::Mul, x, v))
     }));
     // `/` by a probe: k0 / v
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (l, r) = (e.param(0), Row::v(&mut e));
+        let mut e = Row::expression_builder(b);
+        let (l, r) = (e.param(0), Row::value(&mut e));
         (vec![], e.binary(BinaryOp::Div, l, r))
     }));
     // `*` by an expression that reads a limit site: v * limit(v, |new, old| new, 0.0)
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let v = Row::v(&mut e);
-        let x = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let v = Row::value(&mut e);
+        let x = Row::value(&mut e);
         let new = e.local(2);
         let f = e.closure(vec![2, 3], new);
         let seed = e.real(0.0);
@@ -287,48 +287,48 @@ fn affine_means_probes_meet_only_linear_operators() {
     // a call of a probe: identity(v)
     assert!(!Row::affine(|b| {
         let f = Row::identity(b);
-        let mut e = Row::ex(b);
-        let v = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let v = Row::value(&mut e);
         (vec![], e.call(f, vec![v]))
     }));
     // a call of constants is a constant: identity(k0) * v
     assert!(Row::affine(|b| {
         let f = Row::identity(b);
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let k = e.param(0);
         let c = e.call(f, vec![k]);
-        let v = Row::v(&mut e);
+        let v = Row::value(&mut e);
         (vec![], e.binary(BinaryOp::Mul, c, v))
     }));
     // a catalogue method of a probe: exp(v)
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let v = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let v = Row::value(&mut e);
         (vec![], e.math(MathFn::Exp, v))
     }));
     // an `if` on a constant: if k0 > 0.0 { v } else { -v }
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let (k, z) = (e.param(0), e.real(0.0));
-        let cond = e.binary(BinaryOp::Gt, k, z);
-        let v = Row::v(&mut e);
-        let v2 = Row::v(&mut e);
+        let cond = e.binary(BinaryOp::GreaterThan, k, z);
+        let v = Row::value(&mut e);
+        let v2 = Row::value(&mut e);
         let neg = e.unary(UnaryOp::Neg, v2);
         (vec![], e.if_f64(cond, v, neg))
     }));
     // an `if` on a probe: if v > 0.0 { v } else { 0.0 }
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (v, z) = (Row::v(&mut e), e.real(0.0));
-        let cond = e.binary(BinaryOp::Gt, v, z);
-        let v = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let (v, z) = (Row::value(&mut e), e.real(0.0));
+        let cond = e.binary(BinaryOp::GreaterThan, v, z);
+        let v = Row::value(&mut e);
         let z = e.real(0.0);
         (vec![], e.if_f64(cond, v, z))
     }));
     // an addend that reads no probe at all is affine (a constant): k0 * gmin()
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
-        let (k, g) = (e.param(0), e.env(Env::Gmin));
+        let mut e = Row::expression_builder(b);
+        let (k, g) = (e.param(0), e.environment(ValueEnvironment::Gmin));
         (vec![], e.binary(BinaryOp::Mul, k, g))
     }));
 }
@@ -337,8 +337,8 @@ fn affine_means_probes_meet_only_linear_operators() {
 struct Limited;
 
 impl Limited {
-    fn read(e: &mut Ex<'_>, site: u32) -> ExprId {
-        let x = Row::v(e);
+    fn read(e: &mut Ex<'_>, site: u32) -> ExpressionId {
+        let x = Row::value(e);
         let new = e.local(2);
         let f = e.closure(vec![2, 3], new);
         let seed = e.real(0.0);
@@ -351,21 +351,21 @@ fn a_limit_read_and_a_constant_if_keep_the_class() {
     // IR-10 AC 1: a `limit` read stands for the limited iterate of its input, an ABI read
     // (abi.md A2): it is classed like a probe. `k0 * limit(v)` is affine...
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let k = e.param(0);
         let lim = Limited::read(&mut e, 0);
         (vec![], e.binary(BinaryOp::Mul, k, lim))
     }));
     // ... `limit(v) + v` is affine ...
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let lim = Limited::read(&mut e, 0);
-        let v = Row::v(&mut e);
+        let v = Row::value(&mut e);
         (vec![], e.binary(BinaryOp::Add, lim, v))
     }));
     // ... and `limit(v) * limit(v)`, a product of two reads, is not.
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let l0 = Limited::read(&mut e, 0);
         let l1 = Limited::read(&mut e, 1);
         (vec![], e.binary(BinaryOp::Mul, l0, l1))
@@ -373,44 +373,44 @@ fn a_limit_read_and_a_constant_if_keep_the_class() {
     // `gmin() * limit(v)` reads the environment and the site, not the probed nodes: the input is
     // the site's own dependency.
     let ir = Row::ir(|b| {
-        let mut e = Row::ex(b);
-        let g = e.env(Env::Gmin);
+        let mut e = Row::expression_builder(b);
+        let g = e.environment(ValueEnvironment::Gmin);
         let lim = Limited::read(&mut e, 0);
         (vec![], e.binary(BinaryOp::Mul, g, lim))
     });
     let body = ir.body(BodyId(0));
     assert!(body.is_affine(0));
-    assert_eq!(body.dependencies(Target::Flow(0)), Want::deps(&[], &[], &[Env::Gmin], &[0], &[]));
-    assert_eq!(body.dependencies(Target::Limit(0)), Want::deps(&[0, 1], &[], &[], &[], &[]));
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[], &[], &[ValueEnvironment::Gmin], &[0], &[]));
+    assert_eq!(body.dependencies(DependencyTarget::Limit(0)), Want::dependencies(&[0, 1], &[], &[], &[], &[]));
 
     // IR-10 AC 2: an `if` whose condition reads no probe and no `limit` site joins its arms.
     // Both arms affine: affine.
     assert!(Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let (k, z) = (e.param(0), e.real(0.0));
-        let cond = e.binary(BinaryOp::Gt, k, z);
-        let (v, k1) = (Row::v(&mut e), e.param(1));
+        let cond = e.binary(BinaryOp::GreaterThan, k, z);
+        let (v, k1) = (Row::value(&mut e), e.param(1));
         let then = e.binary(BinaryOp::Mul, k1, v);
-        let other = Row::v(&mut e);
+        let other = Row::value(&mut e);
         (vec![], e.if_f64(cond, then, other))
     }));
     // One arm nonlinear: not affine.
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let (k, z) = (e.param(0), e.real(0.0));
-        let cond = e.binary(BinaryOp::Gt, k, z);
-        let v = Row::v(&mut e);
+        let cond = e.binary(BinaryOp::GreaterThan, k, z);
+        let v = Row::value(&mut e);
         let then = e.math(MathFn::Exp, v);
-        let other = Row::v(&mut e);
+        let other = Row::value(&mut e);
         (vec![], e.if_f64(cond, then, other))
     }));
     // A condition on a `limit` read: not affine, though both arms are.
     assert!(!Row::affine(|b| {
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let lim = Limited::read(&mut e, 0);
         let z = e.real(0.0);
-        let cond = e.binary(BinaryOp::Gt, lim, z);
-        let (v, w) = (Row::v(&mut e), Row::v(&mut e));
+        let cond = e.binary(BinaryOp::GreaterThan, lim, z);
+        let (v, w) = (Row::value(&mut e), Row::value(&mut e));
         (vec![], e.if_f64(cond, v, w))
     }));
 }
@@ -419,8 +419,8 @@ fn a_limit_read_and_a_constant_if_keep_the_class() {
 fn a_shared_expression_is_walked_once() {
     // `acc = acc + acc` 40 times on one id: 2^40 paths through 41 expressions.
     let ir = Row::ir(|b| {
-        let mut e = Row::ex(b);
-        let mut acc = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let mut acc = Row::value(&mut e);
         for _ in 0..40 {
             acc = e.binary(BinaryOp::Add, acc, acc);
         }
@@ -428,7 +428,7 @@ fn a_shared_expression_is_walked_once() {
     });
     let started = std::time::Instant::now();
     let body = ir.body(BodyId(0));
-    assert_eq!(body.dependencies(Target::Flow(0)), Want::deps(&[0, 1], &[], &[], &[], &[]));
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[0, 1], &[], &[], &[], &[]));
     assert!(body.is_affine(0));
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
 }
@@ -437,12 +437,12 @@ fn a_shared_expression_is_walked_once() {
 fn a_deep_expression_is_walked_without_native_stack() {
     // `v(p, n) + 1.0 + ... + 1.0`, 10 000 terms left-associated, asked on a 2 MiB thread (the
     // test harness default) in the debug profile: the walk must not grow the native stack.
-    let deps = std::thread::Builder::new()
+    let dependencies = std::thread::Builder::new()
         .stack_size(2 * 1024 * 1024)
         .spawn(|| {
             let ir = Row::ir(|b| {
-                let mut e = Row::ex(b);
-                let mut acc = Row::v(&mut e);
+                let mut e = Row::expression_builder(b);
+                let mut acc = Row::value(&mut e);
                 for _ in 0..10_000 {
                     let one = e.real(1.0);
                     acc = e.binary(BinaryOp::Add, acc, one);
@@ -450,12 +450,12 @@ fn a_deep_expression_is_walked_without_native_stack() {
                 (vec![], acc)
             });
             let body = ir.body(BodyId(0));
-            (body.dependencies(Target::Flow(0)), body.is_affine(0))
+            (body.dependencies(DependencyTarget::Flow(0)), body.is_affine(0))
         })
         .expect("spawn")
         .join()
         .expect("the walk returns");
-    assert_eq!(deps, (Want::deps(&[0, 1], &[], &[], &[], &[]), true));
+    assert_eq!(dependencies, (Want::dependencies(&[0, 1], &[], &[], &[], &[]), true));
 }
 
 #[test]
@@ -463,34 +463,34 @@ fn a_doubling_call_chain_is_walked_once_per_signature() {
     // 25 functions: `f24(x) = x`, `f_i(x) = f_{i+1}(x) + f_{i+1}(x)`, `f0` called once from the
     // addend: 2^25 call paths, one per distinct (function, argument) pair to walk.
     let ir = Row::ir(|b| {
-        let x = Local { name: "x".into(), ty: ValueType::F64, mutable: false };
-        let function = |b: &mut IrBuilder, name: String, body: ExprId| {
-            b.function(FunctionSpec {
+        let x = Local { name: "x".into(), value_type: ValueType::F64, mutable: false };
+        let function = |b: &mut IrBuilder, name: String, body: ExpressionId| {
+            b.function(BuildFunctionSpec {
                 name,
                 origin: Row::origin(),
                 params: vec![x.clone()],
-                ret: ValueType::F64,
+                return_type: ValueType::F64,
                 locals: vec![x.clone()],
                 body,
             })
         };
-        let mut e = Row::ex(b);
+        let mut e = Row::expression_builder(b);
         let body = e.local(0);
         let mut callee = function(b, "f24".into(), body);
         for i in (0..24).rev() {
-            let mut e = Row::ex(b);
+            let mut e = Row::expression_builder(b);
             let (a, c) = (e.local(0), e.local(0));
             let (l, r) = (e.call(callee, vec![a]), e.call(callee, vec![c]));
             let sum = e.binary(BinaryOp::Add, l, r);
             callee = function(b, format!("f{i}"), sum);
         }
-        let mut e = Row::ex(b);
-        let v = Row::v(&mut e);
+        let mut e = Row::expression_builder(b);
+        let v = Row::value(&mut e);
         (vec![], e.call(callee, vec![v]))
     });
     let started = std::time::Instant::now();
     let body = ir.body(BodyId(0));
-    assert_eq!(body.dependencies(Target::Flow(0)), Want::deps(&[0, 1], &[], &[], &[], &[]));
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)), Want::dependencies(&[0, 1], &[], &[], &[], &[]));
     assert!(!body.is_affine(0));
     assert!(started.elapsed() < std::time::Duration::from_secs(1), "took {:?}", started.elapsed());
 }

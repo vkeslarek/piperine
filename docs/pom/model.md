@@ -1733,19 +1733,19 @@ Methods: [Reflection](reflection.md#namespace).
 
 ### `Decl`
 
-*struct* in `src/pom/reflect/mod.rs`. The generic declaration handle: any kind, read through `Decl::kind`.
+*struct* in `src/pom/reflect.rs`. The generic declaration handle: any kind, read through `Decl::kind`.
 
 Methods: [Reflection](reflection.md#decl).
 
 ### `Reflect`
 
-*trait* in `src/pom/reflect/mod.rs`. What every declaration handle answers. Implementors give `Reflect::decl`; the rest are plain provided methods.
+*trait* in `src/pom/reflect.rs`. What every declaration handle answers. Implementors give `Reflect::decl`; the rest are plain provided methods.
 
 Methods: [Reflection](reflection.md#reflect).
 
 ### `Attr`
 
-*struct* in `src/pom/reflect/mod.rs`. An attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
+*struct* in `src/pom/reflect.rs`. An attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
 
 Methods: [Reflection](reflection.md#attr).
 

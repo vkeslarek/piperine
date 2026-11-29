@@ -6,7 +6,7 @@
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
 //! written as the known `BIT` `HIGH` or `LOW`.
 
-use piperine_ir::{EventSource, Expr, ExprId, Origin, Stmt};
+use piperine_ir::{EventSource, Expression, ExpressionId, IrOrigin, Statement};
 use piperine_plan::{FunctionPlan, Mode, Source, Target};
 
 use crate::Error;
@@ -22,13 +22,13 @@ pub(crate) struct Guard<'f> {
     /// The top-level statement the site is read in.
     pub stmt: usize,
     /// The `bool` expression.
-    pub condition: ExprId,
+    pub condition: ExpressionId,
 }
 
 impl<'a> AnalogPrinter<'a> {
     /// `fn <name>_block<R: Real>(reads) -> bool`: the condition of `guard`, a block generic over
     /// `Real` run over `f64`. Returns the reads the block uses, with their plan indices.
-    pub(crate) fn guard_block(&self, t: &mut Text, name: &str, origin: &Origin, guard: &Guard<'_>) -> Result<Vec<(usize, Source)>, Error> {
+    pub(crate) fn guard_block(&self, t: &mut Text, name: &str, origin: &IrOrigin, guard: &Guard<'_>) -> Result<Vec<(usize, Source)>, Error> {
         let slice = self.slice_of(guard.mode, &[guard.condition], guard.stmt);
         let reads: Vec<(usize, Source)> =
             guard.function.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
@@ -50,13 +50,13 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The site of `ac_stim` `k`: its top-level statement, its magnitude and its phase.
-    fn stim_site(&self, k: u32) -> Option<(usize, ExprId, Option<ExprId>)> {
+    fn stim_site(&self, k: u32) -> Option<(usize, ExpressionId, Option<ExpressionId>)> {
         let block = self.body.analog().unwrap_or(&[]);
         for (stmt, id) in block.iter().enumerate() {
-            let mut exprs = self.ir.stmt(*id).operands();
+            let mut exprs = self.ir.statement(*id).operands();
             while let Some(e) = exprs.pop() {
-                match self.ir.expr(e) {
-                    Expr::Stim { site, mag, phase } if *site == k => return Some((stmt, *mag, *phase)),
+                match self.ir.expression(e) {
+                    Expression::Stimulus { site, magnitude: mag, phase } if *site == k => return Some((stmt, *mag, *phase)),
                     other => ExpressionPrinter::children(self.ir, other, &mut exprs),
                 }
             }
@@ -94,10 +94,10 @@ impl<'a> AnalogPrinter<'a> {
         let Some((stmt, mag, phase)) = self.stim_site(site_index) else {
             return Err(self.unsupported(&format!("ac_stim site {site_index}, found in no statement")));
         };
-        let site = self.body.stims().get(site_index as usize);
+        let site = self.body.stimuli().get(site_index as usize);
         let name = site.map_or_else(|| format!("site{site_index}"), |s| s.name.clone());
         let origin = site.map_or_else(|| self.body.origin(), |s| &s.origin);
-        let exprs: Vec<ExprId> = [mag].into_iter().chain(phase).collect();
+        let exprs: Vec<ExpressionId> = [mag].into_iter().chain(phase).collect();
         let slice = self.slice_of(Mode::Stim(site_index), &exprs, stmt);
         let reads: Vec<(usize, Source)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
@@ -218,10 +218,10 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The top-level statement of `bound_step` site `k` of the `analog` block, and its value.
-    fn cap_site(&self, k: u32) -> Option<(usize, ExprId, Option<ExprId>)> {
+    fn cap_site(&self, k: u32) -> Option<(usize, ExpressionId, Option<ExpressionId>)> {
         let block = self.body.analog().unwrap_or(&[]);
-        block.iter().enumerate().find_map(|(stmt, id)| match self.ir.stmt(*id) {
-            Stmt::BoundStep { site, value, when } if *site == k => Some((stmt, *value, *when)),
+        block.iter().enumerate().find_map(|(stmt, id)| match self.ir.statement(*id) {
+            Statement::BoundStep { site, value, when } if *site == k => Some((stmt, *value, *when)),
             _ => None,
         })
     }
@@ -239,7 +239,7 @@ impl<'a> AnalogPrinter<'a> {
         let Some((stmt, value, when)) = self.cap_site(site) else {
             return Err(self.unsupported(&format!("bound_step site {site}, found in no top-level statement")));
         };
-        let origin = self.ir.expr_origin(value);
+        let origin = self.ir.expression_origin(value);
         let slice = self.slice_of(Mode::Cap(site), &[value], stmt);
         let reads: Vec<(usize, Source)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
@@ -316,8 +316,8 @@ impl<'a> AnalogPrinter<'a> {
     /// is not finite and positive (§14.10.2 rule 5 and its Resolution). `+∞` written by the
     /// author is such a step; the `+∞` the cap function writes for a call not executed never
     /// reaches this check, it is only the solver's encoding of "no cap" (abi.md, the `CAP` watch).
-    fn step_check(&self, origin: &Origin) -> String {
-        let at = format!("{}:{}:{}", origin.file, origin.line, origin.col);
+    fn step_check(&self, origin: &IrOrigin) -> String {
+        let at = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         format!(
             "if !(value_.is_finite() && value_ > 0.0) {{ return Err(Fault::new(509, format!(\"E0509: `bound_step` at {{}}: the step {{}} is not finite and positive\", {at:?}, value_))); }}"
         )
@@ -377,8 +377,8 @@ impl<'a> AnalogPrinter<'a> {
 #[cfg(test)]
 mod tests {
     use piperine_ir::{
-        Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, NodeRole, Operator, Origin, Param,
-        QuantityRole, Site, Stmt, Terminal, ValueType,
+        Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, NodeRole, Operator, IrOrigin, BodyParam,
+        QuantityRole, AnalogSite, Statement, Terminal, ValueType,
     };
     use piperine_plan::{BodyPlan, Mode};
 
@@ -413,22 +413,22 @@ mod tests {
             let mut e = Ex::new(&mut b, "ac.msl", 4, 20);
             let mag = e.param(0);
             let phase = e.param(1);
-            let stim = e.stim(0, mag, Some(phase));
-            let contribute = b.stmt(Stmt::Contribute {
+            let stim = e.stimulus(0, mag, Some(phase));
+            let contribute = b.statement(Statement::Contribute {
                 branch: 0,
                 quantity: QuantityRole::Flow,
                 addends: vec![Addend { operator: Operator::Direct, negated: false, value: stim }],
             });
-            let at = |line: u32| Origin { file: "ac.msl".into(), line, col: 1 };
-            let real = |name: &str, v: f64, line| Param {
+            let at = |line: u32| IrOrigin { file: "ac.msl".into(), line, column: 1 };
+            let real = |name: &str, v: f64, line| BodyParam {
                 name: name.into(),
-                ty: ValueType::F64,
-                default: Some(piperine_ir::Constant::Real(piperine_ir::Real::new(v))),
+                value_type: ValueType::F64,
+                default: Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(v))),
                 check: None,
                 structural: false,
                 origin: at(line),
             };
-            let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, init: None, origin: at(1) };
+            let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };
             let body = b.body(BodySpec {
                 name: "Ac".into(),
                 origin: at(1),
@@ -436,7 +436,7 @@ mod tests {
                 nodes: vec![port("p"), port("n")],
                 branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
                 limits: vec![],
-                stims: vec![Site { name: "s".into(), origin: at(4), enabled: None }],
+                stimuli: vec![AnalogSite { name: "s".into(), origin: at(4), enabled: None }],
                 locals: vec![],
                 analog: Some(vec![contribute]),
                 children: vec![],
@@ -450,7 +450,7 @@ mod tests {
     fn stim_and_check_print_plain_values() {
         let mut b = IrBuilder::new();
         let r = Devices::resistor(&mut b);
-        let v = Devices::vsource(&mut b);
+        let v = Devices::voltage_source(&mut b);
         let d = Devices::diode(&mut b);
         let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
         let ir = b.finish(top);

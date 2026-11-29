@@ -1,7 +1,7 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
 use super::{Bindings, ConstEval, ConstFault};
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{Design, DeclId, DeclKind, ExprId, ExprKind, PatKind, Resolution};
 use crate::types::{ConstTerm, GenericValue};
@@ -10,10 +10,10 @@ use crate::elab::value::compound::EnumLayout;
 impl ConstEval<'_, '_> {
     /// A name as the constant it is bound to (a `const`, a param, a binding of the call), or the
     /// level count of a `T::WIDTH`; a built-in name is dynamic.
-    pub(super) fn path(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn path(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // `T::WIDTH`: the level count of `T`, which the checker recorded (§2, §22.1)
         if let Some(levels) = self.types.width(expr).or_else(|| self.parameter_levels(expr)) {
-            return Ok(Constant::Int(i128::from(levels)));
+            return Ok(TypeConstant::Integer(i128::from(levels)));
         }
         let ExprKind::Path(path) = &self.design.expr_node(expr).kind else {
             return Err(ConstFault::refused(expr, ConstantForm::Name));
@@ -33,13 +33,13 @@ impl ConstEval<'_, '_> {
             // a const parameter of the instance being evaluated is the argument the call gave it (§3.8.3)
             DeclKind::GenericParam(_) => match (bindings.get(decl), self.substitution.get(decl)) {
                 (Some(bound), _) => Ok(bound),
-                (None, Some(GenericValue::Const(ConstTerm::Value(count)))) => Ok(Constant::Int(*count)),
-                (None, Some(GenericValue::Const(ConstTerm::Bool(flag)))) => Ok(Constant::Bool(*flag)),
+                (None, Some(GenericValue::Const(ConstTerm::Value(count)))) => Ok(TypeConstant::Integer(*count)),
+                (None, Some(GenericValue::Const(ConstTerm::Bool(flag)))) => Ok(TypeConstant::Bool(*flag)),
                 _ => Err(ConstFault::UnboundParam { expr, param: decl }),
             },
             DeclKind::Param(_) => match bindings.get(decl) {
                 // a composite param is an IR constant, which this evaluator's composites are not (`composite.rs`)
-                Some(Constant::Aggregate(_)) => match bindings.tree(decl).cloned() {
+                Some(TypeConstant::Aggregate(_)) => match bindings.tree(decl).cloned() {
                     Some(tree) => Ok(self.adopt(&tree)),
                     None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
                 },
@@ -51,17 +51,17 @@ impl ConstEval<'_, '_> {
             // A unit struct, and a unit variant of an enum with fields, are held with their parts (`composite.rs`).
             DeclKind::Struct(_) | DeclKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).
-            DeclKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| Constant::Int(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+            DeclKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
             DeclKind::FnParam(_) | DeclKind::Binding(_) => match (self.locals.get(&decl).copied(), bindings.get(decl)) {
                 (Some(value), _) => Ok(value),
                 // the loop variable of an unrolled analog loop, or the parameter of an unrolled
                 // recursion, bound to its constant for this iteration or call (`unroll.rs`)
-                (None, Some(Constant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
+                (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
                 (None, Some(value)) => Ok(value),
                 (None, None) => self.body_let(expr, decl, bindings),
             },
             // A value input the caller binds to a constant (`structural.rs`, a selector through an input).
-            DeclKind::Port(_) if let Some(Constant::Aggregate(_)) = bindings.get(decl) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
+            DeclKind::Port(_) if let Some(TypeConstant::Aggregate(_)) = bindings.get(decl) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
             DeclKind::Port(_) if let Some(value) = bindings.get(decl) => Ok(value),
             DeclKind::Port(_) | DeclKind::Signal(_) if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expr, what: "a carrier".to_string() }),
             DeclKind::Port(_) | DeclKind::Signal(_) => Err(ConstFault::Dynamic { expr, what: "a node".to_string() }),
@@ -73,7 +73,7 @@ impl ConstEval<'_, '_> {
     /// over the same params (§8.1.19), so a param value may name a `let` that computes it. A `let`
     /// that reads a carrier, a probe, the environment or the result of an instance has no constant
     /// value: the fault names the `let`. A `let` that reads itself is one too.
-    pub(super) fn body_let(&mut self, expr: ExprId, decl: DeclId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(super) fn body_let(&mut self, expr: ExprId, decl: DeclId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(value) = Self::body_let_value(self.design, decl) else {
             return Err(ConstFault::Dynamic { expr, what: "a name with no value yet".to_string() });
         };

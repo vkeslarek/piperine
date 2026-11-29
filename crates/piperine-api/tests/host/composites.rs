@@ -183,7 +183,7 @@ fn enum_names_live_in_the_ir_not_in_the_net_bytes() {
     // could not
     let run = Carried::open(&["mode"]);
     let ir = run.session.ir();
-    let mode = ir.top().body().carriers().iter().find(|c| c.name == "mode").expect("the carrier mode").ty.clone();
+    let mode = ir.top().body().carriers().iter().find(|c| c.name == "mode").expect("the carrier mode").value_type.clone();
     let shape = CellShape::of(ir, &mode).expect("a shape");
     assert_eq!(shape.decode(&[1]).expect("decodes"), Cell::Text("Regulate".into()), "tag 1: the second variant");
     assert_eq!(shape.decode(&[2]).expect("decodes"), Cell::Text("Fault".into()));
@@ -208,7 +208,7 @@ impl Declared {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, source).expect("write");
         let ir = piperine_parity::project::Project::new(&file).elaborate("Top").unwrap_or_else(|rejection| panic!("{rejection}"));
-        let carrier = ir.top().body().carriers().iter().find(|c| c.name == "l").expect("the carrier l").ty.clone();
+        let carrier = ir.top().body().carriers().iter().find(|c| c.name == "l").expect("the carrier l").value_type.clone();
         CellShape::of(&ir, &carrier).expect("a shape")
     }
 }

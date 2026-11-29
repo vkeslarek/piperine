@@ -5,7 +5,7 @@
 //! (every local is a place, §1.5.12), and an assignment is `Stmt::Assign`.
 
 use super::ValueLowering;
-use piperine_ir::{Expr, ExprId as LoweredExpr, Local, Origin, Stmt, StmtId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
@@ -24,16 +24,16 @@ impl ValueLowering<'_, '_, '_> {
             return false;
         };
         let Some(local) = self.bind_local(scope, binding) else { return false };
-        let ty = scope.values.locals[local as usize].ty.clone();
+        let ty = scope.values.locals[local as usize].value_type.clone();
         let origin = self.state.locator.origin(file, span);
         let Some(init) = self.zero(&ty, origin) else {
             self.refuse(file, span, ValueForm::DeferredLetOfTypeWithNoZero);
             return false;
         };
         let slot = &mut scope.values.locals[local as usize];
-        slot.ty = ty;
+        slot.value_type = ty;
         slot.mutable = true;
-        out.push(self.stmt(Stmt::Let { local, init }));
+        out.push(self.stmt(Statement::Let { local, initial_value: init }));
         true
     }
 
@@ -52,23 +52,23 @@ impl ValueLowering<'_, '_, '_> {
         {
             let origin = self.expr_origin(expr);
             let Some(value) = self.lower_method_call(scope, expr, function, lhs, &[rhs], origin) else { return false };
-            out.push(self.stmt(Stmt::Assign { place, op: None, value }));
+            out.push(self.stmt(Statement::Assign { place, operator: None, value }));
             return true;
         }
         let Some(value) = self.lower_expr(scope, rhs) else { return false };
         let op = op.map(Self::binary_op);
-        out.push(self.stmt(Stmt::Assign { place, op, value }));
+        out.push(self.stmt(Statement::Assign { place, operator: op, value }));
         true
     }
 
     /// An assignment where a value is read (`if c { x = 1.0 }` without braces, a match arm): a
     /// block of the one statement, of type `()`.
-    pub(super) fn lower_assignment_expr(&mut self, scope: &mut Scope, expr: ExprId, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_assignment_expr(&mut self, scope: &mut Scope, expr: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut stmts = Vec::new();
         if !self.lower_assignment(scope, &mut stmts, expr) {
             return None;
         }
-        Some(self.emit(Expr::Block { stmts, value: None }, ValueType::Unit, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
     }
 
     /// The IR local an assignment's target names: a `let mut` or deferred local.
@@ -96,13 +96,13 @@ impl ValueLowering<'_, '_, '_> {
 
 impl ValueLowering<'_, '_, '_> {
     /// `while cond { body }`, whose condition is read before every iteration: type `()`.
-    pub(super) fn lower_while(&mut self, scope: &mut Scope, cond: ExprId, body: &BlockNode, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_while(&mut self, scope: &mut Scope, cond: ExprId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         if let ExprKind::Let { pat, expr } = self.state.design.expr_node(cond).kind.clone() {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
         let cond = self.lower_expr(scope, cond)?;
         let body = self.lower_loop_body(scope, body)?;
-        Some(self.emit(Expr::While { cond, body }, ValueType::Unit, origin))
+        Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
     }
 
     /// The statements of a loop body, lowered with the frame of a loop whose value has type
@@ -117,24 +117,24 @@ impl ValueLowering<'_, '_, '_> {
         }
         let (mut stmts, tail) = lowered?;
         if let Some(tail) = tail {
-            stmts.push(self.stmt(Stmt::Expr(tail)));
+            stmts.push(self.stmt(Statement::Expression(tail)));
         }
         Some(stmts)
     }
 
     /// `loop { body }`: its value is what its `break`s carry, of the type the checker gave (`ty`).
-    pub(super) fn lower_loop(&mut self, scope: &mut Scope, body: &BlockNode, ty: ValueType, broke_never: bool, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_loop(&mut self, scope: &mut Scope, body: &BlockNode, ty: ValueType, broke_never: bool, origin: IrOrigin) -> Option<LoweredExpr> {
         let body = self.lower_loop_body(scope, body)?;
-        let looped = self.emit(Expr::Loop { body: body.clone() }, ty, origin);
+        let looped = self.emit(Expression::Loop { body: body.clone() }, ty, origin);
         // a `loop` with no `break` never gives a value: it fits any type its position needs
         if broke_never {
-            self.note_exit(looped, Expr::Loop { body });
+            self.note_exit(looped, Expression::Loop { body });
         }
         Some(looped)
     }
 
     /// `for k in low..high { body }` (or `..=`) over an integer range: a `ForRange`.
-    pub(super) fn lower_for(&mut self, scope: &mut Scope, pat: PatId, iter: ExprId, body: &BlockNode, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_for(&mut self, scope: &mut Scope, pat: PatId, iter: ExprId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(self.peel_parens(iter)).clone();
         // an array, an iterator chain or a named range runs as the loop of `iterators.rs`
         let ExprKind::Range { lo: Some(lo), hi: Some(hi), inclusive } = node.kind else {
@@ -142,11 +142,11 @@ impl ValueLowering<'_, '_, '_> {
         };
         let (low, high) = (self.lower_expr(scope, lo)?, self.lower_expr(scope, hi)?);
         let (variable, binding) = self.for_variable(scope, pat)?;
-        scope.values.locals[variable as usize].ty = self.type_of(low);
+        scope.values.locals[variable as usize].value_type = self.type_of(low);
         let copy = self.assignable_copy(scope, binding, variable);
         let mut body = self.lower_loop_body(scope, body)?;
         body.splice(0..0, copy);
-        Some(self.emit(Expr::ForRange { local: variable, low, high, inclusive, reverse: false, body }, ValueType::Unit, origin))
+        Some(self.emit(Expression::ForRange { local: variable, low, high, inclusive, reverse: false, body }, ValueType::Unit, origin))
     }
 
     /// The local the pattern of a `for` binds, never assignable (the loop writes it), and the name
@@ -156,7 +156,7 @@ impl ValueLowering<'_, '_, '_> {
         match node.kind {
             PatKind::Ident { binding, sub: None, .. } => Some((self.bind_local_as(scope, binding, false)?, Some(binding))),
             PatKind::Wild => {
-                scope.values.locals.push(Local { name: "_".to_string(), ty: ValueType::Unit, mutable: false });
+                scope.values.locals.push(Local { name: "_".to_string(), value_type: ValueType::Unit, mutable: false });
                 Some((scope.values.locals.len() as u32 - 1, None))
             }
             _ => {
@@ -167,7 +167,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `break` or `break value`: leaves the innermost loop.
-    pub(super) fn lower_break(&mut self, scope: &mut Scope, value: Option<ExprId>, span: crate::msl::Span, origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_break(&mut self, scope: &mut Scope, value: Option<ExprId>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
         if scope.values.loops.is_empty() {
             self.refuse(scope.values.file, span, ValueForm::BreakOutsideLoop);
             return None;
@@ -176,11 +176,11 @@ impl ValueLowering<'_, '_, '_> {
             Some(value) => Some(self.lower_expr(scope, value)?),
             None => None,
         };
-        Some(self.emit_exit(Expr::Break(value), origin))
+        Some(self.emit_exit(Expression::Break(value), origin))
     }
 
     /// `continue`: starts the innermost loop's next iteration.
-    pub(super) fn lower_continue(&mut self, origin: Origin) -> LoweredExpr {
-        self.emit_exit(Expr::Continue, origin)
+    pub(super) fn lower_continue(&mut self, origin: IrOrigin) -> LoweredExpr {
+        self.emit_exit(Expression::Continue, origin)
     }
 }

@@ -4,7 +4,7 @@
 //! chain of instances that grows without end is `E0341` at depth [`MOST_NESTED_MODULE_INSTANCES`] (D7).
 
 use super::StructureLowering;
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use crate::elab::functions::instances::Instance;
 use crate::elab::elaborator::Scope;
@@ -75,7 +75,7 @@ impl StructureLowering<'_, '_, '_> {
         let value = self.state.consts.value(condition, &bindings);
         self.state.consts.set_substitution(outer);
         match value {
-            Ok(Constant::Bool(false)) => {
+            Ok(TypeConstant::Bool(false)) => {
                 let message = format!("the `where` of module `{}` is false for the instance", instance.name(self));
                 self.report(file, Diagnostic::new("E0304", message, span, "a module `where` that is false"));
                 None

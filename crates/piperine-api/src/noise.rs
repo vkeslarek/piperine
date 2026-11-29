@@ -84,7 +84,7 @@ impl NoiseProbe {
     fn input_of(ir: &Ir, top: &str, path: &str) -> Result<String, Failure> {
         let found = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|full| ir.instance_at(&full));
         let Some(instance) = found else { return Err(NoiseProbe::nothing(path, "no instance of that path")) };
-        if instance.body().stims().is_empty() {
+        if instance.body().stimuli().is_empty() {
             return Err(NoiseProbe::nothing(path, &format!("the instance `{}` has no `ac_stim`, so it cannot be the input of a noise run", instance.path())));
         }
         Ok(instance.path().to_string())

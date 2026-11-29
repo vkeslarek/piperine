@@ -565,12 +565,12 @@ impl PinReading {
         let ir = widths::WidthBench::project(file).elaborate("Bench").unwrap_or_else(|r| panic!("{r}"));
         let bench = ir.bodies().find(|body| body.name() == "Bench").expect("Bench");
         let carrier = bench.carriers().iter().find(|carrier| carrier.name == name).unwrap_or_else(|| panic!("no carrier {name}"));
-        match NumberLayout::field_of(&carrier.ty) {
+        match NumberLayout::field_of(&carrier.value_type) {
             // an integer wider than 64 bits is one `U64` field of `ceil(N/64)` limbs
-            Some((leaf, count, _)) => (carrier.ty.clone(), vec![(leaf, count)]),
+            Some((leaf, count, _)) => (carrier.value_type.clone(), vec![(leaf, count)]),
             None => {
-                let layout = CarrierLayout::of(&carrier.ty).expect("a one-leaf pin");
-                (carrier.ty.clone(), layout.fields.iter().map(|field| (field.leaf, field.count)).collect())
+                let layout = CarrierLayout::of(&carrier.value_type).expect("a one-leaf pin");
+                (carrier.value_type.clone(), layout.fields.iter().map(|field| (field.leaf, field.count)).collect())
             }
         }
     }
@@ -766,8 +766,8 @@ fn wide_integers_wrap_modulo_two_to_the_n_in_every_operation() {
     // more gives 0 (or the sign), `/` truncates and `%` takes the dividend's sign, every H.1 method and `as` gives the
     // value `num-bigint` gives reduced to the type, and a `Bit<UInt<200>>` pin is one `U64` field of count 4
     WideTable::bench().assert_first_edge();
-    assert_eq!(PinReading::fields("wide.msl", "u200_add"), (ValueType::UInt(200), vec![(leaf::U64, 4)]));
-    assert_eq!(PinReading::fields("wide.msl", "i100_add"), (ValueType::Int(100), vec![(leaf::U64, 2)]));
+    assert_eq!(PinReading::fields("wide.msl", "u200_add"), (ValueType::UnsignedInteger(200), vec![(leaf::U64, 4)]));
+    assert_eq!(PinReading::fields("wide.msl", "i100_add"), (ValueType::Integer(100), vec![(leaf::U64, 2)]));
 }
 
 #[test]

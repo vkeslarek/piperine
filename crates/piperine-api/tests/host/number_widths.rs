@@ -64,13 +64,13 @@ fn the_host_reads_each_width_as_one_exact_value() {
     let mut bytes = vec![0u8; 32];
     bytes[0] = 1;
     bytes[24] = 0x80;
-    let cell = Cell::decode(&ValueType::UInt(200), &bytes).unwrap_or_else(|f| panic!("{f}"));
+    let cell = Cell::decode(&ValueType::UnsignedInteger(200), &bytes).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Host::wide_text(&cell), "803469022129495137770981046170581301261101496891396417650689", "2^199 + 1 exactly");
     assert!(matches!(&cell, Cell::Wide(wide) if wide.width == 200 && !wide.signed && wide.limbs == vec![1, 0, 0, 0x80]));
     // an `Int<100>` of -2 is two's complement over two limbs with its sign carried to the limb boundary, read back as -2
-    let negative = Cell::decode(&ValueType::Int(100), &[0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]).unwrap_or_else(|f| panic!("{f}"));
+    let negative = Cell::decode(&ValueType::Integer(100), &[0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Host::wide_text(&negative), "-2");
-    assert_eq!(Cell::decode(&ValueType::Int(100), &[0; 8]).map(|_| ()).unwrap_err().to_string().contains("8 bytes"), true, "a length other than the layout's is a refusal");
+    assert_eq!(Cell::decode(&ValueType::Integer(100), &[0; 8]).map(|_| ()).unwrap_err().to_string().contains("8 bytes"), true, "a length other than the layout's is a refusal");
 
     // the shortest decimal that reads back, in each format (QD6): 0.1 is `0.1` in `f32`, `f16` and `f128` alike, each from its own bits
     let single = Cell::decode(&ValueType::F32, &0x3dcc_cccdu32.to_le_bytes()).unwrap_or_else(|f| panic!("{f}"));

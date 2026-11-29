@@ -6,7 +6,7 @@
 //! calls the instance of the nature's `resolve` of that count (`by_count[k]`); an absent drive is left out, a present
 //! one of any value is passed.
 
-use piperine_ir::{ExprId, FunctionId, ValueType};
+use piperine_ir::{ExpressionId, FunctionId, ValueType};
 
 use crate::Error;
 use crate::print::expression::{Piece, Prec};
@@ -19,7 +19,7 @@ impl ExpressionPrinter<'_> {
     }
 
     /// The expression of `Expr::Resolve`: a block that gathers the present drives and calls the instance of their count.
-    pub(super) fn resolve_piece(&self, e: ExprId, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) -> Result<Piece, Error> {
+    pub(super) fn resolve_piece(&self, e: ExpressionId, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) -> Result<Piece, Error> {
         let Some(reads) = self.analog.as_ref() else { return Err(self.unsupported(e, "a resolve of drives")) };
         let mut gathered: Vec<(String, String)> = Vec::new();
         for (k, carrier) in drives.iter().enumerate() {
@@ -32,7 +32,7 @@ impl ExpressionPrinter<'_> {
             gathered.push((self.read(value), self.read(driving)));
         }
         let Some(first) = by_count.first() else { return Err(self.unsupported(e, "a resolve with no instance of its function")) };
-        let Some(ValueType::Array(driven, _)) = self.ir.function(*first).params().first().map(|p| &p.ty) else {
+        let Some(ValueType::Array(driven, _)) = self.ir.function(*first).params().first().map(|p| &p.value_type) else {
             return Err(self.unsupported(e, "an instance of resolve that takes no array"));
         };
         let driven = self.type_of(driven)?;

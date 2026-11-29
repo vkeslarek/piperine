@@ -2,7 +2,7 @@
 //! was, an array pin validates its count and its `init` length, and a read names its element or `WHOLE`.
 
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{ArrayView, Cell, Statement, WHOLE, cell, part, pin_flag, role};
+use piperine_abi::raw::{ArrayView, Cell, ShapeStatement, WHOLE, cell, part, pin_flag, role};
 use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_abi::validate::{Rule, Validator};
 
@@ -22,7 +22,7 @@ impl ArrayShapes {
             origin: "ram.msl:3:5",
             on: vec![1],
             reads: elements.iter().map(|_| Cell { kind: cell::PIN, index: 0, part: part::VALUE }).collect(),
-            writes: vec![Statement { pin: 0, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: 0, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             elements,
             ..ReactionSpec::default()
         });

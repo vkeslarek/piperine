@@ -1,6 +1,6 @@
 //! Patterns matched against composite constants: tuples, arrays, structs, enum variants and `Option`s (§3.5).
 
-use piperine_ir::{Constant};
+use piperine_ir::{TypeConstant};
 use crate::elab::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
@@ -10,7 +10,7 @@ impl ConstEval<'_, '_> {
     /// Whether `value` matches the pattern `pat` of a composite form (a tuple, a tuple struct, a
     /// struct, an array, `None`, a unit struct or a variant with fields); the names it binds are
     /// bound. `None` when the pattern is not one of those, so the scalar patterns decide.
-    pub(super) fn matches_composite(&mut self, pat: PatId, value: Constant, at: ExprId, bindings: &Bindings) -> Option<Result<bool, ConstFault>> {
+    pub(super) fn matches_composite(&mut self, pat: PatId, value: TypeConstant, at: ExprId, bindings: &Bindings) -> Option<Result<bool, ConstFault>> {
         let kind = self.design.pat_node(pat).kind.clone();
         match &kind {
             PatKind::Tuple(pats) => Some(self.matches_parts(pats, value, at, bindings)),
@@ -77,7 +77,7 @@ impl ConstEval<'_, '_> {
 
     /// `value` against the struct or variant `owner`: the same variant (a struct has one shape), then
     /// `parts_match` over its parts.
-    pub(super) fn matches_owner(&mut self, owner: Option<DeclId>, value: Constant, at: ExprId, _bindings: &Bindings, parts_match: impl FnOnce(&mut Self, Vec<Constant>) -> Result<bool, ConstFault>) -> Result<bool, ConstFault> {
+    pub(super) fn matches_owner(&mut self, owner: Option<DeclId>, value: TypeConstant, at: ExprId, _bindings: &Bindings, parts_match: impl FnOnce(&mut Self, Vec<TypeConstant>) -> Result<bool, ConstFault>) -> Result<bool, ConstFault> {
         let Some(owner) = owner else { return Err(ConstFault::refused(at, ConstantForm::PatternThatNamesNoStructOrVariant)) };
         let (kind, parts) = self.parts_of(at, value, "a pattern over a value")?;
         match (self.design.decl_data(owner).kind.clone(), kind) {
@@ -91,13 +91,13 @@ impl ConstEval<'_, '_> {
     }
 
     /// `(a, b, ..)` over a tuple.
-    pub(super) fn matches_parts(&mut self, pats: &[PatId], value: Constant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn matches_parts(&mut self, pats: &[PatId], value: TypeConstant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
         let (_, parts) = self.parts_of(at, value, "a tuple pattern over a value")?;
         self.matches_each(pats, &parts, at, bindings)
     }
 
     /// Each sub-pattern against the part at its position; `..` skips what lies between.
-    pub(super) fn matches_each(&mut self, pats: &[PatId], parts: &[Constant], at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn matches_each(&mut self, pats: &[PatId], parts: &[TypeConstant], at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
         let rest = pats.iter().position(|p| matches!(self.design.pat_node(*p).kind, PatKind::Range { lo: None, hi: None, .. }));
         let (before, after): (&[PatId], &[PatId]) = match rest {
             Some(at_rest) => (&pats[..at_rest], &pats[at_rest + 1..]),
@@ -120,7 +120,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `[a, .., z]`, `[h, rest @ ..]` over an array: with no `..`, the lengths agree.
-    pub(super) fn matches_array(&mut self, pats: &[PatId], value: Constant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn matches_array(&mut self, pats: &[PatId], value: TypeConstant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
         let (_, parts) = self.parts_of(at, value, "an array pattern over a value")?;
         let rest = pats.iter().position(|p| self.is_rest(*p));
         let Some(at_rest) = rest else {
@@ -158,7 +158,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// `Some(p)` over an `Option`.
-    pub(super) fn matches_option(&mut self, pats: &[PatId], value: Constant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
+    pub(super) fn matches_option(&mut self, pats: &[PatId], value: TypeConstant, at: ExprId, bindings: &Bindings) -> Result<bool, ConstFault> {
         let (_, parts) = self.parts_of(at, value, "a `Some` pattern over a value")?;
         match (parts.first(), pats) {
             (Some(part), [inner]) => self.matches(*inner, *part, at, bindings),

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{CarrierRole, Holder, Instance, Ir, NetId, Target};
+use piperine_ir::{CarrierRole, Holder, InstanceHandle, Ir, IrNetId, DependencyTarget};
 
 /// One loop of undelayed drives through a one-driver net: the paths of the instances that hold its drives and the carriers
 /// they write, in net order.
@@ -19,7 +19,7 @@ pub(in crate::elab) struct LoopFault {
 pub(in crate::elab) struct DriveLoops<'ir> {
     ir: &'ir Ir,
     /// For each net, the nets whose value its undelayed drives read, with a label for the drive that reads.
-    reads: BTreeMap<NetId, Vec<(NetId, String)>>,
+    reads: BTreeMap<IrNetId, Vec<(IrNetId, String)>>,
 }
 
 impl<'ir> DriveLoops<'ir> {
@@ -31,7 +31,7 @@ impl<'ir> DriveLoops<'ir> {
     }
 
     /// The nets the machinery of a resolved net owns: its drive nets and its others nets, which are never one-driver.
-    fn internal_nets(&self) -> BTreeSet<NetId> {
+    fn internal_nets(&self) -> BTreeSet<IrNetId> {
         self.ir.nets().filter_map(|net| net.resolution()).flat_map(|resolution| resolution.drives.iter().copied().chain(resolution.others.iter().map(|(_, net)| *net))).collect()
     }
 
@@ -45,10 +45,10 @@ impl<'ir> DriveLoops<'ir> {
                 }
                 let Some(target) = self.written_net(instance, drive.carrier) else { continue };
                 let label = format!("{}.{}", instance.path(), body.carriers()[drive.carrier as usize].name);
-                let mut sources: Vec<NetId> = body.carrier_reads(Target::Drive(index as u32)).into_iter().filter_map(|c| instance.net(c as usize).map(|net| net.id())).collect();
+                let mut sources: Vec<IrNetId> = body.carrier_reads(DependencyTarget::Drive(index as u32)).into_iter().filter_map(|c| instance.net(c as usize).map(|net| net.id())).collect();
                 // a resolver reads the drive nets its `resolve` lists, and a holder's `others()` the other drives of its net
-                sources.extend(body.resolve_drive_reads(Target::Drive(index as u32)).into_iter().filter_map(|c| instance.net(c as usize).map(|net| net.id())));
-                for carrier in body.others_reads(Target::Drive(index as u32)) {
+                sources.extend(body.resolve_drive_reads(DependencyTarget::Drive(index as u32)).into_iter().filter_map(|c| instance.net(c as usize).map(|net| net.id())));
+                for carrier in body.others_reads(DependencyTarget::Drive(index as u32)) {
                     sources.extend(self.other_drives(instance, carrier));
                 }
                 self.reads.entry(target).or_default().extend(sources.into_iter().map(|source| (source, label.clone())));
@@ -58,7 +58,7 @@ impl<'ir> DriveLoops<'ir> {
 
     /// The net a drive of `carrier` of `instance` writes: the carrier's net, or for a resolved carrier the drive net of the
     /// instance's holder.
-    fn written_net(&self, instance: Instance<'ir>, carrier: u32) -> Option<NetId> {
+    fn written_net(&self, instance: InstanceHandle<'ir>, carrier: u32) -> Option<IrNetId> {
         let net = instance.net(carrier as usize)?;
         if !matches!(instance.body().carriers()[carrier as usize].role, CarrierRole::Resolved { .. }) {
             return Some(net.id());
@@ -69,7 +69,7 @@ impl<'ir> DriveLoops<'ir> {
     }
 
     /// The drive nets of the net of the resolved `carrier` of `instance` but its own.
-    fn other_drives(&self, instance: Instance<'ir>, carrier: u32) -> Vec<NetId> {
+    fn other_drives(&self, instance: InstanceHandle<'ir>, carrier: u32) -> Vec<IrNetId> {
         let Some(net) = instance.net(carrier as usize) else { return Vec::new() };
         let Some(resolution) = net.resolution() else { return Vec::new() };
         let own = resolution.holders.iter().position(|holder| *holder == Some(Holder { instance: instance.id(), carrier }));
@@ -79,7 +79,7 @@ impl<'ir> DriveLoops<'ir> {
     /// The strongly connected components with a cycle, those through a one-driver net as faults.
     fn faults(&self) -> Vec<LoopFault> {
         let internal = self.internal_nets();
-        let one_driver = |net: NetId| !internal.contains(&net) && self.ir.net(net).resolution().is_none();
+        let one_driver = |net: IrNetId| !internal.contains(&net) && self.ir.net(net).resolution().is_none();
         let mut faults = Vec::new();
         let mut seen = BTreeSet::new();
         for start in self.reads.keys().copied() {
@@ -90,7 +90,7 @@ impl<'ir> DriveLoops<'ir> {
             if !reachable.contains(&start) {
                 continue;
             }
-            let component: Vec<NetId> = reachable.iter().copied().filter(|net| self.closure(*net).contains(&start)).collect();
+            let component: Vec<IrNetId> = reachable.iter().copied().filter(|net| self.closure(*net).contains(&start)).collect();
             seen.extend(component.iter().copied());
             if !component.iter().any(|net| one_driver(*net)) {
                 continue;
@@ -105,9 +105,9 @@ impl<'ir> DriveLoops<'ir> {
     }
 
     /// The nets `start` is reached from through the drives that read them, `start` included only when a cycle returns to it.
-    fn closure(&self, start: NetId) -> BTreeSet<NetId> {
+    fn closure(&self, start: IrNetId) -> BTreeSet<IrNetId> {
         let mut found = BTreeSet::new();
-        let mut stack: Vec<NetId> = self.reads.get(&start).into_iter().flatten().map(|(source, _)| *source).collect();
+        let mut stack: Vec<IrNetId> = self.reads.get(&start).into_iter().flatten().map(|(source, _)| *source).collect();
         while let Some(net) = stack.pop() {
             if found.insert(net) {
                 stack.extend(self.reads.get(&net).into_iter().flatten().map(|(source, _)| *source));

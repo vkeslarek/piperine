@@ -3,7 +3,7 @@
 //! unit enum, `None`, `Some(value)` or a plain value of `T` for an `Option<T>`, a number, a flag.
 
 use super::StructureLowering;
-use piperine_ir::{AggregateData, Constant, Real};
+use piperine_ir::{AggregateData, TypeConstant, IrReal};
 
 use crate::pom::{DeclId, DeclKind};
 use crate::types::Ty;
@@ -41,19 +41,19 @@ impl LiteralText {
 
 impl StructureLowering<'_, '_, '_> {
     /// The constant the text `text` is for the param `param`, read by the param's type; the reason it is none otherwise.
-    pub(super) fn constant_of_text(&mut self, param: DeclId, text: &str) -> Result<Constant, String> {
+    pub(super) fn constant_of_text(&mut self, param: DeclId, text: &str) -> Result<TypeConstant, String> {
         let DeclKind::Param(declared) = &self.state.design.decl_data(param).kind else { return Err("it is no param".to_string()) };
         let ty = self.typed_written(declared.ty).ok_or_else(|| "its type has no text".to_string())?;
         self.constant_as(&ty, text.trim())
     }
 
     /// The constant `text` is as a value of `ty`.
-    fn constant_as(&mut self, ty: &Ty, text: &str) -> Result<Constant, String> {
+    fn constant_as(&mut self, ty: &Ty, text: &str) -> Result<TypeConstant, String> {
         match ty {
-            Ty::F64 => text.parse::<f64>().map(|value| Constant::Real(Real::new(value))).map_err(|_| "it is not a number".to_string()),
+            Ty::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
             Ty::Bool => match text {
-                "true" => Ok(Constant::Bool(true)),
-                "false" => Ok(Constant::Bool(false)),
+                "true" => Ok(TypeConstant::Bool(true)),
+                "false" => Ok(TypeConstant::Bool(false)),
                 _ => Err("a `bool` is `true` or `false`".to_string()),
             },
             // A.8 rule 8: the nearest value of the type's own format, never through an `f64`; one past its range is refused
@@ -67,7 +67,7 @@ impl StructureLowering<'_, '_, '_> {
                 if LiteralText::is_out_of_range(format, bits, text) {
                     return Err(format!("it is outside the range of {}", ty.name(self.state.design)));
                 }
-                Ok(Constant::FloatBits(bits))
+                Ok(TypeConstant::FloatBits(bits))
             }
             // an integer wider than 64 bits: decimal, `0x`, `0o` or `0b`, exact (a handle the elaborator copies into the IR)
             Ty::UInt(width) | Ty::Int(width) if *width > 64 => {
@@ -78,7 +78,7 @@ impl StructureLowering<'_, '_, '_> {
             Ty::UInt(_) | Ty::Int(_) => {
                 let (low, high) = Self::integer_range(ty);
                 let value = LiteralText::integer(text).ok_or_else(|| format!("it is not an integer literal of {}, from {low} to {high}", ty.name(self.state.design)))?;
-                if (low..=high).contains(&value) { Ok(Constant::Int(value)) } else { Err(format!("it is outside the range of {}, from {low} to {high}", ty.name(self.state.design))) }
+                if (low..=high).contains(&value) { Ok(TypeConstant::Integer(value)) } else { Err(format!("it is outside the range of {}, from {low} to {high}", ty.name(self.state.design))) }
             }
             Ty::Enum(nominal) => self.variant_constant(ty, nominal.decl, text),
             Ty::Option(inner) => {
@@ -91,7 +91,7 @@ impl StructureLowering<'_, '_, '_> {
                 if matches!(inner.as_ref(), Ty::Tuple(_) | Ty::Array(..) | Ty::Struct(_) | Ty::Option(_)) {
                     return Err("the payload is a composite: set its leaves".to_string());
                 }
-                Ok(Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty: stored, variant: None, parts })))
+                Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: None, parts })))
             }
             _ => Err("a composite param is set by its leaves".to_string()),
         }
@@ -107,7 +107,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The unit variant of the enum `decl` the text names, bare or as `Enum::Variant`; the variants listed when it names none.
-    fn variant_constant(&mut self, ty: &Ty, decl: DeclId, text: &str) -> Result<Constant, String> {
+    fn variant_constant(&mut self, ty: &Ty, decl: DeclId, text: &str) -> Result<TypeConstant, String> {
         let variants: Vec<(String, bool)> = self
             .state.design
             .decl_data(decl)
@@ -123,7 +123,7 @@ impl StructureLowering<'_, '_, '_> {
         match variants.iter().position(|(name, unit)| name == wanted && *unit) {
             Some(position) => {
                 let stored = self.values().stored_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
-                Ok(Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty: stored, variant: Some(position as u32), parts: Vec::new() })))
+                Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: Some(position as u32), parts: Vec::new() })))
             }
             None => {
                 let names: Vec<String> = variants.iter().filter(|(_, unit)| *unit).map(|(name, _)| format!("`{name}`")).collect();

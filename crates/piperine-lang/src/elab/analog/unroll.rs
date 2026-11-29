@@ -17,7 +17,7 @@
 use super::AnalogLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Constant, Expr, ExprId as LoweredExpr, Local, Origin, Stmt, StmtId as LoweredStmt};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt};
 
 use crate::elab::consts::{Bindings, ConstFault};
 use crate::elab::elaborator::Scope;
@@ -194,7 +194,7 @@ impl AnalogLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let (low, high) = (self.state.consts.value(lo, &bindings), self.state.consts.value(hi, &bindings));
         let (first, last) = match (low, high) {
-            (Ok(Constant::Int(first)), Ok(Constant::Int(last))) => (first, last),
+            (Ok(TypeConstant::Integer(first)), Ok(TypeConstant::Integer(last))) => (first, last),
             (Err(fault @ ConstFault::Panic { .. }), _) | (_, Err(fault @ ConstFault::Panic { .. })) => {
                 self.const_fault(&fault, "the bound of a loop");
                 return None;
@@ -228,7 +228,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut ok = true;
         for value in first..end {
             if let Some(variable) = variable {
-                scope.values.unrolled.bind(variable, Constant::Int(value));
+                scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
             }
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
@@ -242,7 +242,7 @@ impl AnalogLowering<'_, '_, '_> {
             };
             out.extend(stmts);
             if let Some(tail) = tail {
-                out.push(self.stmt(Stmt::Expr(tail)));
+                out.push(self.stmt(Statement::Expression(tail)));
             }
         }
         if let Some(variable) = variable {
@@ -262,7 +262,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let bindings = self.unrolled_bindings(scope)?;
         match self.state.consts.value(cond, &bindings) {
-            Ok(Constant::Bool(holds)) => Some(holds),
+            Ok(TypeConstant::Bool(holds)) => Some(holds),
             _ => None,
         }
     }
@@ -366,7 +366,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// in place as a block, each parameter a local holding its argument and, when the argument
     /// folds, bound to that constant too, so the decisions of the body fold. `None` after a
     /// diagnostic.
-    pub(in crate::elab) fn lower_expanded_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_expanded_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         let data = self.state.design.decl_data(function).clone();
         let DeclKind::Fn(f) = &data.kind else { return None };
@@ -395,7 +395,7 @@ impl AnalogLowering<'_, '_, '_> {
         // The arguments are read where the call stands, before any parameter is rebound.
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
-        let folded: Vec<Option<Constant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.consts.value(arg, &bindings).ok())).collect();
+        let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.consts.value(arg, &bindings).ok())).collect();
         let arguments = self.values().lower_arguments(scope, expr, function)?;
         let (saved_locals, saved_unrolled) = (scope.values.local_index.clone(), scope.values.unrolled.clone());
         let mut stmts = Vec::new();
@@ -404,13 +404,13 @@ impl AnalogLowering<'_, '_, '_> {
             let init = *arguments.get(k)?;
             let local = scope.values.locals.len() as u32;
             let ty = self.type_of(init);
-            scope.values.locals.push(Local { name: format!("{name}.{parameter}"), ty, mutable: false });
+            scope.values.locals.push(Local { name: format!("{name}.{parameter}"), value_type: ty, mutable: false });
             scope.values.local_index.insert(*param, local);
             scope.values.unrolled.unbind(*param);
             if let Some(Some(value)) = folded.get(k) {
                 scope.values.unrolled.bind(*param, *value);
             }
-            stmts.push(self.stmt(Stmt::Let { local, init }));
+            stmts.push(self.stmt(Statement::Let { local, initial_value: init }));
         }
         scope.analog.expanding.push(Expansion { function, decisions: scope.values.decisions });
         let lowered = crate::stack::Stack::deep(|| self.values().lower_statements(scope, &body.stmts));
@@ -420,7 +420,7 @@ impl AnalogLowering<'_, '_, '_> {
         let (inner, value) = lowered?;
         stmts.extend(inner);
         let ty = value.map_or(piperine_ir::ValueType::Unit, |v| self.type_of(v));
-        Some(self.emit(Expr::Block { stmts, value }, ty, origin))
+        Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
     }
 
     /// Whether `body` holds an exit an expansion cannot place: `return` or `?`.

@@ -337,7 +337,7 @@ fn the_plan_lays_a_logic_pin_as_two_planes() {
     let wide = RUN.project("wide.msl").elaborate("Bench").unwrap_or_else(|rejection| panic!("{rejection}"));
     for (ir, name, levels, plane) in [(&narrow, "Logic<4>", 4u32, leaf::U8), (&wide, "Logic<64>", 64, leaf::U64)] {
         let index = ir.types().iter().position(|data| data.name == name).unwrap_or_else(|| panic!("the design holds no `{name}`"));
-        let layout = PinLayout::in_ir(ir, &ValueType::Struct(piperine_ir::TypeId(index as u32))).expect("a layout");
+        let layout = PinLayout::in_ir(ir, &ValueType::Struct(piperine_ir::IrTypeId(index as u32))).expect("a layout");
         let plane_size = levels.div_ceil(8).next_power_of_two();
         let leaves: Vec<(String, u32, u32)> = layout.fields().iter().map(|f| (f.name.as_str().to_string(), f.leaf, f.offset)).collect();
         assert_eq!(leaves, [("binary".to_string(), plane, 0), ("value".to_string(), plane, plane_size)], "{name}");

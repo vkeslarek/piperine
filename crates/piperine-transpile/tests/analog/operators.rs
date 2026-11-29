@@ -7,7 +7,7 @@
 
 use piperine_abi::raw::status;
 use piperine_abi::caller::{Commit, Handle};
-use piperine_ir::{BinaryOp, Origin, Carrier, CarrierRole, Constant, Env, Event, EventSource, Expr, Ir, NoiseSource, Reaction, Stmt, ValueType};
+use piperine_ir::{BinaryOp, IrOrigin, Carrier, CarrierRole, TypeConstant, ValueEnvironment, Event, EventSource, Expression, Ir, NoiseSource, DigitalReaction, Statement, ValueType};
 use piperine_plan::Modules;
 use piperine_transpile::{Settings, Transpiler};
 use std::sync::Arc;
@@ -31,9 +31,9 @@ impl Bodies {
     }
 
     /// `i(a, gnd) +> noise(<density>, "thermal")`, the density being `td` or `freq()`.
-    fn noisy(density: Expr) -> Ir {
+    fn noisy(density: Expression) -> Ir {
         Operators::ir(|b| {
-            let density = b.expr(density, ValueType::F64, Operators::at());
+            let density = b.expression(density, ValueType::F64, Operators::at());
             let source = NoiseSource { name: "hiss".into(), group: Some("thermal".into()), density, origin: Operators::at() };
             OperatorWrites { analog: vec![Operators::contribute_the_noise(b, 0)], noise_sources: vec![source], ..OperatorWrites::default() }
         })
@@ -58,14 +58,14 @@ impl Bodies {
     /// `if v(a, gnd) > 0.5 { emit("newton", x: v(a, gnd)) }`, the only statement of the `analog` block.
     fn traced_above_half() -> Ir {
         Operators::ir(|b| {
-            let (probe, half) = (Operators::ex(b).probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground), Operators::ex(b).real(0.5));
-            let cond = b.expr(Expr::Binary { op: BinaryOp::Gt, lhs: probe, rhs: half }, ValueType::Bool, Operators::at());
+            let (probe, half) = (Operators::expression_builder(b).probe(piperine_ir::Terminal::Node(0), piperine_ir::Terminal::Ground), Operators::expression_builder(b).real(0.5));
+            let cond = b.expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: probe, right: half }, ValueType::Bool, Operators::at());
             let trace = Operators::trace_the_probe(b, 0);
-            let at = Origin { file: Operators::FILE.into(), line: 3, col: 5 };
-            let then = b.expr(Expr::Block { stmts: vec![trace], value: None }, ValueType::Unit, at.clone());
-            let otherwise = b.expr(Expr::Block { stmts: vec![], value: None }, ValueType::Unit, at.clone());
-            let branch = b.expr(Expr::If { cond, then, otherwise }, ValueType::Unit, at);
-            let statement = b.stmt(Stmt::Expr(branch));
+            let at = IrOrigin { file: Operators::FILE.into(), line: 3, column: 5 };
+            let then = b.expression(Expression::Block { statements: vec![trace], value: None }, ValueType::Unit, at.clone());
+            let otherwise = b.expression(Expression::Block { statements: vec![], value: None }, ValueType::Unit, at.clone());
+            let branch = b.expression(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, at);
+            let statement = b.statement(Statement::Expression(branch));
             OperatorWrites { analog: vec![statement], streams: vec![Operators::newton()], traces: vec![Operators::trace_site()], ..OperatorWrites::default() }
         })
     }
@@ -112,7 +112,7 @@ fn the_delay_function_faults_453() {
 fn the_noise_function_writes_its_density_and_faults_454() {
     // §14.8: the function `noise:0` writes the `PSD` of the input; a density that is negative or
     // not finite is the fault 454 naming the source (D9 of the density's own contract).
-    let device = CompiledDevice::of_body(Bodies::noisy(Expr::Param(0)), "Op");
+    let device = CompiledDevice::of_body(Bodies::noisy(Expression::Param(0)), "Op");
     // the function reads the param and the sweep's frequency, which a fault names
     let at = FedBytes::real(2e3);
     assert_eq!(device.run("noise:0", &[&FedBytes::real(4e-21), &at]).expect("a density"), [4e-21]);
@@ -123,7 +123,7 @@ fn the_noise_function_writes_its_density_and_faults_454() {
         assert!(fault.message.contains("E0454") && fault.message.contains("`thermal`") && fault.message.contains("at 2000 Hz"), "{bad}: {fault}");
     }
     // a density that reads `freq()` names the frequency it was read at
-    let flicker = CompiledDevice::of_body(Bodies::noisy(Expr::Env(Env::Freq)), "Op");
+    let flicker = CompiledDevice::of_body(Bodies::noisy(Expression::Environment(ValueEnvironment::Frequency)), "Op");
     assert_eq!(flicker.run("noise:0", &[&FedBytes::real(1e3)]).expect("psd = freq"), [1e3]);
     let fault = flicker.run("noise:0", &[&FedBytes::real(-5.0)]).expect_err("a negative frequency");
     assert!(fault.message.contains("at -5 Hz"), "{fault}");
@@ -139,19 +139,19 @@ fn a_reaction_reads_noise_as_zero() {
     // commit of `false`, whatever the source's density, and the reaction reads no input.
     let ir = Operators::ir(|b| {
         let source = {
-            let density = b.expr(Expr::Param(0), ValueType::F64, Operators::at());
+            let density = b.expression(Expression::Param(0), ValueType::F64, Operators::at());
             NoiseSource { name: "hiss".into(), group: None, density, origin: Operators::at() }
         };
-        let (read, half) = (b.expr(Expr::Noise(0), ValueType::F64, Operators::at()), Operators::ex(b).real(0.5));
-        let above = b.expr(Expr::Binary { op: BinaryOp::Gt, lhs: read, rhs: half }, ValueType::Bool, Operators::at());
-        let commit = b.stmt(Stmt::Commit { carrier: 1, value: above, after: None, target: None });
-        let carrier = |name: &str, role| Carrier { name: name.into(), ty: ValueType::Bool, role, init: Some(Constant::Bool(false)), origin: Operators::at(), count: None };
+        let (read, half) = (b.expression(Expression::Noise(0), ValueType::F64, Operators::at()), Operators::expression_builder(b).real(0.5));
+        let above = b.expression(Expression::Binary { operator: BinaryOp::GreaterThan, left: read, right: half }, ValueType::Bool, Operators::at());
+        let commit = b.statement(Statement::Commit { carrier: 1, value: above, after: None, target: None });
+        let carrier = |name: &str, role| Carrier { name: name.into(), value_type: ValueType::Bool, role, initial_value: Some(TypeConstant::Bool(false)), origin: Operators::at(), count: None };
         OperatorWrites {
             analog: vec![Operators::contribute_the_noise(b, 0)],
             noise_sources: vec![source],
             carriers: vec![carrier("en", CarrierRole::In), carrier("q", CarrierRole::Out)],
             events: vec![Event { source: EventSource::Changed(0), guard: None, origin: Operators::at() }],
-            reactions: vec![Reaction { on: vec![0], stmts: vec![commit], locals: vec![], origin: Operators::at() }],
+            reactions: vec![DigitalReaction { on: vec![0], statements: vec![commit], locals: vec![], origin: Operators::at() }],
             ..OperatorWrites::default()
         }
     });

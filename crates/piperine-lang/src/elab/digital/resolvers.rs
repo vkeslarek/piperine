@@ -8,7 +8,7 @@
 use super::DigitalLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{BodyId, BodySpec, Carrier, CarrierRole, Drive, Expr, FunctionId, Holder, InstanceId, InstanceSpec, NetId, NetSpec, Origin, Resolution, ValueType};
+use piperine_ir::{BodyId, BodySpec, Carrier, CarrierRole, Drive, Expression, FunctionId, Holder, InstanceId, InstanceSpec, IrNetId, BuildNetSpec, IrOrigin, IrResolution, ValueType};
 
 use crate::elab::functions::instances::ConcreteValue;
 use crate::elab::functions::variants::Half;
@@ -39,7 +39,7 @@ pub(in crate::elab) struct ResolvedUse {
     pub(in crate::elab) instance: InstanceId,
     /// The instance's path: its drive's place in the order of a net's drives.
     pub(in crate::elab) path: String,
-    pub(in crate::elab) net: NetId,
+    pub(in crate::elab) net: IrNetId,
     pub(in crate::elab) plan: ResolvedPlan,
     /// The type `V` the carrier reads.
     pub(in crate::elab) value: ValueType,
@@ -54,7 +54,7 @@ pub(in crate::elab) struct ResolvedUse {
 pub(in crate::elab) struct DeclaredNet {
     pub(in crate::elab) declared_by: InstanceId,
     pub(in crate::elab) path: String,
-    pub(in crate::elab) origin: Origin,
+    pub(in crate::elab) origin: IrOrigin,
 }
 
 /// The resolved nets of a run so far: what placement saw, and the resolver bodies built from it.
@@ -63,14 +63,14 @@ pub(in crate::elab) struct ResolverBodies {
     /// Every resolved carrier of every placed instance.
     uses: Vec<ResolvedUse>,
     /// The nets made for resolved carriers, by id.
-    declared: BTreeMap<NetId, DeclaredNet>,
+    declared: BTreeMap<IrNetId, DeclaredNet>,
     /// The resolver bodies built, by `impl`, count of drives and readers of `others()`.
     bodies: BTreeMap<(DeclId, usize, Vec<u32>), BodyId>,
 }
 
 impl ResolverBodies {
     /// Remembers the resolved net `net`, made for a carrier of the instance `declared_by`.
-    pub(in crate::elab) fn declare(&mut self, net: NetId, declared: DeclaredNet) {
+    pub(in crate::elab) fn declare(&mut self, net: IrNetId, declared: DeclaredNet) {
         self.declared.insert(net, declared);
     }
 
@@ -102,7 +102,7 @@ impl DigitalLowering<'_, '_, '_> {
         if !self.state.diagnostics.is_empty() {
             return;
         }
-        let mut by_net: BTreeMap<NetId, Vec<ResolvedUse>> = BTreeMap::new();
+        let mut by_net: BTreeMap<IrNetId, Vec<ResolvedUse>> = BTreeMap::new();
         for used in std::mem::take(&mut self.state.digital.resolvers.uses) {
             by_net.entry(used.net).or_default().push(used);
         }
@@ -112,7 +112,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The resolver of one net: its drives, its `impl`, its others nets, its resolver body and instance.
-    fn resolve_net(&mut self, net: NetId, group: Vec<ResolvedUse>) {
+    fn resolve_net(&mut self, net: IrNetId, group: Vec<ResolvedUse>) {
         let Some(declared) = self.state.digital.resolvers.declared.get(&net).cloned() else { return };
         let mut holders: Vec<&ResolvedUse> = group.iter().filter(|used| used.plan.drives).collect();
         holders.sort_by_key(|used| (DriveOrder::key(&used.path), used.plan.carrier));
@@ -126,14 +126,14 @@ impl DigitalLowering<'_, '_, '_> {
         let value = sample.value.clone();
         let mut drive_nets = Vec::new();
         let mut owners: Vec<Option<Holder>> = Vec::new();
-        let mut readers: Vec<(u32, NetId)> = Vec::new();
+        let mut readers: Vec<(u32, IrNetId)> = Vec::new();
         let slots = host.then_some(None).into_iter().chain(holders.iter().map(|used| Some(*used)));
         for (index, slot) in slots.enumerate() {
-            let drive = self.state.builder.net(NetSpec { path: format!("{}$drive{index}", declared.path), ty: driven.clone(), declared_by: declared.declared_by, init: None, origin: declared.origin.clone() });
+            let drive = self.state.builder.net(BuildNetSpec { path: format!("{}$drive{index}", declared.path), value_type: driven.clone(), declared_by: declared.declared_by, initial_value: None, origin: declared.origin.clone() });
             drive_nets.push(drive);
             owners.push(slot.map(|used| Holder { instance: used.instance, carrier: used.plan.carrier }));
             if slot.is_some_and(|used| used.plan.reads_others) {
-                let others = self.state.builder.net(NetSpec { path: format!("{}$others{index}", declared.path), ty: value.clone(), declared_by: declared.declared_by, init: None, origin: declared.origin.clone() });
+                let others = self.state.builder.net(BuildNetSpec { path: format!("{}$others{index}", declared.path), value_type: value.clone(), declared_by: declared.declared_by, initial_value: None, origin: declared.origin.clone() });
                 readers.push((index as u32, others));
             }
         }
@@ -141,11 +141,11 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(body) = self.resolver_body(&implementation, drive_nets.len(), &reader_indices, &driven, &value, &declared) else { return };
         let name = declared.path.rsplit('.').next().unwrap_or(&declared.path).to_string();
         let resolver = self.state.builder.instance(InstanceSpec { path: format!("{}$resolve", declared.path), name: format!("{name}$resolve"), body, parent: Some(declared.declared_by), nodes: vec![], params: vec![], origin: declared.origin.clone() });
-        let bound: Vec<NetId> = drive_nets.iter().copied().chain([net]).chain(readers.iter().map(|(_, others)| *others)).collect();
+        let bound: Vec<IrNetId> = drive_nets.iter().copied().chain([net]).chain(readers.iter().map(|(_, others)| *others)).collect();
         if let Err(error) = self.state.builder.bind_nets(resolver, bound) {
             self.internal_error(&error.to_string());
         }
-        if let Err(error) = self.state.builder.resolve_net(net, Resolution { resolver, driven, drives: drive_nets, holders: owners, others: readers }) {
+        if let Err(error) = self.state.builder.resolve_net(net, IrResolution { resolver, driven, drives: drive_nets, holders: owners, others: readers }) {
             self.internal_error(&error.to_string());
         }
     }
@@ -199,23 +199,23 @@ impl DigitalLowering<'_, '_, '_> {
             by_count.push(self.functions().request_instance(function, vec![ConcreteValue::Const(drives as i128)], Half::Whole)?.0);
         }
         let origin = declared.origin.clone();
-        let spec = BodySpec { name: format!("{}$resolve~{count}{}", self.resolver_name(implementation), Self::reader_suffix(readers)), origin: origin.clone(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stims: vec![], locals: vec![], analog: None, children: vec![] };
+        let spec = BodySpec { name: format!("{}$resolve~{count}{}", self.resolver_name(implementation), Self::reader_suffix(readers)), origin: origin.clone(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] };
         let body = self.state.builder.body(spec);
         for index in 0..count {
-            let built = self.state.builder.carrier(body, Carrier { name: format!("d{index}"), ty: driven.clone(), role: CarrierRole::In, init: None, origin: origin.clone(), count: None });
+            let built = self.state.builder.carrier(body, Carrier { name: format!("d{index}"), value_type: driven.clone(), role: CarrierRole::In, initial_value: None, origin: origin.clone(), count: None });
             self.built(built);
         }
-        let out = |name: String, origin: &Origin| Carrier { name, ty: value.clone(), role: CarrierRole::Out, init: None, origin: origin.clone(), count: None };
+        let out = |name: String, origin: &IrOrigin| Carrier { name, value_type: value.clone(), role: CarrierRole::Out, initial_value: None, origin: origin.clone(), count: None };
         let built = self.state.builder.carrier(body, out("v".to_string(), &origin));
         let combined = self.built(built)?;
         let drives: Vec<u32> = (0..count as u32).collect();
-        let all = self.emit(Expr::Resolve { by_count: by_count.clone(), drives: drives.clone(), except: None }, value.clone(), origin.clone());
+        let all = self.emit(Expression::Resolve { by_count: by_count.clone(), drives: drives.clone(), except: None }, value.clone(), origin.clone());
         let built = self.state.builder.drive(body, Drive { carrier: combined, value: all, after: None, origin: origin.clone(), element: None, path: vec![] });
         self.built(built);
         for reader in readers {
             let built = self.state.builder.carrier(body, out(format!("o{reader}"), &origin));
             let carrier = self.built(built)?;
-            let others = self.emit(Expr::Resolve { by_count: by_count.clone(), drives: drives.clone(), except: Some(*reader) }, value.clone(), origin.clone());
+            let others = self.emit(Expression::Resolve { by_count: by_count.clone(), drives: drives.clone(), except: Some(*reader) }, value.clone(), origin.clone());
             let built = self.state.builder.drive(body, Drive { carrier, value: others, after: None, origin: origin.clone(), element: None, path: vec![] });
             self.built(built);
         }

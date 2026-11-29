@@ -3,7 +3,7 @@
 //! samples, which the run only evaluates.
 
 use super::ValueLowering;
-use piperine_ir::{Constant, Expr, ExprId as LoweredExpr, Extrapolation, Origin, Real, TableControl, TableDegree, ValueType};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, ValueExtrapolation, IrOrigin, IrReal, TableControl, TableDegree, ValueType};
 
 use crate::elab::consts::{Bindings, CompositeKind, ConstTree};
 use crate::elab::elaborator::Scope;
@@ -30,16 +30,16 @@ impl ControlText<'_> {
             Some('3') => TableDegree::Cubic,
             _ => return Err(format!("`{}` does not start with an interpolation character: `D`, `1`, `2` or `3`", self.0)),
         };
-        let ends: Vec<Extrapolation> = chars
+        let ends: Vec<ValueExtrapolation> = chars
             .map(|c| match c {
-                'C' => Ok(Extrapolation::Constant),
-                'L' => Ok(Extrapolation::Linear),
-                'E' => Ok(Extrapolation::Error),
+                'C' => Ok(ValueExtrapolation::Constant),
+                'L' => Ok(ValueExtrapolation::Linear),
+                'E' => Ok(ValueExtrapolation::Error),
                 other => Err(format!("`{}` has `{other}` where an extrapolation character, `C`, `L` or `E`, is expected", self.0)),
             })
             .collect::<Result<_, _>>()?;
         let (low, high) = match ends.as_slice() {
-            [] => (Extrapolation::Linear, Extrapolation::Linear),
+            [] => (ValueExtrapolation::Linear, ValueExtrapolation::Linear),
             [both] => (*both, *both),
             [low, high] => (*low, *high),
             _ => return Err(format!("`{}` has more than two extrapolation characters", self.0)),
@@ -80,7 +80,7 @@ impl Samples<'_> {
 impl ValueLowering<'_, '_, '_> {
     /// `table_model(x, table, control)` at `expr`: the control and the table are elaboration constants; the call is
     /// `Expr::Table` over `x` and the samples. `None` after a diagnostic (`E0703`, `E0704`).
-    pub(super) fn lower_table_model(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+    pub(super) fn lower_table_model(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
         let [x, table, control] = args else {
             self.elaboration.refuse(scope.values.file, self.state.design.expr_node(expr).span, AnalogForm::TableModelCalledWithOtherThanThree);
             return None;
@@ -106,8 +106,8 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         let x = self.lower_expr(scope, *x)?;
-        let table = samples.iter().map(|(abscissa, value)| (Real::new(*abscissa), Real::new(*value))).collect();
-        Some(self.emit(Expr::Table { x, table, control }, ValueType::F64, origin))
+        let table = samples.iter().map(|(abscissa, value)| (IrReal::new(*abscissa), IrReal::new(*value))).collect();
+        Some(self.emit(Expression::Table { abscissa: x, table, control }, ValueType::F64, origin))
     }
 
     /// The `(abscissa, value)` pairs the constant `table` folds to; `None` after a diagnostic.
@@ -122,7 +122,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         let pair = |row: &ConstTree| match row {
             ConstTree::Composite { kind: CompositeKind::Tuple, parts } => match parts.as_slice() {
-                [ConstTree::Scalar(Constant::Real(a)), ConstTree::Scalar(Constant::Real(v))] => Some((a.get(), v.get())),
+                [ConstTree::Scalar(TypeConstant::Real(a)), ConstTree::Scalar(TypeConstant::Real(v))] => Some((a.get(), v.get())),
                 _ => None,
             },
             _ => None,

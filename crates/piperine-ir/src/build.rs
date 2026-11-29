@@ -7,37 +7,37 @@ mod error;
 
 pub use error::BuildError;
 
-use crate::real::Real;
-use crate::deps::DepsMemo;
-use crate::ids::{AggregateId, WideId, BodyId, ExprId, FunctionId, InstanceId, NatureId, NetId, NodeId, StmtId, TypeId};
+use crate::real::IrReal;
+use crate::dependencies::DependenciesMemo;
+use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, Constant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expr, ExprData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
-    Local, NatureData, NetData, NodeData, NodeRef, Origin, Param, Quantity, Reaction, ReprForm, Resolution, Site, Stmt, Stream, Terminal, TypeData, ValueType,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, Event, NoiseSource, SessionParameter, TraceSite, PartialDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+    Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
 /// The parts of a body, in the order a handle lists them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BodySpec {
     pub name: String,
-    pub origin: Origin,
-    pub params: Vec<Param>,
+    pub origin: IrOrigin,
+    pub params: Vec<BodyParam>,
     pub nodes: Vec<BodyNode>,
     pub branches: Vec<Branch>,
-    pub limits: Vec<Site>,
-    pub stims: Vec<Site>,
+    pub limits: Vec<AnalogSite>,
+    pub stimuli: Vec<AnalogSite>,
     pub locals: Vec<Local>,
-    pub analog: Option<Vec<StmtId>>,
+    pub analog: Option<Vec<StatementId>>,
     pub children: Vec<Child>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FunctionSpec {
+pub struct BuildFunctionSpec {
     pub name: String,
-    pub origin: Origin,
+    pub origin: IrOrigin,
     pub params: Vec<Local>,
-    pub ret: ValueType,
+    pub return_type: ValueType,
     pub locals: Vec<Local>,
-    pub body: ExprId,
+    pub body: ExpressionId,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,18 +45,18 @@ pub struct NodeSpec {
     pub path: String,
     pub nature: NatureId,
     pub declared_by: InstanceId,
-    pub init: Option<Real>,
-    pub origin: Origin,
+    pub initial_value: Option<IrReal>,
+    pub origin: IrOrigin,
 }
 
 /// A discrete net of the design, the twin of `NodeSpec`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct NetSpec {
+pub struct BuildNetSpec {
     pub path: String,
-    pub ty: ValueType,
+    pub value_type: ValueType,
     pub declared_by: InstanceId,
-    pub init: Option<Constant>,
-    pub origin: Origin,
+    pub initial_value: Option<TypeConstant>,
+    pub origin: IrOrigin,
 }
 
 /// An instance, added after its parent (pre-order); the builder links it into the parent's
@@ -68,8 +68,8 @@ pub struct InstanceSpec {
     pub body: BodyId,
     pub parent: Option<InstanceId>,
     pub nodes: Vec<NodeRef>,
-    pub params: Vec<Constant>,
-    pub origin: Origin,
+    pub params: Vec<TypeConstant>,
+    pub origin: IrOrigin,
 }
 
 /// The nodes merged into others so far: a merged node and the node (or ground) it became.
@@ -116,11 +116,11 @@ impl NodeUnion {
 
 #[derive(Debug, Default)]
 pub struct IrBuilder {
-    natures: Vec<NatureData>,
+    natures: Vec<IrNatureData>,
     bodies: Vec<BodyData>,
     functions: Vec<FunctionData>,
-    exprs: Vec<ExprData>,
-    stmts: Vec<Stmt>,
+    expressions: Vec<ExpressionData>,
+    statements: Vec<Statement>,
     instances: Vec<InstanceData>,
     nodes: Vec<NodeData>,
     nets: Vec<NetData>,
@@ -145,9 +145,9 @@ impl IrBuilder {
     }
 
     /// Adds a source struct or enum to the type arena; `ValueType::Struct`/`Enum` name it by the id.
-    pub fn type_data(&mut self, data: TypeData) -> TypeId {
+    pub fn type_data(&mut self, data: TypeData) -> IrTypeId {
         self.types.push(data);
-        TypeId((self.types.len() - 1) as u32)
+        IrTypeId((self.types.len() - 1) as u32)
     }
 
     /// The composite constant `id` names, as added.
@@ -161,14 +161,14 @@ impl IrBuilder {
         AggregateId((self.aggregates.len() - 1) as u32)
     }
 
-    /// Adds a constant of an integer type wider than 64 bits; `Constant::Wide` and `Expr::Wide` name it by the id.
+    /// Adds a constant of an integer type wider than 64 bits; `Constant::Wide` and `Expression::Wide` name it by the id.
     pub fn wide(&mut self, data: WideData) -> WideId {
         self.wides.push(data);
         WideId((self.wides.len() - 1) as u32)
     }
 
-    pub fn nature(&mut self, name: &str, potential: Quantity, flow: Option<Quantity>) -> NatureId {
-        self.natures.push(NatureData { name: name.to_string(), potential, flow });
+    pub fn nature(&mut self, name: &str, potential: IrQuantity, flow: Option<IrQuantity>) -> NatureId {
+        self.natures.push(IrNatureData { name: name.to_string(), potential, flow });
         NatureId(self.natures.len() as u32 - 1)
     }
 
@@ -187,7 +187,7 @@ impl IrBuilder {
             nodes: spec.nodes,
             branches: spec.branches,
             limits: spec.limits,
-            stims: spec.stims,
+            stimuli: spec.stimuli,
             locals: spec.locals,
             analog: spec.analog,
             children: spec.children,
@@ -212,7 +212,7 @@ impl IrBuilder {
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
-            deps: DepsMemo::default(),
+            dependencies: DependenciesMemo::default(),
         });
         BodyId(self.bodies.len() as u32 - 1)
     }
@@ -224,7 +224,7 @@ impl IrBuilder {
     }
 
     /// Adds a carrier to `body`, after the ones added before: returns its index, the identity
-    /// `Expr::Carrier` and `Drive` read it by.
+    /// `Expression::Carrier` and `Drive` read it by.
     pub fn carrier(&mut self, body: BodyId, carrier: Carrier) -> Result<u32, BuildError> {
         let carriers = &mut self.body_data(body)?.carriers;
         carriers.push(carrier);
@@ -246,7 +246,7 @@ impl IrBuilder {
     }
 
     /// Adds a reaction to `body`, in source order: returns its index.
-    pub fn reaction(&mut self, body: BodyId, reaction: Reaction) -> Result<u32, BuildError> {
+    pub fn reaction(&mut self, body: BodyId, reaction: DigitalReaction) -> Result<u32, BuildError> {
         let reactions = &mut self.body_data(body)?.reactions;
         reactions.push(reaction);
         Ok(reactions.len() as u32 - 1)
@@ -312,7 +312,7 @@ impl IrBuilder {
         Ok(())
     }
 
-    /// Adds a derivative site to `body`: returns its index, the identity `Expr::Derivative`
+    /// Adds a derivative site to `body`: returns its index, the identity `Expression::Derivative`
     /// reads it by.
     pub fn derivative(&mut self, body: BodyId, derivative: Derivative) -> Result<u32, BuildError> {
         let derivatives = &mut self.body_data(body)?.derivatives;
@@ -320,21 +320,21 @@ impl IrBuilder {
         Ok(derivatives.len() as u32 - 1)
     }
 
-    /// Adds a delay site to `body`: returns its index, the identity `Expr::Delay` reads it by.
+    /// Adds a delay site to `body`: returns its index, the identity `Expression::Delay` reads it by.
     pub fn delay(&mut self, body: BodyId, delay: DelaySite) -> Result<u32, BuildError> {
         let delays = &mut self.body_data(body)?.delays;
         delays.push(delay);
         Ok(delays.len() as u32 - 1)
     }
 
-    /// Adds a noise source to `body`: returns its index, the identity `Expr::Noise` reads it by.
+    /// Adds a noise source to `body`: returns its index, the identity `Expression::Noise` reads it by.
     pub fn noise_source(&mut self, body: BodyId, source: NoiseSource) -> Result<u32, BuildError> {
         let sources = &mut self.body_data(body)?.noise_sources;
         sources.push(source);
         Ok(sources.len() as u32 - 1)
     }
 
-    /// Adds a session parameter to `body`: returns its index, the identity `Expr::SessionParameter`
+    /// Adds a session parameter to `body`: returns its index, the identity `Expression::SessionParameter`
     /// reads it by.
     pub fn session_parameter(&mut self, body: BodyId, parameter: SessionParameter) -> Result<u32, BuildError> {
         let parameters = &mut self.body_data(body)?.session_parameters;
@@ -380,26 +380,26 @@ impl IrBuilder {
         Ok(list.len() as u32 - 1)
     }
 
-    /// Adds a trace site to `body`: returns its index, the identity `Stmt::Trace` names it by.
+    /// Adds a trace site to `body`: returns its index, the identity `Statement::Trace` names it by.
     pub fn trace(&mut self, body: BodyId, trace: TraceSite) -> Result<u32, BuildError> {
         let traces = &mut self.body_data(body)?.traces;
         traces.push(trace);
         Ok(traces.len() as u32 - 1)
     }
 
-    /// Adds a record stream to `body`: returns its index, the identity `Stmt::Emit` names it by.
+    /// Adds a record stream to `body`: returns its index, the identity `Statement::Emit` names it by.
     pub fn stream(&mut self, body: BodyId, stream: Stream) -> Result<u32, BuildError> {
         let streams = &mut self.body_data(body)?.streams;
         streams.push(stream);
         Ok(streams.len() as u32 - 1)
     }
 
-    pub fn function(&mut self, spec: FunctionSpec) -> FunctionId {
+    pub fn function(&mut self, spec: BuildFunctionSpec) -> FunctionId {
         self.functions.push(FunctionData {
             name: spec.name,
             origin: spec.origin,
             params: spec.params,
-            ret: spec.ret,
+            return_type: spec.return_type,
             locals: spec.locals,
             body: spec.body,
             instance: None,
@@ -417,15 +417,15 @@ impl IrBuilder {
 
     /// Records that `function` is `instance` of a generic item (GN-02); the function's name must
     /// be the instance's (`Ir::check`). Set after `function` so that a function as written needs
-    /// no extra field in its `FunctionSpec`.
+    /// no extra field in its `BuildFunctionSpec`.
     pub fn mark_instance(&mut self, function: FunctionId, instance: GenericInstance) {
         self.functions[function.index()].instance = Some(instance);
     }
 
-    /// Sets how `ty` crosses the device ABI. Set after the type and its `encode` and `decode`
+    /// Sets how `value_type` crosses the device ABI. Set after the type and its `encode` and `decode`
     /// functions exist: a hand-written `Repr` names functions that mention the type (GN-05).
-    pub fn set_repr(&mut self, ty: TypeId, repr: ReprForm) {
-        self.types[ty.index()].repr = repr;
+    pub fn set_repr(&mut self, value_type: IrTypeId, repr: ReprForm) {
+        self.types[value_type.index()].repr = repr;
     }
 
     /// The function already added under `name`, if any.
@@ -435,48 +435,48 @@ impl IrBuilder {
         Some(FunctionId(at as u32))
     }
 
-    pub fn expr(&mut self, kind: Expr, ty: ValueType, origin: Origin) -> ExprId {
-        self.exprs.push(ExprData { kind, ty, origin });
-        ExprId(self.exprs.len() as u32 - 1)
+    pub fn expression(&mut self, kind: Expression, value_type: ValueType, origin: IrOrigin) -> ExpressionId {
+        self.expressions.push(ExpressionData { kind, value_type, origin });
+        ExpressionId(self.expressions.len() as u32 - 1)
     }
 
     /// The form of expression `id` added before, for a pass that classifies what it just built
     /// (the elaborator reads the conditions of a contribution this way); `None` for an id this
     /// builder never handed out.
-    pub fn expr_kind(&self, id: ExprId) -> Option<&Expr> {
-        self.exprs.get(id.index()).map(|e| &e.kind)
+    pub fn expression_kind(&self, id: ExpressionId) -> Option<&Expression> {
+        self.expressions.get(id.index()).map(|e| &e.kind)
     }
 
     /// The data of expression `id` added before; `None` for an id this builder never handed out.
-    pub(crate) fn expr_data(&self, id: ExprId) -> Option<&ExprData> {
-        self.exprs.get(id.index())
+    pub(crate) fn expression_data(&self, id: ExpressionId) -> Option<&ExpressionData> {
+        self.expressions.get(id.index())
     }
 
     /// How many expressions the builder holds: the id the next one takes. A pass that builds
     /// expressions outside the elaborator's own `emit` reads this to find what it adds.
-    pub fn expr_count(&self) -> usize {
-        self.exprs.len()
+    pub fn expression_count(&self) -> usize {
+        self.expressions.len()
     }
 
     /// The type of expression `id` added before; `None` for an id this builder never handed out.
-    pub fn expr_type(&self, id: ExprId) -> Option<&ValueType> {
-        self.exprs.get(id.index()).map(|e| &e.ty)
+    pub fn expression_type(&self, id: ExpressionId) -> Option<&ValueType> {
+        self.expressions.get(id.index()).map(|e| &e.value_type)
     }
 
     /// The origin of expression `id` added before; `None` for an id this builder never handed out.
-    pub fn expr_origin(&self, id: ExprId) -> Option<&Origin> {
-        self.exprs.get(id.index()).map(|e| &e.origin)
+    pub fn expression_origin(&self, id: ExpressionId) -> Option<&IrOrigin> {
+        self.expressions.get(id.index()).map(|e| &e.origin)
     }
 
     /// The statement `id` added before, for a pass that walks what it just built (the elaborator reads what a drive
     /// reads this way); `None` for an id this builder never handed out.
-    pub fn stmt_kind(&self, id: StmtId) -> Option<&Stmt> {
-        self.stmts.get(id.index())
+    pub fn statement_kind(&self, id: StatementId) -> Option<&Statement> {
+        self.statements.get(id.index())
     }
 
     /// The statement `id` added before; `None` for an id this builder never handed out.
-    pub(crate) fn stmt_data(&self, id: StmtId) -> Option<&Stmt> {
-        self.stmts.get(id.index())
+    pub(crate) fn statement_data(&self, id: StatementId) -> Option<&Statement> {
+        self.statements.get(id.index())
     }
 
     /// The function `id` added before; `None` for an id this builder never handed out.
@@ -506,9 +506,9 @@ impl IrBuilder {
         self.derived.remove(&(function, argument));
     }
 
-    pub fn stmt(&mut self, stmt: Stmt) -> StmtId {
-        self.stmts.push(stmt);
-        StmtId(self.stmts.len() as u32 - 1)
+    pub fn statement(&mut self, statement: Statement) -> StatementId {
+        self.statements.push(statement);
+        StatementId(self.statements.len() as u32 - 1)
     }
 
     pub fn node(&mut self, spec: NodeSpec) -> NodeId {
@@ -516,7 +516,7 @@ impl IrBuilder {
             path: spec.path,
             nature: spec.nature,
             declared_by: spec.declared_by,
-            init: spec.init,
+            initial_value: spec.initial_value,
             origin: spec.origin,
         });
         NodeId(self.nodes.len() as u32 - 1)
@@ -549,13 +549,13 @@ impl IrBuilder {
         id
     }
 
-    pub fn net(&mut self, spec: NetSpec) -> NetId {
-        self.nets.push(NetData { path: spec.path, ty: spec.ty, declared_by: spec.declared_by, init: spec.init, origin: spec.origin, resolution: None });
-        NetId(self.nets.len() as u32 - 1)
+    pub fn net(&mut self, spec: BuildNetSpec) -> IrNetId {
+        self.nets.push(NetData { path: spec.path, value_type: spec.value_type, declared_by: spec.declared_by, initial_value: spec.initial_value, origin: spec.origin, resolution: None });
+        IrNetId(self.nets.len() as u32 - 1)
     }
 
     /// Records that `net` is a resolved net made of `resolution` (RN-03). An id this builder never handed out is a [`BuildError`].
-    pub fn resolve_net(&mut self, net: NetId, resolution: Resolution) -> Result<(), BuildError> {
+    pub fn resolve_net(&mut self, net: IrNetId, resolution: IrResolution) -> Result<(), BuildError> {
         let count = self.nets.len();
         let data = self.nets.get_mut(net.index()).ok_or(BuildError::NetOutOfRange { net, count })?;
         data.resolution = Some(resolution);
@@ -564,7 +564,7 @@ impl IrBuilder {
 
     /// Binds the carriers of `instance`'s body, in their order, to `nets`. An id this builder
     /// never handed out is a [`BuildError`].
-    pub fn bind_nets(&mut self, instance: InstanceId, nets: Vec<NetId>) -> Result<(), BuildError> {
+    pub fn bind_nets(&mut self, instance: InstanceId, nets: Vec<IrNetId>) -> Result<(), BuildError> {
         let data = self.instance_data(instance)?;
         data.nets = nets;
         Ok(())
@@ -592,7 +592,7 @@ impl IrBuilder {
     /// Binds carrier `carrier` (of role `Reached`) of `instance` to `net`, once the child it reads
     /// is placed. The instance's nets are bound first (`bind_nets`), with any net at this slot; it
     /// is replaced here. An id or a slot this builder never handed out is a [`BuildError`].
-    pub fn bind_reached_net(&mut self, instance: InstanceId, carrier: u32, net: NetId) -> Result<(), BuildError> {
+    pub fn bind_reached_net(&mut self, instance: InstanceId, carrier: u32, net: IrNetId) -> Result<(), BuildError> {
         let data = self.instance_data(instance)?;
         let count = data.nets.len();
         let bound = data.nets.get_mut(carrier as usize).ok_or_else(|| BuildError::CarrierSlotOutOfRange { instance: data.path.clone(), carrier, count })?;
@@ -652,8 +652,8 @@ impl IrBuilder {
             natures: self.natures,
             bodies: self.bodies,
             functions: self.functions,
-            exprs: self.exprs,
-            stmts: self.stmts,
+            expressions: self.expressions,
+            statements: self.statements,
             instances: self.instances,
             nodes: self.nodes,
             top,
@@ -675,12 +675,12 @@ mod tests {
 
     impl SampleBuilder {
         /// The origin every node of these tests is written at.
-        fn origin() -> Origin {
-            Origin { file: "build.rs".into(), line: 1, col: 1 }
+        fn origin() -> IrOrigin {
+            IrOrigin { file: "build.rs".into(), line: 1, column: 1 }
         }
 
         /// A builder holding one body, one instance of it (with one node slot and no nets) and one net.
-        fn builder() -> (IrBuilder, InstanceId, NetId) {
+        fn builder() -> (IrBuilder, InstanceId, IrNetId) {
             let mut builder = IrBuilder::new();
             let body = builder.body(BodySpec {
                 name: "Top".into(),
@@ -689,13 +689,13 @@ mod tests {
                 nodes: vec![],
                 branches: vec![],
                 limits: vec![],
-                stims: vec![],
+                stimuli: vec![],
                 locals: vec![],
                 analog: None,
                 children: vec![],
             });
             let instance = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![NodeRef::Ground], params: vec![], origin: SampleBuilder::origin() });
-            let net = builder.net(NetSpec { path: "Top.n".into(), ty: ValueType::F64, declared_by: instance, init: None, origin: SampleBuilder::origin() });
+            let net = builder.net(BuildNetSpec { path: "Top.n".into(), value_type: ValueType::F64, declared_by: instance, initial_value: None, origin: SampleBuilder::origin() });
             (builder, instance, net)
         }
     }
@@ -703,8 +703,8 @@ mod tests {
     #[test]
     fn a_builder_call_with_an_id_it_never_handed_out_names_the_id_and_the_count() {
         let (mut builder, instance, net) = SampleBuilder::builder();
-        let resolution = Resolution { resolver: instance, driven: ValueType::F64, drives: vec![], holders: vec![], others: vec![] };
-        let stale_net = NetId(7);
+        let resolution = IrResolution { resolver: instance, driven: ValueType::F64, drives: vec![], holders: vec![], others: vec![] };
+        let stale_net = IrNetId(7);
         let stale_instance = InstanceId(9);
 
         let net_error = builder.resolve_net(stale_net, resolution).unwrap_err();

@@ -5,11 +5,11 @@
 use super::walk::CodeWalk;
 use super::{IdCheck, TypeCheck};
 use crate::ids::FunctionId;
-use crate::model::{CarrierRole, Origin, ValueType};
+use crate::model::{CarrierRole, IrOrigin, ValueType};
 
 impl TypeCheck<'_> {
-    /// The checks of one `Expr::Resolve`: `ty` is the type the expression records.
-    pub(super) fn resolve_form(&mut self, walk: &CodeWalk, origin: &Origin, ty: &ValueType, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) {
+    /// The checks of one `Expression::Resolve`: `value_type` is the type the expression records.
+    pub(super) fn resolve_form(&mut self, walk: &CodeWalk, origin: &IrOrigin, value_type: &ValueType, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) {
         if !walk.owner.in_body {
             self.wrong(walk, origin.clone(), "`resolve` outside a body".to_string());
             return;
@@ -35,7 +35,7 @@ impl TypeCheck<'_> {
         for (count, function) in by_count.iter().enumerate() {
             let Some(data) = self.reader.ir.functions.get(function.index()) else { continue };
             let single = data.params.len() == 1;
-            let takes_drives = match (data.params.first().map(|p| &p.ty), driven) {
+            let takes_drives = match (data.params.first().map(|p| &p.value_type), driven) {
                 (Some(ValueType::Array(element, length)), Some(driven)) => single && **element == *driven && *length == count as u64,
                 (Some(ValueType::Array(_, length)), None) => single && *length == count as u64,
                 _ => false,
@@ -43,8 +43,8 @@ impl TypeCheck<'_> {
             if !takes_drives {
                 self.wrong(walk, origin.clone(), format!("`resolve` instance {count} (`{}`) must take one `[X; {count}]` of the drives' type", data.name));
             }
-            if data.ret != *ty {
-                self.wrong(walk, origin.clone(), format!("`resolve` instance {count} (`{}`) returns {}, the form is typed {ty}", data.name, data.ret));
+            if data.return_type != *value_type {
+                self.wrong(walk, origin.clone(), format!("`resolve` instance {count} (`{}`) returns {}, the form is typed {value_type}", data.name, data.return_type));
             }
         }
     }
@@ -81,7 +81,7 @@ impl IdCheck<'_> {
             for drive in &resolution.drives {
                 match ir.nets.get(drive.index()) {
                     None => self.findings.report(item.clone(), net.origin.clone(), format!("drive net {} out of range ({} nets)", drive.0, ir.nets.len())),
-                    Some(data) if data.ty != resolution.driven => self.findings.report(item.clone(), net.origin.clone(), format!("drive net {} holds {}, the net's driven type is {}", data.path, data.ty, resolution.driven)),
+                    Some(data) if data.value_type != resolution.driven => self.findings.report(item.clone(), net.origin.clone(), format!("drive net {} holds {}, the net's driven type is {}", data.path, data.value_type, resolution.driven)),
                     Some(_) => {}
                 }
             }
@@ -91,7 +91,7 @@ impl IdCheck<'_> {
                 }
                 match ir.nets.get(other.index()) {
                     None => self.findings.report(item.clone(), net.origin.clone(), format!("others net {} out of range ({} nets)", other.0, ir.nets.len())),
-                    Some(data) if data.ty != net.ty => self.findings.report(item.clone(), net.origin.clone(), format!("others net {} holds {}, the value type is {}", data.path, data.ty, net.ty)),
+                    Some(data) if data.value_type != net.value_type => self.findings.report(item.clone(), net.origin.clone(), format!("others net {} holds {}, the value type is {}", data.path, data.value_type, net.value_type)),
                     Some(_) => {}
                 }
             }

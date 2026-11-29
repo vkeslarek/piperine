@@ -48,7 +48,7 @@ pub enum Method {
     IsFinite,
     IsInfinite,
     /// `x.abs()` on a signed integer.
-    IntAbs,
+    IntegerAbs,
     /// `x.pow(e: u32)` on an integer.
     Pow,
     SaturatingAdd,
@@ -204,7 +204,7 @@ impl IntrinsicBinding {
             LanguageItem::UnsignedSaturatingAdd => Some(Method::SaturatingAdd),
             LanguageItem::UnsignedSaturatingSub => Some(Method::SaturatingSub),
             LanguageItem::UnsignedSaturatingMul => Some(Method::SaturatingMul),
-            LanguageItem::SignedAbs => Some(Method::IntAbs),
+            LanguageItem::SignedAbs => Some(Method::IntegerAbs),
             LanguageItem::SignedSignum => Some(Method::Signum),
             LanguageItem::SignedMin => Some(Method::Min),
             LanguageItem::SignedMax => Some(Method::Max),

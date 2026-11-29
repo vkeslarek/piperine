@@ -32,7 +32,7 @@ impl Designs {
     fn valid_shapes(built: &BuiltDesign) -> usize {
         let mut shapes = 0;
         for body in built.ir.bodies() {
-            let runs = body.analog().is_some() || body.nodes().iter().any(|node| node.init.is_some()) || !body.carriers().is_empty();
+            let runs = body.analog().is_some() || body.nodes().iter().any(|node| node.initial_value.is_some()) || !body.carriers().is_empty();
             if !runs {
                 continue;
             }

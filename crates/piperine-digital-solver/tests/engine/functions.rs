@@ -320,7 +320,7 @@ impl FunctionDesigns {
     /// The environment shape helper `environment_shape`.
     fn environment_shape() -> piperine_abi::shape::ShapeRef {
         use piperine_abi::layout::F64;
-        use piperine_abi::raw::{Cell, Statement, ambient, cell, global, part, role};
+        use piperine_abi::raw::{Cell, ShapeStatement, ambient, cell, global, part, role};
         use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf};
         let mut s = ShapeBuf::new();
         let [fg, fs, rg, rs] = ["fg", "fs", "rg", "rs"].map(|n| s.pin(PinSpec::discrete(n, role::PORT, &F64)));
@@ -334,7 +334,7 @@ impl FunctionDesigns {
             writes: vec![pin(fg), pin(fs)],
             ..FunctionSpec::default()
         });
-        let st = |pin| Statement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
+        let st = |pin| ShapeStatement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
         s.reaction(ReactionSpec {
             name: "env",
             origin: "functions.rs",

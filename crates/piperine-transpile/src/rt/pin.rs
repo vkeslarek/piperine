@@ -747,7 +747,7 @@ mod tests {
     use super::{Carried, LevelWords};
     use crate::rt::int::{Int, UInt};
     use piperine_abi::layout::{HIGH, LOW};
-    use piperine_ir::{Constant, Real, ValueType};
+    use piperine_ir::{TypeConstant, IrReal, ValueType};
     use piperine_plan::CarrierLayout;
 
     #[test]
@@ -804,13 +804,13 @@ mod tests {
         // RS-12 AC 1: the plan's canonical bytes for the same type and value
         assert_eq!(true.pin(), HIGH);
         assert_eq!(false.pin(), LOW);
-        let plan = |ty: ValueType, c: Constant| CarrierLayout::bytes(&ty, c).expect("a value of the type");
-        assert_eq!(1.5f64.pin(), plan(ValueType::F64, Constant::Real(Real::new(1.5))));
-        assert_eq!(UInt::<9>::new(300).pin(), plan(ValueType::UInt(9), Constant::Int(300)));
-        assert_eq!(Int::<9>::new(-2).pin(), plan(ValueType::Int(9), Constant::Int(-2)));
-        assert_eq!(Int::<32>::new(-70000).pin(), plan(ValueType::Int(32), Constant::Int(-70000)));
-        assert_eq!(UInt::<64>::new(u64::MAX).pin(), plan(ValueType::UInt(64), Constant::Int(i128::from(u64::MAX))));
-        assert_eq!(Int::<1>::new(-1).pin(), plan(ValueType::Int(1), Constant::Int(-1)));
+        let plan = |ty: ValueType, c: TypeConstant| CarrierLayout::bytes(&ty, c).expect("a value of the type");
+        assert_eq!(1.5f64.pin(), plan(ValueType::F64, TypeConstant::Real(IrReal::new(1.5))));
+        assert_eq!(UInt::<9>::new(300).pin(), plan(ValueType::UnsignedInteger(9), TypeConstant::Integer(300)));
+        assert_eq!(Int::<9>::new(-2).pin(), plan(ValueType::Integer(9), TypeConstant::Integer(-2)));
+        assert_eq!(Int::<32>::new(-70000).pin(), plan(ValueType::Integer(32), TypeConstant::Integer(-70000)));
+        assert_eq!(UInt::<64>::new(u64::MAX).pin(), plan(ValueType::UnsignedInteger(64), TypeConstant::Integer(i128::from(u64::MAX))));
+        assert_eq!(Int::<1>::new(-1).pin(), plan(ValueType::Integer(1), TypeConstant::Integer(-1)));
         // and read back
         assert_eq!(UInt::<9>::from_pin(&[44, 1]), UInt::new(300));
         assert_eq!(Int::<9>::from_pin(&[254, 255]), Int::new(-2));

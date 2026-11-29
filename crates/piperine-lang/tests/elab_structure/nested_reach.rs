@@ -344,7 +344,7 @@ fn a_placement_in_generation_reads_a_param_of_its_module_and_the_loop_variable()
     let ir = SourceElaboration::ir(&top("1.0"), "Top");
     for (iteration, k) in [(0, 1.5 * 0.5), (1, 1.5 * 0.5 + 1.0)] {
         let cell = ir.instance_at(&format!("Top.p.rows.cells[{iteration}]")).unwrap_or_else(|| panic!("cells[{iteration}] is placed"));
-        assert_eq!(cell.param(0), Some(&piperine_ir::Constant::Real(piperine_ir::Real::new(k))), "cells[{iteration}].k is m3 + j");
+        assert_eq!(cell.param(0), Some(&piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(k))), "cells[{iteration}].k is m3 + j");
     }
     for (read, lowered) in [("v(p.rows.cells[1].sn)", "probe("), ("p.rows.cells[1].vs", "probe("), ("p.rows.cells[1].deep", "(((m * 0.5) + (1i32 as f64)) * probe(")] {
         let printed = SourceElaboration::ir(&top(read), "Top").print_structural();

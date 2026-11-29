@@ -1,0 +1,2 @@
+# T125: one module layout. The hygiene test that capped a `mod.rs` at 60 lines has no subject once no file is named `mod.rs`; the guard that none is, is `no_file_is_named_mod_rs`.
+replace piperine-repository-guards/suite::suite_hygiene::mod_rs_declares_only piperine-repository-guards/structure::no_file_is_named_mod_rs

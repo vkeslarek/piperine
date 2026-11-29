@@ -8,7 +8,7 @@
 
 
 use super::ValueLowering;
-use piperine_ir::{Expr, FunctionId, FunctionSpec, Local, TypeId as IrTypeId, ValueType};
+use piperine_ir::{Expression, FunctionId, BuildFunctionSpec, Local, IrTypeId, ValueType};
 
 use crate::elab::functions::variants::Half;
 use crate::pom::{DeclId, DeclKind};
@@ -109,14 +109,14 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.state.locator.decl(item);
         let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
         let option = ValueType::Option(Box::new(own.clone()));
-        let is_args = vec![self.emit(Expr::Local(0), levels.clone(), origin.clone())];
-        let is = self.emit(Expr::Call { function: presence, args: is_args }, ValueType::Bool, origin.clone());
-        let val_args = vec![self.emit(Expr::Local(0), levels.clone(), origin.clone())];
-        let value = self.emit(Expr::Call { function: payload, args: val_args }, own.clone(), origin.clone());
-        let body = self.emit(Expr::OptionPack { is, value }, option.clone(), origin.clone());
-        let levels_param = Local { name: "levels".into(), ty: levels, mutable: false };
+        let is_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
+        let is = self.emit(Expression::Call { function: presence, arguments: is_args }, ValueType::Bool, origin.clone());
+        let val_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
+        let value = self.emit(Expression::Call { function: payload, arguments: val_args }, own.clone(), origin.clone());
+        let body = self.emit(Expression::OptionPack { is, value }, option.clone(), origin.clone());
+        let levels_param = Local { name: "levels".into(), value_type: levels, mutable: false };
         let name = if arguments.is_empty() { self.impl_qualified_name(item) } else { Instance { item, arguments: arguments.to_vec() }.name(self) };
-        self.state.functions.variants.add_synthetic(FunctionSpec { name, origin, params: vec![levels_param.clone()], ret: option, locals: vec![levels_param], body })
+        self.state.functions.variants.add_synthetic(BuildFunctionSpec { name, origin, params: vec![levels_param.clone()], return_type: option, locals: vec![levels_param], body })
     }
 
     /// The `encode` of the hand-written `Repr` of what the carrier `decl` holds, with the arguments its `impl` takes for
@@ -130,7 +130,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded
     /// `expr`, run for the arguments of its `impl`. `None` after a diagnostic.
-    pub(in crate::elab) fn encoded_init(&mut self, expr: crate::pom::ExprId, encode: DeclId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::Constant> {
+    pub(in crate::elab) fn encoded_init(&mut self, expr: crate::pom::ExprId, encode: DeclId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
         let bindings = self.frame_bindings(frame);
         let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(encode, arguments));
         let word = self.state.consts.encoded_word(expr, encode, &bindings);
@@ -146,7 +146,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The levels word a carrier of a hand-written layout starts at when it writes no initial value: the levels `encode` gives
     /// for the `default` value of its type (GN-32 AC 2, §3.3.4), run for the arguments of its `impl`. `None` after a diagnostic.
-    pub(in crate::elab) fn encoded_default(&mut self, encode: DeclId, arguments: &[ConcreteValue], default: piperine_ir::Constant) -> Option<piperine_ir::Constant> {
+    pub(in crate::elab) fn encoded_default(&mut self, encode: DeclId, arguments: &[ConcreteValue], default: piperine_ir::TypeConstant) -> Option<piperine_ir::TypeConstant> {
         let DeclKind::Fn(data) = &self.state.design.decl_data(encode).kind else { return None };
         let body = data.body.clone()?;
         let Some(crate::pom::StmtKind::Expr { expr: at, .. }) = body.stmts.last().map(|stmt| self.state.design.stmt_node(*stmt).kind.clone()) else { return None };

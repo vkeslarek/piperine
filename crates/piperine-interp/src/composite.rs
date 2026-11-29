@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use piperine_ir::{Body, EventSource, Expr, ExprId, FunctionId, Stmt, StmtId};
+use piperine_ir::{Body, EventSource, Expression, ExpressionId, FunctionId, Statement, StatementId};
 
 /// The composite-values forms one body evaluates, found by walking everything it evaluates: its
 /// `analog` block, drives, events, reactions, `where` checks, derivative sites and child param
@@ -17,7 +17,7 @@ pub(crate) struct CompositeForms<'a> {
     /// The functions the body calls or names, in the order the walk first met them.
     reached: Vec<FunctionId>,
     /// The expressions the body evaluates, each once, in the order the walk first met them.
-    expressions: Vec<ExprId>,
+    expressions: Vec<ExpressionId>,
 }
 
 impl<'a> CompositeForms<'a> {
@@ -72,7 +72,7 @@ impl<'a> CompositeForms<'a> {
     }
 
     /// The expressions `body` evaluates (through the functions it calls too), each once.
-    pub(crate) fn reached_expressions(body: Body<'a>) -> Vec<ExprId> {
+    pub(crate) fn reached_expressions(body: Body<'a>) -> Vec<ExpressionId> {
         let mut forms = CompositeForms { body, met: [false; 32], reached: Vec::new(), expressions: Vec::new() };
         forms.walk();
         forms.expressions
@@ -81,8 +81,8 @@ impl<'a> CompositeForms<'a> {
     /// Every statement and expression the body evaluates, each visited once.
     fn walk(&mut self) {
         let body = self.body;
-        let mut stmts: Vec<StmtId> = body.analog().unwrap_or_default().to_vec();
-        let mut exprs: Vec<ExprId> = body.params().iter().filter_map(|param| param.check).collect();
+        let mut stmts: Vec<StatementId> = body.analog().unwrap_or_default().to_vec();
+        let mut exprs: Vec<ExpressionId> = body.params().iter().filter_map(|param| param.check).collect();
         for drive in body.drives() {
             exprs.extend([drive.value].into_iter().chain(drive.after));
             if drive.element.is_some() || !drive.path.is_empty() {
@@ -96,14 +96,14 @@ impl<'a> CompositeForms<'a> {
         for event in body.events() {
             exprs.extend(event.guard);
             match event.source {
-                EventSource::Cross { e, ttol, etol } => exprs.extend([e].into_iter().chain(ttol).chain(etol)),
+                EventSource::Cross { expression: e, ttol, etol } => exprs.extend([e].into_iter().chain(ttol).chain(etol)),
                 EventSource::At(e) => exprs.push(e),
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle => {}
                 // an element event: `on x[k].changed()`
                 EventSource::ElementChanged { .. } => self.met[26] = true,
             }
         }
-        stmts.extend(body.reactions().iter().flat_map(|reaction| reaction.stmts.iter().copied()));
+        stmts.extend(body.reactions().iter().flat_map(|reaction| reaction.statements.iter().copied()));
         exprs.extend(body.limits().iter().filter_map(|site| site.enabled));
         exprs.extend(body.derivatives().iter().flat_map(|site| [site.state].into_iter().chain(site.abstol)));
         for child in 0..body.children().len() {
@@ -111,22 +111,22 @@ impl<'a> CompositeForms<'a> {
                 self.met[29] = true;
             }
             exprs.extend(body.child_params(child).iter().filter_map(|(_, value)| match value {
-                piperine_ir::ChildValue::Expr(e) => Some(*e),
+                piperine_ir::ChildValue::Expression(e) => Some(*e),
                 piperine_ir::ChildValue::Const(_) => None,
             }));
         }
         let ir = body.ir();
-        let (mut seen_exprs, mut seen_stmts, mut seen_functions): (HashSet<ExprId>, HashSet<StmtId>, HashSet<_>) = Default::default();
+        let (mut seen_exprs, mut seen_stmts, mut seen_functions): (HashSet<ExpressionId>, HashSet<StatementId>, HashSet<_>) = Default::default();
         while !(stmts.is_empty() && exprs.is_empty()) {
             while let Some(id) = stmts.pop() {
                 if !seen_stmts.insert(id) {
                     continue;
                 }
-                let stmt = ir.stmt(id);
-                if matches!(stmt, Stmt::Assign { .. }) {
+                let stmt = ir.statement(id);
+                if matches!(stmt, Statement::Assign { .. }) {
                     self.met[0] = true;
                 }
-                if matches!(stmt, Stmt::Commit { target: Some(_), .. }) {
+                if matches!(stmt, Statement::Commit { target: Some(_), .. }) {
                     self.met[27] = true;
                 }
                 exprs.extend(stmt.operands());
@@ -136,13 +136,13 @@ impl<'a> CompositeForms<'a> {
                 continue;
             }
             self.expressions.push(id);
-            let kind = ir.expr(id);
+            let kind = ir.expression(id);
             if let Some(position) = Self::position(kind) {
                 self.met[position] = true;
             }
             let called: Vec<FunctionId> = match kind {
-                Expr::Call { function, .. } | Expr::FunctionRef(function) => vec![*function],
-                Expr::Resolve { by_count, .. } => by_count.clone(),
+                Expression::Call { function, .. } | Expression::FunctionRef(function) => vec![*function],
+                Expression::Resolve { by_count, .. } => by_count.clone(),
                 _ => Vec::new(),
             };
             for function in called {
@@ -157,36 +157,36 @@ impl<'a> CompositeForms<'a> {
     }
 
     /// The position in `NAMES` of the composite-values form `kind` is, `None` for any other.
-    fn position(kind: &Expr) -> Option<usize> {
+    fn position(kind: &Expression) -> Option<usize> {
         match kind {
-            Expr::Loop { .. } => Some(1),
-            Expr::While { .. } => Some(2),
-            Expr::ForRange { .. } => Some(3),
-            Expr::Break(_) => Some(4),
-            Expr::Continue => Some(5),
-            Expr::Return(_) => Some(6),
-            Expr::FunctionRef(_) => Some(7),
-            Expr::CallValue { .. } => Some(8),
-            Expr::Tuple(_) => Some(9),
-            Expr::Array(_) => Some(10),
-            Expr::ArrayRepeat { .. } => Some(11),
-            Expr::StructOf { .. } => Some(12),
-            Expr::VariantOf { .. } => Some(13),
-            Expr::Field { .. } => Some(14),
-            Expr::Index { .. } => Some(15),
-            Expr::Length(_) => Some(16),
-            Expr::IsVariant { .. } => Some(17),
-            Expr::VariantField { .. } => Some(18),
-            Expr::OptionPack { .. } => Some(19),
-            Expr::OptionPart { .. } => Some(20),
-            Expr::Default(_) => Some(21),
+            Expression::Loop { .. } => Some(1),
+            Expression::While { .. } => Some(2),
+            Expression::ForRange { .. } => Some(3),
+            Expression::Break(_) => Some(4),
+            Expression::Continue => Some(5),
+            Expression::Return(_) => Some(6),
+            Expression::FunctionRef(_) => Some(7),
+            Expression::CallValue { .. } => Some(8),
+            Expression::Tuple(_) => Some(9),
+            Expression::Array(_) => Some(10),
+            Expression::ArrayRepeat { .. } => Some(11),
+            Expression::StructOf { .. } => Some(12),
+            Expression::VariantOf { .. } => Some(13),
+            Expression::Field { .. } => Some(14),
+            Expression::Index { .. } => Some(15),
+            Expression::Length(_) => Some(16),
+            Expression::IsVariant { .. } => Some(17),
+            Expression::VariantField { .. } => Some(18),
+            Expression::OptionPack { .. } => Some(19),
+            Expression::OptionPart { .. } => Some(20),
+            Expression::Default(_) => Some(21),
             // `table_model` and its slope (PI-10, T40): the interpreter does not run a table
-            Expr::Table { .. } | Expr::TableSlope { .. } => Some(22),
-            Expr::CarrierElement { .. } => Some(23),
-            Expr::ElementPrevious { .. } => Some(24),
-            Expr::ElementChanged { .. } => Some(25),
-            Expr::Others(_) => Some(30),
-            Expr::Resolve { .. } => Some(31),
+            Expression::Table { .. } | Expression::TableSlope { .. } => Some(22),
+            Expression::CarrierElement { .. } => Some(23),
+            Expression::ElementPrevious { .. } => Some(24),
+            Expression::ElementChanged { .. } => Some(25),
+            Expression::Others(_) => Some(30),
+            Expression::Resolve { .. } => Some(31),
             _ => None,
         }
     }

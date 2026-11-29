@@ -7,7 +7,7 @@
 
 
 
-use piperine_ir::{Body, CarrierRole, Env, EventSource, Expr, ExprId, Ir, Stmt, ValueType};
+use piperine_ir::{Body, CarrierRole, ValueEnvironment, EventSource, Expression, ExpressionId, Ir, Statement, ValueType};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -28,20 +28,20 @@ impl ResultReading {
     }
 
     /// Every expression reachable from `root` through operands and the statements of blocks.
-    fn reach(ir: &Ir, root: ExprId) -> Vec<ExprId> {
+    fn reach(ir: &Ir, root: ExpressionId) -> Vec<ExpressionId> {
         let mut out = Vec::new();
         let mut stack = vec![root];
         while let Some(e) = stack.pop() {
             out.push(e);
-            match ir.expr(e) {
-                Expr::Unary { expr, .. } | Expr::Cast { expr, .. } => stack.push(*expr),
-                Expr::Binary { lhs, rhs, .. } => stack.extend([*lhs, *rhs]),
-                Expr::If { cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
-                Expr::Method { receiver, args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expr::Call { args, .. } | Expr::Math { args, .. } => stack.extend(args.iter().copied()),
-                Expr::Block { stmts, value } => {
+            match ir.expression(e) {
+                Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
+                Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
+                Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
+                Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
+                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
+                Expression::Block { statements: stmts, value } => {
                     for s in stmts {
-                        stack.extend(ir.stmt(*s).operands());
+                        stack.extend(ir.statement(*s).operands());
                     }
                     stack.extend(value.iter().copied());
                 }
@@ -52,13 +52,13 @@ impl ResultReading {
     }
 
     /// Every expression a reaction's statements reach.
-    fn reaction_exprs(ir: &Ir, body: &Body, k: usize) -> Vec<ExprId> {
-        body.reactions()[k].stmts.iter().flat_map(|s| ir.stmt(*s).operands()).flat_map(|e| ResultReading::reach(ir, e)).collect()
+    fn reaction_exprs(ir: &Ir, body: &Body, k: usize) -> Vec<ExpressionId> {
+        body.reactions()[k].statements.iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| ResultReading::reach(ir, e)).collect()
     }
 
     /// Every expression the `analog` block reaches.
-    fn analog_exprs(ir: &Ir, body: &Body) -> Vec<ExprId> {
-        body.analog().unwrap_or_default().iter().flat_map(|s| ir.stmt(*s).operands()).flat_map(|e| ResultReading::reach(ir, e)).collect()
+    fn analog_exprs(ir: &Ir, body: &Body) -> Vec<ExpressionId> {
+        body.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| ResultReading::reach(ir, e)).collect()
     }
 
     fn ps_children_are_empty(ir: &Ir) -> bool {
@@ -99,9 +99,9 @@ fn a_placement_is_hoisted_under_its_name() {
     let ps = ResultReading::body(&ir, "PowerSwitch");
     let hoisted: Vec<String> = ResultReading::carrier_names(&ps).into_iter().filter(|n| n.starts_with("gate.")).collect();
     assert_eq!(hoisted, ["gate.x", "gate.xd", "gate.y0", "gate.y1", "gate.t0", "gate.dt"]);
-    assert!(ps.carriers().iter().filter(|c| c.name.starts_with("gate.")).all(|c| c.role == CarrierRole::Signal && c.ty == ValueType::F64));
-    let init = |n: &str| ps.carriers()[ResultReading::index_of(&ps, n) as usize].init;
-    assert_eq!((init("gate.t0"), init("gate.dt"), init("gate.y0")), (Some(piperine_ir::Constant::Real(piperine_ir::Real::new(0.0))), Some(piperine_ir::Constant::Real(piperine_ir::Real::new(0.0))), Some(piperine_ir::Constant::Real(piperine_ir::Real::new(0.0)))), "`t0`, `dt` and `y0` start at 0.0 as `transition` writes");
+    assert!(ps.carriers().iter().filter(|c| c.name.starts_with("gate.")).all(|c| c.role == CarrierRole::Signal && c.value_type == ValueType::F64));
+    let init = |n: &str| ps.carriers()[ResultReading::index_of(&ps, n) as usize].initial_value;
+    assert_eq!((init("gate.t0"), init("gate.dt"), init("gate.y0")), (Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0)))), "`t0`, `dt` and `y0` start at 0.0 as `transition` writes");
     // A placement with no `let` of its own is `<module>$<k>`, `k` counting its placements in
     // source order; one inside a hoisted module nests under it: `A2D`'s two `above` heads and the
     // `init` each places.
@@ -125,20 +125,20 @@ fn value_inputs_are_substituted_at_each_read() {
     let ps = ResultReading::body(&ir, "PowerSwitch");
     let x = ResultReading::index_of(&ps, "gate.x");
     let analog = ResultReading::analog_exprs(&ir, &ps);
-    assert!(analog.iter().any(|e| ir.expr(*e) == &Expr::Carrier(x)), "`x` reads `gate.x`");
-    assert!(analog.iter().any(|e| ir.expr(*e) == &Expr::Env(Env::Time)) && analog.iter().any(|e| ir.expr(*e) == &Expr::Env(Env::Static)), "the result reads `now()` and `is_static()`");
+    assert!(analog.iter().any(|e| ir.expression(*e) == &Expression::Carrier(x)), "`x` reads `gate.x`");
+    assert!(analog.iter().any(|e| ir.expression(*e) == &Expression::Environment(ValueEnvironment::Time)) && analog.iter().any(|e| ir.expression(*e) == &Expression::Environment(ValueEnvironment::Static)), "the result reads `now()` and `is_static()`");
     let tsw = ps.params().iter().position(|p| p.name == "tsw").expect("tsw") as u32;
     // `dt <- if to > y { tr.unwrap_or(0.0) } else if to < y { tf.unwrap_or(0.0) } else { 0.0 }`.
     let dt = ResultReading::index_of(&ps, "gate.dt");
-    let commits_of_dt: Vec<ExprId> = ps.reactions().iter().enumerate().flat_map(|(k, _)| ResultReading::reaction_exprs(&ir, &ps, k)).filter(|e| matches!(ir.expr(*e), Expr::Block { .. })).flat_map(|b| {
-        let Expr::Block { stmts, .. } = ir.expr(b) else { return Vec::new() };
-        stmts.iter().filter_map(|s| match ir.stmt(*s) {
-            Stmt::Commit { carrier, value, .. } if *carrier == dt => Some(*value),
+    let commits_of_dt: Vec<ExpressionId> = ps.reactions().iter().enumerate().flat_map(|(k, _)| ResultReading::reaction_exprs(&ir, &ps, k)).filter(|e| matches!(ir.expression(*e), Expression::Block { .. })).flat_map(|b| {
+        let Expression::Block { statements: stmts, .. } = ir.expression(b) else { return Vec::new() };
+        stmts.iter().filter_map(|s| match ir.statement(*s) {
+            Statement::Commit { carrier, value, .. } if *carrier == dt => Some(*value),
             _ => None,
         }).collect()
     }).collect();
     assert!(!commits_of_dt.is_empty(), "the edge reaction commits `dt`");
-    let params_read: Vec<u32> = commits_of_dt.iter().flat_map(|v| ResultReading::reach(&ir, *v)).filter_map(|e| if let Expr::Param(p) = ir.expr(e) { Some(*p) } else { None }).collect();
+    let params_read: Vec<u32> = commits_of_dt.iter().flat_map(|v| ResultReading::reach(&ir, *v)).filter_map(|e| if let Expression::Param(p) = ir.expression(e) { Some(*p) } else { None }).collect();
     assert_eq!(params_read, [tsw, tsw], "`tr` and `tf` are the caller's `tsw`");
     // A value input read in the callee's reaction: `above`'s `e > 0.0` in `A2D` is the caller's
     // `v(a) - vth - hyst / 2.0`, its params `A2D`'s own; the head split per disjunct is one
@@ -159,14 +159,14 @@ fn an_omitted_option_input_reads_as_none() {
     let xd = ResultReading::index_of(&top, "y.xd");
     let drive = top.drives().iter().find(|d| d.carrier == xd).expect("the drive of `y.xd`");
     let after = drive.after.expect("`after td.unwrap_or(0.0)`");
-    assert_eq!(ir.expr(after), &Expr::Real(piperine_ir::Real::new(0.0)));
+    assert_eq!(ir.expression(after), &Expression::Real(piperine_ir::IrReal::new(0.0)));
     // Given, an `f64` for `Option<f64>` is `Some` of it (§3.2.3): the delay is the value given.
     let src = "module Top(in g: Bit) { let y = transition(if g { 1.0 } else { 0.0 }, 2n); }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ResultReading::body(&ir, "Top");
     let xd = ResultReading::index_of(&top, "y.xd");
     let after = top.drives().iter().find(|d| d.carrier == xd).and_then(|d| d.after).expect("the delay");
-    assert_eq!(ir.expr(after), &Expr::Real(piperine_ir::Real::new(2e-9)));
+    assert_eq!(ir.expression(after), &Expression::Real(piperine_ir::IrReal::new(2e-9)));
 }
 
 #[test]
@@ -206,13 +206,13 @@ fn an_expression_at_a_discrete_input_drives_the_hoisted_carrier() {
     let drives: Vec<_> = ps.drives().iter().filter(|d| d.carrier == x).collect();
     assert_eq!(drives.len(), 1);
     assert_eq!(drives[0].after, None);
-    let Expr::If { cond, then, otherwise } = ir.expr(drives[0].value) else { panic!("the `if`: {:?}", ir.expr(drives[0].value)) };
-    assert_eq!(ir.expr(*cond), &Expr::Carrier(g), "`g` is read directly");
-    assert_eq!((ir.expr(*then), ir.expr(*otherwise)), (&Expr::Real(piperine_ir::Real::new(1.0)), &Expr::Real(piperine_ir::Real::new(0.0))));
+    let Expression::If { condition: cond, then, otherwise } = ir.expression(drives[0].value) else { panic!("the `if`: {:?}", ir.expression(drives[0].value)) };
+    assert_eq!(ir.expression(*cond), &Expression::Carrier(g), "`g` is read directly");
+    assert_eq!((ir.expression(*then), ir.expression(*otherwise)), (&Expression::Real(piperine_ir::IrReal::new(1.0)), &Expression::Real(piperine_ir::IrReal::new(0.0))));
     // `xd = x after td.unwrap_or(0.0)` is the callee's own definition, with `td` the caller's `0.0`.
     let xd = ResultReading::index_of(&ps, "gate.xd");
     let drive = ps.drives().iter().find(|d| d.carrier == xd).expect("the drive of `gate.xd`");
-    assert_eq!(ir.expr(drive.value), &Expr::Carrier(x));
+    assert_eq!(ir.expression(drive.value), &Expression::Carrier(x));
 }
 
 #[test]
@@ -226,8 +226,8 @@ fn the_stdlib_d2a_gives_transition_the_level_of_its_input() {
     let (x, d) = (ResultReading::index_of(&d2a, "ramp.x"), ResultReading::index_of(&d2a, "d"));
     let drive = d2a.drives().iter().find(|v| v.carrier == x).expect("the drive of `ramp.x`");
     let reached = ResultReading::reach(&ir, drive.value);
-    assert!(!reached.iter().any(|e| matches!(ir.expr(*e), Expr::Local(_) | Expr::Block { .. })), "no local in a drive");
-    assert_eq!(reached.iter().filter(|e| ir.expr(**e) == &Expr::Carrier(d)).count(), 1, "`d` is read once");
+    assert!(!reached.iter().any(|e| matches!(ir.expression(*e), Expression::Local(_) | Expression::Block { .. })), "no local in a drive");
+    assert_eq!(reached.iter().filter(|e| ir.expression(**e) == &Expression::Carrier(d)).count(), 1, "`d` is read once");
     let text = ir.print_structural();
     assert!(text.contains("drive ramp.x = if d { 1.0 } else { 0.0 }"), "{text}");
     // A binding inside `Some` would need a local: `P0001` by name.
@@ -248,13 +248,13 @@ fn at_now_and_static_lower_to_their_nodes() {
     let (t0, dt) = (ResultReading::index_of(&ps, "gate.t0"), ResultReading::index_of(&ps, "gate.dt"));
     let at: Vec<_> = ps.events().iter().filter_map(|e| if let EventSource::At(t) = &e.source { Some((*t, e.guard)) } else { None }).collect();
     assert_eq!(at.len(), 1, "one timer");
-    let Expr::Binary { lhs, rhs, .. } = ir.expr(at[0].0) else { panic!("t0 + dt") };
-    assert_eq!((ir.expr(*lhs), ir.expr(*rhs)), (&Expr::Carrier(t0), &Expr::Carrier(dt)));
+    let Expression::Binary { left: lhs, right: rhs, .. } = ir.expression(at[0].0) else { panic!("t0 + dt") };
+    assert_eq!((ir.expression(*lhs), ir.expression(*rhs)), (&Expression::Carrier(t0), &Expression::Carrier(dt)));
     assert!(at[0].1.is_some(), "`dt > 0.0` guards it");
     // The edge reaction commits `t0 <- now()`; the two others run under `if static()` and
     // `if !static()` (their guards read the analysis).
-    let reads: Vec<&Expr> = (0..ps.reactions().len()).flat_map(|k| ResultReading::reaction_exprs(&ir, &ps, k)).map(|e| ir.expr(e)).collect();
-    assert!(reads.contains(&&Expr::Env(Env::Time)) && reads.contains(&&Expr::Env(Env::Static)));
+    let reads: Vec<&Expression> = (0..ps.reactions().len()).flat_map(|k| ResultReading::reaction_exprs(&ir, &ps, k)).map(|e| ir.expression(e)).collect();
+    assert!(reads.contains(&&Expression::Environment(ValueEnvironment::Time)) && reads.contains(&&Expression::Environment(ValueEnvironment::Static)));
     let text = ir.print_structural();
     assert!(text.contains("if static() { gate.y0 <- gate.x; gate.y1 <- gate.x }"), "{text}");
     assert!(text.contains("if (!static()) {"), "{text}");
@@ -300,7 +300,7 @@ fn emit_lowers_to_a_site_with_its_texts() {
     assert_eq!(never.reactions().len(), 1);
     assert_eq!(never.streams().len(), 1);
     assert_eq!(never.streams()[0].name, "checks");
-    assert_eq!(never.streams()[0].fields.iter().map(|f| (f.name.as_str(), f.ty.clone())).collect::<Vec<_>>(), [("pass", ValueType::Bool)]);
+    assert_eq!(never.streams()[0].fields.iter().map(|f| (f.name.as_str(), f.value_type.clone())).collect::<Vec<_>>(), [("pass", ValueType::Bool)]);
     let statements = never.reaction_statements(0);
     assert_eq!(statements.len(), 1, "one record per run, no commit");
     let site = never.record_site(0, 0).expect("the site of statement 0");
@@ -310,7 +310,7 @@ fn emit_lowers_to_a_site_with_its_texts() {
     let src = "module Top(in clk: Bit, in bad: Bit) { }\ndigital for Top { on clk.rise() { check(\"require\", \"never\", pass: !bad); } }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ResultReading::body(&ir, "Top");
-    let Stmt::Emit { stream, fields } = ir.stmt(top.reactions()[0].stmts[0]) else { panic!("an emit") };
+    let Statement::Emit { stream, fields } = ir.statement(top.reactions()[0].statements[0]) else { panic!("an emit") };
     assert_eq!(*stream, 0);
     use piperine_ir::EmitField;
     assert!(matches!(&fields[..], [EmitField::Text { name: k, text: kt }, EmitField::Text { name: n, text: nt }, EmitField::Value { field: 0, .. }] if (k.as_str(), kt.as_str(), n.as_str(), nt.as_str()) == ("kind", "require", "name", "never")), "{fields:?}");
@@ -324,7 +324,7 @@ fn a_function_that_emits_is_inlined() {
     let ir = SourceElaboration::ir(src, "Top");
     assert!(ir.functions().all(|f| f.name() != "require"), "no function `require`");
     let top = ResultReading::body(&ir, "Top");
-    let emits: Vec<_> = top.reaction_statements(0).into_iter().filter(|s| matches!(ir.stmt(*s), Stmt::Emit { .. })).collect();
+    let emits: Vec<_> = top.reaction_statements(0).into_iter().filter(|s| matches!(ir.statement(*s), Statement::Emit { .. })).collect();
     assert_eq!(emits.len(), 1);
     assert_eq!(top.record_site(0, 0).map(|s| s.texts), Some(vec![("kind", "require"), ("name", "never")]));
     // `log` from a reaction of the buck's `Supervisor` shape: the stream `log` with the value
@@ -337,11 +337,11 @@ fn a_function_that_emits_is_inlined() {
     assert_eq!(top.streams()[0].fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["severity"]);
     assert_eq!(top.record_site(0, 0).map(|s| s.texts), Some(vec![("msg", "x")]));
     // The argument is held by a local of the reaction, the emit reads it.
-    let stmts: Vec<&Stmt> = top.reactions()[0].stmts.iter().map(|s| ir.stmt(*s)).collect();
-    let [Stmt::Let { local, init }, Stmt::Emit { fields, .. }] = stmts[..] else { panic!("the argument, then the emit: {stmts:?}") };
-    assert!(matches!(ir.expr(*init), Expr::VariantOf { variant: 1, fields, .. } if fields.is_empty()), "`Severity::Warning`: {:?}", ir.expr(*init));
+    let stmts: Vec<&Statement> = top.reactions()[0].statements.iter().map(|s| ir.statement(*s)).collect();
+    let [Statement::Let { local, initial_value: init }, Statement::Emit { fields, .. }] = stmts[..] else { panic!("the argument, then the emit: {stmts:?}") };
+    assert!(matches!(ir.expression(*init), Expression::VariantOf { variant: 1, fields, .. } if fields.is_empty()), "`Severity::Warning`: {:?}", ir.expression(*init));
     let piperine_ir::EmitField::Value { value, .. } = &fields[0] else { panic!("severity first") };
-    assert_eq!(ir.expr(*value), &Expr::Local(*local));
+    assert_eq!(ir.expression(*value), &Expression::Local(*local));
 }
 
 #[test]

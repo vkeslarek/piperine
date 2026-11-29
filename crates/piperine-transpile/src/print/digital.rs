@@ -106,17 +106,17 @@ impl<'a> DigitalPrinter<'a> {
             Source::Carrier(c) if self.body.resolve_drive_carriers().contains(&c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
-                    let rust = values.pin_type(&carrier.ty)?;
-                    format!("{} let {driving} = <{rust} as rt::Carried>::is_driving({cx}.bytes({i}));", pin(&carrier.ty)?)
+                    let rust = values.pin_type(&carrier.value_type)?;
+                    format!("{} let {driving} = <{rust} as rt::Carried>::is_driving({cx}.bytes({i}));", pin(&carrier.value_type)?)
                 }
                 None => return Ok(None),
             },
             Source::Carrier(c) | Source::Others(c) | Source::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => pin(&carrier.ty)?,
+                Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
             },
             Source::Delayed(k) => match self.body.carriers().get(carrier_of_drive(k) as usize) {
-                Some(carrier) => pin(&carrier.ty)?,
+                Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
             },
             Source::CarrierChanged(_)
@@ -132,9 +132,9 @@ impl<'a> DigitalPrinter<'a> {
             // abi.md §4.2: `STATIC` is one `BOOL` byte
             Source::Static | Source::Analysis(_) | Source::TemperatureGiven => format!("let {name} = {cx}.bool({i});"),
             // a param's previous bytes are in the param's own layout (abi.md §4.1)
-            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.ty) {
+            Source::Param(p) | Source::ParamPrevious(p) => match self.body.params().get(p as usize).map(|x| &x.value_type) {
                 Some(ValueType::Bool) => format!("let {name} = {cx}.bool({i});"),
-                Some(ty @ (ValueType::UInt(_) | ValueType::Int(_))) => {
+                Some(ty @ (ValueType::UnsignedInteger(_) | ValueType::Integer(_))) => {
                     let rust = values.type_of(ty)?;
                     format!("let {name} = {};", ExpressionPrinter::pin_value(&rust, &format!("{cx}.bytes({i})")))
                 }
@@ -151,13 +151,13 @@ impl<'a> DigitalPrinter<'a> {
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)
             Source::Whole(c) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => format!("let {name} = rt::CarrierArray::<{}>::new({cx}.array({i}), {:?});", values.pin_type(&carrier.ty)?, format!("{}.{}", self.body.name(), carrier.name)),
+                Some(carrier) => format!("let {name} = rt::CarrierArray::<{}>::new({cx}.array({i}), {:?});", values.pin_type(&carrier.value_type)?, format!("{}.{}", self.body.name(), carrier.name)),
                 None => return Ok(None),
             },
             // a constant element is read like a scalar pin: its bytes, or its `CHANGED` byte
             Source::Element(c, _, part::CHANGED) if self.body.carriers().get(c as usize).is_some() => format!("let {name} = {cx}.bool({i});"),
             Source::Element(c, ..) => match self.body.carriers().get(c as usize) {
-                Some(carrier) => pin(&carrier.ty)?,
+                Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
             },
         }))
@@ -385,7 +385,7 @@ fn event0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, u8::from(fired_));
     Ok(())
 }";
-        assert_eq!(DiscretePrint::printed(Buck::osc, "event:0"), tick);
+        assert_eq!(DiscretePrint::printed(Buck::oscillator, "event:0"), tick);
 
         // power.msl:76 `hs_gate = (hs_cmd & !ls_cmd) after tpd`: an `after` moves the value to the
         // private pin `drive:hs_gate.now` (RS-12 AC 5), the drive's own function writes it, and the

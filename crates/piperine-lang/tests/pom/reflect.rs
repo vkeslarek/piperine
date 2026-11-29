@@ -857,7 +857,7 @@ impl JsonReading {
 }
 
 #[test]
-fn a_nature_field_that_names_no_quantity_is_an_err_not_a_panic() {
+fn a_nature_field_that_names_no_quantity_is_an_error_not_a_panic() {
     // The standard library declares natures, so a corrupted field id reaches `to_ast`: `from_json`
     // reports it and no read panics. The first `Quantity` field of `Electrical` is pointed at the
     // root namespace (decl 0), which is no quantity.

@@ -69,7 +69,7 @@ const ABI: &str = "piperine-abi";
 /// The modules the analog sub-solver holds.
 const ANALOG_MODULES: &[&str] = &[
     "error.rs",
-    "math/mod.rs",
+    "math.rs",
     "math/num.rs",
     "math/linear.rs",
     "math/circular_array.rs",

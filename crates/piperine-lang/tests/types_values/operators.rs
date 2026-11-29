@@ -131,7 +131,7 @@ fn an_operator_without_an_impl_is_e0180() {
 }
 
 #[test]
-fn two_impls_for_one_type_and_one_rhs_are_e0187() {
+fn two_impls_for_one_type_and_one_right_operand_are_e0187() {
     // H.10 rule 2: a second `impl BitAnd for Quad` with the same `Rhs` is `E0187`
     Verdict::assert_one(&Subject::model_outcome("impl BitAnd for Quad { fn bitand(self, r: Quad) -> Quad { r } }"), "a second `impl BitAnd for Quad`", "E0187", &["BitAnd", "Quad"]);
 }

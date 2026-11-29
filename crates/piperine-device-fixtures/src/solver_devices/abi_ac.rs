@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
-use piperine_abi::raw::{Module, Shape, Statement, global, role};
+use piperine_abi::raw::{Module, Shape, ShapeStatement, global, role};
 use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_abi::layout::BYTE;
 use piperine_abi::thunk::module;
@@ -53,7 +53,7 @@ impl AbiAcShapes {
             name: "run",
             origin: "abi_ac.rs",
             on: vec![start],
-            writes: vec![Statement { pin: log, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: log, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         s.freeze()

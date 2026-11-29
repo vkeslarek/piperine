@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Partial, Shape, Statement, cell, global, op, part, pin_flag, role};
+use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Partial, Shape, ShapeStatement, cell, global, op, part, pin_flag, role};
 use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
@@ -99,7 +99,7 @@ impl SettleSetter {
             name: "set",
             origin: ORIGIN,
             on: vec![settle],
-            writes: vec![Statement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: out, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         shape.freeze()
@@ -146,7 +146,7 @@ impl SettleMirror {
             origin: ORIGIN,
             on: vec![settle],
             reads: vec![Shapes::pin(src)],
-            writes: vec![Statement { pin: dst, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
+            writes: vec![ShapeStatement { pin: dst, offset: 0, len: 1, flags: 0, min_after: 0.0 }],
             ..ReactionSpec::default()
         });
         shape.freeze()

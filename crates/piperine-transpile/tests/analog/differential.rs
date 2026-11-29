@@ -17,8 +17,8 @@ use piperine_abi::device::Access;
 use piperine_abi::raw::{Cell, Shape, ambient, cell, part, role};
 use piperine_abi::verify::Verdict;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Constant, Env, FunctionId, FunctionSpec, IrBuilder,
-    Local, MathFn, NodeRole, Operator, Origin, Param, QuantityRole, Real, Site, Stmt, Terminal, ValueType,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
+    Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
 };
 use piperine_transpile::Transpiler;
 use piperine_transpile::print::Text;
@@ -315,24 +315,24 @@ struct Names;
 impl Names {
     const FILE: &'static str = "names.msl";
 
-    fn at(line: u32) -> Origin {
-        Origin { file: Self::FILE.into(), line, col: 5 }
+    fn at(line: u32) -> IrOrigin {
+        IrOrigin { file: Self::FILE.into(), line, column: 5 }
     }
 
     fn local(name: &str) -> Local {
-        Local { name: name.into(), ty: ValueType::F64, mutable: false }
+        Local { name: name.into(), value_type: ValueType::F64, mutable: false }
     }
 
-    fn param(name: &str, default: f64, line: u32) -> Param {
-        Param { name: name.into(), ty: ValueType::F64, default: Some(Constant::Real(Real::new(default))), check: None, structural: false, origin: Self::at(line) }
+    fn param(name: &str, default: f64, line: u32) -> BodyParam {
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, structural: false, origin: Self::at(line) }
     }
 
     fn port(name: &str, nature: piperine_ir::NatureId) -> BodyNode {
-        BodyNode { name: name.into(), nature, role: NodeRole::Port, init: None, origin: Self::at(1) }
+        BodyNode { name: name.into(), nature, role: NodeRole::Port, initial_value: None, origin: Self::at(1) }
     }
 
-    fn contribute(b: &mut IrBuilder, branch: u32, operator: Operator, value: piperine_ir::ExprId) -> piperine_ir::StmtId {
-        b.stmt(Stmt::Contribute { branch, quantity: QuantityRole::Flow, addends: vec![Addend { operator, negated: false, value }] })
+    fn contribute(b: &mut IrBuilder, branch: u32, operator: Operator, value: piperine_ir::ExpressionId) -> piperine_ir::StatementId {
+        b.statement(Statement::Contribute { branch, quantity: QuantityRole::Flow, addends: vec![Addend { operator, negated: false, value }] })
     }
 
     /// `fn twice(x: f64) -> f64 { let y = x * 2.0; let y = y + 1.0; let y_1 = y * 3.0; let y_2 = y_1 - x; y + y_1 + y_2 }`:
@@ -341,26 +341,26 @@ impl Names {
         let mut e = Ex::new(b, Self::FILE, 2, 5);
         let (x, two) = (e.local(0), e.real(2.0));
         let init = e.binary(BinaryOp::Mul, x, two);
-        let s1 = e.b.stmt(Stmt::Let { local: 1, init });
+        let s1 = e.b.statement(Statement::Let { local: 1, initial_value: init });
         let (y, one) = (e.local(1), e.real(1.0));
         let init = e.binary(BinaryOp::Add, y, one);
-        let s2 = e.b.stmt(Stmt::Let { local: 2, init });
+        let s2 = e.b.statement(Statement::Let { local: 2, initial_value: init });
         let (y, three) = (e.local(2), e.real(3.0));
         let init = e.binary(BinaryOp::Mul, y, three);
-        let s3 = e.b.stmt(Stmt::Let { local: 3, init });
+        let s3 = e.b.statement(Statement::Let { local: 3, initial_value: init });
         let (y1, x) = (e.local(3), e.local(0));
         let init = e.binary(BinaryOp::Sub, y1, x);
-        let s4 = e.b.stmt(Stmt::Let { local: 4, init });
+        let s4 = e.b.statement(Statement::Let { local: 4, initial_value: init });
         let (y, y1) = (e.local(2), e.local(3));
         let sum = e.binary(BinaryOp::Add, y, y1);
         let y2 = e.local(4);
         let value = e.binary(BinaryOp::Add, sum, y2);
         let body = e.block(vec![s1, s2, s3, s4], Some(value), ValueType::F64);
-        b.function(FunctionSpec {
+        b.function(BuildFunctionSpec {
             name: "twice".into(),
             origin: Self::at(2),
             params: vec![Self::local("x")],
-            ret: ValueType::F64,
+            return_type: ValueType::F64,
             locals: ["x", "y", "y", "y_1", "y_2"].into_iter().map(Self::local).collect(),
             body,
         })
@@ -379,28 +379,28 @@ impl Names {
         let call = e.call(twice, vec![v]);
         let p = e.param(0);
         let init = e.binary(BinaryOp::Div, call, p);
-        let s0 = e.b.stmt(Stmt::Let { local: 0, init });
+        let s0 = e.b.statement(Statement::Let { local: 0, initial_value: init });
         let (l, p) = (e.local(0), e.param(1));
         let init = e.binary(BinaryOp::Mul, l, p);
-        let s1 = e.b.stmt(Stmt::Let { local: 1, init });
-        let (l, p, t) = (e.local(1), e.param(3), e.env(Env::Temperature));
+        let s1 = e.b.statement(Statement::Let { local: 1, initial_value: init });
+        let (l, p, t) = (e.local(1), e.param(3), e.environment(ValueEnvironment::Temperature));
         let pt = e.binary(BinaryOp::Mul, p, t);
         let milli = e.real(1e-3);
         let scaled = e.binary(BinaryOp::Mul, pt, milli);
         let init = e.binary(BinaryOp::Add, l, scaled);
-        let s2 = e.b.stmt(Stmt::Let { local: 2, init });
+        let s2 = e.b.statement(Statement::Let { local: 2, initial_value: init });
         let (l, p) = (e.local(2), e.param(4));
         let m = e.binary(BinaryOp::Mul, l, p);
-        let (g, gmin) = (e.param(5), e.env(Env::Gmin));
+        let (g, gmin) = (e.param(5), e.environment(ValueEnvironment::Gmin));
         let shunt = e.binary(BinaryOp::Mul, g, gmin);
         let init = e.binary(BinaryOp::Add, m, shunt);
-        let s3 = e.b.stmt(Stmt::Let { local: 3, init });
+        let s3 = e.b.statement(Statement::Let { local: 3, initial_value: init });
         let (l, milli) = (e.local(3), e.real(1e-3));
         let m = e.binary(BinaryOp::Mul, l, milli);
         let ex = e.math(MathFn::Exp, m);
         let p = e.param(2);
         let init = e.binary(BinaryOp::Mul, ex, p);
-        let s4 = e.b.stmt(Stmt::Let { local: 4, init });
+        let s4 = e.b.statement(Statement::Let { local: 4, initial_value: init });
         let (f, seed_1) = (e.local(4), e.local(3));
         let value = e.binary(BinaryOp::Add, f, seed_1);
         let v = e.probe(Terminal::Node(0), Terminal::Ground);
@@ -425,7 +425,7 @@ impl Names {
                 Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow },
             ],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: ["proposed", "seed", "seed", "seed_1", "f"].into_iter().map(Self::local).collect(),
             analog: Some(vec![s0, s1, s2, s3, s4, c0, c1]),
             children: vec![],
@@ -443,10 +443,10 @@ impl Names {
         let (nvt, vcrit, vd, id) = (0u32, 1u32, 2u32, 3u32);
         let mut e = Ex::new(b, Self::FILE, 20, 5);
         let p = e.param(n);
-        let kelvin = e.env(Env::Temperature);
+        let kelvin = e.environment(ValueEnvironment::Temperature);
         let call = e.call(vt, vec![kelvin]);
         let init = e.binary(BinaryOp::Mul, p, call);
-        let let_nvt = e.b.stmt(Stmt::Let { local: nvt, init });
+        let let_nvt = e.b.statement(Statement::Let { local: nvt, initial_value: init });
         let (l, l2, two) = (e.local(nvt), e.local(nvt), e.real(2.0));
         let root = e.math(MathFn::Sqrt, two);
         let p = e.param(is);
@@ -454,27 +454,27 @@ impl Names {
         let ratio = e.binary(BinaryOp::Div, l2, denom);
         let ln = e.math(MathFn::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
-        let let_vcrit = e.b.stmt(Stmt::Let { local: vcrit, init });
+        let let_vcrit = e.b.statement(Statement::Let { local: vcrit, initial_value: init });
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
         let (a_new, a_old, a_nvt, a_vcrit) = (e.local(4), e.local(5), e.local(nvt), e.local(vcrit));
         let call = e.call(pnjlim, vec![a_new, a_old, a_nvt, a_vcrit]);
         let f = e.closure(vec![4, 5], call);
         let seed = e.local(vcrit);
         let init = e.limit(0, x, f, Some(seed));
-        let let_vd = e.b.stmt(Stmt::Let { local: vd, init });
+        let let_vd = e.b.statement(Statement::Let { local: vd, initial_value: init });
         let (p, v, nv) = (e.param(is), e.local(vd), e.local(nvt));
         let ratio = e.binary(BinaryOp::Div, v, nv);
         let ex = e.math(MathFn::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, ex, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
-        let let_id = e.b.stmt(Stmt::Let { local: id, init });
-        let (i, g, v) = (e.local(id), e.env(Env::Gmin), e.local(vd));
+        let let_id = e.b.statement(Statement::Let { local: id, initial_value: init });
+        let (i, g, v) = (e.local(id), e.environment(ValueEnvironment::Gmin), e.local(vd));
         let shunt = e.binary(BinaryOp::Mul, g, v);
         let direct = e.binary(BinaryOp::Add, i, shunt);
         let (c, v) = (e.param(cj0), e.local(vd));
         let charge = e.binary(BinaryOp::Mul, c, v);
-        let contribute = b.stmt(Stmt::Contribute {
+        let contribute = b.statement(Statement::Contribute {
             branch: 0,
             quantity: QuantityRole::Flow,
             addends: vec![
@@ -488,8 +488,8 @@ impl Names {
             params: vec![Self::param("limit_vd_last", 1e-14, 20), Self::param("vd_last_", 1.0, 21), Self::param("is_static", 0.0, 22)],
             nodes: vec![Self::port("cx", el), Self::port("old", el)],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
-            limits: vec![Site { name: "vd".into(), origin: Self::at(23), enabled: None }],
-            stims: vec![],
+            limits: vec![AnalogSite { name: "vd".into(), origin: Self::at(23), enabled: None }],
+            stimuli: vec![],
             locals: ["f", "seed", "vd", "limited", "proposed", "from_seed"].into_iter().map(Self::local).collect(),
             analog: Some(vec![let_nvt, let_vcrit, let_vd, let_id, contribute]),
             children: vec![],

@@ -5,7 +5,7 @@
 //! source expression per row.
 
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 use piperine_lang::elab::{ConstEval, ConstFault};
 use piperine_lang::pom::{Design, Reflect};
 use piperine_lang::types::Types;
@@ -13,15 +13,15 @@ use piperine_lang_fixtures::elaboration::SourceElaboration;
 
 /// What a row of the table expects: a known value.
 #[derive(Debug, Clone, Copy)]
-struct Expect(Constant);
+struct Expect(TypeConstant);
 
 impl Expect {
     fn int(v: i128) -> Expect {
-        Expect(Constant::Int(v))
+        Expect(TypeConstant::Integer(v))
     }
 
     fn boolean(v: bool) -> Expect {
-        Expect(Constant::Bool(v))
+        Expect(TypeConstant::Bool(v))
     }
 }
 
@@ -56,7 +56,7 @@ impl Table {
     }
 
     /// What `const R{i}` folds to: `Ok` a known value, `Err` the fault.
-    fn fold(&self, types: &Types<'_>, i: usize) -> Result<Constant, ConstFault> {
+    fn fold(&self, types: &Types<'_>, i: usize) -> Result<TypeConstant, ConstFault> {
         let name = format!("R{i}");
         let decl = self.design.decls().into_iter().find(|d| d.name() == Some(name.as_str())).expect("a const of that name");
         ConstEval::new(&self.design, types).constant(decl.id())

@@ -6,7 +6,7 @@
 //! places the template's module with the template's values (`children.rs`).
 
 use super::StructureLowering;
-use piperine_ir::{AggregateData, Constant, ValueType};
+use piperine_ir::{AggregateData, TypeConstant, ValueType};
 
 use crate::elab::consts::{Bindings, ConstFault, ConstTree};
 use crate::elab::functions::instances::ConcreteValue;
@@ -42,7 +42,7 @@ pub(in crate::elab) struct Templates {
 
 impl Templates {
     /// The number of `value`: the one it was given before, else the next.
-    pub(in crate::elab) fn intern(&mut self, value: TemplateValue) -> Constant {
+    pub(in crate::elab) fn intern(&mut self, value: TemplateValue) -> TypeConstant {
         let number = match self.values.iter().position(|known| known.module == value.module && known.arguments == value.arguments && known.fields.iter().map(|f| (f.0, &f.1)).eq(value.fields.iter().map(|f| (f.0, &f.1)))) {
             Some(number) => number,
             None => {
@@ -50,13 +50,13 @@ impl Templates {
                 self.values.len() - 1
             }
         };
-        Constant::Int(number as i128)
+        TypeConstant::Integer(number as i128)
     }
 
     /// The template `number` names, `None` for a number that was never handed out.
-    pub(in crate::elab) fn get(&self, number: Constant) -> Option<&TemplateValue> {
+    pub(in crate::elab) fn get(&self, number: TypeConstant) -> Option<&TemplateValue> {
         match number {
-            Constant::Int(n) => usize::try_from(n).ok().and_then(|n| self.values.get(n)),
+            TypeConstant::Integer(n) => usize::try_from(n).ok().and_then(|n| self.values.get(n)),
             _ => None,
         }
     }
@@ -65,7 +65,7 @@ impl Templates {
 impl StructureLowering<'_, '_, '_> {
     /// The constants the params of `template` are bound to, each added to the IR's arena: what a placement through the template
     /// binds (`children.rs`, `hoist.rs`). A value the placement's `Option` param takes from a bare `T` is `Some` of it (§3.2.3).
-    pub(super) fn template_constants(&mut self, template: &TemplateValue) -> Result<Vec<(DeclId, Constant, ExprId)>, ConstFault> {
+    pub(super) fn template_constants(&mut self, template: &TemplateValue) -> Result<Vec<(DeclId, TypeConstant, ExprId)>, ConstFault> {
         let mut constants = Vec::with_capacity(template.fields.len());
         for (param, tree, expr) in &template.fields {
             let value = self.template_field_constant(*expr, tree)?;
@@ -76,7 +76,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena. The value of a
     /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
-    fn template_field_constant(&mut self, expr: ExprId, tree: &ConstTree) -> Result<Constant, ConstFault> {
+    fn template_field_constant(&mut self, expr: ExprId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         // an array of templates: the aggregate of the numbers of its elements (`fold_template_array`)
         if let Some(crate::types::Ty::Array(element, _)) = self.typed(expr)
             && matches!(*element, crate::types::Ty::Module(_))
@@ -96,21 +96,21 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The array of template numbers `tree` holds, as the aggregate `fold_template_array` makes.
-    fn import_template_numbers(&mut self, expr: ExprId, tree: &ConstTree) -> Result<Constant, ConstFault> {
+    fn import_template_numbers(&mut self, expr: ExprId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         let ConstTree::Composite { parts, .. } = tree else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotArray)) };
         let mut numbers = Vec::with_capacity(parts.len());
         for part in parts {
             let ConstTree::Scalar(number) = part else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesInsideArrayOfTemplates)) };
             numbers.push(*number);
         }
-        let ty = ValueType::Array(Box::new(ValueType::UInt(32)), numbers.len() as u64);
-        Ok(Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty, variant: None, parts: numbers })))
+        let ty = ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), numbers.len() as u64);
+        Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty, variant: None, parts: numbers })))
     }
 
     /// The template at `index` of the array of templates `array`, folded (`Constant::Int` of its number).
-    fn fold_template_element(&mut self, expr: ExprId, array: ExprId, index: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    fn fold_template_element(&mut self, expr: ExprId, array: ExprId, index: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let items = self.template_items(array, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
-        let Constant::Int(at) = self.state.consts.value(index, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)) };
+        let TypeConstant::Integer(at) = self.state.consts.value(index, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)) };
         let length = match &items {
             TemplateItems::Written(items) => items.len(),
             TemplateItems::Param(param) => self.template_array_length(*param).unwrap_or(0),
@@ -123,17 +123,17 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The number of the template each element of the array param `param` holds, as `bindings` binds it.
-    fn template_numbers(&self, expr: ExprId, param: DeclId, bindings: &Bindings) -> Result<Vec<Constant>, ConstFault> {
+    fn template_numbers(&self, expr: ExprId, param: DeclId, bindings: &Bindings) -> Result<Vec<TypeConstant>, ConstFault> {
         let Some(held) = bindings.get(param) else { return Err(ConstFault::UnboundParam { expr, param }) };
-        let Constant::Aggregate(id) = held else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotArray)) };
+        let TypeConstant::Aggregate(id) = held else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotArray)) };
         Ok(self.state.builder.aggregate_at(id).parts.clone())
     }
 
     /// The array of templates `expr` folded: the aggregate of the numbers of its templates, a param's value as it is bound.
-    fn fold_template_array(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    fn fold_template_array(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a choice of arrays folds its condition, then the array of the arm it takes (§8.4.6)
         if let ExprKind::If { cond, then, else_ } = self.state.design.expr_node(self.peel_parens(expr)).kind.clone() {
-            let Constant::Bool(taken) = self.state.consts.value(cond, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::ConditionThatIsNotBool)) };
+            let TypeConstant::Bool(taken) = self.state.consts.value(cond, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::ConditionThatIsNotBool)) };
             let arm = if taken { then.stmts.last().and_then(|last| match &self.state.design.stmt_node(*last).kind { StmtKind::Expr { expr, semi: false } => Some(*expr), _ => None }) } else { else_ };
             let arm = arm.ok_or_else(|| ConstFault::refused(expr, StructureForm::ChoiceOfArraysOfTemplatesWithNo))?;
             return self.fold_template_array(arm, bindings);
@@ -143,8 +143,8 @@ impl StructureLowering<'_, '_, '_> {
             TemplateItems::Param(param) => return bindings.get(param).ok_or(ConstFault::UnboundParam { expr, param }),
             TemplateItems::Written(items) => items.into_iter().map(|item| self.fold_param_value(item, bindings)).collect::<Result<Vec<_>, _>>()?,
         };
-        let ty = ValueType::Array(Box::new(ValueType::UInt(32)), numbers.len() as u64);
-        Ok(Constant::Aggregate(self.state.builder.aggregate(AggregateData { ty, variant: None, parts: numbers })))
+        let ty = ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), numbers.len() as u64);
+        Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty, variant: None, parts: numbers })))
     }
 
     /// What holds the elements of the array of templates `array`: an array written out, or held by a `let` or a `const`, else a `param`.
@@ -184,7 +184,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value `expr` gives a param: a template folded and interned (`Constant::Int` of its
     /// number), any other expression as `ConstEval::value` folds it over `bindings`.
-    pub(in crate::elab) fn fold_param_value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<Constant, ConstFault> {
+    pub(in crate::elab) fn fold_param_value(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // one element of an array of templates: the array's items, the index folded over `bindings` (§8.4.1, GAPS L88)
         if let ExprKind::Index { expr: array, index } = self.state.design.expr_node(expr).kind.clone()
             && self.typed(expr).is_some_and(|ty| matches!(ty, crate::types::Ty::Module(_)))

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::ids::{BodyId, InstanceId, NetId};
+use crate::ids::{BodyId, InstanceId, IrNetId};
 
 /// A builder call that named an id or a slot outside what the builder holds. The ids come from the
 /// builder itself, so this is a caller that mixed builders or kept a stale id, never a user's input.
@@ -11,7 +11,7 @@ pub enum BuildError {
     /// A body id past the end of the body arena.
     BodyOutOfRange { body: BodyId, count: usize },
     /// A net id past the end of the net arena.
-    NetOutOfRange { net: NetId, count: usize },
+    NetOutOfRange { net: IrNetId, count: usize },
     /// An instance id past the end of the instance arena.
     InstanceOutOfRange { instance: InstanceId, count: usize },
     /// A node slot past the nodes of the instance at `instance` (its path).

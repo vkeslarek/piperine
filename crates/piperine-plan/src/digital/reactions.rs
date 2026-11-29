@@ -1,8 +1,8 @@
 //! Reactions and the functions of the discrete half: what a reaction runs, its statements, and the `drive:*`, `event:*` and `at:*` functions.
 
-use piperine_abi::raw::{GROUND, Statement, part, statement_flag};
+use piperine_abi::raw::{GROUND, ShapeStatement, part, statement_flag};
 use piperine_abi::shape::{ReactionSpec, ShapeBuf};
-use piperine_ir::{Body, EventSource, Expr, ExprId, Ir, Origin, Projection, Stmt, Target as Query, ValueType};
+use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueType};
 
 use crate::array::ArrayPin;
 use crate::pin::PinLayout;
@@ -49,14 +49,14 @@ pub struct StatementPlan {
 
 impl StatementPlan {
     /// The statement of a commit to `carrier` delayed by `after`.
-    pub fn commit(ir: &Ir, carrier: u32, after: Option<ExprId>) -> StatementPlan {
+    pub fn commit(ir: &Ir, carrier: u32, after: Option<ExpressionId>) -> StatementPlan {
         StatementPlan { target: Target::Carrier(carrier), min_after: after.and_then(|a| Self::min_after(ir, a)), replace: false, range: None }
     }
 
     /// The statement of a commit to `carrier` (an element of type `ty`, an array of `count` of them when `Some`) delayed
     /// by `after`, through the steps `path` into its value: over the whole element, or over the byte range of the field
     /// or value-array element the path names (abi.md §3).
-    pub fn commit_through(ir: &Ir, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExprId>, path: &[Projection]) -> StatementPlan {
+    pub fn commit_through(ir: &Ir, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExpressionId>, path: &[Projection]) -> StatementPlan {
         let range = if count.is_some() || !path.is_empty() { ArrayPin::range(ir, ty, path) } else { None };
         StatementPlan { range, ..Self::commit(ir, carrier, after) }
     }
@@ -72,16 +72,16 @@ impl StatementPlan {
         let ir = body.ir();
         body.reaction_statements(k)
             .into_iter()
-            .filter_map(|id| match ir.stmt(id) {
-                Stmt::Commit { carrier, after, target, .. } => {
+            .filter_map(|id| match ir.statement(id) {
+                Statement::Commit { carrier, after, target, .. } => {
                     let held = body.carriers().get(*carrier as usize)?;
                     let path = target.as_ref().map_or(&[][..], |t| t.path.as_slice());
-                    let statement = StatementPlan::commit_through(ir, *carrier, &held.ty, held.count, *after, path);
+                    let statement = StatementPlan::commit_through(ir, *carrier, &held.value_type, held.count, *after, path);
                     // a commit of a resolved carrier writes its drive pin
                     Some(if Digital::is_resolved(body, *carrier) { StatementPlan { target: Target::ResolvedDrive(*carrier), ..statement } } else { statement })
                 }
-                Stmt::Emit { stream, .. } => Some(StatementPlan::record(*stream)),
-                Stmt::Let { .. } | Stmt::Expr(_) | Stmt::Assign { .. } | Stmt::Contribute { .. } | Stmt::BoundStep { .. } | Stmt::Trace { .. } => None,
+                Statement::Emit { stream, .. } => Some(StatementPlan::record(*stream)),
+                Statement::Let { .. } | Statement::Expression(_) | Statement::Assign { .. } | Statement::Contribute { .. } | Statement::BoundStep { .. } | Statement::Trace { .. } => None,
             })
             .collect()
     }
@@ -95,9 +95,9 @@ impl StatementPlan {
 
     /// The `min_after` of a commit delayed by `after`: the delay itself when it is a real
     /// literal greater than 0, else none (abi.md §6 C1).
-    pub fn min_after(ir: &Ir, after: ExprId) -> Option<f64> {
-        match ir.expr(after) {
-            Expr::Real(r) if r.get() > 0.0 => Some(r.get()),
+    pub fn min_after(ir: &Ir, after: ExpressionId) -> Option<f64> {
+        match ir.expression(after) {
+            Expression::Real(r) if r.get() > 0.0 => Some(r.get()),
             _ => None,
         }
     }
@@ -118,7 +118,7 @@ impl Digital {
     }
 
     /// Declares `plan` as function `name` of `body` and appends it to `functions`.
-    fn declare_function(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &Origin, plan: FunctionPlan) {
+    fn declare_function(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, functions: &mut Vec<FunctionPlan>, name: String, origin: &IrOrigin, plan: FunctionPlan) {
         BodyPlan::declare(s, pins, &[], body, &name, &Self::at(origin), &plan);
         functions.push(plan);
     }
@@ -300,14 +300,14 @@ impl Digital {
     /// carrier's pin, or fires an event pin (`len` 0, abi.md C4).
     pub(super) fn declare(s: &mut ShapeBuf, pins: &Pins, body: Body<'_>, name: &str, origin: &str, plan: &ReactionPlan) {
         let limits = body.limits().len() as u32;
-        let stims = body.stims().len() as u32;
+        let stims = body.stimuli().len() as u32;
         let writes = plan
             .statements
             .iter()
             .map(|st| {
                 let (pin, len) = match st.target {
                     Target::Carrier(c) => {
-                        (pins.carrier(c), body.carriers().get(c as usize).and_then(|x| PinLayout::in_ir(body.ir(), &x.ty)).map_or(0, |l| l.size()))
+                        (pins.carrier(c), body.carriers().get(c as usize).and_then(|x| PinLayout::in_ir(body.ir(), &x.value_type)).map_or(0, |l| l.size()))
                     }
                     Target::ResolvedDrive(c) => (pins.resolved_drive(c), Self::drive_size(body, c)),
                     Target::EventPin(k) => (pins.events.get(k as usize).copied().unwrap_or(GROUND), 0),
@@ -325,7 +325,7 @@ impl Digital {
                     flags |= statement_flag::REPLACE;
                 }
                 let (offset, len) = st.range.unwrap_or((0, len));
-                Statement { pin, offset, len, flags, min_after }
+                ShapeStatement { pin, offset, len, flags, min_after }
             })
             .collect();
         s.reaction(ReactionSpec {

@@ -2,7 +2,7 @@
 //! terms of the domain glossary, and no bare type name is declared twice in product code. Ratchets
 //! over `allowances/<crate>/<guard>.tsv`.
 
-use piperine_repository_guards::{Dictionary, Glossary, ItemScan, NamingRules, SourceTree};
+use piperine_repository_guards::{Allowance, Dictionary, Glossary, ItemScan, NamingRules, RenameMap, SourceTree};
 
 #[test]
 fn every_declared_name_is_words_or_glossary() {
@@ -18,4 +18,22 @@ fn every_declared_name_is_words_or_glossary() {
 fn no_bare_type_name_is_declared_twice() {
     let scan = ItemScan::of(&SourceTree::of_workspace());
     NamingRules::repeated_type_names(&scan).judge("repeated_type_names").assert_clean("repeated_type_names");
+}
+
+#[test]
+fn the_rename_map_is_complete_and_collision_free() {
+    let map = RenameMap::read();
+    let unwords = map.rows_without_words(&Glossary::read(), &Dictionary::read());
+    assert!(unwords.is_empty(), "renames.tsv rows whose new name is not made of words or glossary terms, or is the old name:\n{}", unwords.iter().map(|row| format!("{} -> {}", row.old, row.new)).collect::<Vec<_>>().join("\n"));
+    assert!(map.collisions().is_empty(), "renames.tsv gives one new name to one place twice:\n{}", map.collisions().join("\n"));
+    let declared = map.collisions_with_declared(&ItemScan::of(&SourceTree::of_workspace()));
+    assert!(declared.is_empty(), "renames.tsv gives a type or trait the name another file declares today:\n{}", declared.join("\n"));
+    let keys = map.allowance_keys();
+    let mut unanswered = Vec::new();
+    for crate_name in SourceTree::crate_names() {
+        for guard in ["undeclared_words", "repeated_type_names"] {
+            unanswered.extend(Allowance::read(&crate_name, guard).keys().filter(|key| !keys.contains(*key)).map(|key| format!("{crate_name}/{guard}: {key}")));
+        }
+    }
+    assert!(unanswered.is_empty(), "naming allowance rows with no row in renames.tsv (give the name a new one, or a glossary term):\n{}", unanswered.join("\n"));
 }

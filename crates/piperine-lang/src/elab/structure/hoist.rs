@@ -20,7 +20,7 @@
 //! a placement of one is an event of the enclosing body, not a frame.
 
 use super::StructureLowering;
-use piperine_ir::{Constant, Drive, ExprId as LoweredExpr, Hoisted, NodeRole, StmtId as LoweredStmt};
+use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
 
 use crate::elab::digital::carriers::Frame;
 use crate::elab::consts::Bindings;
@@ -122,7 +122,7 @@ impl StructureLowering<'_, '_, '_> {
             for iteration in &iterations {
                 let mut inner = Scope::sub_scope(scope);
                 for (variable, value) in &iteration.values {
-                    inner.values.unrolled.bind(*variable, Constant::Int(*value));
+                    inner.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 inner.digital.ordinals = iteration.ordinals.clone();
                 self.frame_of(&inner, call);
@@ -361,7 +361,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };
             let origin = self.expr_origin(arg.value);
-            let wanted = self.state.digital.structure.carriers.get(carrier as usize).map(|c| c.ty.clone());
+            let wanted = self.state.digital.structure.carriers.get(carrier as usize).map(|c| c.value_type.clone());
             // the caller's expression reads the caller's generic names, not the callee's
             let callee = self.state.consts.set_substitution(caller.clone());
             let value = self.digital().lower_drive_value(scope, arg.value, None, wanted.as_ref());
@@ -464,7 +464,7 @@ impl StructureLowering<'_, '_, '_> {
     /// coefficients, a table) is a constant of the IR's arena, bound taken apart by `bind_param` (`frame_bindings`); an array of
     /// templates is the aggregate of their numbers, held as a key of the frame (§8.4.6).
     /// A value the placement gives is written in the caller, so it folds under the caller's generic arguments (`caller`).
-    pub(super) fn param_constant(&mut self, expr: ExprId, read: &Bindings, caller: Option<&crate::types::Substitution>) -> Result<Constant, crate::elab::consts::ConstFault> {
+    pub(super) fn param_constant(&mut self, expr: ExprId, read: &Bindings, caller: Option<&crate::types::Substitution>) -> Result<TypeConstant, crate::elab::consts::ConstFault> {
         let callee = caller.map(|substitution| self.state.consts.set_substitution(substitution.clone()));
         // the fold of a placement that keeps its body (`fold_param_value`): a template or an array of them is the number(s) it interns
         let folded = self.fold_param_value(expr, read);

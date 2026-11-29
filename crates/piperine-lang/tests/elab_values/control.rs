@@ -201,7 +201,7 @@ fn phase_a_forms_fold_in_const_contexts() {
     );
     let ir = SourceElaboration::ir(&src, "Top");
     let real = |name: &str| match IrReading::default_of(&ir, name) {
-        piperine_ir::Constant::Real(r) => r.get(),
+        piperine_ir::TypeConstant::Real(r) => r.get(),
         other => panic!("{name} is {other:?}"),
     };
     assert_eq!(real("a"), f64::from(gcd(84, 36)), "a `while` over mutable locals (§1.8.8)");
@@ -250,5 +250,5 @@ fn a_panic_in_a_const_evaluation_names_the_expression() {
     assert!(refused[0].diagnostic.message.contains("1 024"), "{:?}", refused[0].diagnostic.message);
     // the same recursion within the bound is the value
     let within = "const fn down(n: u32) -> u32 { if n == 0 { 7 } else { down(n - 1) } }\nconst X: u32 = down(1000);\nmodule Top() { a: f64 = X as f64; }";
-    assert_eq!(IrReading::default_of(&SourceElaboration::ir(within, "Top"), "a"), piperine_ir::Constant::Real(piperine_ir::Real::new(7.0)));
+    assert_eq!(IrReading::default_of(&SourceElaboration::ir(within, "Top"), "a"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(7.0)));
 }

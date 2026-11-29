@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_ir::{
-    BodyId, BodySpec, Carrier, CarrierRole, Child, Constant, Event, EventSource, InstanceSpec, Ir, IrBuilder, NetSpec, Origin, Reaction,
+    BodyId, BodySpec, Carrier, CarrierRole, Child, TypeConstant, Event, EventSource, InstanceSpec, Ir, IrBuilder, BuildNetSpec, IrOrigin, DigitalReaction,
     UnaryOp, ValueType,
 };
 use piperine_plan::{Modules, Netlist};
@@ -29,8 +29,8 @@ use digital::Buck;
 struct CircuitDesigns;
 
 impl CircuitDesigns {
-    fn at() -> Origin {
-        Origin { file: "top.msl".to_string(), line: 1, col: 1 }
+    fn at() -> IrOrigin {
+        IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 }
     }
 
     /// The oscillator and the flip-flop under one top, wired by two design nets:
@@ -44,7 +44,7 @@ impl CircuitDesigns {
     /// is on a net of its own that nothing writes: unknown, so `q` never becomes true.
     fn oscillator_into_flip_flop(d_on_the_clock: bool) -> Ir {
         let mut b = IrBuilder::new();
-        let osc = Buck::osc(&mut b);
+        let osc = Buck::oscillator(&mut b);
         let dff = Buck::dff(&mut b);
         let top_body = b.body(BodySpec {
             name: "Top".into(),
@@ -53,7 +53,7 @@ impl CircuitDesigns {
             nodes: vec![],
             branches: vec![],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals: vec![],
             analog: None,
             children: vec![],
@@ -67,7 +67,7 @@ impl CircuitDesigns {
             params: vec![],
             origin: CircuitDesigns::at(),
         });
-        let place = |b: &mut IrBuilder, name: &str, body: BodyId, params: Vec<Constant>| {
+        let place = |b: &mut IrBuilder, name: &str, body: BodyId, params: Vec<TypeConstant>| {
             b.instance(InstanceSpec {
                 path: format!("Top.{name}"),
                 name: name.into(),
@@ -78,10 +78,10 @@ impl CircuitDesigns {
                 origin: CircuitDesigns::at(),
             })
         };
-        let osc_instance = place(&mut b, "osc", osc, vec![Constant::Real(piperine_ir::Real::new(200e6))]);
+        let osc_instance = place(&mut b, "osc", osc, vec![TypeConstant::Real(piperine_ir::IrReal::new(200e6))]);
         let ff_instance = place(&mut b, "ff", dff, vec![]);
         let net = |b: &mut IrBuilder, path: &str| {
-            b.net(NetSpec { path: path.into(), ty: ValueType::Bool, declared_by: top, init: None, origin: CircuitDesigns::at() })
+            b.net(BuildNetSpec { path: path.into(), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: CircuitDesigns::at() })
         };
         let clk = net(&mut b, "Top.clk");
         let q = net(&mut b, "Top.q");
@@ -98,12 +98,12 @@ impl CircuitDesigns {
     fn buck_slice() -> (Ir, Vec<&'static str>) {
         let mut b = IrBuilder::new();
         for make in [
-            Buck::osc as fn(&mut IrBuilder) -> BodyId,
+            Buck::oscillator as fn(&mut IrBuilder) -> BodyId,
             Buck::ref_ramp,
             Buck::adc,
             Buck::comparator,
             Buck::dff,
-            Buck::setpoint_reg,
+            Buck::setpoint_register,
             Buck::dpwm,
             Buck::pid,
             Buck::gate_driver,
@@ -135,22 +135,22 @@ impl CircuitDesigns {
             children: vec![Child { name: "ff".into(), body: dff, nodes: vec![], params: vec![], origin: CircuitDesigns::at() }],
             ..Buck::spec("Top", "top.msl", 1)
         });
-        let init = init.map(Constant::Bool);
-        b.carrier(top_body, Carrier { name: "clk".into(), ty: ValueType::Bool, role: CarrierRole::Signal, init, origin: CircuitDesigns::at(), count: None }).expect("a body this builder handed out");
+        let init = init.map(TypeConstant::Bool);
+        b.carrier(top_body, Carrier { name: "clk".into(), value_type: ValueType::Bool, role: CarrierRole::Signal, initial_value: init, origin: CircuitDesigns::at(), count: None }).expect("a body this builder handed out");
         // the ports of `Dff` are clk, d, q: clk and d on the signal, q on a net of the top
         let bindings = if bound { vec![Some(0), Some(0), None] } else { vec![None, None, None] };
         b.bind_child_carriers(top_body, 0, bindings).expect("a body this builder handed out");
         let changed = b.event(top_body, Event { source: EventSource::Changed(0), guard: None, origin: CircuitDesigns::at() }).expect("a body this builder handed out");
         let mut x = digital::Dx::new(&mut b, "top.msl", 6, 40);
         let clk = x.carrier(0, ValueType::Bool);
-        let toggled = x.un(UnaryOp::Not, clk, ValueType::Bool);
+        let toggled = x.unary(UnaryOp::Not, clk, ValueType::Bool);
         let half = x.real(2.5e-9);
         let commit = x.commit(0, toggled, Some(half));
-        b.reaction(top_body, Reaction { on: vec![changed], stmts: vec![commit], locals: vec![], origin: CircuitDesigns::at() }).expect("a body this builder handed out");
+        b.reaction(top_body, DigitalReaction { on: vec![changed], statements: vec![commit], locals: vec![], origin: CircuitDesigns::at() }).expect("a body this builder handed out");
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: top_body, parent: None, nodes: vec![], params: vec![], origin: CircuitDesigns::at() });
         let ff = b.instance(InstanceSpec { path: "Top.ff".into(), name: "ff".into(), body: dff, parent: Some(top), nodes: vec![], params: vec![], origin: CircuitDesigns::at() });
-        let net = |b: &mut IrBuilder, path: &str, init: Option<Constant>| {
-            b.net(NetSpec { path: path.into(), ty: ValueType::Bool, declared_by: top, init, origin: CircuitDesigns::at() })
+        let net = |b: &mut IrBuilder, path: &str, init: Option<TypeConstant>| {
+            b.net(BuildNetSpec { path: path.into(), value_type: ValueType::Bool, declared_by: top, initial_value: init, origin: CircuitDesigns::at() })
         };
         let clk = net(&mut b, "Top.clk", init);
         let q = net(&mut b, "Top.q", None);

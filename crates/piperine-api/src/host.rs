@@ -238,7 +238,7 @@ impl Session {
             Some(c) if c.role == CarrierRole::In => {
                 let path = format!("{top}.{short}");
                 let net = ir.net_at(&path).ok_or_else(|| Failure::Backend(format!("the top's port `{short}` has no net")))?;
-                Ok((path, net.ty().clone(), false))
+                Ok((path, net.value_type().clone(), false))
             }
             // the top's resolved port: the host holds the first drive of its net (§4 rule 2), a drive net of the driven type
             Some(c) if matches!(c.role, CarrierRole::Resolved { .. }) => {

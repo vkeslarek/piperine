@@ -6,7 +6,7 @@
 //! does not fold is `E0188` naming it (QC4: the user chose the const-expression code).
 
 use super::DigitalLowering;
-use piperine_ir::{BinaryOp, Expr, ExprId as LoweredExpr, Origin, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use super::carrier_arrays::ArrayShape;
 use crate::elab::elaborator::Scope;
@@ -38,11 +38,11 @@ pub(in crate::elab) enum ElementPart {
 
 impl ElementPart {
     /// The read of this part of the element `index` of `carrier`.
-    fn of(self, carrier: u32, index: LoweredExpr) -> Expr {
+    fn of(self, carrier: u32, index: LoweredExpr) -> Expression {
         match self {
-            ElementPart::Value => Expr::CarrierElement { carrier, index },
-            ElementPart::Previous => Expr::ElementPrevious { carrier, index },
-            ElementPart::Changed => Expr::ElementChanged { carrier, index },
+            ElementPart::Value => Expression::CarrierElement { carrier, index },
+            ElementPart::Previous => Expression::ElementPrevious { carrier, index },
+            ElementPart::Changed => Expression::ElementChanged { carrier, index },
         }
     }
 
@@ -148,13 +148,13 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut lowered = Vec::with_capacity(fixed.len() + indexes.len());
         for ordinal in fixed {
-            lowered.push(self.emit(Expr::Int(i128::from(*ordinal)), ValueType::UInt(64), origin.clone()));
+            lowered.push(self.emit(Expression::Integer(i128::from(*ordinal)), ValueType::UnsignedInteger(64), origin.clone()));
         }
         // an index over constants, the loop variables of generation and of unrolled loops included, is its constant
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         for index in indexes {
             let folded = match self.state.consts.value(*index, &bindings) {
-                Ok(piperine_ir::Constant::Int(at)) => Some(self.emit(Expr::Int(at), ValueType::UInt(64), origin.clone())),
+                Ok(piperine_ir::TypeConstant::Integer(at)) => Some(self.emit(Expression::Integer(at), ValueType::UnsignedInteger(64), origin.clone())),
                 _ => None,
             };
             match folded {
@@ -175,20 +175,20 @@ impl DigitalLowering<'_, '_, '_> {
         }
         if constants.iter().all(Option::is_some) {
             let flat = constants.iter().zip(&shape.dims).fold(0, |flat, (at, length)| flat * length + at.unwrap_or(0));
-            let index = self.emit(Expr::Int(i128::from(flat)), ValueType::UInt(64), origin);
+            let index = self.emit(Expression::Integer(i128::from(flat)), ValueType::UnsignedInteger(64), origin);
             return Some(ElementRef { carrier, index, constant: Some(flat) });
         }
         // `r * C + c` over the levels, in 64 bits
-        let wide = ValueType::UInt(64);
+        let wide = ValueType::UnsignedInteger(64);
         let mut flat: Option<LoweredExpr> = None;
         for (index, length) in lowered.iter().zip(&shape.dims) {
-            let level = self.emit(Expr::Cast { expr: *index, to: wide.clone() }, wide.clone(), origin.clone());
+            let level = self.emit(Expression::Cast { expression: *index, to: wide.clone() }, wide.clone(), origin.clone());
             flat = Some(match flat {
                 None => level,
                 Some(before) => {
-                    let stride = self.emit(Expr::Int(i128::from(*length)), wide.clone(), origin.clone());
-                    let scaled = self.emit(Expr::Binary { op: BinaryOp::Mul, lhs: before, rhs: stride }, wide.clone(), origin.clone());
-                    self.emit(Expr::Binary { op: BinaryOp::Add, lhs: scaled, rhs: level }, wide.clone(), origin.clone())
+                    let stride = self.emit(Expression::Integer(i128::from(*length)), wide.clone(), origin.clone());
+                    let scaled = self.emit(Expression::Binary { operator: BinaryOp::Mul, left: before, right: stride }, wide.clone(), origin.clone());
+                    self.emit(Expression::Binary { operator: BinaryOp::Add, left: scaled, right: level }, wide.clone(), origin.clone())
                 }
             });
         }
@@ -197,57 +197,57 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The value of a lowered index when it is a constant.
     fn constant_index(&self, index: LoweredExpr) -> Option<u64> {
-        match self.state.builder.expr_kind(index) {
-            Some(Expr::Int(n)) => u64::try_from(*n).ok(),
+        match self.state.builder.expression_kind(index) {
+            Some(Expression::Integer(n)) => u64::try_from(*n).ok(),
             _ => None,
         }
     }
 
     /// `x[i]`: one element's value, typed as the carrier's value type.
-    pub(in crate::elab) fn carrier_element_read(&mut self, scope: &Scope, element: ElementRef, origin: Origin) -> LoweredExpr {
+    pub(in crate::elab) fn carrier_element_read(&mut self, scope: &Scope, element: ElementRef, origin: IrOrigin) -> LoweredExpr {
         self.element_part(scope, element, ElementPart::Value, origin)
     }
 
     /// `x[i].prev()`: the value the element had before its last change.
-    pub(super) fn element_previous(&mut self, scope: &Scope, element: ElementRef, origin: Origin) -> LoweredExpr {
+    pub(super) fn element_previous(&mut self, scope: &Scope, element: ElementRef, origin: IrOrigin) -> LoweredExpr {
         self.element_part(scope, element, ElementPart::Previous, origin)
     }
 
     /// `x[i].changed()` read as a `bool`: whether the element changed in this microstep.
-    pub(super) fn element_changed(&mut self, scope: &Scope, element: ElementRef, origin: Origin) -> LoweredExpr {
+    pub(super) fn element_changed(&mut self, scope: &Scope, element: ElementRef, origin: IrOrigin) -> LoweredExpr {
         self.element_part(scope, element, ElementPart::Changed, origin)
     }
 
     /// `part` of one element. In the `analog` block (`Scope::in_analog_block`), an element decided at run time is that
     /// index into the array of every element's `part`: the analog side reads constant elements only. Digital code (a
     /// definition, a guard, a reaction) reads one at a run time element through the array's view (abi.md §3, `WHOLE`).
-    fn element_part(&mut self, scope: &Scope, element: ElementRef, part: ElementPart, origin: Origin) -> LoweredExpr {
-        let ty = part.value_type(&self.state.digital.structure.carriers[element.carrier as usize].ty);
+    fn element_part(&mut self, scope: &Scope, element: ElementRef, part: ElementPart, origin: IrOrigin) -> LoweredExpr {
+        let ty = part.value_type(&self.state.digital.structure.carriers[element.carrier as usize].value_type);
         if let Some(at) = element.constant {
             return self.constant_element_part(scope, element.carrier, at, part, origin);
         }
         if scope.analog.in_analog_block {
             let array = self.elements_of_array(scope, element.carrier, part, origin.clone());
-            return self.emit(Expr::Index { expr: array, index: element.index }, ty, origin);
+            return self.emit(Expression::Index { expression: array, index: element.index }, ty, origin);
         }
         self.emit(part.of(element.carrier, element.index), ty, origin)
     }
 
     /// `part` of the constant element `at` of the array carrier `carrier`. The `analog` block reads the value and the
     /// previous value of an element through its mirror (`analog_mirror`): the analog side holds one slot per carrier.
-    fn constant_element_part(&mut self, scope: &Scope, carrier: u32, at: u64, part: ElementPart, origin: Origin) -> LoweredExpr {
-        let ty = part.value_type(&self.state.digital.structure.carriers[carrier as usize].ty);
+    fn constant_element_part(&mut self, scope: &Scope, carrier: u32, at: u64, part: ElementPart, origin: IrOrigin) -> LoweredExpr {
+        let ty = part.value_type(&self.state.digital.structure.carriers[carrier as usize].value_type);
         match part {
             ElementPart::Value if scope.analog.in_analog_block => {
                 let mirror = self.analog_mirror(carrier, at, origin.clone());
-                self.emit(Expr::Carrier(mirror), ty, origin)
+                self.emit(Expression::Carrier(mirror), ty, origin)
             }
             ElementPart::Previous if scope.analog.in_analog_block => {
                 let mirror = self.analog_mirror(carrier, at, origin.clone());
-                self.emit(Expr::Previous(mirror), ty, origin)
+                self.emit(Expression::Previous(mirror), ty, origin)
             }
             _ => {
-                let index = self.emit(Expr::Int(i128::from(at)), ValueType::UInt(64), origin.clone());
+                let index = self.emit(Expression::Integer(i128::from(at)), ValueType::UnsignedInteger(64), origin.clone());
                 self.emit(part.of(carrier, index), ty, origin)
             }
         }
@@ -255,30 +255,30 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The array of `part` of every element of the array carrier `carrier`, each a constant element read: how code that
     /// becomes a function reads an array of carriers whole (abi.md §3).
-    pub(in crate::elab) fn elements_of_array(&mut self, scope: &Scope, carrier: u32, part: ElementPart, origin: Origin) -> LoweredExpr {
+    pub(in crate::elab) fn elements_of_array(&mut self, scope: &Scope, carrier: u32, part: ElementPart, origin: IrOrigin) -> LoweredExpr {
         let held = self.state.digital.structure.carriers[carrier as usize].clone();
         let count = held.count.unwrap_or(0);
-        let ty = part.value_type(&held.ty);
+        let ty = part.value_type(&held.value_type);
         let mut parts = Vec::with_capacity(count as usize);
         for at in 0..count {
             parts.push(self.constant_element_part(scope, carrier, at, part, origin.clone()));
         }
-        self.emit(Expr::Array(parts), ValueType::Array(Box::new(ty), count), origin)
+        self.emit(Expression::Array(parts), ValueType::Array(Box::new(ty), count), origin)
     }
 
     /// The scalar carrier that mirrors the element `at` of the array carrier `carrier` for the `analog` block: a signal
     /// `<array>$analog[<at>]` defined as that element, made once per body. The analog side holds one slot per carrier
     /// it reads, the size of one value; the definition is a function of the digital side, re-run when the element
     /// changes, so the mirror and the element hold one value at every instant.
-    fn analog_mirror(&mut self, carrier: u32, at: u64, origin: Origin) -> u32 {
+    fn analog_mirror(&mut self, carrier: u32, at: u64, origin: IrOrigin) -> u32 {
         if let Some(mirror) = self.state.digital.structure.analog_mirrors.get(&(carrier, at)) {
             return *mirror;
         }
         let held = self.state.digital.structure.carriers[carrier as usize].clone();
         let name = format!("{}$analog[{at}]", held.name);
-        let mirror = self.add_carrier(piperine_ir::Carrier { name, ty: held.ty.clone(), role: piperine_ir::CarrierRole::Internal, init: None, origin: origin.clone(), count: None });
-        let index = self.emit(Expr::Int(i128::from(at)), ValueType::UInt(64), origin.clone());
-        let value = self.emit(Expr::CarrierElement { carrier, index }, held.ty, origin.clone());
+        let mirror = self.add_carrier(piperine_ir::Carrier { name, value_type: held.value_type.clone(), role: piperine_ir::CarrierRole::Internal, initial_value: None, origin: origin.clone(), count: None });
+        let index = self.emit(Expression::Integer(i128::from(at)), ValueType::UnsignedInteger(64), origin.clone());
+        let value = self.emit(Expression::CarrierElement { carrier, index }, held.value_type, origin.clone());
         self.state.digital.structure.drives.push(piperine_ir::Drive { carrier: mirror, value, after: None, origin, element: None, path: Vec::new() });
         self.state.digital.structure.analog_mirrors.insert((carrier, at), mirror);
         mirror
@@ -331,7 +331,7 @@ impl DigitalLowering<'_, '_, '_> {
         for (index, length) in indexes.iter().zip(&shape.dims) {
             let span = self.state.design.expr_node(*index).span;
             let folded = match self.state.consts.value(*index, &bindings) {
-                Ok(piperine_ir::Constant::Int(at)) => u64::try_from(at).ok(),
+                Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
                 _ => None,
             };
             let Some(at) = folded else {
@@ -407,7 +407,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for (index, length) in indexes.iter().zip(&shape.dims[implicit.len()..]) {
             let folded = match self.state.consts.value(*index, &bindings) {
-                Ok(piperine_ir::Constant::Int(at)) => u64::try_from(at).ok(),
+                Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
                 _ => None,
             };
             let Some(at) = folded else {

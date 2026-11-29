@@ -10,7 +10,7 @@
 use super::AnalogLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, BodyId, BodyNode, BodySpec, Constant, Env, Expr, ExprId, InstanceId, InstanceSpec, IrBuilder, Method, NatureId, NodeId, NodeRef, NodeRole, Operator, Origin, Param, QuantityRole, Real, Site, Stmt, Terminal, ValueType};
+use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, BodyId, BodyNode, BodySpec, TypeConstant, ValueEnvironment, Expression, ExpressionId, InstanceId, InstanceSpec, IrBuilder, ValueMethod, NatureId, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType};
 
 use crate::msl::Diagnostic;
 use crate::pom::{DeclId, DeclKind};
@@ -75,7 +75,7 @@ pub(in crate::elab) struct HostPort {
     /// The port's nature, which the source's node shares.
     pub(in crate::elab) nature: NatureId,
     /// The port's position in the source.
-    pub(in crate::elab) origin: Origin,
+    pub(in crate::elab) origin: IrOrigin,
 }
 
 /// The expressions of the body `HostSource` over one `IrBuilder`: the data path from a param to
@@ -84,45 +84,45 @@ struct HostSourceExpressions<'a> {
     /// The builder the expressions are added to.
     ir: &'a mut IrBuilder,
     /// The source position every expression carries: the port's.
-    origin: Origin,
+    origin: IrOrigin,
 }
 
 impl HostSourceExpressions<'_> {
     /// An `f64` expression of `kind` at the port's origin.
-    fn emit(&mut self, kind: Expr) -> ExprId {
-        self.ir.expr(kind, ValueType::F64, self.origin.clone())
+    fn emit(&mut self, kind: Expression) -> ExpressionId {
+        self.ir.expression(kind, ValueType::F64, self.origin.clone())
     }
 
     /// `lhs op rhs`.
-    fn binary(&mut self, op: BinaryOp, lhs: ExprId, rhs: ExprId) -> ExprId {
-        self.emit(Expr::Binary { op, lhs, rhs })
+    fn binary(&mut self, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> ExpressionId {
+        self.emit(Expression::Binary { operator: op, left: lhs, right: rhs })
     }
 
     /// A read of the body's param `param`.
-    fn param(&mut self, param: HostSourceParam) -> ExprId {
-        self.emit(Expr::Param(param.index()))
+    fn param(&mut self, param: HostSourceParam) -> ExpressionId {
+        self.emit(Expression::Param(param.index()))
     }
 
     /// `(t - t0) / (t1 - t0)` clamped to `[0, 1]`: how far along the segment the time is.
-    fn fraction(&mut self) -> ExprId {
-        let time = self.emit(Expr::Env(Env::Time));
+    fn fraction(&mut self) -> ExpressionId {
+        let time = self.emit(Expression::Environment(ValueEnvironment::Time));
         let (t0, t1) = (self.param(HostSourceParam::T0), self.param(HostSourceParam::T1));
         let elapsed = self.binary(BinaryOp::Sub, time, t0);
         let length = self.binary(BinaryOp::Sub, t1, t0);
         let ratio = self.binary(BinaryOp::Div, elapsed, length);
-        let (low, high) = (self.emit(Expr::Real(Real::new(0.0))), self.emit(Expr::Real(Real::new(1.0))));
-        self.emit(Expr::Method { method: Method::Clamp, receiver: ratio, args: vec![low, high] })
+        let (low, high) = (self.emit(Expression::Real(IrReal::new(0.0))), self.emit(Expression::Real(IrReal::new(1.0))));
+        self.emit(Expression::Method { method: ValueMethod::Clamp, receiver: ratio, arguments: vec![low, high] })
     }
 
     /// The potential the source holds: the segment's value plus the AC stimulus (site 0).
-    fn potential(&mut self) -> ExprId {
+    fn potential(&mut self) -> ExpressionId {
         let (v0, v1) = (self.param(HostSourceParam::V0), self.param(HostSourceParam::V1));
         let fraction = self.fraction();
         let rise = self.binary(BinaryOp::Sub, v1, v0);
         let travelled = self.binary(BinaryOp::Mul, rise, fraction);
         let segment = self.binary(BinaryOp::Add, v0, travelled);
         let (magnitude, phase) = (self.param(HostSourceParam::Magnitude), self.param(HostSourceParam::Phase));
-        let stimulus = self.emit(Expr::Stim { site: 0, mag: magnitude, phase: Some(phase) });
+        let stimulus = self.emit(Expression::Stimulus { site: 0, magnitude: magnitude, phase: Some(phase) });
         self.binary(BinaryOp::Add, segment, stimulus)
     }
 }
@@ -146,7 +146,7 @@ impl<'a> HostSources<'a> {
     pub(in crate::elab) fn place(&mut self, top: InstanceId, top_path: &str, ports: &[HostPort]) {
         for port in ports {
             let body = self.body_for(port);
-            let params = HostSourceParam::ALL.iter().map(|p| Constant::Real(Real::new(p.default_value()))).collect();
+            let params = HostSourceParam::ALL.iter().map(|p| TypeConstant::Real(IrReal::new(p.default_value()))).collect();
             let path = format!("{top_path}.{}.source", port.name);
             self.ir.instance(InstanceSpec { path, name: "source".to_string(), body, parent: Some(top), nodes: vec![NodeRef::Node(port.node)], params, origin: port.origin.clone() });
         }
@@ -159,19 +159,19 @@ impl<'a> HostSources<'a> {
         }
         let name = if self.bodies.is_empty() { "HostSource".to_string() } else { format!("HostSource__{}", self.bodies.len()) };
         let value = HostSourceExpressions { ir: &mut *self.ir, origin: port.origin.clone() }.potential();
-        let statement = self.ir.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
+        let statement = self.ir.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let params = HostSourceParam::ALL
             .iter()
-            .map(|p| Param { name: p.name().to_string(), ty: ValueType::F64, default: Some(Constant::Real(Real::new(p.default_value()))), check: None, structural: false, origin: port.origin.clone() })
+            .map(|p| BodyParam { name: p.name().to_string(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(p.default_value()))), check: None, structural: false, origin: port.origin.clone() })
             .collect();
         let body = self.ir.body(BodySpec {
             name,
             origin: port.origin.clone(),
             params,
-            nodes: vec![BodyNode { name: "p".to_string(), nature: port.nature, role: NodeRole::Port, init: None, origin: port.origin.clone() }],
+            nodes: vec![BodyNode { name: "p".to_string(), nature: port.nature, role: NodeRole::Port, initial_value: None, origin: port.origin.clone() }],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Potential }],
             limits: Vec::new(),
-            stims: vec![Site { name: "ac".to_string(), origin: port.origin.clone(), enabled: None }],
+            stimuli: vec![AnalogSite { name: "ac".to_string(), origin: port.origin.clone(), enabled: None }],
             locals: Vec::new(),
             analog: Some(vec![statement]),
             children: Vec::new(),

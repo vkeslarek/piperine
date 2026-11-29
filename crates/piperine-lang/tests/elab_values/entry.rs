@@ -84,8 +84,8 @@ fn a_twin_elaborates_to_a_checked_ir() {
     let design = Disk::twin("tran_rc");
     let ir = Elaborator::new(&design).run("TranRc").unwrap_or_else(|d| panic!("{d:?}"));
     let out = ir.node_at("TranRc.out").expect("the node `out`");
-    assert_eq!(out.init().map(|r| r.get()), Some(0.0));
-    assert_eq!(ir.node_at("TranRc.vin").expect("the node `vin`").init(), None);
+    assert_eq!(out.initial_value().map(|r| r.get()), Some(0.0));
+    assert_eq!(ir.node_at("TranRc.vin").expect("the node `vin`").initial_value(), None);
 }
 
 #[test]
@@ -209,7 +209,7 @@ fn a_top_node_port_gets_one_host_source_instance() {
     assert_eq!(source.node(0).map(|n| n.path()), Some("Top.vin"));
     let names: Vec<&str> = source.body().params().iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["mag", "phase", "t0", "v0", "t1", "v1"]);
-    assert_eq!(source.body().stims().len(), 1, "the AC stimulus is one site");
+    assert_eq!(source.body().stimuli().len(), 1, "the AC stimulus is one site");
     assert_eq!(source.body().contributions().len(), 1, "the potential across the port and gnd");
     assert_eq!(ir.top().node(0).map(|n| n.path()), Some("Top.vin"), "the top's port is a node of the design");
     // a top with no node port gets none

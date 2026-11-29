@@ -13,8 +13,8 @@ impl ParamTypes {
     pub(crate) fn refused(body: Body<'_>) -> Vec<String> {
         body.params()
             .iter()
-            .filter(|param| !matches!(param.ty, ValueType::F64 | ValueType::Bool))
-            .map(|param| format!("body {} holds the param `{}` of type {}: the interpreter runs `f64` and `bool` params only (use the transpiled backend, `--backend rust`)", body.name(), param.name, param.ty))
+            .filter(|param| !matches!(param.value_type, ValueType::F64 | ValueType::Bool))
+            .map(|param| format!("body {} holds the param `{}` of type {}: the interpreter runs `f64` and `bool` params only (use the transpiled backend, `--backend rust`)", body.name(), param.name, param.value_type))
             .collect()
     }
 }

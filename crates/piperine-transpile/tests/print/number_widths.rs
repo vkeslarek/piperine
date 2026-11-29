@@ -11,7 +11,7 @@ use std::process::Command;
 
 use alone::Alone;
 use digital::Dx;
-use piperine_ir::{BinaryOp, Expr, ExprId, FunctionSpec, Ir, IrBuilder, Local, MathFn, Method, Origin, UnaryOp, ValueType, WideData};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
 use piperine_transpile::print::ExpressionPrinter;
 use piperine_transpile::rt::int::{Int, UInt};
 use piperine_transpile::rt::numbers::half::Float16;
@@ -253,7 +253,7 @@ trait WideSample: Copy + Ord + Add<Output = Self> + Sub<Output = Self> + Mul<Out
 }
 
 impl WideSample for WideUInt<200, 4> {
-    fn ir_type() -> ValueType { ValueType::UInt(200) }
+    fn ir_type() -> ValueType { ValueType::UnsignedInteger(200) }
     fn spelled() -> &'static str { "rt::WideUInt::<200, 4>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0x1234_5678_9abc_def0 ^ seed, 0xfedc_ba98_7654_3210, 0x0f0f_0f0f_0f0f_0f0f, seed & 0xff] }
     fn of(limbs: &[u64]) -> Self { WideUInt::from_limbs(limbs) }
@@ -266,7 +266,7 @@ impl WideSample for WideUInt<200, 4> {
 }
 
 impl WideSample for WideInt<100, 2> {
-    fn ir_type() -> ValueType { ValueType::Int(100) }
+    fn ir_type() -> ValueType { ValueType::Integer(100) }
     fn spelled() -> &'static str { "rt::WideInt::<100, 2>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0xdead_beef_0bad_f00d ^ seed, 0x0000_0007_bcde_f012] }
     fn of(limbs: &[u64]) -> Self { WideInt::from_limbs(limbs) }
@@ -279,7 +279,7 @@ impl WideSample for WideInt<100, 2> {
 }
 
 impl WideSample for WideUInt<65, 2> {
-    fn ir_type() -> ValueType { ValueType::UInt(65) }
+    fn ir_type() -> ValueType { ValueType::UnsignedInteger(65) }
     fn spelled() -> &'static str { "rt::WideUInt::<65, 2>" }
     fn limbs(seed: u64) -> Vec<u64> { vec![0xffff_ffff_ffff_fff0 ^ seed, 1] }
     fn of(limbs: &[u64]) -> Self { WideUInt::from_limbs(limbs) }
@@ -306,17 +306,17 @@ impl Library {
         Library { builder: IrBuilder::new(), main: Vec::new(), expected: Vec::new() }
     }
 
-    fn origin() -> Origin {
-        Origin { file: Self::FILE.into(), line: 1, col: 1 }
+    fn origin() -> IrOrigin {
+        IrOrigin { file: Self::FILE.into(), line: 1, column: 1 }
     }
 
     /// `fn name(a: p0, b: p1, ...) -> ret { <build> }`, the body built from the param reads.
-    fn function(&mut self, name: &str, params: &[ValueType], ret: ValueType, build: impl FnOnce(&mut Dx, &[ExprId]) -> ExprId) {
-        let locals: Vec<Local> = params.iter().enumerate().map(|(i, ty)| Local { name: format!("p{i}"), ty: ty.clone(), mutable: false }).collect();
+    fn function(&mut self, name: &str, params: &[ValueType], ret: ValueType, build: impl FnOnce(&mut Dx, &[ExpressionId]) -> ExpressionId) {
+        let locals: Vec<Local> = params.iter().enumerate().map(|(i, ty)| Local { name: format!("p{i}"), value_type: ty.clone(), mutable: false }).collect();
         let mut x = Dx::new(&mut self.builder, Self::FILE, 1, 1);
-        let reads: Vec<ExprId> = params.iter().enumerate().map(|(i, ty)| x.local(i as u32, ty.clone())).collect();
+        let reads: Vec<ExpressionId> = params.iter().enumerate().map(|(i, ty)| x.local(i as u32, ty.clone())).collect();
         let body = build(&mut x, &reads);
-        self.builder.function(FunctionSpec { name: name.into(), origin: Self::origin(), params: locals.clone(), ret, locals, body });
+        self.builder.function(BuildFunctionSpec { name: name.into(), origin: Self::origin(), params: locals.clone(), return_type: ret, locals, body });
     }
 
     /// A `main` line printing `call` (whose type is `ret`) as `shown`, and the text it must print.
@@ -325,7 +325,7 @@ impl Library {
             ValueType::F32 | ValueType::F16 | ValueType::F128 => format!("({call}).to_bits()"),
             ValueType::F64 => format!("({call}).value().to_bits()"),
             ValueType::Bool => format!("({call})"),
-            ValueType::UInt(n) | ValueType::Int(n) if *n > 64 => format!("({call}).to_decimal_string()"),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n > 64 => format!("({call}).to_decimal_string()"),
             _ => format!("({call}).get()"),
         };
         self.main.push(format!("    println!(\"{{}}\", {shown});"));
@@ -383,39 +383,39 @@ impl Library {
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
             self.expect(&format!("{prefix}_{name}({at}, {rhs})"), &ty, want.decimal());
         }
-        for (name, op, want) in [("lt", BinaryOp::Lt, a < b), ("ge", BinaryOp::Ge, a >= b), ("eq", BinaryOp::Eq, a == b), ("ne", BinaryOp::Ne, a != b)] {
+        for (name, op, want) in [("lt", BinaryOp::LessThan, a < b), ("ge", BinaryOp::GreaterEqual, a >= b), ("eq", BinaryOp::Eq, a == b), ("ne", BinaryOp::Ne, a != b)] {
             let ty_a = ty.clone();
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ty_a], ValueType::Bool, |x, p| x.bin(op, p[0], p[1], ValueType::Bool));
             self.expect(&format!("{prefix}_{name}({at}, {bt})"), &ValueType::Bool, want.to_string());
         }
         for (name, op, want) in [("neg", UnaryOp::Neg, -a), ("not", UnaryOp::Not, !a)] {
             let ty_a = ty.clone();
-            self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.un(op, p[0], ty_a));
+            self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.unary(op, p[0], ty_a));
             self.expect(&format!("{prefix}_{name}({at})"), &ty, want.decimal());
         }
         // shifts: by an `rt::UInt<8>`, and by a wide integer (§1.4.3)
         for (name, op, want) in [("shl", BinaryOp::Shl, a << UInt::<8>::new(70)), ("shr", BinaryOp::Shr, a >> UInt::<8>::new(70))] {
             let ty_a = ty.clone();
-            self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ValueType::UInt(8)], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
+            self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ValueType::UnsignedInteger(8)], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
             self.expect(&format!("{prefix}_{name}({at}, rt::UInt::<8>::new(70))"), &ty, want.decimal());
-            let (ty_a, amount) = (ty.clone(), ValueType::UInt(70));
+            let (ty_a, amount) = (ty.clone(), ValueType::UnsignedInteger(70));
             self.function(&format!("{prefix}_{name}_wide"), &[ty_a.clone(), amount], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
             self.expect(&format!("{prefix}_{name}_wide({at}, rt::WideUInt::<70, 2>::from_u64(70))"), &ty, want.decimal());
         }
-        for (name, method, want) in [("min", Method::Min, a.min(b)), ("max", Method::Max, a.max(b)), ("rem_euclid", Method::RemEuclid, a.euclid(divisor)), ("saturating_add", Method::SaturatingAdd, a.saturated(b))] {
+        for (name, method, want) in [("min", ValueMethod::Min, a.min(b)), ("max", ValueMethod::Max, a.max(b)), ("rem_euclid", ValueMethod::RemEuclid, a.euclid(divisor)), ("saturating_add", ValueMethod::SaturatingAdd, a.saturated(b))] {
             let ty_a = ty.clone();
             let rhs = if name == "rem_euclid" { &dt } else { &bt };
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(method, p[0], vec![p[1]], ty_a));
             self.expect(&format!("{prefix}_{name}({at}, {rhs})"), &ty, want.decimal());
         }
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_add_overflows"), &[ty_a.clone(), ty_a.clone()], ValueType::Bool, |x, p| x.method(Method::AddOverflows, p[0], vec![p[1]], ValueType::Bool));
+        self.function(&format!("{prefix}_add_overflows"), &[ty_a.clone(), ty_a.clone()], ValueType::Bool, |x, p| x.method(ValueMethod::AddOverflows, p[0], vec![p[1]], ValueType::Bool));
         self.expect(&format!("{prefix}_add_overflows({at}, {bt})"), &ValueType::Bool, a.overflows(b).to_string());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_pow"), &[ty_a.clone(), ValueType::UInt(32)], ty_a.clone(), |x, p| x.method(Method::Pow, p[0], vec![p[1]], ty_a));
+        self.function(&format!("{prefix}_pow"), &[ty_a.clone(), ValueType::UnsignedInteger(32)], ty_a.clone(), |x, p| x.method(ValueMethod::Pow, p[0], vec![p[1]], ty_a));
         self.expect(&format!("{prefix}_pow({at}, rt::UInt::<32>::new(3))"), &ty, a.power(3).decimal());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_clamp"), &[ty_a.clone(), ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(Method::Clamp, p[0], vec![p[1], p[2]], ty_a));
+        self.function(&format!("{prefix}_clamp"), &[ty_a.clone(), ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(ValueMethod::Clamp, p[0], vec![p[1], p[2]], ty_a));
         self.expect(&format!("{prefix}_clamp({at}, {dt}, {bt})"), &ty, if divisor <= b { a.clamped(divisor, b) } else { a.clamped(b, divisor) }.decimal());
         // §1 rule 11: a zero divisor panics naming the operation; the printed `/` raises it
         self.main.push(format!("    println!(\"{{}}\", std::panic::catch_unwind(|| {prefix}_div({at}, {})).err().and_then(|p| p.downcast_ref::<String>().cloned()).is_some_and(|m| m.contains(\"integer division by zero\")));", Self::wide_text::<T>(&[0])));
@@ -424,11 +424,11 @@ impl Library {
         let (ty_a, id) = (ty.clone(), self.builder.wide(WideData { limbs: la.clone() }));
         self.function(&format!("{prefix}_literal"), &[], ty_a.clone(), |x, _| {
             let origin = x.origin();
-            x.b.expr(Expr::Wide(id), ty_a, origin)
+            x.b.expression(Expression::Wide(id), ty_a, origin)
         });
         self.expect(&format!("{prefix}_literal()"), &ty, a.decimal());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_small"), &[], ty_a.clone(), |x, _| x.int(1234, ty_a));
+        self.function(&format!("{prefix}_small"), &[], ty_a.clone(), |x, _| x.integer(1234, ty_a));
         self.expect(&format!("{prefix}_small()"), &ty, T::of(&[1234, 0, 0, 0]).decimal());
         self.wide_casts::<T>(prefix, &at);
     }
@@ -436,18 +436,18 @@ impl Library {
     /// Every `as` of a wide integer type: to and from narrow integers, `bool`, other wide integers and floats.
     fn wide_casts<T: WideSample>(&mut self, prefix: &str, at: &str) {
         let (ty, a) = (T::ir_type(), T::of(&T::limbs(0x55)));
-        let to_u8 = (ValueType::UInt(8), Convert::integer_to_integer::<T, UInt<8>>(a).get().to_string());
+        let to_u8 = (ValueType::UnsignedInteger(8), Convert::integer_to_integer::<T, UInt<8>>(a).get().to_string());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_to_u8"), &[ty_a.clone()], to_u8.0.clone(), |x, p| x.cast(p[0], ValueType::UInt(8), ValueType::UInt(8)));
+        self.function(&format!("{prefix}_to_u8"), &[ty_a.clone()], to_u8.0.clone(), |x, p| x.cast(p[0], ValueType::UnsignedInteger(8), ValueType::UnsignedInteger(8)));
         self.expect(&format!("{prefix}_to_u8({at})"), &to_u8.0, to_u8.1);
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_from_i8"), &[ValueType::Int(8)], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
+        self.function(&format!("{prefix}_from_i8"), &[ValueType::Integer(8)], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
         self.expect(&format!("{prefix}_from_i8(rt::Int::<8>::new(-3))"), &ty, Convert::integer_to_integer::<Int<8>, T>(Int::new(-3)).decimal());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_from_bool"), &[ValueType::Bool], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
         self.expect(&format!("{prefix}_from_bool(true)"), &ty, T::of(&[1, 0, 0, 0]).decimal());
-        let (other, ty_a) = (ValueType::Int(130), ty.clone());
-        self.function(&format!("{prefix}_to_i130"), &[ty_a.clone()], other.clone(), |x, p| x.cast(p[0], ValueType::Int(130), ValueType::Int(130)));
+        let (other, ty_a) = (ValueType::Integer(130), ty.clone());
+        self.function(&format!("{prefix}_to_i130"), &[ty_a.clone()], other.clone(), |x, p| x.cast(p[0], ValueType::Integer(130), ValueType::Integer(130)));
         self.expect(&format!("{prefix}_to_i130({at})"), &other, Convert::integer_to_integer::<T, WideInt<130, 3>>(a).to_decimal_string());
         let ty_a = ty.clone();
         self.function(&format!("{prefix}_to_f32"), &[ty_a.clone()], ValueType::F32, |x, p| x.cast(p[0], ValueType::F32, ValueType::F32));
@@ -464,9 +464,9 @@ impl Library {
     }
 
     /// A float literal of type `ty` holding `bits`.
-    fn float_bits(x: &mut Dx, bits: u128, ty: ValueType) -> ExprId {
+    fn float_bits(x: &mut Dx, bits: u128, ty: ValueType) -> ExpressionId {
         let origin = x.origin();
-        x.b.expr(Expr::FloatBits(bits), ty, origin)
+        x.b.expression(Expression::FloatBits(bits), ty, origin)
     }
 
     /// The operations of every float type: operators, comparisons, `-`, methods, math functions, the literal and every `as`.
@@ -481,20 +481,20 @@ impl Library {
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ty_b], ty_a.clone(), |x, p| x.bin(op, p[0], p[1], ty_a));
             self.expect(&format!("{prefix}_{name}({at}, {bt})"), &ty, want.bits().to_string());
         }
-        for (name, op, want) in [("lt", BinaryOp::Lt, a < b), ("ge", BinaryOp::Ge, a >= b), ("eq", BinaryOp::Eq, a == b), ("ne", BinaryOp::Ne, a != b)] {
+        for (name, op, want) in [("lt", BinaryOp::LessThan, a < b), ("ge", BinaryOp::GreaterEqual, a >= b), ("eq", BinaryOp::Eq, a == b), ("ne", BinaryOp::Ne, a != b)] {
             let ty_a = ty.clone();
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ty_a], ValueType::Bool, |x, p| x.bin(op, p[0], p[1], ValueType::Bool));
             self.expect(&format!("{prefix}_{name}({at}, {bt})"), &ValueType::Bool, want.to_string());
         }
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_neg"), &[ty_a.clone()], ty_a.clone(), |x, p| x.un(UnaryOp::Neg, p[0], ty_a));
+        self.function(&format!("{prefix}_neg"), &[ty_a.clone()], ty_a.clone(), |x, p| x.unary(UnaryOp::Neg, p[0], ty_a));
         self.expect(&format!("{prefix}_neg({at})"), &ty, (-a).bits().to_string());
-        for (name, method, want) in [("min", Method::Min, a.minimum(b)), ("max", Method::Max, a.maximum(b)), ("atan2", Method::Atan2, a.atan2(b))] {
+        for (name, method, want) in [("min", ValueMethod::Min, a.minimum(b)), ("max", ValueMethod::Max, a.maximum(b)), ("atan2", ValueMethod::Atan2, a.atan2(b))] {
             let ty_a = ty.clone();
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(method, p[0], vec![p[1]], ty_a));
             self.expect(&format!("{prefix}_{name}({at}, {bt})"), &ty, want.bits().to_string());
         }
-        for (name, method, want) in [("floor", Method::Floor, c.floor()), ("sin", Method::Sin, c.sin())] {
+        for (name, method, want) in [("floor", ValueMethod::Floor, c.floor()), ("sin", ValueMethod::Sin, c.sin())] {
             let ty_a = ty.clone();
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.method(method, p[0], vec![], ty_a));
             self.expect(&format!("{prefix}_{name}({ct})"), &ty, want.bits().to_string());
@@ -506,13 +506,13 @@ impl Library {
             self.expect(&format!("{prefix}_{name}({arg})"), &ty, want.bits().to_string());
         }
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_powi"), &[ty_a.clone(), ValueType::Int(32)], ty_a.clone(), |x, p| x.method(Method::Powi, p[0], vec![p[1]], ty_a));
+        self.function(&format!("{prefix}_powi"), &[ty_a.clone(), ValueType::Integer(32)], ty_a.clone(), |x, p| x.method(ValueMethod::Powi, p[0], vec![p[1]], ty_a));
         self.expect(&format!("{prefix}_powi({at}, rt::Int::<32>::new(3))"), &ty, a.powi(3).bits().to_string());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_clamp"), &[ty_a.clone(), ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(Method::Clamp, p[0], vec![p[1], p[2]], ty_a));
+        self.function(&format!("{prefix}_clamp"), &[ty_a.clone(), ty_a.clone(), ty_a.clone()], ty_a.clone(), |x, p| x.method(ValueMethod::Clamp, p[0], vec![p[1], p[2]], ty_a));
         self.expect(&format!("{prefix}_clamp({ct}, {bt}, {at})"), &ty, c.clamp(b, a).bits().to_string());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_is_nan"), &[ty_a.clone()], ValueType::Bool, |x, p| x.method(Method::IsNan, p[0], vec![], ValueType::Bool));
+        self.function(&format!("{prefix}_is_nan"), &[ty_a.clone()], ValueType::Bool, |x, p| x.method(ValueMethod::IsNan, p[0], vec![], ValueType::Bool));
         self.expect(&format!("{prefix}_is_nan({})", text(T::nan())), &ValueType::Bool, T::nan().is_nan().to_string());
         self.expect(&format!("{prefix}_is_nan({at})"), &ValueType::Bool, a.is_nan().to_string());
         // a literal of the position's type: `FloatBits` is read by it
@@ -532,16 +532,16 @@ impl Library {
         self.function(&format!("{prefix}_from_f64"), &[ValueType::F64], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
         self.expect(&format!("{prefix}_from_f64(0.1_f64)"), &ty, T::of(0.1).bits().to_string());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_to_u8"), &[ty_a.clone()], ValueType::UInt(8), |x, p| x.cast(p[0], ValueType::UInt(8), ValueType::UInt(8)));
-        self.expect(&format!("{prefix}_to_u8({at})"), &ValueType::UInt(8), Convert::float_to_integer::<T, UInt<8>>(a).get().to_string());
-        self.expect(&format!("{prefix}_to_u8({ct})"), &ValueType::UInt(8), Convert::float_to_integer::<T, UInt<8>>(c).get().to_string());
+        self.function(&format!("{prefix}_to_u8"), &[ty_a.clone()], ValueType::UnsignedInteger(8), |x, p| x.cast(p[0], ValueType::UnsignedInteger(8), ValueType::UnsignedInteger(8)));
+        self.expect(&format!("{prefix}_to_u8({at})"), &ValueType::UnsignedInteger(8), Convert::float_to_integer::<T, UInt<8>>(a).get().to_string());
+        self.expect(&format!("{prefix}_to_u8({ct})"), &ValueType::UnsignedInteger(8), Convert::float_to_integer::<T, UInt<8>>(c).get().to_string());
         let ty_a = ty.clone();
-        self.function(&format!("{prefix}_from_i32"), &[ValueType::Int(32)], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
+        self.function(&format!("{prefix}_from_i32"), &[ValueType::Integer(32)], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
         self.expect(&format!("{prefix}_from_i32(rt::Int::<32>::new(-7))"), &ty, Convert::integer_to_float::<Int<32>, T>(Int::new(-7)).bits().to_string());
-        let (wide_ty, ty_a) = (ValueType::UInt(200), ty.clone());
+        let (wide_ty, ty_a) = (ValueType::UnsignedInteger(200), ty.clone());
         self.function(&format!("{prefix}_to_u200"), &[ty_a.clone()], wide_ty.clone(), |x, p| x.cast(p[0], wide_ty.clone(), wide_ty));
-        self.expect(&format!("{prefix}_to_u200({at})"), &ValueType::UInt(200), Convert::float_to_integer::<T, WideUInt<200, 4>>(a).to_decimal_string());
-        let (wide_ty, ty_a) = (ValueType::Int(100), ty.clone());
+        self.expect(&format!("{prefix}_to_u200({at})"), &ValueType::UnsignedInteger(200), Convert::float_to_integer::<T, WideUInt<200, 4>>(a).to_decimal_string());
+        let (wide_ty, ty_a) = (ValueType::Integer(100), ty.clone());
         self.function(&format!("{prefix}_from_i100"), &[wide_ty.clone()], ty_a.clone(), |x, p| x.cast(p[0], ty_a.clone(), ty_a));
         self.expect(&format!("{prefix}_from_i100(rt::WideInt::<100, 2>::from_i128(-123456789012345678))"), &ty, Convert::integer_to_float::<WideInt<100, 2>, T>(WideInt::from_i128(-123456789012345678)).bits().to_string());
         self.float_pair::<T, f32>(prefix, at, a);

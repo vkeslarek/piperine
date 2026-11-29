@@ -9,7 +9,7 @@
 //! event: two equal guards are two pins that fire together, never two different values.
 
 use super::DigitalLowering;
-use piperine_ir::{Event, Expr, ExprId as LoweredExpr, Origin, ValueType};
+use piperine_ir::{Event, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use super::elements::Lookup;
 use super::events::Disjunct;
@@ -42,8 +42,8 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// `fired(event) && c₁ && c₂ …`: the event fired and the continuous conjuncts of its guard
     /// hold (§13 rule 1). `None` only for an arm with no operand, which cannot happen.
-    pub(super) fn fired_arm(&mut self, event: u32, continuous: Vec<LoweredExpr>, origin: Origin) -> Option<LoweredExpr> {
-        let fired = self.emit(Expr::Fired(event), ValueType::Bool, origin);
+    pub(super) fn fired_arm(&mut self, event: u32, continuous: Vec<LoweredExpr>, origin: IrOrigin) -> Option<LoweredExpr> {
+        let fired = self.emit(Expression::Fired(event), ValueType::Bool, origin);
         let operands: Vec<LoweredExpr> = std::iter::once(fired).chain(continuous).collect();
         self.conjunction(&operands)
     }

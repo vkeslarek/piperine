@@ -30,8 +30,8 @@ pub mod widths;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
-use piperine_ir::{AnalysisKind,
-    BinaryOp, Body, Env, Expr, ExprId, FunctionId, Ir, Local, MathFn, Method, Origin, Param, StmtId, TypeData,
+use piperine_ir::{ValueAnalysisKind,
+    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, BodyParam, StatementId, TypeData,
     Terminal, UnaryOp, ValueType,
 };
 
@@ -99,7 +99,7 @@ pub struct ExpressionPrinter<'a> {
     /// What the printer knows of each carrier of the owner's body, by index (arrays of carriers); empty for a function.
     pub(crate) facts: Vec<CarrierFacts>,
     /// The owner's origin: where an error with no expression of its own points.
-    pub(crate) origin: Origin,
+    pub(crate) origin: IrOrigin,
     /// How the analog read forms print; `None` outside an `analog` block.
     analog: Option<Reads>,
     /// A real is a plain `f64` (the digital printers) rather than `R` (an `analog` block, an IR
@@ -159,7 +159,7 @@ impl<'a> ExpressionPrinter<'a> {
             ir,
             path,
             locals: Self::names(f.locals(), &[]),
-            returns: Some(f.ret().clone()),
+            returns: Some(f.return_type().clone()),
             function: Some(function),
             loops: Cell::new(0),
             params: Vec::new(),
@@ -197,7 +197,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// The printer of the code of the body named `body`, with its locals and params: its
     /// `analog` block, where a real is `R` and there is no `?`.
     pub fn of_body(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        let params: Vec<String> = body.params().iter().map(|p: &Param| Text::ident(&p.name)).collect();
+        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::ident(&p.name)).collect();
         let (path, origin) = (format!("body {}", body.name()), body.origin().clone());
         let reserved = Self::reserved(&body, &params);
         ExpressionPrinter {
@@ -234,7 +234,7 @@ impl<'a> ExpressionPrinter<'a> {
     pub fn of_reaction(ir: &'a Ir, body: Body<'a>, k: usize) -> ExpressionPrinter<'a> {
         let base = Self::of_digital(ir, body);
         let Some(reaction) = body.reactions().get(k) else { return base };
-        let params: Vec<String> = body.params().iter().map(|p: &Param| Text::ident(&p.name)).collect();
+        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::ident(&p.name)).collect();
         let reserved = Self::reserved(&body, &params);
         ExpressionPrinter {
             path: format!("body {} reaction {k}", body.name()),
@@ -273,7 +273,7 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// Statement `s` of the owner, printed by its `StatementPrinter`.
-    pub fn stmt(&self, s: StmtId) -> Result<String, Error> {
+    pub fn stmt(&self, s: StatementId) -> Result<String, Error> {
         self.statements.statement(self, s)
     }
 
@@ -316,8 +316,8 @@ impl<'a> ExpressionPrinter<'a> {
             return zero;
         }
         match ty {
-            ValueType::UInt(n) => format!("rt::UInt::<{n}>::new(0)"),
-            ValueType::Int(n) => format!("rt::Int::<{n}>::new(0)"),
+            ValueType::UnsignedInteger(n) => format!("rt::UInt::<{n}>::new(0)"),
+            ValueType::Integer(n) => format!("rt::Int::<{n}>::new(0)"),
             _ => "0".to_string(),
         }
     }
@@ -330,10 +330,10 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The read `variable` of a carrier or its previous value, as the code's own real when the
     /// carrier holds one: the pin decodes at `f64`.
-    pub(super) fn carrier_value(&self, e: ExprId, variable: String) -> Piece {
-        if *self.ir.expr_type(e) == ValueType::F64 && !self.plain {
+    pub(super) fn carrier_value(&self, e: ExpressionId, variable: String) -> Piece {
+        if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
             Piece::new(format!("R::constant({variable})"), Prec::Atom)
-        } else if matches!(self.ir.expr_type(e), ValueType::Option(inner) if **inner == ValueType::F64) && !self.plain {
+        } else if matches!(self.ir.expression_type(e), ValueType::Option(inner) if **inner == ValueType::F64) && !self.plain {
             // an `Option<f64>` carrier (`idtmod`'s `base`): its pin decodes at `f64`, the payload is lifted
             Piece::new(format!("{variable}.map(R::constant)"), Prec::Atom)
         } else {
@@ -376,19 +376,19 @@ impl<'a> ExpressionPrinter<'a> {
         let printer = Self::of_function(ir, function);
         let mut params = Vec::new();
         for (i, local) in f.params().iter().enumerate() {
-            let ty = printer.rust_type(&local.ty, &format!("{} param {}", printer.path, local.name))?;
+            let ty = printer.rust_type(&local.value_type, &format!("{} param {}", printer.path, local.name))?;
             params.push(format!("{}: {ty}", Self::unused_prefix(ir, f.body(), i as u32, &printer.locals[i])));
         }
         let envs = Self::env_reads(ir, function);
         for env in &envs {
-            let ty = if matches!(env, Env::Static | Env::Analysis(_) | Env::TemperatureGiven) { "bool" } else { "R" };
+            let ty = if matches!(env, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) { "bool" } else { "R" };
             params.push(format!("{}: {ty}", Self::env_name(*env)));
         }
         // a function on a call cycle carries its depth (Q5 (b)); one that is not keeps its text
         if Self::is_recursive(ir, function) {
             params.push("depth_: rt::Depth".to_string());
         }
-        let ret = printer.rust_type(f.ret(), &format!("{} return", printer.path))?;
+        let ret = printer.rust_type(f.return_type(), &format!("{} return", printer.path))?;
         let generic = if Self::is_generic(ir, function) { "<R: Real>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
@@ -410,14 +410,14 @@ impl<'a> ExpressionPrinter<'a> {
         let items = TypeItems::new(self.ir);
         // `R` is fixed by what the call passes or returns; a function that holds a real only in
         // a local (a struct field) leaves it open, so the call names it
-        let ret = self.ir.function(*function).ret();
+        let ret = self.ir.function(*function).return_type();
         let aggregate_result = matches!(ret, ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Option(_)) && items.holds_real(ret);
         // in reaction code (`plain`) a result alone does not fix it: a value that goes on through a
         // generic call leaves it open
         // a scalar result alone, with arguments that hold no real (a method of an enum that returns an `f64`),
         // leaves `R` open where the call is an argument of a generic function, so the call names it
-        let result_alone = !params.is_empty() && !params.iter().any(|p| items.holds_real(&p.ty));
-        let fixed = params.iter().any(|p| items.holds_real(&p.ty)) || (items.holds_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !Self::env_reads(self.ir, *function).is_empty();
+        let result_alone = !params.is_empty() && !params.iter().any(|p| items.holds_real(&p.value_type));
+        let fixed = params.iter().any(|p| items.holds_real(&p.value_type)) || (items.holds_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !Self::env_reads(self.ir, *function).is_empty();
         let real = if (printed.is_empty() || !fixed) && Self::is_generic(self.ir, *function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
         format!("{}{real}({})", Text::ident(self.ir.function(*function).name()), printed.join(", "))
     }
@@ -428,9 +428,9 @@ impl<'a> ExpressionPrinter<'a> {
         let f = ir.function(function);
         let items = TypeItems::new(ir);
         let real = |ty: &ValueType| items.holds_real(ty);
-        f.params().iter().chain(f.locals()).any(|l| real(&l.ty))
-            || real(f.ret())
-            || Self::env_reads(ir, function).iter().any(|e| !matches!(e, Env::Static | Env::Analysis(_) | Env::TemperatureGiven))
+        f.params().iter().chain(f.locals()).any(|l| real(&l.value_type))
+            || real(f.return_type())
+            || Self::env_reads(ir, function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
             || Self::computes_real_value(ir, function)
     }
 
@@ -440,18 +440,18 @@ impl<'a> ExpressionPrinter<'a> {
         let items = TypeItems::new(ir);
         let mut exprs = vec![ir.function(function).body()];
         while let Some(e) = exprs.pop() {
-            if matches!(ir.expr_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_)) && items.holds_real(ir.expr_type(e)) {
+            if matches!(ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_)) && items.holds_real(ir.expression_type(e)) {
                 return true;
             }
-            Self::children(ir, ir.expr(e), &mut exprs);
+            Self::children(ir, ir.expression(e), &mut exprs);
         }
         false
     }
 
     /// The body of a function: its statements, then its value.
-    fn function_body(&self, e: ExprId) -> Result<String, Error> {
-        match self.ir.expr(e) {
-            Expr::Block { stmts, value } => {
+    fn function_body(&self, e: ExpressionId) -> Result<String, Error> {
+        match self.ir.expression(e) {
+            Expression::Block { statements: stmts, value } => {
                 let mut lines = Vec::with_capacity(stmts.len() + 1);
                 for s in stmts {
                     lines.push(self.stmt(*s)?);
@@ -468,33 +468,33 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `e` as a Rust expression; an `if` or a block spans several lines, each inner line indented
     /// by four spaces relative to the first.
-    pub fn expr(&self, e: ExprId) -> Result<String, Error> {
+    pub fn expr(&self, e: ExpressionId) -> Result<String, Error> {
         Ok(self.piece(e)?.text)
     }
 
     /// `e` as the receiver of a method call: parenthesized unless it is an atom.
-    pub fn operand(&self, e: ExprId) -> Result<String, Error> {
+    pub fn operand(&self, e: ExpressionId) -> Result<String, Error> {
         Ok(self.piece(e)?.at(Prec::Atom))
     }
 
     /// `e`, a `bool`, as an operand of `&&`.
-    pub fn condition(&self, e: ExprId) -> Result<String, Error> {
+    pub fn condition(&self, e: ExpressionId) -> Result<String, Error> {
         Ok(self.piece(e)?.at(Prec::Compare))
     }
 
     /// `-e`, `e` parenthesized unless it is an atom.
-    pub fn negated(&self, e: ExprId) -> Result<String, Error> {
+    pub fn negated(&self, e: ExpressionId) -> Result<String, Error> {
         Ok(format!("-{}", self.piece(e)?.at(Prec::Atom)))
     }
 
     /// `e` as the right operand of a `+`: parenthesized when it binds no stronger than `+`.
-    pub fn right_of_add(&self, e: ExprId) -> Result<String, Error> {
+    pub fn right_of_add(&self, e: ExpressionId) -> Result<String, Error> {
         Ok(self.piece(e)?.at(Prec::Mul))
     }
 
     /// The environment reads of `function`, its own and those of every function it calls, in
     /// `Env` order.
-    pub fn env_reads(ir: &Ir, function: FunctionId) -> Vec<Env> {
+    pub fn env_reads(ir: &Ir, function: FunctionId) -> Vec<ValueEnvironment> {
         let mut found = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut functions = vec![function];
@@ -504,16 +504,16 @@ impl<'a> ExpressionPrinter<'a> {
             }
             let mut exprs = vec![ir.function(f).body()];
             while let Some(e) = exprs.pop() {
-                match ir.expr(e) {
-                    Expr::Env(env) => {
+                match ir.expression(e) {
+                    Expression::Environment(env) => {
                         found.insert(*env);
                     }
-                    Expr::Call { function, args } => {
+                    Expression::Call { function, arguments: args } => {
                         functions.push(*function);
                         exprs.extend(args);
                     }
-                    Expr::FunctionRef(function) => functions.push(*function),
-                    Expr::Resolve { by_count, .. } => functions.extend(by_count.iter().copied()),
+                    Expression::FunctionRef(function) => functions.push(*function),
+                    Expression::Resolve { by_count, .. } => functions.extend(by_count.iter().copied()),
                     other => Self::children(ir, other, &mut exprs),
                 }
             }
@@ -523,29 +523,29 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The generated variable an environment read is: `temperature_`, `gmin_`, `source_scale_`,
     /// `time_`, `is_static_`.
-    pub fn env_name(env: Env) -> &'static str {
+    pub fn env_name(env: ValueEnvironment) -> &'static str {
         match env {
-            Env::Temperature => "temperature_",
-            Env::Gmin => "gmin_",
-            Env::SourceScale => "source_scale_",
-            Env::Time => "time_",
-            Env::Static => "is_static_",
-            Env::Freq => "freq_",
-            Env::TemperatureGiven => "temperature_given_",
-            Env::Analysis(AnalysisKind::Dc) => "is_dc_",
-            Env::Analysis(AnalysisKind::Transient) => "is_transient_",
-            Env::Analysis(AnalysisKind::Ac) => "is_ac_",
-            Env::Analysis(AnalysisKind::Noise) => "is_noise_",
+            ValueEnvironment::Temperature => "temperature_",
+            ValueEnvironment::Gmin => "gmin_",
+            ValueEnvironment::SourceScale => "source_scale_",
+            ValueEnvironment::Time => "time_",
+            ValueEnvironment::Static => "is_static_",
+            ValueEnvironment::Frequency => "freq_",
+            ValueEnvironment::TemperatureGiven => "temperature_given_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::Dc) => "is_dc_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::Transient) => "is_transient_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::Ac) => "is_ac_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::Noise) => "is_noise_",
         }
     }
 
     /// `name`, or `_` when `body` never reads local `local`: a parameter the code ignores. Not
     /// `_name`, which an MSL name could spell.
-    fn unused_prefix(ir: &Ir, body: ExprId, local: u32, name: &str) -> String {
+    fn unused_prefix(ir: &Ir, body: ExpressionId, local: u32, name: &str) -> String {
         let mut exprs = vec![body];
         while let Some(e) = exprs.pop() {
-            match ir.expr(e) {
-                Expr::Local(i) if *i == local => return name.to_string(),
+            match ir.expression(e) {
+                Expression::Local(i) if *i == local => return name.to_string(),
                 other => Self::children(ir, other, &mut exprs),
             }
         }
@@ -553,53 +553,53 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The expressions `expr` holds, statements included.
-    pub(crate) fn children(ir: &Ir, expr: &Expr, out: &mut Vec<ExprId>) {
+    pub(crate) fn children(ir: &Ir, expr: &Expression, out: &mut Vec<ExpressionId>) {
         match expr {
-            Expr::Unary { expr, .. } | Expr::Cast { expr, .. } | Expr::Table { x: expr, .. } | Expr::TableSlope { x: expr, .. } => out.push(*expr),
-            Expr::CarrierElement { index, .. } | Expr::ElementPrevious { index, .. } | Expr::ElementChanged { index, .. } => out.push(*index),
-            Expr::Unwrap { is, value, .. } => out.extend([*is, *value]),
-            Expr::Same { a, b } => out.extend([*a, *b]),
-            Expr::LevelCast { expr, .. } => out.push(*expr),
-            Expr::Method { receiver, args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
-            Expr::Binary { lhs, rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_)) => out.extend(aggregate.operands()),
-            Expr::If { cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
-            Expr::Block { stmts, value } => {
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } => out.push(*expr),
+            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
+            Expression::Unwrap { is, value, .. } => out.extend([*is, *value]),
+            Expression::Same { first: a, second: b } => out.extend([*a, *b]),
+            Expression::LevelCast { expression: expr, .. } => out.push(*expr),
+            Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
+            Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
+            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
+            Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
+            Expression::Block { statements: stmts, value } => {
                 for s in stmts {
-                    out.extend(ir.stmt(*s).operands());
+                    out.extend(ir.statement(*s).operands());
                 }
                 out.extend(value);
             }
-            Expr::Call { args, .. } | Expr::Math { args, .. } => out.extend(args),
-            Expr::Closure { body, .. } => out.push(*body),
-            Expr::Limit { x, f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
-            Expr::Stim { mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
-            Expr::Real(_)
-            | Expr::Bool(_)
-            | Expr::Unit
-            | Expr::Local(_)
-            | Expr::Param(_)
-            | Expr::Probe { .. }
-            | Expr::Env(_)
-            | Expr::Int(_)
-            | Expr::FloatBits(_)
-            | Expr::Wide(_)
-            | Expr::Carrier(_)
-            | Expr::Others(_)
-            | Expr::Resolve { .. }
-            | Expr::Flow { .. }
-            | Expr::Derivative(_)
-            | Expr::Delay(_)
-            | Expr::Noise(_)
-            | Expr::SessionParameter { .. }
-            | Expr::ParamPrevious(_)
-            | Expr::Fired(_)
-            | Expr::Previous(_)
-            | Expr::FunctionRef(_) => {}
-            control @ (Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } | Expr::Break(_) | Expr::Continue | Expr::Return(_) | Expr::CallValue { .. }) => {
+            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => out.extend(args),
+            Expression::Closure { body, .. } => out.push(*body),
+            Expression::Limit { unlimited: x, limiter: f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
+            Expression::Stimulus { magnitude: mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
+            Expression::Real(_)
+            | Expression::Bool(_)
+            | Expression::Unit
+            | Expression::Local(_)
+            | Expression::Param(_)
+            | Expression::Probe { .. }
+            | Expression::Environment(_)
+            | Expression::Integer(_)
+            | Expression::FloatBits(_)
+            | Expression::Wide(_)
+            | Expression::Carrier(_)
+            | Expression::Others(_)
+            | Expression::Resolve { .. }
+            | Expression::Flow { .. }
+            | Expression::Derivative(_)
+            | Expression::Delay(_)
+            | Expression::Noise(_)
+            | Expression::SessionParameter { .. }
+            | Expression::ParamPrevious(_)
+            | Expression::Fired(_)
+            | Expression::Previous(_)
+            | Expression::FunctionRef(_) => {}
+            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
                 out.extend(control.operands());
                 for s in control.statements() {
-                    out.extend(ir.stmt(*s).operands());
+                    out.extend(ir.statement(*s).operands());
                 }
             }
         }
@@ -624,8 +624,8 @@ impl<'a> ExpressionPrinter<'a> {
     /// `ty` as the source spells it: `UInt<65>`, `Int<0>`.
     fn type_name(ty: &ValueType) -> String {
         match ty {
-            ValueType::UInt(n) => format!("UInt<{n}>"),
-            ValueType::Int(n) => format!("Int<{n}>"),
+            ValueType::UnsignedInteger(n) => format!("UInt<{n}>"),
+            ValueType::Integer(n) => format!("Int<{n}>"),
             other => other.to_string(),
         }
     }
@@ -638,17 +638,17 @@ impl<'a> ExpressionPrinter<'a> {
     pub(super) fn rust_type(&self, ty: &ValueType, path: &str) -> Result<String, Error> {
         match ty {
             ValueType::F32 | ValueType::F16 | ValueType::F128 => Ok(NumberTypes::spelled(ty)),
-            ValueType::UInt(n) | ValueType::Int(n) if *n > 64 => Ok(NumberTypes::spelled(ty)),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n > 64 => Ok(NumberTypes::spelled(ty)),
             ValueType::F64 => Ok(if self.plain { "f64" } else { "R" }.to_string()),
             ValueType::Bool => Ok("bool".to_string()),
             ValueType::Unit => Ok("()".to_string()),
-            ValueType::UInt(n) | ValueType::Int(n) if *n == 0 => Err(Error::Unsupported {
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n == 0 => Err(Error::Unsupported {
                 form: format!("the type {}, whose width is outside 1..=4294967295", Self::type_name(ty)),
                 path: path.to_string(),
                 origin: self.origin.clone(),
             }),
-            ValueType::UInt(n) => Ok(format!("rt::UInt<{n}>")),
-            ValueType::Int(n) => Ok(format!("rt::Int<{n}>")),
+            ValueType::UnsignedInteger(n) => Ok(format!("rt::UInt<{n}>")),
+            ValueType::Integer(n) => Ok(format!("rt::Int<{n}>")),
             ValueType::Fn(params, ret) => self.function_type(params, ret, path),
             ValueType::Tuple(parts) => {
                 let parts: Result<Vec<String>, Error> = parts.iter().map(|part| self.rust_type(part, path)).collect();
@@ -672,28 +672,28 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `rt::UInt::<N>` or `rt::Int::<N>`: the path an integer's associated functions are called
     /// through; a width outside 1..=64 is refused as `rust_type` refuses it.
-    pub(super) fn integer_path(&self, ty: &ValueType, e: ExprId) -> Result<String, Error> {
+    pub(super) fn integer_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, Error> {
         match ty {
-            ValueType::UInt(n) | ValueType::Int(n) if (1..=64).contains(n) => {
-                Ok(format!("rt::{}::<{n}>", if matches!(ty, ValueType::UInt(_)) { "UInt" } else { "Int" }))
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) if (1..=64).contains(n) => {
+                Ok(format!("rt::{}::<{n}>", if matches!(ty, ValueType::UnsignedInteger(_)) { "UInt" } else { "Int" }))
             }
             other => Err(self.unsupported(e, &format!("the type {}, whose width is outside 1..=64", Self::type_name(other)))),
         }
     }
 
     /// The refusal of `form` at expression `e`: its path is the owner's and `e`'s id, its origin `e`'s.
-    pub(super) fn unsupported(&self, e: ExprId, form: &str) -> Error {
+    pub(super) fn unsupported(&self, e: ExpressionId, form: &str) -> Error {
         Error::Unsupported {
             form: form.to_string(),
             path: format!("{} e{}", self.path, e.index()),
-            origin: self.ir.expr_origin(e).clone(),
+            origin: self.ir.expression_origin(e).clone(),
         }
     }
 
     /// A `table_model` (or its slope) as a block: the model is built once, in a `static` of its own, from the samples and
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5).
-    fn table_piece(&self, x: ExprId, table: &[(piperine_ir::Real, piperine_ir::Real)], control: &piperine_ir::TableControl, slope_only: bool) -> Result<Piece, Error> {
+    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, slope_only: bool) -> Result<Piece, Error> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         let at = self.piece(x)?.at(Prec::Atom);
         let result = if slope_only { "x_.compose(model_.slope(x_.value()), 0.0)" } else { "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))" };
@@ -704,69 +704,69 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `e` as a printed piece: one arm per form of `Expr`.
-    pub(super) fn piece(&self, e: ExprId) -> Result<Piece, Error> {
+    pub(super) fn piece(&self, e: ExpressionId) -> Result<Piece, Error> {
         let atom = |text: String| Ok(Piece::new(text, Prec::Atom));
-        match self.ir.expr(e) {
-            Expr::Real(r) if self.plain => {
+        match self.ir.expression(e) {
+            Expression::Real(r) if self.plain => {
                 let text = Text::real(r.get());
                 let prec = if text.starts_with('-') { Prec::Unary } else { Prec::Atom };
                 Ok(Piece::new(text, prec))
             }
-            Expr::Real(r) => atom(format!("R::constant({})", Text::real(r.get()))),
-            Expr::Bool(b) => atom(b.to_string()),
-            Expr::Unit => atom("()".to_string()),
-            Expr::Int(_) | Expr::FloatBits(_) | Expr::Wide(_) if Self::is_number_width(self.ir.expr_type(e)) => self.number_literal(e),
-            Expr::Int(v) => atom(format!("{}::new({v})", self.integer_path(self.ir.expr_type(e), e)?)),
-            Expr::FloatBits(_) | Expr::Wide(_) => self.number_literal(e),
-            Expr::Local(i) => match self.locals.get(*i as usize) {
-                Some(name) => atom(Self::local_value(name, self.ir.expr_type(e))),
+            Expression::Real(r) => atom(format!("R::constant({})", Text::real(r.get()))),
+            Expression::Bool(b) => atom(b.to_string()),
+            Expression::Unit => atom("()".to_string()),
+            Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) if Self::is_number_width(self.ir.expression_type(e)) => self.number_literal(e),
+            Expression::Integer(v) => atom(format!("{}::new({v})", self.integer_path(self.ir.expression_type(e), e)?)),
+            Expression::FloatBits(_) | Expression::Wide(_) => self.number_literal(e),
+            Expression::Local(i) => match self.locals.get(*i as usize) {
+                Some(name) => atom(Self::local_value(name, self.ir.expression_type(e))),
                 None => Err(self.unsupported(e, "a local out of range")),
             },
-            Expr::Param(i) => match self.params.get(*i as usize) {
+            Expression::Param(i) => match self.params.get(*i as usize) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "a param read outside a body")),
             },
-            Expr::Env(env) => atom(self.read(Self::env_name(*env))),
+            Expression::Environment(env) => atom(self.read(Self::env_name(*env))),
             // the event pin's `CHANGED` byte of this microstep, bound as a `bool` (abi.md §4.1)
-            Expr::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
+            Expression::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
             // the forms of §22.1: the levels of the operands, compared (`same`) or moved to another type (`cast`)
-            Expr::Same { a, b } => Ok(Piece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Prec::Compare)),
-            Expr::LevelCast { expr, to, .. } => self.level_cast(*expr, to),
-            Expr::Unwrap { is, value, message } => {
+            Expression::Same { first: a, second: b } => Ok(Piece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Prec::Compare)),
+            Expression::LevelCast { expression: expr, to, .. } => self.level_cast(*expr, to),
+            Expression::Unwrap { is, value, message } => {
                 let message = message.as_ref().map_or_else(|| "None".to_string(), |m| format!("Some({m:?})"));
                 atom(format!("rt::Unwrap::of({}, {}, {message})", self.expr(*is)?, self.expr(*value)?))
             }
-            Expr::CarrierElement { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Value),
-            Expr::ElementPrevious { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Previous),
-            Expr::ElementChanged { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Changed),
-            Expr::Others(c) => match self.analog.as_ref().and_then(|r| r.others.get(*c as usize)) {
+            Expression::CarrierElement { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Value),
+            Expression::ElementPrevious { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Previous),
+            Expression::ElementChanged { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Changed),
+            Expression::Others(c) => match self.analog.as_ref().and_then(|r| r.others.get(*c as usize)) {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "others() of a resolved carrier")),
             },
-            Expr::Resolve { by_count, drives, except } => self.resolve_piece(e, by_count, drives, *except),
-            Expr::Carrier(c) if self.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
-            Expr::Carrier(c) => match self.analog.as_ref().and_then(|r| r.carriers.get(*c as usize)) {
+            Expression::Resolve { by_count, drives, except } => self.resolve_piece(e, by_count, drives, *except),
+            Expression::Carrier(c) if self.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
+            Expression::Carrier(c) => match self.analog.as_ref().and_then(|r| r.carriers.get(*c as usize)) {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "a carrier read")),
             },
-            Expr::Unary { op, expr } => {
+            Expression::Unary { operator: op, expression: expr } => {
                 let operand = self.piece(*expr)?.at(Prec::Atom);
                 let sign = if *op == UnaryOp::Neg { "-" } else { "!" };
                 Ok(Piece::new(format!("{sign}{operand}"), Prec::Unary))
             }
-            Expr::Binary { op, lhs, rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
-            Expr::Binary { op, lhs, rhs } => self.binary(e, *op, *lhs, *rhs),
-            Expr::If { cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
-            Expr::Block { stmts, value } => {
+            Expression::Binary { operator: op, left: lhs, right: rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
+            Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(e, *op, *lhs, *rhs),
+            Expression::If { condition: cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
+            Expression::Block { statements: stmts, value } => {
                 let lines = self.block_lines(stmts, *value)?;
                 let text = if lines.is_empty() { "{}".to_string() } else { format!("{{\n{}\n}}", Self::indent(&lines)) };
                 Ok(Piece::new(text, Prec::Low))
             }
-            Expr::Call { function, args } => {
+            Expression::Call { function, arguments: args } => {
                 let printed = args.iter().map(|a| self.expr(*a)).collect::<Result<Vec<_>, Error>>()?;
                 Ok(Piece::new(self.call_text(*function, printed), Prec::Atom))
             }
-            Expr::Math { f, args } => {
+            Expression::Math { function: f, arguments: args } => {
                 let [arg] = args.as_slice() else {
                     return Err(self.unsupported(e, "a math function with other than one argument"));
                 };
@@ -778,22 +778,22 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.piece(*arg)?.at(Prec::Atom)))
             }
-            Expr::Table { x, table, control } => self.table_piece(*x, table, control, false),
-            Expr::TableSlope { x, table, control } => self.table_piece(*x, table, control, true),
+            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, false),
+            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, true),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is
-            Expr::Closure { .. } => self.closure_value(e),
-            Expr::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),
-            Expr::Derivative(k) => match self.analog.as_ref().and_then(|r| r.derivatives.get(*k as usize)) {
+            Expression::Closure { .. } => self.closure_value(e),
+            Expression::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),
+            Expression::Derivative(k) => match self.analog.as_ref().and_then(|r| r.derivatives.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the rate of a derivative site")),
             },
-            Expr::Delay(k) => match self.analog.as_ref().and_then(|r| r.delays.get(*k as usize)) {
+            Expression::Delay(k) => match self.analog.as_ref().and_then(|r| r.delays.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the output of a delay site")),
             },
             // `simparam(name)`: the pin's value, `Some` when the host gave the parameter, else `None`; in a
             // generic block its payload is an `R`
-            Expr::SessionParameter { parameter } => {
+            Expression::SessionParameter { parameter } => {
                 let Some(name) = self.analog.as_ref().and_then(|r| r.session_parameters.get(*parameter as usize)) else {
                     return Err(self.unsupported(e, "a session parameter"));
                 };
@@ -802,47 +802,47 @@ impl<'a> ExpressionPrinter<'a> {
             }
             // §14.8.5: a reaction or a guard reads 0 (its printer names no noise input), as does
             // every accepted solution of `analog`
-            Expr::Noise(k) => match self.analog.as_ref().map(|r| r.noises.get(*k as usize)) {
+            Expression::Noise(k) => match self.analog.as_ref().map(|r| r.noises.get(*k as usize)) {
                 Some(Some(name)) => atom(self.read(name)),
                 Some(None) if self.analog.as_ref().is_some_and(|r| r.noises.is_empty()) => atom("0.0".to_string()),
                 _ => Err(self.unsupported(e, "the value of a noise source")),
             },
-            Expr::ParamPrevious(p) => match self.analog.as_ref().and_then(|r| r.param_previous.get(*p as usize)) {
+            Expression::ParamPrevious(p) => match self.analog.as_ref().and_then(|r| r.param_previous.get(*p as usize)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the previous value of a param")),
             },
-            Expr::Flow { branch } => match self.analog.as_ref().and_then(|r| r.flows.get(*branch as usize)) {
+            Expression::Flow { branch } => match self.analog.as_ref().and_then(|r| r.flows.get(*branch as usize)) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the flow of a potential branch")),
             },
-            Expr::Previous(c) => match self.analog.as_ref().and_then(|r| r.previous.get(*c as usize)) {
+            Expression::Previous(c) => match self.analog.as_ref().and_then(|r| r.previous.get(*c as usize)) {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "the previous value of a carrier")),
             },
-            Expr::Limit { site, .. } => match self.analog.as_ref().and_then(|r| r.limits.get(*site as usize)) {
+            Expression::Limit { site, .. } => match self.analog.as_ref().and_then(|r| r.limits.get(*site as usize)) {
                 Some(name) => atom(name.clone()),
                 None => Err(self.unsupported(e, "limit")),
             },
-            Expr::Stim { site, .. } => match self.analog.as_ref().and_then(|r| r.stims.get(*site as usize)) {
+            Expression::Stimulus { site, .. } => match self.analog.as_ref().and_then(|r| r.stims.get(*site as usize)) {
                 Some(name) => atom(name.clone()),
                 None => Err(self.unsupported(e, "ac_stim")),
             },
-            Expr::Cast { expr, to } => self.cast(e, *expr, to),
-            Expr::Method { method, receiver, args } => self.method(*method, *receiver, args),
-            Expr::Loop { .. } | Expr::While { .. } | Expr::ForRange { .. } => self.loop_expr(e),
-            Expr::Break(value) => self.leave_loop(e, *value),
-            Expr::Continue => self.continue_loop(e),
-            Expr::Return(value) => self.return_from_function(e, *value),
-            Expr::FunctionRef(function) => self.function_value(*function),
-            Expr::CallValue { callee, args } => self.call_value(e, *callee, args),
-            Expr::Tuple(_) | Expr::Array(_) | Expr::ArrayRepeat { .. } | Expr::StructOf { .. } | Expr::VariantOf { .. } | Expr::Field { .. } | Expr::Index { .. } | Expr::Length(_) | Expr::IsVariant { .. } | Expr::VariantField { .. } | Expr::OptionPack { .. } | Expr::OptionPart { .. } | Expr::Default(_) => self.aggregate(e),
+            Expression::Cast { expression: expr, to } => self.cast(e, *expr, to),
+            Expression::Method { method, receiver, arguments: args } => self.method(*method, *receiver, args),
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => self.loop_expr(e),
+            Expression::Break(value) => self.leave_loop(e, *value),
+            Expression::Continue => self.continue_loop(e),
+            Expression::Return(value) => self.return_from_function(e, *value),
+            Expression::FunctionRef(function) => self.function_value(*function),
+            Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate(e),
         }
     }
 
     /// The closure `e` as the closure itself: `move |a, b| body`, which captures by value
     /// (§1.5.14). A `limit` function is this text; as a value it is in an `Rc` (`closure_value`).
-    pub fn closure(&self, e: ExprId) -> Result<String, Error> {
-        let Expr::Closure { params, body } = self.ir.expr(e) else {
+    pub fn closure(&self, e: ExpressionId) -> Result<String, Error> {
+        let Expression::Closure { params, body } = self.ir.expression(e) else {
             return Err(self.unsupported(e, "a form that is not a closure"));
         };
         let mut names = Vec::with_capacity(params.len());
@@ -857,9 +857,9 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The levels of `e` as `rt::LevelWords`: what `same` compares and `cast` moves. A real of the
     /// code's own type (`R`) is read at its value.
-    fn levels(&self, e: ExprId) -> Result<String, Error> {
+    fn levels(&self, e: ExpressionId) -> Result<String, Error> {
         // a call argument needs no parentheses; the `.value()` of a real binds to an atom
-        let real = *self.ir.expr_type(e) == ValueType::F64 && !self.plain;
+        let real = *self.ir.expression_type(e) == ValueType::F64 && !self.plain;
         let operand = self.piece(e)?.at(if real { Prec::Atom } else { Prec::Low });
         let operand = if real { format!("{operand}.value()") } else { operand };
         Ok(format!("rt::Carried::to_levels({operand})"))
@@ -867,7 +867,7 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `cast::<A, B>(x)` (§22.1.3): the levels of `x` under `to`, an `Option<B>`: `None` for a tag that
     /// names no variant of an enum `to` (or of one in a struct or a payload of it).
-    fn level_cast(&self, expr: ExprId, to: &ValueType) -> Result<Piece, Error> {
+    fn level_cast(&self, expr: ExpressionId, to: &ValueType) -> Result<Piece, Error> {
         let target = self.pin_type(to)?;
         let cast = format!("<{target} as rt::Carried>::try_from_levels(&{})", self.levels(expr)?);
         let text = if *to == ValueType::F64 && !self.plain { format!("{cast}.map(R::constant)") } else { cast };
@@ -875,34 +875,34 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `expr as to`.
-    fn cast(&self, e: ExprId, expr: ExprId, to: &ValueType) -> Result<Piece, Error> {
+    fn cast(&self, e: ExpressionId, expr: ExpressionId, to: &ValueType) -> Result<Piece, Error> {
         if let Some(piece) = self.number_cast(e, expr, to)? {
             return Ok(piece);
         }
-        let from = self.ir.expr_type(expr);
+        let from = self.ir.expression_type(expr);
         let (source, target) = (from, to);
         let generic_real = *source == ValueType::F64 && !self.plain;
         let operand = self.piece(expr)?.at(Prec::Atom);
         let converted = match (source, target) {
-            (ValueType::UInt(_) | ValueType::Int(_), ValueType::UInt(_)) => {
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::UnsignedInteger(_)) => {
                 self.integer_path(source, e)?;
                 format!("{operand}.to_uint::<{}>()", self.integer_width(target, e)?)
             }
-            (ValueType::UInt(_) | ValueType::Int(_), ValueType::Int(_)) => {
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::Integer(_)) => {
                 self.integer_path(source, e)?;
                 format!("{operand}.to_int::<{}>()", self.integer_width(target, e)?)
             }
-            (ValueType::F64, ValueType::UInt(_) | ValueType::Int(_)) => {
+            (ValueType::F64, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
                 let x = if generic_real { format!("{operand}.value()") } else { operand };
                 format!("{}::from_f64({x})", self.integer_path(target, e)?)
             }
-            (ValueType::Bool, ValueType::UInt(_) | ValueType::Int(_)) => {
+            (ValueType::Bool, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
                 format!("{}::from_bool({operand})", self.integer_path(target, e)?)
             }
             // an enum without fields converts to its discriminant, which Rust gives as the enum cast to an integer
-            (ValueType::Enum(_), ValueType::UInt(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),
-            (ValueType::Enum(_), ValueType::Int(_)) => format!("{}::new({operand} as i64)", self.integer_path(target, e)?),
-            (ValueType::UInt(_) | ValueType::Int(_), ValueType::F64) => {
+            (ValueType::Enum(_), ValueType::UnsignedInteger(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),
+            (ValueType::Enum(_), ValueType::Integer(_)) => format!("{}::new({operand} as i64)", self.integer_path(target, e)?),
+            (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::F64) => {
                 self.integer_path(source, e)?;
                 if self.plain { format!("{operand}.to_f64()") } else { format!("R::constant({operand}.to_f64())") }
             }
@@ -912,25 +912,25 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// The width of integer type `ty`, checked to be in 1..=64.
-    fn integer_width(&self, ty: &ValueType, e: ExprId) -> Result<u32, Error> {
+    fn integer_width(&self, ty: &ValueType, e: ExpressionId) -> Result<u32, Error> {
         self.integer_path(ty, e)?;
         Ok(match ty {
-            ValueType::UInt(n) | ValueType::Int(n) => *n,
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n,
             _ => 0,
         })
     }
 
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
-    fn method(&self, method: Method, receiver: ExprId, args: &[ExprId]) -> Result<Piece, Error> {
+    fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<Piece, Error> {
         let name = method.name();
         let mut printed = Vec::with_capacity(args.len());
         for a in args {
-            let text = match (method, self.ir.expr(*a)) {
+            let text = match (method, self.ir.expression(*a)) {
                 // `powi` takes a Rust `i32`; the IR's `i32` is an `rt::Int<32>`. A literal exponent
                 // is an `i32` literal: analog code has no `rt::Int`.
-                (Method::Powi, Expr::Int(v)) => format!("{v}_i32"),
-                (Method::Powi, _) => format!("{}.get() as i32", self.piece(*a)?.at(Prec::Atom)),
-                (Method::Pow, _) if self.ir.expr_type(receiver).is_wide_integer() => self.wide_exponent(*a)?,
+                (ValueMethod::Powi, Expression::Integer(v)) => format!("{v}_i32"),
+                (ValueMethod::Powi, _) => format!("{}.get() as i32", self.piece(*a)?.at(Prec::Atom)),
+                (ValueMethod::Pow, _) if self.ir.expression_type(receiver).is_wide_integer() => self.wide_exponent(*a)?,
                 _ => self.expr(*a)?,
             };
             printed.push(text);
@@ -940,16 +940,16 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`
     /// context, which has no remainder, bit or shift operator (§12 of the analog subset).
-    pub(super) fn operator(&self, e: ExprId, op: BinaryOp, real: bool) -> Result<(&'static str, Prec), Error> {
+    pub(super) fn operator(&self, e: ExpressionId, op: BinaryOp, real: bool) -> Result<(&'static str, Prec), Error> {
         Ok(match op {
             BinaryOp::Add => ("+", Prec::Add),
             BinaryOp::Sub => ("-", Prec::Add),
             BinaryOp::Mul => ("*", Prec::Mul),
             BinaryOp::Div => ("/", Prec::Mul),
-            BinaryOp::Lt => ("<", Prec::Compare),
-            BinaryOp::Le => ("<=", Prec::Compare),
-            BinaryOp::Gt => (">", Prec::Compare),
-            BinaryOp::Ge => (">=", Prec::Compare),
+            BinaryOp::LessThan => ("<", Prec::Compare),
+            BinaryOp::LessEqual => ("<=", Prec::Compare),
+            BinaryOp::GreaterThan => (">", Prec::Compare),
+            BinaryOp::GreaterEqual => (">=", Prec::Compare),
             BinaryOp::Eq => ("==", Prec::Compare),
             BinaryOp::Ne => ("!=", Prec::Compare),
             BinaryOp::And => ("&&", Prec::And),
@@ -967,8 +967,8 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `lhs op rhs`, each operand parenthesized as the operator's strength asks.
-    fn binary(&self, e: ExprId, op: BinaryOp, lhs: ExprId, rhs: ExprId) -> Result<Piece, Error> {
-        let real = *self.ir.expr_type(lhs) == ValueType::F64 && !self.plain;
+    fn binary(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<Piece, Error> {
+        let real = *self.ir.expression_type(lhs) == ValueType::F64 && !self.plain;
         let (symbol, prec) = self.operator(e, op, real)?;
         let (l, r) = match prec {
             Prec::Compare => (self.compared(lhs)?, self.compared(rhs)?),
@@ -986,12 +986,12 @@ impl<'a> ExpressionPrinter<'a> {
     /// An operand of a comparison: a real in an `R` context compares by value (a literal plain),
     /// anything else as it is; Rust's comparisons do not chain, so a weaker operand is
     /// parenthesized.
-    fn compared(&self, e: ExprId) -> Result<String, Error> {
-        if *self.ir.expr_type(e) != ValueType::F64 || self.plain {
+    fn compared(&self, e: ExpressionId) -> Result<String, Error> {
+        if *self.ir.expression_type(e) != ValueType::F64 || self.plain {
             return Ok(self.piece(e)?.at(Self::stronger(Prec::Compare)));
         }
-        match self.ir.expr(e) {
-            Expr::Real(r) => Ok(Text::real(r.get())),
+        match self.ir.expression(e) {
+            Expression::Real(r) => Ok(Text::real(r.get())),
             _ => Ok(format!("{}.value()", self.piece(e)?.at(Prec::Atom))),
         }
     }
@@ -1014,8 +1014,8 @@ impl<'a> ExpressionPrinter<'a> {
     }
 
     /// `cond`, a `bool`, as the condition of an `if`.
-    pub(super) fn if_condition(&self, cond: ExprId) -> Result<String, Error> {
-        if matches!(self.ir.expr(cond), Expr::If { .. } | Expr::Block { .. }) {
+    pub(super) fn if_condition(&self, cond: ExpressionId) -> Result<String, Error> {
+        if matches!(self.ir.expression(cond), Expression::If { .. } | Expression::Block { .. }) {
             // `if if a { b } else { c } { .. }` and `if { s; c } { .. }` are valid Rust; parentheses
             // around either are a warning.
             Ok(self.piece(cond)?.text)
@@ -1026,15 +1026,15 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `if c {` arm `} else {` arm `}`; an `else` arm that is itself an `if` chains as `else if`,
     /// and a unit `if` with no `else` to speak of has none.
-    fn if_else(&self, e: ExprId, cond: ExprId, then: ExprId, otherwise: ExprId) -> Result<Piece, Error> {
-        let ty = self.ir.expr_type(e);
+    fn if_else(&self, e: ExpressionId, cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId) -> Result<Piece, Error> {
+        let ty = self.ir.expression_type(e);
         let condition = self.if_condition(cond)?;
         let mut text = format!("if {condition} {}", Self::braced(&self.arm(then)?));
-        match self.ir.expr(otherwise) {
-            Expr::Unit if *ty == ValueType::Unit => {}
+        match self.ir.expression(otherwise) {
+            Expression::Unit if *ty == ValueType::Unit => {}
             // an arm that does nothing (a `match` arm with no contribution) prints no `else`
-            Expr::Block { stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}
-            Expr::If { cond, then, otherwise: next } => {
+            Expression::Block { statements: stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}
+            Expression::If { condition: cond, then, otherwise: next } => {
                 text.push_str(" else ");
                 text.push_str(&self.if_else(otherwise, *cond, *then, *next)?.text);
             }
@@ -1050,15 +1050,15 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// The inside of a pair of braces: a block's lines without its braces, any other expression
     /// as it is.
-    pub(super) fn arm(&self, e: ExprId) -> Result<String, Error> {
-        match self.ir.expr(e) {
-            Expr::Block { stmts, value } => self.block_lines(stmts, *value),
+    pub(super) fn arm(&self, e: ExpressionId) -> Result<String, Error> {
+        match self.ir.expression(e) {
+            Expression::Block { statements: stmts, value } => self.block_lines(stmts, *value),
             _ => self.expr(e),
         }
     }
 
     /// A block's statements, one per line, then its value.
-    pub(super) fn block_lines(&self, stmts: &[StmtId], value: Option<ExprId>) -> Result<String, Error> {
+    pub(super) fn block_lines(&self, stmts: &[StatementId], value: Option<ExpressionId>) -> Result<String, Error> {
         let mut lines = Vec::with_capacity(stmts.len() + 1);
         for s in stmts {
             lines.push(self.stmt(*s)?);
@@ -1078,7 +1078,7 @@ impl<'a> ExpressionPrinter<'a> {
 #[cfg(test)]
 mod tests {
     use piperine_ir::{
-        BinaryOp, Expr, ExprId, FunctionId, FunctionSpec, Ir, IrBuilder, Local, Method, Origin, Stmt, UnaryOp, ValueType,
+        BinaryOp, Expression, ExpressionId, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, IrOrigin, Statement, UnaryOp, ValueType,
     };
 
     use super::ExpressionPrinter;
@@ -1095,21 +1095,21 @@ mod tests {
         fn library() -> Ir {
             let mut b = IrBuilder::new();
             let r = Devices::resistor(&mut b);
-            Devices::vsource(&mut b);
+            Devices::voltage_source(&mut b);
             Devices::diode(&mut b);
             let top = Devices::alone(&mut b, r, "R", 1, vec![1000.0]);
             b.finish(top)
         }
 
         /// The value of the first addend of `body`'s only contribution.
-        fn contributed<'a>(ir: &'a Ir, body: &str) -> (piperine_ir::Body<'a>, piperine_ir::ExprId) {
+        fn contributed<'a>(ir: &'a Ir, body: &str) -> (piperine_ir::Body<'a>, piperine_ir::ExpressionId) {
             let body = ir.bodies().find(|b| b.name() == body).unwrap_or_else(|| panic!("no body {body}"));
             let value = body
                 .analog()
                 .unwrap_or_default()
                 .iter()
-                .find_map(|s| match ir.stmt(*s) {
-                    Stmt::Contribute { addends, .. } => Some(addends[0].value),
+                .find_map(|s| match ir.statement(*s) {
+                    Statement::Contribute { addends, .. } => Some(addends[0].value),
                     _ => None,
                 })
                 .expect("a contribution");
@@ -1137,16 +1137,16 @@ mod tests {
             name: &str,
             params: &[(&str, ValueType)],
             ret: ValueType,
-            body: impl FnOnce(&mut Dx<'_>) -> ExprId,
+            body: impl FnOnce(&mut Dx<'_>) -> ExpressionId,
         ) -> FunctionId {
             let mut x = Dx::new(b, "dpwm.msl", 1, 1);
             let body = body(&mut x);
-            let locals: Vec<Local> = params.iter().map(|(n, t)| Local { name: (*n).to_string(), ty: t.clone(), mutable: false }).collect();
-            b.function(FunctionSpec {
+            let locals: Vec<Local> = params.iter().map(|(n, t)| Local { name: (*n).to_string(), value_type: t.clone(), mutable: false }).collect();
+            b.function(BuildFunctionSpec {
                 name: name.into(),
-                origin: Origin { file: "dpwm.msl".into(), line: 1, col: 1 },
+                origin: IrOrigin { file: "dpwm.msl".into(), line: 1, column: 1 },
                 params: locals.clone(),
-                ret,
+                return_type: ret,
                 locals,
                 body,
             })
@@ -1202,11 +1202,11 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
     #[test]
     fn an_unsupported_form_is_named_with_path_and_origin() {
         let ir = DeviceLibrary::library();
-        let at = |line, col| Origin { file: "devices.msl".into(), line, col };
+        let at = |line, col| IrOrigin { file: "devices.msl".into(), line, column: col };
 
         // `i(p, n) +> v(p, n) / r`: the probe `v(p, n)` (devices.msl:8) has no value lowering
         let (resistor, value) = DeviceLibrary::contributed(&ir, "Resistor");
-        let Expr::Binary { lhs: probe, .. } = ir.expr(value) else { panic!("v(p, n) / r") };
+        let Expression::Binary { left: probe, .. } = ir.expression(value) else { panic!("v(p, n) / r") };
         let err = ExpressionPrinter::of_body(&ir, resistor).expr(value).expect_err("a probe is not a value form");
         assert_eq!(
             err,
@@ -1215,7 +1215,7 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
 
         // `v(p, n) +> dc * source_scale() + ac_stim(ac)`: the stimulus (devices.msl:21) neither
         let (vsource, value) = DeviceLibrary::contributed(&ir, "Vsource");
-        let Expr::Binary { rhs: stim, .. } = ir.expr(value) else { panic!("dc * source_scale() + ac_stim(ac)") };
+        let Expression::Binary { right: stim, .. } = ir.expression(value) else { panic!("dc * source_scale() + ac_stim(ac)") };
         let err = ExpressionPrinter::of_body(&ir, vsource).expr(value).expect_err("ac_stim is not a value form");
         assert_eq!(
             err,
@@ -1234,42 +1234,42 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
         let f = ValueType::F64;
         let (u8_, i8_, i32_, u32_) = (ValueAliases::u(8), ValueAliases::i(8), ValueAliases::i(32), ValueAliases::u(32));
         // (row, receiver, other operands, result type, text)
-        type Row = (Method, ValueType, Vec<ValueType>, ValueType, &'static str);
+        type Row = (ValueMethod, ValueType, Vec<ValueType>, ValueType, &'static str);
         let rows: Vec<Row> = vec![
-            (Method::Sin, f.clone(), vec![], f.clone(), "x.sin()"),
-            (Method::Cos, f.clone(), vec![], f.clone(), "x.cos()"),
-            (Method::Tan, f.clone(), vec![], f.clone(), "x.tan()"),
-            (Method::Asin, f.clone(), vec![], f.clone(), "x.asin()"),
-            (Method::Acos, f.clone(), vec![], f.clone(), "x.acos()"),
-            (Method::Atan, f.clone(), vec![], f.clone(), "x.atan()"),
-            (Method::Sinh, f.clone(), vec![], f.clone(), "x.sinh()"),
-            (Method::Cosh, f.clone(), vec![], f.clone(), "x.cosh()"),
-            (Method::Tanh, f.clone(), vec![], f.clone(), "x.tanh()"),
-            (Method::Log10, f.clone(), vec![], f.clone(), "x.log10()"),
-            (Method::Log2, f.clone(), vec![], f.clone(), "x.log2()"),
-            (Method::Ceil, f.clone(), vec![], f.clone(), "x.ceil()"),
-            (Method::Round, f.clone(), vec![], f.clone(), "x.round()"),
-            (Method::Trunc, f.clone(), vec![], f.clone(), "x.trunc()"),
-            (Method::Fract, f.clone(), vec![], f.clone(), "x.fract()"),
-            (Method::Signum, f.clone(), vec![], f.clone(), "x.signum()"),
-            (Method::IsNan, f.clone(), vec![], ValueType::Bool, "x.is_nan()"),
-            (Method::IsFinite, f.clone(), vec![], ValueType::Bool, "x.is_finite()"),
-            (Method::IsInfinite, f.clone(), vec![], ValueType::Bool, "x.is_infinite()"),
-            (Method::Atan2, f.clone(), vec![f.clone()], f.clone(), "x.atan2(y)"),
-            (Method::Powf, f.clone(), vec![f.clone()], f.clone(), "x.powf(y)"),
-            (Method::Hypot, f.clone(), vec![f.clone()], f.clone(), "x.hypot(y)"),
-            (Method::RemEuclid, f.clone(), vec![f.clone()], f.clone(), "x.rem_euclid(y)"),
-            (Method::Powi, f.clone(), vec![i32_.clone()], f.clone(), "x.powi(y.get() as i32)"),
-            (Method::IntAbs, i8_.clone(), vec![], i8_.clone(), "x.abs()"),
-            (Method::Signum, i8_.clone(), vec![], i8_.clone(), "x.signum()"),
-            (Method::Pow, u8_.clone(), vec![u32_.clone()], u8_.clone(), "x.pow(y)"),
-            (Method::RemEuclid, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.rem_euclid(y)"),
-            (Method::SaturatingAdd, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.saturating_add(y)"),
-            (Method::SaturatingSub, i8_.clone(), vec![i8_.clone()], i8_.clone(), "x.saturating_sub(y)"),
-            (Method::SaturatingMul, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.saturating_mul(y)"),
-            (Method::AddOverflows, u8_.clone(), vec![u8_.clone()], ValueType::Bool, "x.add_overflows(y)"),
-            (Method::SubOverflows, i8_.clone(), vec![i8_.clone()], ValueType::Bool, "x.sub_overflows(y)"),
-            (Method::MulOverflows, u8_.clone(), vec![u8_.clone()], ValueType::Bool, "x.mul_overflows(y)"),
+            (ValueMethod::Sin, f.clone(), vec![], f.clone(), "x.sin()"),
+            (ValueMethod::Cos, f.clone(), vec![], f.clone(), "x.cos()"),
+            (ValueMethod::Tan, f.clone(), vec![], f.clone(), "x.tan()"),
+            (ValueMethod::Asin, f.clone(), vec![], f.clone(), "x.asin()"),
+            (ValueMethod::Acos, f.clone(), vec![], f.clone(), "x.acos()"),
+            (ValueMethod::Atan, f.clone(), vec![], f.clone(), "x.atan()"),
+            (ValueMethod::Sinh, f.clone(), vec![], f.clone(), "x.sinh()"),
+            (ValueMethod::Cosh, f.clone(), vec![], f.clone(), "x.cosh()"),
+            (ValueMethod::Tanh, f.clone(), vec![], f.clone(), "x.tanh()"),
+            (ValueMethod::Log10, f.clone(), vec![], f.clone(), "x.log10()"),
+            (ValueMethod::Log2, f.clone(), vec![], f.clone(), "x.log2()"),
+            (ValueMethod::Ceil, f.clone(), vec![], f.clone(), "x.ceil()"),
+            (ValueMethod::Round, f.clone(), vec![], f.clone(), "x.round()"),
+            (ValueMethod::Trunc, f.clone(), vec![], f.clone(), "x.trunc()"),
+            (ValueMethod::Fract, f.clone(), vec![], f.clone(), "x.fract()"),
+            (ValueMethod::Signum, f.clone(), vec![], f.clone(), "x.signum()"),
+            (ValueMethod::IsNan, f.clone(), vec![], ValueType::Bool, "x.is_nan()"),
+            (ValueMethod::IsFinite, f.clone(), vec![], ValueType::Bool, "x.is_finite()"),
+            (ValueMethod::IsInfinite, f.clone(), vec![], ValueType::Bool, "x.is_infinite()"),
+            (ValueMethod::Atan2, f.clone(), vec![f.clone()], f.clone(), "x.atan2(y)"),
+            (ValueMethod::Powf, f.clone(), vec![f.clone()], f.clone(), "x.powf(y)"),
+            (ValueMethod::Hypot, f.clone(), vec![f.clone()], f.clone(), "x.hypot(y)"),
+            (ValueMethod::RemEuclid, f.clone(), vec![f.clone()], f.clone(), "x.rem_euclid(y)"),
+            (ValueMethod::Powi, f.clone(), vec![i32_.clone()], f.clone(), "x.powi(y.get() as i32)"),
+            (ValueMethod::IntegerAbs, i8_.clone(), vec![], i8_.clone(), "x.abs()"),
+            (ValueMethod::Signum, i8_.clone(), vec![], i8_.clone(), "x.signum()"),
+            (ValueMethod::Pow, u8_.clone(), vec![u32_.clone()], u8_.clone(), "x.pow(y)"),
+            (ValueMethod::RemEuclid, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.rem_euclid(y)"),
+            (ValueMethod::SaturatingAdd, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.saturating_add(y)"),
+            (ValueMethod::SaturatingSub, i8_.clone(), vec![i8_.clone()], i8_.clone(), "x.saturating_sub(y)"),
+            (ValueMethod::SaturatingMul, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.saturating_mul(y)"),
+            (ValueMethod::AddOverflows, u8_.clone(), vec![u8_.clone()], ValueType::Bool, "x.add_overflows(y)"),
+            (ValueMethod::SubOverflows, i8_.clone(), vec![i8_.clone()], ValueType::Bool, "x.sub_overflows(y)"),
+            (ValueMethod::MulOverflows, u8_.clone(), vec![u8_.clone()], ValueType::Bool, "x.mul_overflows(y)"),
         ];
         let mut b = IrBuilder::new();
         for (k, (method, recv, others, result, ..)) in rows.iter().enumerate() {
@@ -1277,26 +1277,26 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
             params.extend(others.iter().enumerate().map(|(i, t)| (["y", "z"][i], t.clone())));
             FunctionDefinition::defined(&mut b, &format!("row{k}"), &params, result.clone(), |x| {
                 let receiver = x.local(0, recv.clone());
-                let args: Vec<ExprId> = others.iter().enumerate().map(|(i, t)| x.local(i as u32 + 1, t.clone())).collect();
+                let args: Vec<ExpressionId> = others.iter().enumerate().map(|(i, t)| x.local(i as u32 + 1, t.clone())).collect();
                 x.method(*method, receiver, args, result.clone())
             });
         }
         // A literal exponent prints as an `i32` literal (analog code has no `rt::Int`).
         FunctionDefinition::defined(&mut b, "powi_literal", &[("x", f.clone())], f.clone(), |x| {
             let receiver = x.local(0, ValueType::F64);
-            let exponent = x.int(3, ValueAliases::i(32));
-            x.method(Method::Powi, receiver, vec![exponent], ValueType::F64)
+            let exponent = x.integer(3, ValueAliases::i(32));
+            x.method(ValueMethod::Powi, receiver, vec![exponent], ValueType::F64)
         });
         // `unwrap` and `expect` of the pair: `rt::Unwrap::of(is, value, message)`.
         FunctionDefinition::defined(&mut b, "unwrapped", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
             let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::u(8)));
             let o = x.origin();
-            x.b.expr(Expr::Unwrap { is, value: v, message: None }, ValueAliases::u(8), o)
+            x.b.expression(Expression::Unwrap { is, value: v, message: None }, ValueAliases::u(8), o)
         });
         FunctionDefinition::defined(&mut b, "expected", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
             let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::u(8)));
             let o = x.origin();
-            x.b.expr(Expr::Unwrap { is, value: v, message: Some("need the \"reading\"".to_string()) }, ValueAliases::u(8), o)
+            x.b.expression(Expression::Unwrap { is, value: v, message: Some("need the \"reading\"".to_string()) }, ValueAliases::u(8), o)
         });
         let ir = Alone::finish(b);
         for (k, (method, _, _, _, want)) in rows.iter().enumerate() {
@@ -1318,7 +1318,7 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
         FunctionDefinition::defined(&mut b, "negated_rem", &[("a", ValueAliases::i(16)), ("b", ValueAliases::i(16))], ValueAliases::i(16), |x| {
             let (a, c) = (x.local(0, ValueAliases::i(16)), x.local(1, ValueAliases::i(16)));
             let rem = x.bin(BinaryOp::Rem, a, c, ValueAliases::i(16));
-            x.un(UnaryOp::Neg, rem, ValueAliases::i(16))
+            x.unary(UnaryOp::Neg, rem, ValueAliases::i(16))
         });
         FunctionDefinition::defined(&mut b, "widen", &[("x", ValueAliases::u(10))], ValueAliases::i(16), |x| {
             let v = x.local(0, ValueAliases::u(10));
@@ -1330,13 +1330,13 @@ fn pnjlim<R: Real>(new: R, old: R, nvt: R, vcrit: R) -> R {
         });
         FunctionDefinition::defined(&mut b, "capped", &[("x", ValueAliases::u(8))], ValueAliases::u(8), |x| {
             let v = x.local(0, ValueAliases::u(8));
-            let cap = x.int(168, ValueAliases::u(8));
-            x.method(Method::Min, v, vec![cap], ValueAliases::u(8))
+            let cap = x.integer(168, ValueAliases::u(8));
+            x.method(ValueMethod::Min, v, vec![cap], ValueAliases::u(8))
         });
         FunctionDefinition::defined(&mut b, "held", &[("x", ValueAliases::i(32))], ValueAliases::i(32), |x| {
             let v = x.local(0, ValueAliases::i(32));
-            let (lo, hi) = (x.int(0, ValueAliases::i(32)), x.int(2880, ValueAliases::i(32)));
-            x.method(Method::Clamp, v, vec![lo, hi], ValueAliases::i(32))
+            let (lo, hi) = (x.integer(0, ValueAliases::i(32)), x.integer(2880, ValueAliases::i(32)));
+            x.method(ValueMethod::Clamp, v, vec![lo, hi], ValueAliases::i(32))
         });
         let ir = Alone::finish(b);
 
@@ -1382,7 +1382,7 @@ fn dithered_width(duty: rt::UInt<12>, frame: rt::UInt<3>) -> rt::UInt<9> {
     fn a_type_rust_lacks_is_refused_by_name() {
         // §1 rule 5: an integer width is any `N >= 1`; a width of 0 has no Rust type and is named. (RS-Q6's 1..=64 is
         // superseded by Q4 of the number widths: `UInt<65>` and wider print as `rt::WideUInt`, tests/number_widths.rs.)
-        let at = Origin { file: "dpwm.msl".into(), line: 1, col: 1 };
+        let at = IrOrigin { file: "dpwm.msl".into(), line: 1, column: 1 };
         for (ty, name) in [(ValueAliases::u(0), "UInt<0>"), (ValueAliases::i(0), "Int<0>")] {
             let mut b = IrBuilder::new();
             let f = FunctionDefinition::defined(&mut b, "wide", &[("x", ty.clone())], ValueType::Bool, |x| x.boolean(true));

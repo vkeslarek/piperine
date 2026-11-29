@@ -2,7 +2,7 @@
 //! reads and sites are lowered here; the contribution to a branch is `contribute.rs`.
 
 use super::AnalogLowering;
-use piperine_ir::{AnalysisKind, Branch, BranchKind, Env, Expr, ExprId as LoweredExpr, Origin, Site, StmtId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
@@ -32,7 +32,7 @@ impl AnalogLowering<'_, '_, '_> {
             scope.analog.in_analog_code = false;
             // At the top of the block a trailing expression without `;` is a statement like any other.
             if let Some(value) = value {
-                lowered.push(self.stmt(piperine_ir::Stmt::Expr(value)));
+                lowered.push(self.stmt(piperine_ir::Statement::Expression(value)));
             }
             stmts.get_or_insert_with(Vec::new).extend(lowered);
         }
@@ -46,7 +46,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A potential probe `v(a)` or `v(a, b)`: a `Probe` over the terminals of its nodes (one
     /// node is a probe against ground).
-    pub(in crate::elab) fn lower_probe(&mut self, scope: &mut Scope, expr: ExprId, ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_probe(&mut self, scope: &mut Scope, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(expr).clone();
         let ExprKind::Call { callee, args, .. } = &node.kind else { return None };
         // The type checker lets a module read the flow of a branch it drives with a potential.
@@ -75,14 +75,14 @@ impl AnalogLowering<'_, '_, '_> {
         if flow {
             return self.lower_flow_read(scope, expr, plus, minus, origin);
         }
-        Some(self.emit(Expr::Probe { plus, minus }, ty, origin))
+        Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
     }
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential
     /// contribution (amendment A5), negated when the read names the branch the other way round.
     /// A branch with no potential contribution is `P0001` (a flow branch has no flow read yet), except in
     /// a value that is differentiated, where it is a leaf (`flow_leaf_branch`).
-    fn lower_flow_read(&mut self, scope: &mut Scope, expr: ExprId, plus: Terminal, minus: Terminal, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_flow_read(&mut self, scope: &mut Scope, expr: ExprId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
             Some(found) => found,
@@ -92,11 +92,11 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let flow = self.emit(Expr::Flow { branch }, ValueType::F64, origin.clone());
+        let flow = self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone());
         if !reversed {
             return Some(flow);
         }
-        Some(self.emit(Expr::Unary { op: piperine_ir::UnaryOp::Neg, expr: flow }, ValueType::F64, origin))
+        Some(self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: flow }, ValueType::F64, origin))
     }
 
     /// The branch between `plus` and `minus`, whether it is named the other way round, for the flow a `ddx` reads as a
@@ -172,7 +172,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
     /// site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
     /// is met, so numbering follows the source.
-    pub(in crate::elab) fn lower_core_module(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, written: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_core_module(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, written: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         let args: Vec<ExprId> = match self.state.types.binding(expr) {
             Some(slots) => slots.iter().map_while(|slot| *slot).collect(),
@@ -198,21 +198,21 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A call of a core function of `std/core.msl` (§14): an environment read, an `ac_stim` site, a `ddx` or a
     /// `simparam`.
-    pub(in crate::elab) fn lower_core_function(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn lower_core_function(&mut self, scope: &mut Scope, expr: ExprId, item: LanguageItem, args: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         match item {
             LanguageItem::Temperature => Some(self.lower_temperature(origin)),
-            LanguageItem::Gmin => Some(self.emit(Expr::Env(Env::Gmin), ty, origin)),
-            LanguageItem::SourceScale => Some(self.emit(Expr::Env(Env::SourceScale), ty, origin)),
-            LanguageItem::Now => Some(self.emit(Expr::Env(Env::Time), ty, origin)),
+            LanguageItem::Gmin => Some(self.emit(Expression::Environment(ValueEnvironment::Gmin), ty, origin)),
+            LanguageItem::SourceScale => Some(self.emit(Expression::Environment(ValueEnvironment::SourceScale), ty, origin)),
+            LanguageItem::Now => Some(self.emit(Expression::Environment(ValueEnvironment::Time), ty, origin)),
             // The analog block reads the sweep's frequency; a function reads its caller's, a reaction sees 0 (§14.4.4).
-            LanguageItem::Frequency if scope.analog.in_analog_code => Some(self.emit(Expr::Env(Env::Freq), ty, origin)),
-            LanguageItem::Frequency => Some(self.emit(Expr::Real(piperine_ir::Real::new(0.0)), ty, origin)),
-            LanguageItem::IsStatic => Some(self.emit(Expr::Env(Env::Static), ty, origin)),
+            LanguageItem::Frequency if scope.analog.in_analog_code => Some(self.emit(Expression::Environment(ValueEnvironment::Frequency), ty, origin)),
+            LanguageItem::Frequency => Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin)),
+            LanguageItem::IsStatic => Some(self.emit(Expression::Environment(ValueEnvironment::Static), ty, origin)),
             // The checker lets `analysis` take a variant of `Analysis` alone.
             LanguageItem::AnalysisFunction => {
                 let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
-                Some(self.emit(Expr::Env(Env::Analysis(kind)), ty, origin))
+                Some(self.emit(Expression::Environment(ValueEnvironment::Analysis(kind)), ty, origin))
             }
             LanguageItem::AcStim if args.get(1).is_some_and(|phase| !self.state.types.implicit_some(*phase)) => {
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ac_stim` with a phase written as an `Option`".to_string()]);
@@ -230,14 +230,14 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`.
-    fn analysis_kind(&self, expr: ExprId) -> Option<AnalysisKind> {
+    fn analysis_kind(&self, expr: ExprId) -> Option<ValueAnalysisKind> {
         let ExprKind::Path(path) = &self.state.design.expr_node(expr).kind else { return None };
         let resolution = self.state.design.path_node(*path).segments.last().map(|s| s.res)?;
         match self.state.design.language_items().resolved(resolution)? {
-            LanguageItem::AnalysisDc => Some(AnalysisKind::Dc),
-            LanguageItem::AnalysisTransient => Some(AnalysisKind::Transient),
-            LanguageItem::AnalysisAc => Some(AnalysisKind::Ac),
-            LanguageItem::AnalysisNoise => Some(AnalysisKind::Noise),
+            LanguageItem::AnalysisDc => Some(ValueAnalysisKind::Dc),
+            LanguageItem::AnalysisTransient => Some(ValueAnalysisKind::Transient),
+            LanguageItem::AnalysisAc => Some(ValueAnalysisKind::Ac),
+            LanguageItem::AnalysisNoise => Some(ValueAnalysisKind::Noise),
             _ => None,
         }
     }
@@ -247,7 +247,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// and its `x` and `seed` are lowered standalone too (§14.7.4, §14 rule 9): the solver's `limit`
     /// function evaluates them whatever control flow surrounds the call. In a closure it is `E0350`
     /// from the type checker (§8.3.4); in any other nested form (an `Option` method) it is `P0001`.
-    fn lower_limit(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_limit(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         if !self.core_site_allowed(scope, span, "limit") {
             return None;
@@ -262,7 +262,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some((at, name)) if at == expr => name,
             _ => format!("limit{site}"),
         };
-        scope.analog.limits.push(Site { name, origin: origin.clone(), enabled });
+        scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled });
         let (x, f, seed) = match enabled {
             None => {
                 let mut lowered = Vec::new();
@@ -292,13 +292,13 @@ impl AnalogLowering<'_, '_, '_> {
                 (x?, f?, seed)
             }
         };
-        Some(self.emit(Expr::Limit { site, x, f, seed }, ty, origin))
+        Some(self.emit(Expression::Limit { site, unlimited: x, limiter: f, seed }, ty, origin))
     }
 
     /// An `ac_stim` read as a value. Under a condition its magnitude and phase are lowered
     /// standalone; it needs no enable, since a term in an arm not taken does not read the stimulus
     /// (AS-06 AC 4).
-    fn lower_stim(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], ty: ValueType, origin: Origin) -> Option<LoweredExpr> {
+    fn lower_stim(&mut self, scope: &mut Scope, expr: ExprId, args: &[ExprId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(expr).span;
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
@@ -306,7 +306,7 @@ impl AnalogLowering<'_, '_, '_> {
         let site = scope.analog.stims.len() as u32;
         // the first site is the analysis `ac`; a later one is numbered, since the backends print a site by its name
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
-        scope.analog.stims.push(Site { name, origin: origin.clone(), enabled: None });
+        scope.analog.stims.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let guarded = !scope.analog.guards.is_empty();
         let mut standalone = Self::standalone_scope(scope);
         let mut lowered = Vec::new();
@@ -323,10 +323,10 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut lowered = lowered.into_iter();
         let (mag, phase) = (lowered.next()??, lowered.next().flatten());
-        let stimulus = self.emit(Expr::Stim { site, mag, phase }, ty, origin);
+        let stimulus = self.emit(Expression::Stimulus { site, magnitude: mag, phase }, ty, origin);
         if scope.analog.value_input {
             // the site function is found in a statement of the block: the value input reads the site, this writes it
-            let write = self.stmt(piperine_ir::Stmt::Expr(stimulus));
+            let write = self.stmt(piperine_ir::Statement::Expression(stimulus));
             scope.analog.hoisted_steps.push(write);
         }
         Some(stimulus)
@@ -371,7 +371,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let site = scope.analog.bounds;
         scope.analog.bounds += 1;
-        let stmt = self.stmt(piperine_ir::Stmt::BoundStep { site, value, when });
+        let stmt = self.stmt(piperine_ir::Statement::BoundStep { site, value, when });
         if nested {
             scope.analog.hoisted_steps.push(stmt);
         } else {

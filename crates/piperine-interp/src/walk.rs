@@ -16,7 +16,7 @@
 
 use piperine_abi::device::Fault;
 use piperine_ir::{
-    Body, ExprId, Ir, Terminal, 
+    Body, ExpressionId, Ir, Terminal, 
 };
 
 use crate::dual::Dual;
@@ -31,7 +31,7 @@ pub enum Value {
     /// A cell the running function does not declare as a read, or a value computed from one.
     Unread,
     /// A closure expression; called with plain reals through [`Walk::call_closure`].
-    Closure(ExprId),
+    Closure(ExpressionId),
 }
 
 /// The values an analog walk reads: one per body node, branch flow pin, site and ambient. `None`
@@ -206,7 +206,7 @@ mod statements;
 
 #[cfg(test)]
 mod tests {
-    use piperine_ir::{BinaryOp, Env, ExprId, FunctionSpec, Ir, IrBuilder, Local, MathFn, Origin, Stmt, Terminal, UnaryOp, ValueType};
+    use piperine_ir::{BinaryOp, ValueEnvironment, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, IrOrigin, Statement, Terminal, UnaryOp, ValueType};
 
     use super::{Value, Walk};
     use piperine_ir_fixtures::devices::{Devices, Ex};
@@ -280,8 +280,8 @@ mod tests {
         let ln = e.math(MathFn::Ln, c);
         let sq = e.math(MathFn::Sqrt, c);
         let ab = e.math(MathFn::Abs, neg);
-        let lt = e.binary(BinaryOp::Lt, a, c);
-        let ge = e.binary(BinaryOp::Ge, a, c);
+        let lt = e.binary(BinaryOp::LessThan, a, c);
+        let ge = e.binary(BinaryOp::GreaterEqual, a, c);
         let eq = e.binary(BinaryOp::Eq, a, a);
         let ne = e.binary(BinaryOp::Ne, a, b);
         let not = e.unary(UnaryOp::Not, ge);
@@ -349,13 +349,13 @@ mod tests {
         let one = e.real(1.0);
         let two = e.real(2.0);
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
-        let above = e.binary(BinaryOp::Gt, p0, one);
+        let above = e.binary(BinaryOp::GreaterThan, p0, one);
         let pick = e.if_f64(above, probe, two);
         let sum = e.binary(BinaryOp::Add, p0, one);
         let ex = e.math(MathFn::Exp, p0);
         let neg = e.unary(UnaryOp::Neg, p0);
         let eq = e.binary(BinaryOp::Eq, p0, one);
-        let flag = lab.b.expr(piperine_ir::Expr::Param(1), ValueType::Bool, Origin { file: "t.msl".into(), line: 2, col: 1 });
+        let flag = lab.b.expression(piperine_ir::Expression::Param(1), ValueType::Bool, IrOrigin { file: "t.msl".into(), line: 2, column: 1 });
         let mut e = lab.ex(2, 1);
         let f = e.boolean(false);
         let t = e.boolean(true);
@@ -368,21 +368,21 @@ mod tests {
         // fn f(a) { if a > 1 { probe } else { 2 } }, called with the unread param.
         let mut e = lab.ex(3, 1);
         let a = e.local(0);
-        let a_above = e.binary(BinaryOp::Gt, a, one);
+        let a_above = e.binary(BinaryOp::GreaterThan, a, one);
         let body = e.if_f64(a_above, probe, two);
-        let f_a = lab.b.function(FunctionSpec {
+        let f_a = lab.b.function(BuildFunctionSpec {
             name: "f".into(),
-            origin: Origin { file: "t.msl".into(), line: 3, col: 1 },
-            params: vec![Local { name: "a".into(), ty: ValueType::F64, mutable: false }],
-            ret: ValueType::F64,
-            locals: vec![Local { name: "a".into(), ty: ValueType::F64, mutable: false }],
+            origin: IrOrigin { file: "t.msl".into(), line: 3, column: 1 },
+            params: vec![Local { name: "a".into(), value_type: ValueType::F64, mutable: false }],
+            return_type: ValueType::F64,
+            locals: vec![Local { name: "a".into(), value_type: ValueType::F64, mutable: false }],
             body,
         });
         let mut e = lab.ex(4, 1);
         let called = e.call(f_a, vec![p0]);
         let ir = lab.finish();
         let mut w = Walk::new(&ir, vec![Value::Unread, Value::Unread], 0);
-        assert!(matches!(ir.expr(called), piperine_ir::Expr::Call { .. }), "the call is an `Expr::Call`");
+        assert!(matches!(ir.expression(called), piperine_ir::Expression::Call { .. }), "the call is an `Expr::Call`");
         for id in [above, pick, sum, ex, neg, eq, and_left, or_left, and_right, not, on_flag, called] {
             assert_eq!(w.eval(id).unwrap(), Value::Unread, "{id:?}");
         }
@@ -401,12 +401,12 @@ mod tests {
         let mut e = lab.ex(2, 1);
         let (a, b) = (e.local(0), e.local(1));
         let body = e.binary(BinaryOp::Sub, a, b);
-        let local = |n: &str| Local { name: n.into(), ty: ValueType::F64, mutable: false };
-        let sub = lab.b.function(FunctionSpec {
+        let local = |n: &str| Local { name: n.into(), value_type: ValueType::F64, mutable: false };
+        let sub = lab.b.function(BuildFunctionSpec {
             name: "sub".into(),
-            origin: Origin { file: "t.msl".into(), line: 2, col: 1 },
+            origin: IrOrigin { file: "t.msl".into(), line: 2, column: 1 },
             params: vec![local("a"), local("b")],
-            ret: ValueType::F64,
+            return_type: ValueType::F64,
             locals: vec![local("a"), local("b")],
             body,
         });
@@ -418,7 +418,7 @@ mod tests {
         let product = e.binary(BinaryOp::Mul, l0, l1);
         let closure = e.closure(vec![1], product);
         let three = e.real(3.0);
-        let let_x = e.b.stmt(Stmt::Let { local: 0, init: three });
+        let let_x = e.b.statement(Statement::Let { local: 0, initial_value: three });
         // the six branch points of pnjlim
         let points = [
             (0.9, 0.7), // junction, old > 0, arg > 0
@@ -430,7 +430,7 @@ mod tests {
         ];
         let mut calls = Vec::new();
         for (new, old) in points {
-            let args: Vec<ExprId> = [new, old, 0.025, 0.6].iter().map(|v| e.real(*v)).collect();
+            let args: Vec<ExpressionId> = [new, old, 0.025, 0.6].iter().map(|v| e.real(*v)).collect();
             calls.push(e.call(pn, args));
         }
         let ir = lab.finish();
@@ -450,7 +450,7 @@ mod tests {
         let mut e = lab.ex(7, 9);
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
         let mut e = lab.ex(8, 3);
-        let temp = e.env(Env::Temperature);
+        let temp = e.environment(ValueEnvironment::Temperature);
         let mut e = lab.ex(9, 5);
         let body = e.real(1.0);
         let closure = e.closure(vec![], body);

@@ -7,7 +7,7 @@
 mod build;
 mod check;
 mod contributions;
-mod deps;
+mod dependencies;
 mod differentiate;
 mod handle;
 mod ids;
@@ -21,16 +21,16 @@ mod written;
 
 pub use check::Broken;
 pub use differentiate::{Differentiation, NotDifferentiable, Variable};
-pub use contributions::{Condition, Contribution};
-pub use deps::{BranchIndex, Deps, ParamIndex, SiteIndex, Target};
-pub use build::{BodySpec, BuildError, FunctionSpec, InstanceSpec, IrBuilder, NetSpec, NodeSpec};
-pub use handle::{Body, Function, Instance, Nature, Net, Node, RecordSite};
-pub use ids::{BodyId, ExprId, FunctionId, InstanceId, NatureId, NetId, NodeId, StmtId, TypeId, AggregateId, WideId};
+pub use contributions::{Condition, IrContribution};
+pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
+pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};
+pub use handle::{Body, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
+pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{
-    Addend, AggregateData, WideData, AnalysisKind, Derives, FieldsForm, ReprForm, TypeData, TypeKind, VariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, Constant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, Env, Event, EventSource, Expr,
-    ExprData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Merge, Reach, ReachedItem, Ir, LevelPart, Local, MathFn, Method, NatureData, NetData, Holder, Resolution, NodeAlias, NodeData, NodeRef,
-    NodeRole, Operator, Origin, Param, Place, Projection, Quantity, QuantityRole, Reaction, Site, Stmt, Stream, StreamField, Terminal, UnaryOp,
-    ValueType, Extrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, EmptyArray, NodeArray,
+    Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, TypeConstant, DelaySite, Derivative, Drive, NoiseSource, SessionParameter, TraceSite, PartialDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
+    ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Merge, Reach, ReachedItem, Ir, LevelPart, Local, MathFn, ValueMethod, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
+    NodeRole, Operator, IrOrigin, BodyParam, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, Terminal, UnaryOp,
+    ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, EmptyArray, NodeArray,
 };
-pub use real::Real;
+pub use real::IrReal;
 pub use reserved::{ReservedField, ReservedStream};

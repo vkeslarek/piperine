@@ -6,7 +6,7 @@
 
 use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{Cell, DEFAULT, GROUND, Module, Shape, cell, global, input, kind, op, part, pin_flag, role};
-use piperine_ir::{BodyId, Env, Expr, Ir, NoiseSource, ValueType};
+use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, Mode, Modules, Netlist, Source, Target, Term};
 
 use piperine_ir_fixtures::operators;
@@ -64,7 +64,7 @@ impl Bodies {
     fn noisy(on_freq: bool) -> Ir {
         Operators::ir(|b| {
             let source = if on_freq {
-                let density = b.expr(Expr::Env(Env::Freq), ValueType::F64, Operators::at());
+                let density = b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, Operators::at());
                 NoiseSource { name: "n".into(), group: Some("thermal".into()), density, origin: Operators::at() }
             } else {
                 Operators::noise_site(b, Some("thermal"))
@@ -135,7 +135,7 @@ fn a_delay_without_a_maximum_bounds_the_history_by_td() {
 fn a_body_without_a_new_form_keeps_its_shape() {
     // The pins, terms and functions of a body that uses none of the new forms are what they were.
     let ir = Operators::ir(|b| {
-        let value = Operators::ex(b).real(1.0);
+        let value = Operators::expression_builder(b).real(1.0);
         OperatorWrites { analog: vec![Operators::contribute(b, value)], ..OperatorWrites::default() }
     });
     let plan = Find::plan(&ir);

@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_ir::{Constant, Real};
+use piperine_ir::{TypeConstant, IrReal};
 use piperine_lang::elab::{CompositeKind, ConstEval, ConstFault, ConstTree, Elaborator, FileFault};
 use piperine_lang::pom::{DeclId, DeclKind, Design, Reflect};
 use piperine_lang::types::Types;
@@ -197,13 +197,13 @@ struct Trees;
 impl Trees {
     /// The tree of the real `value`.
     pub fn real(value: f64) -> ConstTree {
-        ConstTree::Scalar(Constant::Real(Real::new(value)))
+        ConstTree::Scalar(TypeConstant::Real(IrReal::new(value)))
     }
 
 
     /// The tree of the integer `value`.
     pub fn int(value: i128) -> ConstTree {
-        ConstTree::Scalar(Constant::Int(value))
+        ConstTree::Scalar(TypeConstant::Integer(value))
     }
 
 }

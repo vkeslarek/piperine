@@ -11,7 +11,7 @@
 //! generated one: an escaped name either ends in `__` or is a reserved word plus `_`, and the
 //! printer makes neither.
 
-use piperine_ir::Origin;
+use piperine_ir::IrOrigin;
 
 /// Rust's keywords, strict and reserved, in edition 2024: an MSL name among them prints raw.
 const KEYWORDS: &[&str] = &[
@@ -42,7 +42,7 @@ const RESERVED: &[&str] = &[
     // piperine_abi::layout
     "BIT", "BYTE", "F64", "HIGH", "LOW", "NONE", "REAL",
     // piperine_abi::raw
-    "Cell", "DEFAULT", "Field", "GROUND", "Layout", "Library", "List", "Module", "Partial", "Shape", "Statement",
+    "Cell", "DEFAULT", "Field", "GROUND", "Layout", "Library", "List", "Module", "Partial", "Shape", "ShapeStatement",
     "Str", "ambient", "cell", "field_flag", "fn_flag", "global", "input", "kind", "leaf", "op", "part", "pin_flag",
     "reaction_flag", "role", "statement_flag", "watch",
     // piperine_abi::shape
@@ -85,8 +85,8 @@ impl Text {
     }
 
     /// The comment an item sits under: `// <path> @ <file>:<line>:<col>`.
-    pub fn comment(&mut self, path: &str, origin: &Origin) {
-        self.line(&format!("// {path} @ {}:{}:{}", origin.file, origin.line, origin.col));
+    pub fn comment(&mut self, path: &str, origin: &IrOrigin) {
+        self.line(&format!("// {path} @ {}:{}:{}", origin.file, origin.line, origin.column));
     }
 
     /// The text written so far.
@@ -184,7 +184,7 @@ impl Text {
 #[cfg(test)]
 mod tests {
     use super::Text;
-    use piperine_ir::Origin;
+    use piperine_ir::IrOrigin;
 
     #[test]
     fn a_variants_type_spelling_keeps_its_capitals() {
@@ -354,9 +354,9 @@ mod tests {
 
     #[test]
     fn lines_are_indented_by_four_one_statement_each() {
-        let at = Origin { file: "tests/e2e/twins/devices.msl".into(), line: 8, col: 23 };
+        let at = IrOrigin { file: "tests/e2e/twins/devices.msl".into(), line: 8, column: 23 };
         let mut t = Text::new();
-        t.comment("body Resistor", &Origin { file: "tests/e2e/twins/devices.msl".into(), line: 5, col: 1 });
+        t.comment("body Resistor", &IrOrigin { file: "tests/e2e/twins/devices.msl".into(), line: 5, column: 1 });
         t.line("pub mod resistor {");
         t.indented(|t| {
             t.line("use super::*;");

@@ -10,7 +10,7 @@ use crate::probe;
 
 use alone::Alone;
 use digital::{Dx, ValueAliases};
-use piperine_ir::{BinaryOp, Derives, Expr, ExprId, FieldsForm, FunctionSpec, Ir, IrBuilder, LevelPart, Local, Origin, Place, Projection, Stmt, StmtId, TypeData, TypeId, TypeKind, ValueType, VariantData};
+use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, LevelPart, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use piperine_transpile::print::{TypeItems, ExpressionPrinter};
 use probe::Probe;
 
@@ -20,17 +20,17 @@ const FILE: &str = "aggregates.msl";
 struct AggregateTypes;
 
 impl AggregateTypes {
-    fn origin(line: u32) -> Origin {
-        Origin { file: FILE.into(), line, col: 1 }
+    fn origin(line: u32) -> IrOrigin {
+        IrOrigin { file: FILE.into(), line, column: 1 }
     }
 
     /// A struct or enum entry of the arena at `line`.
-    fn entry(b: &mut IrBuilder, name: &str, line: u32, kind: TypeKind, derives: Derives) -> TypeId {
+    fn entry(b: &mut IrBuilder, name: &str, line: u32, kind: ModelTypeKind, derives: Derives) -> IrTypeId {
         b.type_data(TypeData { name: name.into(), path: format!("m::{name}"), origin: Self::origin(line), kind, derives, instance: None, repr: Default::default() })
     }
 
-    fn variant(name: &str, discriminant: i128, form: FieldsForm, fields: &[(&str, ValueType)]) -> VariantData {
-        VariantData { name: name.into(), discriminant, form, fields: fields.iter().map(|(n, ty)| (n.to_string(), ty.clone())).collect() }
+    fn variant(name: &str, discriminant: i128, form: TypeFieldsForm, fields: &[(&str, ValueType)]) -> TypeVariantData {
+        TypeVariantData { name: name.into(), discriminant, form, fields: fields.iter().map(|(n, ty)| (n.to_string(), ty.clone())).collect() }
     }
 
     /// The five types of the type-printing test:
@@ -42,23 +42,23 @@ impl AggregateTypes {
         let mut b = IrBuilder::new();
         let every = Derives { clone: true, copy: true, partial_eq: true, partial_ord: true, default: true, ..Derives::default() };
         let pair_fields = vec![("a".to_string(), ValueType::F64), ("b".to_string(), ValueType::Bool)];
-        let pair = Self::entry(&mut b, "Pair", 1, TypeKind::Struct { form: FieldsForm::Named, fields: pair_fields }, every);
-        let wrap_fields = vec![("0".to_string(), ValueType::UInt(8)), ("1".to_string(), ValueType::Struct(pair))];
-        Self::entry(&mut b, "Wrap", 5, TypeKind::Struct { form: FieldsForm::Tuple, fields: wrap_fields }, Derives::default());
-        Self::entry(&mut b, "Marker", 7, TypeKind::Struct { form: FieldsForm::Unit, fields: vec![] }, Derives::default());
+        let pair = Self::entry(&mut b, "Pair", 1, ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: pair_fields }, every);
+        let wrap_fields = vec![("0".to_string(), ValueType::UnsignedInteger(8)), ("1".to_string(), ValueType::Struct(pair))];
+        Self::entry(&mut b, "Wrap", 5, ModelTypeKind::Struct { form: TypeFieldsForm::Tuple, fields: wrap_fields }, Derives::default());
+        Self::entry(&mut b, "Marker", 7, ModelTypeKind::Struct { form: TypeFieldsForm::Unit, fields: vec![] }, Derives::default());
         let tx = vec![
-            Self::variant("Idle", 0, FieldsForm::Unit, &[]),
-            Self::variant("Start", 1, FieldsForm::Unit, &[]),
-            Self::variant("Data", 2, FieldsForm::Named, &[("n", ValueType::UInt(3))]),
-            Self::variant("Stop", 3, FieldsForm::Unit, &[]),
+            Self::variant("Idle", 0, TypeFieldsForm::Unit, &[]),
+            Self::variant("Start", 1, TypeFieldsForm::Unit, &[]),
+            Self::variant("Data", 2, TypeFieldsForm::Named, &[("n", ValueType::UnsignedInteger(3))]),
+            Self::variant("Stop", 3, TypeFieldsForm::Unit, &[]),
         ];
-        Self::entry(&mut b, "Tx", 9, TypeKind::Enum { tag_levels: 2, variants: tx }, Derives { clone: true, copy: true, ..Derives::default() });
-        let level = vec![Self::variant("Low", 0, FieldsForm::Unit, &[]), Self::variant("High", 1, FieldsForm::Unit, &[])];
-        Self::entry(&mut b, "Level", 14, TypeKind::Enum { tag_levels: 1, variants: level }, Derives { clone: true, copy: true, partial_eq: true, eq: true, ..Derives::default() });
-        let param = Local { name: "p".into(), ty: ValueType::Struct(pair), mutable: false };
+        Self::entry(&mut b, "Tx", 9, ModelTypeKind::Enum { tag_levels: 2, variants: tx }, Derives { clone: true, copy: true, ..Derives::default() });
+        let level = vec![Self::variant("Low", 0, TypeFieldsForm::Unit, &[]), Self::variant("High", 1, TypeFieldsForm::Unit, &[])];
+        Self::entry(&mut b, "Level", 14, ModelTypeKind::Enum { tag_levels: 1, variants: level }, Derives { clone: true, copy: true, partial_eq: true, eq: true, ..Derives::default() });
+        let param = Local { name: "p".into(), value_type: ValueType::Struct(pair), mutable: false };
         let mut x = Dx::new(&mut b, FILE, 20, 5);
-        let body: ExprId = x.local(0, ValueType::Struct(pair));
-        b.function(FunctionSpec { name: "pass".into(), origin: Self::origin(20), params: vec![param.clone()], ret: ValueType::Struct(pair), locals: vec![param], body });
+        let body: ExpressionId = x.local(0, ValueType::Struct(pair));
+        b.function(BuildFunctionSpec { name: "pass".into(), origin: Self::origin(20), params: vec![param.clone()], return_type: ValueType::Struct(pair), locals: vec![param], body });
         Alone::finish(b)
     }
 
@@ -131,22 +131,22 @@ struct Library;
 
 impl Library {
     fn local(name: &str, ty: ValueType, mutable: bool) -> Local {
-        Local { name: name.into(), ty, mutable }
+        Local { name: name.into(), value_type: ty, mutable }
     }
 
     /// An aggregate form at `line`, of type `ty`.
-    fn e(b: &mut IrBuilder, kind: Expr, ty: ValueType, line: u32) -> ExprId {
-        b.expr(kind, ty, AggregateTypes::origin(line))
+    fn e(b: &mut IrBuilder, kind: Expression, ty: ValueType, line: u32) -> ExpressionId {
+        b.expression(kind, ty, AggregateTypes::origin(line))
     }
 
     /// `fn name(params) -> ret { body }`; `locals` start with the params.
-    fn define(b: &mut IrBuilder, name: &str, line: u32, locals: Vec<Local>, params: usize, ret: ValueType, body: ExprId) {
-        b.function(FunctionSpec { name: name.into(), origin: AggregateTypes::origin(line), params: locals[..params].to_vec(), ret, locals, body });
+    fn define(b: &mut IrBuilder, name: &str, line: u32, locals: Vec<Local>, params: usize, ret: ValueType, body: ExpressionId) {
+        b.function(BuildFunctionSpec { name: name.into(), origin: AggregateTypes::origin(line), params: locals[..params].to_vec(), return_type: ret, locals, body });
     }
 
     /// `place = value;`
-    fn store(b: &mut IrBuilder, local: u32, path: Vec<Projection>, value: ExprId) -> StmtId {
-        b.stmt(Stmt::Assign { place: Place { local, path }, op: None, value })
+    fn store(b: &mut IrBuilder, local: u32, path: Vec<Projection>, value: ExpressionId) -> StatementId {
+        b.statement(Statement::Assign { place: Place { local, path }, operator: None, value })
     }
 
     /// The design: types and functions, each function with the MSL it transcribes above it.
@@ -154,11 +154,11 @@ impl Library {
         let mut b = IrBuilder::new();
         let (u8t, boolean) = (ValueAliases::u(8), ValueType::Bool);
         let pair_fields = vec![("a".to_string(), ValueType::F64), ("b".to_string(), ValueType::Bool)];
-        let pair = AggregateTypes::entry(&mut b, "Pair", 1, TypeKind::Struct { form: FieldsForm::Named, fields: pair_fields }, Derives { clone: true, copy: true, default: true, ..Derives::default() });
-        let level = vec![AggregateTypes::variant("Low", 0, FieldsForm::Unit, &[]), AggregateTypes::variant("High", 1, FieldsForm::Unit, &[])];
-        let level = AggregateTypes::entry(&mut b, "Level", 3, TypeKind::Enum { tag_levels: 1, variants: level }, Derives { clone: true, copy: true, partial_eq: true, eq: true, partial_ord: true, ord: true, ..Derives::default() });
-        let tx = vec![AggregateTypes::variant("Idle", 0, FieldsForm::Unit, &[]), AggregateTypes::variant("Data", 1, FieldsForm::Named, &[("n", ValueAliases::u(3))])];
-        let tx = AggregateTypes::entry(&mut b, "Tx", 5, TypeKind::Enum { tag_levels: 1, variants: tx }, Derives { clone: true, copy: true, ..Derives::default() });
+        let pair = AggregateTypes::entry(&mut b, "Pair", 1, ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: pair_fields }, Derives { clone: true, copy: true, default: true, ..Derives::default() });
+        let level = vec![AggregateTypes::variant("Low", 0, TypeFieldsForm::Unit, &[]), AggregateTypes::variant("High", 1, TypeFieldsForm::Unit, &[])];
+        let level = AggregateTypes::entry(&mut b, "Level", 3, ModelTypeKind::Enum { tag_levels: 1, variants: level }, Derives { clone: true, copy: true, partial_eq: true, eq: true, partial_ord: true, ord: true, ..Derives::default() });
+        let tx = vec![AggregateTypes::variant("Idle", 0, TypeFieldsForm::Unit, &[]), AggregateTypes::variant("Data", 1, TypeFieldsForm::Named, &[("n", ValueAliases::u(3))])];
+        let tx = AggregateTypes::entry(&mut b, "Tx", 5, ModelTypeKind::Enum { tag_levels: 1, variants: tx }, Derives { clone: true, copy: true, ..Derives::default() });
         let (pair_t, level_t, tx_t) = (ValueType::Struct(pair), ValueType::Enum(level), ValueType::Enum(tx));
         let array3 = ValueType::Array(Box::new(u8t.clone()), 3);
         let array4 = ValueType::Array(Box::new(u8t.clone()), 4);
@@ -166,16 +166,16 @@ impl Library {
         let option_real = ValueType::Option(Box::new(ValueType::F64));
 
         // aggregates.msl:10  fn pick(a: [u8; 3], i: u8) -> u8 { a[i] }
-        let (a, i) = (Library::e(&mut b, Expr::Local(0), array3.clone(), 10), Library::e(&mut b, Expr::Local(1), u8t.clone(), 10));
-        let body = Library::e(&mut b, Expr::Index { expr: a, index: i }, u8t.clone(), 10);
+        let (a, i) = (Library::e(&mut b, Expression::Local(0), array3.clone(), 10), Library::e(&mut b, Expression::Local(1), u8t.clone(), 10));
+        let body = Library::e(&mut b, Expression::Index { expression: a, index: i }, u8t.clone(), 10);
         Library::define(&mut b, "pick", 10, vec![Library::local("a", array3.clone(), false), Library::local("i", u8t.clone(), false)], 2, u8t.clone(), body);
 
         // aggregates.msl:12  fn fill() -> [u8; 3] { let mut a = [0; 3]; a[1] = 5; a[2] = 7; a }
-        let zero = Dx::new(&mut b, FILE, 13, 5).int(0, u8t.clone());
-        let repeated = Library::e(&mut b, Expr::ArrayRepeat { element: zero, count: 3 }, array3.clone(), 13);
+        let zero = Dx::new(&mut b, FILE, 13, 5).integer(0, u8t.clone());
+        let repeated = Library::e(&mut b, Expression::ArrayRepeat { element: zero, count: 3 }, array3.clone(), 13);
         let declare = Dx::new(&mut b, FILE, 13, 5).let_(0, repeated);
-        let (one_i, two_i) = (Dx::new(&mut b, FILE, 14, 5).int(1, u8t.clone()), Dx::new(&mut b, FILE, 15, 5).int(2, u8t.clone()));
-        let (five, seven) = (Dx::new(&mut b, FILE, 14, 12).int(5, u8t.clone()), Dx::new(&mut b, FILE, 15, 12).int(7, u8t.clone()));
+        let (one_i, two_i) = (Dx::new(&mut b, FILE, 14, 5).integer(1, u8t.clone()), Dx::new(&mut b, FILE, 15, 5).integer(2, u8t.clone()));
+        let (five, seven) = (Dx::new(&mut b, FILE, 14, 12).integer(5, u8t.clone()), Dx::new(&mut b, FILE, 15, 12).integer(7, u8t.clone()));
         let (first, second) = (Library::store(&mut b, 0, vec![Projection::Index(one_i)], five), Library::store(&mut b, 0, vec![Projection::Index(two_i)], seven));
         let result = Dx::new(&mut b, FILE, 16, 5).local(0, array3.clone());
         let body = Dx::new(&mut b, FILE, 16, 5).block(vec![declare, first, second], Some(result), array3.clone());
@@ -184,66 +184,66 @@ impl Library {
         // aggregates.msl:20  fn bump(p: Pair) -> Pair { let mut q = p; q.a = q.a + 1.0; q.b = !q.b; q }
         let p = Dx::new(&mut b, FILE, 21, 5).local(0, pair_t.clone());
         let declare = Dx::new(&mut b, FILE, 21, 5).let_(1, p);
-        let q = Library::e(&mut b, Expr::Local(1), pair_t.clone(), 22);
-        let q_a = Library::e(&mut b, Expr::Field { expr: q, index: 0 }, ValueType::F64, 22);
+        let q = Library::e(&mut b, Expression::Local(1), pair_t.clone(), 22);
+        let q_a = Library::e(&mut b, Expression::Field { expression: q, index: 0 }, ValueType::F64, 22);
         let one = Dx::new(&mut b, FILE, 22, 15).real(1.0);
         let sum = Dx::new(&mut b, FILE, 22, 10).bin(BinaryOp::Add, q_a, one, ValueType::F64);
         let set_a = Library::store(&mut b, 1, vec![Projection::Field(0)], sum);
-        let q = Library::e(&mut b, Expr::Local(1), pair_t.clone(), 23);
-        let q_b = Library::e(&mut b, Expr::Field { expr: q, index: 1 }, boolean.clone(), 23);
-        let flipped = Dx::new(&mut b, FILE, 23, 10).un(piperine_ir::UnaryOp::Not, q_b, boolean.clone());
+        let q = Library::e(&mut b, Expression::Local(1), pair_t.clone(), 23);
+        let q_b = Library::e(&mut b, Expression::Field { expression: q, index: 1 }, boolean.clone(), 23);
+        let flipped = Dx::new(&mut b, FILE, 23, 10).unary(piperine_ir::UnaryOp::Not, q_b, boolean.clone());
         let set_b = Library::store(&mut b, 1, vec![Projection::Field(1)], flipped);
         let result = Dx::new(&mut b, FILE, 24, 5).local(1, pair_t.clone());
         let body = Dx::new(&mut b, FILE, 24, 5).block(vec![declare, set_a, set_b], Some(result), pair_t.clone());
         Library::define(&mut b, "bump", 20, vec![Library::local("p", pair_t.clone(), false), Library::local("q", pair_t.clone(), true)], 1, pair_t.clone(), body);
 
         // aggregates.msl:30  fn span(a: [u8; 4]) -> u64 { a.len() }
-        let a = Library::e(&mut b, Expr::Local(0), array4.clone(), 30);
-        let body = Library::e(&mut b, Expr::Length(a), ValueAliases::u(64), 30);
+        let a = Library::e(&mut b, Expression::Local(0), array4.clone(), 30);
+        let body = Library::e(&mut b, Expression::Length(a), ValueAliases::u(64), 30);
         Library::define(&mut b, "span", 30, vec![Library::local("a", array4.clone(), false)], 1, ValueAliases::u(64), body);
 
         // aggregates.msl:32  fn payload(t: Tx) -> u8 { if matches!(t, Tx::Data) { t.n as u8 } else { 255 } }
-        let t = Library::e(&mut b, Expr::Local(0), tx_t.clone(), 32);
-        let test = Library::e(&mut b, Expr::IsVariant { expr: t, variant: 1 }, boolean.clone(), 32);
-        let n = Library::e(&mut b, Expr::VariantField { expr: t, variant: 1, field: 0 }, ValueAliases::u(3), 32);
+        let t = Library::e(&mut b, Expression::Local(0), tx_t.clone(), 32);
+        let test = Library::e(&mut b, Expression::IsVariant { expression: t, variant: 1 }, boolean.clone(), 32);
+        let n = Library::e(&mut b, Expression::VariantField { expression: t, variant: 1, field: 0 }, ValueAliases::u(3), 32);
         let widened = Dx::new(&mut b, FILE, 32, 30).cast(n, u8t.clone(), u8t.clone());
-        let none = Dx::new(&mut b, FILE, 32, 40).int(255, u8t.clone());
+        let none = Dx::new(&mut b, FILE, 32, 40).integer(255, u8t.clone());
         let body = Dx::new(&mut b, FILE, 32, 5).if_(test, widened, none, u8t.clone());
         Library::define(&mut b, "payload", 32, vec![Library::local("t", tx_t.clone(), false)], 1, u8t.clone(), body);
 
         // aggregates.msl:40  fn maybe(x: f64, ok: bool) -> Option<f64> { option(ok, x) }
         let (x, ok) = (Dx::new(&mut b, FILE, 40, 5).local(0, ValueType::F64), Dx::new(&mut b, FILE, 40, 5).local(1, boolean.clone()));
-        let body = Library::e(&mut b, Expr::OptionPack { is: ok, value: x }, option_real.clone(), 40);
+        let body = Library::e(&mut b, Expression::OptionPack { is: ok, value: x }, option_real.clone(), 40);
         Library::define(&mut b, "maybe", 40, vec![Library::local("x", ValueType::F64, false), Library::local("ok", boolean.clone(), false)], 2, option_real.clone(), body);
         // aggregates.msl:41  fn has(o: Option<f64>) -> bool { o.is } and fn got(o: Option<f64>) -> f64 { o.value }
-        let o = Library::e(&mut b, Expr::Local(0), option_real.clone(), 41);
-        let body = Library::e(&mut b, Expr::OptionPart { option: o, part: LevelPart::Is }, boolean.clone(), 41);
+        let o = Library::e(&mut b, Expression::Local(0), option_real.clone(), 41);
+        let body = Library::e(&mut b, Expression::OptionPart { option: o, part: LevelPart::Is }, boolean.clone(), 41);
         Library::define(&mut b, "has", 41, vec![Library::local("o", option_real.clone(), false)], 1, boolean.clone(), body);
-        let o = Library::e(&mut b, Expr::Local(0), option_real.clone(), 42);
-        let body = Library::e(&mut b, Expr::OptionPart { option: o, part: LevelPart::Value }, ValueType::F64, 42);
+        let o = Library::e(&mut b, Expression::Local(0), option_real.clone(), 42);
+        let body = Library::e(&mut b, Expression::OptionPart { option: o, part: LevelPart::Value }, ValueType::F64, 42);
         Library::define(&mut b, "got", 42, vec![Library::local("o", option_real.clone(), false)], 1, ValueType::F64, body);
 
         // aggregates.msl:50  fn below(a: Level, b: Level) -> bool { a < b } and fn same(a: (u8, bool), b: (u8, bool)) -> bool { a == b }
-        let (l, r) = (Library::e(&mut b, Expr::Local(0), level_t.clone(), 50), Library::e(&mut b, Expr::Local(1), level_t.clone(), 50));
-        let body = Dx::new(&mut b, FILE, 50, 5).bin(BinaryOp::Lt, l, r, boolean.clone());
+        let (l, r) = (Library::e(&mut b, Expression::Local(0), level_t.clone(), 50), Library::e(&mut b, Expression::Local(1), level_t.clone(), 50));
+        let body = Dx::new(&mut b, FILE, 50, 5).bin(BinaryOp::LessThan, l, r, boolean.clone());
         Library::define(&mut b, "below", 50, vec![Library::local("a", level_t.clone(), false), Library::local("b", level_t.clone(), false)], 2, boolean.clone(), body);
-        let (l, r) = (Library::e(&mut b, Expr::Local(0), tuple.clone(), 51), Library::e(&mut b, Expr::Local(1), tuple.clone(), 51));
+        let (l, r) = (Library::e(&mut b, Expression::Local(0), tuple.clone(), 51), Library::e(&mut b, Expression::Local(1), tuple.clone(), 51));
         let body = Dx::new(&mut b, FILE, 51, 5).bin(BinaryOp::Eq, l, r, boolean.clone());
         Library::define(&mut b, "same", 51, vec![Library::local("a", tuple.clone(), false), Library::local("b", tuple.clone(), false)], 2, boolean.clone(), body);
 
         // aggregates.msl:60  fn zero() -> Pair { Pair::default() }  fn make(a: f64) -> Pair { Pair { a, b: true } }
-        let body = Library::e(&mut b, Expr::Default(pair_t.clone()), pair_t.clone(), 60);
+        let body = Library::e(&mut b, Expression::Default(pair_t.clone()), pair_t.clone(), 60);
         Library::define(&mut b, "zero", 60, vec![], 0, pair_t.clone(), body);
         let (a, yes) = (Dx::new(&mut b, FILE, 61, 5).local(0, ValueType::F64), Dx::new(&mut b, FILE, 61, 5).boolean(true));
-        let body = Library::e(&mut b, Expr::StructOf { ty: pair, fields: vec![a, yes] }, pair_t.clone(), 61);
+        let body = Library::e(&mut b, Expression::StructOf { value_type: pair, fields: vec![a, yes] }, pair_t.clone(), 61);
         Library::define(&mut b, "make", 61, vec![Library::local("a", ValueType::F64, false)], 1, pair_t.clone(), body);
 
         // aggregates.msl:70  fn pairup(x: u8) -> (u8, bool) { (x, true) }  fn first(t: (u8, bool)) -> u8 { t.0 }
         let (x, yes) = (Dx::new(&mut b, FILE, 70, 5).local(0, u8t.clone()), Dx::new(&mut b, FILE, 70, 5).boolean(true));
-        let body = Library::e(&mut b, Expr::Tuple(vec![x, yes]), tuple.clone(), 70);
+        let body = Library::e(&mut b, Expression::Tuple(vec![x, yes]), tuple.clone(), 70);
         Library::define(&mut b, "pairup", 70, vec![Library::local("x", u8t.clone(), false)], 1, tuple.clone(), body);
-        let t = Library::e(&mut b, Expr::Local(0), tuple.clone(), 71);
-        let body = Library::e(&mut b, Expr::Field { expr: t, index: 0 }, u8t.clone(), 71);
+        let t = Library::e(&mut b, Expression::Local(0), tuple.clone(), 71);
+        let body = Library::e(&mut b, Expression::Field { expression: t, index: 0 }, u8t.clone(), 71);
         Library::define(&mut b, "first", 71, vec![Library::local("t", tuple.clone(), false)], 1, u8t.clone(), body);
 
         Alone::finish(b)
@@ -340,23 +340,23 @@ impl Carried {
     fn texts() -> Vec<String> {
         let mut b = IrBuilder::new();
         let repr = Derives { clone: true, copy: true, partial_eq: true, debug: true, repr: true, ..Derives::default() };
-        let named = |fields: &[(&str, ValueType)]| TypeKind::Struct { form: FieldsForm::Named, fields: fields.iter().map(|(n, ty)| (n.to_string(), ty.clone())).collect() };
+        let named = |fields: &[(&str, ValueType)]| ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: fields.iter().map(|(n, ty)| (n.to_string(), ty.clone())).collect() };
         AggregateTypes::entry(&mut b, "Bits", 1, named(&[("a", ValueType::Bool), ("n", ValueAliases::u(2))]), repr);
         let tx = vec![
-            AggregateTypes::variant("Idle", 0, FieldsForm::Unit, &[]),
-            AggregateTypes::variant("Start", 1, FieldsForm::Unit, &[]),
-            AggregateTypes::variant("Data", 2, FieldsForm::Named, &[("n", ValueAliases::u(3))]),
-            AggregateTypes::variant("Stop", 3, FieldsForm::Unit, &[]),
+            AggregateTypes::variant("Idle", 0, TypeFieldsForm::Unit, &[]),
+            AggregateTypes::variant("Start", 1, TypeFieldsForm::Unit, &[]),
+            AggregateTypes::variant("Data", 2, TypeFieldsForm::Named, &[("n", ValueAliases::u(3))]),
+            AggregateTypes::variant("Stop", 3, TypeFieldsForm::Unit, &[]),
         ];
-        let tx = AggregateTypes::entry(&mut b, "Tx", 3, TypeKind::Enum { tag_levels: 2, variants: tx }, repr);
+        let tx = AggregateTypes::entry(&mut b, "Tx", 3, ModelTypeKind::Enum { tag_levels: 2, variants: tx }, repr);
         AggregateTypes::entry(&mut b, "Frame", 5, named(&[("state", ValueType::Enum(tx)), ("ok", ValueType::Bool)]), repr);
         AggregateTypes::entry(&mut b, "Sample", 7, named(&[("v", ValueType::F64), ("valid", ValueType::Bool)]), repr);
-        let solo = vec![AggregateTypes::variant("Only", 0, FieldsForm::Named, &[("x", ValueAliases::u(2))])];
-        AggregateTypes::entry(&mut b, "Solo", 9, TypeKind::Enum { tag_levels: 0, variants: solo }, repr);
-        let three = vec![AggregateTypes::variant("A", 0, FieldsForm::Unit, &[]), AggregateTypes::variant("B", 1, FieldsForm::Unit, &[]), AggregateTypes::variant("C", 2, FieldsForm::Unit, &[])];
-        AggregateTypes::entry(&mut b, "Three", 11, TypeKind::Enum { tag_levels: 2, variants: three }, repr);
+        let solo = vec![AggregateTypes::variant("Only", 0, TypeFieldsForm::Named, &[("x", ValueAliases::u(2))])];
+        AggregateTypes::entry(&mut b, "Solo", 9, ModelTypeKind::Enum { tag_levels: 0, variants: solo }, repr);
+        let three = vec![AggregateTypes::variant("A", 0, TypeFieldsForm::Unit, &[]), AggregateTypes::variant("B", 1, TypeFieldsForm::Unit, &[]), AggregateTypes::variant("C", 2, TypeFieldsForm::Unit, &[])];
+        AggregateTypes::entry(&mut b, "Three", 11, ModelTypeKind::Enum { tag_levels: 2, variants: three }, repr);
         let pair = vec![("0".to_string(), ValueAliases::u(2)), ("1".to_string(), ValueType::Bool)];
-        AggregateTypes::entry(&mut b, "Pair", 13, TypeKind::Struct { form: FieldsForm::Tuple, fields: pair }, repr);
+        AggregateTypes::entry(&mut b, "Pair", 13, ModelTypeKind::Struct { form: TypeFieldsForm::Tuple, fields: pair }, repr);
         let ir = Alone::finish(b);
         TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"))
     }

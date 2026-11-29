@@ -115,8 +115,8 @@ impl WideCell {
     /// The value of the pin bytes `bytes` of the integer type `ty` (`U64` limbs, low first, the limb boundary sign-extended).
     pub fn from_bytes(ty: &ValueType, bytes: &[u8]) -> Option<WideCell> {
         let (signed, width) = match ty {
-            ValueType::UInt(width) => (false, *width),
-            ValueType::Int(width) => (true, *width),
+            ValueType::UnsignedInteger(width) => (false, *width),
+            ValueType::Integer(width) => (true, *width),
             _ => return None,
         };
         if bytes.len() != 8 * Self::limb_count(width) {
@@ -193,7 +193,7 @@ pub struct NumberCell;
 impl NumberCell {
     /// Whether `ty` is a type whose cell is a `FloatCell` or a `WideCell`.
     pub fn is_number_width(ty: &ValueType) -> bool {
-        FloatFormat::of(ty).is_some() || matches!(ty, ValueType::UInt(width) | ValueType::Int(width) if *width > 64)
+        FloatFormat::of(ty).is_some() || matches!(ty, ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64)
     }
 
     /// The cell of the pin bytes `bytes` of a value of the number-width type `ty`; a length other than the type's is a `Failure`.

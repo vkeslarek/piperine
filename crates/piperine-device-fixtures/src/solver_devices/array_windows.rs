@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
 use piperine_abi::layout::{BIT, BYTE};
-use piperine_abi::raw::{Cell, Module, Shape, Statement, WHOLE, cell, part, role};
+use piperine_abi::raw::{Cell, Module, Shape, ShapeStatement, WHOLE, cell, part, role};
 use piperine_abi::shape::{PinSpec, ReactionSpec, ShapeBuf, ShapeRef};
 use piperine_abi::thunk::module;
 
@@ -18,7 +18,7 @@ impl Poker {
         let mut buffer = ShapeBuf::new();
         let bit = buffer.pin(PinSpec::discrete("bit", role::PORT, &BIT));
         let go = buffer.pin(PinSpec::event("go", role::PRIVATE));
-        let write = Statement { pin: bit, offset: 0, len: 1, flags: 0, min_after: 0.0 };
+        let write = ShapeStatement { pin: bit, offset: 0, len: 1, flags: 0, min_after: 0.0 };
         buffer.reaction(ReactionSpec { name: "poke", on: vec![go], writes: vec![write], ..ReactionSpec::default() });
         buffer.freeze()
     }
@@ -57,7 +57,7 @@ impl Summer {
         let mem = buffer.pin(PinSpec { count: 4, ..PinSpec::discrete("mem", role::PORT, &BIT) });
         let go = buffer.pin(PinSpec::event("go", role::PRIVATE));
         let sum = buffer.pin(PinSpec::discrete("sum", role::PORT, &BYTE));
-        let write = Statement { pin: sum, offset: 0, len: 1, flags: 0, min_after: 0.0 };
+        let write = ShapeStatement { pin: sum, offset: 0, len: 1, flags: 0, min_after: 0.0 };
         buffer.reaction(ReactionSpec {
             name: "sum",
             on: vec![go],

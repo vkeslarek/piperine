@@ -8,7 +8,7 @@
 use super::AnalogLowering;
 use std::collections::BTreeMap;
 
-use piperine_ir::Constant;
+use piperine_ir::TypeConstant;
 
 use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Scope;
@@ -48,8 +48,8 @@ impl AnalogLowering<'_, '_, '_> {
         let expr = self.peel_parens(expr);
         match self.state.design.expr_node(expr).kind.clone() {
             ExprKind::If { cond, then, else_ } => match self.choice_value(within, cond) {
-                Ok(Constant::Bool(true)) => self.fold_block(within, &then),
-                Ok(Constant::Bool(false)) => self.fold_choice(within, else_?),
+                Ok(TypeConstant::Bool(true)) => self.fold_block(within, &then),
+                Ok(TypeConstant::Bool(false)) => self.fold_choice(within, else_?),
                 _ => None,
             },
             ExprKind::Match { scrutinee, arms } => {
@@ -86,7 +86,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The constant `expr` folds to, the `let`s it reads bound first to the constants of their initializers (§1.4.7: a `let` of
     /// params and constants is one).
-    fn choice_value(&mut self, within: &mut ChoiceScope, expr: ExprId) -> Result<Constant, crate::elab::consts::ConstFault> {
+    fn choice_value(&mut self, within: &mut ChoiceScope, expr: ExprId) -> Result<TypeConstant, crate::elab::consts::ConstFault> {
         self.bind_read_lets(within, expr);
         self.state.consts.value_in_a_scope_of_its_own(expr, &within.bindings)
     }
@@ -118,7 +118,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// every value assigned to it and the conditions around those constant): the statements of its block from its `let` to the
     /// one that holds `at` run at elaboration, the `let`s they read from outside bound first. `None` when they do not fold, or
     /// when the statement that holds `at` assigns `local` before it (a choice nested in a block with an assignment).
-    fn value_where_read(&mut self, within: &mut ChoiceScope, local: DeclId, at: ExprId) -> Option<Constant> {
+    fn value_where_read(&mut self, within: &mut ChoiceScope, local: DeclId, at: ExprId) -> Option<TypeConstant> {
         let (stmts, from) = self.block_declaring(local)?;
         let read = self.state.design.expr_node(at).span;
         let holds = |span: crate::msl::Span| span.start <= read.start && read.end <= span.end;
@@ -154,7 +154,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             let guarded = match arm.guard {
                 Some(guard) => match self.choice_value(within, guard) {
-                    Ok(Constant::Bool(holds)) => holds,
+                    Ok(TypeConstant::Bool(holds)) => holds,
                     _ => return None,
                 },
                 None => true,

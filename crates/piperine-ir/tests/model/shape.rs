@@ -4,7 +4,7 @@
 
 use piperine_ir_fixtures::devices::Ex;
 use piperine_ir_fixtures::digital::{Buck, Dx};
-use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, Broken, Deps, Env, Expr, ExprId, FunctionId, FunctionSpec, InstanceSpec, Ir, IrBuilder, Local, NodeRef, NodeRole, Operator, Origin, QuantityRole, Place, Stmt, StmtId, Target, Terminal, ValueType, BinaryOp, Constant, Param};
+use piperine_ir::{Addend, BodyNode, BodySpec, Branch, BranchKind, Broken, Dependencies, ValueEnvironment, Expression, ExpressionId, FunctionId, BuildFunctionSpec, InstanceSpec, Ir, IrBuilder, Local, NodeRef, NodeRole, Operator, IrOrigin, QuantityRole, Place, Statement, StatementId, DependencyTarget, Terminal, ValueType, BinaryOp, TypeConstant, BodyParam};
 
 pub const FILE: &str = "control.msl";
 
@@ -12,8 +12,8 @@ pub const FILE: &str = "control.msl";
 /// statements of its `analog` block before the contribution, and the contributed value.
 pub struct Written {
     pub locals: Vec<Local>,
-    pub stmts: Vec<StmtId>,
-    pub value: ExprId,
+    pub statements: Vec<StatementId>,
+    pub value: ExpressionId,
 }
 
 /// A body `Shape(p, n)` alone as the design: it contributes `value` to the flow of `(p, n)` after
@@ -21,33 +21,33 @@ pub struct Written {
 pub struct Shape;
 
 impl Shape {
-    pub fn origin() -> Origin {
-        Origin { file: FILE.into(), line: 1, col: 1 }
+    pub fn origin() -> IrOrigin {
+        IrOrigin { file: FILE.into(), line: 1, column: 1 }
     }
 
     /// A local the source declared `let mut`.
-    pub fn mutable(name: &str, ty: ValueType) -> Local {
-        Local { name: name.into(), ty, mutable: true }
+    pub fn mutable(name: &str, value_type: ValueType) -> Local {
+        Local { name: name.into(), value_type, mutable: true }
     }
 
     /// A local the source declared `let`.
-    pub fn local(name: &str, ty: ValueType) -> Local {
-        Local { name: name.into(), ty, mutable: false }
+    pub fn local(name: &str, value_type: ValueType) -> Local {
+        Local { name: name.into(), value_type, mutable: false }
     }
 
     /// The expression helper at line `line`.
-    pub fn dx(b: &mut IrBuilder, line: u32) -> Dx<'_> {
+    pub fn digital_expression_builder(b: &mut IrBuilder, line: u32) -> Dx<'_> {
         Dx::new(b, FILE, line, 5)
     }
 
     /// `local = value;`, or `local op= value;`.
-    pub fn assign(b: &mut IrBuilder, local: u32, op: Option<BinaryOp>, value: ExprId) -> StmtId {
-        b.stmt(Stmt::Assign { place: Place { local, path: vec![] }, op, value })
+    pub fn assign(b: &mut IrBuilder, local: u32, op: Option<BinaryOp>, value: ExpressionId) -> StatementId {
+        b.statement(Statement::Assign { place: Place { local, path: vec![] }, operator: op, value })
     }
 
-    /// An expression of kind `kind` and type `ty`.
-    pub fn expr(b: &mut IrBuilder, kind: Expr, ty: ValueType, line: u32) -> ExprId {
-        b.expr(kind, ty, Origin { file: FILE.into(), line, col: 5 })
+    /// An expression of kind `kind` and type `value_type`.
+    pub fn expression(b: &mut IrBuilder, kind: Expression, value_type: ValueType, line: u32) -> ExpressionId {
+        b.expression(kind, value_type, IrOrigin { file: FILE.into(), line, column: 5 })
     }
 
     /// The design: `write` builds the locals, the statements and the value; functions are added
@@ -59,12 +59,12 @@ impl Shape {
     /// `ir` for a body that has params: `write` also returns them (they may name constants it adds
     /// to the builder), and the top instance binds each to its default (`Constant::Bool(false)`
     /// when it has none).
-    pub fn ir_with_params(write: impl FnOnce(&mut IrBuilder) -> (Written, Vec<Param>)) -> Ir {
+    pub fn ir_with_params(write: impl FnOnce(&mut IrBuilder) -> (Written, Vec<BodyParam>)) -> Ir {
         let mut b = IrBuilder::new();
         let electrical = Buck::electrical(&mut b);
-        let (Written { locals, mut stmts, value }, params) = write(&mut b);
-        stmts.push(b.stmt(Stmt::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] }));
-        let port = |name: &str| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, init: None, origin: Shape::origin() };
+        let (Written { locals, mut statements, value }, params) = write(&mut b);
+        statements.push(b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] }));
+        let port = |name: &str| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Shape::origin() };
         let body = b.body(BodySpec {
             name: "Shape".into(),
             origin: Shape::origin(),
@@ -72,34 +72,34 @@ impl Shape {
             nodes: vec![port("p"), port("n")],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Node(1), kind: BranchKind::Flow }],
             limits: vec![],
-            stims: vec![],
+            stimuli: vec![],
             locals,
-            analog: Some(stmts),
+            analog: Some(statements),
             children: vec![],
         });
-        let top = b.instance(InstanceSpec { path: "Shape".into(), name: "Shape".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: params.iter().map(|p| p.default.unwrap_or(Constant::Bool(false))).collect(), origin: Shape::origin() });
+        let top = b.instance(InstanceSpec { path: "Shape".into(), name: "Shape".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: params.iter().map(|p| p.default.unwrap_or(TypeConstant::Bool(false))).collect(), origin: Shape::origin() });
         b.finish(top)
     }
 
     /// `temperature()`.
-    pub fn temperature(b: &mut IrBuilder, line: u32) -> ExprId {
-        Ex::new(b, FILE, line, 5).env(Env::Temperature)
+    pub fn temperature(b: &mut IrBuilder, line: u32) -> ExpressionId {
+        Ex::new(b, FILE, line, 5).environment(ValueEnvironment::Temperature)
     }
 
     /// `v(p, n)`.
-    pub fn probe(b: &mut IrBuilder, line: u32) -> ExprId {
-        Shape::dx(b, line).probe(Terminal::Node(0), Terminal::Node(1))
+    pub fn probe(b: &mut IrBuilder, line: u32) -> ExpressionId {
+        Shape::digital_expression_builder(b, line).probe(Terminal::Node(0), Terminal::Node(1))
     }
 
     /// The flow of the one branch of `Shape`: what its contribution reads.
-    pub fn reads(ir: &Ir) -> Deps {
-        ir.instance_at("Shape").expect("placed").body().dependencies(Target::Flow(0))
+    pub fn reads(ir: &Ir) -> Dependencies {
+        ir.instance_at("Shape").expect("placed").body().dependencies(DependencyTarget::Flow(0))
     }
 
     /// A function `name(x: f64) -> f64` whose body is `body`, over the local `x`.
-    pub fn function(b: &mut IrBuilder, name: &str, body: ExprId) -> FunctionId {
+    pub fn function(b: &mut IrBuilder, name: &str, body: ExpressionId) -> FunctionId {
         let x = Shape::local("x", ValueType::F64);
-        b.function(FunctionSpec { name: name.into(), origin: Origin { file: FILE.into(), line: 9, col: 1 }, params: vec![x.clone()], ret: ValueType::F64, locals: vec![x], body })
+        b.function(BuildFunctionSpec { name: name.into(), origin: IrOrigin { file: FILE.into(), line: 9, column: 1 }, params: vec![x.clone()], return_type: ValueType::F64, locals: vec![x], body })
     }
 }
 

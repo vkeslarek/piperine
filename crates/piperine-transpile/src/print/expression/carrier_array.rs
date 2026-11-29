@@ -9,7 +9,7 @@
 //! declares over exactly those levels (`StatementPlan::range`), so the value is printed as the field's own type.
 
 use piperine_abi::raw::part;
-use piperine_ir::{Body, CarrierRole, Expr, ExprId, ValueType};
+use piperine_ir::{Body, CarrierRole, Expression, ExpressionId, ValueType};
 
 use crate::Error;
 use crate::print::expression::{Piece, Prec};
@@ -56,7 +56,7 @@ impl CarrierFacts {
     pub fn of_body(body: Body<'_>) -> Vec<CarrierFacts> {
         body.carriers()
             .iter()
-            .map(|c| CarrierFacts { name: Text::ident(&c.name), path: format!("{}.{}", body.name(), c.name), ty: c.ty.clone(), count: c.count, resolved: matches!(c.role, CarrierRole::Resolved { .. }) })
+            .map(|c| CarrierFacts { name: Text::ident(&c.name), path: format!("{}.{}", body.name(), c.name), ty: c.value_type.clone(), count: c.count, resolved: matches!(c.role, CarrierRole::Resolved { .. }) })
             .collect()
     }
 }
@@ -94,7 +94,7 @@ impl ElementRead {
 
 impl ExpressionPrinter<'_> {
     /// The facts of carrier `carrier`, or the refusal naming the expression `e`.
-    fn carrier_facts(&self, e: ExprId, carrier: u32) -> Result<&CarrierFacts, Error> {
+    fn carrier_facts(&self, e: ExpressionId, carrier: u32) -> Result<&CarrierFacts, Error> {
         match self.facts.get(carrier as usize) {
             Some(facts) => Ok(facts),
             None => Err(self.unsupported(e, "an element of a carrier out of range")),
@@ -103,15 +103,15 @@ impl ExpressionPrinter<'_> {
 
     /// The constant an index expression is, when it is an integer literal (what the plan's reads call a constant
     /// element).
-    fn constant_element(&self, index: ExprId) -> Option<u64> {
-        match self.ir.expr(index) {
-            Expr::Int(n) => u64::try_from(*n).ok(),
+    fn constant_element(&self, index: ExpressionId) -> Option<u64> {
+        match self.ir.expression(index) {
+            Expression::Integer(n) => u64::try_from(*n).ok(),
             _ => None,
         }
     }
 
     /// `x[i]`, `x[i].prev()` or `x[i].changed()` on carrier `carrier` (CV-24).
-    pub(super) fn element_piece(&self, e: ExprId, carrier: u32, index: ExprId, read: ElementRead) -> Result<Piece, Error> {
+    pub(super) fn element_piece(&self, e: ExpressionId, carrier: u32, index: ExpressionId, read: ElementRead) -> Result<Piece, Error> {
         let facts = self.carrier_facts(e, carrier)?;
         let variable = match self.constant_element(index) {
             Some(element) => self.read(&ElementNames::element(&facts.name, element, read.part())),
@@ -124,7 +124,7 @@ impl ExpressionPrinter<'_> {
     }
 
     /// `x` read whole, an array of carriers as an array value (CV-24).
-    pub(super) fn whole_piece(&self, e: ExprId, carrier: u32) -> Result<Piece, Error> {
+    pub(super) fn whole_piece(&self, e: ExpressionId, carrier: u32) -> Result<Piece, Error> {
         let facts = self.carrier_facts(e, carrier)?;
         let Some(count) = facts.count else {
             return Err(self.unsupported(e, "a whole read of a carrier that is no array"));

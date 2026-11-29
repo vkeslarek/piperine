@@ -7,12 +7,12 @@ use std::collections::BTreeSet;
 
 use super::TypeCheck;
 use super::walk::CodeWalk;
-use crate::ids::{ExprId, TypeId};
-use crate::model::{BodyData, Carrier, CarrierRole, Expr, FunctionData, Origin, ReprForm, TypeData, TypeKind, ValueType};
+use crate::ids::{ExpressionId, IrTypeId};
+use crate::model::{BodyData, Carrier, CarrierRole, Expression, FunctionData, IrOrigin, ReprForm, TypeData, ModelTypeKind, ValueType};
 use crate::typing::Typing;
 
 /// A type written in the IR, with the item that wrote it and where.
-type WrittenType = (String, Origin, ValueType);
+type WrittenType = (String, IrOrigin, ValueType);
 
 impl TypeCheck<'_> {
     /// Runs the type passes in their order.
@@ -36,23 +36,23 @@ impl TypeCheck<'_> {
             self.body_types(body, &mut found);
         }
         for net in &ir.nets {
-            found.push((format!("net {}", net.path), net.origin.clone(), net.ty.clone()));
+            found.push((format!("net {}", net.path), net.origin.clone(), net.value_type.clone()));
         }
         for function in &ir.functions {
             let item = format!("function {}", function.name);
             for l in &function.locals {
-                found.push((format!("{item} local {}", l.name), function.origin.clone(), l.ty.clone()));
+                found.push((format!("{item} local {}", l.name), function.origin.clone(), l.value_type.clone()));
             }
-            found.push((format!("{item} result"), function.origin.clone(), function.ret.clone()));
+            found.push((format!("{item} result"), function.origin.clone(), function.return_type.clone()));
         }
-        for (i, data) in ir.exprs.iter().enumerate() {
-            found.push((format!("expr {i}"), data.origin.clone(), data.ty.clone()));
-            if let Expr::Cast { to, .. } = &data.kind {
+        for (i, data) in ir.expressions.iter().enumerate() {
+            found.push((format!("expr {i}"), data.origin.clone(), data.value_type.clone()));
+            if let Expression::Cast { to, .. } = &data.kind {
                 found.push((format!("expr {i}"), data.origin.clone(), to.clone()));
             }
         }
-        for (item, origin, ty) in found {
-            if let Some(what) = self.malformed(&ty) {
+        for (item, origin, value_type) in found {
+            if let Some(what) = self.malformed(&value_type) {
                 self.findings.report(item, origin, what);
             }
         }
@@ -67,66 +67,66 @@ impl TypeCheck<'_> {
     fn body_types(&mut self, body: &BodyData, found: &mut Vec<WrittenType>) {
         let item = format!("body {}", body.name);
         for p in &body.params {
-            found.push((format!("{item} param {}", p.name), p.origin.clone(), p.ty.clone()));
+            found.push((format!("{item} param {}", p.name), p.origin.clone(), p.value_type.clone()));
         }
         for l in &body.locals {
-            found.push((format!("{item} local {}", l.name), body.origin.clone(), l.ty.clone()));
+            found.push((format!("{item} local {}", l.name), body.origin.clone(), l.value_type.clone()));
         }
         for r in &body.reactions {
             for l in &r.locals {
-                found.push((format!("{item} reaction local {}", l.name), r.origin.clone(), l.ty.clone()));
+                found.push((format!("{item} reaction local {}", l.name), r.origin.clone(), l.value_type.clone()));
             }
         }
         for stream in &body.streams {
             let mut names: BTreeSet<&str> = BTreeSet::new();
             for f in &stream.fields {
                 let at = format!("{item} stream {}", stream.name);
-                if !self.pin_can_hold(&f.ty) {
-                    self.findings.report(at.clone(), body.origin.clone(), format!("a stream field holds `bool`, `f64` or an integer type, found {} for {}", f.ty, f.name));
+                if !self.pin_can_hold(&f.value_type) {
+                    self.findings.report(at.clone(), body.origin.clone(), format!("a stream field holds `bool`, `f64` or an integer type, found {} for {}", f.value_type, f.name));
                 }
                 if !names.insert(f.name.as_str()) {
                     self.findings.report(at.clone(), body.origin.clone(), format!("stream {} has two fields named {}", stream.name, f.name));
                 }
-                found.push((at, body.origin.clone(), f.ty.clone()));
+                found.push((at, body.origin.clone(), f.value_type.clone()));
             }
         }
         for c in &body.carriers {
             self.carrier_type(&item, c);
-            found.push((format!("{item} carrier {}", c.name), c.origin.clone(), c.ty.clone()));
+            found.push((format!("{item} carrier {}", c.name), c.origin.clone(), c.value_type.clone()));
         }
     }
 
     /// A carrier of the body named `item` holds a type a pin can hold, and its initial value is a
     /// value of the type it is driven with.
     fn carrier_type(&mut self, item: &str, c: &Carrier) {
-        if !self.pin_can_hold(&c.ty) {
+        if !self.pin_can_hold(&c.value_type) {
             self.findings.report(
                 format!("{item} carrier {}", c.name),
                 c.origin.clone(),
-                format!("a carrier holds `bool`, `f64`, an integer type, an enum, or a tuple, array, struct or `Option` of them, found {}", c.ty),
+                format!("a carrier holds `bool`, `f64`, an integer type, an enum, or a tuple, array, struct or `Option` of them, found {}", c.value_type),
             );
-        } else if let Some(init) = c.init
-            // a resolved carrier reads `ty` and is driven with `driven`: its initial value is its first drive's (§5.2.3)
+        } else if let Some(initial_value) = c.initial_value
+            // a resolved carrier reads `value_type` and is driven with `driven`: its initial value is its first drive's (§5.2.3)
             && let held = match &c.role {
                 CarrierRole::Resolved { driven, .. } => driven,
-                _ => &c.ty,
+                _ => &c.value_type,
             }
-            && !self.reader.holds(held, init)
+            && !self.reader.holds(held, initial_value)
             // an array carrier's initial value is one element (`[x; K]`) or every element (`[a, b, c]`)
-            && !c.count.is_some_and(|count| self.reader.holds(&ValueType::Array(Box::new(c.ty.clone()), count), init))
+            && !c.count.is_some_and(|count| self.reader.holds(&ValueType::Array(Box::new(c.value_type.clone()), count), initial_value))
         {
             self.findings.report(
                 format!("{item} carrier {}", c.name),
                 c.origin.clone(),
-                format!("the initial value {init} of carrier {} is not a value of its type {held}", c.name),
+                format!("the initial value {initial_value} of carrier {} is not a value of its type {held}", c.name),
             );
         }
     }
 
-    /// Whether a pin can hold a value of `ty`: a scalar, or a tuple, an array, a struct, an enum's
+    /// Whether a pin can hold a value of `value_type`: a scalar, or a tuple, an array, a struct, an enum's
     /// payload or an `Option` whose parts a pin can hold (§2: every part has a `Repr`).
-    fn pin_can_hold(&self, ty: &ValueType) -> bool {
-        let mut stack = vec![ty];
+    fn pin_can_hold(&self, value_type: &ValueType) -> bool {
+        let mut stack = vec![value_type];
         let mut seen = BTreeSet::new();
         while let Some(t) = stack.pop() {
             match t {
@@ -139,8 +139,8 @@ impl TypeCheck<'_> {
                         continue;
                     }
                     match &data.kind {
-                        TypeKind::Struct { fields, .. } => stack.extend(fields.iter().map(|(_, field)| field)),
-                        TypeKind::Enum { variants, .. } => stack.extend(variants.iter().flat_map(|v| v.fields.iter().map(|(_, field)| field))),
+                        ModelTypeKind::Struct { fields, .. } => stack.extend(fields.iter().map(|(_, field)| field)),
+                        ModelTypeKind::Enum { variants, .. } => stack.extend(variants.iter().flat_map(|v| v.fields.iter().map(|(_, field)| field))),
                     }
                 }
                 scalar if Typing::scalar(scalar) => {}
@@ -165,8 +165,8 @@ impl TypeCheck<'_> {
         let ReprForm::HandWritten { width, encode, decode } = data.repr else { return };
         let item = format!("type {}", data.name);
         let own = match data.kind {
-            TypeKind::Struct { .. } => ValueType::Struct(TypeId(index as u32)),
-            TypeKind::Enum { .. } => ValueType::Enum(TypeId(index as u32)),
+            ModelTypeKind::Struct { .. } => ValueType::Struct(IrTypeId(index as u32)),
+            ModelTypeKind::Enum { .. } => ValueType::Enum(IrTypeId(index as u32)),
         };
         let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
         if width == 0 {
@@ -176,35 +176,35 @@ impl TypeCheck<'_> {
             self.findings.report(item, data.origin.clone(), "a hand-written Repr names a function outside the arena".to_string());
             return;
         };
-        let takes = |function: &FunctionData, ty: &ValueType| function.params.len() == 1 && function.params[0].ty == *ty;
-        if !takes(encode, &own) || encode.ret != levels {
+        let takes = |function: &FunctionData, value_type: &ValueType| function.params.len() == 1 && function.params[0].value_type == *value_type;
+        if !takes(encode, &own) || encode.return_type != levels {
             self.findings.report(item.clone(), data.origin.clone(), format!("the encode of a hand-written Repr takes {own} and returns {levels}, `{}` does not", encode.name));
         }
-        if !takes(decode, &levels) || decode.ret != ValueType::Option(Box::new(own.clone())) {
+        if !takes(decode, &levels) || decode.return_type != ValueType::Option(Box::new(own.clone())) {
             self.findings.report(item, data.origin.clone(), format!("the decode of a hand-written Repr takes {levels} and returns Option<{own}>, `{}` does not", decode.name));
         }
     }
 
-    /// What is wrong with `ty`, read through function types and aggregate parts.
-    pub(super) fn malformed(&self, ty: &ValueType) -> Option<String> {
+    /// What is wrong with `value_type`, read through function types and aggregate parts.
+    pub(super) fn malformed(&self, value_type: &ValueType) -> Option<String> {
         let types = &self.reader.ir.types;
-        let mut stack = vec![ty];
+        let mut stack = vec![value_type];
         while let Some(t) = stack.pop() {
             match t {
-                ValueType::UInt(0) | ValueType::Int(0) => {
+                ValueType::UnsignedInteger(0) | ValueType::Integer(0) => {
                     return Some(format!("type {t} has a width outside 1..=4294967295"));
                 }
-                ValueType::Fn(params, ret) => {
+                ValueType::Fn(params, return_type) => {
                     stack.extend(params);
-                    stack.push(ret);
+                    stack.push(return_type);
                 }
                 ValueType::Struct(id) | ValueType::Enum(id) if id.index() >= types.len() => {
                     return Some(format!("type {t} names a type outside the arena ({} types)", types.len()));
                 }
-                ValueType::Struct(id) if !matches!(types[id.index()].kind, TypeKind::Struct { .. }) => {
+                ValueType::Struct(id) if !matches!(types[id.index()].kind, ModelTypeKind::Struct { .. }) => {
                     return Some(format!("type {t} names an enum as a struct"));
                 }
-                ValueType::Enum(id) if !matches!(types[id.index()].kind, TypeKind::Enum { .. }) => {
+                ValueType::Enum(id) if !matches!(types[id.index()].kind, ModelTypeKind::Enum { .. }) => {
                     return Some(format!("type {t} names a struct as an enum"));
                 }
                 ValueType::Tuple(parts) => stack.extend(parts),
@@ -218,13 +218,13 @@ impl TypeCheck<'_> {
     // ---- the assertions of the code walk -------------------------------------------------------
 
     /// Reports `what` at `origin`, against the owner of the code being walked.
-    pub(super) fn wrong(&mut self, walk: &CodeWalk, origin: Origin, what: String) {
+    pub(super) fn wrong(&mut self, walk: &CodeWalk, origin: IrOrigin, what: String) {
         self.findings.report(walk.owner.item.clone(), origin, what);
     }
 
     /// `id`, placed where `want` is required (a `let`, an addend, a `where`, a function body),
     /// must have that type.
-    pub(super) fn require_type(&mut self, walk: &CodeWalk, id: ExprId, want: &ValueType) {
+    pub(super) fn require_type(&mut self, walk: &CodeWalk, id: ExpressionId, want: &ValueType) {
         if let Some(got) = self.reader.type_of(id) {
             if got != want {
                 let origin = self.reader.expression_origin(id);
@@ -235,12 +235,12 @@ impl TypeCheck<'_> {
 
     /// `id`, a value written to a carrier of type `want` (or a delay, `want` being `f64`): its type
     /// is `want`.
-    pub(super) fn carried(&mut self, walk: &CodeWalk, id: ExprId, want: &ValueType, position: &str) {
+    pub(super) fn carried(&mut self, walk: &CodeWalk, id: ExpressionId, want: &ValueType, position: &str) {
         self.want(walk, id, want, position);
     }
 
     /// `id` must have type `want`; an entry at its origin otherwise.
-    pub(super) fn want(&mut self, walk: &CodeWalk, id: ExprId, want: &ValueType, position: &str) {
+    pub(super) fn want(&mut self, walk: &CodeWalk, id: ExpressionId, want: &ValueType, position: &str) {
         if let Some(got) = self.reader.type_of(id) {
             if got != want {
                 let origin = self.reader.expression_origin(id);
@@ -251,7 +251,7 @@ impl TypeCheck<'_> {
 
     /// The recorded type `got` of a digital form must be `want`, the type its form gives its
     /// operands; `None` when the operands fit no rule of `what`.
-    pub(super) fn typed(&mut self, walk: &CodeWalk, origin: &Origin, got: &ValueType, want: Option<ValueType>, what: &str) {
+    pub(super) fn typed(&mut self, walk: &CodeWalk, origin: &IrOrigin, got: &ValueType, want: Option<ValueType>, what: &str) {
         match want {
             Some(want) => self.own(walk, origin, got, &want),
             None => self.wrong(walk, origin.clone(), format!("the operands of {what} do not fit its types")),
@@ -259,7 +259,7 @@ impl TypeCheck<'_> {
     }
 
     /// The recorded type `got` of an expression must be what its form produces.
-    pub(super) fn own(&mut self, walk: &CodeWalk, origin: &Origin, got: &ValueType, want: &ValueType) {
+    pub(super) fn own(&mut self, walk: &CodeWalk, origin: &IrOrigin, got: &ValueType, want: &ValueType) {
         if got != want {
             self.wrong(walk, origin.clone(), format!("expression is typed {got}, its form gives {want}"));
         }

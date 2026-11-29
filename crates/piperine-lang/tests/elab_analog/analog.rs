@@ -57,11 +57,11 @@ fn a_lowered_expression_carries_its_type_and_the_origin_of_its_construct() {
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "A").expect("body A");
     let first = body.analog().expect("an analog block")[0];
-    let piperine_ir::Stmt::Let { init, .. } = ir.stmt(first) else { panic!("a `let`") };
+    let piperine_ir::Statement::Let { initial_value: init, .. } = ir.statement(first) else { panic!("a `let`") };
     let call_col = src.lines().nth(1).unwrap().find("pnjlim").unwrap() as u32 + 1;
-    let origin = ir.expr_origin(*init);
-    assert_eq!((origin.file.as_str(), origin.line, origin.col), ("top.msl", 2, call_col), "the start of the call");
-    assert_eq!(ir.expr_type(*init), &piperine_ir::ValueType::F64);
+    let origin = ir.expression_origin(*init);
+    assert_eq!((origin.file.as_str(), origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
+    assert_eq!(ir.expression_type(*init), &piperine_ir::ValueType::F64);
 }
 
 const PROBE_MODULE: &str = "
@@ -86,12 +86,12 @@ fn probes_and_environment_lower_to_their_nodes() {
     // The terminals are the body's node indices (ports in order), not names.
     let body = ir.bodies().find(|b| b.name() == "M").expect("body M");
     let stmts = body.analog().expect("an analog block");
-    let probe_of = |i: usize| match ir.stmt(stmts[i]) {
-        piperine_ir::Stmt::Let { init, .. } => ir.expr(*init).clone(),
+    let probe_of = |i: usize| match ir.statement(stmts[i]) {
+        piperine_ir::Statement::Let { initial_value: init, .. } => ir.expression(*init).clone(),
         other => panic!("a `let`, got {other:?}"),
     };
-    assert_eq!(probe_of(0), piperine_ir::Expr::Probe { plus: piperine_ir::Terminal::Node(0), minus: piperine_ir::Terminal::Ground });
-    assert_eq!(probe_of(1), piperine_ir::Expr::Probe { plus: piperine_ir::Terminal::Node(0), minus: piperine_ir::Terminal::Node(1) });
+    assert_eq!(probe_of(0), piperine_ir::Expression::Probe { plus: piperine_ir::Terminal::Node(0), minus: piperine_ir::Terminal::Ground });
+    assert_eq!(probe_of(1), piperine_ir::Expression::Probe { plus: piperine_ir::Terminal::Node(0), minus: piperine_ir::Terminal::Node(1) });
 }
 
 #[test]
@@ -338,8 +338,8 @@ fn two_analog_blocks_keep_their_locals_apart() {
     assert_eq!(stmts.len(), 2, "both blocks are in the one body");
     let locals: Vec<u32> = stmts
         .iter()
-        .map(|s| match ir.stmt(*s) {
-            piperine_ir::Stmt::Let { local, .. } => *local,
+        .map(|s| match ir.statement(*s) {
+            piperine_ir::Statement::Let { local, .. } => *local,
             other => panic!("a `let`, got {other:?}"),
         })
         .collect();
@@ -367,8 +367,8 @@ module Top() { signal q: Bit<f64>; let a = A { }(); let r = R { }(q); }";
     assert!(text.contains("let s = static()"), "{text}");
     assert!(text.contains("bound_step(1e-9)") && text.contains("bound_step((f + 2e-9))"), "{text}");
     let body = ir.bodies().find(|b| b.name() == "A").expect("body A");
-    let sites: Vec<u32> = body.analog().expect("an analog block").iter().filter_map(|s| match ir.stmt(*s) {
-        piperine_ir::Stmt::BoundStep { site, .. } => Some(*site),
+    let sites: Vec<u32> = body.analog().expect("an analog block").iter().filter_map(|s| match ir.statement(*s) {
+        piperine_ir::Statement::BoundStep { site, .. } => Some(*site),
         _ => None,
     }).collect();
     assert_eq!(sites, [0, 1], "the sites follow the source");
@@ -385,8 +385,8 @@ fn bound_step_under_an_if_is_p0001() {
         let src = format!("module D(a: Electrical) {{ }}\nanalog for D {{ {body} }}\nmodule Top() {{ let d = D {{ }}(gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let d = ir.bodies().find(|b| b.name() == "D").expect("body D");
-        let steps: Vec<Option<piperine_ir::ExprId>> = d.analog().expect("a block").iter().filter_map(|s| match ir.stmt(*s) {
-            piperine_ir::Stmt::BoundStep { when, .. } => Some(*when),
+        let steps: Vec<Option<piperine_ir::ExpressionId>> = d.analog().expect("a block").iter().filter_map(|s| match ir.statement(*s) {
+            piperine_ir::Statement::BoundStep { when, .. } => Some(*when),
             _ => None,
         }).collect();
         assert_eq!(steps.len(), 1, "{body}: one call, at the top of the block");
