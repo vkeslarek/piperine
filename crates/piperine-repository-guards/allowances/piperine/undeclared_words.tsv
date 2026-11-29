@@ -1,9 +1,0 @@
-tests/scenarios.rs::delay_tline	1
-tests/scenarios.rs::diode_iv	1
-tests/scenarios.rs::diode_rev	1
-tests/scenarios.rs::diode_rs	1
-tests/scenarios.rs::isrc_r	1
-tests/scenarios.rs::sens_divider	1
-tests/scenarios.rs::temp_res	1
-tests/scenarios.rs::tnom_res	1
-tests/scenarios.rs::tran_dq	1

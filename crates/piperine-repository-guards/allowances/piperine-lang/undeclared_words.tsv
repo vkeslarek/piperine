@@ -218,7 +218,6 @@ crates/piperine-lang/src/pom/body.rs::lo	2
 crates/piperine-lang/src/pom/body.rs::pat	6
 crates/piperine-lang/src/pom/body.rs::pats	1
 crates/piperine-lang/src/pom/body.rs::recv	1
-crates/piperine-lang/src/pom/body.rs::res	7
 crates/piperine-lang/src/pom/body.rs::ret	2
 crates/piperine-lang/src/pom/body.rs::rhs	3
 crates/piperine-lang/src/pom/body.rs::stmts	1
@@ -234,7 +233,6 @@ crates/piperine-lang/src/pom/check.rs::generic_args	1
 crates/piperine-lang/src/pom/check.rs::inits	1
 crates/piperine-lang/src/pom/check.rs::pat	1
 crates/piperine-lang/src/pom/check.rs::pats	1
-crates/piperine-lang/src/pom/check.rs::res	1
 crates/piperine-lang/src/pom/check.rs::stmt	1
 crates/piperine-lang/src/pom/check.rs::stmts	1
 crates/piperine-lang/src/pom/check.rs::ty	1
@@ -270,7 +268,6 @@ crates/piperine-lang/src/pom/design.rs::push_expr	1
 crates/piperine-lang/src/pom/design.rs::push_pat	1
 crates/piperine-lang/src/pom/design.rs::push_stmt	1
 crates/piperine-lang/src/pom/design.rs::set_pat_res	1
-crates/piperine-lang/src/pom/design.rs::set_segment_res	1
 crates/piperine-lang/src/pom/design.rs::stmt_count	1
 crates/piperine-lang/src/pom/design.rs::stmt_node	1
 crates/piperine-lang/src/pom/design.rs::stmts	1
@@ -345,18 +342,15 @@ crates/piperine-lang/src/pom/resolve/classify.rs::args	1
 crates/piperine-lang/src/pom/resolve/classify.rs::args_first_nature	1
 crates/piperine-lang/src/pom/resolve/classify.rs::expr	2
 crates/piperine-lang/src/pom/resolve/classify.rs::nature_of_expr	1
-crates/piperine-lang/src/pom/resolve/classify.rs::path_res	1
 crates/piperine-lang/src/pom/resolve/context.rs::Ctx	1
 crates/piperine-lang/src/pom/resolve/context.rs::decl	1
 crates/piperine-lang/src/pom/resolve/context.rs::deps	1
 crates/piperine-lang/src/pom/resolve/context.rs::has_ns_item	1
 crates/piperine-lang/src/pom/resolve/context.rs::ns_item	1
 crates/piperine-lang/src/pom/resolve/imports.rs::NsImports	1
-crates/piperine-lang/src/pom/resolve/imports.rs::res	1
 crates/piperine-lang/src/pom/resolve/imports.rs::use_decl	1
 crates/piperine-lang/src/pom/resolve/members.rs::Recv	1
 crates/piperine-lang/src/pom/resolve/members.rs::of_decl	1
-crates/piperine-lang/src/pom/resolve/members.rs::res	1
 crates/piperine-lang/src/pom/resolve/names.rs::SelfTy	1
 crates/piperine-lang/src/pom/resolve/names.rs::ctx	1
 crates/piperine-lang/src/pom/resolve/names.rs::decl	1
@@ -489,7 +483,6 @@ crates/piperine-lang/tests/pom/crates.rs::a_pub_use_re_exports_across_crates	1
 crates/piperine-lang/tests/pom/crates.rs::app_util	1
 crates/piperine-lang/tests/pom/crates.rs::decl_of	1
 crates/piperine-lang/tests/pom/crates.rs::krate_of	1
-crates/piperine-lang/tests/pom/crates.rs::path_res	1
 crates/piperine-lang/tests/pom/crates.rs::util_sources	1
 crates/piperine-lang/tests/pom/docs.rs::b12_constructs	1
 crates/piperine-lang/tests/pom/docs.rs::b32_productions	1

@@ -1,9 +1,0 @@
-crates/piperine-parity/tests/parity/dc.rs::diode_iv	1
-crates/piperine-parity/tests/parity/dc.rs::diode_rev	1
-crates/piperine-parity/tests/parity/op.rs::diode_rs	1
-crates/piperine-parity/tests/parity/op.rs::isrc_r	1
-crates/piperine-parity/tests/parity/op.rs::tnom_res	1
-crates/piperine-parity/tests/parity/sensitivity.rs::sens_divider	1
-crates/piperine-parity/tests/parity/temp.rs::temp_res	1
-crates/piperine-parity/tests/parity/tran.rs::delay_tline	1
-crates/piperine-parity/tests/parity/tran.rs::tran_dq	1

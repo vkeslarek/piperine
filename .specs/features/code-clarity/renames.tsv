@@ -1269,15 +1269,6 @@ ov_last	over_voltage_last	field	piperine	tests/integrated/state_machine.rs	Phase
 the_trip_record_is_where_the_capacitor_crosses_0_91_v	the_trip_record_is_where_the_capacitor_crosses_0_91_volts	function	piperine	tests/integrated/state_machine.rs		T136
 two_edges_with_ov_enter_fault_with_the_dump_switch_on	two_edges_with_over_voltage_enter_fault_with_the_dump_switch_on	function	piperine	tests/integrated/state_machine.rs		T136
 dir	directory	method	piperine	tests/integrated/suite.rs	IntegratedPackage	T136
-delay_tline	delay_transmission_line	function	piperine	tests/scenarios.rs		T136
-diode_iv	diode_current_voltage	function	piperine	tests/scenarios.rs		T136
-diode_rev	diode_reverse	function	piperine	tests/scenarios.rs		T136
-diode_rs	diode_series_resistance	function	piperine	tests/scenarios.rs		T136
-isrc_r	current_source_resistance	function	piperine	tests/scenarios.rs		T136
-sens_divider	sensitivity_divider	function	piperine	tests/scenarios.rs		T136
-temp_res	temp_resistor	function	piperine	tests/scenarios.rs		T136
-tnom_res	tnom_resistor	function	piperine	tests/scenarios.rs		T136
-tran_dq	tran_charge_derivative	function	piperine	tests/scenarios.rs		T136
 Interp	Interpreter	variant	piperine-api	crates/piperine-api/src/backend.rs	Backend	T136
 tx	transmit_shape	method	piperine-api	crates/piperine-api/src/composite.rs	Shapes	T136
 Tag	CompositeTag	type	piperine-api	crates/piperine-api/src/composite.rs		T136
@@ -1472,21 +1463,12 @@ delay_tline_ac	delay_transmission_line_ac	function	piperine-parity	crates/piperi
 interp	interpreter	field	piperine-parity	crates/piperine-parity/tests/parity/backends.rs	Pair	T136
 both_backends_agree_on_the_m1_circuits	both_backends_agree_on_the_core_circuits	function	piperine-parity	crates/piperine-parity/tests/parity/backends.rs		T136
 every_twin_has_a_cir_and_a_test	every_twin_has_a_circuit_and_a_test	function	piperine-parity	crates/piperine-parity/tests/parity/corpus.rs		T136
-diode_iv	diode_current_voltage	function	piperine-parity	crates/piperine-parity/tests/parity/dc.rs		T136
-diode_rev	diode_reverse	function	piperine-parity	crates/piperine-parity/tests/parity/dc.rs		T136
 temp_res	temp_resistance	method	piperine-parity	crates/piperine-parity/tests/parity/deviation.rs	TwinReadings	T136
-diode_rs	diode_series_resistance	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136
 diode_rs_runs_and_prints_the_skip_line_without_ngspice	diode_series_resistance_runs_and_prints_the_skip_line_without_ngspice	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136
 diode_rs_with_rs_zero_merges_and_matches_rdiode	diode_series_resistance_with_series_resistance_zero_merges_and_matches_resistor_and_diode	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136
-isrc_r	current_source_resistance	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136
-tnom_res	tnom_resistor	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136
-sens_divider	sensitivity_divider	function	piperine-parity	crates/piperine-parity/tests/parity/sensitivity.rs		T136
 sens_divider_through_a_session	sensitivity_divider_through_a_session	function	piperine-parity	crates/piperine-parity/tests/parity/sensitivity.rs		T136
-temp_res	temp_resistor	function	piperine-parity	crates/piperine-parity/tests/parity/temp.rs		T136
 temp_res_at_the_default_temperature	temp_resistor_at_the_default_temperature	function	piperine-parity	crates/piperine-parity/tests/parity/temp.rs		T136
 temp_res_through_a_session	temp_resistor_through_a_session	function	piperine-parity	crates/piperine-parity/tests/parity/temp.rs		T136
-delay_tline	delay_transmission_line	function	piperine-parity	crates/piperine-parity/tests/parity/tran.rs		T136
-tran_dq	tran_charge_derivative	function	piperine-parity	crates/piperine-parity/tests/parity/tran.rs		T136
 a_negative_td_or_a_non_positive_max_fails_with_e0453	a_negative_delay_or_a_non_positive_max_fails_with_e0453	function	piperine-parity	crates/piperine-parity/tests/source_behavior/delay.rs		T136
 a_varying_delay_reads_back_td_and_max_while_td_exceeds_it	a_varying_delay_reads_back_delay_and_max_while_delay_exceeds_it	function	piperine-parity	crates/piperine-parity/tests/source_behavior/delay.rs		T136
 before_td_the_delay_reads_the_operating_point	before_delay_the_delay_reads_the_operating_point	function	piperine-parity	crates/piperine-parity/tests/source_behavior/delay.rs		T136
@@ -1598,25 +1580,25 @@ stim_site	stimulus_site	method	piperine-transpile	crates/piperine-transpile/src/
 a_generic_instance_spells_with_the_marks_of_design_d8	a_generic_instance_spells_with_the_marks_of_design	function	piperine-transpile	crates/piperine-transpile/src/print/text.rs	tests	T136
 ident	identifier	method	piperine-transpile	crates/piperine-transpile/src/print/text.rs	Text	T136
 Shape	PrintedTypeShape	type	piperine-transpile	crates/piperine-transpile/src/print/types.rs		T136
-Entry	CommitEntry	type	piperine-transpile	crates/piperine-transpile/src/rt/commits.rs		T136
-Depth	ControlDepth	type	piperine-transpile	crates/piperine-transpile/src/rt/control.rs		T136
-Index	ControlIndex	type	piperine-transpile	crates/piperine-transpile/src/rt/control.rs		T136
-to_int	to_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	Int	T136
-to_uint	to_unsigned_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	Int	T136
-to_int	to_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	UInt	T136
-to_uint	to_unsigned_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	UInt	T136
-Int	Integer	type	piperine-transpile	crates/piperine-transpile/src/rt/int.rs		T136
-UInt	UnsignedInteger	type	piperine-transpile	crates/piperine-transpile/src/rt/int.rs		T136
-concat	concatenate	method	piperine-transpile	crates/piperine-transpile/src/rt/pin.rs	LevelWords	T136
-Field	PinField	type	piperine-transpile	crates/piperine-transpile/src/rt/pin.rs		T136
-Tag	PinTag	type	piperine-transpile	crates/piperine-transpile/src/rt/pin.rs		T136
-d	derivatives	field	piperine-transpile	crates/piperine-transpile/src/rt/real.rs	Dual	T136
-v	value	field	piperine-transpile	crates/piperine-transpile/src/rt/real.rs	Dual	T136
-Real	RuntimeReal	trait	piperine-transpile	crates/piperine-transpile/src/rt/real.rs		T136
-Dual	RealDual	type	piperine-transpile	crates/piperine-transpile/src/rt/real.rs		T136
-xs	abscissae	field	piperine-transpile	crates/piperine-transpile/src/rt/table.rs	TableModel	T136
-ys	ordinates	field	piperine-transpile	crates/piperine-transpile/src/rt/table.rs	TableModel	T136
-Extrapolation	TableExtrapolation	type	piperine-transpile	crates/piperine-transpile/src/rt/table.rs		T136
+Entry	CommitEntry	type	piperine-transpile	crates/piperine-transpile/src/rt/commits.rs		T137
+Depth	ControlDepth	type	piperine-transpile	crates/piperine-transpile/src/rt/control.rs		T137
+Index	ControlIndex	type	piperine-transpile	crates/piperine-transpile/src/rt/control.rs		T137
+to_int	to_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	Int	T137
+to_uint	to_unsigned_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	Int	T137
+to_int	to_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	UInt	T137
+to_uint	to_unsigned_integer	method	piperine-transpile	crates/piperine-transpile/src/rt/int.rs	UInt	T137
+Int	Integer	type	piperine-transpile	crates/piperine-transpile/src/rt/int.rs		T137
+UInt	UnsignedInteger	type	piperine-transpile	crates/piperine-transpile/src/rt/int.rs		T137
+concat	concatenate	method	piperine-transpile	crates/piperine-transpile/src/rt/pin.rs	LevelWords	T137
+Field	PinField	type	piperine-transpile	crates/piperine-transpile/src/rt/pin.rs		T137
+Tag	PinTag	type	piperine-transpile	crates/piperine-transpile/src/rt/pin.rs		T137
+d	derivatives	field	piperine-transpile	crates/piperine-transpile/src/rt/real.rs	Dual	T137
+v	value	field	piperine-transpile	crates/piperine-transpile/src/rt/real.rs	Dual	T137
+Real	RuntimeReal	trait	piperine-transpile	crates/piperine-transpile/src/rt/real.rs		T137
+Dual	RealDual	type	piperine-transpile	crates/piperine-transpile/src/rt/real.rs		T137
+xs	abscissae	field	piperine-transpile	crates/piperine-transpile/src/rt/table.rs	TableModel	T137
+ys	ordinates	field	piperine-transpile	crates/piperine-transpile/src/rt/table.rs	TableModel	T137
+Extrapolation	TableExtrapolation	type	piperine-transpile	crates/piperine-transpile/src/rt/table.rs		T137
 interp	interpreter	field	piperine-transpile	crates/piperine-transpile/tests/analog/both.rs	Both	T136
 jac	jacobian	field	piperine-transpile	crates/piperine-transpile/tests/analog/both.rs	Written	T136
 interp_module	interpreter_module	method	piperine-transpile	crates/piperine-transpile/tests/analog/both.rs	Both	T136
