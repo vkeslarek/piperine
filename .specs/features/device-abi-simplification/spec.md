@@ -1,5 +1,7 @@
 # Device ABI Simplification Specification
 
+> **Refine before execution (user, 2026-11-29).** Spec, design and tasks were approved before `code-clarity` renamed the abi crate's items (T77 `Validator`/`Thunk`, T78 `raw/` split, T132 full-word names; `thunk::module`/`thunk::library` CC-04 exception) and before the transient step-collapse fix; re-read them against the code of the day and amend paths/names before executing. V1 position: 3 in `ROADMAP.md`. `spice-models` phase 9 adds a `CONVOLUTION` term operator to this ABI later.
+
 **Approved**: 2026-11-27 - user: "Aprovo a spec e design do novo abi"
 
 ## Open questions (for the user)
