@@ -222,6 +222,18 @@ impl LanguageItem {
         (LanguageItem::Noise, "core::structure::noise"),
     ];
 
+    /// Compile-time proof that [`LanguageItem::PATHS`] holds the items in declaration order, so that `path` indexes it by
+    /// the variant: a row out of place, repeated or missing does not build. A variant is added before `Noise`, the last one, or `Noise`
+    /// moves and this proof moves with it.
+    const PATHS_IN_DECLARATION_ORDER: () = {
+        let mut row = 0;
+        while row < LanguageItem::PATHS.len() {
+            assert!(LanguageItem::PATHS[row].0 as usize == row, "`LanguageItem::PATHS` rows follow the variants' declaration order");
+            row += 1;
+        }
+        assert!(LanguageItem::Noise as usize + 1 == LanguageItem::PATHS.len(), "every variant up to the last (`Noise`) has a row in `LanguageItem::PATHS`");
+    };
+
     /// Every language item, in declaration order.
     pub fn all() -> impl Iterator<Item = LanguageItem> {
         LanguageItem::PATHS.iter().map(|(item, _)| *item)
@@ -229,7 +241,8 @@ impl LanguageItem {
 
     /// The path of the item's declaration from the root of `std`.
     pub fn path(self) -> &'static str {
-        LanguageItem::PATHS.iter().find(|(item, _)| *item == self).map(|(_, path)| *path).expect("every language item has a row in `PATHS`")
+        let () = LanguageItem::PATHS_IN_DECLARATION_ORDER;
+        LanguageItem::PATHS[self as usize].1
     }
 
     /// Whether the item is one of the core functions `std/core.msl` declares (§14).
