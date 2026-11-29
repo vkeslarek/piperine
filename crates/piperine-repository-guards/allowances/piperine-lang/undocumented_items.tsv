@@ -310,7 +310,7 @@ crates/piperine-lang/src/pom/reflect/items.rs::Impl::self_value_type	1
 crates/piperine-lang/src/pom/reflect/items.rs::Namespace::data	1
 crates/piperine-lang/src/pom/reflect/items.rs::Namespace::origin	1
 crates/piperine-lang/src/pom/reflect/items.rs::ReflectedField::data	1
-crates/piperine-lang/src/pom/reflect/items.rs::ReflectedField::directory	1
+crates/piperine-lang/src/pom/reflect/items.rs::ReflectedField::direction	1
 crates/piperine-lang/src/pom/reflect/items.rs::ReflectedField::value_type	1
 crates/piperine-lang/src/pom/reflect/items.rs::ReflectedFnParam::data	1
 crates/piperine-lang/src/pom/reflect/items.rs::ReflectedFnParam::is_self	1

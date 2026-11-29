@@ -106,7 +106,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         if let Some((decl, CheckedType::Carrier { .. })) = given
-            && view.field_direction(data.directory) == Some(Direction::Out)
+            && view.field_direction(data.direction) == Some(Direction::Out)
         {
             self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
         }
@@ -139,7 +139,7 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0251", span, message, "field of another type");
             return;
         }
-        if matches!(&self.state.design.declaration_data(target.declaration).kind, DeclarationKind::Port(p) if p.directory == Some(Direction::Out)) && matches!(found.innermost(), CheckedType::Carrier { .. }) {
+        if matches!(&self.state.design.declaration_data(target.declaration).kind, DeclarationKind::Port(p) if p.direction == Some(Direction::Out)) && matches!(found.innermost(), CheckedType::Carrier { .. }) {
             let element = self.carriers().element_of_indexes(given.declaration, &given.elements);
             self.hand_over_element(given.declaration, element, place, span, file);
         }
@@ -210,7 +210,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         if let Some((decl, CheckedType::Carrier { .. })) = given
-            && matches!(&self.state.design.declaration_data(leaf.declaration).kind, DeclarationKind::Port(p) if p.directory == Some(Direction::Out))
+            && matches!(&self.state.design.declaration_data(leaf.declaration).kind, DeclarationKind::Port(p) if p.direction == Some(Direction::Out))
         {
             self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
         }

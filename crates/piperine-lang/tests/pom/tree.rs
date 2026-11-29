@@ -262,7 +262,7 @@ enum E { A, Data(u8) = 3, Named { x: u8, y: u16 } }
     assert_eq!(s.bundle(), Some(false), "a classified non-bundle struct carries Some(false)");
     let fields = s.fields();
     assert_eq!(fields.iter().map(|f| f.name()).collect::<Vec<_>>(), [Some("a"), Some("valid"), Some("c")]);
-    assert_eq!(fields.iter().map(|f| f.directory()).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
+    assert_eq!(fields.iter().map(|f| f.direction()).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
     assert_eq!(fields.iter().map(|f| f.is_pub()).collect::<Vec<_>>(), [true, false, false]);
     assert_eq!(fields.iter().map(|f| f.value_type().text()).collect::<Vec<_>>(), ["u32", "Bit", "T"]);
     assert_eq!(fields[1].declared_in(), Some(s.declaration()));

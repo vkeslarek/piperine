@@ -102,7 +102,7 @@ impl CarrierTyping<'_, '_> {
             return None;
         };
         let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Port(p) => (p.value_type, p.directory),
+            DeclarationKind::Port(p) => (p.value_type, p.direction),
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };

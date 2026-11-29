@@ -233,8 +233,8 @@ impl DigitalLowering<'_, '_, '_> {
         let (role, init) = match &data.kind {
             // A hoisted module's carriers are signals of the enclosing body: its `in` value input
             // is driven by the caller's expression (`hoist.rs`).
-            DeclarationKind::Port(p) if frame != 0 => (CarrierRole::Signal, if p.directory == Some(Direction::Out) { p.default } else { None }),
-            DeclarationKind::Port(p) => (if p.directory == Some(Direction::Out) { CarrierRole::Out } else { CarrierRole::In }, p.default),
+            DeclarationKind::Port(p) if frame != 0 => (CarrierRole::Signal, if p.direction == Some(Direction::Out) { p.default } else { None }),
+            DeclarationKind::Port(p) => (if p.direction == Some(Direction::Out) { CarrierRole::Out } else { CarrierRole::In }, p.default),
             DeclarationKind::Signal(s) => (CarrierRole::Signal, s.initial_value),
             _ => return None,
         };

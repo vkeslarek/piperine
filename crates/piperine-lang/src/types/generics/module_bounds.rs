@@ -57,7 +57,7 @@ impl GenericsSolver<'_, '_> {
             return None;
         }
         let DeclarationKind::Port(data) = &self.state.design.declaration_data(port).kind else { return None };
-        let (have, want) = (BundleView::of_port(self.state.design, data.directory, data.value_type), BundleView::of_port(self.state.design, None, input));
+        let (have, want) = (BundleView::of_port(self.state.design, data.direction, data.value_type), BundleView::of_port(self.state.design, None, input));
         (have != want).then(|| PortDifference { what: format!("its port `{name}` takes the bundle as {}, and `Fn` wants it as {} (§7 rules 3 to 5)", have.article(), want.article()) })
     }
 

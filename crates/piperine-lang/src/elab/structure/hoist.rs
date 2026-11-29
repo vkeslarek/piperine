@@ -83,7 +83,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether `decl` is a carrier port declared `out`.
     fn is_out_port(&self, decl: DeclarationId) -> bool {
-        matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if self.state.types.carrier(decl).is_some() && p.directory == Some(crate::pom::Direction::Out))
+        matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if self.state.types.carrier(decl).is_some() && p.direction == Some(crate::pom::Direction::Out))
     }
 
     /// The placements, outermost first, that open the frame `frame`: the calls that lead from the

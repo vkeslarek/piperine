@@ -211,7 +211,7 @@ impl<'d> ReflectedPort<'d> {
     }
 
     pub fn direction(self) -> Option<Direction> {
-        self.data().directory
+        self.data().direction
     }
 
     pub fn value_type(self) -> ReflectedType<'d> {
@@ -237,7 +237,7 @@ impl<'d> ReflectedPort<'d> {
     /// none for any other port. The port stays one port with its bundle type: its fields are no ports of the module.
     pub fn bundle_view(self) -> Option<BundleView> {
         let design = self.declaration.design();
-        design.is_bundle_owner(self.declaration.id()).then(|| BundleView::of_port(design, self.data().directory, self.data().value_type))
+        design.is_bundle_owner(self.declaration.id()).then(|| BundleView::of_port(design, self.data().direction, self.data().value_type))
     }
 }
 

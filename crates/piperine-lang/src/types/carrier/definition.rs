@@ -74,7 +74,7 @@ impl CarrierTyping<'_, '_> {
             }
             BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } => {
                 // a field of a bundle read through a handle: the handle is read-only (§7 rule 13), `generics` B's rule
-                if matches!(&self.state.design.declaration_data(*item).kind, DeclarationKind::Field(field) if field.directory.is_some()) {
+                if matches!(&self.state.design.declaration_data(*item).kind, DeclarationKind::Field(field) if field.direction.is_some()) {
                     return None;
                 }
                 if let Some(reached) = self.modules().reached_drive_target(place, *item) {
@@ -112,7 +112,7 @@ impl CarrierTyping<'_, '_> {
         let node = self.state.design.expression_node(place).clone();
         let file = self.file_of_expression(place);
         let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Port(p) => (Some(p.value_type), p.directory),
+            DeclarationKind::Port(p) => (Some(p.value_type), p.direction),
             DeclarationKind::Signal(s) => (Some(s.value_type), None),
             DeclarationKind::Param(_) => return self.not_drivable(file, node.span, what, "a param"),
             DeclarationKind::Binding(_) => return self.not_drivable(file, node.span, what, "a `let` name"),

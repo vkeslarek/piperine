@@ -174,7 +174,7 @@ impl ModuleTyping<'_, '_> {
     /// `in` port and holds no array. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
     pub(in crate::types) fn reached_drive_target(&mut self, place: BodyExpressionId, item: DeclarationId) -> Option<DriveTarget> {
         let (declared, direction) = match self.state.design.declaration_data(item).kind.clone() {
-            DeclarationKind::Port(p) => (p.value_type, p.directory),
+            DeclarationKind::Port(p) => (p.value_type, p.direction),
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };

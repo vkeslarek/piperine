@@ -521,3 +521,153 @@ fn the_pom_docs_that_wait_for_the_code_stay_honest() {
     let note = PomDocs::page_of("mapping.md");
     assert!(note.contains("`resolved-nets` T16"), "the mapping note names the owners of the forms it keeps");
 }
+
+/// What `piperine-lang`'s sources declare: each type with its fields, methods, constants and variants, and every
+/// method or function name. A backticked Rust-looking name of `docs/pom` is judged against it.
+struct DeclaredNames {
+    /// Type name to the member names (fields, methods, associated constants, variants) declared for it anywhere.
+    members: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// Every variant name of every enum.
+    variants: std::collections::BTreeSet<String>,
+    /// Every method, associated function and free function name.
+    functions: std::collections::BTreeSet<String>,
+}
+
+impl DeclaredNames {
+    /// Names the docs spell for MSL grammar productions (Appendix B) and MSL keywords or `std` names that no Rust item declares.
+    const MSL_NAMES: &'static [&'static str] = &[
+        "nature_decl", "nature_field", "struct_field", "impl_block", "impl_item", "fn_decl", "fn_param", "method_call", "module_decl", "module_item", "signal_decl",
+        "behavior_block", "digital_item", "attr_derivative", "attr_derive", "attr_link", "sigtype", "gen", "every_construct_is_mapped", "UInt", "Int", "Float",
+        "Front", "Electrical", "Bit", "Dc", "Analysis", "Repr", "Mode", "Known", "is_static", "fn", "Data", "Transient",
+    ];
+
+    /// Names of Rust's standard library, `serde` and `piperine-ir`, which the docs use but `piperine-lang` does not declare.
+    const OTHER_CRATES: &'static [&'static str] = &["Vec", "String", "PathBuf", "Copy", "Clone", "Deserialize", "Self", "QuantityRole"];
+
+    /// Reads every source file under `crates/piperine-lang/src`.
+    fn of_sources() -> DeclaredNames {
+        let mut names = DeclaredNames { members: Default::default(), variants: Default::default(), functions: Default::default() };
+        for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src")) {
+            let parsed = syn::parse_file(&std::fs::read_to_string(&file).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            syn::visit::Visit::visit_file(&mut names, &parsed);
+        }
+        names
+    }
+
+    /// The offences of the backticked name `token`, if it looks like a Rust type, `Type::member` or `method()`.
+    fn offence(&self, token: &str) -> Option<String> {
+        let is_word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let is_code = |s: &str| s.len() == 5 && s.is_ascii() && s[1..].bytes().all(|b| b.is_ascii_digit()) && s.starts_with(|c: char| c.is_ascii_uppercase());
+        let bare = token.strip_suffix("()").unwrap_or(token);
+        let bare = bare.strip_prefix('.').unwrap_or(bare);
+        if Self::MSL_NAMES.contains(&bare) || Self::OTHER_CRATES.contains(&bare) || is_code(bare) {
+            return None;
+        }
+        if let Some((owner, member)) = bare.split_once("::") {
+            if !(is_word(owner) && is_word(member)) || owner.starts_with(|c: char| c.is_lowercase()) || owner == "Self" || owner.len() == 1 || Self::MSL_NAMES.contains(&owner) || Self::OTHER_CRATES.contains(&owner) {
+                return None;
+            }
+            return match self.members.get(owner) {
+                None => Some(format!("`{token}`: no type `{owner}` is declared")),
+                Some(members) if !members.contains(member) => Some(format!("`{token}`: `{owner}` declares no `{member}`")),
+                Some(_) => None,
+            };
+        }
+        if !is_word(bare) {
+            return None;
+        }
+        if token.ends_with("()") {
+            return (!self.functions.contains(bare)).then(|| format!("`{token}`: no method or function `{bare}` is declared"));
+        }
+        let camel = bare.starts_with(|c: char| c.is_ascii_uppercase()) && bare.chars().any(|c| c.is_ascii_lowercase());
+        (camel && !self.members.contains_key(bare) && !self.variants.contains(bare)).then(|| format!("`{token}`: no type or variant `{bare}` is declared"))
+    }
+
+    /// The offences of one page: every backticked span outside a code fence.
+    fn offences_of_page(&self, page: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut in_fence = false;
+        for (index, line) in page.lines().enumerate() {
+            if line.starts_with("```") {
+                in_fence = !in_fence;
+            } else if !in_fence {
+                found.extend(line.split('`').skip(1).step_by(2).filter_map(|token| self.offence(token)).map(|f| format!("line {}: {f}", index + 1)));
+            }
+        }
+        found
+    }
+
+    fn record_member(&mut self, owner: &str, member: String) {
+        self.members.entry(owner.to_string()).or_default().insert(member);
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for DeclaredNames {
+    fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
+        let owner = item.ident.to_string();
+        self.members.entry(owner.clone()).or_default();
+        for field in item.fields.iter().filter_map(|f| f.ident.as_ref()) {
+            self.record_member(&owner, field.to_string());
+        }
+        syn::visit::visit_item_struct(self, item);
+    }
+
+    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+        let owner = item.ident.to_string();
+        self.members.entry(owner.clone()).or_default();
+        for variant in &item.variants {
+            self.record_member(&owner, variant.ident.to_string());
+            self.variants.insert(variant.ident.to_string());
+            for field in variant.fields.iter().filter_map(|f| f.ident.as_ref()) {
+                self.record_member(&owner, field.to_string());
+            }
+        }
+        syn::visit::visit_item_enum(self, item);
+    }
+
+    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        let owner = item.ident.to_string();
+        self.members.entry(owner.clone()).or_default();
+        for member in &item.items {
+            if let syn::TraitItem::Fn(function) = member {
+                self.record_member(&owner, function.sig.ident.to_string());
+                self.functions.insert(function.sig.ident.to_string());
+            }
+        }
+        syn::visit::visit_item_trait(self, item);
+    }
+
+    fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
+        self.members.entry(item.ident.to_string()).or_default();
+        syn::visit::visit_item_type(self, item);
+    }
+
+    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+        if let syn::Type::Path(path) = &*item.self_ty {
+            if let Some(owner) = path.path.segments.last().map(|s| s.ident.to_string()) {
+                for member in &item.items {
+                    match member {
+                        syn::ImplItem::Fn(function) => self.record_member(&owner, function.sig.ident.to_string()),
+                        syn::ImplItem::Const(constant) => self.record_member(&owner, constant.ident.to_string()),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        syn::visit::visit_item_impl(self, item);
+    }
+
+    fn visit_signature(&mut self, signature: &'ast syn::Signature) {
+        self.functions.insert(signature.ident.to_string());
+        syn::visit::visit_signature(self, signature);
+    }
+}
+
+#[test]
+fn every_rust_looking_name_of_the_docs_is_declared() {
+    let names = DeclaredNames::of_sources();
+    let planted = names.offences_of_page("A `Reflect::decl()` and a `TypeId` and `ReflectedPort::ty` are stale; `ReflectedPort::value_type` is not.\n```\n`FnPtr` in a fence\n```\n");
+    assert_eq!(planted.len(), 3, "the stale names are found and the current one and the fence are not: {planted:?}");
+    let found: Vec<String> = PomDocs::pom_docs().iter().flat_map(|(page, text)| names.offences_of_page(text).into_iter().map(move |f| format!("docs/pom/{page}: {f}"))).collect();
+    assert!(found.is_empty(), "docs/pom names items piperine-lang does not declare:\n{}", found.join("\n"));
+}

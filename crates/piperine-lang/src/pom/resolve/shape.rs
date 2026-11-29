@@ -183,7 +183,7 @@ impl<'design> BundleShape<'design> {
         }
         if let DeclarationKind::Port(port) = &data.kind
             && port.kind == PortKind::Bundle
-            && port.directory == Some(Direction::Out)
+            && port.direction == Some(Direction::Out)
         {
             self.report_port_out(decl, out);
         }
@@ -260,7 +260,7 @@ impl<'design> BundleShape<'design> {
             let DeclarationKind::Nature(nature_data) = &self.design.declaration_data(nature).kind else { continue };
             let (name, span) = self.field_name(field);
             let resolved = self.design.is_resolved_nature(nature);
-            let message = match (nature_data.kind, data.directory) {
+            let message = match (nature_data.kind, data.direction) {
                 (NatureKind::Discrete, None) if !resolved => format!("the field `{name}` is of a one-driver nature and needs `in` or `out` (§7 rule 2)"),
                 (NatureKind::Discrete, Some(_)) if resolved => {
                     format!("the field `{name}` is of a resolved nature and takes no direction (§7 rule 2)")
@@ -282,7 +282,7 @@ impl<'design> BundleShape<'design> {
         let data = self.design.declaration_data(decl);
         let bundle = matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true));
         for (field, written) in self.fields_of(decl) {
-            if written.initial_value.is_none() || (bundle && written.directory.is_some() && self.shape_of(written.value_type) == TypeShape::Carrier) {
+            if written.initial_value.is_none() || (bundle && written.direction.is_some() && self.shape_of(written.value_type) == TypeShape::Carrier) {
                 continue;
             }
             let (name, span) = self.field_name(field);
@@ -295,7 +295,7 @@ impl<'design> BundleShape<'design> {
     fn check_nested_directions(&self, bundle: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let file = self.design.declaration_data(bundle).file;
         for (field, data) in self.fields_of(bundle) {
-            if data.directory.is_some() && self.shape_of(data.value_type) == TypeShape::Bundle {
+            if data.direction.is_some() && self.shape_of(data.value_type) == TypeShape::Bundle {
                 let (name, span) = self.field_name(field);
                 let message = format!("the field `{name}` is a bundle and takes no `in` or `out`; write `flip` to reverse it (§7 rule 5)");
                 out.push((file, Diagnostic::new("E0262", message, span, "a direction on a nested bundle")));

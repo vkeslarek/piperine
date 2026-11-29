@@ -476,7 +476,7 @@ impl<'d> Rebuild<'d> {
             DeclarationKind::Field(fd) => Some(ast::SyntaxField {
                 meta: self.meta(&f.meta),
                 public: f.public,
-                directory: fd.directory,
+                direction: fd.direction,
                 name: f.name.as_ref().map(Self::identifier),
                 value_type: self.value_type(fd.value_type),
                 initial_value: fd.initial_value.map(|init| self.expression(init)),
@@ -532,7 +532,7 @@ impl<'d> Rebuild<'d> {
         let ports = self.children_of(d, |c, p| match &p.kind {
             DeclarationKind::Port(pd) => Some(ast::SyntaxPort {
                 meta: self.meta(&p.meta),
-                directory: pd.directory,
+                direction: pd.direction,
                 name: Self::identifier(self.name(c)),
                 value_type: self.value_type(pd.value_type),
                 default: pd.default.map(|e| self.expression(e)),

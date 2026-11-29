@@ -189,7 +189,7 @@ impl StructureLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoCarrier);
             return false;
         };
-        if matches!(&self.state.design.declaration_data(port).kind, DeclarationKind::Port(data) if data.directory == Some(Direction::Out)) {
+        if matches!(&self.state.design.declaration_data(port).kind, DeclarationKind::Port(data) if data.direction == Some(Direction::Out)) {
             self.state.digital.structure.handed.push((carrier, window));
             let reach = ElementReach::of_window(window);
             self.state.digital.structure.drive_sites.push(DriveSite { carrier, reach, fields: Vec::new(), way: DriveWay::Handed, file: scope.values.file, span });

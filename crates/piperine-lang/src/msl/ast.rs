@@ -544,7 +544,7 @@ pub enum Fields {
 pub struct SyntaxField {
     pub meta: SyntaxMetadata,
     pub public: bool,
-    pub directory: Option<Direction>,
+    pub direction: Option<Direction>,
     /// `None` in a tuple field.
     pub name: Option<Identifier>,
     pub value_type: SyntaxType,
@@ -686,7 +686,7 @@ pub struct SyntaxModuleDeclaration {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyntaxPort {
     pub meta: SyntaxMetadata,
-    pub directory: Option<Direction>,
+    pub direction: Option<Direction>,
     pub name: Identifier,
     pub value_type: SyntaxType,
     pub default: Option<SyntaxExpression>,

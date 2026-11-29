@@ -200,7 +200,7 @@ impl SyntaxPrinter<'_> {
             Some(n) => format!("{}: {}{init}", n.spelled(), self.value_type(&f.value_type)),
             None => self.value_type(&f.value_type),
         };
-        format!("{}{}{}{body}", self.meta(&f.meta), Self::visibility(f.public), Self::direction(&f.directory))
+        format!("{}{}{}{body}", self.meta(&f.meta), Self::visibility(f.public), Self::direction(&f.direction))
     }
 
     /// The body of a struct (`unit_semi`: a unit struct or tuple struct ends in

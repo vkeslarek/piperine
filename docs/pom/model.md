@@ -30,10 +30,10 @@ Design
   `owner`.
 * **Links are ids, never ownership.** `PomResolution::Declaration`, `BehaviorData::module`,
   `ModuleData::behaviors` and `CallClass::Instance` refer across the tree by `DeclarationId`.
-* **Slots.** A resolution slot (`Resolution`, `CallClass`, `StructClass`, `PortKind`,
+* **Slots.** A resolution slot (`PomResolution`, `CallClass`, `StructClass`, `PortKind`,
   `StructData::bundle`, ..) starts in its first state at lowering and is written once by name
   resolution. Nothing else changes after lowering.
-* **An `Instance` is not stored.** It is a view over a `Call` expression classified as an
+* **A `ReflectedInstance` is not stored.** It is a view over a `Call` expression classified as an
   instance, so classifying a call creates no node. Its name is the binding of the module-body
   `let` whose whole value is that call, when the pattern is one identifier.
 * **Serialization.** Every storage type is `Serialize + Deserialize`. The retained syntax tree
@@ -183,7 +183,7 @@ The owning, immutable object model of one set of sources. Build it with `Design:
 | `declarations` | `Vec<DeclarationData>` | The declaration arena. Read with `declaration_data`, `declarations`, `Declaration`. |
 | `expressions / statements / patterns / types / paths` | `Vec<..Node>` | The body arenas. Read with `expression_node`, `statement_node`, `pattern_node`, `type_node`, `path_node` or the handles `expression`, `statement`, `pattern`, `value_type`, `path`. |
 | `diagnostics` | `Vec<DesignDiagnostic>` | Parse, loading and resolution diagnostics, in file then source order. Read with `diagnostics()`. |
-| `index` | `Index` | The reverse tables. |
+| `index` | `PomIndex` | The reverse tables. |
 | `names` | by-name tables | Sorted maps (name to declaration ids in source order; module and name to ports, params and signals) behind `Design::module`, `nature`, `struct_named`, `function` and `ReflectedModule::port`, `param`, `signal`. Built on first use from the finished arenas, never serialized, never part of equality, so a design read from JSON has them too. |
 | `expression_parent / expression_statement` | `Vec<Option<BodyExpressionId>>`, `Vec<Option<BodyStatementId>>` | Side tables by `BodyExpressionId`, filled once after lowering from the one child enumeration: the expression that contains each one, and the statement that holds it directly. Read with `ReflectedExpression::parent` and `ReflectedExpression::statement`; `check()` verifies them against `ReflectedExpression::children`. |
 
@@ -540,7 +540,7 @@ Read through the handle `Field` (see [Reflection](reflection.md#field)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `directory` | `Option<Direction>` | The direction written before the name. |
+| `direction` | `Option<Direction>` | The direction written before the name. |
 | `value_type` | `BodyTypeId` | The declared type. |
 | `initial_value` | `Option<BodyExpressionId>` | The `= value` after the type of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it, the producer for `out`, the `flip` consumer for `in` (§7 rule 10). |
 
@@ -667,7 +667,7 @@ Read through the handle `Port` (see [Reflection](reflection.md#port)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `directory` | `Option<Direction>` | The direction word (`in`, `out`, `inout`) when written. |
+| `direction` | `Option<Direction>` | The direction word (`in`, `out`, `inout`) when written. |
 | `value_type` | `BodyTypeId` | The declared type. |
 | `default` | `Option<BodyExpressionId>` | The default expression. |
 | `kind` | `PortKind` | Classification slot: unknown until the classification pass sets it. |
@@ -834,7 +834,7 @@ One segment; `self`, `Self`, `super` and `crate` are segments too.
 | --- | --- | --- |
 | `name` | `Name` | The identifier of the segment. |
 | `arguments` | `Option<GenericArgumentsNode>` | The `<..>` arguments written on this segment. |
-| `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
+| `resolution` | `PomResolution` | What the name refers to (`Unresolved` until name resolution). |
 
 ### `GenericArgumentsNode`
 
@@ -866,7 +866,7 @@ A type expression node. Types live in their own arena (`BodyTypeId`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `kind` | `TypeKind` | What the type is. |
+| `kind` | `BodyTypeKind` | What the type is. |
 | `span` | `Span` | Byte range in the file text. |
 | `owner` | `DeclarationId` | The nearest enclosing declaration; ties the node to the authored tree. |
 
@@ -907,7 +907,7 @@ The forms of a pattern.
 | --- | --- | --- |
 | `Wild` | — | `_` |
 | `Rest` | — | `..` |
-| `Identifier` | `{ name: Name, sub: Option<PatternId>, binding: DeclarationId, res: Resolution }` | `x`, `x @ p`. `binding` is the `Binding` declaration the identifier introduces (the lowering cannot tell a binder from a constant name; resolution can). `res` is what a plain name resolves to when it names a constant, a unit variant, a unit struct or a built-in variant but `Some`: the pattern is a path then and binds nothing; it stays `Unresolved` for a binder. |
+| `Identifier` | `{ name: Name, sub: Option<PatternId>, binding: DeclarationId, res: PomResolution }` | `x`, `x @ p`. `binding` is the `Binding` declaration the identifier introduces (the lowering cannot tell a binder from a constant name; resolution can). `res` is what a plain name resolves to when it names a constant, a unit variant, a unit struct or a built-in variant but `Some`: the pattern is a path then and binds nothing; it stays `Unresolved` for a binder. |
 | `Literal` | `(BodyExpressionId)` | A literal, possibly negated. |
 | `Path` | `(PathId)` | A path naming a constant or a unit variant. |
 | `Tuple` | `(Vec<PatternId>)` | `(a, b)` |
@@ -928,7 +928,7 @@ The forms of a pattern.
 | `name` | `Name` | The field name. |
 | `pattern` | `Option<PatternId>` | The sub-pattern; none in the shorthand. |
 | `binding` | `Option<DeclarationId>` | The `Binding` the shorthand introduces. |
-| `resolution` | `Resolution` | The field of the struct or variant the name stands for; `Unresolved` when it has none. |
+| `resolution` | `PomResolution` | The field of the struct or variant the name stands for; `Unresolved` when it has none. |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `ExpressionNode`
@@ -953,7 +953,7 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | --- | --- | --- |
 | `name` | `Option<Name>` | The `name:` of a named argument. |
 | `value` | `BodyExpressionId` | The argument expression. |
-| `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
+| `resolution` | `PomResolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `BodyFieldInitializer`
@@ -967,7 +967,7 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | `name` | `Name` | The field, param or port name. |
 | `value` | `BodyExpressionId` | The value expression. |
 | `shorthand` | `bool` | Written `{ r }` for `{ r: r }` (`is_shorthand()`); `to_ast` restores the form. |
-| `resolution` | `Resolution` | What the name refers to (`Unresolved` until name resolution). |
+| `resolution` | `PomResolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `BodyArm`
@@ -1022,8 +1022,8 @@ One variant per `ast::BodyExpressionKind` variant.
 | `Assign` | `{ op: Option<BinaryOperator>, left: BodyExpressionId, right: BodyExpressionId }` | `lhs = rhs` (`op: None`) or `lhs += rhs`. |
 | `Cast` | `{ expression: BodyExpressionId, value_type: BodyTypeId }` | `expr as ty`. |
 | `Call` | `{ callee: BodyExpressionId, arguments: Vec<BodyArgument>, params: Option<Vec<BodyFieldInitializer>>, class: CallClass }` | `params` is the `{ name: value }` block of an instance. |
-| `MethodCall` | `{ receiver: BodyExpressionId, method: Name, generics: Option<GenericArgumentsNode>, arguments: Vec<BodyArgument>, resolution: Resolution }` | `recv.method::<G>(args)`; `res` is the member the resolver found. |
-| `Field` | `{ expression: BodyExpressionId, name: Name, resolution: Resolution }` | `e.name`; a tuple index `e.0` has the digits as its name. |
+| `MethodCall` | `{ receiver: BodyExpressionId, method: Name, generics: Option<GenericArgumentsNode>, arguments: Vec<BodyArgument>, resolution: PomResolution }` | `recv.method::<G>(args)`; `res` is the member the resolver found. |
+| `Field` | `{ expression: BodyExpressionId, name: Name, resolution: PomResolution }` | `e.name`; a tuple index `e.0` has the digits as its name. |
 | `Index` | `{ expression: BodyExpressionId, index: BodyExpressionId }` | `expr[index]`. |
 | `Range` | `{ low: Option<BodyExpressionId>, high: Option<BodyExpressionId>, inclusive: bool }` | `lo..hi`, `lo..=hi`, `..hi`, `lo..`. |
 | `Parenthesized` | `(BodyExpressionId)` | `(expr)`; parentheses are kept. |
@@ -1195,7 +1195,7 @@ What precedes an item, field, port, variant or match arm, in order.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `docs` | `Vec<Doc>` | The doc comments in order. |
+| `docs` | `Vec<PomDoc>` | The doc comments in order. |
 | `attributes` | `Vec<AttributeNode>` | The attributes in order. |
 
 ### `AttributeNode`
@@ -1415,12 +1415,7 @@ What a built-in is.
 | --- | --- | --- |
 | `Type` | — | A primitive or built-in type. |
 | `Trait` | — | A built-in bound. |
-| `Variant` | — | A built-in enum variant (`Some`, `Transient`, ...). |
-| `Fn` | — | A built-in function. |
-| `Module` | — | A built-in module placed as an instance (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`). |
 | `Method` | — | A built-in method (`changed`, `prev`, `others`, `inflow`); reached only as a member, never as a name. |
-| `Event` | — | A built-in event (`settle`). |
-| `Statement` | — | A built-in statement (`bound_step`). |
 | `Node` | — | A reference node (`gnd`). |
 
 ### `BuiltinInfo`
@@ -1739,7 +1734,7 @@ Methods: [Reflection](reflection.md#decl).
 
 ### `Reflect`
 
-*trait* in `src/pom/reflect.rs`. What every declaration handle answers. Implementors give `Reflect::decl`; the rest are plain provided methods.
+*trait* in `src/pom/reflect.rs`. What every declaration handle answers. Implementors give `Reflect::declaration`; the rest are plain provided methods.
 
 Methods: [Reflection](reflection.md#reflect).
 

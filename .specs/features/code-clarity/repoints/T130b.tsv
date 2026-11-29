@@ -1,4 +1,4 @@
-# T130b (P19-4): the interim names T130 gave seven tests said something else; each takes a name for what it tests.
+# T130b (P19-4): the interim names T130 gave six tests said something else; each takes a name for what it tests.
 replace piperine-lang/types_patterns::aggregates::the_rows_of_aggregate_method_to_aggregate_method_type_check piperine-lang/types_patterns::aggregates::the_array_iterator_and_range_rows_type_check
 replace piperine-lang/types_patterns::compound::a_method_outside_compound_method_compound_method_is_e0161 piperine-lang/types_patterns::compound::a_method_missing_from_bool_and_option_is_e0161
 replace piperine-lang/elab_structure::files::a_one_row_table_under_a_dimension_is_e0704 piperine-lang/elab_structure::files::a_one_row_table_under_discrete_control_is_e0704

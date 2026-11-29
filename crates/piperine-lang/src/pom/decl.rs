@@ -232,7 +232,7 @@ impl StructData {
 /// `dir name: ty`; the name is absent in a tuple field.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldData {
-    pub directory: Option<Direction>,
+    pub direction: Option<Direction>,
     pub value_type: BodyTypeId,
     /// `= value` of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it.
     pub initial_value: Option<BodyExpressionId>,
@@ -325,7 +325,7 @@ impl ModuleData {
 /// `dir name: ty = default`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortData {
-    pub directory: Option<Direction>,
+    pub direction: Option<Direction>,
     pub value_type: BodyTypeId,
     pub default: Option<BodyExpressionId>,
     /// Classification slot: unknown until the classification pass sets it.

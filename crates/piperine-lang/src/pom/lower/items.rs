@@ -98,7 +98,7 @@ impl Lowerer<'_> {
         for f in list {
             let id = self.new_declaration(DeclarationKind::Error, f.name.as_ref(), f.span.0, f.public);
             let (kind, meta) = self.within(id, |lw| {
-                (DeclarationKind::Field(FieldData { directory: f.directory, value_type: lw.value_type(&f.value_type), initial_value: f.initial_value.as_ref().map(|init| lw.expression(init)) }), lw.meta(&f.meta))
+                (DeclarationKind::Field(FieldData { direction: f.direction, value_type: lw.value_type(&f.value_type), initial_value: f.initial_value.as_ref().map(|init| lw.expression(init)) }), lw.meta(&f.meta))
             });
             let decl = self.design.declaration_mut(id);
             decl.kind = kind;

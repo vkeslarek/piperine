@@ -11,7 +11,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Design**: `.specs/features/code-clarity/design.md`
 **Status**: Approved
 **Approved**: 2026-11-25 - user: "Aprovo o code-clarity. Pode engatilhar ele para desenvolver em seguida das correçoes do nested-reach"
-**Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`
+**Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-repository-guards --test suite`; `cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-api --test buck_long --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine-cli --test buck --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo test -p piperine --test buck_scenarios --test book_buck --no-run 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run structure**: `cargo test -p piperine-repository-guards --test structure`
 **Run boundaries**: `cargo test -p piperine-repository-guards --test boundaries`
 **Run ownership**: `cargo test -p piperine-repository-guards --test ownership`

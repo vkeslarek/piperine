@@ -219,7 +219,7 @@ impl GrammarWalk {
         let item = ParsedSource::only_item(src);
         let ItemKind::Struct(s) = &item.kind else { panic!() };
         let Fields::Named(fields) = &s.fields else { panic!() };
-        assert_eq!(fields.iter().map(|f| f.directory).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
+        assert_eq!(fields.iter().map(|f| f.direction).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
         assert!(fields[2].public);
         assert_eq!(SyntaxReading::text(src, &fields[0].span), "in data: T");
         let src = "struct Pair { a: flip Stream<T>, b: [Electrical; 2] }";
@@ -274,7 +274,7 @@ impl GrammarWalk {
         let ItemKind::Module(m) = &item.kind else { panic!() };
         assert_eq!(m.abi.as_ref().map(|l| l.kind.clone()), Some(LiteralKind::Str { text: "osdi".into(), raw_hash_count: None }));
         assert!(m.generics.is_some() && m.return_type.is_some() && m.where_.is_some());
-        assert_eq!(m.ports.iter().map(|p| p.directory).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
+        assert_eq!(m.ports.iter().map(|p| p.direction).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
         assert_eq!((m.ports[0].meta.docs.len(), m.ports[0].meta.attributes.len()), (1, 1));
         assert!(m.ports[1].default.is_some() && m.ports[2].default.is_none());
         // A port may take a sigtype.
@@ -922,8 +922,8 @@ fn inherited_rust_forms_parse_items() {
     let ItemKind::Struct(s) = ParsedSource::only_item("struct Stream<T: Repr> { out valid: Bit, in ready: Bit, out data: Bit<T> }").kind else { panic!() };
     let Fields::Named(fields) = &s.fields else { panic!() };
     assert_eq!(fields.len(), 3);
-    assert_eq!(fields[0].directory, Some(Direction::Out));
-    assert_eq!(fields[1].directory, Some(Direction::In));
+    assert_eq!(fields[0].direction, Some(Direction::Out));
+    assert_eq!(fields[1].direction, Some(Direction::In));
     assert!(matches!(ParsedSource::only_item("struct Wrap(u8, f64);").kind, ItemKind::Struct(StructDeclaration { fields: Fields::Tuple(v), .. }) if v.len() == 2));
     assert!(matches!(ParsedSource::only_item("struct U;").kind, ItemKind::Struct(StructDeclaration { fields: Fields::Unit, .. })));
     assert!(matches!(ParsedSource::only_item("struct Diff { p: Electrical, n: Electrical }").kind, ItemKind::Struct(_)));

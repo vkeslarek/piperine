@@ -358,7 +358,7 @@ impl ModuleGrammar {
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
             .map_with(|((((meta, dir), name), ty), default), e| SyntaxPort {
                 meta,
-                directory: dir,
+                direction: dir,
                 name,
                 value_type: ty,
                 default,

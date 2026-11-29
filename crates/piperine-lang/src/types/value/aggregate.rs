@@ -67,7 +67,7 @@ impl ExpressionTyping<'_, '_> {
     fn declare_struct(&mut self, decl: DeclarationId, file: FileId, span: Span) -> bool {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
-        let carries = data.children.iter().any(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Field(f) if f.directory.is_some()));
+        let carries = data.children.iter().any(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Field(f) if f.direction.is_some()));
         if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || carries {
             // the type of a handle: a bundle is named, never held (`bundle_handles.rs`)
             if self.state.modules.naming_bundle() {

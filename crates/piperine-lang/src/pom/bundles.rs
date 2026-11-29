@@ -333,7 +333,7 @@ impl Design {
         let field = self.declaration_data(bundle).children.iter().copied().find(|child| self.declaration_data(*child).name.as_ref().is_some_and(|name| name.text == head))?;
         let DeclarationKind::Field(data) = &self.declaration_data(field).kind else { return None };
         match rest {
-            None => view.field_direction(data.directory),
+            None => view.field_direction(data.direction),
             Some(rest) => {
                 let inner = if matches!(self.type_node(data.value_type).kind, BodyTypeKind::Flip(_)) { view.flipped() } else { view };
                 self.direction_at(self.bundle_struct_of_type(data.value_type)?, inner, rest)

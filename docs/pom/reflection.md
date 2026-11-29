@@ -22,7 +22,7 @@ read is in [Model](model.md).
 * **Spans and text.** `span()` is a byte range of the declaring file's text; `text()` is that
   range. An item's span includes its attributes and doc comments.
 * **Casts.** `Declaration::as_*` return a typed handle exactly when the kind matches. The typed handles
-  are separate types: ask one for `decl()` to get the generic `Declaration` back.
+  are separate types: ask one for `declaration()` to get the generic `Declaration` back.
 
 ### `Design`
 
@@ -255,7 +255,7 @@ The trait every declaration handle implements. Only `declaration()` is required;
 | `references(self)` | `Vec<ReflectedReference<'d>>` | Every path with a segment, every member expression and every identifier pattern that resolved to this declaration, in source order. |
 | `qualified_name(self)` | `String` | The namespace path joined by `::`, then the member chain joined by `.`: signal `w` of module `M` in `mod a` is `a::M.w`. An `impl` adds its header (`impl S`, `impl Tr for S`) and a behavior block its own (`analog for M`), so their items do not share a name with another impl's or the module's: `impl Tr for S.X`, `analog for M.z`. A generation, a `use` and a file's root namespace add no segment. |
 
-Every declaration handle (`Module`, `Port`, `Signal`, ..., and the generic `Declaration`) implements
+Every declaration handle (`ReflectedModule`, `ReflectedPort`, `Signal`, ..., and the generic `Declaration`) implements
 `Reflect`, so these methods are available on all of them.
 
 ```rust
@@ -294,27 +294,27 @@ The generic declaration handle, over any kind. The `as_*` casts return the typed
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `as_nature(self)` | `Option<ReflectedNature<'d>>` | The declaration as a `Nature` handle when its kind matches; none otherwise. |
-| `as_quantity(self)` | `Option<ReflectedQuantity<'d>>` | The declaration as a `Quantity` handle when its kind matches; none otherwise. |
-| `as_module(self)` | `Option<ReflectedModule<'d>>` | The declaration as a `Module` handle when its kind matches; none otherwise. |
-| `as_port(self)` | `Option<ReflectedPort<'d>>` | The declaration as a `Port` handle when its kind matches; none otherwise. |
-| `as_param(self)` | `Option<ReflectedParam<'d>>` | The declaration as a `Param` handle when its kind matches; none otherwise. |
+| `as_nature(self)` | `Option<ReflectedNature<'d>>` | The declaration as a `ReflectedNature` handle when its kind matches; none otherwise. |
+| `as_quantity(self)` | `Option<ReflectedQuantity<'d>>` | The declaration as a `ReflectedQuantity` handle when its kind matches; none otherwise. |
+| `as_module(self)` | `Option<ReflectedModule<'d>>` | The declaration as a `ReflectedModule` handle when its kind matches; none otherwise. |
+| `as_port(self)` | `Option<ReflectedPort<'d>>` | The declaration as a `ReflectedPort` handle when its kind matches; none otherwise. |
+| `as_param(self)` | `Option<ReflectedParam<'d>>` | The declaration as a `ReflectedParam` handle when its kind matches; none otherwise. |
 | `as_signal(self)` | `Option<Signal<'d>>` | The declaration as a `Signal` handle when its kind matches; none otherwise. |
 | `as_let(self)` | `Option<Let<'d>>` | The declaration as a `Let` handle when its kind matches; none otherwise. |
-| `as_binding(self)` | `Option<ReflectedBinding<'d>>` | The declaration as a `Binding` handle when its kind matches; none otherwise. |
+| `as_binding(self)` | `Option<ReflectedBinding<'d>>` | The declaration as a `ReflectedBinding` handle when its kind matches; none otherwise. |
 | `as_definition(self)` | `Option<Definition<'d>>` | The declaration as a `Definition` handle when its kind matches; none otherwise. |
 | `as_generation(self)` | `Option<Generation<'d>>` | The declaration as a `Generation` handle when its kind matches; none otherwise. |
 | `as_behavior(self)` | `Option<Behavior<'d>>` | The declaration as a `Behavior` handle when its kind matches; none otherwise. |
-| `as_reaction(self)` | `Option<ReflectedReaction<'d>>` | The declaration as a `Reaction` handle when its kind matches; none otherwise. |
+| `as_reaction(self)` | `Option<ReflectedReaction<'d>>` | The declaration as a `ReflectedReaction` handle when its kind matches; none otherwise. |
 | `as_const(self)` | `Option<Const<'d>>` | The declaration as a `Const` handle when its kind matches; none otherwise. |
-| `as_function(self)` | `Option<ReflectedFunction<'d>>` | The declaration as a `Function` handle when its kind matches; none otherwise. |
+| `as_function(self)` | `Option<ReflectedFunction<'d>>` | The declaration as a `ReflectedFunction` handle when its kind matches; none otherwise. |
 | `as_fn_param(self)` | `Option<ReflectedFnParam<'d>>` | The declaration as a `ReflectedFnParam` handle when its kind matches; none otherwise. |
-| `as_generic_param(self)` | `Option<ReflectedGenericParam<'d>>` | The declaration as a `GenericParam` handle when its kind matches; none otherwise. |
+| `as_generic_param(self)` | `Option<ReflectedGenericParam<'d>>` | The declaration as a `ReflectedGenericParam` handle when its kind matches; none otherwise. |
 | `as_struct(self)` | `Option<Struct<'d>>` | The declaration as a `Struct` handle when its kind matches; none otherwise. |
-| `as_field(self)` | `Option<ReflectedField<'d>>` | The declaration as a `Field` handle when its kind matches; none otherwise. |
+| `as_field(self)` | `Option<ReflectedField<'d>>` | The declaration as a `ReflectedField` handle when its kind matches; none otherwise. |
 | `as_enum(self)` | `Option<Enum<'d>>` | The declaration as a `Enum` handle when its kind matches; none otherwise. |
-| `as_variant(self)` | `Option<ReflectedVariant<'d>>` | The declaration as a `Variant` handle when its kind matches; none otherwise. |
-| `as_trait(self)` | `Option<ReflectedTrait<'d>>` | The declaration as a `Trait` handle when its kind matches; none otherwise. |
+| `as_variant(self)` | `Option<ReflectedVariant<'d>>` | The declaration as a `ReflectedVariant` handle when its kind matches; none otherwise. |
+| `as_trait(self)` | `Option<ReflectedTrait<'d>>` | The declaration as a `ReflectedTrait` handle when its kind matches; none otherwise. |
 | `as_impl(self)` | `Option<Impl<'d>>` | The declaration as a `Impl` handle when its kind matches; none otherwise. |
 | `as_use(self)` | `Option<Use<'d>>` | The declaration as a `Use` handle when its kind matches; none otherwise. |
 | `as_namespace(self)` | `Option<Namespace<'d>>` | The declaration as a `Namespace` handle when its kind matches; none otherwise. |
@@ -551,7 +551,7 @@ A field of a struct or of a variant.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `directory(self)` | `Option<Direction>` | The direction word written before the name. |
+| `direction(self)` | `Option<Direction>` | The direction word written before the name. |
 | `value_type(self)` | `ReflectedType<'d>` | The declared type. |
 | `initial_value(self)` | `Option<ReflectedExpression<'d>>` | The initial value written after the type, `= value`. |
 
@@ -1143,7 +1143,7 @@ An expression node.
 | `text(self)` | `&'d str` | The authored text of the expression. |
 | `as_instance(self)` | `Option<ReflectedInstance<'d>>` | The instance this call is, when it is classified as one. |
 | `as_path(self)` | `Option<ReflectedPath<'d>>` | The path this expression is, when it is a path expression (`s`, `a::X`). |
-| `resolution(self)` | `Resolution` | What this expression names: a path's last segment, a struct literal's path, a field access or method call's member, a call's callee. Every other expression names nothing and answers `Unresolved`. |
+| `resolution(self)` | `PomResolution` | What this expression names: a path's last segment, a struct literal's path, a field access or method call's member, a call's callee. Every other expression names nothing and answers `Unresolved`. |
 | `target(self)` | `Option<Declaration<'d>>` | The declaration `resolution()` names, as a handle; none for an unresolved name, a built-in or a deferred one. |
 | `children(self)` | `Vec<ReflectedExpression<'d>>` | The direct sub-expressions in source order (a call: callee, argument values, param-block values; an `if`: the condition, the expressions of the `then` statements, the `else`). A form holding a block lists the expressions of the block's statements. Types, patterns and generic arguments are not expressions and are not entered. |
 | `statement(self)` | `Option<ReflectedStatement<'d>>` | The nearest statement that holds this expression or an expression above it: its own statement when a statement lists it among its `children()`, else the one of its nearest ancestor that has one. |
@@ -1222,7 +1222,7 @@ assert_eq!(body.node().statements.len(), 2);
 
 ### `ReflectedArgument`
 
-A call argument, positional or `name: value`. Reached from `ReflectedExpression::args`.
+A call argument, positional or `name: value`. Reached from `ReflectedExpression::arguments`.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
@@ -1328,7 +1328,7 @@ A path node.
 | `span(self)` | `Span` | The byte range in the file text. |
 | `enclosing(self)` | `Declaration<'d>` | The nearest declaration that contains it. |
 | `text(self)` | `&'d str` | The authored text. |
-| `resolution(self)` | `Resolution` | What the path names: the resolution of its last segment. |
+| `resolution(self)` | `PomResolution` | What the path names: the resolution of its last segment. |
 | `target(self)` | `Option<Declaration<'d>>` | The declaration the path names, as a handle; none when the last segment is unresolved, a built-in or deferred. |
 
 A path stores one resolution per segment (`segments()[i].res`); the path's own resolution is that
@@ -1440,7 +1440,7 @@ A few public functions live on storage types rather than handles.
 | `width(self)` | `Option<u8>` | The width of a `uN`, `iN` or `fN` entry. |
 | `name(self)` | `String` | The exact spelling: `u8` for the entry the family row `uN` gives width 8. |
 
-#### `Index`
+#### `PomIndex`
 
 | Method | Returns | Meaning |
 | --- | --- | --- |

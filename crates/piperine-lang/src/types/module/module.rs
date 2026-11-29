@@ -27,7 +27,7 @@ impl ModuleTyping<'_, '_> {
         let span = self.state.design.type_node(port.value_type).span;
         // an array of carriers is directed as its element is (CV-23): the direction is the array's
         let kind = ty.as_ref().map(|t| t.innermost().clone());
-        match (&kind, port.directory) {
+        match (&kind, port.direction) {
             (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).one_driver => {
                 self.coded(file, "E0310", span, "a port of a discrete nature takes `in` or `out` (§8.1.5)".to_string(), "no direction");
             }
@@ -43,7 +43,7 @@ impl ModuleTyping<'_, '_> {
             _ => {}
         }
         let Some(default) = port.default else { return };
-        match (&ty, port.directory) {
+        match (&ty, port.direction) {
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 self.carriers().initial_reads(default);
@@ -321,7 +321,7 @@ impl ModuleTyping<'_, '_> {
     /// (§5.2.6; the placement's own diagnostic is the cause).
     fn keep_handed_after_failure(&mut self, module: DeclarationId, args: &[BodyArgument]) {
         let outs: Vec<Option<crate::msl::ast::Direction>> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
-            DeclarationKind::Port(p) => Some(p.directory),
+            DeclarationKind::Port(p) => Some(p.direction),
             _ => None,
         }).collect();
         let bound = crate::pom::PortArguments::bind(self.state.design, module, args);
@@ -377,7 +377,7 @@ impl ModuleTyping<'_, '_> {
     /// all of them, a trailing `Option` input being left out as `None` (`E0141`).
     fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) {
         let ports: Vec<(DeclarationId, BodyTypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
-            DeclarationKind::Port(p) => Some((*c, p.value_type, p.directory)),
+            DeclarationKind::Port(p) => Some((*c, p.value_type, p.direction)),
             _ => None,
         }).collect();
         // a bundle port has no type of its own: its fields are the leaves it stands for (`bundle.rs`)
@@ -510,7 +510,7 @@ impl ModuleTyping<'_, '_> {
     /// parent or an `out` port of the parent (an `in` port is not the parent's to hand over,
     /// `E0314`). The drive is the instance's from here on.
     pub(super) fn hand_over(&mut self, decl: DeclarationId, arg: BodyExpressionId, span: Span, file: FileId) {
-        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.directory == Some(crate::msl::ast::Direction::In)) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
@@ -525,7 +525,7 @@ impl ModuleTyping<'_, '_> {
     /// the expression that names the bundle: one written inside generation reaches the carrier in the iterations elaboration
     /// takes only.
     pub(super) fn hand_over_element(&mut self, decl: DeclarationId, element: crate::types::carrier::element_target::Element, place: BodyExpressionId, span: Span, file: FileId) {
-        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.directory == Some(crate::msl::ast::Direction::In)) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
@@ -660,7 +660,7 @@ impl ModuleTyping<'_, '_> {
             let item = self.state.design.declaration_data(decl).clone();
             let is_carrier = match &item.kind {
                 DeclarationKind::Signal(_) => true,
-                DeclarationKind::Port(port) => port.directory == Some(crate::msl::ast::Direction::Out),
+                DeclarationKind::Port(port) => port.direction == Some(crate::msl::ast::Direction::Out),
                 _ => false,
             };
             let Some(held) = self.state.result.carriers.get(&decl).cloned() else { continue };

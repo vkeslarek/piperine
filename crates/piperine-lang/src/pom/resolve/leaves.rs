@@ -66,7 +66,7 @@ impl<'design> LeafResolution<'design> {
             let owner = DeclarationId(index as u32);
             let data = self.design.declaration_data(owner);
             let (ty, view) = match &data.kind {
-                DeclarationKind::Port(port) => (port.value_type, BundleView::of_port(self.design, port.directory, port.value_type)),
+                DeclarationKind::Port(port) => (port.value_type, BundleView::of_port(self.design, port.direction, port.value_type)),
                 DeclarationKind::Signal(signal) => (signal.value_type, BundleView::Producer),
                 _ => continue,
             };
@@ -168,7 +168,7 @@ impl<'design> LeafResolution<'design> {
             let field_ty = TypeSubstitution::new(self.design, arguments).of_type(written.value_type);
             let nested = self.bundle_of(field_ty);
             let ty = self.leaf_type(field_ty, site.lengths);
-            let direction = if nested.is_some() { None } else { view.field_direction(written.directory) };
+            let direction = if nested.is_some() { None } else { view.field_direction(written.direction) };
             // the field's initial value is the carrier's on the side that drives the field (§7 rule 10): a port leaf the view makes `out`
             // (an `out` field at a producer, an `in` field at a `flip` consumer), and every directed leaf of a signal, which carries the
             // field whichever side drives it
@@ -178,7 +178,7 @@ impl<'design> LeafResolution<'design> {
             };
             let initial = written.initial_value.filter(|_| nested.is_none() && drives);
             let kind = match (&owner_data.kind, nested) {
-                (DeclarationKind::Port(_), nested) => DeclarationKind::Port(PortData { directory: direction, value_type: ty, default: initial, kind: if nested.is_some() { PortKind::Bundle } else { PortKind::Carrier } }),
+                (DeclarationKind::Port(_), nested) => DeclarationKind::Port(PortData { direction: direction, value_type: ty, default: initial, kind: if nested.is_some() { PortKind::Bundle } else { PortKind::Carrier } }),
                 _ => DeclarationKind::Signal(SignalData { value_type: ty, initial_value: initial }),
             };
             let data = DeclarationData {

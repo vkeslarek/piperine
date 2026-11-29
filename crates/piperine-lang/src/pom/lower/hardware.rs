@@ -60,7 +60,7 @@ impl Lowerer<'_> {
             let id = self.new_declaration(DeclarationKind::Error, Some(&p.name), p.span.0, false);
             let (kind, meta) = self.within(id, |lw| {
                 let data = PortData {
-                    directory: p.directory,
+                    direction: p.direction,
                     value_type: lw.value_type(&p.value_type),
                     default: p.default.as_ref().map(|e| lw.expression(e)),
                     kind: PortKind::Unknown,

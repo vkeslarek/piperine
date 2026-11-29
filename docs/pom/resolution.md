@@ -2,7 +2,7 @@
 
 Name resolution runs inside `build()`, after lowering, in a fixed sequence of stages. It reads
 the immutable arenas, computes answers, and writes them only into the *slots* the nodes
-already have (a `Resolution`, a `CallClass`, a `StructClass`, a `PortKind`, the bundle flag of a
+already have (a `PomResolution`, a `CallClass`, a `StructClass`, a `PortKind`, the bundle flag of a
 struct) and into the diagnostics list. It never adds, removes or moves a node, so the structure
 you read (see [the rule](index.md#the-one-rule)) is the structure that was written.
 
@@ -20,7 +20,7 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
 | 5. Names | every path with its lexical scope stack | `PathSegment::resolution`, `E0161` |
 | 6. Classification | calls, struct expressions, ports, bundles, access calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
-| 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `MethodCall::resolution`, `E0343` |
+| 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules, function bodies, nature fields, bundle fields | `E0370`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
 | 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
 
@@ -66,7 +66,7 @@ declaration stays in the tree, its name is in no scope, and no module lists it.
 
 **Identifier patterns.** A plain identifier pattern (no `mut`, `ref` or `@`) whose name resolves to a
 const, a unit variant, a unit struct or a built-in variant but `Some` is a path to it: `BodyPatternKind::Identifier::res`
-holds the target, `Binding::is_binding()` is `false`, the name enters no scope, and the pattern is
+holds the target, `ReflectedBinding::is_binding()` is `false`, the name enters no scope, and the pattern is
 listed in the target's `references()`. Every other identifier pattern is a binding. The `Binding`
 declaration and the pattern node stay, and `to_ast` still gives `BodyPatternKind::Identifier`.
 
@@ -204,7 +204,7 @@ its authored shape.
 
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
-names (`BodyArgument::res`), and a name in a param block links to the param (`BodyFieldInitializer::res`).
+names (`BodyArgument::resolution`), and a name in a param block links to the param (`BodyFieldInitializer::resolution`).
 
 ```rust
 use piperine_lang::pom::{CallClass, Design, BodyExpressionKind, Reflect};

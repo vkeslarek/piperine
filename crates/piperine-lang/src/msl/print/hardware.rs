@@ -28,7 +28,7 @@ impl SyntaxPrinter<'_> {
             .map(|p| {
                 SyntaxChild::new(Self::extent(&p.meta, p.span), move || {
                     let default = p.default.as_ref().map_or(String::new(), |d| format!(" = {}", self.expression(d)));
-                    format!("{}{}{}: {}{default}", self.meta(&p.meta), Self::direction(&p.directory), p.name.spelled(), self.value_type(&p.value_type))
+                    format!("{}{}{}: {}{default}", self.meta(&p.meta), Self::direction(&p.direction), p.name.spelled(), self.value_type(&p.value_type))
                 })
             })
             .collect();

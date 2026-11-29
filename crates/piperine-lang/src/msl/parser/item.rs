@@ -291,7 +291,7 @@ impl ItemGrammar {
             .map_with(|(((((meta, public), dir), name), ty), init), e| SyntaxField {
                 meta,
                 public: public.is_some(),
-                directory: dir,
+                direction: dir,
                 name: Some(name),
                 value_type: ty,
                 initial_value: init,
@@ -309,7 +309,7 @@ impl ItemGrammar {
             .map_with(|((meta, public), ty), e| SyntaxField {
                 meta,
                 public: public.is_some(),
-                directory: None,
+                direction: None,
                 name: None,
                 value_type: ty,
                 initial_value: None,

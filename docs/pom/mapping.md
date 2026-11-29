@@ -16,14 +16,14 @@ tree one level at a time.
 | `crate` | a package of the build: the root crate, a named dependency, or `std` | `CrateData` in `Design::crates`, linked from `SourceFileData::crate_id`, with `DependencyData` edges | `Crate` | `design.crate_named(name)`, `design.crates()`, `Crate::dependencies`, `Crate::dependency(name)`, `Reflect::owning_crate` |
 | `item` | one top-level item of a file | `DeclarationKind` under the file's `NamespaceData` | `Declaration` | `design.root().children()` |
 | `nature_decl` | `pub nature Electrical<..> { .. }` | `DeclaredNatureData`, with `QuantityData` children | `ReflectedNature` | `design.nature("Electrical")` |
-| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`ReflectedQuantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
-| `struct_field` | `pub in name: Type` in a struct | `FieldData` | `ReflectedField` | `Struct::fields`, `ReflectedField::dir` |
+| `nature_field` | `potential: Voltage { access: v, .. }`, `value: T` | `NatureFieldNode` (`Quantity`, `Value`) | `ReflectedQuantity` | `ReflectedNature::quantities`, `value_type` |
+| `struct_field` | `pub in name: Type` in a struct | `FieldData` | `ReflectedField` | `Struct::fields`, `ReflectedField::direction` |
 | `impl_block` | `impl<..> Trait for Type { .. }` | `ImplData` | `Impl` | `ReflectedNature::impls`, `Impl::trait_path`, `self_ty` |
 | `impl_item` | `pub fn ..` or `pub const ..` inside an `impl` | `FnData`, `ConstData` (children of the impl) | `ReflectedFunction`, `Const` | `Impl::items` |
 | `fn_decl` | `const? extern "C"? fn name<..>(..) -> T where c { .. }` | `FnData` | `ReflectedFunction` | `design.functions()`, `ReflectedFunction::params`, `ret`, `body` |
 | `fn_param` | `self`, `name: Type` or the named variadic `..name: Type` | `FnParamData` | `ReflectedFnParam` | `ReflectedFunction::params`, `ReflectedFnParam::is_self` |
 | `call` | `f(a, name: b)` | `BodyExpressionKind::Call` with `CallClass::Function` | `ReflectedExpression` | `ReflectedExpression::kind` |
-| `argument` | `a`, `name: b` or the forwarded `..name` | `BodyArgument` (`name`, `forward`) | `ReflectedArgument` | `ReflectedArgument::name`, `ReflectedExpression::args` |
+| `argument` | `a`, `name: b` or the forwarded `..name` | `BodyArgument` (`name`, `forward`) | `ReflectedArgument` | `ReflectedArgument::name`, `ReflectedExpression::arguments` |
 | `method_call` | `recv.m::<G>(a)` | `BodyExpressionKind::MethodCall` | `ReflectedExpression` | `ReflectedExpression::kind` (`res` holds the member) |
 | `instance` | `Callee(a, b) { p: v }` | `BodyExpressionKind::Call` with `CallClass::Instance` | `ReflectedInstance` | `ReflectedModule::instances`, `ReflectedModule::instance(name)` |
 | `callee` | the called path, call or `(expr)` | `BodyExpressionKind::Call::callee` | `ReflectedInstance` | `ReflectedInstance::callee` |
@@ -31,7 +31,7 @@ tree one level at a time.
 | `module_decl` | `pub extern "abi"? module M<..>(ports) -> T where c { .. }` | `ModuleData` | `ReflectedModule` | `design.module("M")` |
 | `port` | `in a: Bit = false` | `PortData` | `ReflectedPort` | `ReflectedModule::ports`, `ReflectedModule::port(name)` |
 | `dir` | `in` / `out` | `Direction` | `ReflectedPort`, `ReflectedField` | `ReflectedPort::direction` |
-| `sigtype` | `flip Bit`, `[Bit; 4]` | `BodyTypeKind` (`ReflectedPath`, `Array`, `Flip`) | `ReflectedType` | `ReflectedPort::ty`, `Signal::ty`, `Signal::nature` |
+| `sigtype` | `flip Bit`, `[Bit; 4]` | `BodyTypeKind` (`Path`, `Array`, `Flip`) | `ReflectedType` | `ReflectedPort::value_type`, `Signal::value_type`, `Signal::nature` |
 | `module_item` | a param, signal, `let`, definition or generation in a body | `DeclarationKind` under the `ModuleData` | `Declaration` | `ReflectedModule::items` |
 | `param` | `r: f64 = 1k where r > 0.0;` | `ParamData` | `ReflectedParam` | `ReflectedModule::params`, `ReflectedModule::param(name)` |
 | `signal_decl` | `signal s: Bit = false;` | `SignalData` | `Signal` | `ReflectedModule::signals`, `ReflectedModule::signal(name)` |
@@ -42,7 +42,7 @@ tree one level at a time.
 | `reaction` | `on event { .. }` | `ReactionData` | `ReflectedReaction` | `Behavior::reactions` |
 | `contribution` | `i(p, n) +> expr;` | `BodyStatementKind::Contribution` | `ReflectedContribution` | `Behavior::contributions` |
 | `commit` | `q <- v after d;` | `BodyStatementKind::Commit` | `ReflectedCommit` | `ReflectedReaction::commits` |
-| `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `BodyExpressionKind` (`ReflectedPath`, `PomIndex`, `ReflectedField`) | `ReflectedExpression` | `Definition::place`, `ReflectedCommit::place` |
+| `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `BodyExpressionKind` (`Path`, `Index`, `Field`) | `ReflectedExpression` | `Definition::place`, `ReflectedCommit::place` |
 | `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("derivative")`, `ReflectedAttribute::paths` |
 | `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("derive")`, `ReflectedAttribute::paths` |
 | `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
@@ -57,10 +57,10 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 2 | `nature` | `DeclaredNatureData`, `Nature`; `design.nature(name)` |
 | 3 | `signal` | `SignalData`, `Signal`; `ReflectedModule::signals`, `ReflectedModule::signal` |
 | 4 | `on` | `ReactionData`, `Reaction`; `Behavior::reactions` |
-| 5 | `out` | `Direction` (`Direction::Out`); `ReflectedPort::direction`, `ReflectedField::dir` |
+| 5 | `out` | `Direction` (`Direction::Out`); `ReflectedPort::direction`, `ReflectedField::direction` |
 | 6 | `flip` | `BodyTypeKind::Flip`; `ReflectedType::kind` |
 | 7 | `after` | `DefinitionData::after`, `BodyStatementKind::Commit`; `Definition::after`, `ReflectedCommit::after` |
-| 8 | `in` (new use) | `Direction` (`Direction::In`); `ReflectedPort::direction`, `ReflectedField::dir` |
+| 8 | `in` (new use) | `Direction` (`Direction::In`); `ReflectedPort::direction`, `ReflectedField::direction` |
 | 9 | `extern` (new use) | `ModuleData::abi`; `ReflectedModule::abi` |
 | 10 | `analog` | `BehaviorKind::Analog`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::analog_blocks` |
 | 11 | `digital` | `BehaviorKind::Digital`, `BehaviorData`; `Behavior::kind`, `ReflectedModule::digital_blocks` |
@@ -70,7 +70,7 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 15 | `+>` | `BodyStatementKind::Contribution`; `Contribution`, `Behavior::contributions` |
 | 16 | `<-` | `BodyStatementKind::Commit`; `Commit`, `ReflectedReaction::commits` |
 | 17 | optional trailing `Option` parameters | `PortData::default`; `ReflectedPort::default`, `ReflectedInstance::connection` (none for a left-out argument) |
-| 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::args` |
+| 18 | named arguments | `BodyArgument::name`; `ReflectedArgument::name`, `ReflectedExpression::arguments` |
 | 19 | SI suffixes | `LiteralKind::Float`; `Literal::suffix` |
 | 20 | `Event` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
 | 21 | `Analysis` | `BuiltinKind::Type`; `builtin`, `BuiltinId::info` |
@@ -81,24 +81,24 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 26 | `prev` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
 | 27 | `others` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
 | 28 | `inflow` | `BuiltinKind::Method`; `builtin_method`, `ReflectedExpression::resolution` |
-| 29 | `at` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
-| 30 | `cross` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
-| 31 | `settle` | `BuiltinKind::Event`; `builtin`, `ReflectedExpression::resolution` |
-| 32 | `ddt` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
-| 33 | `delay` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
-| 34 | `ddx` | `BuiltinKind::Fn`, `CallClass::Function`; `ReflectedExpression::resolution` |
-| 35 | `limit` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
-| 36 | `noise` | `BuiltinKind::Module`; `ReflectedInstance::builtin` |
-| 37 | `ac_stim` | `BuiltinKind::Fn`, `CallClass::Function`; `ReflectedExpression::resolution` |
-| 38 | `bound_step` | `BuiltinKind::Statement`; `builtin`, `ReflectedExpression::resolution` |
-| 39 | `now` | `BuiltinKind::Fn`; `ReflectedExpression::resolution` |
-| 40 | `freq` | `BuiltinKind::Fn`; `ReflectedExpression::resolution` |
-| 41 | `temperature` | `BuiltinKind::Fn`; `ReflectedExpression::resolution` |
-| 42 | `simparam` | `BuiltinKind::Fn`; `ReflectedExpression::resolution` |
-| 43 | `analysis` | `BuiltinKind::Fn`; `ReflectedExpression::resolution` |
-| 44 | `#[derivative(f, …)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attr`, `ReflectedAttribute::paths` |
-| 45 | `#[derive(Repr)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attr`, `ReflectedAttribute::paths` |
-| 46 | `#[link(…)]` on an extern module | `AttributeNode`; `ReflectedAttribute`, `Reflect::attr`, `ReflectedAttribute::named` |
+| 29 | `at` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `at`; `ReflectedInstance::module` |
+| 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `cross`; `ReflectedInstance::module` |
+| 31 | `settle` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `settle`; `ReflectedExpression::kind` |
+| 32 | `ddt` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `ddt`; `ReflectedInstance::module` |
+| 33 | `delay` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `delay`; `ReflectedInstance::module` |
+| 34 | `ddx` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ddx`; `ReflectedExpression::kind` |
+| 35 | `limit` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `limit`; `ReflectedInstance::module` |
+| 36 | `noise` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `noise`; `ReflectedInstance::module` |
+| 37 | `ac_stim` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ac_stim`; `ReflectedExpression::kind` |
+| 38 | `bound_step` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `bound_step`; `ReflectedExpression::kind` |
+| 39 | `now` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `now`; `ReflectedExpression::kind` |
+| 40 | `freq` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `freq`; `ReflectedExpression::kind` |
+| 41 | `temperature` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `temperature`; `ReflectedExpression::kind` |
+| 42 | `simparam` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `simparam`; `ReflectedExpression::kind` |
+| 43 | `analysis` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `analysis`; `ReflectedExpression::kind` |
+| 44 | `#[derivative(f, …)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::paths` |
+| 45 | `#[derive(Repr)]` | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::paths` |
+| 46 | `#[link(…)]` on an extern module | `AttributeNode`; `ReflectedAttribute`, `Reflect::attribute`, `ReflectedAttribute::named` |
 | 47 | `gnd` | `BuiltinKind::Node`; `builtin` |
 | 48 | `"osdi"` | `ModuleData::abi`; `ReflectedModule::abi` |
 | 49 | `"cosim"` | `ModuleData::abi`; `ReflectedModule::abi` |
@@ -112,7 +112,7 @@ The 58 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
 | 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |
 
-The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the implementation still has `NatureFieldNode::Resolve` until `resolved-nets` T16 removes it (the trait `Resolve` replaces the field). `docs/pom/reflection.md` and `model.md` still describe the `resolve` field for the same reason; `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement and fails when its form leaves the code.
+The specification's B.1.2 no longer lists the contextual keyword `resolve`, the literal `Unknown` and the method `level` (explicit-unknowns, D7). The literal `Unknown` and the `level` builtin are gone from the code (`Unknown` is an ordinary name that resolves to nothing, `level` a method no type has); the nature field `resolve` went with `resolved-nets` T16 (the trait `Resolve` replaces it). `pom_docs::the_pom_docs_that_wait_for_the_code_stay_honest` lists each statement of these pages that waits for the code and fails when its form leaves the code.
 
 ## Rust items MSL keeps
 
@@ -130,10 +130,10 @@ The specification's B.1.2 no longer lists the contextual keyword `resolve`, the 
 | block `let` | `let pat: T = e else { .. };` | `BodyStatementKind::Let` with `BindingData` declarations | `ReflectedStatement`, `ReflectedBinding` | `ReflectedStatement::kind` |
 | expression | every other expression | `BodyExpressionKind` | `ReflectedExpression` | `ReflectedExpression::kind`, `ReflectedExpression::text`, `ReflectedExpression::as_path`, `ReflectedExpression::target` |
 | pattern | `(a, b)`, `S { x, .. }`, `a \| b` | `BodyPatternKind` | `ReflectedPattern` | `Let::pattern` |
-| type | `[T; N]`, `(A, B)`, `flip T` | `BodyTypeKind` | `ReflectedType` | `ReflectedPort::ty`, `ReflectedField::ty` |
+| type | `[T; N]`, `(A, B)`, `flip T` | `BodyTypeKind` | `ReflectedType` | `ReflectedPort::value_type`, `ReflectedField::value_type` |
 | path | `a::b<T>::c` | `PathNode` with `PathSegment`s | `ReflectedPath` | `ReflectedPath::segments`, `ReflectedPath::target` (the declaration it names) |
 | doc comment | `/// text`, `//! text` | `PomDoc` in `PomMetadata` (`inner`, `file`) | `Reflect` | `Reflect::docs` |
-| attribute | `#[a(b)]` | `AttributeNode` in `PomMetadata` | `ReflectedAttribute` | `Reflect::attrs`, `Reflect::attr(name)` |
+| attribute | `#[a(b)]` | `AttributeNode` in `PomMetadata` | `ReflectedAttribute` | `Reflect::attributes`, `Reflect::attribute(name)` |
 | malformed item or expression | any text the parser rejected | `DeclarationKind::Error`, `BodyExpressionKind::Error` | `Declaration`, `ReflectedExpression` | `Declaration::kind` |
 
 ## Worked examples
@@ -363,7 +363,7 @@ struct Plain { x: f64 }
 let design = Design::builder().source("top.msl", src).build();
 let stream = design.structs()[0];
 assert!(stream.is_bundle());                       // it has carrier fields
-assert_eq!(stream.fields()[1].directory(), Some(Direction::In));
+assert_eq!(stream.fields()[1].direction(), Some(Direction::In));
 assert!(!design.structs()[1].is_bundle());         // only values
 ```
 

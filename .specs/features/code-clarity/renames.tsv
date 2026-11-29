@@ -181,7 +181,7 @@ stmts	statements	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Block	T
 pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ClosureParam	T127
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ClosureParam	T127
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ConstItem	T127
-dir	directory	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Field	T127
+dir	direction	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Field	T127
 init	initial_value	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Field	T127
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Field	T127
 pat	pattern	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	FieldPat	T127
@@ -191,7 +191,7 @@ attrs	attributes	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Meta	T1
 ret	return_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	ModuleDecl	T127
 args	arguments	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	PathSeg	T127
 ident	identifier	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	PathSeg	T127
-dir	directory	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Port	T127
+dir	direction	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Port	T127
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Port	T127
 int_value	integer_value	method	piperine-lang	crates/piperine-lang/src/msl/ast.rs	Lit	T127
 Arg	SyntaxArgument	type	piperine-lang	crates/piperine-lang/src/msl/ast.rs		T127
@@ -353,7 +353,7 @@ ty	value_type	method	piperine-lang	crates/piperine-lang/src/pom/check.rs	Refs	T1
 krate	crate_id	field	piperine-lang	crates/piperine-lang/src/pom/crates.rs	DependencyData	T128
 pat	pattern	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	BindingData	T128
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	ConstData	T128
-dir	directory	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FieldData	T128
+dir	direction	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FieldData	T128
 init	initial_value	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FieldData	T128
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FieldData	T128
 ret	return_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	FnData	T128
@@ -361,7 +361,7 @@ self_ty	self_value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs
 pat	pattern	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	LetData	T128
 ret	return_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	ModuleData	T128
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	ParamData	T128
-dir	directory	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	PortData	T128
+dir	direction	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	PortData	T128
 ty	value_type	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	PortData	T128
 attrs	attributes	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	QuantityData	T128
 init	initial_value	field	piperine-lang	crates/piperine-lang/src/pom/decl.rs	SignalData	T128
@@ -469,7 +469,7 @@ decl	declaration	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items
 ty	value_type	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Const	T128
 decl	declaration	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Enum	T128
 decl	declaration	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Field	T128
-dir	directory	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Field	T128
+dir	direction	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Field	T128
 init	initial_value	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Field	T128
 ty	value_type	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	Field	T128
 decl	declaration	method	piperine-lang	crates/piperine-lang/src/pom/reflect/items.rs	FnParam	T128

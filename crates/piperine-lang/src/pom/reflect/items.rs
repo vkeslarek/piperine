@@ -321,8 +321,8 @@ impl<'d> ReflectedField<'d> {
         }
     }
 
-    pub fn directory(self) -> Option<Direction> {
-        self.data().directory
+    pub fn direction(self) -> Option<Direction> {
+        self.data().direction
     }
 
     pub fn value_type(self) -> ReflectedType<'d> {
