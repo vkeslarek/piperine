@@ -1818,7 +1818,3 @@ op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::
 op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Expression::Binary	T126
 op	operator	field	piperine-ir	crates/piperine-ir/src/model/value.rs	Statement::Assign	T126
 op	operator	field	piperine-ir	crates/piperine-ir/src/dependencies/walk.rs	Task::Assign	T126
-diode_rev	diode_reverse	function	piperine	tests/scenarios.rs		T136
-diode_rs	diode_series_resistance	function	piperine	tests/scenarios.rs		T136
-diode_rev	diode_reverse	function	piperine-parity	crates/piperine-parity/tests/parity/dc.rs		T136
-diode_rs	diode_series_resistance	function	piperine-parity	crates/piperine-parity/tests/parity/op.rs		T136

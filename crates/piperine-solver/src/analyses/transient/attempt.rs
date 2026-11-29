@@ -410,13 +410,13 @@ impl TransientSolver<'_> {
                 format!(
                     "exceeded the {} step budget at t = {:.6e} s of {:.6e} s \
                      ({:.2}% of the run) with dt = {:.3e} s \
-                     (accepted {}, rejected {}, min_time_step floor hits {}, \
+                     (accepted {}, rejected {}, step floor hits {}, \
                      smallest dt seen {:.3e} s). \
                      The timestep has collapsed: the circuit is either stiff \
                      at a switching edge or has a discontinuity the stepper \
                      cannot land on. Raise `max_steps` to let it run longer, \
-                     raise `min_time_step` to make the floor fail instead of crawl, \
-                     or soften the discontinuity.",
+                     or soften the discontinuity (a source that jumps, a hard step \
+                     across a capacitor, a switch with no transition time).",
                     self.options.max_steps,
                     st.origin + st.current_time,
                     self.options.stop_time,
