@@ -555,6 +555,8 @@ pub struct Field {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StructDecl {
+    /// `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10).
+    pub abi: Option<Lit>,
     pub name: Ident,
     pub generics: Option<Generics>,
     pub fields: Fields,

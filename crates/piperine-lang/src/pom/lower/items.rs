@@ -68,7 +68,7 @@ impl Lowerer<'_> {
     pub(crate) fn struct_decl(&mut self, s: &ast::StructDecl) -> DeclKind {
         self.generics(&s.generics);
         let form = self.fields(&s.fields);
-        DeclKind::Struct(StructData { form, bundle: None })
+        DeclKind::Struct(StructData { form, abi: s.abi.clone(), bundle: None })
     }
 
     /// An enum: generics, then one `Variant` per variant.

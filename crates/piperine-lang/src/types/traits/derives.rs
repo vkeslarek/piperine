@@ -116,7 +116,7 @@ impl TraitTyping<'_, '_> {
         match ty {
             Ty::Unit => true,
             Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } => which.of_integer(),
-            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 => which.of_float(),
+            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::GenericFloat { .. } => which.of_float(),
             Ty::Str => which.of_text(),
             // H.8 rule 4: the default of an `Option` is `None`, whatever its payload.
             Ty::Option(_) if which == DerivedTrait::Default => true,
@@ -213,12 +213,12 @@ impl TraitTyping<'_, '_> {
         let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if member.name.text != "default" || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
+        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
             return None;
         }
         let span = self.state.design.expr_node(expr).span;
         let file = self.file_of_expr(expr);
-        let owner_type = if owner.name.text == "Option" && matches!(owner.res, Resolution::Builtin(_)) { self.option_owner_type(file, span, owner.args.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.res) };
+        let owner_type = if self.state.design.language_items().names(owner.res, LanguageItem::Option) { self.option_owner_type(file, span, owner.args.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.res) };
         let Some(ty) = owner_type else { return Some(None) };
         if argument_count != 0 {
             self.report(file, crate::msl::Diagnostic::new("E0141", format!("`default` takes no argument, found {argument_count}"), span, "no argument expected"));

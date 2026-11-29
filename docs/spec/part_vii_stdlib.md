@@ -28,6 +28,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.7 | `std::traits` | `traits.msl` |
 | §14, §22.8 | `std::core` | `core.msl` |
 | §22.9 | `std::records` | `records.msl` |
+| §22.10 | `std::sequences` | `sequences.msl` |
+| §22.11 | `std::option` | `option.msl` |
+| §22.12 | `std::numbers` | `numbers.msl` |
 
 **Implemented by the engine.**
 
@@ -62,6 +65,16 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
+| `Range` | §22.10 | a value only the engine holds (H.9) |
+| `Iterator` | §22.10 | a value only the engine holds (H.9) |
+| `impl Float<N>` | §22.12 | the arithmetic of the format (H.2) |
+| `impl UInt<N>` | §22.12 | the arithmetic of the format (H.1) |
+| `impl Int<N>` | §22.12 | the arithmetic of the format (H.1) |
+| `impl bool` | §22.12 | an `Option` made from a condition (H.3) |
+| `impl [T; N]` | §22.10 | the elements only the engine lays out (H.5) |
+| `impl Range<T>` | §22.10 | a value only the engine holds (H.6) |
+| `impl Iterator<T>` | §22.10 | a value only the engine holds (H.7) |
+| `impl Option<T>` | §22.11 | the representation the core gives an option (H.4) |
 
 > **Resolution.** The explicit model of unknowns (Appendix G.72) is stated here before the `std` files hold it: the fences of §22.1 (`Logic`, the operators, `cast`, `same`, `impl Bit`), of §22.3, and of the items that read a carrier directly are ahead of their files, and `std_excerpts` lists each until the file is brought to the text. Where the two differ, this part is the specification and the file is the defect.
 
@@ -133,6 +146,11 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `ddt`, `delay`, `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.5 to §14.8 |
 | `RecordValue`, `RecordFields` | traits | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
+| `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
+| the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
+| `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
+| the methods of the optional value (`Option::unwrap_or`, `Option::map`, …) | `extern "intrinsic"` methods | §22.11 | H.4 |
+| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, `bool::then`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
 
 ### Reading the per-analysis tables
 
@@ -2426,3 +2444,331 @@ pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
 2. The stream is a text known at elaboration (§1.2.9); one that is not is `E0602`.
 3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
+
+### 22.10 Arrays, ranges and iterators
+
+The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
+
+The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds also finds those of the iterator it is (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
+
+```rust
+/// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
+/// (§1.5.11, H.6); an integer range with both bounds is an iterator (H.6 rule 3).
+pub extern "intrinsic" struct Range<T>;
+
+/// The type of an iterator over elements of type `T`: `iter()` of an array, an integer range and every adaptor of
+/// H.7 (H.7 rule 1).
+pub extern "intrinsic" struct Iterator<T>;
+
+/// The methods of an array `[T; N]` (Appendix H.5), whose bodies the core gives. Every receiver, argument and result is a
+/// value.
+impl<T, const N: usize> [T; N] {
+    /// The number of elements, `N`.
+    pub extern "intrinsic" fn len(self) -> usize;
+
+    /// Whether the array has no element.
+    pub extern "intrinsic" fn is_empty(self) -> bool;
+
+    /// The elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3).
+    pub extern "intrinsic" fn iter(self) -> Iterator<T>;
+
+    /// `Some` of element 0, `None` for an empty array.
+    pub extern "intrinsic" fn first(self) -> Option<T>;
+
+    /// `Some` of the last element, `None` for an empty array.
+    pub extern "intrinsic" fn last(self) -> Option<T>;
+
+    /// `Some` of element `i`, `None` past the end; it never panics.
+    pub extern "intrinsic" fn get(self, i: usize) -> Option<T>;
+}
+
+/// The method of an array whose elements can be compared (Appendix H.5): the bound is a bound of an `impl`, so `contains`
+/// is no method of an array of a type without `PartialEq`.
+impl<T: PartialEq, const N: usize> [T; N] {
+    /// Whether some element equals `x` under `==`.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
+}
+
+/// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
+/// iterator, and has the methods of `Iterator<T>` too (H.6 rule 3).
+impl<T> Range<T> {
+    /// Whether `x` lies between the bounds the range has.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
+
+    /// Whether no value lies between the bounds.
+    pub extern "intrinsic" fn is_empty(self) -> bool;
+}
+
+/// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
+impl<T> Iterator<T> {
+    /// `f(x)` for each element `x`.
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
+
+    /// The elements for which `f` is true.
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
+
+    /// `init` replaced by `f(acc, x)` for each element, the last `acc`.
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
+
+    /// The elements added with `+` from zero; `T` is an integer or a float type.
+    pub extern "intrinsic" fn sum(self) -> T;
+
+    /// The number of elements.
+    pub extern "intrinsic" fn count(self) -> usize;
+
+    /// The pairs of the elements at the same position, ending when either ends.
+    pub extern "intrinsic" fn zip<U>(self, o: Iterator<U>) -> Iterator<(T, U)>;
+
+    /// `(k, x)` with `k` counting from 0.
+    pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
+
+    /// The same elements from the last to the first, on an iterator H.7 rule 3 allows.
+    pub extern "intrinsic" fn rev(self) -> Iterator<T>;
+
+    /// Whether `f` is true for some element, stopping at the first.
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
+
+    /// Whether `f` is true for every element, stopping at the first for which it is false.
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+```
+
+### 22.11 `Option`
+
+The optional value is an ordinary enum of `std::option`, file `option.msl`; the prelude re-exports it and its two variants, so `Some(x)` and `None` are written bare. `?` (§1.8.14), a trailing parameter left out (§3.2.2) and the implicit `Some` of an argument (§3.2.3) name this declaration, and a model's own `Option` is another enum with none of them. The core gives it its layout (§2), and the methods of H.4 are `extern "intrinsic"` methods of `impl<T> Option<T>` in the same file, found by the ordinary method lookup; one that takes a closure is generic with an `Fn` bound; a closure literal is inlined and a function's name or a closure variable is called as a value, except in `and_then`, which wants a literal.
+
+```rust
+/// A value of type `T` or none (§3.3). `?` (§1.8.14), a trailing parameter left out (§3.2.2) and an argument that is its
+/// implicit `Some` (§3.2.3) are this enum's; the core gives it its layout (§2) and the methods of Appendix H.4.
+pub enum Option<T> {
+    /// No value.
+    None,
+    /// A value of type `T`.
+    Some(T),
+}
+
+/// The methods of `Option` (Appendix H.4), whose bodies the core gives: it holds the representation an option has.
+impl<T> Option<T> {
+    /// Whether the value is a `Some`.
+    pub extern "intrinsic" fn is_some(self) -> bool;
+
+    /// Whether the value is `None`.
+    pub extern "intrinsic" fn is_none(self) -> bool;
+
+    /// The payload of a `Some`; panics on `None` (§1 rule 11).
+    pub extern "intrinsic" fn unwrap(self) -> T;
+
+    /// The payload of a `Some`; panics on `None` with `msg`.
+    pub extern "intrinsic" fn expect(self, msg: str) -> T;
+
+    /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
+    pub extern "intrinsic" fn unwrap_or(self, d: T) -> T;
+
+    /// The payload of a `Some`, `f()` on `None`; `f` is called only then.
+    pub extern "intrinsic" fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T;
+
+    /// `Some(f(v))` for `Some(v)`, `None` for `None`.
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Option<U>;
+
+    /// `f(v)` for `Some(v)`, `None` for `None`.
+    pub extern "intrinsic" fn and_then<U, F: Fn(T) -> Option<U>>(self, f: F) -> Option<U>;
+
+    /// The value when it is a `Some`, `o` otherwise.
+    pub extern "intrinsic" fn or(self, o: Option<T>) -> Option<T>;
+}
+```
+
+### 22.12 The methods of the numbers and `bool`
+
+The methods of Appendix H.1 to H.3 are declared in `std::numbers`, file `numbers.msl`: one inherent `impl` per family of types, `Float<N>`, `UInt<N>`, `Int<N>` and `bool`, each method `extern "intrinsic"` (§3 rule 10), its body the arithmetic of the format, which the engine gives. A method call on a number or a `bool` finds them as it finds a method of any `impl` (§3.7.8), so a name none of them declares is no method of the type (`E0161`, Appendix H rule 1). A signature writes `Self` for the type of its `impl`, as Appendix H does (§1.2.13). The namespace declares no other item.
+
+```rust
+/// The float types `f16`, `f32`, `f64` and `f128` (H.2): IEEE 754 results of the format, the mathematical functions
+/// correctly rounded within one unit in the last place.
+impl<const N: usize> Float<N> {
+    /// The absolute value.
+    pub extern "intrinsic" fn abs(self) -> Self;
+
+    /// The square root, NaN below zero.
+    pub extern "intrinsic" fn sqrt(self) -> Self;
+
+    /// The value raised to a float power.
+    pub extern "intrinsic" fn powf(self, e: Self) -> Self;
+
+    /// The value raised to an integer power.
+    pub extern "intrinsic" fn powi(self, e: i32) -> Self;
+
+    /// `e` raised to the value.
+    pub extern "intrinsic" fn exp(self) -> Self;
+
+    /// The natural logarithm.
+    pub extern "intrinsic" fn ln(self) -> Self;
+
+    /// The base-10 logarithm.
+    pub extern "intrinsic" fn log10(self) -> Self;
+
+    /// The base-2 logarithm.
+    pub extern "intrinsic" fn log2(self) -> Self;
+
+    /// The sine, in radians.
+    pub extern "intrinsic" fn sin(self) -> Self;
+
+    /// The cosine, in radians.
+    pub extern "intrinsic" fn cos(self) -> Self;
+
+    /// The tangent, in radians.
+    pub extern "intrinsic" fn tan(self) -> Self;
+
+    /// The arcsine.
+    pub extern "intrinsic" fn asin(self) -> Self;
+
+    /// The arccosine.
+    pub extern "intrinsic" fn acos(self) -> Self;
+
+    /// The arctangent.
+    pub extern "intrinsic" fn atan(self) -> Self;
+
+    /// The angle of the point `(x, self)`, from `-π` to `π`.
+    pub extern "intrinsic" fn atan2(self, x: Self) -> Self;
+
+    /// The hyperbolic sine.
+    pub extern "intrinsic" fn sinh(self) -> Self;
+
+    /// The hyperbolic cosine.
+    pub extern "intrinsic" fn cosh(self) -> Self;
+
+    /// The hyperbolic tangent.
+    pub extern "intrinsic" fn tanh(self) -> Self;
+
+    /// The greatest integer not above the value.
+    pub extern "intrinsic" fn floor(self) -> Self;
+
+    /// The least integer not below the value.
+    pub extern "intrinsic" fn ceil(self) -> Self;
+
+    /// The nearest integer, a tie going away from zero.
+    pub extern "intrinsic" fn round(self) -> Self;
+
+    /// The integer part, toward zero.
+    pub extern "intrinsic" fn trunc(self) -> Self;
+
+    /// The value minus its `trunc`.
+    pub extern "intrinsic" fn fract(self) -> Self;
+
+    /// The lesser of the two.
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
+
+    /// The greater of the two.
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
+
+    /// The value held between `lo` and `hi`; panics if `lo > hi`.
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
+
+    /// `1.0`, `-1.0` or NaN, by the sign of the value.
+    pub extern "intrinsic" fn signum(self) -> Self;
+
+    /// The remainder `r` with `0 <= r < |d|`.
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
+
+    /// The square root of the sum of the squares, without overflow.
+    pub extern "intrinsic" fn hypot(self, o: Self) -> Self;
+
+    /// Whether the value is NaN.
+    pub extern "intrinsic" fn is_nan(self) -> bool;
+
+    /// Whether the value is neither NaN nor an infinity.
+    pub extern "intrinsic" fn is_finite(self) -> bool;
+
+    /// Whether the value is an infinity.
+    pub extern "intrinsic" fn is_infinite(self) -> bool;
+}
+
+/// The unsigned integer types, `uN`, `UInt<N>` and `usize` (H.1): arithmetic wraps (§1 rule 6).
+impl<const N: usize> UInt<N> {
+    /// The lesser of the two.
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
+
+    /// The greater of the two.
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
+
+    /// The value held between `lo` and `hi`; panics if `lo > hi`.
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
+
+    /// The value raised to `e`, wrapping.
+    pub extern "intrinsic" fn pow(self, e: u32) -> Self;
+
+    /// The remainder `r` with `0 <= r < |d|`; panics if `d` is zero.
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
+
+    /// `Some` of the sum, `None` on overflow.
+    pub extern "intrinsic" fn checked_add(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the difference, `None` on overflow.
+    pub extern "intrinsic" fn checked_sub(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the product, `None` on overflow.
+    pub extern "intrinsic" fn checked_mul(self, o: Self) -> Option<Self>;
+
+    /// The sum, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_add(self, o: Self) -> Self;
+
+    /// The difference, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_sub(self, o: Self) -> Self;
+
+    /// The product, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+}
+
+/// The signed integer types, `iN`, `Int<N>` and `isize` (H.1): two's complement, arithmetic wraps (§1 rule 6); `abs` and
+/// `signum` are theirs alone.
+impl<const N: usize> Int<N> {
+    /// The absolute value; the least value wraps to itself.
+    pub extern "intrinsic" fn abs(self) -> Self;
+
+    /// `-1`, `0` or `1`, by the sign of the value.
+    pub extern "intrinsic" fn signum(self) -> Self;
+
+    /// The lesser of the two.
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
+
+    /// The greater of the two.
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
+
+    /// The value held between `lo` and `hi`; panics if `lo > hi`.
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
+
+    /// The value raised to `e`, wrapping.
+    pub extern "intrinsic" fn pow(self, e: u32) -> Self;
+
+    /// The remainder `r` with `0 <= r < |d|`; panics if `d` is zero.
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
+
+    /// `Some` of the sum, `None` on overflow.
+    pub extern "intrinsic" fn checked_add(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the difference, `None` on overflow.
+    pub extern "intrinsic" fn checked_sub(self, o: Self) -> Option<Self>;
+
+    /// `Some` of the product, `None` on overflow.
+    pub extern "intrinsic" fn checked_mul(self, o: Self) -> Option<Self>;
+
+    /// The sum, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_add(self, o: Self) -> Self;
+
+    /// The difference, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_sub(self, o: Self) -> Self;
+
+    /// The product, clamped at the bounds of the type.
+    pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
+}
+
+/// `bool` (H.3): an `Option` made from a condition.
+impl bool {
+    /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
+    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+
+    /// `Some(v)` when true, `None` otherwise.
+    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+}
+```

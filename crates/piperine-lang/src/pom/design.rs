@@ -174,6 +174,11 @@ impl Design {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))
     }
 
+    /// Whether `declaration` is written in the crate `std`.
+    pub fn is_declared_in_std(&self, declaration: DeclId) -> bool {
+        self.file_data(self.decl_data(declaration).file).krate == self.std_crate
+    }
+
     /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
     /// `None` when it is neither.
     pub fn core_function_class(&self, declaration: DeclId) -> Option<CoreFunctionClass> {

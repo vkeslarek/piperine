@@ -2903,9 +2903,10 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `option_range_and_iterator_are_std_declarations` (its range and iterator halves) passes under `**Run stddecl**`
-- [ ] A struct expression of either type and a parameter of either type are refused by name
-- [ ] Gate check passes: Golden
+- [x] `option_range_and_iterator_are_std_declarations` (its range and iterator halves) passes under `**Run stddecl**`
+- [x] A struct expression of either type and a parameter of either type are refused by name
+  - Note (departure, design.md "Decisions of T110" 2): the parameter, and every other position a model writes the type in, is `P0001` with the existing form of the rule a range or an iterator lives by ("a range/an iterator that is not ... written where it is used or bound by a `let`"); the struct expression is `E0186`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2926,9 +2927,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `option_range_and_iterator_are_std_declarations` passes whole; reflection lists `Option` as a `std` item
-- [ ] Transpile goldens and twins byte-identical
-- [ ] Gate check passes: Golden
+- [x] `option_range_and_iterator_are_std_declarations` passes whole; reflection lists `Option` as a `std` item
+- [x] Transpile goldens and twins byte-identical
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -2949,9 +2950,11 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+- [x] 47 catalogue rows leave the allowance; `Lookup::Uncatalogued` for these receivers is the ordinary "no method" error with its code
+  - Note (departures, design.md "Decisions of T112"): `extern "intrinsic"` on a method is the general form of §3 rule 10 (an intrinsic method with no language item stays `P0001` at its call); the 58 declarations (the 11 shared integer rows in both `impl<const N: usize> UInt<N>` and `Int<N>`) are language items of `ItemShape::Method`, found by `Crate::find` at `numbers::Type::method`; `IntrinsicBinding` sits in `types/callee.rs` beside `Method`, the row the elaborator already lowers; `then` and `then_some` are typed by their contract (`Method::is_typed_by_contract`), the 45 others from their signatures; `Float<N>` may name a const parameter (`Ty::GenericFloat`, §1 rule 5) so one `impl` serves the four float widths; the signatures write `Float<N>`/`UInt<N>`/`Int<N>` where Appendix H writes `Self` (the resolver gives `Self` of a family no width). Ratchets: Appendix H 75 to 28, spelling 149 in 34 files to 139 in 34, builtins 4.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
   - Note: T108 stopped on four carrier methods and T112 owns closing them (coordinator decision, the user AFK, listed for review at T155): `changed`, `prev`, `others` and `inflow` stay `BUILTINS` rows until `extern "intrinsic"` on a method exists (this task). With it, T112 answers the two questions design.md "Decisions of T108" 3 leaves open (the `impl Bit<T>` that would take `changed`/`prev` from every other nature, from params and from array elements; a bound that gives `others`/`inflow` to a resolved carrier or a node port) and declares the four in `std/carriers.msl`; if no general bound exists, the rows are kept with a written reason and a user decision at T155, never left unowned.
+  - Note (decision of T112, design.md "Decisions of T112" 7, for the user's review at T155): no general bound exists. A method is found by the type of its receiver's value; `changed`/`prev` belong to what the receiver is declared as (a carrier of any nature, a param, an element of an array of carriers; a local of the same type has neither), `inflow` to a node port, `others` to a resolved carrier, and no bound or `impl` of the language ranges over kinds of declaration. The four rows stay in `builtins_not_declared_in_std.tsv`, the reason written at the rows in `pom/builtin.rs`.
 
 **Tests**: integration
 **Gate**: golden
@@ -2972,8 +2975,9 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_method_of_appendix_h_is_declared_in_std` passes with no allowance row
-- [ ] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
+- [x] `every_method_of_appendix_h_is_declared_in_std` passes with no allowance row
+  - Note (departures, design.md "Decisions of T113"): the test is named `every_method_of_the_appendix_catalogue_is_declared_in_std` in the tree. The array methods are in `std/sequences.msl` beside the range and iterator methods (the design table put them in `numbers.msl`). Reversibility (H.7 rule 3) is not carried by a declared signature: `iter`, `enumerate` and `rev` join the 14 rows typed by their contract (17), the other 13 rows of H.4 to H.7 are typed from their signatures. Generic methods with an `Fn` bound are general (`a_generic_method_with_an_fn_bound_checks_and_elaborates`, checker and elaborator), the form the 12 closure rows are declared in. Ratchets: Appendix H 28 to 0, spelling 139 in 34 files to 111 in 33, builtins 4.
+- [x] Gate check passes: Golden, and `cargo test -p piperine-parity --test source_values`
 
 **Tests**: integration
 **Gate**: golden
@@ -2994,10 +2998,14 @@ T152 → T153 → T154 → T155
 
 **Done when**:
 
-- [ ] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+- [x] `every_builtin_is_declared_in_std` and `no_std_item_is_found_by_its_spelling` pass under `**Run stddecl**` with empty allowances
+  - Departure (T114): the box cannot fully close. The four carrier rows (`changed`, `prev`, `others`, `inflow`) stay `BUILTINS` rows by the recorded T112 decision (design.md "Decisions of T112" 7), so `builtins_not_declared_in_std.tsv` holds exactly those 4; the spelling allowance is not empty (97 comparisons in 30 files remain, most of them not item names: the lexer, the parser, the printer) and only what T114 names is deleted. Both go to the user's review at T155.
+  - Fix round 1 of phase 16, the tests that prove it: P16-1 `self_in_a_generic_impl_is_the_type_the_impl_is_written_for`; P16-2 `expect_is_typed_from_its_declared_signature`, `expect_with_a_message_elaboration_cannot_read_is_p0001` (repointed from the checker's, `repoints/T113.tsv`), `a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variable` (the checker), `a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal` (the elaborator), `every_row_typed_by_its_contract_agrees_with_its_declared_signature`; P16-3 and P16-7 `every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows`; P16-6 `a_carrier_method_on_a_local_value_is_e0161_like_rise`.
+  - Fix round 1 (P16-3): the spelling allowance is re-measured at 47 comparisons in 22 files (the guard no longer measures `src/msl/`, and the primitive rows, `Default::default`, `Nature` and `Fn` are read by role or language item); the rest are path keywords, attribute names and the like, for T155.
   - Note: the empty-allowance box depends on T112 closing the four carrier rows (`changed`, `prev`, `others`, `inflow`) T108 kept; if T112 keeps any with a written reason, that row is the one this box cannot clear and the stop goes to the user's review at T155.
-- [ ] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
-- [ ] Gate check passes: Golden
+- [x] `the_revision_note_names_every_special_case_removed` passes under `**Run specstructure**` for S3 to S16
+  - Note: the test reads §0.11 for S1 to S8, S11 (and its modules row), S12 and S14 to S16 (S9 is spec-closure's, S10 and S17 to S20 are kept, S13 stopped at the four carrier rows) and checks every link of each row names a page and a heading; two links to `#2264-parse_table-parse_hex` (S3, S15) named no heading and now name `#2264-include_str-parse_table-parse_hex`.
+- [x] Gate check passes: Golden
 
 **Tests**: integration
 **Gate**: golden
@@ -3172,8 +3180,8 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [x] `every_block_of_the_book_has_one_row` and `every_row_names_an_existing_test` pass under `**Run book**`; no Book listing changes verdict
-- [ ] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
-  > Unticked by phase 17 verification (P17-7): re-tick after the lane merge, when T114's test exists.
+- [x] `the_revision_note_names_every_special_case_removed` passes for S1 and S2
+  > Unticked by phase 17 verification (P17-7), re-ticked by T114: the test now exists (`spec_structure`, `structure.rs`) and passes for S1 and S2.
   > The test and the note's format are T114's (lane F) and do not exist on this branch yet: `docs/spec/index.md` §0.11 names S1 and S2 in a table (Id, special case, removed by, now), for T114 to adopt or reshape at the merge.
 - [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
 
@@ -3224,8 +3232,8 @@ T152 → T153 → T154 → T155
 **Done when**:
 
 - [x] `a_bang_form_is_a_parse_error` passes whole and `include_str_is_a_std_function` passes under `**Run stddecl**`
-- [ ] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
-  > The first half holds (`a_bang_form_is_a_parse_error`). Unticked by phase 17 verification (P17-7) for the second: re-tick after the lane merge, when T114's test `the_revision_note_names_every_special_case_removed` exists.
+- [x] The lexer has no token and the grammar no production for a `!` form; the revision note names S3
+  > The first half holds (`a_bang_form_is_a_parse_error`). Unticked by phase 17 verification (P17-7) for the second, re-ticked by T114: `the_revision_note_names_every_special_case_removed` now exists and passes for S3.
 - [x] Gate check passes: Golden, and `cargo test -p piperine --test book`
 
 **Departures (T123)**: `include_str` is `LanguageItem::IncludeStr` (`io::include_str`), typed by `ExpressionTyping::include_str` (a call outside a `const` initializer is `E0610`, a path that is no literal `E0611`, now an elaboration code) and read through `Design::included_path` by the const evaluator, the file reader and the text resolver; `ExprKind::IncludeStr` (syntax tree and object model), its production, printer, lowering, `ValueForm::IncludeStr` and the parse-time `E0611` fixture are deleted, and `include_str!(` is the macro `E0901` with the help naming the function. Appendix A.1 rules 4 and 5 are one rule (the later rules move up one: the references to 6 and 8 follow); Appendix B loses construct 44 `emit` and 45 `include_str` (the `emit` kept in T121), the `!` forms row and the `calls` count, so it counts 58 (B.3.5 amendments 1 to 9); `b1_counts_58_constructs` (renamed in phase 17's fix round, it kept its old name here) asserts 58. `docs/pom/{model,mapping}.md` lose the node and renumber. The Book's engine part counts nine items, its `std::io` table names `include_str`, the 11 uses and four rows follow, and `types~e23ea6a6` replaces the claim of the `!` forms (its test is `no_built_in_bang_form_exists`). `std/io.msl` declares it beside `parse_table`; the engine table counts nine.
@@ -4101,10 +4109,10 @@ The feature's live state, written as it happens - a compaction gives no warning.
 |---|---|---|---|
 | inherent `impl` on a primitive, in `std` only | `an_inherent_impl_on_a_primitive_type_checks_in_std` | checks today (check and elaboration) | none |
 | `extern "intrinsic" fn` (free) | `an_extern_intrinsic_function_declares_in_std_and_only_there_but_a_call_is_refused_p0001` | declaration checks in `std`, `E0125` elsewhere; a call is `P0001` "`extern` function" - missing | T101 (the five), T105 (the rest) |
-| `extern "intrinsic"` on a method | `an_extern_intrinsic_method_is_refused_p0001` | missing: `P0001` | T112 |
+| `extern "intrinsic"` on a method | `an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_binding` (T112; was `an_extern_intrinsic_method_is_refused_p0001`) | missing: `P0001`. T112: checks, found by the ordinary lookup and lowered by its binding | T112 |
 | `extern "intrinsic"` on a module | `an_extern_intrinsic_module_is_refused_p0001_where_it_is_used` | declaration checks; placing it is `P0001` "`extern` module" (any ABI string) - missing | T107 |
 | trait with default type parameters | `a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_its_default` (T103; was `..._but_an_omitted_argument_is_refused_p0001`) | declaration and `impl Plus<u8, u8> for u8` check; `impl Plus for u8` (omitted defaults) is `P0001` "`trait` item used as a type" - missing. T103: checks (`Self` in a trait is the implementing type) | T103 |
-| generic method with an `Fn` bound | `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180` | free `fn apply<F: Fn(..)>` checks; on a method `E0180` (`E0181` for an untyped closure on a user type); any generic method, bound or not, is `E0180` - missing | T113 (first needed by T112's generic rows) |
+| generic method with an `Fn` bound | `a_generic_method_with_an_fn_bound_checks_and_elaborates` (T113; was `a_generic_function_with_an_fn_bound_checks_but_a_generic_method_is_refused_e0180`) | free `fn apply<F: Fn(..)>` checks; on a method `E0180` (`E0181` for an untyped closure on a user type); any generic method, bound or not, is `E0180` - missing. T113: checks and elaborates | T113 (first needed by T112's generic rows) |
 | trait bound satisfied by the compiler | `a_trait_bound_the_compiler_satisfies_checks_and_refuses_by_e0187` | `T: Repr` checks (u8) and refuses `str` by `E0187`; `T: BitAnd` is `E0161` "not a trait" until declared. T103: `T: BitAnd` holds for `bool` and the integers, `T: Shl` for the integers (H.10 rule 3) | `Repr` checks; `BitAnd` etc. T103 (done) |
 
 **§19 rule 11 field types** (test `section_19_rule_11_field_types_are_repr_types_or_str`): the value types of §1 - `bool`, the integers, the floats, `str`, `()`, tuples, arrays, structs, enums, `Option<T>`. All are accepted as an `emit!` field today; all but two are `Repr` (an `in` port of type `Bit<T>` checks). `str` is the spec's one non-`Repr` field type (§1 rule 8). `()` is the exception: `E0112` today and no row in the §2 table. T116 (`RecordValue` for `Repr` types and `str`) must either give `()` a `Repr` of width 0 or refuse it as a field.

@@ -15,7 +15,7 @@ use piperine_ir::{Expr, ExprId as LoweredExpr, NoiseSource, Origin, ValueType};
 
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{ExprId, ExprKind, Resolution};
+use crate::pom::{ExprId, ExprKind, LanguageItem, Resolution};
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `noise` call read as a value: `Expr::Noise(k)`. The source is made the first time the call
@@ -51,7 +51,7 @@ impl AnalogLowering<'_, '_, '_> {
         match &node.kind {
             ExprKind::Paren(inner) => return self.noise_group(scope, Some(*inner)),
             ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Builtin(id)) if id.info().name == "None" => return Some(None),
+                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
                 Some(Resolution::Decl(decl)) => match self.structure().input_of(scope, decl) {
                     Some(None) => return Some(None),
                     Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.analog().noise_group(scope, Some(given))),

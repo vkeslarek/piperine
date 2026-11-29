@@ -3,15 +3,14 @@
 //!
 //! A range expression is a [`Ty::Range`]; `iter()` of an array and the adaptors give a
 //! [`Ty::Iterator`]. Every element is a value: a closure takes the element, never a reference.
-//! The rows with a fixed signature are in `catalogue.rs`; the rows with a closure, a second
+//! The rows with a fixed signature are the `extern "intrinsic"` methods of `std/sequences.msl`; the rows with a closure, a second
 //! sequence or a condition on the element type are judged here.
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, ExprId, ExprKind, FileId};
+use crate::pom::{Arg, DeclId, ExprId, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::{Method, Ty};
 
 impl ExpressionTyping<'_, '_> {
@@ -38,6 +37,31 @@ impl ExpressionTyping<'_, '_> {
         }
         let iterable = lo.is_some() && hi.is_some() && element.is_integer();
         Some(Ty::Range { element: Box::new(element), iterable })
+    }
+
+    /// `Range<T>` or `Iterator<T>` written as a type in a declaration of `owner` (H.9): in `std`, the range or the iterator
+    /// over `T`, a range iterable over an integer and an iterator not known to be reversible; in a model, refused with the form of the
+    /// written type: a range or an iterator lives where it is used or bound by a `let`, and naming its type gives it no
+    /// other position, so the type is written by `std` alone.
+    pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, owner: DeclId, file: FileId, span: Span) -> Option<Ty> {
+        if !self.state.design.is_declared_in_std(owner) {
+            let rule = if item == LanguageItem::Range { ValueForm::RangeTypeWrittenInModel } else { ValueForm::IteratorTypeWrittenInModel };
+            self.refuse(file, span, rule);
+            return None;
+        }
+        let segment = self.state.design.path_node(path).segments.last().cloned();
+        let written = segment.as_ref().map_or_else(String::new, |segment| segment.name.text.clone());
+        let element = match segment.and_then(|segment| segment.args) {
+            Some(GenericArgsNode::Angle { ref args, .. }) if let [GenericArgNode::Type(element)] = args.as_slice() => self.lower_type(*element)?,
+            _ => {
+                self.refuse_with(file, span, ValueForm::Type, [written]);
+                return None;
+            }
+        };
+        Some(match item {
+            LanguageItem::Range => Ty::Range { iterable: element.is_integer(), element: Box::new(element) },
+            _ => Ty::Iterator { element: Box::new(element), reversible: false },
+        })
     }
 
     /// The element type and reversibility of `ty` read as an iterator (H.6 rule 3, H.7 rule 1): an
@@ -68,66 +92,36 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// A row of H.5 to H.7 that takes a closure, a value, another sequence, or has a condition on
-    /// the element type: `contains` of an array, `map`, `filter`, `fold`, `sum`, `zip`, `any`, `all`.
+    /// A row of H.7 typed by its contract, which no signature of §3 writes (§3 rule 10 names them): `sum`, whose element is an
+    /// integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and `zip`, whose argument
+    /// is an iterator or an integer range and whose result is reversible when both are. The other rows are typed from their
+    /// declarations (`intrinsic_method_call`).
     pub(super) fn sequence_row(&mut self, expr: ExprId, row: Method, recv: &Ty, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
-        let result = match (row, recv) {
-            (Method::ArrayContains, Ty::Array(element, _)) => self.array_contains(expr, element, args)?,
-            (_, receiver) => {
-                let (element, reversible) = Self::sequence_of(receiver)?;
-                let (element, reversible) = (element.clone(), reversible);
-                self.iterator_row(expr, row, &element, reversible, args, (file, span))?
+        let (element, reversible) = Self::sequence_of(recv)?;
+        let (element, reversible) = (element.clone(), reversible);
+        let result = match row {
+            Method::IteratorSum => {
+                self.apply(expr, &[], args)?;
+                if !(element.is_integer() || element == Ty::F64) {
+                    self.checker.mismatch_text(file, span, "an integer or a float element type", &element.name(self.checker.state.design));
+                    return None;
+                }
+                element
             }
+            Method::IteratorZip => self.zip(expr, &element, reversible, args)?,
+            Method::IteratorFold => self.fold(expr, &element, args)?,
+            _ => return None,
         };
         self.state.result.methods.insert(expr, row);
         Some(result)
     }
 
-    /// `a.contains(x)` (H.5): `x` has the element type, which must be `PartialEq`.
-    fn array_contains(&mut self, expr: ExprId, element: &Ty, args: &[Arg]) -> Option<Ty> {
-        self.apply(expr, std::slice::from_ref(element), args)?;
-        let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
-        self.trait_typing().require_trait(file, span, element, DerivedTrait::PartialEq);
-        Some(Ty::Bool)
-    }
-
-    /// The closure-taking rows of H.7 over an iterator of `element`.
-    fn iterator_row(&mut self, expr: ExprId, row: Method, element: &Ty, reversible: bool, args: &[Arg], at: (FileId, Span)) -> Option<Ty> {
-        let (file, span) = at;
-        let iterator = |item: Ty, reversible: bool| Ty::Iterator { element: Box::new(item), reversible };
-        match row {
-            Method::IteratorSum => {
-                self.apply(expr, &[], args)?;
-                if !(element.is_integer() || *element == Ty::F64) {
-                    self.checker.mismatch_text(file, span, "an integer or a float element type", &element.name(self.checker.state.design));
-                    return None;
-                }
-                Some(element.clone())
-            }
-            Method::IteratorMap => {
-                let body = self.closure_argument(expr, args, std::slice::from_ref(element), None)?;
-                Some(iterator(body, reversible))
-            }
-            Method::IteratorFilter => {
-                self.closure_argument(expr, args, std::slice::from_ref(element), Some(&Ty::Bool))?;
-                Some(iterator(element.clone(), false))
-            }
-            Method::IteratorAny | Method::IteratorAll => {
-                self.closure_argument(expr, args, std::slice::from_ref(element), Some(&Ty::Bool))?;
-                Some(Ty::Bool)
-            }
-            Method::IteratorFold => self.fold(expr, element, args),
-            Method::IteratorZip => self.zip(expr, element, reversible, args),
-            _ => None,
-        }
-    }
-
-    /// `it.expressions().fold(init, f)` (H.7): `f` takes the accumulator and the element and gives the
-    /// accumulator. An integer literal `init` over an integer element has the element's type.
-    pub(in crate::types) fn fold(&mut self, expr: ExprId, element: &Ty, args: &[Arg]) -> Option<Ty> {
+    /// `it.fold(init, f)` (H.7): `f` takes the accumulator and the element and gives the accumulator, a closure, a function's
+    /// name or a closure variable as the `Fn` bound of its declaration admits. An integer literal `init` over an integer element
+    /// has the element's type, which the inference of a generic method (`A` from `init`) cannot give: a literal is `i32` there.
+    fn fold(&mut self, expr: ExprId, element: &Ty, args: &[Arg]) -> Option<Ty> {
         let file = self.file_of_expr(expr);
         let span = self.state.design.expr_node(expr).span;
         let [init, function] = args else {
@@ -140,7 +134,7 @@ impl ExpressionTyping<'_, '_> {
         } else {
             self.infer(init.value)?
         };
-        self.closure_of(expr, function, &[accumulator.clone(), element.clone()], Some(&accumulator))?;
+        self.check_argument(function.value, &Ty::Fn(vec![accumulator.clone(), element.clone()], Box::new(accumulator.clone())));
         Some(accumulator)
     }
 
@@ -159,29 +153,5 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         Some(Ty::Iterator { element: Box::new(Ty::Tuple(vec![element.clone(), second.clone()])), reversible: reversible && second_reversible })
-    }
-
-    /// The one closure argument of a row: parameters `params`, body checked against `result` when
-    /// given. Gives the body's type.
-    fn closure_argument(&mut self, expr: ExprId, args: &[Arg], params: &[Ty], result: Option<&Ty>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
-        let [function] = args else {
-            self.arity_mismatch(file, span, 1, args);
-            return None;
-        };
-        self.closure_of(expr, function, params, result)
-    }
-
-    /// `argument` as a closure with parameters `params`; a value that is not a closure is outside
-    /// the subset (a function pointer argument is the closure's own form).
-    fn closure_of(&mut self, expr: ExprId, argument: &Arg, params: &[Ty], result: Option<&Ty>) -> Option<Ty> {
-        if !matches!(self.state.design.expr_node(argument.value).kind, ExprKind::Closure { .. }) {
-            let file = self.file_of_expr(expr);
-            self.infer(argument.value);
-            self.checker.refuse(file, self.checker.state.design.expr_node(argument.value).span, ValueForm::IteratorRowWithArgumentThatIsNot);
-            return None;
-        }
-        self.closure_typed(argument.value, params, result)
     }
 }

@@ -119,3 +119,4 @@ si	the International System of Units (the SI suffix letters of a number literal)
 dpwm	digital pulse-width modulator, the buck slice's duty-cycle generator
 pid	proportional-integral-derivative controller, the buck slice's regulator
 variadic	a parameter that takes any number of arguments (the named variadic `..name: F`, Part I 3.2.11)
+revision	a dated change to the specification, whose removed special cases the revision note of the spec index (0.11) lists

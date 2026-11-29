@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use crate::pom::{CallClass, CoreFunctionClass, DeclId, DeclKind, Design, ExprId, ExprKind, PatId, PatKind, Resolution, StmtKind};
 
 use super::AnalogTyping;
+use crate::types::Builtin;
 
 /// What the checker knows of continuity, filled as it goes.
 #[derive(Debug, Default)]
@@ -97,7 +98,7 @@ impl AnalogTyping<'_, '_> {
         match &node.kind {
             ExprKind::Call { class: CallClass::Probe, .. } => return true,
             // `p.inflow()` is a probe of the ammeter branch (§6 rule 5).
-            ExprKind::MethodCall { res: Resolution::Builtin(id), .. } if id.info().name == "inflow" => return true,
+            ExprKind::MethodCall { res: Resolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
             ExprKind::Path(path) => {
                 return match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
                     Some(Resolution::Decl(d)) => match self.state.analog.continuity.inits.get(&d).copied() {

@@ -93,7 +93,7 @@ impl ExpressionTyping<'_, '_> {
             ExprKind::Path(_) if matches!(expected, Ty::Module(_)) && let Some(module) = self.modules().bare_module(expr) => self.modules().template_value(expr, module, &[], Some(expected)),
             // `None` and `Some(e)` where an `Option<T>` is expected.
             ExprKind::Path(_) if matches!(expected, Ty::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
-            ExprKind::Call { args, .. } if matches!(self.callee_resolution_of_call(expr), Some(Resolution::Builtin(id)) if id.info().name == "Some") => match expected {
+            ExprKind::Call { args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
                 Ty::Option(inner) => self.some(expr, args, Some(inner)),
                 _ => self.some(expr, args, None),
             },
@@ -348,7 +348,7 @@ impl ExpressionTyping<'_, '_> {
                     return self.operator_call(whole, operator, lhs, ty, Some(rhs));
                 }
                 match first_ty {
-                    Some(t @ (Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::Str)) => self.check(second, &t),
+                    Some(t @ (Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } | Ty::Str)) => self.check(second, &t),
                     // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array or an `Option` compares
                     // when it implements `PartialEq`.
                     Some(t) if t.is_composite() || matches!(t, Ty::Param(_)) => {
@@ -659,6 +659,12 @@ impl ExpressionTyping<'_, '_> {
         match res {
             // `T::WIDTH` (§2): the level count of the owner's `Repr`, which the core knows for every type that has one
             Resolution::Decl(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::ReprWidth) => self.repr_width_path(expr, decl, file, node.span),
+            // `None` with no `Option<T>` expected: no type to give it
+            Resolution::Decl(decl) if self.state.design.language_items().item(decl) == Some(LanguageItem::OptionNone) => {
+                let message = "`None` has no type here: write it where an `Option<T>` is expected";
+                self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
+                None
+            }
             Resolution::Decl(decl) => {
                 let kind = self.state.design.decl_data(decl).kind.clone();
                 match kind {
@@ -687,11 +693,6 @@ impl ExpressionTyping<'_, '_> {
                 }
             }
             Resolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(Ty::AnyNode),
-            Resolution::Builtin(id) if id.info().name == "None" => {
-                let message = "`None` has no type here: write it where an `Option<T>` is expected";
-                self.report(file, Diagnostic::new("E0180", format!("mismatched types: {message}"), node.span, "`Option` of what?"));
-                None
-            }
             Resolution::Builtin(id) => {
                 self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
                 None

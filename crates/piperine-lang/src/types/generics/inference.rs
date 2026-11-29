@@ -78,6 +78,16 @@ impl<'s> Inference<'s> {
                     self.found.bind(*parameter, GenericValue::Const(width));
                 }
             }
+            // `Float<N>` meeting `f32` gives `N = 32`; meeting `Float<M>` gives `N = M`
+            (Ty::GenericFloat { width: ConstTerm::Param(parameter) }, found) if self.owns(*parameter) && self.found.get(*parameter).is_none() => {
+                let width = match found {
+                    Ty::GenericFloat { width } => Some(width.clone()),
+                    other => other.float_width().map(|width| ConstTerm::Value(i128::from(width))),
+                };
+                if let Some(width) = width {
+                    self.found.bind(*parameter, GenericValue::Const(width));
+                }
+            }
             (Ty::Tuple(declared), Ty::Tuple(given)) if declared.len() == given.len() => declared.iter().zip(given).for_each(|(declared, given)| self.unify(declared, given)),
             (Ty::Fn(declared, declared_result), Ty::Fn(given, given_result)) if declared.len() == given.len() => {
                 declared.iter().zip(given).for_each(|(declared, given)| self.unify(declared, given));
@@ -113,6 +123,18 @@ impl<'s> Inference<'s> {
         self.found.bind(*parameter, GenericValue::Const(term));
     }
 
+    /// After a mismatch was reported: the open parameters of `declared` take `given`, so that the one error is the only one (a
+    /// parameter nothing gives would be `E0181` on top of it).
+    pub(in crate::types) fn settle_open_parameters(&mut self, declared: &Ty, given: &Ty) {
+        match declared {
+            Ty::Param(parameter) if self.owns(*parameter) && self.found.get(*parameter).is_none() => self.found.bind(*parameter, GenericValue::Type(given.clone())),
+            Ty::Fn(parameters, result) => parameters.iter().chain(std::iter::once(&**result)).for_each(|part| self.settle_open_parameters(part, given)),
+            Ty::Option(inner) | Ty::Array(inner, _) => self.settle_open_parameters(inner, given),
+            Ty::Tuple(items) => items.iter().for_each(|item| self.settle_open_parameters(item, given)),
+            _ => {}
+        }
+    }
+
     /// Whether `parameter` is one of the function's own parameters.
     fn owns(&self, parameter: DeclId) -> bool {
         self.signature.parameters().iter().any(|own| own.decl == parameter)
@@ -144,7 +166,7 @@ impl GenericsSolver<'_, '_> {
         let args = record_call.as_ref().map_or(args, |record_call| record_call.bound.as_slice());
         self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
         self.argument_types(&mut inference, &params, args);
-        self.callable_arguments(&mut inference, &params, args);
+        self.callable_arguments(&mut inference, &params, args, &Substitution::new());
         if let Some(expected) = self.state.values.take_expected_call_type(expr) {
             inference.unify(&ret, &expected);
         }
@@ -156,6 +178,25 @@ impl GenericsSolver<'_, '_> {
         let ret = self.substitute(&substitution, &ret);
         self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), Box::new(ret.clone())));
         self.expressions().finish_call(expr, callee, function, params, ret, args, false)
+    }
+
+    /// The arguments a call of the generic method `function` gives its own parameters (§3.8.5): learnt from the arguments
+    /// `args` of the parameters `params` after `self` (the `impl`'s parameters already replaced, by `outer`) and from the type
+    /// the call is expected to have, as for a generic function; a closure or a function passed for a parameter bounded by
+    /// `Fn(A) -> R` is recorded as itself (D9). Gives the substitution of the parameters and the arguments in their order.
+    /// `None` when one cannot be found (`E0181`) or one does not satisfy its bound (`E0187`).
+    pub(in crate::types) fn method_arguments(&mut self, expr: ExprId, function: DeclId, (params, ret): (&[Ty], &Ty), outer: &Substitution, args: &[Arg], (file, span): (FileId, Span)) -> Option<(Substitution, Vec<GenericValue>)> {
+        let signature = self.generic_signature(function);
+        let mut inference = Inference::new(&signature);
+        self.argument_types(&mut inference, params, args);
+        self.callable_arguments(&mut inference, params, args, outer);
+        if let Some(expected) = self.state.values.take_expected_call_type(expr) {
+            inference.unify(ret, &expected);
+        }
+        let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| self.recorded_argument(parameter, params, args, &substitution)).collect();
+        self.arguments_satisfy_bounds(&signature, &arguments, function, file, span)?;
+        Some((substitution, arguments))
     }
 
     /// The argument the instantiation records for `parameter`: the closure or the function a call
@@ -230,24 +271,66 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// Types the arguments passed for parameters bounded by `Fn(A) -> R` last, against the function
-    /// type the bound writes with what is known substituted (§3.8.6): a closure with parameters of
-    /// no written type takes them from it, a `fn` name or a typed closure gives its own, and what
-    /// it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
-    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg]) {
+    /// type the bound writes with what is known substituted (§3.8.6), and the parameters of an enclosing item by `outer` (the
+    /// `impl` of a generic method): a closure with parameters of no written type takes them from it, a `fn` name or a typed
+    /// closure gives its own, and what it gives is learnt in turn (`F: Fn(T) -> U` finds `U` from the closure's result).
+    fn callable_arguments(&mut self, inference: &mut Inference<'_>, params: &[Ty], args: &[Arg], outer: &Substitution) {
         for (arg, declared) in args.iter().zip(params) {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
+            let wanted = outer.apply(&wanted);
             let expected = inference.found().apply(&wanted);
             let ty = if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);
                 self.state.result.exprs[arg.value.index()].clone()
+            } else if let (Ty::Fn(parameters, _), Some(closure)) = (&expected, self.expressions().closure_expr(arg.value))
+                && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
+            {
+                // only the result is open (`map<U, F: Fn(T) -> U>`): the closure takes its parameters from the bound and its body gives the result
+                self.expressions().closure_typed(closure, parameters, None);
+                let typed = self.state.result.exprs[closure.index()].clone();
+                if self.closure_result_mismatch(closure, &expected, typed.as_ref())
+                    && let Some(Ty::Fn(_, found)) = &typed
+                {
+                    inference.settle_open_parameters(&expected, found);
+                }
+                typed
             } else {
-                self.expressions().infer(arg.value)
+                let given = self.expressions().infer(arg.value);
+                self.function_parameters_fit(arg.value, &expected, given.as_ref(), inference);
+                given
             };
             if let Some(ty) = ty {
                 inference.unify(declared, &ty);
                 inference.unify(&wanted, &ty);
             }
         }
+    }
+
+    /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only
+    /// the result of the bound open: `E0180`, as it is where the result is known (§3.8.6).
+    fn function_parameters_fit(&mut self, argument: ExprId, expected: &Ty, given: Option<&Ty>, inference: &mut Inference<'_>) {
+        let (Ty::Fn(wanted, _), Some(given @ Ty::Fn(found, _))) = (expected, given) else { return };
+        if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
+            return;
+        }
+        let (file, span) = (self.file_of_expr(argument), self.state.design.expr_node(argument).span);
+        let names: Vec<String> = wanted.iter().map(|parameter| parameter.name(self.state.design)).collect();
+        let (wanted_text, given_text) = (format!("a function of ({})", names.join(", ")), given.name(self.state.design));
+        self.expressions().mismatch_text(file, span, &wanted_text, &given_text);
+        inference.settle_open_parameters(expected, &Ty::Unit);
+    }
+
+    /// A closure whose body is of another kind of type than the bound's result names (`Option<U>` and a `u8`): `E0180`, as a
+    /// closure against a result already known, where the open parameter alone would leave only `E0181`.
+    /// Whether it reported one.
+    fn closure_result_mismatch(&mut self, closure: ExprId, expected: &Ty, typed: Option<&Ty>) -> bool {
+        let (Ty::Fn(_, wanted), Some(Ty::Fn(_, found))) = (expected, typed) else { return false };
+        if matches!(**wanted, Ty::Param(_)) || std::mem::discriminant(&**wanted) == std::mem::discriminant(&**found) {
+            return false;
+        }
+        let (file, span) = (self.file_of_expr(closure), self.state.design.expr_node(closure).span);
+        self.expressions().mismatch(file, span, wanted, found);
+        true
     }
 
     /// The function type `declared` is bound to when it is a type parameter bounded by `Fn(A) -> R`.
@@ -260,7 +343,7 @@ impl GenericsSolver<'_, '_> {
     fn mentions_open_parameter(&self, declared: &Ty, inference: &Inference<'_>) -> bool {
         match declared {
             Ty::Param(parameter) => inference.open().iter().any(|open| open.decl == *parameter),
-            Ty::GenericInteger { width: ConstTerm::Param(parameter), .. } => inference.open().iter().any(|open| open.decl == *parameter),
+            Ty::GenericInteger { width: ConstTerm::Param(parameter), .. } | Ty::GenericFloat { width: ConstTerm::Param(parameter) } => inference.open().iter().any(|open| open.decl == *parameter),
             Ty::Struct(nominal) | Ty::Enum(nominal) => nominal.arguments.iter().any(|argument| match argument {
                 GenericValue::Type(ty) => self.mentions_open_parameter(ty, inference),
                 GenericValue::Const(ConstTerm::Param(parameter)) => inference.open().iter().any(|open| open.decl == *parameter),

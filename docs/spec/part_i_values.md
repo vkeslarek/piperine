@@ -50,7 +50,9 @@ A **value type** is one of the kinds below. Only a type that implements `Repr`
   `value` of a nature ([§4](part_ii_carriers.md#4-natures)).
 - **§1 rule 5.** `uN` and `iN` are aliases of `UInt<N>` and `Int<N>` for `N` in 1..=128. `fN`
   is an alias of `Float<N>`. The width of `UInt<N>` and `Int<N>` is any const expression
-  `N >= 1`.
+  `N >= 1`. The width of `Float<N>` may name a const parameter of a generic item
+  (`impl<const N: usize> Float<N>`): it is the float of the width an instantiation gives, one of
+  16, 32, 64 and 128, and a type that agrees with no float width fits none.
 - **§1 rule 6.** Integer arithmetic wraps modulo `2^N` in every build. `Int<N>` is two's
   complement. There is no overflow error.
 - **§1 rule 7.** An integer literal has an integer type and a float literal a float type
@@ -218,7 +220,10 @@ type           ::= path
   and a closure are values in the same way; none of the three has `Repr`
   ([§1](#1-value-types) rules 8 and 9).
 - **§1.2.8** `Option<T>` is the enum with the variants `None` and `Some(T)`
-  ([§1.3](#13-structs-and-enums)). `Option`, `Some` and `None` are prelude names.
+  ([§1.3](#13-structs-and-enums)), declared in the standard library
+  ([§22.11](part_vii_stdlib.md#2211-option)). `Option`, `Some` and `None` are prelude names. `?`
+  ([§1.8](#18-control-flow)), a trailing parameter left out (§3.2.2) and the implicit `Some` of
+  an argument (§3.2.3) name that declaration; a model's own `Option` is another enum.
 - **§1.2.9** `str` is the type of a string: a sequence of Unicode scalar values. It is a
   value type without `Repr`. Every string is the text of a literal
   ([§1](#1-value-types) rule 8), so its length is fixed at elaboration and is not part of the
@@ -272,7 +277,7 @@ A `struct` and an `enum` declare a new value type. A `struct` with a carrier fie
 **Syntax**
 
 ```
-struct_decl    ::= 'struct' IDENT generics? ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' ';' | ';' )
+struct_decl    ::= ( 'extern' STRING )? 'struct' IDENT generics? ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' ';' | ';' )
 tuple_field    ::= attrs 'pub'? type
 enum_decl      ::= 'enum' IDENT generics? '{' ( variant ',' )* '}'
 variant        ::= attrs IDENT ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' )? ( '=' expr )?
@@ -320,7 +325,7 @@ struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0186` | a field or a variant declared twice; a struct expression that leaves a field out, names one twice or names one the type does not have; a field access or tuple index the type does not have; a type that contains itself (§1.3.8); a discriminant on an enum that has a variant with fields | elaboration |
+| `E0186` | a field or a variant declared twice; a struct expression that leaves a field out, names one twice or names one the type does not have; a struct expression, a constructor call or a unit value of an `extern "intrinsic"` struct ([§3](#3-functions) rule 10); a field access or tuple index the type does not have; a type that contains itself (§1.3.8); a discriminant on an enum that has a variant with fields | elaboration |
 
 **Examples**
 
@@ -503,8 +508,9 @@ The table gives the operators from the tightest binding to the loosest.
   ([§3.7.8](#37-traits)). On a carrier the order is that of [§3.1.7](#31-impl). A name none
   of them has does not resolve (`E0161`).
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
-  `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type. A range is a
-  value of a range type, which no source text can name; its methods are those of
+  `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a
+  value of the type `Range<T>`, declared in the standard library
+  ([§22.10](part_vii_stdlib.md#2210-arrays-ranges-and-iterators)); a model writes the type nowhere (H.9). Its methods are those of
   [Appendix H](appendix_h_library.md), H.6, and `a..b` and `a..=b` over an integer type are
   iterators (H.7).
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
@@ -961,7 +967,21 @@ of the functions it calls. A function may belong to several classes; the restric
   An `extern "intrinsic" fn` has no body, is not restricted to scalar types, takes no
   `#[derivative]`, and has the contract its entry in Part VII gives. `"intrinsic"` also marks a
   module of `std` ([§8.5.17](part_iii_structure.md#85-run-settings-and-extern-modules)): the
-  core modules.
+  core modules; and a struct of `std` whose layout the core provides, written
+  `extern "intrinsic" struct Name<T>;` with no field and the ABI `"intrinsic"` alone: the core
+  makes its values and no struct expression makes one (`E0186`). A function of an inherent `impl`
+  of `std` may be `extern "intrinsic"` too: a method whose body the core provides, found by the
+  ordinary method lookup ([§3.7.8](#37-traits)) and typed from its declared signature, the
+  methods of Appendix H (Part VII §22.10 to §22.12): a generic one has its own parameters
+  inferred as any generic method does, so a bound `F: Fn(T) -> U` admits a closure, a
+  function's name or a closure variable (`and_then` alone wants a closure literal, because a function whose result is an `Option` is no value: a name or a closure variable passed to it checks and is `P0001` at elaboration); a bound of its `impl` (`T: PartialEq` of an array's
+  `contains`) is a bound like any other (`E0187`); an `Iterator<T>` a method yields is
+  reversible as Appendix H.7 rule 3 says, which the type `Iterator<T>` does not write. Three rows
+  are typed by their contract instead, because no signature of §3 states it: `sum` (its element
+  is an integer or a float, H.7 rule 3), `fold` (an integer literal accumulator takes the
+  element's type) and `zip` (its argument is an iterator or an integer range, H.6 rule 3),
+  each giving the result type its declaration writes. The items `extern "intrinsic"` may mark are a
+  function, a method, a module and a struct.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.
@@ -1006,7 +1026,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit` written directly in such a position is `E0450` or `E0601` | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
-| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, the ABI `"intrinsic"` on a function or a module outside the crate `std`, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
+| `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct, the ABI `"intrinsic"` on a function, a module or a struct outside the crate `std`, an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
 | `E0126` | a recursion reached from `analog` that elaboration cannot unroll | elaboration |
 | `E0127` | a `where` on a function that is false for an instantiation | elaboration |
 
@@ -1692,7 +1712,9 @@ generic_arg    ::= type | literal | '-' literal | block
 
 - **§3.8.1** A `fn`, a `struct`, an `enum`, a `trait`, an `impl`, a `nature` and a `module` may
   have a generic parameter list. A parameter is a type parameter, `T`, or a const parameter,
-  `const N: u32`. There are no lifetime parameters.
+  `const N: u32`. There are no lifetime parameters. A method is a `fn` and may have a list of its
+  own beside its `impl`'s: a call takes the `impl`'s arguments from the receiver and the method's
+  from its arguments (§3.8.7), and the method runs for both lists.
 - **§3.8.2** A type parameter may have bounds, `T: Repr + PartialEq`, and a default, `T = bool`. It
   stands for a value type, or for a nature when it is bound by `Nature`
   ([§4](part_ii_carriers.md#4-natures) rule 11), or for a module when it is bound by `Fn(P)`

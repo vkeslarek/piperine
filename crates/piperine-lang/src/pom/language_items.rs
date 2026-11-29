@@ -3,8 +3,8 @@
 //! Each one is found **once**, by its path from the root of `std`, when the design is resolved; from then on the
 //! compiler compares declaration ids, never names. A model's own item of the same name is another declaration with
 //! another id, so it is the model's (shadowing needs no rule). This file holds the only table from a `std` path to a
-//! [`LanguageItem`]; a later item is one more variant, one more row of [`LanguageItem::PATHS`] and one more arm of
-//! [`LanguageItem::is_declared_by`].
+//! [`LanguageItem`]; a later item is one more variant and one more row of [`LanguageItem::PATHS`], which names its path
+//! and the [`ItemShape`] of its declaration.
 
 use std::collections::BTreeMap;
 
@@ -85,6 +85,10 @@ pub enum LanguageItem {
     Integer,
     /// `std::traits::Default::default`, the default value (H.8 rule 4).
     DefaultFunction,
+    /// `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8).
+    ResolveFunction,
+    /// `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4).
+    Prelude,
     /// `std::traits::From::from`, the conversion (H.8 rule 8).
     FromFunction,
     /// `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2).
@@ -161,95 +165,371 @@ pub enum LanguageItem {
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
     Noise,
+    /// `std::sequences::Range`, the type of a range expression (§1.5.11, H.6).
+    Range,
+    /// `std::option::Option`, the optional value (§1, §3.2, H.4).
+    Option,
+    /// `std::option::Option::None`, no value (§3.3).
+    OptionNone,
+    /// `std::option::Option::Some`, a value (§3.3).
+    OptionSome,
+    /// `std::numbers::Float::abs`, the absolute value (H.2).
+    FloatAbs,
+    /// `std::numbers::Float::sqrt`, the square root, NaN below zero (H.2).
+    FloatSqrt,
+    /// `std::numbers::Float::powf`, the value raised to a float power (H.2).
+    FloatPowf,
+    /// `std::numbers::Float::powi`, the value raised to an integer power (H.2).
+    FloatPowi,
+    /// `std::numbers::Float::exp`, `e` raised to the value (H.2).
+    FloatExp,
+    /// `std::numbers::Float::ln`, the natural logarithm (H.2).
+    FloatLn,
+    /// `std::numbers::Float::log10`, the base-10 logarithm (H.2).
+    FloatLog10,
+    /// `std::numbers::Float::log2`, the base-2 logarithm (H.2).
+    FloatLog2,
+    /// `std::numbers::Float::sin`, the sine, in radians (H.2).
+    FloatSin,
+    /// `std::numbers::Float::cos`, the cosine, in radians (H.2).
+    FloatCos,
+    /// `std::numbers::Float::tan`, the tangent, in radians (H.2).
+    FloatTan,
+    /// `std::numbers::Float::asin`, the arcsine (H.2).
+    FloatAsin,
+    /// `std::numbers::Float::acos`, the arccosine (H.2).
+    FloatAcos,
+    /// `std::numbers::Float::atan`, the arctangent (H.2).
+    FloatAtan,
+    /// `std::numbers::Float::atan2`, the angle of the point `(x, self)`, from `-π` to `π` (H.2).
+    FloatAtan2,
+    /// `std::numbers::Float::sinh`, the hyperbolic sine (H.2).
+    FloatSinh,
+    /// `std::numbers::Float::cosh`, the hyperbolic cosine (H.2).
+    FloatCosh,
+    /// `std::numbers::Float::tanh`, the hyperbolic tangent (H.2).
+    FloatTanh,
+    /// `std::numbers::Float::floor`, the greatest integer not above the value (H.2).
+    FloatFloor,
+    /// `std::numbers::Float::ceil`, the least integer not below the value (H.2).
+    FloatCeil,
+    /// `std::numbers::Float::round`, the nearest integer, a tie going away from zero (H.2).
+    FloatRound,
+    /// `std::numbers::Float::trunc`, the integer part, toward zero (H.2).
+    FloatTrunc,
+    /// `std::numbers::Float::fract`, the value minus its `trunc` (H.2).
+    FloatFract,
+    /// `std::numbers::Float::min`, the lesser of the two (H.2).
+    FloatMin,
+    /// `std::numbers::Float::max`, the greater of the two (H.2).
+    FloatMax,
+    /// `std::numbers::Float::clamp`, the value held between `lo` and `hi`; panics if `lo > hi` (H.2).
+    FloatClamp,
+    /// `std::numbers::Float::signum`, `1.0`, `-1.0` or NaN, by the sign of the value (H.2).
+    FloatSignum,
+    /// `std::numbers::Float::rem_euclid`, the remainder `r` with `0 <= r < |d|` (H.2).
+    FloatRemEuclid,
+    /// `std::numbers::Float::hypot`, the square root of the sum of the squares, without overflow (H.2).
+    FloatHypot,
+    /// `std::numbers::Float::is_nan`, whether the value is NaN (H.2).
+    FloatIsNan,
+    /// `std::numbers::Float::is_finite`, whether the value is neither NaN nor an infinity (H.2).
+    FloatIsFinite,
+    /// `std::numbers::Float::is_infinite`, whether the value is an infinity (H.2).
+    FloatIsInfinite,
+    /// `std::numbers::UInt::min`, the lesser of the two (H.1).
+    UnsignedMin,
+    /// `std::numbers::UInt::max`, the greater of the two (H.1).
+    UnsignedMax,
+    /// `std::numbers::UInt::clamp`, the value held between `lo` and `hi`; panics if `lo > hi` (H.1).
+    UnsignedClamp,
+    /// `std::numbers::UInt::pow`, the value raised to `e`, wrapping (H.1).
+    UnsignedPow,
+    /// `std::numbers::UInt::rem_euclid`, the remainder `r` with `0 <= r < |d|`; panics if `d` is zero (H.1).
+    UnsignedRemEuclid,
+    /// `std::numbers::UInt::checked_add`, `Some` of the sum, `None` on overflow (H.1).
+    UnsignedCheckedAdd,
+    /// `std::numbers::UInt::checked_sub`, `Some` of the difference, `None` on overflow (H.1).
+    UnsignedCheckedSub,
+    /// `std::numbers::UInt::checked_mul`, `Some` of the product, `None` on overflow (H.1).
+    UnsignedCheckedMul,
+    /// `std::numbers::UInt::saturating_add`, the sum, clamped at the bounds of the type (H.1).
+    UnsignedSaturatingAdd,
+    /// `std::numbers::UInt::saturating_sub`, the difference, clamped at the bounds of the type (H.1).
+    UnsignedSaturatingSub,
+    /// `std::numbers::UInt::saturating_mul`, the product, clamped at the bounds of the type (H.1).
+    UnsignedSaturatingMul,
+    /// `std::numbers::Int::abs`, the absolute value; the least value wraps to itself (H.1).
+    SignedAbs,
+    /// `std::numbers::Int::signum`, `-1`, `0` or `1`, by the sign of the value (H.1).
+    SignedSignum,
+    /// `std::numbers::Int::min`, the lesser of the two (H.1).
+    SignedMin,
+    /// `std::numbers::Int::max`, the greater of the two (H.1).
+    SignedMax,
+    /// `std::numbers::Int::clamp`, the value held between `lo` and `hi`; panics if `lo > hi` (H.1).
+    SignedClamp,
+    /// `std::numbers::Int::pow`, the value raised to `e`, wrapping (H.1).
+    SignedPow,
+    /// `std::numbers::Int::rem_euclid`, the remainder `r` with `0 <= r < |d|`; panics if `d` is zero (H.1).
+    SignedRemEuclid,
+    /// `std::numbers::Int::checked_add`, `Some` of the sum, `None` on overflow (H.1).
+    SignedCheckedAdd,
+    /// `std::numbers::Int::checked_sub`, `Some` of the difference, `None` on overflow (H.1).
+    SignedCheckedSub,
+    /// `std::numbers::Int::checked_mul`, `Some` of the product, `None` on overflow (H.1).
+    SignedCheckedMul,
+    /// `std::numbers::Int::saturating_add`, the sum, clamped at the bounds of the type (H.1).
+    SignedSaturatingAdd,
+    /// `std::numbers::Int::saturating_sub`, the difference, clamped at the bounds of the type (H.1).
+    SignedSaturatingSub,
+    /// `std::numbers::Int::saturating_mul`, the product, clamped at the bounds of the type (H.1).
+    SignedSaturatingMul,
+    /// `std::numbers::bool::then`, `Some(f())` when true, `None` otherwise; `f` is called only when true (H.3).
+    BoolThen,
+    /// `std::numbers::bool::then_some`, `Some(v)` when true, `None` otherwise (H.3).
+    BoolThenSome,
+    /// `std::option::Option::is_some`, whether the value is a `Some` (H.4).
+    OptionIsSome,
+    /// `std::option::Option::is_none`, whether the value is `None` (H.4).
+    OptionIsNone,
+    /// `std::option::Option::unwrap`, the payload of a `Some`; panics on `None` (§1 rule 11) (H.4).
+    OptionUnwrap,
+    /// `std::option::Option::expect`, the payload of a `Some`; panics on `None` with `msg` (H.4).
+    OptionExpect,
+    /// `std::option::Option::unwrap_or`, the payload of a `Some`, `d` on `None`; `d` is always evaluated (H.4).
+    OptionUnwrapOr,
+    /// `std::option::Option::unwrap_or_else`, the payload of a `Some`, `f()` on `None`; `f` is called only then (H.4).
+    OptionUnwrapOrElse,
+    /// `std::option::Option::map`, `Some(f(v))` for `Some(v)`, `None` for `None` (H.4).
+    OptionMap,
+    /// `std::option::Option::and_then`, `f(v)` for `Some(v)`, `None` for `None` (H.4).
+    OptionAndThen,
+    /// `std::option::Option::or`, the value when it is a `Some`, `o` otherwise (H.4).
+    OptionOr,
+    /// `std::sequences::[T; N]::len`, the number of elements, `N` (H.5).
+    ArrayLen,
+    /// `std::sequences::[T; N]::is_empty`, whether the array has no element (H.5).
+    ArrayIsEmpty,
+    /// `std::sequences::[T; N]::iter`, the elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3) (H.5).
+    ArrayIter,
+    /// `std::sequences::[T; N]::contains`, whether some element equals `x` under `==`; `T` implements `PartialEq` (H.5).
+    ArrayContains,
+    /// `std::sequences::[T; N]::first`, `Some` of element 0, `None` for an empty array (H.5).
+    ArrayFirst,
+    /// `std::sequences::[T; N]::last`, `Some` of the last element, `None` for an empty array (H.5).
+    ArrayLast,
+    /// `std::sequences::[T; N]::get`, `Some` of element `i`, `None` past the end; it never panics (H.5).
+    ArrayGet,
+    /// `std::sequences::Range::contains`, whether `x` lies between the bounds the range has (H.6).
+    RangeContains,
+    /// `std::sequences::Range::is_empty`, whether no value lies between the bounds (H.6).
+    RangeIsEmpty,
+    /// `std::sequences::Iterator::map`, `f(x)` for each element `x` (H.7).
+    IteratorMap,
+    /// `std::sequences::Iterator::filter`, the elements for which `f` is true (H.7).
+    IteratorFilter,
+    /// `std::sequences::Iterator::fold`, `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
+    IteratorFold,
+    /// `std::sequences::Iterator::sum`, the elements added with `+` from zero; `T` is an integer or a float type (H.7).
+    IteratorSum,
+    /// `std::sequences::Iterator::count`, the number of elements (H.7).
+    IteratorCount,
+    /// `std::sequences::Iterator::zip`, the pairs of the elements at the same position, ending when either ends (H.7).
+    IteratorZip,
+    /// `std::sequences::Iterator::enumerate`, `(k, x)` with `k` counting from 0 (H.7).
+    IteratorEnumerate,
+    /// `std::sequences::Iterator::rev`, the same elements from the last to the first, on an iterator H.7 rule 3 allows (H.7).
+    IteratorRev,
+    /// `std::sequences::Iterator::any`, whether `f` is true for some element, stopping at the first (H.7).
+    IteratorAny,
+    /// `std::sequences::Iterator::all`, whether `f` is true for every element, stopping at the first for which it is false (H.7).
+    IteratorAll,
+    /// `std::sequences::Iterator`, the type of an iterator (H.7).
+    Iterator,
 }
 
 impl LanguageItem {
-    /// Every language item with the path of its declaration from the root of `std`, one row per item.
-    pub const PATHS: [(LanguageItem, &'static str); 72] = [
-        (LanguageItem::ParseTable, "io::parse_table"),
-        (LanguageItem::ParseHex, "io::parse_hex"),
-        (LanguageItem::TableModel, "analog::table_model"),
-        (LanguageItem::LogicFunction, "values::logic"),
-        (LanguageItem::MatchesBits, "values::matches_bits"),
-        (LanguageItem::Logic, "logic::Logic"),
-        (LanguageItem::RecordValue, "records::RecordValue"),
-        (LanguageItem::RecordFields, "records::RecordFields"),
-        (LanguageItem::Emit, "records::emit"),
-        (LanguageItem::Finish, "io::finish"),
-        (LanguageItem::Check, "io::check"),
-        (LanguageItem::IncludeStr, "io::include_str"),
-        (LanguageItem::Repr, "traits::Repr"),
-        (LanguageItem::ReprWidth, "traits::Repr::WIDTH"),
-        (LanguageItem::ReprEncode, "traits::Repr::encode"),
-        (LanguageItem::ReprDecode, "traits::Repr::decode"),
-        (LanguageItem::PartialEq, "traits::PartialEq"),
-        (LanguageItem::Eq, "traits::Eq"),
-        (LanguageItem::PartialOrd, "traits::PartialOrd"),
-        (LanguageItem::Ord, "traits::Ord"),
-        (LanguageItem::Default, "traits::Default"),
-        (LanguageItem::Debug, "traits::Debug"),
-        (LanguageItem::Hash, "traits::Hash"),
-        (LanguageItem::From, "traits::From"),
-        (LanguageItem::BitAnd, "traits::BitAnd"),
-        (LanguageItem::BitOr, "traits::BitOr"),
-        (LanguageItem::BitXor, "traits::BitXor"),
-        (LanguageItem::Not, "traits::Not"),
-        (LanguageItem::Shl, "traits::Shl"),
-        (LanguageItem::Shr, "traits::Shr"),
-        (LanguageItem::Resolve, "traits::Resolve"),
-        (LanguageItem::TableRow, "io::TableRow"),
-        (LanguageItem::Integer, "io::Integer"),
-        (LanguageItem::DefaultFunction, "traits::Default::default"),
-        (LanguageItem::FromFunction, "traits::From::from"),
-        (LanguageItem::EqualFunction, "traits::PartialEq::eq"),
-        (LanguageItem::NotEqualFunction, "traits::PartialEq::ne"),
-        (LanguageItem::BitAndFunction, "traits::BitAnd::bitand"),
-        (LanguageItem::BitOrFunction, "traits::BitOr::bitor"),
-        (LanguageItem::BitXorFunction, "traits::BitXor::bitxor"),
-        (LanguageItem::NotFunction, "traits::Not::not"),
-        (LanguageItem::ShlFunction, "traits::Shl::shl"),
-        (LanguageItem::ShrFunction, "traits::Shr::shr"),
-        (LanguageItem::Analysis, "core::Analysis"),
-        (LanguageItem::AnalysisDc, "core::Analysis::Dc"),
-        (LanguageItem::AnalysisTransient, "core::Analysis::Transient"),
-        (LanguageItem::AnalysisAc, "core::Analysis::Ac"),
-        (LanguageItem::AnalysisNoise, "core::Analysis::Noise"),
-        (LanguageItem::Probe, "core::Probe"),
-        (LanguageItem::Temperature, "core::temperature"),
-        (LanguageItem::Simparam, "core::simparam"),
-        (LanguageItem::AnalysisFunction, "core::analysis"),
-        (LanguageItem::CoreSolve, "core::solve"),
-        (LanguageItem::Potential, "core::solve::potential"),
-        (LanguageItem::Flow, "core::solve::flow"),
-        (LanguageItem::Now, "core::solve::now"),
-        (LanguageItem::Frequency, "core::solve::freq"),
-        (LanguageItem::Gmin, "core::solve::gmin"),
-        (LanguageItem::SourceScale, "core::solve::source_scale"),
-        (LanguageItem::IsStatic, "core::solve::is_static"),
-        (LanguageItem::CoreAnalog, "core::analog"),
-        (LanguageItem::Ddx, "core::analog::ddx"),
-        (LanguageItem::AcStim, "core::analog::ac_stim"),
-        (LanguageItem::BoundStep, "core::analog::bound_step"),
-        (LanguageItem::Cross, "core::cross"),
-        (LanguageItem::At, "core::at"),
-        (LanguageItem::Settle, "core::settle"),
-        (LanguageItem::CoreStructure, "core::structure"),
-        (LanguageItem::Ddt, "core::structure::ddt"),
-        (LanguageItem::Delay, "core::structure::delay"),
-        (LanguageItem::Limit, "core::structure::limit"),
-        (LanguageItem::Noise, "core::structure::noise"),
+    /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
+    /// one row per item.
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 165] = [
+        (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
+        (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
+        (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
+        (LanguageItem::LogicFunction, "values::logic", ItemShape::Function),
+        (LanguageItem::MatchesBits, "values::matches_bits", ItemShape::Function),
+        (LanguageItem::Logic, "logic::Logic", ItemShape::Struct),
+        (LanguageItem::RecordValue, "records::RecordValue", ItemShape::Trait),
+        (LanguageItem::RecordFields, "records::RecordFields", ItemShape::Trait),
+        (LanguageItem::Emit, "records::emit", ItemShape::Function),
+        (LanguageItem::Finish, "io::finish", ItemShape::Function),
+        (LanguageItem::Check, "io::check", ItemShape::Function),
+        (LanguageItem::IncludeStr, "io::include_str", ItemShape::Function),
+        (LanguageItem::Repr, "traits::Repr", ItemShape::Trait),
+        (LanguageItem::ReprWidth, "traits::Repr::WIDTH", ItemShape::Const),
+        (LanguageItem::ReprEncode, "traits::Repr::encode", ItemShape::Function),
+        (LanguageItem::ReprDecode, "traits::Repr::decode", ItemShape::Function),
+        (LanguageItem::PartialEq, "traits::PartialEq", ItemShape::Trait),
+        (LanguageItem::Eq, "traits::Eq", ItemShape::Trait),
+        (LanguageItem::PartialOrd, "traits::PartialOrd", ItemShape::Trait),
+        (LanguageItem::Ord, "traits::Ord", ItemShape::Trait),
+        (LanguageItem::Default, "traits::Default", ItemShape::Trait),
+        (LanguageItem::Debug, "traits::Debug", ItemShape::Trait),
+        (LanguageItem::Hash, "traits::Hash", ItemShape::Trait),
+        (LanguageItem::From, "traits::From", ItemShape::Trait),
+        (LanguageItem::BitAnd, "traits::BitAnd", ItemShape::Trait),
+        (LanguageItem::BitOr, "traits::BitOr", ItemShape::Trait),
+        (LanguageItem::BitXor, "traits::BitXor", ItemShape::Trait),
+        (LanguageItem::Not, "traits::Not", ItemShape::Trait),
+        (LanguageItem::Shl, "traits::Shl", ItemShape::Trait),
+        (LanguageItem::Shr, "traits::Shr", ItemShape::Trait),
+        (LanguageItem::Resolve, "traits::Resolve", ItemShape::Trait),
+        (LanguageItem::TableRow, "io::TableRow", ItemShape::Trait),
+        (LanguageItem::Integer, "io::Integer", ItemShape::Trait),
+        (LanguageItem::DefaultFunction, "traits::Default::default", ItemShape::Function),
+        (LanguageItem::ResolveFunction, "traits::Resolve::resolve", ItemShape::Function),
+        (LanguageItem::Prelude, "prelude", ItemShape::Namespace),
+        (LanguageItem::FromFunction, "traits::From::from", ItemShape::Function),
+        (LanguageItem::EqualFunction, "traits::PartialEq::eq", ItemShape::Function),
+        (LanguageItem::NotEqualFunction, "traits::PartialEq::ne", ItemShape::Function),
+        (LanguageItem::BitAndFunction, "traits::BitAnd::bitand", ItemShape::Function),
+        (LanguageItem::BitOrFunction, "traits::BitOr::bitor", ItemShape::Function),
+        (LanguageItem::BitXorFunction, "traits::BitXor::bitxor", ItemShape::Function),
+        (LanguageItem::NotFunction, "traits::Not::not", ItemShape::Function),
+        (LanguageItem::ShlFunction, "traits::Shl::shl", ItemShape::Function),
+        (LanguageItem::ShrFunction, "traits::Shr::shr", ItemShape::Function),
+        (LanguageItem::Analysis, "core::Analysis", ItemShape::Enum),
+        (LanguageItem::AnalysisDc, "core::Analysis::Dc", ItemShape::Variant),
+        (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),
+        (LanguageItem::AnalysisAc, "core::Analysis::Ac", ItemShape::Variant),
+        (LanguageItem::AnalysisNoise, "core::Analysis::Noise", ItemShape::Variant),
+        (LanguageItem::Probe, "core::Probe", ItemShape::Trait),
+        (LanguageItem::Temperature, "core::temperature", ItemShape::Function),
+        (LanguageItem::Simparam, "core::simparam", ItemShape::Function),
+        (LanguageItem::AnalysisFunction, "core::analysis", ItemShape::Function),
+        (LanguageItem::CoreSolve, "core::solve", ItemShape::Namespace),
+        (LanguageItem::Potential, "core::solve::potential", ItemShape::Function),
+        (LanguageItem::Flow, "core::solve::flow", ItemShape::Function),
+        (LanguageItem::Now, "core::solve::now", ItemShape::Function),
+        (LanguageItem::Frequency, "core::solve::freq", ItemShape::Function),
+        (LanguageItem::Gmin, "core::solve::gmin", ItemShape::Function),
+        (LanguageItem::SourceScale, "core::solve::source_scale", ItemShape::Function),
+        (LanguageItem::IsStatic, "core::solve::is_static", ItemShape::Function),
+        (LanguageItem::CoreAnalog, "core::analog", ItemShape::Namespace),
+        (LanguageItem::Ddx, "core::analog::ddx", ItemShape::Function),
+        (LanguageItem::AcStim, "core::analog::ac_stim", ItemShape::Function),
+        (LanguageItem::BoundStep, "core::analog::bound_step", ItemShape::Function),
+        (LanguageItem::Cross, "core::cross", ItemShape::Module),
+        (LanguageItem::At, "core::at", ItemShape::Module),
+        (LanguageItem::Settle, "core::settle", ItemShape::Function),
+        (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
+        (LanguageItem::Ddt, "core::structure::ddt", ItemShape::Module),
+        (LanguageItem::Delay, "core::structure::delay", ItemShape::Module),
+        (LanguageItem::Limit, "core::structure::limit", ItemShape::Module),
+        (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
+        (LanguageItem::Range, "sequences::Range", ItemShape::Struct),
+        (LanguageItem::Option, "option::Option", ItemShape::Enum),
+        (LanguageItem::OptionNone, "option::Option::None", ItemShape::Variant),
+        (LanguageItem::OptionSome, "option::Option::Some", ItemShape::Variant),
+        (LanguageItem::FloatAbs, "numbers::Float::abs", ItemShape::Method),
+        (LanguageItem::FloatSqrt, "numbers::Float::sqrt", ItemShape::Method),
+        (LanguageItem::FloatPowf, "numbers::Float::powf", ItemShape::Method),
+        (LanguageItem::FloatPowi, "numbers::Float::powi", ItemShape::Method),
+        (LanguageItem::FloatExp, "numbers::Float::exp", ItemShape::Method),
+        (LanguageItem::FloatLn, "numbers::Float::ln", ItemShape::Method),
+        (LanguageItem::FloatLog10, "numbers::Float::log10", ItemShape::Method),
+        (LanguageItem::FloatLog2, "numbers::Float::log2", ItemShape::Method),
+        (LanguageItem::FloatSin, "numbers::Float::sin", ItemShape::Method),
+        (LanguageItem::FloatCos, "numbers::Float::cos", ItemShape::Method),
+        (LanguageItem::FloatTan, "numbers::Float::tan", ItemShape::Method),
+        (LanguageItem::FloatAsin, "numbers::Float::asin", ItemShape::Method),
+        (LanguageItem::FloatAcos, "numbers::Float::acos", ItemShape::Method),
+        (LanguageItem::FloatAtan, "numbers::Float::atan", ItemShape::Method),
+        (LanguageItem::FloatAtan2, "numbers::Float::atan2", ItemShape::Method),
+        (LanguageItem::FloatSinh, "numbers::Float::sinh", ItemShape::Method),
+        (LanguageItem::FloatCosh, "numbers::Float::cosh", ItemShape::Method),
+        (LanguageItem::FloatTanh, "numbers::Float::tanh", ItemShape::Method),
+        (LanguageItem::FloatFloor, "numbers::Float::floor", ItemShape::Method),
+        (LanguageItem::FloatCeil, "numbers::Float::ceil", ItemShape::Method),
+        (LanguageItem::FloatRound, "numbers::Float::round", ItemShape::Method),
+        (LanguageItem::FloatTrunc, "numbers::Float::trunc", ItemShape::Method),
+        (LanguageItem::FloatFract, "numbers::Float::fract", ItemShape::Method),
+        (LanguageItem::FloatMin, "numbers::Float::min", ItemShape::Method),
+        (LanguageItem::FloatMax, "numbers::Float::max", ItemShape::Method),
+        (LanguageItem::FloatClamp, "numbers::Float::clamp", ItemShape::Method),
+        (LanguageItem::FloatSignum, "numbers::Float::signum", ItemShape::Method),
+        (LanguageItem::FloatRemEuclid, "numbers::Float::rem_euclid", ItemShape::Method),
+        (LanguageItem::FloatHypot, "numbers::Float::hypot", ItemShape::Method),
+        (LanguageItem::FloatIsNan, "numbers::Float::is_nan", ItemShape::Method),
+        (LanguageItem::FloatIsFinite, "numbers::Float::is_finite", ItemShape::Method),
+        (LanguageItem::FloatIsInfinite, "numbers::Float::is_infinite", ItemShape::Method),
+        (LanguageItem::UnsignedMin, "numbers::UInt::min", ItemShape::Method),
+        (LanguageItem::UnsignedMax, "numbers::UInt::max", ItemShape::Method),
+        (LanguageItem::UnsignedClamp, "numbers::UInt::clamp", ItemShape::Method),
+        (LanguageItem::UnsignedPow, "numbers::UInt::pow", ItemShape::Method),
+        (LanguageItem::UnsignedRemEuclid, "numbers::UInt::rem_euclid", ItemShape::Method),
+        (LanguageItem::UnsignedCheckedAdd, "numbers::UInt::checked_add", ItemShape::Method),
+        (LanguageItem::UnsignedCheckedSub, "numbers::UInt::checked_sub", ItemShape::Method),
+        (LanguageItem::UnsignedCheckedMul, "numbers::UInt::checked_mul", ItemShape::Method),
+        (LanguageItem::UnsignedSaturatingAdd, "numbers::UInt::saturating_add", ItemShape::Method),
+        (LanguageItem::UnsignedSaturatingSub, "numbers::UInt::saturating_sub", ItemShape::Method),
+        (LanguageItem::UnsignedSaturatingMul, "numbers::UInt::saturating_mul", ItemShape::Method),
+        (LanguageItem::SignedAbs, "numbers::Int::abs", ItemShape::Method),
+        (LanguageItem::SignedSignum, "numbers::Int::signum", ItemShape::Method),
+        (LanguageItem::SignedMin, "numbers::Int::min", ItemShape::Method),
+        (LanguageItem::SignedMax, "numbers::Int::max", ItemShape::Method),
+        (LanguageItem::SignedClamp, "numbers::Int::clamp", ItemShape::Method),
+        (LanguageItem::SignedPow, "numbers::Int::pow", ItemShape::Method),
+        (LanguageItem::SignedRemEuclid, "numbers::Int::rem_euclid", ItemShape::Method),
+        (LanguageItem::SignedCheckedAdd, "numbers::Int::checked_add", ItemShape::Method),
+        (LanguageItem::SignedCheckedSub, "numbers::Int::checked_sub", ItemShape::Method),
+        (LanguageItem::SignedCheckedMul, "numbers::Int::checked_mul", ItemShape::Method),
+        (LanguageItem::SignedSaturatingAdd, "numbers::Int::saturating_add", ItemShape::Method),
+        (LanguageItem::SignedSaturatingSub, "numbers::Int::saturating_sub", ItemShape::Method),
+        (LanguageItem::SignedSaturatingMul, "numbers::Int::saturating_mul", ItemShape::Method),
+        (LanguageItem::BoolThen, "numbers::bool::then", ItemShape::Method),
+        (LanguageItem::BoolThenSome, "numbers::bool::then_some", ItemShape::Method),
+        (LanguageItem::OptionIsSome, "option::Option::is_some", ItemShape::Method),
+        (LanguageItem::OptionIsNone, "option::Option::is_none", ItemShape::Method),
+        (LanguageItem::OptionUnwrap, "option::Option::unwrap", ItemShape::Method),
+        (LanguageItem::OptionExpect, "option::Option::expect", ItemShape::Method),
+        (LanguageItem::OptionUnwrapOr, "option::Option::unwrap_or", ItemShape::Method),
+        (LanguageItem::OptionUnwrapOrElse, "option::Option::unwrap_or_else", ItemShape::Method),
+        (LanguageItem::OptionMap, "option::Option::map", ItemShape::Method),
+        (LanguageItem::OptionAndThen, "option::Option::and_then", ItemShape::Method),
+        (LanguageItem::OptionOr, "option::Option::or", ItemShape::Method),
+        (LanguageItem::ArrayLen, "sequences::[T; N]::len", ItemShape::Method),
+        (LanguageItem::ArrayIsEmpty, "sequences::[T; N]::is_empty", ItemShape::Method),
+        (LanguageItem::ArrayIter, "sequences::[T; N]::iter", ItemShape::Method),
+        (LanguageItem::ArrayContains, "sequences::[T; N]::contains", ItemShape::Method),
+        (LanguageItem::ArrayFirst, "sequences::[T; N]::first", ItemShape::Method),
+        (LanguageItem::ArrayLast, "sequences::[T; N]::last", ItemShape::Method),
+        (LanguageItem::ArrayGet, "sequences::[T; N]::get", ItemShape::Method),
+        (LanguageItem::RangeContains, "sequences::Range::contains", ItemShape::Method),
+        (LanguageItem::RangeIsEmpty, "sequences::Range::is_empty", ItemShape::Method),
+        (LanguageItem::IteratorMap, "sequences::Iterator::map", ItemShape::Method),
+        (LanguageItem::IteratorFilter, "sequences::Iterator::filter", ItemShape::Method),
+        (LanguageItem::IteratorFold, "sequences::Iterator::fold", ItemShape::Method),
+        (LanguageItem::IteratorSum, "sequences::Iterator::sum", ItemShape::Method),
+        (LanguageItem::IteratorCount, "sequences::Iterator::count", ItemShape::Method),
+        (LanguageItem::IteratorZip, "sequences::Iterator::zip", ItemShape::Method),
+        (LanguageItem::IteratorEnumerate, "sequences::Iterator::enumerate", ItemShape::Method),
+        (LanguageItem::IteratorRev, "sequences::Iterator::rev", ItemShape::Method),
+        (LanguageItem::IteratorAny, "sequences::Iterator::any", ItemShape::Method),
+        (LanguageItem::IteratorAll, "sequences::Iterator::all", ItemShape::Method),
+        (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
     ];
 
     /// Compile-time proof that [`LanguageItem::PATHS`] holds the items in declaration order, so that `path` indexes it by
-    /// the variant: a row out of place, repeated or missing does not build. A variant is added before `Noise`, the last one, or `Noise`
-    /// moves and this proof moves with it.
+    /// the variant: a row out of place, repeated or missing does not build. A variant is added before `Iterator`, the last one, or
+    /// `Iterator` moves and this proof moves with it.
     const PATHS_IN_DECLARATION_ORDER: () = {
         let mut row = 0;
         while row < LanguageItem::PATHS.len() {
             assert!(LanguageItem::PATHS[row].0 as usize == row, "`LanguageItem::PATHS` rows follow the variants' declaration order");
             row += 1;
         }
-        assert!(LanguageItem::Noise as usize + 1 == LanguageItem::PATHS.len(), "every variant up to the last (`Noise`) has a row in `LanguageItem::PATHS`");
+        assert!(LanguageItem::Iterator as usize + 1 == LanguageItem::PATHS.len(), "every variant up to the last (`Iterator`) has a row in `LanguageItem::PATHS`");
     };
 
     /// The reserved stream this item is the writer of: `finish` writes `sim`, `check` writes `checks`.
@@ -262,9 +542,9 @@ impl LanguageItem {
     }
 
     /// Whether this item is an `extern` function whose signature the checker types as it is declared: the writers of the
-    /// reserved streams and `include_str`, which the engine runs (§19, §20).
+    /// reserved streams and `include_str`, which the engine runs (§19, §20), and the intrinsic methods of Appendix H.
     pub fn is_typed_as_declared(self) -> bool {
-        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr
+        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr || self.is_method()
     }
 
     /// Whether a call of this item writes a record: `emit`, or the writer of a reserved stream.
@@ -274,7 +554,7 @@ impl LanguageItem {
 
     /// Every language item, in declaration order.
     pub fn all() -> impl Iterator<Item = LanguageItem> {
-        LanguageItem::PATHS.iter().map(|(item, _)| *item)
+        LanguageItem::PATHS.iter().map(|(item, _, _)| *item)
     }
 
     /// The path of the item's declaration from the root of `std`.
@@ -310,45 +590,72 @@ impl LanguageItem {
         matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise)
     }
 
+    /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).
+    pub fn is_sequence_type(self) -> bool {
+        matches!(self, LanguageItem::Range | LanguageItem::Iterator)
+    }
+
     /// Whether the item is one of the two probe functions, `potential` and `flow` (§14.1).
     pub fn is_probe_function(self) -> bool {
         matches!(self, LanguageItem::Potential | LanguageItem::Flow)
     }
 
-    /// Whether a declaration of kind `kind` can be this item: a module for each core module, a struct for `Logic`, an
-    /// enum and its variants for `Analysis`, a namespace for `core::solve`, `core::analog` and `core::structure`, a
-    /// constant for `Repr::WIDTH`, a trait for each trait, and a function (of a namespace or of a trait) for every other.
+    /// Whether the item is a method of an inherent `impl` of `std` (the `extern "intrinsic"` methods of Appendix H, whose
+    /// lowering `IntrinsicBinding` gives).
+    pub fn is_method(self) -> bool {
+        self.shape() == ItemShape::Method
+    }
+
+    /// The shape of the item's declaration: its row of [`LanguageItem::PATHS`].
+    fn shape(self) -> ItemShape {
+        let () = LanguageItem::PATHS_IN_DECLARATION_ORDER;
+        LanguageItem::PATHS[self as usize].2
+    }
+
+    /// Whether a declaration of kind `kind` can be this item: it has the shape of the item's row of
+    /// [`LanguageItem::PATHS`].
     fn is_declared_by(self, kind: &DeclKind) -> bool {
+        self.shape().describes(kind)
+    }
+}
+
+/// The kind of declaration a language item is in `std`: a declaration of another kind at the item's path is not the item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemShape {
+    /// A `fn`, of a namespace or of a trait.
+    Function,
+    /// A `module`: the core modules.
+    Module,
+    /// A `struct`.
+    Struct,
+    /// A `const`: an associated constant of a trait.
+    Const,
+    /// A `trait`.
+    Trait,
+    /// An `enum`.
+    Enum,
+    /// A variant of an `enum`.
+    Variant,
+    /// A namespace (`mod`).
+    Namespace,
+    /// A `fn` of an inherent `impl`: a method of the type the `impl` is written for. Its path names the namespace of the
+    /// `impl`, then the head of the type it is written for (`numbers::Float::sqrt` for `impl<const N: usize> Float<N>`).
+    Method,
+}
+
+impl ItemShape {
+    /// Whether a declaration of kind `kind` has this shape.
+    pub fn describes(self, kind: &DeclKind) -> bool {
         match self {
-            LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise => matches!(kind, DeclKind::Module(_)),
-            LanguageItem::Logic => matches!(kind, DeclKind::Struct(_)),
-            LanguageItem::ReprWidth => matches!(kind, DeclKind::Const(_)),
-            LanguageItem::Repr
-            | LanguageItem::PartialEq
-            | LanguageItem::Eq
-            | LanguageItem::PartialOrd
-            | LanguageItem::Ord
-            | LanguageItem::Default
-            | LanguageItem::Debug
-            | LanguageItem::Hash
-            | LanguageItem::From
-            | LanguageItem::BitAnd
-            | LanguageItem::BitOr
-            | LanguageItem::BitXor
-            | LanguageItem::Not
-            | LanguageItem::Shl
-            | LanguageItem::Shr
-            | LanguageItem::Resolve
-            | LanguageItem::TableRow
-            | LanguageItem::Integer
-            | LanguageItem::RecordValue
-            | LanguageItem::RecordFields
-            | LanguageItem::Probe => matches!(kind, DeclKind::Trait(_)),
-            LanguageItem::Analysis => matches!(kind, DeclKind::Enum(_)),
-            LanguageItem::AnalysisDc | LanguageItem::AnalysisTransient | LanguageItem::AnalysisAc | LanguageItem::AnalysisNoise => matches!(kind, DeclKind::Variant(_)),
-            LanguageItem::CoreSolve | LanguageItem::CoreAnalog | LanguageItem::CoreStructure => matches!(kind, DeclKind::Namespace(_)),
-            // every other item is a function, of a namespace or of a trait
-            _ => matches!(kind, DeclKind::Fn(_)),
+            ItemShape::Function => matches!(kind, DeclKind::Fn(_)),
+            ItemShape::Module => matches!(kind, DeclKind::Module(_)),
+            ItemShape::Struct => matches!(kind, DeclKind::Struct(_)),
+            ItemShape::Const => matches!(kind, DeclKind::Const(_)),
+            ItemShape::Trait => matches!(kind, DeclKind::Trait(_)),
+            ItemShape::Enum => matches!(kind, DeclKind::Enum(_)),
+            ItemShape::Variant => matches!(kind, DeclKind::Variant(_)),
+            ItemShape::Namespace => matches!(kind, DeclKind::Namespace(_)),
+            ItemShape::Method => matches!(kind, DeclKind::Fn(_)),
         }
     }
 }
@@ -385,7 +692,7 @@ impl LanguageItems {
     pub(crate) fn of(design: &Design) -> LanguageItems {
         let standard = design.std_crate();
         let mut items = LanguageItems::default();
-        for (item, path) in LanguageItem::PATHS {
+        for (item, path, _) in LanguageItem::PATHS {
             let Some(declaration) = standard.find(path).filter(|declaration| item.is_declared_by(declaration.kind())) else { continue };
             items.by_item.insert(item, declaration.id());
             items.by_declaration.insert(declaration.id(), item);

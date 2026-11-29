@@ -491,6 +491,40 @@ fn numeric_rows_lower_to_methods_and_checked_ops_to_pairs() {
 }
 
 #[test]
+fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal() {
+    // §3.8.6, Appendix H: `F: Fn(T) -> U` admits a closure, a function's name and a closure variable, so the rows of
+    // `Option`, `bool` and the iterators do. A literal is inlined; anything else is called as a function value, and no
+    // closure literal is needed. `expect` takes any `str` elaboration knows: a literal or a `const`.
+    let shared = "fn inc(v: u8) -> u8 { v + 1 }\nfn nine() -> u8 { 9 }\nfn small(v: u8) -> bool { v < 3 }\n";
+    for (item, call) in [
+        ("fn viamap(c: u8) -> u8 { let o = if c > 1 { Some(c) } else { None }; let m = o.map(inc); m.unwrap_or(0) }", "viamap(2)"),
+        ("fn viavar(c: u8) -> u8 { let g = |v: u8| v + 2; let o = if c > 1 { Some(c) } else { None }; let m = o.map(g); m.unwrap_or(0) }", "viavar(2)"),
+        ("fn viaelse(c: u8) -> u8 { let o = if c > 1 { Some(c) } else { None }; o.unwrap_or_else(nine) }", "viaelse(2)"),
+        ("fn viathen(c: u8) -> u8 { let t = (c > 1).then(nine); t.unwrap_or(0) }", "viathen(2)"),
+        ("fn viafilter(a: [u8; 3]) -> usize { a.iter().filter(small).map(inc).count() }", "viafilter([1, 2, 3])"),
+        ("fn viafold(a: [u8; 3]) -> u8 { let step = |acc: u8, x: u8| acc + x; a.iter().fold(0, step) }", "viafold([1, 2, 3])"),
+        ("fn viaany(a: [u8; 3]) -> bool { a.iter().any(small) && a.iter().all(small) }", "viaany([1, 2, 3])"),
+        ("const WHY: str = \"it is there\";\nfn named(o: Option<u8>) -> u8 { o.expect(WHY) }", "named(Some(3))"),
+    ] {
+        let source = ElaborationForms::reaching(&format!("{shared}{item}"), &[call]);
+        if let Err(refused) = SourceElaboration::run(&source, "Top") {
+            panic!("{call}: {}\n{source}", SourceElaboration::codes(&refused).join(", "));
+        }
+    }
+}
+
+#[test]
+fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
+    // CAT-03 AC 8 as amended by code-clarity P16-2: `expect(self, msg: str)` is typed from its declaration, so the checker
+    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads (a literal,
+    // a `const`). A message it cannot read, such as a function's result, is `P0001` naming `expect`.
+    let source = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
+    let refused = SourceElaboration::run(&source, "Top").expect_err("a message that is a call");
+    assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{source}");
+    assert!(refused[0].diagnostic.message.contains("expect"), "{}", refused[0].diagnostic.message);
+}
+
+#[test]
 fn option_rows_lower_on_the_pair() {
     // CAT-03 (design C6): an `Option` is the pair `(is, val)`; the rows lower on it. `unwrap` and
     // `expect` are one `Unwrap`; `unwrap_or_else(|| d)` is `if is { val } else { d }`; `map` keeps

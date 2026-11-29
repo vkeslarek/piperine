@@ -2,6 +2,4 @@ crates/piperine-lang/src/pom/builtin.rs::builtin	1
 crates/piperine-lang/src/pom/builtin.rs::builtin_method	1
 crates/piperine-lang/src/pom/builtin.rs::row	1
 crates/piperine-lang/src/pom/builtin.rs::sized	1
-crates/piperine-lang/src/types/catalogue.rs::row	1
-crates/piperine-lang/src/types/catalogue.rs::signed	1
 crates/piperine-lang/src/types/analog/continuity.rs::bind_pattern	1

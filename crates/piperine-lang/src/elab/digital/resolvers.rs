@@ -193,7 +193,7 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(body) = self.state.digital.resolvers.bodies.get(&key) {
             return Some(*body);
         }
-        let function = self.state.design.decl_data(implementation.implementation).children.iter().copied().find(|child| self.state.design.decl_data(*child).name.as_ref().is_some_and(|n| n.text == "resolve"))?;
+        let function = self.state.design.decl_data(implementation.implementation).children.iter().copied().find(|child| self.state.design.decl_data(*child).name.as_ref().is_some_and(|n| self.state.design.is_library_name(&n.text, crate::pom::LanguageItem::ResolveFunction)))?;
         let mut by_count: Vec<FunctionId> = Vec::new();
         for drives in 0..=count {
             by_count.push(self.functions().request_instance(function, vec![ConcreteValue::Const(drives as i128)], Half::Whole)?.0);

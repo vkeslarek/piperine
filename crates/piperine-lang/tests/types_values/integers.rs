@@ -58,8 +58,8 @@ impl CalleeLinks {
                     let res = design.path_node(*path).segments.last().map(|s| s.res);
                     assert!(matches!(res, Some(piperine_lang::pom::Resolution::Decl(_) | piperine_lang::pom::Resolution::Builtin(_))), "{text}");
                 }
-                // `Some(x)` is linked as a probe is, by its own path, to the built-in variant
-                ExprKind::Call { callee, .. } if matches!(&design.expr_node(*callee).kind, ExprKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|s| s.res), Some(piperine_lang::pom::Resolution::Builtin(id)) if id.info().name == "Some")) => {}
+                // `Some(x)` is linked as a probe is, by its own path, to the variant of `std/option.msl`
+                ExprKind::Call { callee, .. } if matches!(&design.expr_node(*callee).kind, ExprKind::Path(path) if design.path_node(*path).segments.last().is_some_and(|s| design.language_items().names(s.res, piperine_lang::pom::LanguageItem::OptionSome))) => {}
                 ExprKind::Call { .. } => assert!(types.callee(e).is_some() || types.builtin(e).is_some(), "no callee for `{text}`"),
                 ExprKind::MethodCall { .. } => assert!(types.method(e).is_some() || types.builtin(e).is_some() || types.callee(e).is_some(), "no row for `{text}`"),
                 _ => continue,

@@ -79,6 +79,10 @@ impl Substitution {
                 ConstTerm::Value(n @ 1..=4_294_967_295) => Ty::UInt(n as u32),
                 replaced => Ty::GenericInteger { signed: *signed, width: replaced },
             },
+            Ty::GenericFloat { width } => match self.apply_term(width) {
+                ConstTerm::Value(n) => u32::try_from(n).ok().and_then(Ty::float).unwrap_or(Ty::GenericFloat { width: ConstTerm::Value(n) }),
+                replaced => Ty::GenericFloat { width: replaced },
+            },
             // the node of a nature parameter an enclosing generic passed on (`Tran::<W>` inside `Tgate<W>`) follows the parameter
             Ty::Node(nature) => Ty::Node(self.replaced_nature(*nature)),
             Ty::Record(record) => Ty::Record(self.apply_record(record)),
@@ -217,7 +221,7 @@ impl GenericsSolver<'_, '_> {
     /// naming the argument and the bound. A template parameter (`C: Fn(..)`, phase D) takes a template of a module whose ports fit
     /// (§8.4.5) or a generic parameter of the caller bounded by the same `Fn` (the caller's template, forwarded); any other argument
     /// of it is `P0001` naming it. `None` after a refusal.
-    pub(super) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclId, file: FileId, span: Span) -> Option<()> {
+    pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclId, file: FileId, span: Span) -> Option<()> {
         let item_name = self.state.design.decl_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut satisfied = true;
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {

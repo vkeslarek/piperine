@@ -217,3 +217,65 @@ fn b36_rows_carry_a_code_and_a_replacement() {
         assert!(!row[2].is_empty(), "a replacement: {row:?}");
     }
 }
+
+/// The special cases of the code-clarity inventory a revision removed, which §0.11 must name: S1 to S8, S11, S12 and S14 to S16.
+/// S10 and S17 to S20 are kept (the reasons are written in `std/lib.msl`); S9 belongs to the spec-closure feature; S13 stopped at
+/// four carrier methods (design.md "Decisions of T112" 7) and removed nothing.
+const REMOVED_SPECIAL_CASES: [&str; 14] = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S11", "S12", "S14", "S15", "S16", "S11 (modules)"];
+
+impl Specification {
+    /// The anchor a heading line has on the rendered page: lower case, only letters, digits, `_` and `-`, a space a hyphen.
+    fn anchor_of(heading: &str) -> String {
+        let text = heading.trim_start_matches('#').trim().to_lowercase();
+        let kept: String = text.chars().filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' ')).collect();
+        kept.split_whitespace().collect::<Vec<_>>().join("-")
+    }
+
+    /// The anchors of every heading of `docs/spec/<file>`.
+    fn anchors(file: &str) -> BTreeSet<String> {
+        Self::page(file).lines().filter(|line| line.starts_with('#')).map(Self::anchor_of).collect()
+    }
+
+    /// The targets of the inline links of `cell`, each as (file, anchor), the anchor empty for a link to a page.
+    fn links_in(cell: &str) -> Vec<(String, String)> {
+        let mut links = Vec::new();
+        let mut rest = cell;
+        while let Some(start) = rest.find("](") {
+            let after = &rest[start + 2..];
+            let Some(end) = after.find(')') else { break };
+            let target = &after[..end];
+            let (file, anchor) = target.split_once('#').unwrap_or((target, ""));
+            links.push((file.to_string(), anchor.to_string()));
+            rest = &after[end..];
+        }
+        links
+    }
+}
+
+#[test]
+fn the_revision_note_names_every_special_case_removed() {
+    // CC-11 AC 3 (T114): §0.11 holds a row for each special case a revision removed, each with the sections that now state
+    // the rule, and every link of the row names a page of the specification and a heading on it.
+    let note = SpecTables::section(&Specification::page("index.md"), "### 0.11");
+    let rows = SpecTables::table_rows(&note);
+    let mut broken = Vec::new();
+    for case in REMOVED_SPECIAL_CASES {
+        let row = rows.iter().find(|row| row[0] == case).unwrap_or_else(|| panic!("§0.11 has no row for {case}"));
+        assert_eq!(row.len(), 4, "{case}: Special case | What it was | What it is now | Sections: {row:?}");
+        assert!(!row[1].is_empty() && !row[2].is_empty(), "{case} says what it was and what it is now");
+        let links = Specification::links_in(&row[3]);
+        assert!(!links.is_empty(), "{case} links the sections that state the rule");
+        for (file, anchor) in links {
+            if !Specification::root().join("docs/spec").join(&file).is_file() {
+                broken.push(format!("{case}: `{file}` is no page of the specification"));
+            } else if !anchor.is_empty() && !Specification::anchors(&file).contains(&anchor) {
+                broken.push(format!("{case}: `{file}` has no heading `#{anchor}`"));
+            }
+        }
+    }
+    assert!(broken.is_empty(), "links of §0.11 that lead nowhere: {broken:#?}");
+    let mut seen = BTreeSet::new();
+    for row in &rows {
+        assert!(seen.insert(row[0].clone()), "§0.11 has two rows for {}", row[0]);
+    }
+}

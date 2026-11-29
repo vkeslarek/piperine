@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{DeclId, Design, ExprId};
+use crate::pom::{BuiltinId, BuiltinRole, DeclId, Design, ExprId};
 
 /// A type of the subset. There is no inference variable: what is outside the subset is refused by
 /// the checker, never given a `Ty`. The one open type is [`Ty::Param`], a generic parameter of the
@@ -36,6 +36,10 @@ pub enum Ty {
     /// `impl<const N: usize> Logic<N>`): an integer of a width the instantiation gives. Substitution turns it into
     /// `UInt(n)` or `Int(n)` once the width is a number.
     GenericInteger { signed: bool, width: ConstTerm },
+    /// `Float<N>` whose width names a const parameter of the generic item being checked (`Float<N>` in
+    /// `impl<const N: usize> Float<N>`): a float of the width the instantiation gives, one of 16, 32, 64 and 128.
+    /// Substitution turns it into `F16`, `F32`, `F64` or `F128` once the width is one of those numbers.
+    GenericFloat { width: ConstTerm },
     /// An enum of unit variants deriving `Repr`, by its declaration.
     Enum(Nominal),
     /// `Option<T>`.
@@ -147,6 +151,9 @@ impl Ty {
             (Ty::GenericInteger { signed: found, width: found_width }, Ty::GenericInteger { signed: wanted, width: wanted_width }) => found == wanted && Length::Generic(found_width.clone()).fits(&Length::Generic(wanted_width.clone())),
             (Ty::GenericInteger { signed, .. }, Ty::UInt(_)) | (Ty::UInt(_), Ty::GenericInteger { signed, .. }) if !signed => true,
             (Ty::GenericInteger { signed, .. }, Ty::Int(_)) | (Ty::Int(_), Ty::GenericInteger { signed, .. }) if *signed => true,
+            (Ty::GenericFloat { width: found }, Ty::GenericFloat { width: wanted }) => Length::Generic(found.clone()).fits(&Length::Generic(wanted.clone())),
+            // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
+            (Ty::GenericFloat { width }, other) | (other, Ty::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
             (Ty::Tuple(found), Ty::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
             (Ty::Fn(found, found_result), Ty::Fn(wanted, wanted_result)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
             (Ty::Struct(found), Ty::Struct(wanted)) | (Ty::Enum(found), Ty::Enum(wanted)) | (Ty::Module(found), Ty::Module(wanted)) => {
@@ -158,6 +165,24 @@ impl Ty {
                     })
             }
             _ => self == expected,
+        }
+    }
+
+    /// Whether a value of this type is a receiver of a method whose `self` has the type `own`: [`Ty::fits`], except that a
+    /// range or an iterator is the receiver of the methods of its type whatever its iterability or its reversibility, the
+    /// two flags the contracts of those methods read (H.6 rule 3, H.7 rule 3).
+    pub fn is_receiver_of(&self, own: &Ty) -> bool {
+        match (self, own) {
+            (Ty::Range { element: found, .. }, Ty::Range { element: wanted, .. }) | (Ty::Iterator { element: found, .. }, Ty::Iterator { element: wanted, .. }) => found.fits(wanted),
+            _ => self.fits(own),
+        }
+    }
+
+    /// The iterator an integer range with both bounds is (H.6 rule 3), reversible (H.7 rule 3); `None` for any other type.
+    pub fn range_iterator(&self) -> Option<Ty> {
+        match self {
+            Ty::Range { element, iterable: true } => Some(Ty::Iterator { element: element.clone(), reversible: true }),
+            _ => None,
         }
     }
 
@@ -206,7 +231,7 @@ impl Ty {
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.
     pub fn has_param(&self) -> bool {
         match self {
-            Ty::Param(_) | Ty::GenericInteger { .. } => true,
+            Ty::Param(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } => true,
             Ty::Fn(params, ret) => params.iter().any(Ty::has_param) || ret.has_param(),
             Ty::Option(inner) | Ty::Range { element: inner, .. } | Ty::Iterator { element: inner, .. } | Ty::Carrier { value: inner, .. } => inner.has_param(),
             Ty::Tuple(items) => items.iter().any(Ty::has_param),
@@ -283,6 +308,12 @@ impl Length {
 }
 
 impl Ty {
+    /// Whether the methods of the type are a closed set (Appendix H rule 1): a name no `impl` of `std` gives such a type is
+    /// `E0161`, and on any other type the subset has not closed yet it is `P0001`.
+    pub fn has_closed_methods(&self) -> bool {
+        matches!(self, Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::GenericFloat { .. } | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::Bool | Ty::Option(_) | Ty::Array(..) | Ty::Range { .. } | Ty::Iterator { .. })
+    }
+
     /// The array of `length` elements of `element`.
     pub fn array(element: Ty, length: u64) -> Ty {
         Ty::Array(Box::new(element), Length::Fixed(length))
@@ -398,6 +429,34 @@ impl Ty {
         }
     }
 
+    /// The type a primitive entry of the built-in table is, by its row's role (not its spelling): a sized integer or float,
+    /// `bool`, `str`, `usize`, `isize` and `Event`. `None` for the families written with their width (`UInt<N>`), the bounds,
+    /// `gnd` and the carrier methods. The one place the primitive rows become types.
+    pub fn primitive(id: BuiltinId) -> Option<Ty> {
+        match (id.role(), id.width()) {
+            (BuiltinRole::SizedFloat, Some(width)) => Ty::float(u32::from(width)),
+            (BuiltinRole::SizedUnsigned, Some(width)) => Some(Ty::UInt(u32::from(width))),
+            (BuiltinRole::SizedSigned, Some(width)) => Some(Ty::Int(u32::from(width))),
+            (BuiltinRole::Bool, _) => Some(Ty::Bool),
+            (BuiltinRole::Str, _) => Some(Ty::Str),
+            (BuiltinRole::Usize, _) => Some(Ty::UInt(64)),
+            (BuiltinRole::Isize, _) => Some(Ty::Int(64)),
+            (BuiltinRole::Event, _) => Some(Ty::Event),
+            _ => None,
+        }
+    }
+
+    /// The width of this float type (`f32` is 32), `None` for any other type.
+    pub fn float_width(&self) -> Option<u32> {
+        match self {
+            Ty::F16 => Some(16),
+            Ty::F32 => Some(32),
+            Ty::F64 => Some(64),
+            Ty::F128 => Some(128),
+            _ => None,
+        }
+    }
+
     /// The width and sign of this integer type (`UInt<N>` is `(N, false)`, `Int<N>` is `(N, true)`), `None` for any other type.
     pub fn integer_shape(&self) -> Option<(u32, bool)> {
         match self {
@@ -441,7 +500,7 @@ impl Ty {
     /// node, a module or an event is not.
     pub fn is_value(&self) -> bool {
         match self {
-            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::Unit | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::Enum(_) | Ty::Struct(_) | Ty::Str => true,
+            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::Unit | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } | Ty::Enum(_) | Ty::Struct(_) | Ty::Str => true,
             Ty::Option(inner) | Ty::Array(inner, _) => inner.is_value(),
             Ty::Range { element, .. } | Ty::Iterator { element, .. } => element.is_value(),
             Ty::Tuple(items) => items.iter().all(Ty::is_value),
@@ -520,6 +579,7 @@ impl Ty {
             Ty::UInt(n) => format!("u{n}"),
             Ty::Int(n) => format!("i{n}"),
             Ty::GenericInteger { signed, width } => format!("{}<{}>", if *signed { "Int" } else { "UInt" }, Length::Generic(width.clone()).name(design)),
+            Ty::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
             Ty::Enum(_) => self.source_name(design),
             Ty::Option(inner) => format!("Option<{}>", inner.name(design)),
             Ty::Tuple(items) => {

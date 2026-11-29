@@ -117,13 +117,9 @@ impl WalkError {
                 if at == 0 && design.crates.iter().any(|c| c.name == *name) {
                     return diagnostic.with_help("name it under [dependencies] in Piperine.toml");
                 }
-                // The names value semantics took out of the language (§1.4.6): nothing grants a copy.
-                if matches!(name.as_str(), "Clone" | "Copy" | "clone") {
-                    return diagnostic.with_help(crate::msl::diag::COPY_HELP);
-                }
-                // The name the explicit model of unknowns took out (§3.3): a value is always known.
-                if name == "Unknown" {
-                    return diagnostic.with_help(crate::msl::diag::UNKNOWN_HELP);
+                // The names value semantics and the explicit model of unknowns took out (§1.4.6, §3.3).
+                if let Some(help) = crate::msl::diag::RemovedNames::path_help(name) {
+                    return diagnostic.with_help(help);
                 }
                 diagnostic
             }

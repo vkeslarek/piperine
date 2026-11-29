@@ -417,6 +417,7 @@ impl<'d> Rebuild<'d> {
             DeclKind::Const(_) => ast::ItemKind::Const(self.const_item(d)),
             DeclKind::Fn(_) => ast::ItemKind::Fn(self.fn_decl(d)),
             DeclKind::Struct(s) => ast::ItemKind::Struct(ast::StructDecl {
+                abi: s.abi.clone(),
                 name: Self::ident(self.name(d)),
                 generics: self.generics(d),
                 fields: self.fields(d, s.form),

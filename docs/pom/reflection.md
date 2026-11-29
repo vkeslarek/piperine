@@ -220,7 +220,7 @@ A crate of the design: the root crate, a dependency, or `std`. A design always h
 | `dependency(self, name: &str)` | `Option<Crate<'d>>` | The crate this one reaches under that dependency name. |
 | `decls(self)` | `Vec<Decl<'d>>` | Every declaration of this crate, in source order. |
 | `modules(self)` | `Vec<Module<'d>>` | Every module of this crate, in source order. |
-| `find(self, path: &str)` | `Option<Decl<'d>>` | The declaration at a `::` path from this crate's root, or at the text `qualified_name()` prints for a declaration of this crate. |
+| `find(self, path: &str)` | `Option<Decl<'d>>` | The declaration at a `::` path from this crate's root, at the text `qualified_name()` prints for a declaration of this crate, or a method of an inherent `impl` at `namespace::Type::method` (`numbers::Float::sqrt`, the `sqrt` of `impl<const N: usize> Float<N>`). |
 | `is_root(self)` | `bool` | Whether this is the crate the design was built from. |
 | `is_std(self)` | `bool` | Whether this is the standard library. |
 
@@ -514,6 +514,7 @@ One parameter of a function.
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `form(self)` | `FieldsForm` | Named, tuple or unit, as written. |
+| `is_intrinsic(self)` | `bool` | Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides (`Range`, `Iterator`). |
 | `bundle(self)` | `Option<bool>` | Whether the struct is a bundle; none until classification. |
 | `is_bundle(self)` | `bool` | Whether a field is a carrier, an array of carriers or a bundle. |
 | `generics(self)` | `Vec<GenericParam<'d>>` | The generic parameters of the struct. |
@@ -1235,7 +1236,7 @@ A call argument, positional or `name: value`. Reached from `Expr::args`.
 use piperine_lang::pom::{Design, Reflect};
 
 let src = "module R(p: Bit, tc: Option<f64>) {}\nmodule T() { signal a: Bit; let x = R(a, tc: 0.5); }";
-let design = Design::builder().std_source("lib.msl", "pub mod prelude { pub nature Bit { value: bool } }").source("top.msl", src).build();
+let design = Design::builder().source("top.msl", src).build();
 let x = design.module("T").unwrap().instance("x").unwrap();
 let args = x.expr().args();
 assert_eq!(args[0].name(), None);
@@ -1434,6 +1435,8 @@ A few public functions live on storage types rather than handles.
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `info(self)` | `&'static BuiltinInfo` | The table row; for a sized type, the row of its family. |
+| `number_family(self)` | `Option<NumberFamily>` | The family of the rows `UInt`, `Int` and `Float`, the names written with a width argument. |
+| `carrier_method(self)` | `Option<CarrierMethod>` | The carrier method this entry is when it is one of the four method rows. |
 | `width(self)` | `Option<u8>` | The width of a `uN`, `iN` or `fN` entry. |
 | `name(self)` | `String` | The exact spelling: `u8` for the entry the family row `uN` gives width 8. |
 

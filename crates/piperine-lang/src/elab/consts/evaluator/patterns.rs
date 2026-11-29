@@ -4,7 +4,7 @@ use piperine_ir::{Constant};
 use crate::elab::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{DeclId, DeclKind, ExprId, PatId, PatKind, Resolution};
+use crate::pom::{DeclId, DeclKind, ExprId, LanguageItem, PatId, PatKind, Resolution};
 
 impl ConstEval<'_, '_> {
     /// Whether `value` matches the pattern `pat` of a composite form (a tuple, a tuple struct, a
@@ -16,8 +16,7 @@ impl ConstEval<'_, '_> {
             PatKind::Tuple(pats) => Some(self.matches_parts(pats, value, at, bindings)),
             PatKind::Array(pats) => Some(self.matches_array(pats, value, at, bindings)),
             PatKind::TupleStruct { path, pats } => {
-                let name = self.builtin_name(*path);
-                if name == Some("Some") {
+                if self.names_item(*path, LanguageItem::OptionSome) {
                     return Some(self.matches_option(pats, value, at, bindings));
                 }
                 let variant = self.pattern_owner(*path);
@@ -47,8 +46,8 @@ impl ConstEval<'_, '_> {
                     Ok(true)
                 }))
             }
-            PatKind::Ident { res: Resolution::Builtin(id), .. } if id.info().name == "None" => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
-            PatKind::Path(path) if self.builtin_name(*path) == Some("None") => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
+            PatKind::Ident { res, .. } if self.design.language_items().names(*res, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
+            PatKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
             PatKind::Path(path) => {
                 let owner = self.pattern_owner(*path);
                 let Some(decl) = owner else { return None };

@@ -10,7 +10,7 @@ use crate::pom::{Arg, DeclId, DeclKind, ExprId, FileId, FnParamData};
 use crate::types::generics::bounds::BoundCheck;
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
-use crate::types::{Callee, GenericValue, Instantiation, Substitution, Ty};
+use crate::types::{Callee, GenericValue, Instantiation, Method, Substitution, Ty};
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the `self` parameter `param` of the function `function`: the type of its `impl`, or
@@ -53,18 +53,19 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// What the generic parameters of the `impl` of `function` are replaced by for a receiver of type `recv_ty`:
-    /// the receiver's type is unified with the `impl`'s self type (`Window<T>` against `Window<f64>`). Empty for
-    /// a function of an `impl` with no parameter; `E0181` naming one the receiver does not give.
-    fn impl_substitution(&mut self, call: ExprId, function: DeclId, own: &Ty, recv_ty: &Ty, file: FileId, span: Span) -> Option<Substitution> {
-        let Some(owner) = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some()) else { return Some(Substitution::new()) };
+    /// the receiver's type is unified with the `impl`'s self type (`Window<T>` against `Window<f64>`), with the instantiation
+    /// of the `impl` a call of the method is. Empty and no instantiation for a function of an `impl` with no parameter; `E0181`
+    /// naming one the receiver does not give.
+    fn impl_substitution(&mut self, function: DeclId, own: &Ty, recv_ty: &Ty, file: FileId, span: Span) -> Option<(Substitution, Option<Instantiation>)> {
+        let Some(owner) = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some()) else { return Some((Substitution::new(), None)) };
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
         inference.unify(own, recv_ty);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
-        // the call is an instantiation of the `impl`: the elaborator instantiates the method with its arguments (T35)
-        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
-        self.state.result.instantiations.insert(call, Instantiation { item: owner, arguments });
-        Some(substitution)
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
+        // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`)
+        self.generics().arguments_satisfy_bounds(&signature, &arguments, function, file, span)?;
+        Some((substitution, Some(Instantiation { item: owner, arguments })))
     }
 
     /// Whether `function` is declared in a trait.
@@ -120,13 +121,70 @@ impl ExpressionTyping<'_, '_> {
     /// argument, the arguments bind to the parameters after it, and the call records
     /// `Callee::Method(function)`. `None` after a refusal.
     pub(in crate::types) fn method_call_of(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, args: &[Arg]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
-        let span = self.state.design.expr_node(expr).span;
         self.reach(function);
         if matches!(recv_ty, Ty::Param(_)) {
             let implementations = self.state.traits.implementations_of(function);
             implementations.into_iter().for_each(|item| self.reach(item));
         }
+        let called = self.method_signature(expr, recv, recv_ty, function, args)?;
+        // the call is an instantiation of the `impl`: the elaborator instantiates the method with its arguments (T35)
+        if let Some(instantiation) = called.instantiation {
+            self.state.result.instantiations.insert(expr, instantiation);
+        }
+        // a generic method: the arguments its own parameters take at this call, after the `impl`'s (§3.8.5)
+        let (rest, ret) = match self.state.design.decl_data(function).generics_span {
+            Some(_) => {
+                let file = self.file_of_expr(expr);
+                let span = self.state.design.expr_node(expr).span;
+                let (own, arguments) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
+                self.state.result.method_arguments.insert(expr, arguments);
+                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result))
+            }
+            None => (called.params, called.result),
+        };
+        let callee = if matches!(recv_ty, Ty::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
+        self.state.result.callees.insert(expr, callee);
+        self.apply(expr, &rest, args)?;
+        Some(ret)
+    }
+
+    /// A call `recv.name(args)` of the intrinsic method `function` of `std` (an `extern "intrinsic"` method of Appendix H,
+    /// §3 rule 10), whose lowering is `row`: typed from its declared signature as any method is, a generic one with its own
+    /// arguments inferred (an `Fn` bound admits a closure, a function's name or a closure variable); the call records the row
+    /// the elaborator lowers. An iterator a row yields has the reversibility H.7 rule 3 gives it, which `Iterator<T>` does
+    /// not write. `None` after a refusal.
+    pub(in crate::types) fn intrinsic_method_call(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, row: Method, args: &[Arg]) -> Option<Ty> {
+        // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
+        if row == Method::IteratorRev && matches!(recv_ty, Ty::Iterator { reversible: false, .. }) {
+            let node = self.state.design.expr_node(expr).clone();
+            let file = self.file_of_expr(expr);
+            return self.method_not_found(&node, recv_ty, file);
+        }
+        let called = self.method_signature(expr, recv, recv_ty, function, args)?;
+        let (params, result) = match self.state.design.decl_data(function).generics_span {
+            Some(_) => {
+                let (file, span) = (self.file_of_expr(expr), self.state.design.expr_node(expr).span);
+                let (own, _) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
+                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result))
+            }
+            None => (called.params, called.result),
+        };
+        self.apply(expr, &params, args)?;
+        self.state.result.methods.insert(expr, row);
+        Some(match (result, row.result_can_run_backward(recv_ty)) {
+            (Ty::Iterator { element, .. }, Some(reversible)) => Ty::Iterator { element, reversible },
+            (result, _) => result,
+        })
+    }
+
+    /// The signature of the method `function` called on a receiver of type `recv_ty`: the parameters after `self` and the
+    /// result, the generic parameters of its `impl` replaced by what the receiver gives, with the instantiation of the `impl`
+    /// that is.
+    /// A function with no `self` is `E0161`, a receiver that does not fit the `self` a mismatch. `None` after a refusal, the
+    /// arguments inferred.
+    fn method_signature(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, args: &[Arg]) -> Option<CalledSignature> {
+        let file = self.file_of_expr(expr);
+        let span = self.state.design.expr_node(expr).span;
         let name = self.state.design.decl_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (params, ret) = self.declared_signature(function)?;
         let takes_self = matches!(self.state.design.decl_data(function).children.iter().find_map(|child| match &self.state.design.decl_data(*child).kind {
@@ -141,7 +199,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let (own, rest) = params.split_first()?;
-        let mut substitution = self.impl_substitution(expr, function, own, recv_ty, file, span)?;
+        let (mut substitution, instantiation) = self.impl_substitution(function, own, recv_ty, file, span)?;
         // a call through a bound that writes the trait's arguments (`C: Convert<f64>`): they stand for the trait's parameters
         if let Some(bound) = self.state.generics.take_bound_substitution() {
             for (parameter, value) in bound.entries() {
@@ -153,13 +211,23 @@ impl ExpressionTyping<'_, '_> {
             && matches!(self.state.design.decl_data(*owner).kind, DeclKind::Trait(_))
         {
             substitution.bind(*owner, GenericValue::Type(recv_ty.clone()));
-        } else if !recv_ty.fits(&substitution.apply(own)) {
+        } else if !recv_ty.is_receiver_of(&substitution.apply(own)) {
             self.checker.mismatch(file, self.checker.state.design.expr_node(recv).span, own, recv_ty);
         }
-        let callee = if matches!(recv_ty, Ty::Param(_)) { Callee::Bound { item: function } } else { Callee::Method(function) };
-        self.state.result.callees.insert(expr, callee);
-        let rest: Vec<Ty> = rest.iter().map(|param| substitution.apply(param)).collect();
-        self.apply(expr, &rest, args)?;
-        Some(substitution.apply(&ret))
+        let params: Vec<Ty> = rest.iter().map(|param| substitution.apply(param)).collect();
+        let result = substitution.apply(&ret);
+        Some(CalledSignature { params, result, instantiation, substitution })
     }
+}
+
+/// The signature of a method at one call, its `impl`'s generic parameters replaced by what the receiver gives.
+struct CalledSignature {
+    /// The types of the parameters after `self`.
+    params: Vec<Ty>,
+    /// The type of the result.
+    result: Ty,
+    /// The instantiation of the `impl` the call is, for a method of a generic `impl`.
+    instantiation: Option<Instantiation>,
+    /// What the `impl`'s parameters are replaced by.
+    substitution: Substitution,
 }

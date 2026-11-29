@@ -334,13 +334,28 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
 }
 
 #[test]
-fn expect_with_a_non_literal_message_is_p0001() {
-    // CAT-03 AC 8: the message of `expect` is a string literal, so the fault names it at compile
-    // time; anything else is `P0001` naming `expect`.
-    let (src, d) = CheckedSource::body_diagnostics("fn h(o: Option<u8>, s: str) -> u8 { o.expect(s) }", "let r = h(Some(3), \"msg\");");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"], "{src}");
-    assert!(d[0].diagnostic.message.contains("expect"), "{}", d[0].diagnostic.message);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "s");
+fn expect_is_typed_from_its_declared_signature() {
+    // §3 rule 10: `expect(self, msg: str)` is typed as the declaration writes it. A text that is no `str` is the ordinary
+    // `E0180` mismatch on `msg`; a `str` that is not a literal (a `str` param) checks, and the elaborator reads its text
+    // where it knows it.
+    let (src, d) = CheckedSource::body_diagnostics("", "let r = Some(1.0).expect(3);");
+    assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "3");
+    assert!(d[0].diagnostic.message.contains("str"), "{}", d[0].diagnostic.message);
+    let src = CheckedSource::source("fn h(o: Option<u8>, s: str) -> u8 { o.expect(s) }", "let r = h(Some(3), \"msg\");");
+    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&src)), Vec::<String>::new(), "{src}");
+}
+
+#[test]
+fn a_carrier_method_on_a_local_value_is_e0161_like_rise() {
+    // Appendix H rule 1: a method no `impl` gives the type of a value is `E0161`, and `changed`, `prev`, `others` and
+    // `inflow` are methods of what a receiver is declared as, not of a value's type (B.1), so on a local `f64` they are
+    // as absent as `rise` (which is `std`'s) is.
+    for method in ["changed()", "prev()", "others()", "inflow()", "rise()", "fall()"] {
+        let (src, d) = CheckedSource::body_diagnostics("", &format!("let x = 1.0; let r = x.{method};"));
+        assert_eq!(CheckedSource::codes(&d), ["E0161"], "x.{method}: {src}");
+        assert!(d[0].diagnostic.message.contains(&format!("no method `{}`", method.trim_end_matches("()"))), "{}", d[0].diagnostic.message);
+    }
 }
 
 #[test]

@@ -10,7 +10,7 @@ use piperine_lang_fixtures::prelude_design::PreludeDesign;
 #[test]
 fn builtin_table_has_every_core_primitive() {
     // Primitive types and the sized families.
-    for name in ["bool", "Option", "Event", "usize", "isize", "u1", "u8", "u128", "i1", "i64", "i128", "f16", "f32", "f64", "f128"] {
+    for name in ["bool", "Event", "usize", "isize", "u1", "u8", "u128", "i1", "i64", "i128", "f16", "f32", "f64", "f128"] {
         let id = builtin(name).unwrap_or_else(|| panic!("`{name}` is a built-in"));
         assert_eq!(id.info().kind, BuiltinKind::Type, "{name}");
         assert_eq!(id.name(), name);
@@ -18,10 +18,10 @@ fn builtin_table_has_every_core_primitive() {
     for name in ["u0", "u129", "i0", "i129", "f8", "f64x", "f", "u", "u01", "u+1"] {
         assert!(builtin(name).is_none(), "`{name}` is not a built-in");
     }
-    // The prelude constants are items of `std::constants`, not rows (`the_constants_are_not_builtin`);
-    // the option variants stay (section 1).
-    for name in ["Some", "None"] {
-        assert_eq!(builtin(name).expect(name).info().kind, BuiltinKind::Variant);
+    // The prelude constants are items of `std::constants`, not rows (`the_constants_are_not_builtin`); `Option` and its
+    // variants are declared in `std/option.msl` (T111, S6).
+    for name in ["Option", "Some", "None"] {
+        assert!(builtin(name).is_none(), "`{name}` is declared in `std::option`, not a row");
     }
     // Names that are standard library (section 14.13), not core, and the core primitives `std::core` declares: its
     // functions, `Analysis`, its modules (T107) and `settle` (T107) have no row.
@@ -48,8 +48,7 @@ fn the_core_rows_are_unchanged() {
     use BuiltinKind::*;
     let rows = [
         ("uN", Type, "§1"), ("iN", Type, "§1"), ("fN", Type, "§1"), ("bool", Type, "§1"), ("usize", Type, "§1"), ("isize", Type, "§1"),
-        ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Option", Type, "§1"), ("Event", Type, "§13"),
-        ("Some", Variant, "§1"), ("None", Variant, "§1"),
+        ("UInt", Type, "§1"), ("Int", Type, "§1"), ("Float", Type, "§1"), ("Event", Type, "§13"),
         ("Nature", Trait, "§4"), ("Fn", Trait, "§3"),
         ("str", Type, "§1"), ("gnd", Node, "§6"),
         ("changed", Method, "§14.9"), ("prev", Method, "§14.12"), ("others", Method, "§14.12"), ("inflow", Method, "§14.1"),
@@ -156,11 +155,16 @@ struct StdLibraryBuilder;
 
 impl StdLibraryBuilder {
     /// `items` as the `pub` content of `std::prelude` (what `.prelude(name, items)` used to register), beside the
-    /// library traits of `std/traits.msl`, which the prelude re-exports. It is a second std file so the fixture's own
-    /// `//!` comments stay legal.
+    /// library traits of `std/traits.msl` and the `Option` of `std/option.msl` their signatures name, which the prelude
+    /// re-exports. It is a second std file so the fixture's own `//!` comments stay legal.
     fn std_lib(builder: DesignBuilder, items: &str) -> DesignBuilder {
         let traits = piperine_lang::pom::StandardLibrary::file("std/traits.msl").expect("the embedded library declares its traits");
-        builder.std_source("lib.msl", "pub mod prelude;\npub mod traits;\n").std_source("traits.msl", traits).std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\n"))
+        let option = piperine_lang::pom::StandardLibrary::file("std/option.msl").expect("the embedded library declares `Option`");
+        builder
+            .std_source("lib.msl", "pub mod prelude;\npub mod traits;\npub mod option;\n")
+            .std_source("traits.msl", traits)
+            .std_source("option.msl", option)
+            .std_source("prelude.msl", format!("{items}\npub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\n"))
     }
 }
 
@@ -386,10 +390,10 @@ struct Holder<U: Tr = Pair> { u: U, e: Mode }
 
 #[test]
 fn builtin_names_resolve_to_table_entries() {
-    let src = "fn f(a: f64, b: u8, c: Option<f64>, d: [u128; 4]) {}\ntrait Tr<T: Nature> {}\n";
+    let src = "fn f(a: f64, b: u8, d: [u128; 4]) {}\ntrait Tr<T: Nature> {}\n";
     let design = PomSource::build(src);
     assert!(PreludeDesign::with_code(&design, "E0161").is_empty(), "{:?}", design.diagnostics());
-    for (name, section) in [("f64", "§1"), ("u8", "§1"), ("Option", "§1"), ("u128", "§1"), ("Nature", "§4")] {
+    for (name, section) in [("f64", "§1"), ("u8", "§1"), ("u128", "§1"), ("Nature", "§4")] {
         let all = NameResolutions::resolutions(&design, name);
         assert!(!all.is_empty(), "`{name}` is written");
         for r in all {
@@ -462,7 +466,7 @@ fn f(p: u32, opt: Option<u32>) -> u32 {
     p
 }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     // Each binder's name resolves inside its scope and not after it.
     for name in ["c", "a", "i", "q", "w"] {
         assert_eq!(NameResolutions::resolutions(&design, name), [[NameResolutions::local(&design, "f", name)], [Resolution::Unresolved]], "`{name}`");
@@ -473,8 +477,9 @@ fn f(p: u32, opt: Option<u32>) -> u32 {
     // Function parameters are names of the whole body, and of nothing outside it.
     assert!(NameResolutions::resolutions(&design, "p").iter().all(|r| r[0] == NameResolutions::local(&design, "f", "p")));
     assert!(NameResolutions::resolutions(&design, "opt").iter().all(|r| r[0] == NameResolutions::local(&design, "f", "opt")));
-    // `Some(a)` names the built-in variant; `None` is a pattern binding, not a reference.
-    assert!(NameResolutions::resolutions(&design, "Some").iter().all(|r| matches!(r[0], Resolution::Builtin(_))));
+    // `Some(a)` names the variant `std/option.msl` declares (T111, S6).
+    let some = design.language_items().declaration(LanguageItem::OptionSome).expect("`Some` is declared");
+    assert!(NameResolutions::resolutions(&design, "Some").iter().all(|r| r[0] == Resolution::Decl(some)));
     // Items of a function body are names of that body; an inner item sees no local of the outer one.
     let nested = PomSource::build("fn outer() { let x = 1; fn inner() -> u32 { x } inner(); helper(); fn helper() {} }");
     let errors = PreludeDesign::with_code(&nested, "E0161");
@@ -850,7 +855,10 @@ fn catalogue_traits_and_types_resolve() {
         let found = NameResolutions::resolutions(&design, t);
         assert!(!found.is_empty() && found.iter().all(|segments| segments.as_slice() == [Resolution::Decl(declared.id())]), "trait `{t}`: {found:?}");
     }
-    for t in &types {
+    // `Option` is the enum of `std/option.msl` (T111, S6); the other types of H.9 are built-in
+    let option = design.std_crate().find("option::Option").expect("`Option` is declared").id();
+    assert!(NameResolutions::resolutions(&design, "Option").iter().all(|segments| segments.as_slice() == [Resolution::Decl(option)]));
+    for t in types.iter().filter(|t| t.as_str() != "Option") {
         let kinds = BuiltinCatalogue::builtin_kinds(&design, t);
         assert!(!kinds.is_empty() && kinds.iter().all(|k| *k == Some(BuiltinKind::Type)), "type `{t}`: {kinds:?}");
     }
@@ -874,10 +882,11 @@ fn builtin_table_matches_appendix_h() {
         let found = design.std_crate().find(&format!("traits::{name}")).unwrap_or_else(|| panic!("`{name}` is declared in std"));
         assert!(found.as_trait().is_some(), "`{name}` is a trait");
     }
-    // Types: every H.9 type has a row; the others are the sized families, `usize`/`isize` and `Event` (`Analysis` is
-    // declared in `std/core.msl`).
+    // Types: every H.9 type but `Option` has a row; the others are the sized families, `usize`/`isize` and `Event`
+    // (`Analysis` is declared in `std/core.msl`, `Option` in `std/option.msl`).
     let types = rows(BuiltinKind::Type);
-    let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.9").into_iter().collect();
+    assert!(design.std_crate().find("option::Option").is_some_and(|option| option.as_enum().is_some()), "`Option` is an enum of std");
+    let catalogue: BTreeSet<String> = BuiltinCatalogue::appendix_h_names("## H.9").into_iter().filter(|name| name != "Option").collect();
     assert!(catalogue.is_subset(&types), "missing: {:?}", catalogue.difference(&types).collect::<Vec<_>>());
     let extra = own(&["uN", "iN", "fN", "usize", "isize", "Event"]);
     let unexplained: Vec<_> = types.iter().filter(|t| !catalogue.contains(*t) && !extra.contains(*t)).collect();
@@ -1057,15 +1066,17 @@ use piperine_lang::pom::{PatId, PatKind, Reference};
 #[test]
 fn identifier_pattern_naming_none_is_a_path() {
     let src = "fn f(o: Option<u32>) -> Option<u32> { match o { None => None, Some(x) => Some(x) } }\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     let found = NameResolutions::ident_patterns(&design, "None");
     assert_eq!(found.len(), 1);
     let (_, res, binding) = found[0];
-    assert_eq!(res, Resolution::Builtin(builtin("None").unwrap()));
+    // `None` is the unit variant `std/option.msl` declares (T111, S6)
+    let none = Resolution::Decl(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"));
+    assert_eq!(res, none);
     assert!(!NameResolutions::is_binding(&design, binding));
-    // The arm's scope holds no name `None`: the body's `None` is the built-in too.
-    assert_eq!(NameResolutions::one(&design, "None"), [Resolution::Builtin(builtin("None").unwrap())]);
+    // The arm's scope holds no name `None`: the body's `None` is the variant too.
+    assert_eq!(NameResolutions::one(&design, "None"), [none]);
     // `x` stays a binding.
     assert!(NameResolutions::is_binding(&design, NameResolutions::ident_patterns(&design, "x")[0].2));
 }
@@ -1085,13 +1096,13 @@ fn f(n: u32, e: E, u: U, a: Option<u32>) -> u32 {
     p + q + r + s
 }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for (name, expected) in [
         ("ZERO", NameResolutions::decl(&design, "ZERO")),
         ("A", NameResolutions::decl(&design, "E::A")),
         ("U", NameResolutions::decl(&design, "U")),
-        ("None", Resolution::Builtin(builtin("None").unwrap())),
+        ("None", Resolution::Decl(design.language_items().declaration(LanguageItem::OptionNone).expect("`None` is declared"))),
     ] {
         let found = NameResolutions::ident_patterns(&design, name);
         assert_eq!(found.len(), 1, "{name}");
@@ -1119,7 +1130,7 @@ fn f(o: Option<u32>, e: E) -> u32 {
     a + b + c
 }
 ";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     for name in ["y", "m", "r", "whole", "nothing", "g", "B", "local"] {
         for (_, res, binding) in NameResolutions::ident_patterns(&design, name) {
@@ -1462,7 +1473,7 @@ fn a_body_let_gives_its_module_only_the_names_of_its_own_pattern() {
                let d = v;\n\
                let e = w;\n\
                }\n";
-    let design = PomSource::build(src);
+    let design = PomSource::with_traits(src);
     let errors = PreludeDesign::with_code(&design, "E0161");
     let names: Vec<&str> = errors.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
     assert_eq!(names, ["v", "w"], "{:?}", design.diagnostics());

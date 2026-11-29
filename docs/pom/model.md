@@ -527,6 +527,7 @@ Read through the handle `Struct` (see [Reflection](reflection.md#struct)).
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `form` | `FieldsForm` | How the fields are listed. |
+| `abi` | `Option<Lit>` | `extern "intrinsic" struct`: the ABI string of a struct whose layout the core provides (§3 rule 10). |
 | `bundle` | `Option<bool>` | Classification slot: none until the classification pass sets it. |
 
 ### `FieldData`
@@ -1310,6 +1311,8 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Shr` | — | `std::traits::Shr`, `a >> k` (H.10). |
 | `Resolve` | — | `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8). |
 | `DefaultFunction` | — | `std::traits::Default::default`, the default value (H.8 rule 4). |
+| `ResolveFunction` | — | `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8). |
+| `Prelude` | — | `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4). |
 | `FromFunction` | — | `std::traits::From::from`, the conversion (H.8 rule 8). |
 | `EqualFunction` | — | `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2). |
 | `NotEqualFunction` | — | `std::traits::PartialEq::ne`, the function of `!=` (H.8 rule 2). |
@@ -1339,6 +1342,10 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `CoreAnalog` | — | `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1). |
 | `Ddx` | — | `std::core::analog::ddx`, the partial derivative (§14.2). |
 | `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
+| `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
+| `FloatAbs` … `BoolThenSome` | — | The intrinsic methods of `std/numbers.msl`, one variant per declaration (`FloatSqrt` is `std::numbers::Float::sqrt`, `SignedAbs` is `std::numbers::Int::abs`): the methods of Appendix H.1 to H.3, each lowered through `IntrinsicBinding` (`types/callee.rs`). |
+| `OptionIsSome` … `IteratorAll` | — | The intrinsic methods of `std/option.msl` and `std/sequences.msl`, one variant per declaration (`OptionMap` is `std::option::Option::map`, `ArrayLen` is `std::sequences::[T; N]::len`): the methods of Appendix H.4 to H.7, each lowered through `IntrinsicBinding`. |
+| `Iterator` | — | `std::sequences::Iterator`, the type of an iterator (H.7). |
 
 ### `LanguageItems`
 
@@ -1357,6 +1364,24 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`QuantityRole::Potential`, `QuantityRole::Flow`), `None` for any other name. |
 
 `Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::core_function_class(declaration)` is the class of a core function, read from the namespace that declares it, `None` for any other declaration.
+
+### `ItemShape`
+
+*enum* in `src/pom/language_items.rs`.
+
+The kind of declaration a language item is in `std`, the third column of `LanguageItem::PATHS`: a declaration of another kind at the item's path is not the item. `describes(kind)` says whether a `DeclKind` has the shape.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Function` | — | A `fn`, of a namespace or of a trait. |
+| `Module` | — | A `module`: the core modules. |
+| `Struct` | — | A `struct`. |
+| `Const` | — | A `const`: an associated constant of a trait. |
+| `Trait` | — | A `trait`. |
+| `Enum` | — | An `enum`. |
+| `Variant` | — | A variant of an `enum`. |
+| `Namespace` | — | A namespace (`mod`). |
+| `Method` | — | A `fn` of an inherent `impl`; its path is the namespace of the `impl`, the head of the type it is written for, then the method (`numbers::Float::sqrt`). |
 
 ### `CoreFunctionClass`
 
@@ -1408,7 +1433,57 @@ One row of `BUILTINS`.
 | --- | --- | --- |
 | `name` | `&'static str` | The spelling; `uN`, `iN` and `fN` stand for every width of the family. |
 | `kind` | `BuiltinKind` | What the built-in is. |
+| `role` | `BuiltinRole` | What the row is, which the readers of the table match instead of its spelling. |
 | `section` | `&'static str` | The spec section that defines it. |
+
+### `BuiltinRole`
+
+*enum* in `src/pom/builtin.rs`.
+
+What a row of `BUILTINS` is to the checker and the elaborator: the one place a primitive, a family, a bound, `gnd` or a carrier method is told from another. `BuiltinId::role` gives it.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `SizedUnsigned` | — | `uN`: the unsigned integer of each width 1 to 128. |
+| `SizedSigned` | — | `iN`: the signed integer of each width 1 to 128. |
+| `SizedFloat` | — | `fN`: the float of width 16, 32, 64 or 128. |
+| `Bool` | — | `bool`. |
+| `Usize` | — | `usize`, `UInt<64>` (§1 Resolution). |
+| `Isize` | — | `isize`, `Int<64>` (§1 Resolution). |
+| `UnsignedFamily` | — | `UInt`, written with its width: `UInt<N>`. |
+| `SignedFamily` | — | `Int`, written with its width: `Int<N>`. |
+| `FloatFamily` | — | `Float`, written with its width: `Float<N>`. |
+| `Event` | — | `Event` (§13). |
+| `Str` | — | `str` (§1.2.9). |
+| `NatureBound` | — | The bound `Nature` (§4). |
+| `FnBound` | — | The bound `Fn` (§3). |
+| `Ground` | — | `gnd` (§6). |
+| `Carrier` | `CarrierMethod` | A method of a carrier. |
+
+### `NumberFamily`
+
+*enum* in `src/pom/builtin.rs`.
+
+A family of number types written with its width as a generic argument (§1). `BuiltinId::number_family` gives it for the rows `UInt`, `Int` and `Float`; `name()` is its spelling.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Unsigned` | — | `UInt<N>`, the unsigned integers. |
+| `Signed` | — | `Int<N>`, the signed integers. |
+| `Float` | — | `Float<N>`, the IEEE 754 floats. |
+
+### `CarrierMethod`
+
+*enum* in `src/pom/builtin.rs`.
+
+The four methods of a carrier that stay rows of `BUILTINS` (`std/lib.msl`, `Kept S13`). `BuiltinId::carrier_method` gives it for those rows.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `Changed` | — | `changed`, §14.9. |
+| `Previous` | — | `prev`, §14.12. |
+| `Others` | — | `others`, §14.12. |
+| `Inflow` | — | `inflow`, §14.1. |
 
 ### `BuiltinId`
 

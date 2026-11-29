@@ -63,7 +63,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
   appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `on` and
   `signal` written in a block or body that is not theirs, a module body included, are `E0404`;
   inside a `fn` body, a closure in it included, the code is `E0121`. A module body holds no
-  expression statement either (a call such as `bound_step(dt);`, `E0404`). `bound_step` is a
+  expression statement either (a call such as `bound_step(dt);` or `emit("s");`, `E0404`). `bound_step` is a
   function (§14.10): where it may be called is the class of its namespace (§14 rule 2).
 - **§10 rule 9** A block places no item in the netlist. Signals, params and named instances are
   declared in the body. A placement inside a block is an anonymous instance of the module (§8.3.4).

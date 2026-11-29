@@ -2,8 +2,9 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
+use crate::msl::lexer::Kw;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
 
 use super::ExpressionTyping;
 use crate::types::analog::nature_rules::NatureRules;
@@ -32,26 +33,34 @@ impl ExpressionTyping<'_, '_> {
         false
     }
 
-    /// The type a built-in name written as a type stands for: a primitive, `Option` or `Event`; any other built-in is
+    /// The type a built-in name written as a type stands for: a primitive or `Event`; any other built-in is
     /// refused.
     fn lower_builtin_type(&mut self, id: BuiltinId, path: PathId, file: FileId, span: Span) -> Option<Ty> {
-        match (id.info().name, id.width()) {
-            ("fN", Some(w)) => Ty::float(u32::from(w)),
-            ("bool", _) => Some(Ty::Bool),
-            // §1.2.9: `str` is a value type, the type of a string.
-            ("str", _) => Some(Ty::Str),
-            ("uN", Some(w)) => self.integer_type(file, span, Ty::UInt, u128::from(w), &id.name()),
-            ("iN", Some(w)) => self.integer_type(file, span, Ty::Int, u128::from(w), &id.name()),
-            // §1 Resolution: `usize` and `isize` are `UInt<64>` and `Int<64>` everywhere.
-            ("usize", _) => Some(Ty::UInt(64)),
-            ("isize", _) => Some(Ty::Int(64)),
-            (family @ ("UInt" | "Int" | "Float"), _) => self.sized_type(file, span, path, family),
-            ("Option", _) => self.option_type(file, span, path),
-            ("Event", _) => Some(Ty::Event),
-            _ => {
-                self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
-                None
-            }
+        if let Some(family) = id.number_family() {
+            return self.sized_type(file, span, path, family);
+        }
+        // §1: a primitive, `str` and `Event` (§13); any other built-in is refused
+        Ty::primitive(id).or_else(|| {
+            self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
+            None
+        })
+    }
+
+    /// The type node `Self` stands for when `ty` is written `Self` inside an `impl` (§1.2.13, §3.7.2): the `impl`'s own
+    /// self type, with the `impl`'s generic arguments (`Maybe<T>` in `impl<T> Maybe<T>`), not the bare name it resolves to.
+    fn type_the_impl_gives_self(&self, ty: TypeId) -> Option<TypeId> {
+        let design = self.state.design;
+        let node = design.type_node(ty);
+        let TypeKind::Path(path) = &node.kind else { return None };
+        let segments = &design.path_node(*path).segments;
+        if segments.len() != 1 || segments[0].name.text != Kw::SelfUpper.as_str() || segments[0].args.is_some() {
+            return None;
+        }
+        let nearest = std::iter::successors(Some(node.owner), |at| design.decl_data(*at).parent)
+            .find_map(|at| matches!(design.decl_data(at).kind, DeclKind::Impl(_) | DeclKind::Trait(_)).then_some(at))?;
+        match &design.decl_data(nearest).kind {
+            DeclKind::Impl(data) => Some(data.self_ty),
+            _ => None,
         }
     }
 
@@ -60,9 +69,16 @@ impl ExpressionTyping<'_, '_> {
     fn lower_type_node(&mut self, ty: TypeId) -> Option<Ty> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.decl_data(node.owner).file;
+        if let Some(self_type) = self.type_the_impl_gives_self(ty) {
+            return self.lower_type(self_type);
+        }
         match &node.kind {
             TypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 Resolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),
+                // §3.3: `Option<T>`, the enum of `std/option.msl`, is the checker's option type
+                Resolution::Decl(d) if self.state.design.language_items().item(d) == Some(LanguageItem::Option) => self.option_type(file, node.span, *path),
+                // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
+                Resolution::Decl(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
                 Resolution::Decl(d) if matches!(self.state.design.decl_data(d).kind, DeclKind::Nature(_)) => Some(Ty::Node(d)),
                 // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used
@@ -109,7 +125,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `UInt<N>`, `Int<N>` or `Float<N>` written with its width argument. The width is an integer
     /// literal; a width computed from a const expression is outside the subset (`P0001`).
-    fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: &str) -> Option<Ty> {
+    fn sized_type(&mut self, file: FileId, span: Span, path: PathId, family: NumberFamily) -> Option<Ty> {
         let args = self.state.design.path_node(path).segments.last().and_then(|s| s.args.clone());
         // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
         let term = match &args {
@@ -121,23 +137,23 @@ impl ExpressionTyping<'_, '_> {
         };
         let width = match term {
             Some(ConstTerm::Value(value)) => u128::try_from(value).ok(),
-            Some(generic @ (ConstTerm::Param(_) | ConstTerm::Expr(_))) if matches!(family, "UInt" | "Int") => {
+            Some(generic @ (ConstTerm::Param(_) | ConstTerm::Expr(_))) => {
                 if let ConstTerm::Expr(expr) = &generic {
                     self.generics().defer_constant(*expr);
                 }
-                return Some(Ty::GenericInteger { signed: family == "Int", width: generic });
+                return Some(Self::generic_number(family, generic));
             }
             _ => None,
         };
         let Some(width) = width else {
-            self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.to_string()]);
+            self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
             return None;
         };
-        let written = format!("{family}<{width}>");
+        let written = format!("{}<{width}>", family.name());
         match family {
-            "UInt" => self.integer_type(file, span, Ty::UInt, width, &written),
-            "Int" => self.integer_type(file, span, Ty::Int, width, &written),
-            _ => match u32::try_from(width).ok().and_then(Ty::float) {
+            NumberFamily::Unsigned => self.integer_type(file, span, Ty::UInt, width, &written),
+            NumberFamily::Signed => self.integer_type(file, span, Ty::Int, width, &written),
+            NumberFamily::Float => match u32::try_from(width).ok().and_then(Ty::float) {
                 Some(float) => Some(float),
                 None => {
                     let message = format!("`{written}`: a float width is one of 16, 32, 64 and 128");
@@ -145,6 +161,16 @@ impl ExpressionTyping<'_, '_> {
                     None
                 }
             },
+        }
+    }
+
+    /// The type of the family `family` whose width `width` names const parameters: an integer or a float of the width the
+    /// instantiation gives (`UInt<N>` in `impl<const N: usize> Logic<N>`, `Float<N>` in `impl<const N: usize> Float<N>`).
+    fn generic_number(family: NumberFamily, width: ConstTerm) -> Ty {
+        match family {
+            NumberFamily::Unsigned => Ty::GenericInteger { signed: false, width },
+            NumberFamily::Signed => Ty::GenericInteger { signed: true, width },
+            NumberFamily::Float => Ty::GenericFloat { width },
         }
     }
 

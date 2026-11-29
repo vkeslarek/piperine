@@ -59,7 +59,7 @@ impl ValueTypes<'_> {
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             Ty::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
-            Ty::Param(_) | Ty::GenericInteger { .. } => None,
+            Ty::Param(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } => None,
         }
     }
 }

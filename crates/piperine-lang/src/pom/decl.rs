@@ -215,8 +215,18 @@ pub enum FieldsForm {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructData {
     pub form: FieldsForm,
+    /// `extern "intrinsic" struct`: the ABI string (§3 rule 10).
+    pub abi: Option<Lit>,
     /// Classification slot: none until the classification pass sets it.
     pub bundle: Option<bool>,
+}
+
+impl StructData {
+    /// Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides and that no struct
+    /// expression makes (§3 rule 10).
+    pub fn is_intrinsic(&self) -> bool {
+        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+    }
 }
 
 /// `dir name: ty`; the name is absent in a tuple field.

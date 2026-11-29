@@ -8,7 +8,7 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId, Resolution};
+use crate::pom::{Arg, DeclId, ExprId, ExprKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
 use crate::types::Ty;
@@ -59,7 +59,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn is_none_literal(&self, expr: ExprId) -> bool {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.is_none_literal(*inner),
-            ExprKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.res), Some(Resolution::Builtin(id)) if id.info().name == "None"),
+            ExprKind::Path(path) => self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.res, LanguageItem::OptionNone)),
             _ => false,
         }
     }
@@ -68,7 +68,7 @@ impl ExpressionTyping<'_, '_> {
     fn is_some_call(&self, expr: ExprId) -> bool {
         match &self.state.design.expr_node(expr).kind {
             ExprKind::Paren(inner) => self.is_some_call(*inner),
-            ExprKind::Call { callee, .. } => matches!(self.callee_resolution(*callee), Some(Resolution::Builtin(id)) if id.info().name == "Some"),
+            ExprKind::Call { callee, .. } => self.callee_resolution(*callee).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)),
             _ => false,
         }
     }

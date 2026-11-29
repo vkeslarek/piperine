@@ -355,7 +355,7 @@ The productions of the value language. Their meaning is Part I; the tokens are A
 // ---- items ----------------------------------------------------------------------------------
 
 value_item     ::= attrs 'pub'? ( fn_decl | struct_decl | enum_decl | trait_decl | impl_block | const_item | use_decl | mod_decl )
-struct_decl    ::= 'struct' IDENT generics? ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' ';' | ';' )
+struct_decl    ::= ( 'extern' STRING )? 'struct' IDENT generics? ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' ';' | ';' )
 tuple_field    ::= attrs 'pub'? type
 enum_decl      ::= 'enum' IDENT generics? '{' ( variant ',' )* '}'
 variant        ::= attrs IDENT ( '{' ( struct_field ',' )* '}' | '(' ( tuple_field ',' )* ')' )? ( '=' expr )?

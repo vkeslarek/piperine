@@ -3,15 +3,15 @@
 use piperine_ir::{Constant};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{ExprId, ExprKind};
+use crate::pom::{ExprId, ExprKind, LanguageItem};
 use crate::types::{Method, Ty};
 
 impl ConstEval<'_, '_> {
     /// `Some(x)` or `None` named as a value; `None` for any other call or name.
     pub(super) fn option_value(&mut self, expr: ExprId, bindings: &Bindings) -> Option<Result<Constant, ConstFault>> {
         match &self.design.expr_node(expr).kind.clone() {
-            ExprKind::Path(path) if self.builtin_name(*path) == Some("None") => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
-            ExprKind::Call { callee, args, .. } if self.builtin_callee(*callee) == Some("Some") && args.len() == 1 => {
+            ExprKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
+            ExprKind::Call { callee, args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
                 let inner = self.fold(args[0].value, bindings);
                 Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
             }

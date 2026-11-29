@@ -6,7 +6,7 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinRole, DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NumberFamily, Resolution, TypeId, TypeKind};
 
 use crate::types::generics::generics::{Bound, GenericSignature};
 use crate::types::Ty;
@@ -23,6 +23,10 @@ pub enum ImplTarget {
     Primitive(Ty),
     /// `UInt<N>` (`signed` false) or `Int<N>` (`signed` true) of any width: `impl<const N: usize> BitAnd<Logic<N>, Logic<N>> for UInt<N>`.
     Integer { signed: bool },
+    /// `Float<N>` of any of the four widths: `impl<const N: usize> Float<N>`.
+    Float,
+    /// An array of any element type and length: `impl<T, const N: usize> [T; N]`.
+    Array,
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<Bound>),
     /// A type the table does not index (a tuple, an array, an unresolved name).
@@ -90,14 +94,14 @@ impl<'d> ImplTable<'d> {
     /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
     /// is defined only then.
     pub fn has_plain_partial_eq(&self, ty: &Ty) -> bool {
-        let names = |argument: &TypeId, expected: &str| matches!(self.design.type_resolution(*argument), Resolution::Builtin(id) if id.info().name == expected);
+        let is_bool = |argument: &TypeId| matches!(self.design.type_resolution(*argument), Resolution::Builtin(id) if id.role() == BuiltinRole::Bool);
         let is_self = |entry: &ImplEntry, argument: &TypeId| match (&entry.target, self.design.type_resolution(*argument)) {
             (ImplTarget::Declared(own), Resolution::Decl(named)) => *own == named,
             _ => false,
         };
         self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
             let rhs_is_self = entry.trait_arguments.first().is_none_or(|rhs| is_self(entry, rhs));
-            let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| names(out, "bool"));
+            let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| is_bool(out));
             rhs_is_self && out_is_bool
         })
     }
@@ -214,6 +218,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Declared(first), ImplTarget::Declared(second)) => first == second,
             (ImplTarget::Primitive(first), ImplTarget::Primitive(second)) => first == second,
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
+            (ImplTarget::Float, ImplTarget::Float) | (ImplTarget::Array, ImplTarget::Array) => true,
             _ => false,
         }
     }
@@ -229,7 +234,8 @@ impl<'d> ImplTable<'d> {
             }),
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { Ty::Int(1) } else { Ty::UInt(1) }),
-            ImplTarget::Blanket(_) | ImplTarget::Other => None,
+            ImplTarget::Float => Some(Ty::F64),
+            ImplTarget::Array | ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
 
@@ -253,6 +259,12 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Primitive(primitive), other) => primitive == other,
             (ImplTarget::Integer { signed: false }, Ty::UInt(_) | Ty::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, Ty::Int(_) | Ty::GenericInteger { signed: true, .. }) => true,
+            (ImplTarget::Float, Ty::F16 | Ty::F32 | Ty::F64 | Ty::F128 | Ty::GenericFloat { .. }) => true,
+            (ImplTarget::Array, Ty::Array(..)) => true,
+            // `Option`, `Range` and `Iterator` are declarations of `std` the checker holds as its own types
+            (ImplTarget::Declared(decl), Ty::Option(_)) => self.design.language_items().item(*decl) == Some(LanguageItem::Option),
+            (ImplTarget::Declared(decl), Ty::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
+            (ImplTarget::Declared(decl), Ty::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
             (ImplTarget::Blanket(_), _) => true,
             _ => false,
         }
@@ -312,25 +324,23 @@ impl<'d> ImplTable<'d> {
 
     /// What the self type of the `impl` `decl` names.
     fn target(design: &Design, decl: DeclId, self_ty: TypeId) -> ImplTarget {
-        let TypeKind::Path(path) = &design.type_node(self_ty).kind else { return ImplTarget::Other };
+        let path = match &design.type_node(self_ty).kind {
+            TypeKind::Path(path) => path,
+            TypeKind::Array { .. } => return ImplTarget::Array,
+            _ => return ImplTarget::Other,
+        };
         match design.path_node(*path).segments.last().map(|segment| segment.res) {
             Some(Resolution::Decl(target)) => match &design.decl_data(target).kind {
                 DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) if design.decl_data(target).parent == Some(decl) => ImplTarget::Blanket(bounds.iter().filter_map(|bound| GenericSignature::bound(design, *bound)).collect()),
                 DeclKind::Struct(_) | DeclKind::Enum(_) | DeclKind::Nature(_) | DeclKind::Module(_) => ImplTarget::Declared(target),
                 _ => ImplTarget::Other,
             },
-            Some(Resolution::Builtin(id)) => match (id.info().name, id.width()) {
-                ("fN", Some(w)) => Ty::float(u32::from(w)).map_or(ImplTarget::Other, ImplTarget::Primitive),
-                ("bool", _) => ImplTarget::Primitive(Ty::Bool),
-                ("str", _) => ImplTarget::Primitive(Ty::Str),
-                ("uN", Some(width)) => u32::try_from(width).map_or(ImplTarget::Other, |width| ImplTarget::Primitive(Ty::UInt(width))),
-                ("iN", Some(width)) => u32::try_from(width).map_or(ImplTarget::Other, |width| ImplTarget::Primitive(Ty::Int(width))),
-                ("UInt", _) => ImplTarget::Integer { signed: false },
-                ("Int", _) => ImplTarget::Integer { signed: true },
-                ("usize", _) => ImplTarget::Primitive(Ty::UInt(64)),
-                ("isize", _) => ImplTarget::Primitive(Ty::Int(64)),
-                _ => ImplTarget::Other,
+            Some(Resolution::Builtin(id)) if let Some(family) = id.number_family() => match family {
+                NumberFamily::Unsigned => ImplTarget::Integer { signed: false },
+                NumberFamily::Signed => ImplTarget::Integer { signed: true },
+                NumberFamily::Float => ImplTarget::Float,
             },
+            Some(Resolution::Builtin(id)) => Ty::primitive(id).filter(|ty| *ty != Ty::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
             _ => ImplTarget::Other,
         }
     }

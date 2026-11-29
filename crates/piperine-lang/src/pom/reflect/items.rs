@@ -272,6 +272,11 @@ impl<'d> Struct<'d> {
         self.data().form
     }
 
+    /// Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides (§3 rule 10).
+    pub fn is_intrinsic(self) -> bool {
+        self.data().is_intrinsic()
+    }
+
     /// Whether the struct is a bundle; none until classification.
     pub fn bundle(self) -> Option<bool> {
         self.data().bundle
