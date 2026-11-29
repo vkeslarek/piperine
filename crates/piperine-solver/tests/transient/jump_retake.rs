@@ -13,9 +13,9 @@ use piperine_device_fixtures::mixed;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::abi::{AnalogReference, ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{Observation, ObservationKind, Sink};
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
+use piperine_solver::protocol::{SideObservation, ObservationKind, Sink};
 /// The instant the code is set at, in the jump scenario.
 const JUMP_AT: f64 = 1.0e-6;
 
@@ -26,8 +26,8 @@ struct Nets;
 
 impl Nets {
     /// The port of the net called `name`.
-    fn port(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn port(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 }
 
@@ -47,10 +47,10 @@ enum Trigger {
     Settle,
 }
 
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, observation: &Observation) {
+    fn observe(&mut self, observation: &SideObservation) {
         self.0.borrow_mut().push(observation.clone());
     }
 }
@@ -80,9 +80,9 @@ impl Scenario {
             builder.device(SettleMirror::module(), "mirror", &[], &[Nets::port("m2"), Nets::port("m3")]);
             builder.device(mixed::SettleTime::module(), "stamp", &[], &[]);
         }
-        builder.device(Gate::module(), "gate", &[], &[Nets::port("code"), Nets::port("m1"), Nets::port("m2"), Nets::port("m3"), Port::Node(out.clone())]);
+        builder.device(Gate::module(), "gate", &[], &[Nets::port("code"), Nets::port("m1"), Nets::port("m2"), Nets::port("m3"), BindPort::Node(out.clone())]);
         let ramp = builder.node("a");
-        builder.device(circuit::RampSource::module(), "ramp", &[], &[Port::Node(ramp.clone()), Port::Node(gnd.clone())]);
+        builder.device(circuit::RampSource::module(), "ramp", &[], &[BindPort::Node(ramp.clone()), BindPort::Node(gnd.clone())]);
         let watch = match watched {
             Watched::Output => out.clone(),
             Watched::Ramp => ramp,
@@ -91,14 +91,14 @@ impl Scenario {
             let reference = builder.node(&format!("r{index}"));
             CircuitBuilding::add_voltage_source(&mut builder, &format!("vr{index}"), *level, &reference, &gnd);
             let mode = format!("m{}", index + 1);
-            builder.device(mixed::Comparator::module(), &format!("cmp{index}"), &[], &[Port::Node(watch.clone()), Port::Node(reference), Nets::port(&mode)]);
+            builder.device(mixed::Comparator::module(), &format!("cmp{index}"), &[], &[BindPort::Node(watch.clone()), BindPort::Node(reference), Nets::port(&mode)]);
         }
         (builder, out)
     }
 
     /// The accepted `(time, value of o)` of a transient to `stop`, and the times the first
     /// comparator's `up` crossing fired at.
-    fn run(levels: &[f64], watched: Watched, trigger: Trigger, mirrored: bool, stop: f64, context: Context) -> Result<(Vec<(f64, f64)>, Vec<f64>), String> {
+    fn run(levels: &[f64], watched: Watched, trigger: Trigger, mirrored: bool, stop: f64, context: AnalysisContext) -> Result<(Vec<(f64, f64)>, Vec<f64>), String> {
         let (builder, out) = Scenario::circuit(levels, watched, trigger, mirrored);
         let seen = Rc::new(RefCell::new(Vec::new()));
         let mut solver = Solver::new(builder.build().expect("build"))
@@ -129,7 +129,7 @@ impl Scenario {
         CircuitBuilding::add_voltage_source(&mut builder, "vb", 1.0, &bias, &ground);
         CircuitBuilding::add_resistor(&mut builder, "r1", resistance, &out, &far);
         CircuitBuilding::add_capacitor(&mut builder, "c1", time_constant / resistance, &far, &bias);
-        let mut solver = Solver::new(builder.build().expect("build")).with_context(Context::default()).with_tran_opts(TransientAnalysisOptions::new(3.0e-6, 6.0e-8)).build();
+        let mut solver = Solver::new(builder.build().expect("build")).with_context(AnalysisContext::default()).with_tran_opts(TransientAnalysisOptions::new(3.0e-6, 6.0e-8)).build();
         solver.tran().expect("tran").solve().map(|_| ()).map_err(|e| format!("{e}"))
     }
 }
@@ -140,7 +140,7 @@ fn a_crossing_made_by_a_jump_retakes_the_step() {
     // AO-13: the code jumps at 1 us; the first step after it reads 1 V, which crosses the 0.5 V
     // comparator; its reaction sets m1; that step is retaken, so no accepted solution after the
     // jump holds the stale 1 V and the step the crossing fired in holds 2 V.
-    let (steps, crossings) = Scenario::run(&[0.5], Watched::Output, Trigger::At(JUMP_AT), false, 3.0e-6, Context::default()).expect("tran");
+    let (steps, crossings) = Scenario::run(&[0.5], Watched::Output, Trigger::At(JUMP_AT), false, 3.0e-6, AnalysisContext::default()).expect("tran");
     assert_eq!(crossings.len(), 1, "the crossing fires once: {crossings:?}");
     let after: Vec<&(f64, f64)> = steps.iter().filter(|(time, _)| *time > JUMP_AT + 1.0e-12).collect();
     let first = after.first().expect("a step after the jump");
@@ -157,7 +157,7 @@ fn a_step_that_reads_no_jump_never_retakes() {
     // AO-13 control: the code is set at the start, so the ramp's crossing of 0.5 V at 0.5 ms is
     // made by a step that reads no jump: its reaction's change waits for the next step (o is
     // 1 V in the crossing's step, 2 V after).
-    let (steps, crossings) = Scenario::run(&[0.5], Watched::Ramp, Trigger::At(0.0), false, 1.0e-3, Context::default()).expect("tran");
+    let (steps, crossings) = Scenario::run(&[0.5], Watched::Ramp, Trigger::At(0.0), false, 1.0e-3, AnalysisContext::default()).expect("tran");
     assert_eq!(crossings.len(), 1, "{crossings:?}");
     let at = steps.iter().position(|(time, _)| *time == crossings[0]).expect("a step at the crossing");
     assert!((steps[at].1 - 1.0).abs() < 1e-9, "the crossing's step holds {} V, not 1 V", steps[at].1);
@@ -170,13 +170,13 @@ fn endless_retakes_fail_with_e0504() {
     // against 1, 2, 3, 4 V), so the step is retaken three times; a bound of 2 rounds fails as
     // `E0504` naming the instant, and the default bound lets it settle at 4 V (the control).
     let levels = [0.5, 1.5, 2.5];
-    let context = Context { max_rounds: 2, ..Context::default() };
+    let context = AnalysisContext { max_rounds: 2, ..AnalysisContext::default() };
     let error = Scenario::run(&levels, Watched::Output, Trigger::At(JUMP_AT), false, 3.0e-6, context).expect_err("two rounds are not enough");
     assert!(error.contains("E0504"), "{error}");
     assert!(error.contains("more than 2 times"), "{error}");
     assert!(error.contains("t = 1"), "the instant is named: {error}");
 
-    let (steps, _) = Scenario::run(&levels, Watched::Output, Trigger::At(JUMP_AT), false, 3.0e-6, Context::default()).expect("the default bound settles");
+    let (steps, _) = Scenario::run(&levels, Watched::Output, Trigger::At(JUMP_AT), false, 3.0e-6, AnalysisContext::default()).expect("the default bound settles");
     let last = steps.last().expect("steps");
     assert!((last.1 - 4.0).abs() < 1e-9, "o = {} V", last.1);
 }
@@ -186,7 +186,7 @@ fn a_crossing_made_by_a_step_that_reads_a_settle_commit_retakes_it() {
     // §15 S2, S3 and §15.2 rule 4: the settle phase of the first time point commits the code; the
     // step to the next time point reads it as a jump (0 to 1 V, crossing the 0.5 V comparator), its
     // reaction sets m1, and that step is retaken: no accepted solution holds the stale 1 V.
-    let (steps, crossings) = Scenario::run(&[0.5], Watched::Output, Trigger::Settle, false, 3.0e-6, Context::default()).expect("tran");
+    let (steps, crossings) = Scenario::run(&[0.5], Watched::Output, Trigger::Settle, false, 3.0e-6, AnalysisContext::default()).expect("tran");
     assert_eq!(crossings.len(), 1, "the crossing fires once: {crossings:?}");
     let at = steps.iter().position(|(time, _)| *time == crossings[0]).expect("a step at the crossing");
     for (time, value) in &steps[at..] {
@@ -202,7 +202,7 @@ fn a_second_round_retake_runs_settle_once_and_delivers_its_settle_commits() {
     // comparator, so the instant runs a second round. Its settle phase runs once, after the last
     // round, and its settle commit (m3 <- m2, the final state) reaches the step that follows: o = 4 V
     // there (code, m1, m2 and m3), not 3 V from the state the first round left.
-    let (steps, _) = Scenario::run(&[0.5, 1.5], Watched::Output, Trigger::At(JUMP_AT), true, 3.0e-6, Context::default()).expect("tran");
+    let (steps, _) = Scenario::run(&[0.5, 1.5], Watched::Output, Trigger::At(JUMP_AT), true, 3.0e-6, AnalysisContext::default()).expect("tran");
     let times = mixed::SettleTime::times();
     for pair in times.windows(2) {
         assert!(pair[1] > pair[0], "a settle phase ran twice at t = {:e}: {times:?}", pair[0]);
@@ -222,7 +222,7 @@ fn the_first_step_after_an_operating_point_that_holds_a_settle_commit_is_first_o
     let (mut builder, out) = Scenario::circuit(&[], Watched::Output, Trigger::Settle, false);
     let ground = builder.ground();
     CircuitBuilding::add_capacitor(&mut builder, "c1", capacitance, &out, &ground);
-    let mut solver = Solver::new(builder.build().expect("build")).with_context(Context::default()).with_tran_opts(TransientAnalysisOptions::new(1.0e-6, 2.0e-8)).build();
+    let mut solver = Solver::new(builder.build().expect("build")).with_context(AnalysisContext::default()).with_tran_opts(TransientAnalysisOptions::new(1.0e-6, 2.0e-8)).build();
     let result = solver.tran().expect("tran").solve().expect("solve");
     let steps: Vec<_> = result.iter().collect();
     let first = &steps[1];

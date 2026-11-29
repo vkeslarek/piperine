@@ -786,7 +786,7 @@ Proof: run srcarr | test an_element_given_to_an_out_port_is_driven_by_the_child 
 Proof: run src | test an_element_never_committed_reads_its_initial_value ... ok
 
 **C133** - An array pin validates its count and its initial value's length; `count` 0 keeps every existing shape valid. (CV-27, AC 1, the ABI half; T65)
-Proof: run abi | test array_pins_validate_their_count_and_init ... ok
+Proof: run abi | test array_pins::array_pins_validate_their_count_and_initial_value ... ok
 
 **C134** - A sparse array net stores only the elements written and a rewind restores them. (CV-27, AC 1, the engine half; T66)
 Proof: run dsarr | test a_sparse_array_stores_only_written_elements_and_rewinds ... ok

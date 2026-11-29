@@ -5,7 +5,7 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::solver_entry::{BadElement};
 
-use piperine_solver::abi::{AnalogReference, Port};
+use piperine_solver::abi::{AnalogReference, BindPort};
 use piperine_solver::prelude::*;
 
 #[test]
@@ -30,7 +30,7 @@ fn test_solver_entry_point() {
 fn test_solver_setup_error_propagation() {
     let mut b = CircuitBuilder::new("bad");
     let gnd = b.ground();
-    b.device(BadElement::module(), "bad", &[], &[Port::Node(gnd)]);
+    b.device(BadElement::module(), "bad", &[], &[BindPort::Node(gnd)]);
     let result = b.build();
     assert!(result.is_err());
     let err_str = result.err().unwrap().to_string();

@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 
-use piperine_analog_solver::netlist::{AnalogReference, Netlist, NodeIdentifier};
-use crate::core::bind::{ArrayDecl, Bind, BindInput, DeviceSpec, ParamValue, Port};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
+use crate::core::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort};
 use crate::core::circuit::CircuitInstance;
 use crate::core::ground::GroundName;
 use crate::core::result::Result;
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_digital_solver::landing::TimePointRule;
 
 // ── CircuitBuilder ────────────────────────────────────────────────────────────
@@ -34,12 +34,12 @@ use piperine_digital_solver::landing::TimePointRule;
 /// ```
 pub struct CircuitBuilder {
     title: String,
-    netlist: Netlist,
+    netlist: AnalogNetlist,
     /// name → reference cache (includes "gnd" → ground)
     nodes: HashMap<String, AnalogReference>,
     /// The device instances, bound in [`build`](Self::build).
     devices: Vec<DeviceSpec>,
-    arrays: Vec<ArrayDecl>,
+    arrays: Vec<ArrayDeclaration>,
     shared_params: Vec<(String, ParamValue)>,
     session_params: Vec<(String, ParamValue)>,
     resolution: f64,
@@ -59,13 +59,13 @@ impl CircuitBuilder {
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
-            netlist: Netlist::new(),
+            netlist: AnalogNetlist::new(),
             nodes: HashMap::new(),
             devices: Vec::new(),
             arrays: Vec::new(),
             shared_params: Vec::new(),
             session_params: Vec::new(),
-            resolution: piperine_digital_solver::tick::Resolution::default().seconds_per_tick,
+            resolution: piperine_digital_solver::tick::TickResolution::default().seconds_per_tick,
             microsteps: piperine_digital_solver::limits::DigitalLimits::default().max_delta_cycles,
             time_point_rule: TimePointRule::default(),
             next_anon: 0,
@@ -112,10 +112,10 @@ impl CircuitBuilder {
     /// §3.1). Bind runs in [`build`](Self::build).
     pub fn device(
         &mut self,
-        module: &'static piperine_abi::raw::Module,
+        module: &'static piperine_abi::raw::CallModule,
         path: &str,
         values: &[(&str, ParamValue)],
-        ports: &[Port],
+        ports: &[BindPort],
     ) -> &mut Self {
         self.devices.push(DeviceSpec {
             module,
@@ -130,7 +130,7 @@ impl CircuitBuilder {
     /// elements with [`Port::Window`], an array pin of `count` elements to the whole net with [`Port::Net`]. `init` is
     /// one element's bytes (every element starts there), every element's bytes, or empty for all zero.
     pub fn array_net(&mut self, name: &str, count: u64, init: &[u8]) -> &mut Self {
-        self.arrays.push(ArrayDecl { name: name.to_string(), count, init: init.to_vec() });
+        self.arrays.push(ArrayDeclaration { name: name.to_string(), count, initial_value: init.to_vec() });
         self
     }
 
@@ -171,7 +171,7 @@ impl CircuitBuilder {
     /// Freeze: bind the device instances (abi.md §9) into a circuit.
     pub fn build(mut self) -> Result<CircuitInstance> {
         if let Some(refusal) = self.refused_names.first() {
-            return Err(Error::simple(SolverDomain::Device, refusal.clone()));
+            return Err(AnalogError::simple(SolverDomain::Device, refusal.clone()));
         }
         let temperature = piperine_analog_solver::tolerances::Tolerances::default().temperature;
         let recipe = crate::core::bind::Recipe {

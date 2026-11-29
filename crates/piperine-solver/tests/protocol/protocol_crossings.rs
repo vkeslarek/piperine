@@ -14,15 +14,15 @@ use piperine_device_fixtures::digital;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_abi::raw::Module;
-use piperine_solver::abi::{AnalogReference, ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_abi::raw::CallModule;
+use piperine_solver::abi::{AnalogReference, ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TransientAnalysisOptions};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
-struct Collect(Rc<RefCell<Vec<Observation>>>);
+struct Collect(Rc<RefCell<Vec<SideObservation>>>);
 
 impl Sink for Collect {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
     }
 }
@@ -34,7 +34,7 @@ fn a_fired_crossing_is_a_commit_at_the_landing() {
     let gnd = b.ground();
     let r = b.node("r");
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(top.clone()), Port::Node(r), SineCrossings::net("out")]);
+    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(top.clone()), BindPort::Node(r), SineCrossings::net("out")]);
     let seen = Rc::new(RefCell::new(Vec::new()));
     let mut solver = Solver::new(b.build().expect("build"))
         .with_tran_opts(TransientAnalysisOptions::new(2.0e-4, 1.0e-5))
@@ -43,11 +43,11 @@ fn a_fired_crossing_is_a_commit_at_the_landing() {
     let result = solver.tran().expect("tran").solve().expect("solve");
     let seen = seen.borrow();
 
-    let crossings: Vec<(usize, &Observation)> =
+    let crossings: Vec<(usize, &SideObservation)> =
         seen.iter().enumerate().filter(|(_, o)| o.kind == ObservationKind::Crossing && o.path == "cmp.up").collect();
     assert_eq!(crossings.len(), 1, "the sine crosses 0.5 V upward once before 0.2 ms");
     let (ci, crossing) = crossings[0];
-    assert_eq!(crossing.analysis, AnalysisKind::Transient);
+    assert_eq!(crossing.analysis, SideAnalysisKind::Transient);
     // SCX-01 AC 2: the crossing is located (it used to fire at the first accepted
     // solution after the sign change, wherever that fell). It lands on a tick, an
     // accepted step is at exactly that time, e ≤ 0 at the step before and e > 0 there,
@@ -76,7 +76,7 @@ fn a_reaction_reads_the_accepted_solution() {
     let mut b = CircuitBuilder::new("sampler");
     let top = SineCrossings::sine(&mut b);
     b.device(mixed::Delay::module(), "kick", &[("at", ParamValue::Real(at))], &[SineCrossings::net("go")]);
-    b.device(digital::Sampler::module(), "smp", &[], &[Port::Node(top.clone()), SineCrossings::net("go"), SineCrossings::net("s")]);
+    b.device(digital::Sampler::module(), "smp", &[], &[BindPort::Node(top.clone()), SineCrossings::net("go"), SineCrossings::net("s")]);
     let mut solver = Solver::new(b.build().expect("build")).with_tran_opts(TransientAnalysisOptions::new(5.0e-4, 1.0e-5)).build();
     let result = solver.tran().expect("tran").solve().expect("solve");
 
@@ -96,7 +96,7 @@ fn a_cap_watch_bounds_the_next_step() {
         let mut b = CircuitBuilder::new("capped sine");
         let top = SineCrossings::sine(&mut b);
         for (i, cap) in caps.into_iter().enumerate() {
-            b.device(mixed::Capped::module(), &format!("cap{i}"), &[("cap", ParamValue::Real(cap))], &[Port::Node(top.clone())]);
+            b.device(mixed::Capped::module(), &format!("cap{i}"), &[("cap", ParamValue::Real(cap))], &[BindPort::Node(top.clone())]);
         }
         let mut solver = Solver::new(b.build().expect("build")).with_tran_opts(TransientAnalysisOptions::new(2.0e-7, 1.0e-8)).build();
         let result = solver.tran().expect("tran").solve().expect("solve");
@@ -130,11 +130,11 @@ fn a_ramp_lands_within_ttol_plus_one_tick() {
         let gnd = b.ground();
         let top = b.node("top");
         let r = b.node("r");
-        b.device(circuit::RampSource::module(), "v1", &[], &[Port::Node(top.clone()), Port::Node(gnd.clone())]);
+        b.device(circuit::RampSource::module(), "v1", &[], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
         let params = [("ttol", ParamValue::Real(TTOL)), ("etol", ParamValue::Real(1.0e-300))];
-        b.device(ToleranceComparison::tol_comparator(), "cmp", &params, &[Port::Node(top.clone()), Port::Node(r), SineCrossings::net("out")]);
-        let (result, seen) = SineCrossings::run(b, 1.0e-3, dt, |_| {}, Context::default());
+        b.device(ToleranceComparison::tolerance_comparator(), "cmp", &params, &[BindPort::Node(top.clone()), BindPort::Node(r), SineCrossings::net("out")]);
+        let (result, seen) = SineCrossings::run(b, 1.0e-3, dt, |_| {}, AnalysisContext::default());
         let fired = SineCrossings::crossings(&seen, "cmp.up");
         assert_eq!(fired.len(), 1, "dt {dt:e}: one crossing: {fired:?}");
         let late = fired[0] - truth;
@@ -150,7 +150,7 @@ fn a_sine_crossing_is_located() {
     // the first accepted point after the sign change. Located, 0 < e < etol (1 µV) or the landing
     // is within ttol (1 ps) plus one tick of asin(0.5) / (2π·1 kHz)
     let (b, top) = SineCrossings::sine_against(0.5);
-    let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-6, |o| o.dt_max = 1.0e-6, Context::default());
+    let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-6, |o| o.max_time_step = 1.0e-6, AnalysisContext::default());
     let fired = SineCrossings::crossings(&seen, "cmp.up");
     assert_eq!(fired.len(), 1, "{fired:?}");
     let e = SineCrossings::at(&result, &top, fired[0]) - 0.5;
@@ -170,12 +170,12 @@ fn an_rc_charge_trips_at_its_threshold() {
     let clk = b.node("clk");
     let x = b.node("x");
     let r = b.node("r");
-    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(4.0e-6))], &[Port::Node(clk.clone()), Port::Node(gnd.clone())]);
+    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(4.0e-6))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &clk, &x);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &x, &gnd);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.625, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(x.clone()), Port::Node(r), SineCrossings::net("out")]);
-    let (result, seen) = SineCrossings::run(b, 2.5e-6, 1.0e-8, |o| o.dt_max = 5.0e-8, Context::default());
+    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(x.clone()), BindPort::Node(r), SineCrossings::net("out")]);
+    let (result, seen) = SineCrossings::run(b, 2.5e-6, 1.0e-8, |o| o.max_time_step = 5.0e-8, AnalysisContext::default());
     let fired = SineCrossings::crossings(&seen, "cmp.up");
     assert_eq!(fired.len(), 1, "{fired:?}");
     let truth = 1.0e-6 + 1.0e-6 * (1.0f64 / 0.375).ln();
@@ -195,14 +195,14 @@ fn the_earliest_of_several_crossings_lands_first() {
     let mut b = CircuitBuilder::new("ramp");
     let gnd = b.ground();
     let top = b.node("top");
-    b.device(circuit::RampSource::module(), "v1", &[], &[Port::Node(top.clone()), Port::Node(gnd.clone())]);
+    b.device(circuit::RampSource::module(), "v1", &[], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
     for (name, vth) in [("lo", 0.3), ("hi", 0.7)] {
         let r = b.node(&format!("r_{name}"));
         CircuitBuilding::add_voltage_source(&mut b, &format!("v_{name}"), vth, &r, &gnd);
         let params = [("ttol", ParamValue::Real(TTOL)), ("etol", ParamValue::Real(1.0e-300))];
-        b.device(ToleranceComparison::tol_comparator(), &format!("c_{name}"), &params, &[Port::Node(top.clone()), Port::Node(r), SineCrossings::net(name)]);
+        b.device(ToleranceComparison::tolerance_comparator(), &format!("c_{name}"), &params, &[BindPort::Node(top.clone()), BindPort::Node(r), SineCrossings::net(name)]);
     }
-    let (_, seen) = SineCrossings::run(b, 1.0e-3, 1.0e-3, |o| o.dt_max = 1.0e-3, Context::default());
+    let (_, seen) = SineCrossings::run(b, 1.0e-3, 1.0e-3, |o| o.max_time_step = 1.0e-3, AnalysisContext::default());
     let lo = SineCrossings::crossings(&seen, "c_lo.up");
     let hi = SineCrossings::crossings(&seen, "c_hi.up");
     assert_eq!((lo.len(), hi.len()), (1, 1), "{lo:?} {hi:?}");
@@ -211,7 +211,7 @@ fn the_earliest_of_several_crossings_lands_first() {
     }
     let order: Vec<&str> = seen
         .iter()
-        .filter(|o| o.kind == ObservationKind::Crossing && o.analysis == AnalysisKind::Transient)
+        .filter(|o| o.kind == ObservationKind::Crossing && o.analysis == SideAnalysisKind::Transient)
         .map(|o| o.path.as_str())
         .collect();
     assert_eq!(order, ["c_lo.up", "c_hi.up"], "the earlier lands first");
@@ -225,8 +225,8 @@ fn crossings_on_one_tick_fire_together() {
     let r2 = b.node("r2");
     let gnd = b.ground();
     CircuitBuilding::add_voltage_source(&mut b, "vr2", 0.5, &r2, &gnd);
-    b.device(mixed::Comparator::module(), "cmp2", &[], &[Port::Node(top), Port::Node(r2), SineCrossings::net("out2")]);
-    let (_, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-6, |o| o.dt_max = 1.0e-6, Context::default());
+    b.device(mixed::Comparator::module(), "cmp2", &[], &[BindPort::Node(top), BindPort::Node(r2), SineCrossings::net("out2")]);
+    let (_, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-6, |o| o.max_time_step = 1.0e-6, AnalysisContext::default());
     let (a, b2) = (SineCrossings::crossings(&seen, "cmp.up"), SineCrossings::crossings(&seen, "cmp2.up"));
     assert_eq!((a.len(), b2.len()), (1, 1), "{a:?} {b2:?}");
     assert_eq!(a[0], b2[0], "one tick");
@@ -240,7 +240,7 @@ fn the_session_ttol_applies_to_a_watch_without_a_ttol_pin() {
     // every crossing is "within ttol" at the first accepted point after the sign change, so it
     // fires there, where e exceeds 1 µV; at the default 1 ps it is located (C6)
     let (b, top) = SineCrossings::sine_against(0.5);
-    let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-5, |o| o.ttol = 1.0, Context::default());
+    let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-5, |o| o.ttol = 1.0, AnalysisContext::default());
     let fired = SineCrossings::crossings(&seen, "cmp.up");
     assert_eq!(fired.len(), 1);
     let k = result.iter().position(|s| s.time() == fired[0]).expect("an accepted step");
@@ -255,7 +255,7 @@ fn a_watch_without_an_etol_pin_takes_the_potential_abstol() {
     // circuit is linear (the solve is exact whatever vntol). At vntol = 0.6 V every rising e
     // of this sine (under 0.5 V) is under etol: it fires at the first accepted point after the
     // sign change, e above 1 µV. At the default vntol it fires under 1 µV.
-    let mut loose = Context::default();
+    let mut loose = AnalysisContext::default();
     loose.tolerances.vntol = 0.6;
     let (b, top) = SineCrossings::sine_against(0.5);
     let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-5, |_| {}, loose);
@@ -265,7 +265,7 @@ fn a_watch_without_an_etol_pin_takes_the_potential_abstol() {
     assert!(e > ETOL, "etol 0.6 V: not located, e = {e:e}");
 
     let (b, top) = SineCrossings::sine_against(0.5);
-    let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-5, |_| {}, Context::default());
+    let (result, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-5, |_| {}, AnalysisContext::default());
     let fired = SineCrossings::crossings(&seen, "cmp.up");
     let e = SineCrossings::at(&result, &top, fired[0]) - 0.5;
     let late = fired[0] - SineCrossings::sine_truth();
@@ -285,10 +285,10 @@ fn a_crossing_in_the_step_after_a_jump_is_not_located() {
         let gnd = b.ground();
         let clk = b.node("clk");
         let r = b.node("r");
-        b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[Port::Node(clk.clone()), Port::Node(gnd.clone())]);
+        b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(clk), Port::Node(r), SineCrossings::net("c")]);
-        let (result, seen) = SineCrossings::run(b, 0.4e-3, 1.0e-5, |o| o.ttol = ttol, Context::default());
+        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(clk), BindPort::Node(r), SineCrossings::net("c")]);
+        let (result, seen) = SineCrossings::run(b, 0.4e-3, 1.0e-5, |o| o.ttol = ttol, AnalysisContext::default());
         let times: Vec<f64> = result.iter().map(|s| s.time()).collect();
         (SineCrossings::crossings(&seen, "cmp.up"), times)
     };
@@ -323,7 +323,7 @@ fn a_curved_crossing_converges_from_both_sides() {
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &gnd);
     b.device(SineCrossings::saturating(), "sat", &[], &[]);
-    let (_, seen) = SineCrossings::run(b, 40.0e-6, 20.0e-6, |o| o.dt_max = 20.0e-6, Context::default());
+    let (_, seen) = SineCrossings::run(b, 40.0e-6, 20.0e-6, |o| o.max_time_step = 20.0e-6, AnalysisContext::default());
     let fired = SineCrossings::crossings(&seen, "sat.up");
     assert_eq!(fired.len(), 1, "{fired:?}");
     let truth = 1.0e-6 * 1000f64.ln();
@@ -340,8 +340,8 @@ fn a_landing_costs_a_few_steps_not_a_regrowth() {
     // down. Each may add the landing step and the retakes accepted just before the crossing (the
     // estimate closes in on it): at most 4 accepted steps per landing over the same run with
     // ttol = 1 s, where no crossing is retaken.
-    let (located, seen) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |_| {}, Context::default());
-    let (unlocated, seen_unlocated) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |o| o.ttol = 1.0, Context::default());
+    let (located, seen) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |_| {}, AnalysisContext::default());
+    let (unlocated, seen_unlocated) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |o| o.ttol = 1.0, AnalysisContext::default());
     let landings = SineCrossings::crossings(&seen, "cmp.up").len() + SineCrossings::crossings(&seen, "cmp.down").len();
     assert_eq!(landings, 20, "ten crossings each way");
     assert_eq!(SineCrossings::crossings(&seen_unlocated, "cmp.up").len() + SineCrossings::crossings(&seen_unlocated, "cmp.down").len(), 20);
@@ -362,9 +362,9 @@ fn steps_of_a_few_ticks_grow_back() {
     // instead, 1.5 fs floors to 1 fs forever and the run crawls into its step budget: the budget
     // here (a few thousand attempts) makes that fail fast, not hang.
     let (b, _) = SineCrossings::sine_against(0.5);
-    let (reference, _) = SineCrossings::run(b, 2.0e-4, 1.0e-6, |o| o.max_steps = 5_000, Context::default());
+    let (reference, _) = SineCrossings::run(b, 2.0e-4, 1.0e-6, |o| o.max_steps = 5_000, AnalysisContext::default());
     let (b, _) = SineCrossings::sine_against(0.5);
-    let (tiny, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-15, |o| o.max_steps = 5_000, Context::default());
+    let (tiny, seen) = SineCrossings::run(b, 2.0e-4, 1.0e-15, |o| o.max_steps = 5_000, AnalysisContext::default());
     assert_eq!(SineCrossings::crossings(&seen, "cmp.up").len(), 1);
     assert!(tiny.len() <= reference.len() + 60, "{} steps from 1 fs against {} from 1 µs", tiny.len(), reference.len());
 }
@@ -374,8 +374,8 @@ struct SineCrossings;
 
 impl SineCrossings {
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 
     /// A 1 V, 1 kHz sine at `top`, loaded by 1 kΩ and 1 µF.
@@ -384,8 +384,8 @@ impl SineCrossings {
         let top = b.node("top");
         let out = b.node("out");
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &[
-            Port::Node(top.clone()),
-            Port::Node(gnd.clone()),
+            BindPort::Node(top.clone()),
+            BindPort::Node(gnd.clone()),
         ]);
         CircuitBuilding::add_resistor(b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(b, "c1", 1.0e-6, &out, &gnd);
@@ -399,8 +399,8 @@ impl SineCrossings {
         stop: f64,
         dt: f64,
         adjust: impl FnOnce(&mut TransientAnalysisOptions),
-        context: Context,
-    ) -> (piperine_solver::prelude::TransientAnalysisResult, Vec<Observation>) {
+        context: AnalysisContext,
+    ) -> (piperine_solver::prelude::TransientAnalysisResult, Vec<SideObservation>) {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let mut options = TransientAnalysisOptions::new(stop, dt);
         adjust(&mut options);
@@ -415,9 +415,9 @@ impl SineCrossings {
     }
 
     /// The times of the transient `Crossing` observations of `path`.
-    fn crossings(seen: &[Observation], path: &str) -> Vec<f64> {
+    fn crossings(seen: &[SideObservation], path: &str) -> Vec<f64> {
         seen.iter()
-            .filter(|o| o.kind == ObservationKind::Crossing && o.path == path && o.analysis == AnalysisKind::Transient)
+            .filter(|o| o.kind == ObservationKind::Crossing && o.path == path && o.analysis == SideAnalysisKind::Transient)
             .map(|o| o.time)
             .collect()
     }
@@ -435,7 +435,7 @@ impl SineCrossings {
         let gnd = b.ground();
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(&mut b, "vr", vref, &r, &gnd);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(top.clone()), Port::Node(r), SineCrossings::net("out")]);
+        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(top.clone()), BindPort::Node(r), SineCrossings::net("out")]);
         (b, top)
     }
 
@@ -445,7 +445,7 @@ impl SineCrossings {
     }
 
     /// The saturating helper `saturating`.
-    fn saturating() -> &'static Module {
+    fn saturating() -> &'static CallModule {
         Saturating::module()
     }
 
@@ -457,13 +457,13 @@ impl SineCrossings {
         let out = b.node("out");
         let r = b.node("r");
         b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e4))], &[
-            Port::Node(top.clone()),
-            Port::Node(gnd.clone()),
+            BindPort::Node(top.clone()),
+            BindPort::Node(gnd.clone()),
         ]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-        b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(top), Port::Node(r), SineCrossings::net("o")]);
+        b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(top), BindPort::Node(r), SineCrossings::net("o")]);
         b
     }
 }
@@ -473,7 +473,7 @@ struct ToleranceComparison;
 
 impl ToleranceComparison {
     /// The tol comparator helper `tol_comparator`.
-    fn tol_comparator() -> &'static Module {
+    fn tolerance_comparator() -> &'static CallModule {
         ToleranceComparator::module()
     }
 }

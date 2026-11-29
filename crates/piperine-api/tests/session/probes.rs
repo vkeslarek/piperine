@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Column, Failure, Overrides, Probe, Project, Session};
+use piperine_api::{Column, Failure, RequestOverrides, Probe, ApiProject, Session};
 use piperine_ir::{Ir, ValueType};
 use piperine_lang::elab::Elaborator;
 use piperine_lang::pom::Design;
@@ -41,12 +41,12 @@ struct ProbeSession;
 impl ProbeSession {
     /// A session of the divider on the interpreter, printing `print`.
     fn divider_session(print: &[&str]) -> Result<Session, Failure> {
-        let project = Project::file(&ProbeDesign::divider()).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides {
+        let project = ApiProject::file(&ProbeDesign::divider()).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
             analysis: Some("op".into()),
             backend: Some("interp".into()),
             print: print.iter().map(|s| s.to_string()).collect(),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: PathBuf::from("/nonexistent/cache") })
@@ -55,8 +55,8 @@ impl ProbeSession {
     fn bench_session(dir: &tempfile::TempDir) -> Session {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, BENCH).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &Settings { rustc: None, cache: dir.path().join("cache") }).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -101,7 +101,7 @@ fn a_node_a_net_and_a_flow_resolve_relative_or_full() {
     assert_eq!(resolve("i(Divider.v1)"), flow);
     let (_dir, ir) = ProbeDesign::mixed();
     let net = Probe::resolve(&ir, "Top", "flag").unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(net, Probe::Net { path: "Top.flag".into(), ty: ValueType::Bool });
+    assert_eq!(net, Probe::Net { path: "Top.flag".into(), value_type: ValueType::Bool });
     assert_eq!(Probe::resolve(&ir, "Top", "Top.flag").ok(), Some(net));
 }
 
@@ -150,7 +150,7 @@ fn a_node_a_flow_and_a_net_resolve_to_their_columns() {
     };
     assert_ne!(node_at, flow_at, "two unknowns have two indices");
     let id = circuit.bound().digital.plan().nets.iter().position(|n| n.name == "Top.flag").expect("the plan holds Top.flag") as u32;
-    assert_eq!(probes[2].column(circuit).unwrap_or_else(|f| panic!("{f}")), Column::Net { id, ty: ValueType::Bool });
+    assert_eq!(probes[2].column(circuit).unwrap_or_else(|f| panic!("{f}")), Column::Net { id, value_type: ValueType::Bool });
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn a_probe_with_no_value_in_the_circuit_is_a_failure_naming_it() {
     let dir = tempfile::tempdir().expect("tmp");
     let mut session = ProbeSession::bench_session(&dir);
     let circuit = session.circuit().expect("the bound circuit");
-    let net = Probe::Net { path: "Top.nope".into(), ty: ValueType::Bool };
+    let net = Probe::Net { path: "Top.nope".into(), value_type: ValueType::Bool };
     let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999) };
     for probe in [net, node] {
         match probe.column(circuit) {

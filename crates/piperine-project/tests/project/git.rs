@@ -15,8 +15,8 @@ struct PackageRepository;
 
 impl PackageRepository {
     /// A repository holding the package `util` whose crate root is `lib_text`, and its first commit.
-    fn util_repo(dir: &std::path::Path, lib_text: &str) -> (git2::Repository, git2::Oid) {
-        let repo = GitRepository::repo(dir);
+    fn utility_repository(dir: &std::path::Path, lib_text: &str) -> (git2::Repository, git2::Oid) {
+        let repo = GitRepository::repository(dir);
         let oid = GitRepository::commit(&repo, &ResolvedGraph::files(&PackageDirectory::package_files("util", "1.0.0", lib_text)), "util");
         (repo, oid)
     }
@@ -25,7 +25,7 @@ impl PackageRepository {
 #[test]
 fn a_git_dependency_checks_out_the_default_branch() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (repo, oid) = PackageRepository::util_repo(&base.join("util-repo"), "// head\n");
+    let (repo, oid) = PackageRepository::utility_repository(&base.join("util-repo"), "// head\n");
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&repo))], "");
     let graph = ResolvedGraph::ok(&app);
     assert_eq!(graph.graph.crates().len(), 2);
@@ -40,7 +40,7 @@ fn a_git_dependency_checks_out_the_default_branch() {
 #[test]
 fn branch_tag_and_rev_select_their_commit() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (repo, first) = PackageRepository::util_repo(&base.join("util-repo"), "// first\n");
+    let (repo, first) = PackageRepository::utility_repository(&base.join("util-repo"), "// first\n");
     GitRepository::tag(&repo, "v1", first);
     let default = repo.head().unwrap().shorthand().unwrap().to_string();
     GitRepository::branch(&repo, "dev", first);
@@ -66,7 +66,7 @@ fn branch_tag_and_rev_select_their_commit() {
 #[test]
 fn an_unreachable_repository_or_ref_is_e0172() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (repo, _) = PackageRepository::util_repo(&base.join("util-repo"), "");
+    let (repo, _) = PackageRepository::utility_repository(&base.join("util-repo"), "");
     let missing = base.join("no-repo").display().to_string();
     for (line, what) in [
         (format!("util = {{ git = \"{missing}\" }}"), "a path that is no repository"),
@@ -95,7 +95,7 @@ fn an_unreachable_repository_or_ref_is_e0172() {
 #[test]
 fn two_commits_of_one_repository_are_two_crates() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (repo, first) = PackageRepository::util_repo(&base.join("util-repo"), "// one\n");
+    let (repo, first) = PackageRepository::utility_repository(&base.join("util-repo"), "// one\n");
     GitRepository::tag(&repo, "v1", first);
     let second = GitRepository::commit(&repo, &[("src/lib.msl", "// two\n")], "two");
     GitRepository::tag(&repo, "v2", second);
@@ -114,7 +114,7 @@ fn two_commits_of_one_repository_are_two_crates() {
 #[test]
 fn one_commit_of_one_repository_is_one_crate() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (repo, first) = PackageRepository::util_repo(&base.join("util-repo"), "");
+    let (repo, first) = PackageRepository::utility_repository(&base.join("util-repo"), "");
     GitRepository::tag(&repo, "v1", first);
     let line = format!("util = {{ git = \"{}\", tag = \"v1\" }}", GitRepository::url(&repo));
     // `mid` reaches the same repository and tag, and a second spelling of the reference: the
@@ -136,7 +136,7 @@ fn one_commit_of_one_repository_is_one_crate() {
 #[test]
 fn one_repository_spelled_two_ways_is_one_crate() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (repo, _) = PackageRepository::util_repo(&base.join("util-repo.git"), "");
+    let (repo, _) = PackageRepository::utility_repository(&base.join("util-repo.git"), "");
     let plain = GitRepository::url(&repo);
     let spellings = [plain.clone(), format!("{plain}/")];
     PackageDirectory::package(&base.join("mid"), "mid", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", spellings[1])], "");
@@ -151,10 +151,10 @@ fn one_repository_spelled_two_ways_is_one_crate() {
 }
 
 #[test]
-fn local_repositories_util_and_util_dot_git_stay_two_crates() {
+fn local_repositories_utility_and_utility_dot_git_stay_two_crates() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (plain, _) = PackageRepository::util_repo(&base.join("util"), "// plain\n");
-    let (dotgit, _) = PackageRepository::util_repo(&base.join("util.git"), "// dotgit\n");
+    let (plain, _) = PackageRepository::utility_repository(&base.join("util"), "// plain\n");
+    let (dotgit, _) = PackageRepository::utility_repository(&base.join("util.git"), "// dotgit\n");
     let line = |name: &str, repo: &git2::Repository| format!("{name} = {{ git = \"{}\", package = \"util\" }}", GitRepository::url(repo));
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&line("u1", &plain), &line("u2", &dotgit)], "");
     let graph = ResolvedGraph::ok(&app);
@@ -178,7 +178,7 @@ fn a_trailing_dot_git_is_stripped_only_from_remote_urls() {
 #[test]
 fn a_git_package_resolves_its_own_dependencies() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let repo = GitRepository::repo(&base.join("util-repo"));
+    let repo = GitRepository::repository(&base.join("util-repo"));
     let mut all = PackageDirectory::package_files("util", "1.0.0", "");
     all[0].1.push_str("\n[dependencies]\nbase = { path = \"base\" }\n");
     all.extend(PackageDirectory::package_files("base", "0.1.0", "// base\n").into_iter().map(|(p, t)| (format!("base/{p}"), t)));

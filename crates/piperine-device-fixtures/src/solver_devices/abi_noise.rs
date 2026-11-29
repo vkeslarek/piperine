@@ -2,10 +2,10 @@
 
 use std::result::Result;
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, DEFAULT, Module, Partial, Shape, cell, input, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, Partial, RawShape, cell, input, op, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 /// A resistor whose branch carries two noise sources: a thermal one of density
@@ -14,24 +14,24 @@ use piperine_abi::thunk::module;
 /// inputs: I0 NOISE "thermal", I1 NOISE "flicker"; terms: T0 FLOW{p, n}
 /// fn 0 "i": reads [p, n, r, I0, I1] writes [T0] partials against all five
 /// fn 1 "thermal": reads [r] writes [I0.PSD]; fn 2 "flicker": reads [] writes [I1.PSD]
-pub struct NoisyR;
+pub struct AbiNoisyResistor;
 static NOISY_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static NOISY: OnceLock<Module> = OnceLock::new();
+static NOISY: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for NoisyR {
-    fn prototype() -> &'static Shape<'static> {
+impl Device for AbiNoisyResistor {
+    fn prototype() -> &'static RawShape<'static> {
         NOISY_SHAPE.get_or_init(AbiNoiseShapes::noisy_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((NoisyR, Arc::clone(NOISY_SHAPE.get_or_init(AbiNoiseShapes::noisy_shape))))
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
+        Ok((AbiNoisyResistor, Arc::clone(NOISY_SHAPE.get_or_init(AbiNoiseShapes::noisy_shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         match k {
             0 => {
                 let (vp, vn, r, thermal, flicker) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3), cx.f64(4));
                 let g = 1.0 / r;
                 cx.set(0, g * vp - g * vn + thermal + flicker);
-                cx.jac().copy_from_slice(&[g, -g, -(vp - vn) / (r * r), 1.0, 1.0]);
+                cx.jacobian().copy_from_slice(&[g, -g, -(vp - vn) / (r * r), 1.0, 1.0]);
             }
             1 => cx.set(0, 4.0 * 1.380649e-23 * 300.0 / cx.f64(0)),
             _ => cx.set(0, 1.0e-24_f64),
@@ -39,10 +39,10 @@ impl Device for NoisyR {
         Ok(())
     }
 }
-impl NoisyR {
+impl AbiNoisyResistor {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
-        NOISY.get_or_init(|| module::<NoisyR>("NoisyR"))
+    pub fn module() -> &'static CallModule {
+        NOISY.get_or_init(|| module::<AbiNoisyResistor>("NoisyR"))
     }
 }
 
@@ -51,8 +51,8 @@ pub struct AbiNoiseShapes;
 
 impl AbiNoiseShapes {
     /// The cell of kind `kind` and index `index`.
-    pub fn cell_of(kind: u32, index: u32, part: u32) -> Cell {
-        Cell { kind, index, part }
+    pub fn cell_of(kind: u32, index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind, index, part }
     }
 
     /// The partial of write `write` against read `read`: the first seed, against nothing else.
@@ -62,14 +62,14 @@ impl AbiNoiseShapes {
 
     /// The shape of `NoisyR`, built once and shared by every instance.
     pub fn noisy_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &1.0e3_f64.to_le_bytes(), ..PinSpec::discrete("r", role::PARAM, &F64) });
+        let mut s = ShapeBuffer::new();
+        s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &1.0e3_f64.to_le_bytes(), ..PinSpec::discrete("r", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let i0 = s.input(InputSpec { name: "thermal", origin: "abi_noise.rs", kind: input::NOISE });
         let i1 = s.input(InputSpec { name: "flicker", origin: "abi_noise.rs", kind: input::NOISE });
         let t0 = s.term(TermSpec { name: "i", origin: "abi_noise.rs", op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: "abi_noise.rs",
             reads: vec![
@@ -81,21 +81,21 @@ impl AbiNoiseShapes {
             ],
             writes: vec![AbiNoiseShapes::cell_of(cell::TERM, t0, part::VALUE)],
             partials: (0..5).map(AbiNoiseShapes::partial).collect(),
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "thermal",
             origin: "abi_noise.rs",
             reads: vec![AbiNoiseShapes::cell_of(cell::PIN, 0, part::VALUE)],
             writes: vec![AbiNoiseShapes::cell_of(cell::INPUT, i0, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "flicker",
             origin: "abi_noise.rs",
             reads: vec![],
             writes: vec![AbiNoiseShapes::cell_of(cell::INPUT, i1, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

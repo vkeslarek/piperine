@@ -2,7 +2,7 @@
 //! the run configuration (`Context`/`Policy`/transient options) and hands out
 //! the analyses, initializing the process globals once on `build` (MD-06).
 
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use piperine_analog_solver::tolerances::Policy;
 use crate::analyses::{ac, dc, noise, tf, transient};
 
@@ -12,7 +12,7 @@ use crate::analyses::{ac, dc, noise, tf, transient};
 /// the process globals once (MD-06), and hands out the five analyses.
 pub struct Solver {
     circuit: crate::core::circuit::CircuitInstance,
-    context: Context,
+    context: AnalysisContext,
     policy: Policy,
     tran_opts: transient::TransientAnalysisOptions,
     host: crate::analyses::adapters::HostHooks,
@@ -22,14 +22,14 @@ impl Solver {
     pub fn new(circuit: crate::core::circuit::CircuitInstance) -> Self {
         Self {
             circuit,
-            context: Context::default(),
+            context: AnalysisContext::default(),
             policy: Policy::default(),
             tran_opts: transient::TransientAnalysisOptions::new(1e-3, 1e-6),
             host: Default::default(),
         }
     }
 
-    pub fn with_context(mut self, ctx: Context) -> Self {
+    pub fn with_context(mut self, ctx: AnalysisContext) -> Self {
         self.context = ctx;
         self
     }
@@ -73,7 +73,7 @@ impl Solver {
     /// Initializes process globals (tracing, faer) via `Context::init_global`
     /// — guarded by `Once`, so repeated builds are free. Returns self (moves on).
     pub fn build(self) -> Self {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         self
     }
 
@@ -109,7 +109,7 @@ impl Solver {
         &self.circuit
     }
 
-    pub fn context(&self) -> &Context {
+    pub fn context(&self) -> &AnalysisContext {
         &self.context
     }
 }

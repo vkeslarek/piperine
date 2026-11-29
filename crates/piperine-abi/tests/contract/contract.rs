@@ -106,14 +106,14 @@ fn list_reads_by_the_producers_stride() {
 #[test]
 fn empty_list_yields_nothing() {
     let list: List<Pin> = List::empty();
-    assert!(!list.as_ptr().is_null(), "an empty list's pointer is non-null");
-    assert_eq!(list.as_ptr() as usize % align_of::<Pin>(), 0, "and aligned");
+    assert!(!list.as_pointer().is_null(), "an empty list's pointer is non-null");
+    assert_eq!(list.as_pointer() as usize % align_of::<Pin>(), 0, "and aligned");
     assert_eq!(list.len(), 0);
     assert!(list.get(0).is_none());
     assert_eq!(list.iter().count(), 0);
 
-    let from_empty: List<Cell> = List::from_slice(&[]);
-    assert!(!from_empty.as_ptr().is_null());
+    let from_empty: List<ShapeCell> = List::from_slice(&[]);
+    assert!(!from_empty.as_pointer().is_null());
     assert_eq!(from_empty.iter().count(), 0);
     assert_eq!(Str::EMPTY.as_str(), "");
     assert!(Bytes::EMPTY.as_slice().is_empty());
@@ -240,9 +240,9 @@ impl ContractReading {
             role: role::PORT,
             global: 0,
             flags: 0,
-            layout: Layout { size: 8, align: 8, fields: List::empty() },
+            layout: ShapeLayout { size: 8, align: 8, fields: List::empty() },
             unit: Str::EMPTY,
-            init: Bytes::EMPTY,
+            initial_value: Bytes::EMPTY,
             check: 0,
             abstol: [0.0, 0.0],
             count: 0,

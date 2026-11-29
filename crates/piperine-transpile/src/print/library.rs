@@ -17,9 +17,9 @@
 use std::collections::BTreeSet;
 
 use piperine_ir::{EventSource, Expression, ExpressionId, FunctionId, Ir, StatementId};
-use piperine_plan::{BodyPlan, DerivePlan, Mode};
+use piperine_plan::{BodyPlan, DerivePlan, PlanMode};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{AnalogPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, DerivePrinter, DigitalPrinter, ShapePrinter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
@@ -29,7 +29,7 @@ pub struct LibraryPrinter;
 impl LibraryPrinter {
     /// `ir` as one Rust source text; `plans` holds one entry per body, `None` for a body with
     /// nothing to run.
-    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, Error> {
+    pub fn design(ir: &Ir, plans: &[Option<BodyPlan>]) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -44,9 +44,9 @@ impl LibraryPrinter {
         let functions = Self::reached(ir, &running, &derived);
         let mut printed_names = BTreeSet::new();
         for f in &functions {
-            let name = Text::ident(ir.function(*f).name());
+            let name = Text::identifier(ir.function(*f).name());
             if !printed_names.insert(name.clone()) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two functions that print as `{name}`"),
                     path: format!("fn {}", ir.function(*f).name()),
                     origin: ir.function(*f).origin().clone(),
@@ -66,17 +66,17 @@ impl LibraryPrinter {
         let mut taken = BTreeSet::new();
         for (body, plan) in &running {
             let snake = Self::snake(body.name());
-            let mut module = Text::ident(&snake);
+            let mut module = Text::identifier(&snake);
             if !taken.insert(module.clone()) {
                 module = Text::generated(&format!("{snake}_{}", body.id().index()));
                 taken.insert(module.clone());
             }
-            let strukt = Text::ident(&Self::camel(&Text::spelled_cased(body.name())));
+            let strukt = Text::identifier(&Self::camel(&Text::spelled_cased(body.name())));
             let text = Self::body(body, plan, &module, &strukt, &mut shapes, &mut uses)?;
             modules.push((body.name(), module, strukt, text));
         }
         uses.extend(shapes.uses().iter().copied());
-        for path in ["piperine_abi::raw::Library", "piperine_abi::raw::Module", "piperine_abi::thunk::library", "std::sync::OnceLock"] {
+        for path in ["piperine_abi::raw::Library", "piperine_abi::raw::CallModule", "piperine_abi::thunk::library", "std::sync::OnceLock"] {
             uses.insert(path);
         }
         if !modules.is_empty() {
@@ -112,7 +112,7 @@ impl LibraryPrinter {
         t.line("#[unsafe(no_mangle)]");
         t.line("pub extern \"C\" fn piperine_abi_1() -> *const Library {");
         t.indented(|t| {
-            t.line(&format!("static MODULES: OnceLock<[Module; {}]> = OnceLock::new();", modules.len()));
+            t.line(&format!("static MODULES: OnceLock<[CallModule; {}]> = OnceLock::new();", modules.len()));
             t.line("static LIBRARY: OnceLock<Library> = OnceLock::new();");
             if modules.is_empty() {
                 t.line("let modules = MODULES.get_or_init(|| []);");
@@ -147,7 +147,7 @@ impl LibraryPrinter {
         strukt: &str,
         shapes: &mut ShapePrinter,
         uses: &mut BTreeSet<&'static str>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, TranspileError> {
         let name = body.name();
         let at = body.origin();
         Self::distinct_names(body)?;
@@ -159,31 +159,31 @@ impl LibraryPrinter {
         let mut fn_names: Vec<String> = Vec::new();
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
-                Mode::Terms => (analog.terms(k)?, "terms".to_string()),
-                Mode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
-                Mode::Stim(s) => (analog.stim(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
-                Mode::Check(p) => {
+                PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
+                PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
+                PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
+                PlanMode::Check(p) => {
                     uses.insert("piperine_abi::layout::HIGH");
                     uses.insert("piperine_abi::layout::LOW");
                     let param = body.params().get(p as usize).map_or_else(|| p.to_string(), |x| x.name.clone());
                     (analog.check(k)?, format!("{param}_check"))
                 }
-                Mode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
-                Mode::Event(_) | Mode::DelayedEvent(_) | Mode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
-                Mode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
-                Mode::Ttol(_) | Mode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
-                Mode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
-                Mode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
-                Mode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
-                Mode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
+                PlanMode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
+                PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
+                PlanMode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
+                PlanMode::Ttol(_) | PlanMode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
+                PlanMode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
+                PlanMode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
+                PlanMode::Noise(_) => (NoisePrinter::new(&analog).density(k)?, digital.function_name(f)),
+                PlanMode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
             };
-            if matches!(f.mode, Mode::Terms | Mode::Limit(_) | Mode::Cross { .. }) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
                 uses.insert("rt::Dual");
             }
-            if matches!(f.mode, Mode::Terms | Mode::Limit(_) | Mode::Stim(_) | Mode::Check(_) | Mode::Ttol(_) | Mode::Etol(_) | Mode::Cap(_) | Mode::DerivativeAbstol(_) | Mode::DelayMaximum(_) | Mode::Noise(_) | Mode::Cross { .. }) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) {
                 uses.insert("rt::Real");
             }
-            uses.insert("piperine_abi::device::Eval");
+            uses.insert("piperine_abi::device::DeviceEval");
             functions.push(text);
             fn_names.push(call.clone());
             let shape = plan.shape().shape();
@@ -203,10 +203,10 @@ impl LibraryPrinter {
         for path in [
             "piperine_abi::device::Device",
             "piperine_abi::device::Fault",
-            "piperine_abi::device::Flow",
-            "piperine_abi::device::React",
-            "piperine_abi::device::Values",
-            "piperine_abi::raw::Shape",
+            "piperine_abi::device::DeviceFlow",
+            "piperine_abi::device::DeviceReact",
+            "piperine_abi::device::DeviceValues",
+            "piperine_abi::raw::RawShape",
             "piperine_abi::shape::ShapeRef",
             "std::sync::Arc",
             "std::sync::OnceLock",
@@ -248,18 +248,18 @@ impl LibraryPrinter {
             t.line(&format!("impl Device for {strukt} {{"));
             t.indented(|t| {
                 t.comment(&format!("body {name}: the shape at default values"), at);
-                t.line("fn prototype() -> &'static Shape<'static> {");
+                t.line("fn prototype() -> &'static RawShape<'static> {");
                 t.indented(|t| t.line("Self::shape().shape()"));
                 t.line("}");
                 t.line("");
                 t.comment(&format!("body {name}: every instance gets the one shape; no param is structural"), at);
-                t.line("fn create(_values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {");
+                t.line("fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {");
                 t.indented(|t| t.line(&format!("Ok(({strukt}, Arc::clone(Self::shape())))")));
                 t.line("}");
                 t.line("");
                 t.comment(&format!("body {name}: function `k` of the shape"), at);
                 let cx = if arms.is_empty() { "_cx" } else { "cx" };
-                t.line(&format!("fn eval(&self, k: u32, {cx}: &mut Eval<'_>) -> Result<(), Fault> {{"));
+                t.line(&format!("fn eval(&self, k: u32, {cx}: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
                 t.indented(|t| {
                     t.line("match k {");
                     t.indented(|t| {
@@ -274,12 +274,12 @@ impl LibraryPrinter {
                 t.line("");
                 if reaction_arms.is_empty() {
                     t.comment(&format!("body {name}: it has no reaction"), at);
-                    t.line("fn react(&self, k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {");
+                    t.line("fn react(&self, k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {");
                     t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{name}: reaction {{k}} does not exist\")))")));
                     t.line("}");
                 } else {
                     t.comment(&format!("body {name}: reaction `k` of the shape"), at);
-                    t.line("fn react(&self, k: u32, cx: &mut React<'_>) -> Result<Flow, Fault> {");
+                    t.line("fn react(&self, k: u32, cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {");
                     t.indented(|t| {
                         t.line("match k {");
                         t.indented(|t| {
@@ -296,7 +296,7 @@ impl LibraryPrinter {
             t.line("}");
         });
         t.line("}");
-        uses.insert("piperine_abi::device::Eval");
+        uses.insert("piperine_abi::device::DeviceEval");
         let mut text = t.finish();
         text.pop();
         Ok(text)
@@ -304,11 +304,11 @@ impl LibraryPrinter {
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name
     /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed.
-    fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), Error> {
+    fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), TranspileError> {
         let mut seen = BTreeSet::new();
         for (k, name) in names.iter().enumerate() {
             if !seen.insert(name) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two functions that print as `{name}`"),
                     path: format!("body {} function {k}", body.name()),
                     origin: body.origin().clone(),
@@ -321,7 +321,7 @@ impl LibraryPrinter {
     /// No two params, nodes or carriers of a body print as one Rust name: a hoisted name
     /// (`gate.x` prints as `gate_dx`) and an MSL name may spell alike, and that is refused as two
     /// function names that print alike are, not shadowed.
-    fn distinct_names(body: &piperine_ir::Body<'_>) -> Result<(), Error> {
+    fn distinct_names(body: &piperine_ir::Body<'_>) -> Result<(), TranspileError> {
         let names = body
             .params()
             .iter()
@@ -330,9 +330,9 @@ impl LibraryPrinter {
             .chain(body.carriers().iter().map(|c| (&c.name, &c.origin)));
         let mut seen = BTreeSet::new();
         for (name, origin) in names {
-            let printed = Text::ident(name);
+            let printed = Text::identifier(name);
             if !seen.insert(printed.clone()) {
-                return Err(Error::Unsupported {
+                return Err(TranspileError::Unsupported {
                     form: format!("two names that print as `{printed}`"),
                     path: format!("body {} {name}", body.name()),
                     origin: origin.clone(),
@@ -352,7 +352,7 @@ impl LibraryPrinter {
     pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExpressionId> {
         let mut exprs: Vec<ExpressionId> = Vec::new();
         for body in bodies {
-            exprs.extend(Self::statement_exprs(ir, body.analog().unwrap_or(&[])));
+            exprs.extend(Self::statement_expressions(ir, body.analog().unwrap_or(&[])));
             exprs.extend(body.params().iter().filter_map(|p| p.check));
             for d in body.drives() {
                 exprs.extend([d.value].into_iter().chain(d.after));
@@ -365,7 +365,7 @@ impl LibraryPrinter {
                 }
             }
             for r in body.reactions() {
-                exprs.extend(Self::statement_exprs(ir, &r.statements));
+                exprs.extend(Self::statement_expressions(ir, &r.statements));
             }
         }
         exprs
@@ -375,7 +375,7 @@ impl LibraryPrinter {
     /// order.
     fn reached(ir: &Ir, running: &[(piperine_ir::Body<'_>, &BodyPlan)], derived: &DerivePlan) -> Vec<FunctionId> {
         let mut exprs = Self::roots(ir, running.iter().map(|(b, _)| *b));
-        exprs.extend(derived.bindings().iter().map(|b| b.expr));
+        exprs.extend(derived.bindings().iter().map(|b| b.expression));
         let mut found = BTreeSet::new();
         // the `encode` and `decode` of a hand-written `Repr` are called by the type's own `Carried` impl (GN-05)
         for data in ir.types() {
@@ -415,7 +415,7 @@ impl LibraryPrinter {
     }
 
     /// The expressions the statements `stmts` hold directly.
-    fn statement_exprs(ir: &Ir, stmts: &[StatementId]) -> Vec<ExpressionId> {
+    fn statement_expressions(ir: &Ir, stmts: &[StatementId]) -> Vec<ExpressionId> {
         stmts.iter().flat_map(|s| ir.statement(*s).operands()).collect()
     }
 

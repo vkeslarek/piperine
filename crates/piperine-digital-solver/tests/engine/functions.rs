@@ -6,49 +6,49 @@
 use piperine_device_fixtures::digital::{And2, CallCounts, DataFlipFlop, BitFaulty, Inverter, DriveDisjunction, Successor};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::observe::{Obs, Observation};
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::observe::{ObservationBuffer, ObserveObservation};
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_digital_solver::run::{Ambient, DirtySet, FunctionRun};
+use piperine_digital_solver::run::{RunAmbient, DirtySet, FunctionRun};
 use piperine_digital_solver::store::Store;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 
 /// A plan with the state `FunctionRun::run` needs, standing for a few microsteps of one instant.
-struct Env {
+struct FunctionEnvironment {
     plan: DigitalPlan,
     store: Store,
     dirty: DirtySet,
-    obs: Obs,
+    observation: ObservationBuffer,
     step: u32,
 }
 
-impl Env {
-    fn new(plan: DigitalPlan) -> Env {
+impl FunctionEnvironment {
+    fn new(plan: DigitalPlan) -> FunctionEnvironment {
         let store = Store::new(&plan.nets);
         let dirty = DirtySet::none(&plan);
-        Env { plan, store, dirty, obs: Obs::new(), step: 0 }
+        FunctionEnvironment { plan, store, dirty, observation: ObservationBuffer::new(), step: 0 }
     }
 
-    fn all_dirty(mut self) -> Env {
+    fn all_dirty(mut self) -> FunctionEnvironment {
         self.dirty = DirtySet::all(&self.plan);
         self
     }
 
-    fn net(&self, name: &str) -> NetId {
+    fn net(&self, name: &str) -> DigitalNetId {
         PlanBinding::net_named(&self.plan, name)
     }
 
     /// The host writes `bytes` to the net called `name` in the current microstep.
     fn write(&mut self, name: &str, bytes: &[u8]) {
         let id = self.net(name);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs).write_net(id, 0, bytes, (Tick(5), self.step));
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).write_net(id, 0, bytes, (DigitalTick(5), self.step));
     }
 
     fn run(&mut self) -> Result<(), DigitalError> {
-        let amb = Ambient::at(Tick(5), 1e-15);
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs).run((Tick(5), self.step), &amb)?;
-        self.obs.flush();
+        let amb = RunAmbient::at(DigitalTick(5), 1e-15);
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation).run((DigitalTick(5), self.step), &amb)?;
+        self.observation.flush();
         Ok(())
     }
 
@@ -66,7 +66,7 @@ impl Env {
 fn a_function_runs_when_a_read_net_changed() {
     // C11
     CallCounts::reset();
-    let mut e = Env::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
     e.write("a", &HIGH);
     e.run().unwrap();
     assert_eq!(CallCounts::of("inverter").0, 1);
@@ -82,7 +82,7 @@ fn a_function_runs_when_a_read_net_changed() {
 fn functions_run_after_every_writer_of_their_reads() {
     // a chain a -> inv1 -> m -> inv2 -> z listed with the sink first runs in one pass
     CallCounts::reset();
-    let mut e = Env::new(FunctionDesigns::plan(vec![
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("sink", Inverter::handle(), vec![("a", "m"), ("y", "z")]),
         ("src", Inverter::handle(), vec![("a", "a"), ("y", "m")]),
     ]))
@@ -98,7 +98,7 @@ fn functions_run_after_every_writer_of_their_reads() {
 fn a_function_with_unchanged_inputs_is_not_called() {
     // C12
     CallCounts::reset();
-    let mut e = Env::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
     e.write("a", &HIGH);
     e.run().unwrap();
     e.next_microstep();
@@ -113,7 +113,7 @@ fn a_function_with_unchanged_inputs_is_not_called() {
 #[test]
 fn every_function_runs_once_at_the_first_instant() {
     CallCounts::reset();
-    let mut e = Env::new(FunctionDesigns::plan(vec![
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
         ("and", And2::handle(), vec![("a", "a"), ("b", "b"), ("y", "z")]),
     ]))
@@ -130,7 +130,7 @@ fn every_function_runs_once_at_the_first_instant() {
 #[test]
 fn an_absent_optional_pin_reads_zero_bytes() {
     // d1 of the resolver is OPTIONAL and unbound: it reads as zero bytes
-    let mut e = Env::new(FunctionDesigns::plan(vec![("r", DriveDisjunction::handle(), vec![("d0", "d0"), ("v", "v")])]));
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("r", DriveDisjunction::handle(), vec![("d0", "d0"), ("v", "v")])]));
     e.write("d0", &HIGH);
     e.run().unwrap();
     assert_eq!(e.value("v"), HIGH, "d0 alone decides");
@@ -151,10 +151,10 @@ fn a_relax_group_settles_within_its_bound() {
     assert_eq!(CallCounts::of("resolver").0, 2, "one pass that moves, one that does not");
     // the net `d` changed once for the run, from nothing to high
     let changes: Vec<_> = e
-        .obs
+        .observation
         .list()
         .iter()
-        .filter(|o| matches!(o, Observation::Change { net, .. } if net == "d"))
+        .filter(|o| matches!(o, ObserveObservation::Change { net, .. } if net == "d"))
         .collect();
     assert_eq!(changes.len(), 1, "one change of d, not one per pass: {changes:?}");
 }
@@ -163,7 +163,7 @@ fn a_relax_group_settles_within_its_bound() {
 fn a_moving_loop_is_e0511_not_a_value_made_up() {
     // C17, abi.md §9 D1: v = d | LOW, d = not v never settles; a loop that still moves after the
     // bounded passes is `E0511`, never a value made up
-    let mut e = Env::new(FunctionDesigns::plan(vec![
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("res", DriveDisjunction::handle(), vec![("d0", "d"), ("d1", "e"), ("v", "v")]),
         ("inv", Inverter::handle(), vec![("a", "v"), ("y", "d")]),
     ]))
@@ -176,7 +176,7 @@ fn a_moving_loop_is_e0511_not_a_value_made_up() {
 #[test]
 fn a_counter_that_always_moves_is_e0511() {
     // C17: a counter field that always moves has nothing to fall back to: the loop is `E0511`
-    let mut e = Env::new(FunctionDesigns::plan(vec![("s", Successor::handle(), vec![("a", "x"), ("y", "x")])])).all_dirty();
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("s", Successor::handle(), vec![("a", "x"), ("y", "x")])])).all_dirty();
     match e.run() {
         Err(DigitalError::Unsettled { code: "E0511", drives, .. }) => assert_eq!(drives, ["x"], "the loop's drive is named"),
         other => panic!("expected E0511, got {other:?}"),
@@ -186,7 +186,7 @@ fn a_counter_that_always_moves_is_e0511() {
 #[test]
 fn a_function_fault_carries_code_tick_and_instance() {
     // C25: BitFaulty sits behind an inverter, outside the parameter cone
-    let mut e = Env::new(FunctionDesigns::plan(vec![
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("front", Inverter::handle(), vec![("a", "x"), ("y", "m")]),
         ("f", BitFaulty::handle(), vec![("a", "m"), ("y", "out")]),
     ]))
@@ -199,7 +199,7 @@ fn a_function_fault_carries_code_tick_and_instance() {
         other => panic!("expected a fault, got {other:?}"),
     }
     // RESHAPE outside the cone is the same error
-    let mut e = Env::new(FunctionDesigns::plan(vec![
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![
         ("front", Inverter::handle(), vec![("a", "x"), ("y", "m")]),
         ("f", BitFaulty::handle(), vec![("a", "m"), ("y", "out")]),
     ]))
@@ -217,7 +217,7 @@ fn a_function_fault_carries_code_tick_and_instance() {
 #[test]
 fn changed_is_zero_one_microstep_later() {
     // the flip-flop's edge function reads CHANGED and fires `rise`
-    let mut e = Env::new(FunctionDesigns::plan(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]));
+    let mut e = FunctionEnvironment::new(FunctionDesigns::plan(vec![("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")])]));
     let rise = e.net("ff.rise");
     e.write("clk", &LOW); // zero to low is no change, so no edge
     e.run().unwrap();
@@ -242,18 +242,18 @@ fn changed_is_zero_one_microstep_later() {
 /// reaction 0 "env": on [start] reads [GMIN, SOURCE_SCALE] writes [S0 {rg}, S1 {rs}]
 struct Environment;
 static ENV_SHAPE: std::sync::OnceLock<piperine_abi::shape::ShapeRef> = std::sync::OnceLock::new();
-static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::Module> = std::sync::OnceLock::new();
+static ENV_MODULE: std::sync::OnceLock<piperine_abi::raw::CallModule> = std::sync::OnceLock::new();
 
 impl piperine_abi::device::Device for Environment {
-    fn prototype() -> &'static piperine_abi::raw::Shape<'static> {
+    fn prototype() -> &'static piperine_abi::raw::RawShape<'static> {
         ENV_SHAPE.get_or_init(FunctionDesigns::environment_shape).shape()
     }
     fn create(
-        _: &piperine_abi::device::Values<'_>,
+        _: &piperine_abi::device::DeviceValues<'_>,
     ) -> Result<(Self, piperine_abi::shape::ShapeRef), piperine_abi::device::Fault> {
         Ok((Environment, std::sync::Arc::clone(ENV_SHAPE.get_or_init(FunctionDesigns::environment_shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::Eval) -> Result<(), piperine_abi::device::Fault> {
+    fn eval(&self, _k: u32, cx: &mut piperine_abi::device::DeviceEval) -> Result<(), piperine_abi::device::Fault> {
         let (g, s) = (cx.f64(0), cx.f64(1));
         cx.set(0, g);
         cx.set(1, s);
@@ -262,12 +262,12 @@ impl piperine_abi::device::Device for Environment {
     fn react(
         &self,
         _k: u32,
-        cx: &mut piperine_abi::device::React,
-    ) -> Result<piperine_abi::device::Flow, piperine_abi::device::Fault> {
+        cx: &mut piperine_abi::device::DeviceReact,
+    ) -> Result<piperine_abi::device::DeviceFlow, piperine_abi::device::Fault> {
         let (g, s) = (cx.f64(0), cx.f64(1));
         cx.commit(0, &g.to_le_bytes(), 0.0)?;
         cx.commit(1, &s.to_le_bytes(), 0.0)?;
-        Ok(piperine_abi::device::Flow::Continue)
+        Ok(piperine_abi::device::DeviceFlow::Continue)
     }
 }
 
@@ -275,7 +275,7 @@ impl piperine_abi::device::Device for Environment {
 fn reactions_and_functions_read_the_continuation_values() {
     // ENV-02 (abi.md §4.2): a reaction and a discrete function read GMIN and SOURCE_SCALE as the
     // owner set them; 0 and 1 until it does
-    use piperine_digital_solver::engine::{Digital, Horizon, Mode};
+    use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
     use piperine_digital_solver::landing::TimePointRule;
     use piperine_digital_solver::limits::DigitalLimits;
     let read = |set: Option<(f64, f64)>| {
@@ -284,13 +284,13 @@ fn reactions_and_functions_read_the_continuation_values() {
             &[],
         )
         .expect("creates");
-        let plan = PlanBinding::bind_by_name(vec![("env", handle, vec![])], Resolution::default()).expect("binds");
-        let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+        let plan = PlanBinding::bind_by_name(vec![("env", handle, vec![])], TickResolution::default()).expect("binds");
+        let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
         if let Some((g, s)) = set {
             d.set_continuation(g, s);
         }
         d.start().unwrap();
-        d.run_instant(Tick(0), &[], Horizon::uniform(Tick(i64::MAX)), Mode::default()).expect("the instant runs");
+        d.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect("the instant runs");
         let f = |name: &str| f64::from_le_bytes(d.read(PlanBinding::net_named(d.plan(), name)).try_into().expect("an F64"));
         [f("env.fg"), f("env.fs"), f("env.rg"), f("env.rs")]
     };
@@ -304,12 +304,12 @@ struct FunctionDesigns;
 impl FunctionDesigns {
     /// The plan helper `plan`.
     fn plan(devices: Vec<Placed<'_>>) -> DigitalPlan {
-        PlanBinding::bind_by_name(devices, Resolution::default()).expect("the fixture plan binds")
+        PlanBinding::bind_by_name(devices, TickResolution::default()).expect("the fixture plan binds")
     }
 
     /// The feedback loop `v = d | e`, `d = v` through a resolver and an AND, with `d` a `RELAX` net.
-    fn keeper(e_value: &[u8]) -> Env {
-        let mut env = Env::new(FunctionDesigns::plan(vec![
+    fn keeper(e_value: &[u8]) -> FunctionEnvironment {
+        let mut env = FunctionEnvironment::new(FunctionDesigns::plan(vec![
             ("res", DriveDisjunction::handle(), vec![("d0", "d"), ("d1", "e"), ("v", "v")]),
             ("keep", And2::handle(), vec![("a", "v"), ("b", "v"), ("y", "d")]),
         ]));
@@ -320,19 +320,19 @@ impl FunctionDesigns {
     /// The environment shape helper `environment_shape`.
     fn environment_shape() -> piperine_abi::shape::ShapeRef {
         use piperine_abi::layout::F64;
-        use piperine_abi::raw::{Cell, ShapeStatement, ambient, cell, global, part, role};
-        use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf};
-        let mut s = ShapeBuf::new();
+        use piperine_abi::raw::{ShapeCell, ShapeStatement, ambient, cell, global, part, role};
+        use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer};
+        let mut s = ShapeBuffer::new();
         let [fg, fs, rg, rs] = ["fg", "fs", "rg", "rs"].map(|n| s.pin(PinSpec::discrete(n, role::PORT, &F64)));
         let start = s.pin(PinSpec { global: global::START, ..PinSpec::event("start", role::GLOBAL) });
-        let amb = |index| Cell { kind: cell::AMBIENT, index, part: part::VALUE };
-        let pin = |index| Cell { kind: cell::PIN, index, part: part::VALUE };
-        s.function(FunctionSpec {
+        let amb = |index| ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE };
+        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
+        s.function(ShapeFunctionSpec {
             name: "env",
             origin: "functions.rs",
             reads: vec![amb(ambient::GMIN), amb(ambient::SOURCE_SCALE)],
             writes: vec![pin(fg), pin(fs)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         let st = |pin| ShapeStatement { pin, offset: 0, len: 8, flags: 0, min_after: 0.0 };
         s.reaction(ReactionSpec {

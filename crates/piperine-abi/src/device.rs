@@ -6,8 +6,8 @@
 use std::fmt;
 use std::ops::Deref;
 
-pub use crate::raw::Pod;
-use crate::raw::{ArrayView, Cell, List, Shape, status};
+pub use crate::raw::PlainOldData;
+use crate::raw::{ArrayView, ShapeCell, List, RawShape, status};
 use crate::shape::ShapeRef;
 pub use crate::validate::Access;
 use crate::validate::{CellBytes, Validator};
@@ -15,14 +15,14 @@ use crate::validate::{CellBytes, Validator};
 /// A device written in Rust. `module::<D>` turns it into the C entry points.
 pub trait Device: Sized + Send + 'static {
     /// The shape at default values (abi.md §2, `Module.prototype`).
-    fn prototype() -> &'static Shape<'static>;
+    fn prototype() -> &'static RawShape<'static>;
     /// An instance and its shape for these param values.
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault>;
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault>;
     /// Runs function `k`.
-    fn eval(&self, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault>;
+    fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault>;
     /// Runs reaction `k`. A device with no reaction needs not write this: the default continues.
-    fn react(&self, _k: u32, _cx: &mut React<'_>) -> Result<Flow, Fault> {
-        Ok(Flow::Continue)
+    fn react(&self, _k: u32, _cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -34,18 +34,18 @@ pub trait Factory: Sized + Send + Sync + 'static {
     /// What `create` makes; `destroy` drops it.
     type Instance: Send + 'static;
     /// The shape at default values (abi.md §2, `Module.prototype`).
-    fn prototype(&self) -> &Shape<'_>;
+    fn prototype(&self) -> &RawShape<'_>;
     /// An instance and its shape for these param values.
-    fn create(&self, values: &Values<'_>) -> Result<(Self::Instance, ShapeRef), Fault>;
+    fn create(&self, values: &DeviceValues<'_>) -> Result<(Self::Instance, ShapeRef), Fault>;
     /// Runs function `k` of `instance`.
-    fn eval(instance: &Self::Instance, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault>;
+    fn eval(instance: &Self::Instance, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault>;
     /// Runs reaction `k` of `instance`.
-    fn react(instance: &Self::Instance, k: u32, cx: &mut React<'_>) -> Result<Flow, Fault>;
+    fn react(instance: &Self::Instance, k: u32, cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault>;
 }
 
 /// What a reaction asks of the analysis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Flow {
+pub enum DeviceFlow {
     Continue,
     /// End the analysis after this instant (status `FINISH`).
     Finish,
@@ -83,13 +83,13 @@ impl std::error::Error for Fault {}
 /// The initial param values `create` receives: `PARAM` pins of the prototype,
 /// each in its layout.
 #[derive(Clone, Debug, Default)]
-pub struct Values<'a> {
+pub struct DeviceValues<'a> {
     entries: Vec<(u32, &'a [u8])>,
 }
 
-impl<'a> Values<'a> {
-    pub fn new(entries: Vec<(u32, &'a [u8])>) -> Values<'a> {
-        Values { entries }
+impl<'a> DeviceValues<'a> {
+    pub fn new(entries: Vec<(u32, &'a [u8])>) -> DeviceValues<'a> {
+        DeviceValues { entries }
     }
 
     /// The bytes given for `pin`, if any.
@@ -104,17 +104,17 @@ impl<'a> Values<'a> {
     }
 }
 
-impl Shape<'_> {
+impl RawShape<'_> {
     /// The byte length of each cell of `cells` under `access`, from the shape
     /// entry that lists them: what a frame's buffer for that cell holds. `None`
     /// when a cell breaks a rule `Validator::validate` checks.
-    pub fn cell_lens(&self, cells: &List<Cell>, access: Access) -> Option<Vec<usize>> {
+    pub fn cell_lens(&self, cells: &List<ShapeCell>, access: Access) -> Option<Vec<usize>> {
         self.cell_lens_of(cells, &List::empty(), access)
     }
 
     /// [`Shape::cell_lens`] for cells with `elements`: the entry's `elements` list, empty or one per cell. A `WHOLE`
     /// read of an array pin holds an [`ArrayView`](crate::raw::ArrayView), so its buffer is that struct's size.
-    pub fn cell_lens_of(&self, cells: &List<Cell>, elements: &List<u64>, access: Access) -> Option<Vec<usize>> {
+    pub fn cell_lens_of(&self, cells: &List<ShapeCell>, elements: &List<u64>, access: Access) -> Option<Vec<usize>> {
         cells
             .iter()
             .enumerate()
@@ -132,11 +132,11 @@ impl Shape<'_> {
 
 /// The read cells of a call, shared by both lenses.
 #[derive(Debug)]
-pub struct Reads<'a> {
+pub struct DeviceReads<'a> {
     input: Vec<&'a [u8]>,
 }
 
-impl<'a> Reads<'a> {
+impl<'a> DeviceReads<'a> {
     fn cell(&self, i: usize) -> &'a [u8] {
         match self.input.get(i) {
             Some(b) => b,
@@ -192,26 +192,26 @@ impl<'a> Reads<'a> {
     }
 
     /// Read `i` as a `T`; `None` when `T` does not fit its bytes.
-    pub fn get<T: Pod>(&self, i: usize) -> Option<&'a T> {
+    pub fn get<T: PlainOldData>(&self, i: usize) -> Option<&'a T> {
         T::from_bytes(self.input.get(i)?)
     }
 }
 
 /// The lens of `eval`.
 #[derive(Debug)]
-pub struct Eval<'a> {
-    reads: Reads<'a>,
+pub struct DeviceEval<'a> {
+    reads: DeviceReads<'a>,
     output: Vec<&'a mut [u8]>,
     seed: &'a [u8],
-    jac: &'a mut [f64],
+    jacobian: &'a mut [f64],
 }
 
-impl<'a> Eval<'a> {
+impl<'a> DeviceEval<'a> {
     /// A lens over already-cut cells. `seed` and `jac` have one entry per
     /// declared partial.
-    pub fn new(input: Vec<&'a [u8]>, output: Vec<&'a mut [u8]>, seed: &'a [u8], jac: &'a mut [f64]) -> Eval<'a> {
-        assert_eq!(seed.len(), jac.len(), "one seed per partial");
-        Eval { reads: Reads { input }, output, seed, jac }
+    pub fn new(input: Vec<&'a [u8]>, output: Vec<&'a mut [u8]>, seed: &'a [u8], jacobian: &'a mut [f64]) -> DeviceEval<'a> {
+        assert_eq!(seed.len(), jacobian.len(), "one seed per partial");
+        DeviceEval { reads: DeviceReads { input }, output, seed, jacobian }
     }
 
     fn out_cell(&mut self, j: usize) -> &mut [u8] {
@@ -228,12 +228,12 @@ impl<'a> Eval<'a> {
     }
 
     /// Write `j` as a `T`; `None` when `T` does not fit its bytes.
-    pub fn out<T: Pod>(&mut self, j: usize) -> Option<&mut T> {
+    pub fn out<T: PlainOldData>(&mut self, j: usize) -> Option<&mut T> {
         T::from_bytes_mut(self.output.get_mut(j)?)
     }
 
     /// Writes `value` at byte 0 of write `j`. Panics (a `FAULT`) when it does not fit.
-    pub fn set<T: Pod>(&mut self, j: usize, value: T) {
+    pub fn set<T: PlainOldData>(&mut self, j: usize, value: T) {
         let bytes = value.as_bytes();
         let cell = self.out_cell(j);
         let len = cell.len();
@@ -249,14 +249,14 @@ impl<'a> Eval<'a> {
     }
 
     /// The partials, one per declared entry, pre-zeroed.
-    pub fn jac(&mut self) -> &mut [f64] {
-        self.jac
+    pub fn jacobian(&mut self) -> &mut [f64] {
+        self.jacobian
     }
 }
 
-impl<'a> Deref for Eval<'a> {
-    type Target = Reads<'a>;
-    fn deref(&self) -> &Reads<'a> {
+impl<'a> Deref for DeviceEval<'a> {
+    type Target = DeviceReads<'a>;
+    fn deref(&self) -> &DeviceReads<'a> {
         &self.reads
     }
 }
@@ -270,27 +270,27 @@ pub type CommitSink<'a> = dyn FnMut(u32, u32, &[u8], f64) -> u32 + 'a;
 pub type ElementSink<'a> = dyn FnMut(u32, u64, u32, &[u8], f64) -> u32 + 'a;
 
 /// The lens of `react`.
-pub struct React<'a> {
-    reads: Reads<'a>,
+pub struct DeviceReact<'a> {
+    reads: DeviceReads<'a>,
     commit: &'a mut CommitSink<'a>,
     element: Option<&'a mut ElementSink<'a>>,
 }
 
-impl fmt::Debug for React<'_> {
+impl fmt::Debug for DeviceReact<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("React").field("reads", &self.reads).finish_non_exhaustive()
     }
 }
 
-impl<'a> React<'a> {
+impl<'a> DeviceReact<'a> {
     /// A lens over already-cut read cells and the host's commit.
-    pub fn new(input: Vec<&'a [u8]>, commit: &'a mut CommitSink<'a>) -> React<'a> {
-        React { reads: Reads { input }, commit, element: None }
+    pub fn new(input: Vec<&'a [u8]>, commit: &'a mut CommitSink<'a>) -> DeviceReact<'a> {
+        DeviceReact { reads: DeviceReads { input }, commit, element: None }
     }
 
     /// A lens that also commits to the elements of array pins.
-    pub fn with_elements(input: Vec<&'a [u8]>, commit: &'a mut CommitSink<'a>, element: &'a mut ElementSink<'a>) -> React<'a> {
-        React { reads: Reads { input }, commit, element: Some(element) }
+    pub fn with_elements(input: Vec<&'a [u8]>, commit: &'a mut CommitSink<'a>, element: &'a mut ElementSink<'a>) -> DeviceReact<'a> {
+        DeviceReact { reads: DeviceReads { input }, commit, element: Some(element) }
     }
 
     /// Commits `bytes` to `element` of the array pin statement `statement` writes, due `after` seconds later
@@ -326,9 +326,9 @@ impl<'a> React<'a> {
     }
 }
 
-impl<'a> Deref for React<'a> {
-    type Target = Reads<'a>;
-    fn deref(&self) -> &Reads<'a> {
+impl<'a> Deref for DeviceReact<'a> {
+    type Target = DeviceReads<'a>;
+    fn deref(&self) -> &DeviceReads<'a> {
         &self.reads
     }
 }
@@ -351,7 +351,7 @@ mod tests {
         let mut out1 = Aligned([0u8; 8]);
         let seed = [1u8, 0];
         let mut jac = [0.0; 2];
-        let mut cx = Eval::new(vec![&v, &flag, &tick, &bit], vec![&mut out0, &mut out1.0], &seed, &mut jac);
+        let mut cx = DeviceEval::new(vec![&v, &flag, &tick, &bit], vec![&mut out0, &mut out1.0], &seed, &mut jac);
         assert_eq!(cx.f64(0), 2.5);
         assert_eq!(cx.u8(1), 1);
         assert!(cx.bool(1));
@@ -361,7 +361,7 @@ mod tests {
         cx.set(0, 4.0f64);
         *cx.out::<u64>(1).expect("8 aligned bytes hold a u64") = 9;
         assert!(cx.wanted(0) && !cx.wanted(1) && !cx.wanted(2));
-        cx.jac().copy_from_slice(&[1.5, -1.5]);
+        cx.jacobian().copy_from_slice(&[1.5, -1.5]);
         cx.out_bytes(1)[7] = 0;
         drop(cx);
         assert_eq!(f64::from_le_bytes(out0), 4.0);
@@ -375,7 +375,7 @@ mod tests {
         let exact = 3.0f64.to_le_bytes();
         let mut out = [0u8; 2];
         let mut jac = [];
-        let mut cx = Eval::new(vec![&small, &exact], vec![&mut out], &[], &mut jac);
+        let mut cx = DeviceEval::new(vec![&small, &exact], vec![&mut out], &[], &mut jac);
         assert!(cx.get::<f64>(0).is_none(), "8 bytes do not fit a 4-byte cell");
         assert!(cx.get::<[u8; 5]>(0).is_none());
         assert_eq!(cx.get::<[u8; 4]>(0), Some(&[0u8; 4]), "a type of the cell's size fits");
@@ -394,7 +394,7 @@ mod tests {
             seen.push((s, b.to_vec(), after));
             if s == 9 { status::FAULT } else { status::OK }
         };
-        let mut cx = React::new(vec![&d], &mut sink);
+        let mut cx = DeviceReact::new(vec![&d], &mut sink);
         assert_eq!(cx.bytes(0), [1, 1]);
         let q = cx.bytes(0);
         assert_eq!(cx.commit(0, q, 0.0), Ok(()));

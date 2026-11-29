@@ -11,9 +11,9 @@ use piperine_ir::{Body, BodyId, Broken, Expression, Ir, ValueType};
 use piperine_plan::BodyPlan;
 
 use crate::abi_source::AbiSource;
-use crate::cache::{Cache, Entry, Key};
-use crate::compiled::{Compiled, Report};
-use crate::error::Error;
+use crate::cache::{Cache, CacheEntry, Key};
+use crate::compiled::{Compiled, CompiledReport};
+use crate::error::TranspileError;
 use crate::load::Loaded;
 use crate::print::{self, LibraryPrinter};
 use crate::rt::{Runtime, RuntimeForms};
@@ -32,10 +32,10 @@ impl Transpiler {
     /// Accepts an `Ir` whose `check()` is empty, by the interpreter's rule; otherwise returns
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
     /// with an initial potential or a digital form.
-    pub fn new(ir: Arc<Ir>) -> Result<Transpiler, Error> {
+    pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
-            return Err(Error::Rejected(entries));
+            return Err(TranspileError::Rejected(entries));
         }
         let mut plans = Vec::new();
         for body in ir.bodies() {
@@ -45,7 +45,7 @@ impl Transpiler {
                 continue;
             }
             let plan = BodyPlan::build(body).map_err(|refused| {
-                Error::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
+                TranspileError::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
             })?;
             plans.push(Some(plan));
         }
@@ -126,7 +126,7 @@ impl Transpiler {
 
     /// The design as one Rust source text (`design.rs`); a form with no lowering is
     /// `Error::Unsupported` and gives no text. The same `Ir` always gives the same bytes.
-    pub fn source(&self) -> Result<String, Error> {
+    pub fn source(&self) -> Result<String, TranspileError> {
         LibraryPrinter::design(&self.ir, &self.plans)
     }
 
@@ -139,16 +139,16 @@ impl Transpiler {
     /// once; a second failure is the load error. A compiler error is `Error::CompileFailed`
     /// with the compiler's standard error, and the generated source stays on disk where the
     /// error names it.
-    pub fn compile(&self, settings: &Settings) -> Result<Compiled, Error> {
+    pub fn compile(&self, settings: &Settings) -> Result<Compiled, TranspileError> {
         self.compile_announced(settings, &mut || {})
     }
 
     /// [`Transpiler::compile`], calling `building` once, before the compiler builds anything,
     /// when the cache does not hold the design: a host announces a compile while it runs.
-    pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, Error> {
+    pub fn compile_announced(&self, settings: &Settings, building: &mut dyn FnMut()) -> Result<Compiled, TranspileError> {
         let started = Instant::now();
         let source = self.source()?;
-        let mut report = Report { transpile: started.elapsed(), ..Report::default() };
+        let mut report = CompiledReport { transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
         let cache = Cache::at(&settings.cache)?;
@@ -160,7 +160,7 @@ impl Transpiler {
         // is removed and rebuilt. Only what was there at this look is removed: an entry is placed
         // complete in one rename, so a build that found nothing must not delete the entry a
         // concurrent build of the same design has placed since (RS-04 AC 4).
-        let present = cache.rust_dir().join(key.as_str()).exists();
+        let present = cache.rust_directory().join(key.as_str()).exists();
         let hit = cache.entry(&key).and_then(|entry| {
             let at = Instant::now();
             let opened = Loaded::open(&entry);
@@ -210,8 +210,8 @@ impl Transpiler {
         rustc: &Rustc,
         source: &str,
         runtime: &[(&str, &str)],
-        report: &mut Report,
-    ) -> Result<(Entry, Loaded), Error> {
+        report: &mut CompiledReport,
+    ) -> Result<(CacheEntry, Loaded), TranspileError> {
         let at = Instant::now();
         let abi = cache.abi(abi_key, |staging| {
             let src = staging.join("src");
@@ -220,13 +220,13 @@ impl Transpiler {
         })?;
         let mut warnings = String::new();
         let entry = cache.build(key, rustc.version_text(), Rustc::FLAGS, |staging| {
-            let entry = Entry::at(staging);
+            let entry = CacheEntry::at(staging);
             Self::write(&entry.source(), source)?;
             for (path, text) in runtime {
                 let file = staging.join(path);
                 if let Some(dir) = file.parent() {
                     std::fs::create_dir_all(dir)
-                        .map_err(|e| Error::Cache { dir: dir.to_path_buf(), cause: e.to_string() })?;
+                        .map_err(|e| TranspileError::Cache { directory: dir.to_path_buf(), cause: e.to_string() })?;
                 }
                 Self::write(&file, text)?;
             }
@@ -241,8 +241,8 @@ impl Transpiler {
         Ok((entry, loaded))
     }
 
-    fn write(path: &Path, text: &str) -> Result<(), Error> {
+    fn write(path: &Path, text: &str) -> Result<(), TranspileError> {
         std::fs::write(path, text)
-            .map_err(|e| Error::Cache { dir: path.parent().unwrap_or(path).to_path_buf(), cause: e.to_string() })
+            .map_err(|e| TranspileError::Cache { directory: path.parent().unwrap_or(path).to_path_buf(), cause: e.to_string() })
     }
 }

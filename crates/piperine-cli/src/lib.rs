@@ -15,4 +15,4 @@ pub mod exit;
 pub mod render;
 
 pub use cli::{Cli, Invocation};
-pub use exit::Exit;
+pub use exit::CliExit;

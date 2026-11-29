@@ -1,10 +1,10 @@
-crates/piperine-abi/src/raw/calls.rs::Module::prototype_ptr	kept: a device plugin host that calls the C `create` entry
-crates/piperine-abi/src/verify.rs::Verdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
+crates/piperine-abi/src/raw/calls.rs::CallModule::prototype_pointer	kept: a device plugin host that calls the C `create` entry
+crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
 crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_newton	kept: the host that swaps the Newton strategy
 crates/piperine-analog-solver/src/convergence.rs::ConvergencePlan::with_stepper	kept: the host that swaps the stepper
 crates/piperine-analog-solver/src/device/assembly.rs::Assembly::assemble_tran	kept: a transient driver outside the solver
 crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
-crates/piperine-analog-solver/src/error.rs::Error::with_code	kept: a host that tags errors with a code
+crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
 crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	kept: a host naming a branch from a component
 crates/piperine-api/src/host.rs::Session::drive_pattern	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/host.rs::Session::set_text	kept: the Rust host of `piperine-api`
@@ -13,10 +13,10 @@ crates/piperine-api/src/source.rs::NodeSource::with_ac	kept: the Rust host of `p
 crates/piperine-api/src/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/source.rs::Session::source_at	kept: the Rust host of `piperine-api`
 crates/piperine-digital-solver/src/array.rs::SparseArray::written_len	kept: a host reading array nets
-crates/piperine-digital-solver/src/engine.rs::Digital::holds_settle_commits	kept: a solver reading the settle state
-crates/piperine-digital-solver/src/engine.rs::Digital::host_commit_element	kept: a host writing array nets
-crates/piperine-digital-solver/src/engine.rs::Digital::journaled_nets	kept: a host that restores checkpoints
-crates/piperine-digital-solver/src/engine.rs::Digital::observations	kept: a host that drains the digital observations
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::holds_settle_commits	kept: a solver reading the settle state
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::host_commit_element	kept: a host writing array nets
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept: a host that restores checkpoints
+crates/piperine-digital-solver/src/engine.rs::EngineDigital::observations	kept: a host that drains the digital observations
 crates/piperine-digital-solver/src/plan.rs::FnNode::over_whole_nets	kept: the plan shape readers
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
@@ -48,8 +48,8 @@ crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-
 crates/piperine-numbers/src/precision.rs::Rounding::opposite	-
-crates/piperine-numbers/src/wide.rs::WideInt::minimum_of	-
-crates/piperine-numbers/src/wide.rs::WideUInt::low_u128	-
+crates/piperine-numbers/src/wide.rs::WideInteger::minimum_of	-
+crates/piperine-numbers/src/wide.rs::WideUnsignedInteger::low_u128	-
 crates/piperine-parity/src/buck_fixture.rs::BuckProject::with_buck	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/compiled.rs::CompiledDevice::run_with_partials	kept: the transpile analog target reads a function's writes and partials through it
 crates/piperine-parity/src/contract.rs::ToleranceContract::phase_applies	-
@@ -81,13 +81,13 @@ crates/piperine-parity/src/source/widths.rs::ValueBytes::of_pattern	kept: test s
 crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-solver/src/analyses/solver.rs::Solver::with_policy	kept: a host that fixes a solver's policy
 crates/piperine-solver/src/analyses/transient.rs::TransientSolver::set_plan	kept: a host setting a convergence plan
-crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_dt_min	kept: a host bounding the transient step
+crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_probe_selection	kept: a host selecting probes
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_reentry	kept: a host re-entering a transient
 crates/piperine-solver/src/core/builder.rs::CircuitBuilder::param_net	kept: a host naming param nets
 crates/piperine-solver/src/core/circuit.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
-crates/piperine-solver/src/core/introspect.rs::Value::as_real	kept: the parity host
+crates/piperine-solver/src/core/introspect.rs::IntrospectValue::as_real	kept: the parity host
 crates/piperine-solver/src/core/result.rs::TransientStep::device_state_keys	kept: a host reading device state
 crates/piperine-solver/src/core/result.rs::TransientStep::digital_net	kept: a host reading discrete nets
 crates/piperine-solver/src/core/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets

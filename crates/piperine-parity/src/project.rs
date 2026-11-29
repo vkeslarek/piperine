@@ -19,7 +19,7 @@ const ROOT: &str = "bench";
 
 /// A root crate and its named dependency crates, each by the path of its root file.
 #[derive(Debug, Clone)]
-pub struct Project {
+pub struct ParityProject {
     root: PathBuf,
     dependencies: Vec<(String, PathBuf)>,
     cache: Option<PathBuf>,
@@ -28,13 +28,13 @@ pub struct Project {
 /// A design a stage refused: the stage (`graph`, `parse`, `typeck`, `elaborate`, `transpile`,
 /// `compile`, `bind`) and what it said.
 #[derive(Debug, Clone)]
-pub struct Rejection {
+pub struct ProjectRejection {
     pub stage: &'static str,
     pub diagnostics: Vec<DesignDiagnostic>,
     pub message: String,
 }
 
-impl std::fmt::Display for Rejection {
+impl std::fmt::Display for ProjectRejection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "stage `{}`: {}", self.stage, self.message)?;
         for d in &self.diagnostics {
@@ -59,29 +59,29 @@ impl Running {
     }
 }
 
-impl Project {
+impl ParityProject {
     /// A project whose root crate is the file `root`.
-    pub fn new(root: &Path) -> Project {
-        Project { root: root.to_path_buf(), dependencies: Vec::new(), cache: None }
+    pub fn new(root: &Path) -> ParityProject {
+        ParityProject { root: root.to_path_buf(), dependencies: Vec::new(), cache: None }
     }
 
     /// This project with a dependency crate called `name`, rooted at the file `lib`.
-    pub fn dependency(mut self, name: &str, lib: &Path) -> Project {
+    pub fn dependency(mut self, name: &str, lib: &Path) -> ParityProject {
         self.dependencies.push((name.to_string(), lib.to_path_buf()));
         self
     }
 
     /// This project building its compiled library in `dir` (a test passes a directory under its
     /// own temporary space, so the user's cache is never written).
-    pub fn cache(mut self, dir: &Path) -> Project {
+    pub fn cache(mut self, dir: &Path) -> ParityProject {
         self.cache = Some(dir.to_path_buf());
         self
     }
 
     /// The design of the crate graph, or the stage that refused it.
-    pub fn design(&self) -> Result<Design, Rejection> {
+    pub fn design(&self) -> Result<Design, ProjectRejection> {
         let mut graph = CrateGraph::new();
-        let refused = |message: String| Rejection { stage: "graph", diagnostics: Vec::new(), message };
+        let refused = |message: String| ProjectRejection { stage: "graph", diagnostics: Vec::new(), message };
         let root = graph.add_crate(ROOT, &self.root).map_err(|e| refused(format!("{e:?}")))?;
         for (name, lib) in &self.dependencies {
             let id = graph.add_crate(name, lib).map_err(|e| refused(format!("{e:?}")))?;
@@ -95,7 +95,7 @@ impl Project {
     }
 
     /// `top`, a module of the root crate, type-checked and elaborated.
-    pub fn elaborate(&self, top: &str) -> Result<Ir, Rejection> {
+    pub fn elaborate(&self, top: &str) -> Result<Ir, ProjectRejection> {
         let design = self.design()?;
         // every item is typed, reached from the top or not, as `Session::elaborate` does (S3, GN-09)
         Types::check_model(&design).map_err(|found| Self::diagnosed("typeck", found))?;
@@ -104,9 +104,9 @@ impl Project {
     }
 
     /// `top` elaborated, transpiled, compiled and bound to the solver.
-    pub fn compile(&self, top: &str) -> Result<Running, Rejection> {
+    pub fn compile(&self, top: &str) -> Result<Running, ProjectRejection> {
         let ir = Arc::new(self.elaborate(top)?);
-        let refused = |stage: &'static str, message: String| Rejection { stage, diagnostics: Vec::new(), message };
+        let refused = |stage: &'static str, message: String| ProjectRejection { stage, diagnostics: Vec::new(), message };
         let settings = self.settings().map_err(|e| refused("settings", e))?;
         let transpiler = Transpiler::new(ir.clone()).map_err(|e| refused("transpile", e.to_string()))?;
         let compiled = transpiler.compile(&settings).map_err(|e| refused("compile", e.to_string()))?;
@@ -125,8 +125,8 @@ impl Project {
         .map_err(|e| e.to_string())
     }
 
-    fn diagnosed(stage: &'static str, diagnostics: Vec<DesignDiagnostic>) -> Rejection {
+    fn diagnosed(stage: &'static str, diagnostics: Vec<DesignDiagnostic>) -> ProjectRejection {
         let message = format!("{} diagnostic(s)", diagnostics.len());
-        Rejection { stage, diagnostics, message }
+        ProjectRejection { stage, diagnostics, message }
     }
 }

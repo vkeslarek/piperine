@@ -6,7 +6,7 @@
 
 use piperine_parity::source::run;
 
-use piperine_api::{Field, Record};
+use piperine_api::{ApiRecordField, Record};
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
 use piperine_parity::mixed::BuiltDesign;
@@ -39,7 +39,7 @@ impl Records {
     /// The integer field `field` of `record`.
     fn integer(record: &Record, field: &str) -> i128 {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, Field::Int(value))) => i128::from(*value),
+            Some((_, ApiRecordField::Integer(value))) => i128::from(*value),
             other => panic!("{field} is an integer: {other:?}"),
         }
     }
@@ -47,7 +47,7 @@ impl Records {
     /// The boolean field `field` of `record`.
     fn boolean(record: &Record, field: &str) -> bool {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, Field::Bool(value))) => *value,
+            Some((_, ApiRecordField::Bool(value))) => *value,
             other => panic!("{field} is a bool: {other:?}"),
         }
     }
@@ -282,13 +282,13 @@ impl ElementReaders {
     }
 
     /// The value `s` holds after `rises` rising edges of `tick` (1 ns and 3 ns): `2 + 10 * rises`.
-    fn s(rises: u8) -> u8 {
+    fn state(rises: u8) -> u8 {
         2 + 10 * rises
     }
 
     /// `y[1]` after `rises` edges: `2 * s + 1` (§8.2.1).
-    fn y1(rises: u8) -> u8 {
-        2 * Self::s(rises) + 1
+    fn second_output(rises: u8) -> u8 {
+        2 * Self::state(rises) + 1
     }
 
     /// The changes a reader of `y[1]` makes, its value `of(rises)` after each of the two edges.
@@ -301,22 +301,22 @@ impl ElementReaders {
 fn a_definition_reading_an_element_a_definition_drives_follows_it() {
     // §8.2.1, §5.1.8: `total = y[1] + 1` with `y[1] = s * 2 + 1` is recomputed in the microstep `y[1]` changes (it stayed at
     // its (0, 0) value before the fix, the carrier's pin being apart from the net its element drives write)
-    assert_eq!(ElementReaders::changes("y[1]"), ElementReaders::following(ElementReaders::y1));
-    assert_eq!(ElementReaders::changes("total"), ElementReaders::following(|rises| ElementReaders::y1(rises) + 1));
+    assert_eq!(ElementReaders::changes("y[1]"), ElementReaders::following(ElementReaders::second_output));
+    assert_eq!(ElementReaders::changes("total"), ElementReaders::following(|rises| ElementReaders::second_output(rises) + 1));
     // a chain over two arrays: `z[0] = y[1] + y[0]`, `z[1] = z[0] + 1` (two elements of one array, one reading the other,
     // with no cycle) and `last = z[1]`
-    assert_eq!(ElementReaders::changes("z[0]"), ElementReaders::following(|rises| ElementReaders::y1(rises) + 2));
-    assert_eq!(ElementReaders::changes("z[1]"), ElementReaders::following(|rises| ElementReaders::y1(rises) + 3));
-    assert_eq!(ElementReaders::changes("last"), ElementReaders::following(|rises| ElementReaders::y1(rises) + 3));
+    assert_eq!(ElementReaders::changes("z[0]"), ElementReaders::following(|rises| ElementReaders::second_output(rises) + 2));
+    assert_eq!(ElementReaders::changes("z[1]"), ElementReaders::following(|rises| ElementReaders::second_output(rises) + 3));
+    assert_eq!(ElementReaders::changes("last"), ElementReaders::following(|rises| ElementReaders::second_output(rises) + 3));
 }
 
 #[test]
 fn whole_array_run_time_element_and_reaction_readers_follow_the_elements() {
     // §5.1.8: `sum = sum3(y)` reads the whole array, `picked = y[s / 10]` an element decided at run time (`y[1]` after the
     // first edge, `y[2] = 8` after the second), and `on y[1].changed() { seen <- y[1]; }` reacts to the element
-    assert_eq!(ElementReaders::changes("sum"), ElementReaders::following(|rises| 2 + ElementReaders::y1(rises) + 8));
-    assert_eq!(ElementReaders::changes("picked"), vec![(ElementReaders::NS, vec![ElementReaders::y1(1)]), (3 * ElementReaders::NS, vec![8])]);
-    assert_eq!(ElementReaders::changes("seen"), ElementReaders::following(ElementReaders::y1));
+    assert_eq!(ElementReaders::changes("sum"), ElementReaders::following(|rises| 2 + ElementReaders::second_output(rises) + 8));
+    assert_eq!(ElementReaders::changes("picked"), vec![(ElementReaders::NS, vec![ElementReaders::second_output(1)]), (3 * ElementReaders::NS, vec![8])]);
+    assert_eq!(ElementReaders::changes("seen"), ElementReaders::following(ElementReaders::second_output));
 }
 
 #[test]

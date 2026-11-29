@@ -18,7 +18,7 @@ use core::mem::{align_of, size_of};
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Str<'a> {
-    pub(crate) ptr: *const u8,
+    pub(crate) pointer: *const u8,
     pub(crate) len: usize,
     pub(crate) life: PhantomData<&'a [u8]>,
 }
@@ -27,7 +27,7 @@ pub struct Str<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Bytes<'a> {
-    pub(crate) ptr: *const u8,
+    pub(crate) pointer: *const u8,
     pub(crate) len: usize,
     pub(crate) life: PhantomData<&'a [u8]>,
 }
@@ -37,7 +37,7 @@ pub struct Bytes<'a> {
 #[repr(C)]
 #[derive(Debug)]
 pub struct BytesMut<'a> {
-    pub(crate) ptr: *mut u8,
+    pub(crate) pointer: *mut u8,
     pub(crate) len: usize,
     pub(crate) life: PhantomData<&'a mut [u8]>,
 }
@@ -45,7 +45,7 @@ pub struct BytesMut<'a> {
 impl<'a> BytesMut<'a> {
     /// A `BytesMut` borrowing `b` exclusively for `'a`.
     pub fn from_slice(b: &'a mut [u8]) -> BytesMut<'a> {
-        BytesMut { ptr: b.as_mut_ptr(), len: b.len(), life: PhantomData }
+        BytesMut { pointer: b.as_mut_ptr(), len: b.len(), life: PhantomData }
     }
 
     /// The length in bytes.
@@ -65,7 +65,7 @@ impl<'a> BytesMut<'a> {
         }
         // SAFETY: a `BytesMut` points to `len` writable bytes its consumer lent exclusively for the call
         // (built by `from_slice`, which borrows them for `'a`).
-        unsafe { core::slice::from_raw_parts_mut(self.ptr, self.len) }
+        unsafe { core::slice::from_raw_parts_mut(self.pointer, self.len) }
     }
 }
 
@@ -75,7 +75,7 @@ impl<'a> BytesMut<'a> {
 #[repr(C)]
 #[derive(Debug)]
 pub struct List<'a, T> {
-    pub(crate) ptr: *const T,
+    pub(crate) pointer: *const T,
     pub(crate) len: usize,
     pub(crate) stride: usize,
     pub(crate) life: PhantomData<&'a T>,
@@ -106,18 +106,18 @@ unsafe impl<T: Sync> Sync for List<'_, T> {}
 impl Str<'static> {
     /// The empty string, with a non-null pointer.
     pub const EMPTY: Str<'static> =
-        Str { ptr: core::ptr::NonNull::<u8>::dangling().as_ptr(), len: 0, life: PhantomData };
+        Str { pointer: core::ptr::NonNull::<u8>::dangling().as_ptr(), len: 0, life: PhantomData };
 
     /// A `Str` over a static string.
     pub const fn from_static(s: &'static str) -> Str<'static> {
-        Str { ptr: s.as_ptr(), len: s.len(), life: PhantomData }
+        Str { pointer: s.as_ptr(), len: s.len(), life: PhantomData }
     }
 }
 
 impl<'a> Str<'a> {
     /// A `Str` borrowing `s` for `'a`.
     pub const fn from_str(s: &'a str) -> Str<'a> {
-        Str { ptr: s.as_ptr(), len: s.len(), life: PhantomData }
+        Str { pointer: s.as_ptr(), len: s.len(), life: PhantomData }
     }
 
     /// A `Str` over foreign memory.
@@ -126,13 +126,13 @@ impl<'a> Str<'a> {
     ///
     /// `ptr` is non-null and points to `len` bytes of UTF-8 that stay valid
     /// and unchanged as long as the `Str` (or any copy) is read (abi.md §12).
-    pub const unsafe fn from_raw_parts(ptr: *const u8, len: usize) -> Str<'a> {
-        Str { ptr, len, life: PhantomData }
+    pub const unsafe fn from_raw_parts(pointer: *const u8, len: usize) -> Str<'a> {
+        Str { pointer, len, life: PhantomData }
     }
 
     /// The pointer.
-    pub fn as_ptr(&self) -> *const u8 {
-        self.ptr
+    pub fn as_pointer(&self) -> *const u8 {
+        self.pointer
     }
 
     /// The length in bytes.
@@ -152,7 +152,7 @@ impl<'a> Str<'a> {
         }
         // SAFETY: abi.md §12 "Ownership": a `Str` of a shape, library or frame
         // points to `len` readable bytes for as long as its owner lives.
-        unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
+        unsafe { core::slice::from_raw_parts(self.pointer, self.len) }
     }
 
     /// The text, or `"<invalid utf-8>"` when the producer broke abi.md §3 ("UTF-8").
@@ -164,18 +164,18 @@ impl<'a> Str<'a> {
 impl Bytes<'static> {
     /// No bytes, with a non-null pointer.
     pub const EMPTY: Bytes<'static> =
-        Bytes { ptr: core::ptr::NonNull::<u8>::dangling().as_ptr(), len: 0, life: PhantomData };
+        Bytes { pointer: core::ptr::NonNull::<u8>::dangling().as_ptr(), len: 0, life: PhantomData };
 
     /// A `Bytes` over a static slice.
     pub const fn from_static(b: &'static [u8]) -> Bytes<'static> {
-        Bytes { ptr: b.as_ptr(), len: b.len(), life: PhantomData }
+        Bytes { pointer: b.as_ptr(), len: b.len(), life: PhantomData }
     }
 }
 
 impl<'a> Bytes<'a> {
     /// A `Bytes` borrowing `b` for `'a`.
     pub const fn from_slice(b: &'a [u8]) -> Bytes<'a> {
-        Bytes { ptr: b.as_ptr(), len: b.len(), life: PhantomData }
+        Bytes { pointer: b.as_ptr(), len: b.len(), life: PhantomData }
     }
 
     /// A `Bytes` over foreign memory.
@@ -184,13 +184,13 @@ impl<'a> Bytes<'a> {
     ///
     /// `ptr` is non-null and points to `len` bytes that stay valid and
     /// unchanged as long as the `Bytes` (or any copy) is read (abi.md §12).
-    pub const unsafe fn from_raw_parts(ptr: *const u8, len: usize) -> Bytes<'a> {
-        Bytes { ptr, len, life: PhantomData }
+    pub const unsafe fn from_raw_parts(pointer: *const u8, len: usize) -> Bytes<'a> {
+        Bytes { pointer, len, life: PhantomData }
     }
 
     /// The pointer.
-    pub fn as_ptr(&self) -> *const u8 {
-        self.ptr
+    pub fn as_pointer(&self) -> *const u8 {
+        self.pointer
     }
 
     /// The length in bytes.
@@ -210,14 +210,14 @@ impl<'a> Bytes<'a> {
         }
         // SAFETY: abi.md §12 "Ownership": a `Bytes` points to `len` readable
         // bytes for as long as its owner lives.
-        unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
+        unsafe { core::slice::from_raw_parts(self.pointer, self.len) }
     }
 }
 
 impl<'a, T> List<'a, T> {
     /// The empty list: a non-null, aligned pointer and no element.
     pub const fn empty() -> List<'a, T> {
-        List { ptr: core::ptr::NonNull::<T>::dangling().as_ptr(), len: 0, stride: size_of::<T>(), life: PhantomData }
+        List { pointer: core::ptr::NonNull::<T>::dangling().as_ptr(), len: 0, stride: size_of::<T>(), life: PhantomData }
     }
 
     /// A list over foreign memory, `stride` bytes apart.
@@ -228,13 +228,13 @@ impl<'a, T> List<'a, T> {
     /// lie at `ptr + i * stride`, valid and unchanged as long as the list (or
     /// any copy) is read (abi.md §3, §12). A stride below `size_of::<T>()` is
     /// allowed here and refused by `is_readable`.
-    pub const unsafe fn from_raw_parts(ptr: *const T, len: usize, stride: usize) -> List<'a, T> {
-        List { ptr, len, stride, life: PhantomData }
+    pub const unsafe fn from_raw_parts(pointer: *const T, len: usize, stride: usize) -> List<'a, T> {
+        List { pointer, len, stride, life: PhantomData }
     }
 
     /// The pointer.
-    pub fn as_ptr(&self) -> *const T {
-        self.ptr
+    pub fn as_pointer(&self) -> *const T {
+        self.pointer
     }
 
     /// The producer's element size.
@@ -257,7 +257,7 @@ impl<'a, T> List<'a, T> {
         if items.is_empty() {
             return List::empty();
         }
-        List { ptr: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
+        List { pointer: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
     }
 
     /// A list over storage the crate keeps alive by other means (a `ShapeBuf`
@@ -267,7 +267,7 @@ impl<'a, T> List<'a, T> {
         if items.is_empty() {
             return List::empty();
         }
-        List { ptr: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
+        List { pointer: items.as_ptr(), len: items.len(), stride: size_of::<T>(), life: PhantomData }
     }
 
     /// Whether this consumer can read the elements: the stride holds at least
@@ -277,7 +277,7 @@ impl<'a, T> List<'a, T> {
     pub fn is_readable(&self) -> bool {
         self.stride >= size_of::<T>()
             && self.stride.is_multiple_of(align_of::<T>())
-            && (self.ptr as usize).is_multiple_of(align_of::<T>())
+            && (self.pointer as usize).is_multiple_of(align_of::<T>())
     }
 
     /// Element `i`, read at `ptr + i * stride`; `None` past the end or when the
@@ -290,7 +290,7 @@ impl<'a, T> List<'a, T> {
         // and §12 "Ownership": `len` elements lie `stride` bytes apart and live
         // as long as the list's owner; `is_readable` checked that each holds a
         // whole aligned `T`.
-        unsafe { Some(&*self.ptr.cast::<u8>().add(i * self.stride).cast::<T>()) }
+        unsafe { Some(&*self.pointer.cast::<u8>().add(i * self.stride).cast::<T>()) }
     }
 
     /// Every element in order, each read by `stride`. A list that is not
@@ -322,7 +322,7 @@ impl<'a, T> List<'a, T> {
 ///
 /// The implementor has no padding, no invalid bit pattern and no pointer;
 /// it is `Copy` and its alignment divides its size.
-pub unsafe trait Pod: Copy + 'static {
+pub unsafe trait PlainOldData: Copy + 'static {
     /// `bytes` as a `Self`: `None` when they are too few or misaligned for `Self`.
     fn from_bytes(bytes: &[u8]) -> Option<&Self> {
         if bytes.len() < size_of::<Self>() || bytes.as_ptr().align_offset(align_of::<Self>()) != 0 {
@@ -352,24 +352,24 @@ pub unsafe trait Pod: Copy + 'static {
 
 // SAFETY: abi.md §12 "Typed access in the lens requires Pod": every bit
 // pattern of a numeric leaf is a value and none has padding.
-unsafe impl Pod for u8 {}
+unsafe impl PlainOldData for u8 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for u16 {}
+unsafe impl PlainOldData for u16 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for u32 {}
+unsafe impl PlainOldData for u32 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for u64 {}
+unsafe impl PlainOldData for u64 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for i8 {}
+unsafe impl PlainOldData for i8 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for i16 {}
+unsafe impl PlainOldData for i16 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for i32 {}
+unsafe impl PlainOldData for i32 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for i64 {}
+unsafe impl PlainOldData for i64 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for f32 {}
+unsafe impl PlainOldData for f32 {}
 // SAFETY: as for `u8`.
-unsafe impl Pod for f64 {}
+unsafe impl PlainOldData for f64 {}
 // SAFETY: an array of `Pod` has no padding between its elements.
-unsafe impl<T: Pod, const N: usize> Pod for [T; N] {}
+unsafe impl<T: PlainOldData, const N: usize> PlainOldData for [T; N] {}

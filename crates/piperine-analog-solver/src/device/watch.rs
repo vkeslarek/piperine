@@ -10,15 +10,15 @@
 
 use piperine_abi::raw::watch;
 
-use crate::error::Error;
+use crate::error::AnalogError;
 
 use super::assembly::{FnState, InstanceState};
 use super::slot_view::SlotView;
-use super::plan::{FnPlan, InstancePlan, WatchPlan};
+use super::plan::{FnPlan, DeviceInstancePlan, WatchPlan};
 
 /// What an accepted solution reports.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Accepted {
+pub struct WatchAccepted {
     /// `(instance, event pin)` of each `CROSS` watch that fired here.
     pub fired: Vec<(usize, u32)>,
     /// The smallest `CAP` value evaluated here; infinite when there is none.
@@ -50,12 +50,12 @@ pub(crate) struct Watched {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Watches<'a> {
     /// The instance whose watches these are.
-    instance: &'a InstancePlan,
+    instance: &'a DeviceInstancePlan,
 }
 
 impl<'a> Watches<'a> {
     /// The watches of `instance`.
-    pub fn new(instance: &'a InstancePlan) -> Self {
+    pub fn new(instance: &'a DeviceInstancePlan) -> Self {
         Self { instance }
     }
 
@@ -63,10 +63,10 @@ impl<'a> Watches<'a> {
     /// for `DEFAULT`, and for a pin the discrete side has not written yet (the operating point's
     /// first solve comes before the parameter cone's first run: the tolerance is unknown, §17.3
     /// rule 5). A value that is not finite and positive is `E0510` (§17.3).
-    pub fn tolerance(&self, w: &WatchPlan, which: &str, slot: Option<usize>, slots: &SlotView<'_>) -> Result<Option<f64>, Error> {
+    pub fn tolerance(&self, w: &WatchPlan, which: &str, slot: Option<usize>, slots: &SlotView<'_>) -> Result<Option<f64>, AnalogError> {
         let Some(v) = slot.and_then(|s| slots.written_real(s)) else { return Ok(None) };
         if !(v.is_finite() && v > 0.0) {
-            return Err(Error::device(format!(
+            return Err(AnalogError::device(format!(
                 "E0510: instance `{}`: crossing watch `{}` ({}) has {which} = {v}, not finite and positive (§17.3)",
                 self.instance.path, w.name, w.origin
             )));
@@ -76,11 +76,11 @@ impl<'a> Watches<'a> {
 
     /// Applies the accepted solution's watches of instance `index`; `slots` are the assembly's
     /// discrete slots (a `CROSS` watch's tolerances).
-    pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut Accepted) -> Result<(), Error> {
+    pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
         let inst = self.instance;
         for (wi, w) in inst.watches.iter().enumerate() {
             let Some((fi, slot)) = w.value else { continue };
-            let fs = &st.fns[fi];
+            let fs = &st.functions[fi];
             if w.kind == watch::VAR {
                 st.watched[wi].var = Some(fs.out[slot].clone());
                 continue;
@@ -98,7 +98,7 @@ impl<'a> Watches<'a> {
                 // docs/spec §17.2 rule 5 and its resolution: any other cap that is not finite and
                 // positive.
                 if !(v.is_finite() && v > 0.0) {
-                    return Err(Error::device(format!(
+                    return Err(AnalogError::device(format!(
                         "E0509: instance `{}`: step cap watch `{}` ({}) is {v}, neither finite and positive nor +inf (§17.2)",
                         inst.path, w.name, w.origin
                     )));
@@ -109,7 +109,7 @@ impl<'a> Watches<'a> {
             // abi.md A4: NaN is an unknown value, not a failure; it fires nothing at this solution
             // and, with no previous value kept, nothing at the next one. Only an infinity fails.
             if v.is_infinite() {
-                return Err(Error::device(format!(
+                return Err(AnalogError::device(format!(
                     "instance `{}`: watch `{}` ({}) is not finite: {v} (abi.md A4)",
                     inst.path, w.name, w.origin
                 )));

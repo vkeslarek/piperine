@@ -4,9 +4,9 @@
 use crate::analyses::noise::NoiseAnalysisOptions;
 use crate::analyses::tf::TransferFunctionAnalysisOptions;
 use crate::analyses::transient::TransientAnalysisOptions;
-use piperine_analog_solver::error::{Error, SolverDomain};
-use piperine_analog_solver::netlist::Netlist;
-use crate::analyses::Context;
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_analog_solver::netlist::AnalogNetlist;
+use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSolver;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::noise::NoiseSolver;
@@ -34,9 +34,9 @@ use crate::analyses::transient::TransientSolver;
 ///    builder's output) and documented re-entry.
 pub struct CircuitInstance {
     pub title: String,
-    pub netlist: Netlist,
+    pub netlist: AnalogNetlist,
     /// The bound device instances (the device contract), bound by `build`.
-    pub(crate) abi: crate::core::bind::Bound,
+    pub(crate) abi: crate::core::bind::BindBound,
     /// What the device instances were bound from.
     pub(crate) recipe: crate::core::bind::Recipe,
     /// The name each node was given to `CircuitBuilder::node` (ground excluded).
@@ -50,19 +50,19 @@ impl CircuitInstance {
     // Read-only views of the built circuit's structure: the analog netlist,
     // the unified net naming layer and the bound device instances.
 
-    pub fn netlist(&self) -> &Netlist { &self.netlist }
+    pub fn netlist(&self) -> &AnalogNetlist { &self.netlist }
 
     /// The bound device instances, which `build` binds.
-    pub fn bound(&self) -> &crate::core::bind::Bound { &self.abi }
+    pub fn bound(&self) -> &crate::core::bind::BindBound { &self.abi }
     /// A run error with its unknowns named by the pins and branches of this
     /// circuit; any other error passes through.
-    pub(crate) fn name_error(&self, error: piperine_analog_solver::error::Error) -> piperine_analog_solver::error::Error {
+    pub(crate) fn name_error(&self, error: piperine_analog_solver::error::AnalogError) -> piperine_analog_solver::error::AnalogError {
         self.abi.name(error)
     }
 
     /// The bound device instances, mutably.
     /// Kept for a host that mutates the bound device instances between analyses.
-    pub fn bound_mut(&mut self) -> &mut crate::core::bind::Bound { &mut self.abi }
+    pub fn bound_mut(&mut self) -> &mut crate::core::bind::BindBound { &mut self.abi }
 
     /// The values the device instance at `path` is created with, by param
     /// name: what `CircuitBuilder::device` was given (or a later structural
@@ -76,8 +76,8 @@ impl CircuitInstance {
     /// currents — as one unified `Net` list. A node given a name to
     /// `CircuitBuilder::node` is labelled `v(<name>)`. A design's discrete nets
     /// are the bound plan's (`bound().names.nets`).
-    pub fn nets(&self) -> Vec<crate::core::net::Net> {
-        let mut nets = crate::core::net::Net::analog_nets(&self.netlist);
+    pub fn nets(&self) -> Vec<crate::core::net::CoreNet> {
+        let mut nets = crate::core::net::CoreNet::analog_nets(&self.netlist);
         for net in &mut nets {
             let named = self.node_names.iter().find(|(_, r)| net.analog_variable() == Some(r.variable()));
             if let Some((name, _)) = named {
@@ -99,18 +99,18 @@ impl CircuitInstance {
     // one line each — the analysis itself lives in its driver under
     // `crate::analyses`.
 
-    pub fn dc(&mut self, context: Context) -> crate::core::result::Result<DcSolver<'_>> {
+    pub fn dc(&mut self, context: AnalysisContext) -> crate::core::result::Result<DcSolver<'_>> {
         DcSolver::new(self, context)
     }
 
-    pub fn ac(&mut self, context: Context) -> crate::core::result::Result<AcSolver<'_>> {
+    pub fn ac(&mut self, context: AnalysisContext) -> crate::core::result::Result<AcSolver<'_>> {
         AcSolver::new(self, context)
     }
 
     pub fn transient(
         &mut self,
         transient_options: TransientAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<TransientSolver<'_>> {
         TransientSolver::new(self, transient_options, context)
     }
@@ -118,7 +118,7 @@ impl CircuitInstance {
     pub fn noise(
         &mut self,
         options: NoiseAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<NoiseSolver<'_>> {
         NoiseSolver::new(self, options, context)
     }
@@ -126,7 +126,7 @@ impl CircuitInstance {
     pub fn transfer_function(
         &mut self,
         options: TransferFunctionAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<TransferFunctionSolver<'_>> {
         TransferFunctionSolver::new(self, options, context)
     }
@@ -134,12 +134,12 @@ impl CircuitInstance {
     /// DC sensitivity analysis (`.sens`): `∂(output)/∂(param)` at the
     /// operating point over the restamp path — see
     /// `SensSolver`.
-    pub fn sens(
+    pub fn sensitivity(
         &mut self,
-        options: crate::analyses::sens::SensAnalysisOptions,
-        context: Context,
-    ) -> crate::core::result::Result<crate::analyses::sens::SensSolver<'_>> {
-        crate::analyses::sens::SensSolver::new(self, options, context)
+        options: crate::analyses::sens::SensitivityAnalysisOptions,
+        context: AnalysisContext,
+    ) -> crate::core::result::Result<crate::analyses::sens::SensitivitySolver<'_>> {
+        crate::analyses::sens::SensitivitySolver::new(self, options, context)
     }
 
     /// DC adjoint sensitivity (dv-gradients DVG-08): `∂(output)/∂(param)`
@@ -148,7 +148,7 @@ impl CircuitInstance {
     pub fn adjoint(
         &mut self,
         options: crate::analyses::adjoint::AdjointOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::adjoint::AdjointSolver<'_>> {
         crate::analyses::adjoint::AdjointSolver::new(self, options, context)
     }
@@ -158,7 +158,7 @@ impl CircuitInstance {
     pub fn pss(
         &mut self,
         options: crate::analyses::pss::PssAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::pss::PssSolver<'_>> {
         crate::analyses::pss::PssSolver::new(self, options, context)
     }
@@ -169,7 +169,7 @@ impl CircuitInstance {
     pub fn pz(
         &mut self,
         options: crate::analyses::pz::PoleZeroOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::pz::PoleZeroSolver<'_>> {
         crate::analyses::pz::PoleZeroSolver::new(self, options, context)
     }
@@ -179,7 +179,7 @@ impl CircuitInstance {
     pub fn sp(
         &mut self,
         options: crate::analyses::sp::SpOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<crate::analyses::sp::SpSolver<'_>> {
         crate::analyses::sp::SpSolver::new(self, options, context)
     }
@@ -188,7 +188,7 @@ impl CircuitInstance {
     //
     // Host writes to the bound device instances, and the per-run temperature.
 
-    pub(crate) fn setup_all(&mut self, ctx: &Context) -> crate::core::result::Result<()> {
+    pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::core::result::Result<()> {
         if self.is_set_up { return Ok(()); }
         self.abi.set_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
         self.is_set_up = true;
@@ -215,22 +215,22 @@ impl CircuitInstance {
         param: &str,
         value: crate::core::bind::ParamValue,
     ) -> crate::core::result::Result<()> {
-        use piperine_digital_solver::engine::Shadow;
+        use piperine_digital_solver::engine::EngineShadow;
         let bound = &mut self.abi;
         let (net, bytes) = bound.param_bytes(path, param, &value)?;
         let shadow = bound
             .digital
             .shadow(net, 0, &bytes)
-            .map_err(|e| Error::simple(SolverDomain::Digital, e.to_string()))?;
+            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
         let structural = bound.digital.plan().nets[net.0 as usize].structural;
         match shadow {
-            Shadow::Refused { check } => {
-                return Err(Error::simple(
+            EngineShadow::Refused { check } => {
+                return Err(AnalogError::simple(
                     SolverDomain::Device,
                     format!("`{path}.{param}`: the write is refused, check {check} is false"),
                 ));
             }
-            Shadow::Accept if !structural => {
+            EngineShadow::Accept if !structural => {
                 bound.host_writes.retain(|(n, _)| *n != net);
                 if let Some(slot) = bound.names.slots.get(&net) {
                     bound.analog.set_discrete(*slot, &bytes);
@@ -241,17 +241,17 @@ impl CircuitInstance {
                 }
                 bound.host_writes.push((net, bytes));
             }
-            Shadow::Accept | Shadow::Reshape { .. } => {}
+            EngineShadow::Accept | EngineShadow::Reshape { .. } => {}
         }
         let spec = self
             .recipe
             .specs
             .iter_mut()
             .find(|s| s.path == path)
-            .ok_or_else(|| Error::simple(SolverDomain::Device, format!("no device instance at `{path}`")))?;
+            .ok_or_else(|| AnalogError::simple(SolverDomain::Device, format!("no device instance at `{path}`")))?;
         spec.values.retain(|(n, _)| n != param);
         spec.values.push((param.to_string(), value));
-        if structural || !matches!(shadow, Shadow::Accept) {
+        if structural || !matches!(shadow, EngineShadow::Accept) {
             self.rebind()?;
         }
         Ok(())
@@ -261,15 +261,15 @@ impl CircuitInstance {
     /// transient (HII-13), changing nothing: the value must fit the param's layout and pass its
     /// `where`, and the write must not need another shape. The refusal is the error.
     pub fn check_set(&self, path: &str, param: &str, value: &crate::core::bind::ParamValue) -> crate::core::result::Result<()> {
-        use piperine_digital_solver::engine::Shadow;
+        use piperine_digital_solver::engine::EngineShadow;
         let bound = &self.abi;
         let (net, bytes) = bound.param_bytes(path, param, value)?;
-        match bound.digital.shadow(net, 0, &bytes).map_err(|e| Error::simple(SolverDomain::Digital, e.to_string()))? {
-            Shadow::Accept => Ok(()),
-            Shadow::Refused { check } => {
-                Err(Error::simple(SolverDomain::Device, format!("`{path}.{param}`: the write is refused, check {check} is false")))
+        match bound.digital.shadow(net, 0, &bytes).map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))? {
+            EngineShadow::Accept => Ok(()),
+            EngineShadow::Refused { check } => {
+                Err(AnalogError::simple(SolverDomain::Device, format!("`{path}.{param}`: the write is refused, check {check} is false")))
             }
-            Shadow::Reshape { instance } => Err(Error::simple(
+            EngineShadow::Reshape { instance } => Err(AnalogError::simple(
                 SolverDomain::Device,
                 format!("`{path}.{param}`: the write would need instance {instance} in another shape"),
             )),
@@ -290,15 +290,15 @@ impl CircuitInstance {
     /// analysis, which the analog copy reads at once. The value is encoded in the net's layout,
     /// its value bytes only.
     pub fn write_net(&mut self, net: &str, value: crate::core::bind::ParamValue) -> crate::core::result::Result<()> {
-        use piperine_digital_solver::engine::Shadow;
+        use piperine_digital_solver::engine::EngineShadow;
         let bound = &mut self.abi;
         let (id, bytes) = bound.net_bytes(net, &value)?;
         let shadow = bound
             .digital
             .shadow(id, 0, &bytes)
-            .map_err(|e| Error::simple(SolverDomain::Digital, e.to_string()))?;
+            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
         match shadow {
-            Shadow::Accept => {
+            EngineShadow::Accept => {
                 bound.host_writes.retain(|(n, _)| *n != id);
                 if let Some(slot) = bound.names.slots.get(&id) {
                     bound.analog.set_discrete(*slot, &bytes);
@@ -306,10 +306,10 @@ impl CircuitInstance {
                 bound.host_writes.push((id, bytes));
                 Ok(())
             }
-            Shadow::Refused { check } => {
-                Err(Error::simple(SolverDomain::Device, format!("`{net}`: the write is refused, check {check} is false")))
+            EngineShadow::Refused { check } => {
+                Err(AnalogError::simple(SolverDomain::Device, format!("`{net}`: the write is refused, check {check} is false")))
             }
-            Shadow::Reshape { instance } => Err(Error::simple(
+            EngineShadow::Reshape { instance } => Err(AnalogError::simple(
                 SolverDomain::Device,
                 format!("`{net}`: the write would need instance {instance} in another shape"),
             )),
@@ -329,12 +329,12 @@ impl CircuitInstance {
             .filter(|r| r.variable().is_node())
             .cloned()
             .collect();
-        nodes.sort_by_key(|r| r.idx());
-        let mut netlist = Netlist::new();
+        nodes.sort_by_key(|r| r.index());
+        let mut netlist = AnalogNetlist::new();
         for node in &nodes {
             let AnalogVariable::Node(id) = node.variable().as_ref() else { unreachable!("filtered to nodes") };
-            if netlist.connect_node(id.clone()).idx() != node.idx() {
-                return Err(Error::simple(SolverDomain::Device, "a node was allocated after bind; cannot bind again"));
+            if netlist.connect_node(id.clone()).index() != node.index() {
+                return Err(AnalogError::simple(SolverDomain::Device, "a node was allocated after bind; cannot bind again"));
             }
         }
         let bound = crate::core::bind::Bind::run(crate::core::bind::BindInput {
@@ -367,8 +367,8 @@ impl CircuitInstance {
     /// builder bound into it, with the recipe they were bound from.
     pub(crate) fn from_netlist(
         title: impl Into<String>,
-        netlist: Netlist,
-        abi: crate::core::bind::Bound,
+        netlist: AnalogNetlist,
+        abi: crate::core::bind::BindBound,
         recipe: crate::core::bind::Recipe,
     ) -> Self {
         Self { title: title.into(), netlist, abi, recipe, node_names: Vec::new(), is_set_up: false }

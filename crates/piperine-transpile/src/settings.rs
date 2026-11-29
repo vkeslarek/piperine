@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use crate::error::Error;
+use crate::error::TranspileError;
 
 /// The compiler named by the user, if any, and the cache directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub struct Settings {
 
 impl Settings {
     /// The settings of the process environment.
-    pub fn from_environment() -> Result<Settings, Error> {
+    pub fn from_environment() -> Result<Settings, TranspileError> {
         Settings::resolve(&|name| std::env::var(name).ok())
     }
 
@@ -25,7 +25,7 @@ impl Settings {
     /// the first of: `PIPERINE_CACHE_DIR` itself, `$XDG_CACHE_HOME/piperine`,
     /// `$HOME/.cache/piperine`, `%LOCALAPPDATA%\piperine`; none of the four is an
     /// `Error::Setting`.
-    pub fn resolve(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Settings, Error> {
+    pub fn resolve(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Settings, TranspileError> {
         let get = |name: &str| lookup(name).filter(|v| !v.is_empty());
         let rustc = get("PIPERINE_RUSTC").map(PathBuf::from);
         let cache = if let Some(dir) = get("PIPERINE_CACHE_DIR") {
@@ -37,7 +37,7 @@ impl Settings {
         } else if let Some(local) = get("LOCALAPPDATA") {
             PathBuf::from(local).join("piperine")
         } else {
-            return Err(Error::Setting {
+            return Err(TranspileError::Setting {
                 name: "PIPERINE_CACHE_DIR",
                 value: String::new(),
                 valid: "a directory; or set XDG_CACHE_HOME, HOME or LOCALAPPDATA for the default",
@@ -53,13 +53,13 @@ mod tests {
     use std::path::PathBuf;
 
     use super::Settings;
-    use crate::error::Error;
+    use crate::error::TranspileError;
 
     /// The settings a table of variables resolves to.
     struct SettingsTable;
 
     impl SettingsTable {
-        fn resolve(table: &[(&str, &str)]) -> Result<Settings, Error> {
+        fn resolve(table: &[(&str, &str)]) -> Result<Settings, TranspileError> {
             let map: HashMap<String, String> = table.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
             Settings::resolve(&|name| map.get(name).cloned())
         }
@@ -85,7 +85,7 @@ mod tests {
             PathBuf::from("/home/u/.cache/piperine")
         );
         // none of the four: an error naming the setting
-        assert!(matches!(SettingsTable::resolve(&[]), Err(Error::Setting { name: "PIPERINE_CACHE_DIR", .. })));
+        assert!(matches!(SettingsTable::resolve(&[]), Err(TranspileError::Setting { name: "PIPERINE_CACHE_DIR", .. })));
     }
 
     // RS-03 AC 1: PIPERINE_RUSTC, else `rustc` on PATH (None here).

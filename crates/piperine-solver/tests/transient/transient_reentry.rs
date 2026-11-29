@@ -16,9 +16,9 @@ use piperine_device_fixtures::circuits::NodeMap;
 use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{AnalogReference, InitialValue, ParamValue, Port};
+use piperine_solver::abi::{AnalogReference, InitialValue, ParamValue, BindPort};
 use piperine_solver::prelude::{
-    CircuitBuilder, CircuitInstance, Context, Reentry, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
+    CircuitBuilder, CircuitInstance, AnalysisContext, Reentry, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };
 
 /// τ = RC = 1 ms; T = 1 ms. Continuous 0→2T vs captured-at-T re-entry T→2T:
@@ -34,17 +34,17 @@ fn reentry_from_captured_state_matches_continuous_run() {
     // Reference: one continuous 0→2T run.
     let (mut circuit_a, info_a) = ResumedCircuit::build_rc();
     let opts_a = TransientAnalysisOptions::new(2.0 * t_half, t_half / 100.0);
-    let ic_a = ResumedCircuit::discharged_ic(&info_a, &circuit_a);
-    let mut solver_a = circuit_a.transient(opts_a, Context::default()).expect("tran A");
+    let ic_a = ResumedCircuit::discharged_initial_condition(&info_a, &circuit_a);
+    let mut solver_a = circuit_a.transient(opts_a, AnalysisContext::default()).expect("tran A");
     solver_a.apply_initial_conditions(ic_a);
     let full = solver_a.solve().expect("solve A");
     let v_full_end = read_out(full.last().expect("A has steps"), &info_a);
 
     // Leg 1: 0→T, capture the final step.
     let (mut circuit_b, info_b) = ResumedCircuit::build_rc();
-    let ic_b = ResumedCircuit::discharged_ic(&info_b, &circuit_b);
+    let ic_b = ResumedCircuit::discharged_initial_condition(&info_b, &circuit_b);
     let mut solver_b1 = circuit_b
-        .transient(TransientAnalysisOptions::new(t_half, t_half / 100.0), Context::default())
+        .transient(TransientAnalysisOptions::new(t_half, t_half / 100.0), AnalysisContext::default())
         .expect("tran B1");
     solver_b1.apply_initial_conditions(ic_b);
     let leg1 = solver_b1.solve().expect("solve B1");
@@ -58,7 +58,7 @@ fn reentry_from_captured_state_matches_continuous_run() {
 
     // Leg 2: re-enter from the captured state, T→2T on the same circuit.
     let opts_b2 = TransientAnalysisOptions::new(2.0 * t_half, t_half / 100.0).with_start(t_half);
-    let mut solver_b2 = circuit_b.transient(opts_b2, Context::default()).expect("tran B2");
+    let mut solver_b2 = circuit_b.transient(opts_b2, AnalysisContext::default()).expect("tran B2");
     solver_b2.with_initial_state(&captured);
     let leg2 = solver_b2.solve().expect("solve B2");
     let first_b2 = leg2.iter().next().expect("B2 has steps");
@@ -87,9 +87,9 @@ fn reentry_from_captured_state_matches_continuous_run() {
 fn a_host_write_since_the_capture_applies_at_the_reentry() {
     let t_half = 1.0e-3;
     let (mut circuit, info) = ResumedCircuit::build_rc();
-    let ic = ResumedCircuit::discharged_ic(&info, &circuit);
+    let ic = ResumedCircuit::discharged_initial_condition(&info, &circuit);
     let mut leg1 = circuit
-        .transient(TransientAnalysisOptions::new(t_half, t_half / 100.0), Context::default())
+        .transient(TransientAnalysisOptions::new(t_half, t_half / 100.0), AnalysisContext::default())
         .expect("tran 1");
     leg1.apply_initial_conditions(ic);
     let captured = leg1.solve().expect("solve 1").last().expect("steps").clone();
@@ -97,7 +97,7 @@ fn a_host_write_since_the_capture_applies_at_the_reentry() {
 
     circuit.set("v1", "dc", piperine_solver::abi::ParamValue::Real(0.0)).expect("host write");
     let opts = TransientAnalysisOptions::new(2.0 * t_half, t_half / 100.0).with_start(t_half);
-    let mut leg2 = circuit.transient(opts, Context::default()).expect("tran 2");
+    let mut leg2 = circuit.transient(opts, AnalysisContext::default()).expect("tran 2");
     leg2.with_initial_state(&captured);
     let v_end = leg2.solve().expect("solve 2").last().expect("steps").get_node(&info.id("out")).expect("v(out)");
     let analytic = v_captured * (-1.0_f64).exp();
@@ -113,11 +113,11 @@ fn a_late_start_solves_the_operating_point_at_its_start() {
     let mut b = CircuitBuilder::new("ramp");
     let gnd = b.ground();
     let src = b.node("src");
-    b.device(circuit::RampSource::module(), "ramp", &[], &[Port::Node(src.clone()), Port::Node(gnd.clone())]);
+    b.device(circuit::RampSource::module(), "ramp", &[], &[BindPort::Node(src.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &src, &gnd);
     let mut circuit = b.build().expect("build");
     let opts = TransientAnalysisOptions::new(start + 1.0e-3, 1.0e-4).with_start(start);
-    let result = circuit.transient(opts, Context::default()).expect("tran").solve().expect("a late start solves");
+    let result = circuit.transient(opts, AnalysisContext::default()).expect("tran").solve().expect("a late start solves");
     let first = result.iter().next().expect("steps");
     assert_eq!(first.time(), start, "the first recorded step is at the start time");
     let v = first.get_node(&CircuitBuilding::node_id(&src)).expect("v(src)");
@@ -134,7 +134,7 @@ fn a_step_the_host_built_cannot_be_reentered() {
     let (mut circuit, _info) = ResumedCircuit::build_rc();
     let opts = TransientAnalysisOptions::new(2.0 * t_half, t_half / 100.0).with_start(t_half);
     let foreign = TransientStep::new(t_half, std::collections::HashMap::new());
-    let mut solver = circuit.transient(opts, Context::default()).expect("tran");
+    let mut solver = circuit.transient(opts, AnalysisContext::default()).expect("tran");
     solver.with_initial_state(&foreign);
     let err = solver.solve().expect_err("no device state on a step built by the host");
     assert!(err.to_string().contains("carries no state of the device instances"), "{err}");
@@ -148,7 +148,7 @@ fn a_late_start_runs_no_instant_before_it() {
     let start = 3.0e-4;
     let (mut circuit, _c) = ClockedReentry::build_clocked_rc();
     let opts = TransientAnalysisOptions::new(start + STOP, 1.0e-5).with_start(start);
-    let result = circuit.transient(opts, Context::default()).expect("tran").solve().expect("solve");
+    let result = circuit.transient(opts, AnalysisContext::default()).expect("tran").solve().expect("solve");
     assert_eq!(result.iter().next().expect("steps").time(), start, "the run starts at S");
     let mut edges = 0;
     for step in result.iter() {
@@ -168,7 +168,7 @@ fn a_start_that_is_not_finite_fails_before_the_operating_point() {
     let (mut circuit, _c) = ClockedReentry::build_clocked_rc();
     for (start, shown) in [(f64::NAN, "NaN"), (f64::INFINITY, "inf"), (-1.0e-3, "-1e-3")] {
         let opts = TransientAnalysisOptions::new(STOP, 1.0e-5).with_start(start);
-        let err = circuit.transient(opts, Context::default()).expect("tran").solve().expect_err("a bad start");
+        let err = circuit.transient(opts, AnalysisContext::default()).expect("tran").solve().expect_err("a bad start");
         let text = err.to_string();
         assert!(text.contains("start time") && text.contains(shown), "{text}");
     }
@@ -301,8 +301,8 @@ fn the_reentry_state_holds_the_newton_history_and_the_controller() {
         if let Some(step) = from {
             opts = opts.with_start(step.time());
         }
-        let ic = ResumedCircuit::discharged_ic(&info, circuit);
-        let mut solver = circuit.transient(opts, Context::default()).expect("tran");
+        let ic = ResumedCircuit::discharged_initial_condition(&info, circuit);
+        let mut solver = circuit.transient(opts, AnalysisContext::default()).expect("tran");
         match from {
             Some(step) => solver.with_initial_state(step),
             None => solver.apply_initial_conditions(ic),
@@ -327,13 +327,13 @@ fn the_reentry_state_holds_the_newton_history_and_the_controller() {
 fn a_reentry_with_another_stop_lands_on_the_old_stop() {
     let (mut circuit, c) = ClockedReentry::build_clocked_rc();
     let old_stop = 4.5e-4;
-    let mut leg1 = circuit.transient(TransientAnalysisOptions::new(old_stop, 1.0e-5), Context::default()).expect("tran 1");
+    let mut leg1 = circuit.transient(TransientAnalysisOptions::new(old_stop, 1.0e-5), AnalysisContext::default()).expect("tran 1");
     let captured = leg1.solve().expect("solve 1").last().expect("steps").clone();
     assert_eq!(captured.time(), old_stop, "the first run ends at its stop");
 
     let full = ClockedReentry::run_clocked(&mut circuit, None);
     let opts = TransientAnalysisOptions::new(STOP, 1.0e-5).with_start(old_stop);
-    let mut leg2 = circuit.transient(opts, Context::default()).expect("tran 2");
+    let mut leg2 = circuit.transient(opts, AnalysisContext::default()).expect("tran 2");
     leg2.with_initial_state(&captured);
     let leg2 = leg2.solve().expect("solve 2");
     let times: Vec<f64> = leg2.iter().map(|s| s.time()).collect();
@@ -395,7 +395,7 @@ struct ResumedCircuit;
 impl ResumedCircuit {
     /// `v(out) = 0` initial condition (discharged capacitor) so the runs show
     /// the charge transient instead of the DC steady state.
-    fn discharged_ic(
+    fn discharged_initial_condition(
         info: &NodeMap,
         _circuit: &CircuitInstance,
     ) -> Vec<InitialValue<piperine_solver::abi::AnalogReference, f64>> {
@@ -434,7 +434,7 @@ impl ResumedCircuit {
         CircuitBuilding::add_resistor(&mut b, "r1", r, &top, &out);
         CircuitBuilding::add_capacitor(&mut b, "c1", c, &out, &gnd);
         let mut circuit = b.build().expect("build");
-        let mut leg = circuit.transient(TransientAnalysisOptions::new(tau, tau / 400.0), Context::default()).expect("tran");
+        let mut leg = circuit.transient(TransientAnalysisOptions::new(tau, tau / 400.0), AnalysisContext::default()).expect("tran");
         leg.apply_initial_conditions(vec![InitialValue { reference: out.clone(), value: 0.0 }]);
         let captured = leg.solve().expect("solve").last().expect("steps").clone();
         assert_eq!(captured.time(), tau, "the run stops at τ itself");
@@ -444,14 +444,14 @@ impl ResumedCircuit {
     /// The reenter helper `reenter`.
     fn reenter(circuit: &mut CircuitInstance, captured: &TransientStep, stop: f64) -> piperine_solver::prelude::Result<TransientAnalysisResult> {
         let opts = TransientAnalysisOptions::new(stop, captured.time() / 400.0).with_start(captured.time());
-        let mut solver = circuit.transient(opts, Context::default()).expect("tran");
+        let mut solver = circuit.transient(opts, AnalysisContext::default()).expect("tran");
         solver.with_initial_state(captured);
         solver.solve()
     }
 
     /// The net helper `net`.
-    fn net(name: &str) -> Port {
-        Port::Net(name.to_string())
+    fn net(name: &str) -> BindPort {
+        BindPort::Net(name.to_string())
     }
 }
 
@@ -467,7 +467,7 @@ impl ClockedReentry {
         let c = b.node("c");
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[ResumedCircuit::net("code")]);
         b.device(digital::Counter::module(), "cnt", &[], &[ResumedCircuit::net("code"), ResumedCircuit::net("n")]);
-        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ResumedCircuit::net("code"), Port::Node(o.clone())]);
+        b.device(mixed::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[ResumedCircuit::net("code"), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
         (b.build().expect("build"), c)
@@ -479,7 +479,7 @@ impl ClockedReentry {
         if let Some(step) = from {
             opts = opts.with_start(step.time());
         }
-        let mut solver = circuit.transient(opts, Context::default()).expect("tran");
+        let mut solver = circuit.transient(opts, AnalysisContext::default()).expect("tran");
         if let Some(step) = from {
             solver.with_initial_state(step);
         }
@@ -503,13 +503,13 @@ impl ClockedReentry {
     /// The run clocked with helper `run_clocked_with`.
     fn run_clocked_with(circuit: &mut CircuitInstance, reentry: Reentry) -> TransientAnalysisResult {
         let opts = TransientAnalysisOptions::new(STOP, 1.0e-5).with_reentry(reentry);
-        circuit.transient(opts, Context::default()).expect("tran").solve().expect("solve")
+        circuit.transient(opts, AnalysisContext::default()).expect("tran").solve().expect("solve")
     }
 
     /// The run `from` steps through the state `captured` carries, until `STOP`, or its failure.
     fn reenter_clocked(circuit: &mut CircuitInstance, captured: &TransientStep) -> piperine_solver::prelude::Result<TransientAnalysisResult> {
         let opts = TransientAnalysisOptions::new(STOP + 1.0e-4, 1.0e-5).with_start(captured.time());
-        let mut solver = circuit.transient(opts, Context::default()).expect("tran");
+        let mut solver = circuit.transient(opts, AnalysisContext::default()).expect("tran");
         solver.with_initial_state(captured);
         solver.solve()
     }

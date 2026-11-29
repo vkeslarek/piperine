@@ -5,7 +5,7 @@
 //! decision of the code is known, so the reaction has one path: the commits are those of the
 //! statements it ran.
 
-use piperine_abi::device::{Fault, Flow, React};
+use piperine_abi::device::{Fault, DeviceFlow, DeviceReact};
 
 use super::array::ElementIndex;
 use super::pin::Carried;
@@ -94,12 +94,12 @@ impl Commits {
     }
 
     /// What the reaction asks of the analysis.
-    pub fn flow(&self) -> Flow {
-        if self.finished { Flow::Finish } else { Flow::Continue }
+    pub fn flow(&self) -> DeviceFlow {
+        if self.finished { DeviceFlow::Finish } else { DeviceFlow::Continue }
     }
 
     /// Hands every commit to `cx`, in order; the first refusal is the fault.
-    pub fn flush(self, cx: &mut React<'_>) -> Result<(), Fault> {
+    pub fn flush(self, cx: &mut DeviceReact<'_>) -> Result<(), Fault> {
         for entry in &self.entries {
             match entry.element {
                 Some(element) => cx.commit_element_at(entry.statement, element, entry.offset, &entry.bytes, entry.after)?,
@@ -112,7 +112,7 @@ impl Commits {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use piperine_abi::device::{Flow, React};
+    use piperine_abi::device::{DeviceFlow, DeviceReact};
     use piperine_abi::layout::LOW;
     use piperine_abi::raw::status;
 
@@ -125,14 +125,14 @@ pub(crate) mod tests {
     impl RecordedReaction {
         /// A reaction frame whose commits are recorded, as `(statement, bytes, after)`; a commit
         /// with flags is not one of them (see `flushed`).
-        pub(crate) fn react_with(f: impl FnOnce(&mut React<'_>)) -> Vec<(u32, Vec<u8>, f64)> {
+        pub(crate) fn react_with(f: impl FnOnce(&mut DeviceReact<'_>)) -> Vec<(u32, Vec<u8>, f64)> {
             let mut made = Vec::new();
             {
                 let mut sink = |statement: u32, _offset: u32, bytes: &[u8], after: f64| {
                     made.push((statement, bytes.to_vec(), after));
                     status::OK
                 };
-                let mut cx = React::new(vec![], &mut sink);
+                let mut cx = DeviceReact::new(vec![], &mut sink);
                 f(&mut cx);
             }
             made
@@ -155,7 +155,7 @@ pub(crate) mod tests {
                     made.borrow_mut().push((statement, Some(element), offset, bytes.to_vec(), after));
                     status::OK
                 };
-                let mut cx = React::with_elements(vec![], &mut plain, &mut element);
+                let mut cx = DeviceReact::with_elements(vec![], &mut plain, &mut element);
                 let mut commits = Commits::new();
                 f(&mut commits);
                 commits.flush(&mut cx).expect("every commit accepted");
@@ -197,9 +197,9 @@ pub(crate) mod tests {
             }
             commits.flow()
         };
-        assert_eq!(flow(None), Flow::Continue);
-        assert_eq!(flow(Some(true)), Flow::Finish);
-        assert_eq!(flow(Some(false)), Flow::Continue);
+        assert_eq!(flow(None), DeviceFlow::Continue);
+        assert_eq!(flow(Some(true)), DeviceFlow::Finish);
+        assert_eq!(flow(Some(false)), DeviceFlow::Continue);
     }
 
     #[test]

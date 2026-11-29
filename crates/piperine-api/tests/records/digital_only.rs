@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -22,8 +22,8 @@ impl StreamRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("blinky.msl");
         std::fs::write(&file, source).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { backend: Some("rust".into()), analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(stop), print_step, print: vec!["clk".into(), "count".into()], streams, ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { backend: Some("rust".into()), analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(stop), print_step, print: vec!["clk".into(), "count".into()], streams, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let kept = Rc::new(RefCell::new(Kept(Vec::new())));
@@ -58,8 +58,8 @@ fn a_digital_only_transient_reaches_its_stop() {
     let (table, records) = DigitalRun::run(3e-6, None).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(records.iter().filter(|r| r.stream == "edge").count(), 3, "{records:?}");
     let last = table.rows.last().expect("a table with rows");
-    assert_eq!(last[0], Cell::Real(3e-6));
-    assert_eq!(last[2], Cell::Int(3), "the counter after three edges: {last:?}");
+    assert_eq!(last[0], TableCell::Real(3e-6));
+    assert_eq!(last[2], TableCell::Integer(3), "the counter after three edges: {last:?}");
 }
 
 #[test]
@@ -68,11 +68,11 @@ fn a_digital_only_grid_holds_net_values() {
     // The clock rises at 0.5, 1.5, 2.5 us and falls at 1, 2, 3 us, so on the 1 us grid it is low;
     // the counter reads 0, 1, 2, 3
     let (table, _) = DigitalRun::run(3e-6, Some(1e-6)).unwrap_or_else(|f| panic!("{f}"));
-    let times: Vec<Cell> = table.rows.iter().map(|r| r[0].clone()).collect();
-    assert_eq!(times, [0.0, 1e-6, 2e-6, 3e-6].map(Cell::Real));
-    let counts: Vec<Cell> = table.rows.iter().map(|r| r[2].clone()).collect();
-    assert_eq!(counts, [0, 1, 2, 3].map(Cell::Int));
-    assert!(table.rows.iter().all(|r| r[1] == Cell::Bool(false)), "{:?}", table.rows);
+    let times: Vec<TableCell> = table.rows.iter().map(|r| r[0].clone()).collect();
+    assert_eq!(times, [0.0, 1e-6, 2e-6, 3e-6].map(TableCell::Real));
+    let counts: Vec<TableCell> = table.rows.iter().map(|r| r[2].clone()).collect();
+    assert_eq!(counts, [0, 1, 2, 3].map(TableCell::Integer));
+    assert!(table.rows.iter().all(|r| r[1] == TableCell::Bool(false)), "{:?}", table.rows);
 }
 
 #[test]
@@ -83,9 +83,9 @@ fn a_digital_only_run_ended_by_finish_is_ok() {
     let source = BLINKY.replace("    let ctr = Counter(clk, count);\n", "    let ctr = Counter(clk, count);\n    let stop = Stopper();\n") + FINISHING;
     let (table, records) = DigitalRun::run_source(&source, 5e-6, None).unwrap_or_else(|f| panic!("{f}"));
     let last = table.rows.last().expect("a table with rows");
-    let Cell::Real(ended) = last[0] else { panic!("a time: {last:?}") };
+    let TableCell::Real(ended) = last[0] else { panic!("a time: {last:?}") };
     assert!((ended - 2e-6).abs() <= 1e-12, "the table ends at the finish instant: {last:?}");
-    assert_eq!(last[2], Cell::Int(2), "the counter after the edges at 0.5 and 1.5 us: {last:?}");
+    assert_eq!(last[2], TableCell::Integer(2), "the counter after the edges at 0.5 and 1.5 us: {last:?}");
     assert_eq!(records.iter().filter(|r| r.stream == "edge").count(), 2, "{records:?}");
 }
 
@@ -97,7 +97,7 @@ fn a_finish_ends_the_run_ok_when_the_sim_stream_is_not_kept() {
     let source = BLINKY.replace("    let ctr = Counter(clk, count);\n", "    let ctr = Counter(clk, count);\n    let stop = Stopper();\n") + FINISHING;
     let (table, records) = StreamRun::run_streams(&source, 5e-6, None, vec!["edge".into()]).unwrap_or_else(|f| panic!("{f}"));
     let last = table.rows.last().expect("a table with rows");
-    let Cell::Real(ended) = last[0] else { panic!("a time: {last:?}") };
+    let TableCell::Real(ended) = last[0] else { panic!("a time: {last:?}") };
     assert!((ended - 2e-6).abs() <= 1e-12, "the table ends at the finish instant: {last:?}");
     assert!(records.iter().all(|r| r.stream == "edge"), "only the kept stream is delivered: {records:?}");
 }

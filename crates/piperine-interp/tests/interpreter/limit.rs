@@ -15,13 +15,13 @@ const Q: f64 = 1.602176634e-19;
 /// The diode's numbers, written as `devices.rs` builds them.
 struct Junction {
     is: f64,
-    n: f64,
-    t: f64,
+    emission_coefficient: f64,
+    temperature: f64,
 }
 
 impl Junction {
     fn nvt(&self) -> f64 {
-        self.n * (K_B * self.t / Q)
+        self.emission_coefficient * (K_B * self.temperature / Q)
     }
 
     fn vcrit(&self) -> f64 {
@@ -53,8 +53,8 @@ impl Junction {
             In::F64(va),
             In::F64(vk),
             In::F64(self.is),
-            In::F64(self.n),
-            In::F64(self.t),
+            In::F64(self.emission_coefficient),
+            In::F64(self.temperature),
             In::Byte(1),
             In::F64(last),
             In::Byte(age),
@@ -68,9 +68,9 @@ impl Junction {
 }
 
 /// The index of function `name` of `body`.
-struct Fns;
+struct LimitFunctions;
 
-impl Fns {
+impl LimitFunctions {
     fn index(m: &Models, body: &str, name: &str) -> u32 {
         let names = View { shape: m.module(body).prototype() }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
         names.iter().position(|n| n == name).unwrap_or_else(|| panic!("{body} has no {name}")) as u32
@@ -81,15 +81,15 @@ impl Fns {
 fn a_limit_writes_proposed_and_limited() {
     let m = Models::all();
     let d = m.instance("Diode");
-    let k = Fns::index(&m, "Diode", "limit:vd");
-    let j = Junction { is: 1e-14, n: 1.0, t: 300.0 };
+    let k = LimitFunctions::index(&m, "Diode", "limit:vd");
+    let j = Junction { is: 1e-14, emission_coefficient: 1.0, temperature: 300.0 };
     // A step past the knee from LAST = 0.7: pnjlim bounds it. A small step is left as it is.
     for (va, vk, last) in [(0.95, 0.05, 0.7), (0.4, 0.1, 0.29), (1.5, 0.2, 0.75), (0.1, 0.6, 0.2)] {
         let out = Models::eval(&d, k, &j.reads(va, vk, last, 2, false), None).expect("limit");
         assert_eq!(out.values[0], va - vk, "PROPOSED is v(a, k)");
         let expected = j.pnjlim(va - vk, last);
         assert!(Junction::close(out.values[1], expected), "LIMITED at {}: {} vs {expected}", va - vk, out.values[1]);
-        assert_eq!(out.jac, [1.0, -1.0], "PROPOSED against a and k");
+        assert_eq!(out.jacobian, [1.0, -1.0], "PROPOSED against a and k");
     }
     // the first case is limited: LIMITED differs from PROPOSED
     let out = Models::eval(&d, k, &j.reads(0.95, 0.05, 0.7, 2, false), None).expect("limit");
@@ -122,8 +122,8 @@ fn old_is_seed_or_last_by_age_and_static() {
 fn the_seed_is_kept_when_the_limited_value_falls_below() {
     let m = Models::all();
     let d = m.instance("Diode");
-    let k = Fns::index(&m, "Diode", "limit:vd");
-    let j = Junction { is: 1e-14, n: 1.0, t: 300.15 };
+    let k = LimitFunctions::index(&m, "Diode", "limit:vd");
+    let j = Junction { is: 1e-14, emission_coefficient: 1.0, temperature: 300.15 };
     let vcrit = j.vcrit();
     assert!(vcrit > 0.6 && vcrit < 0.8, "vcrit {vcrit}");
     // x below vcrit on the first iteration: pnjlim(x, vcrit) is x, below the seed: LIMITED is vcrit.

@@ -82,4 +82,4 @@ pub use reactions::{ReactionMode, ReactionPlan, StatementPlan};
 pub use records::RecordLayout;
 
 /// The discrete entries of a body's shape.
-pub(crate) struct Digital;
+pub(crate) struct PlanDigital;

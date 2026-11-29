@@ -7,7 +7,7 @@
 //! of the current end. An equilibrium solve stamps the value itself. A `td`
 //! beyond `max` fails naming instance and term.
 
-use crate::error::Error;
+use crate::error::AnalogError;
 use crate::math::linear::Stamp;
 use crate::netlist::AnalogReference;
 
@@ -84,15 +84,15 @@ pub(crate) struct DelayStamp<'a> {
 impl DelayStamp<'_> {
     /// The stamps of a `DELAY` term of current value `linear` at time `now` with
     /// delay `td` and bound `max`, in a transient stage.
-    pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) -> Result<(), Error> {
+    pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) -> Result<(), AnalogError> {
         if self.delay > self.max {
-            return Err(Error::device(format!(
+            return Err(AnalogError::device(format!(
                 "instance `{}`: term `{}` ({}): delay {} exceeds its max {}",
                 self.path, self.term.name, self.term.origin, self.delay, self.max
             )));
         }
         let (h, w) = self.history.at(self.now - self.delay, self.now);
-        let at = self.linear.scaled(h + w * self.linear.v, w);
+        let at = self.linear.scaled(h + w * self.linear.value, w);
         FlowStamp::new(self.term, at).norton(x, out);
         Ok(())
     }

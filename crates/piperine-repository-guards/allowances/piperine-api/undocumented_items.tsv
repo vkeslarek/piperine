@@ -8,7 +8,7 @@ crates/piperine-api/src/plot.rs::Plot::kind	1
 crates/piperine-api/src/plot.rs::Plot::range	1
 crates/piperine-api/src/probe.rs::Probe::nothing	1
 crates/piperine-api/src/probe.rs::Probe::unknown	1
-crates/piperine-api/src/record.rs::Field::of	1
+crates/piperine-api/src/record.rs::ApiRecordField::of	1
 crates/piperine-api/src/record.rs::RecordSink::record	1
 crates/piperine-api/src/record.rs::Streams::record	1
 crates/piperine-api/src/record.rs::Streams::trace_record	1

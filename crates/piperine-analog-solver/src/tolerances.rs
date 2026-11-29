@@ -6,7 +6,7 @@
 //! schedule/gain/trace literals with no logic beyond construction.
 
 use crate::config::TraceFlags;
-use crate::netlist::Netlist;
+use crate::netlist::AnalogNetlist;
 use ndarray::ArrayView1;
 
 // ── Tolerances (immutable, Clone) ───────────────────────────────────────────
@@ -29,7 +29,7 @@ pub struct Tolerances {
     pub reltol: f64,
     pub vntol: f64,
     pub abstol: f64,
-    pub min_res: f64,
+    pub min_resistance: f64,
     /// Truncation error tolerance for adaptive timestep (default: 7.0)
     pub trtol: f64,
     /// Charge tolerance in Coulombs for truncation error (default: 1e-14)
@@ -70,7 +70,7 @@ impl Default for Tolerances {
             reltol: 1e-3,
             vntol: 1e-6,
             abstol: 1e-12,
-            min_res: 1e-12,
+            min_resistance: 1e-12,
             trtol: 7.0,
             chgtol: 1e-14,
             temperature: 300.15,
@@ -139,14 +139,14 @@ impl Tolerances {
         &self,
         old_values_opt: Option<ArrayView1<f64>>,
         new_values: &ArrayView1<f64>,
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
     ) -> bool {
         let Some(old_values) = old_values_opt else { return false; };
 
         netlist
             .all_references()
             .iter()
-            .filter_map(|reference| reference.idx().map(|index| (reference, index)))
+            .filter_map(|reference| reference.index().map(|index| (reference, index)))
             .all(|(reference, index)| {
                 if index >= old_values.len() || index >= new_values.len() {
                     return true;
@@ -160,7 +160,7 @@ impl Tolerances {
     /// row's equation residual) must be within tolerance.
     pub fn residual_test(
         &self,
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         residual: &[f64],
         scale: &[f64],
     ) -> bool {
@@ -184,7 +184,7 @@ impl Tolerances {
         &self,
         old_values: ArrayView1<f64>,
         new_values: &ArrayView1<f64>,
-        netlist: &Netlist,
+        netlist: &AnalogNetlist,
         residual: &[f64],
         scale: &[f64],
     ) -> Vec<usize> {
@@ -228,7 +228,7 @@ impl Default for Policy {
         Self {
             max_iter: 500,
             dc_damp_tolerance: 0.5,
-            trace: TraceFlags::from_env(),
+            trace: TraceFlags::from_environment(),
         }
     }
 }

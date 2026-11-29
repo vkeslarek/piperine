@@ -11,18 +11,18 @@
 use piperine_device_fixtures::solver_devices::lifecycle::{CREATES, Counted, DESTROYS, FAIL_CREATES, Failing};
 use std::sync::atomic::Ordering;
 
-use piperine_solver::abi::Port;
-use piperine_solver::prelude::{CircuitBuilder, Context};
+use piperine_solver::abi::BindPort;
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
 
 #[test]
 fn test_lifecycle_hooks_called() {
     let mut b = CircuitBuilder::new("test_circuit");
     let gnd = b.ground();
-    b.device(Counted::module(), "dev", &[], &[Port::Node(gnd)]);
+    b.device(Counted::module(), "dev", &[], &[BindPort::Node(gnd)]);
     let mut circuit = b.build().expect("build");
     assert_eq!(CREATES.load(Ordering::SeqCst), 1, "created once, at bind");
 
-    let context = Context::default();
+    let context = AnalysisContext::default();
     let mut dc = circuit.dc(context.clone()).unwrap();
     let _ = dc.solve().unwrap();
     let _ac = circuit.ac(context.clone()).unwrap();
@@ -37,7 +37,7 @@ fn test_lifecycle_hooks_called() {
 fn test_setup_error_propagates() {
     let mut b = CircuitBuilder::new("test_circuit");
     let gnd = b.ground();
-    b.device(Failing::module(), "dev", &[], &[Port::Node(gnd)]);
+    b.device(Failing::module(), "dev", &[], &[BindPort::Node(gnd)]);
     let result = b.build();
     assert!(result.is_err());
     assert!(result.err().unwrap().to_string().contains("test setup error"));

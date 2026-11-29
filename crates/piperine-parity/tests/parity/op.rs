@@ -6,9 +6,9 @@ use piperine_lang::elab::Overrides;
 use piperine_parity::backend::BackendSelection;
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
+use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::operating_point::OperatingPoint;
-use piperine_solver::prelude::Context;
+use piperine_solver::prelude::AnalysisContext;
 
 /// An operating-point twin held to the ngspice reference on every selected backend.
 struct OperatingPointComparison;
@@ -48,7 +48,7 @@ fn diode_rs() {
 }
 
 #[test]
-fn diode_rs_with_rs_zero_merges_and_matches_rdiode() {
+fn diode_series_resistance_with_series_resistance_zero_merges_and_matches_resistor_and_diode() {
     // AS-02 AC 4 (section 11 rule 3): the before-run binding `d1.rs` = 0 selects the variant whose
     // series branch is the constant-zero potential `v(a, ai) +> 0.0`, so `a` and `ai` are one node
     // (one node fewer than the rs = 100 circuit) and the solve is `rdiode.cir`'s clamp: `v(a)` equals
@@ -59,20 +59,20 @@ fn diode_rs_with_rs_zero_merges_and_matches_rdiode() {
         let mut merged = Bench::load_file_with_on("diode_rs", Bench::twin_path("diode_rs"), backend, &Overrides::new(&[("d1.rs".to_string(), 0.0)]));
         assert_eq!(merged.ir().nodes().count() + 1, series.ir().nodes().count(), "{}: rs = 0 merges a and ai", backend.name());
         let a = merged.node("a");
-        let solved = merged.circuit().dc(Context::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve on {}: {error}", backend.name()));
+        let solved = merged.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve on {}: {error}", backend.name()));
         let actual = solved.get_node(&a).expect("v(a)");
-        let Reference::Golden(golden) = &reference else { continue };
+        let NgspiceReference::Golden(golden) = &reference else { continue };
         let at = Point::new("diode_rs rs=0", "v(a)", Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());
         ToleranceContract::DC_VOLTAGE.assert(&at, golden.printed("v(out)"), actual);
     }
 }
 
 #[test]
-fn diode_rs_runs_and_prints_the_skip_line_without_ngspice() {
+fn diode_series_resistance_runs_and_prints_the_skip_line_without_ngspice() {
     // AS-18 AC 3: with the comparison disabled the reference is `Skipped` (its skip line printed by
     // `Ngspice::run`) and the twin is still built and solved: both nodes are read, none is compared.
-    let reference = Ngspice::new(Lookup::Skip).run("diode_rs");
-    assert!(matches!(reference, Reference::Skipped));
+    let reference = Ngspice::new(NgspiceLookup::Skip).run("diode_rs");
+    assert!(matches!(reference, NgspiceReference::Skipped));
     for backend in BackendSelection::compiled() {
         let outcome = OperatingPoint { fixture: "diode_rs", nodes: &["vin", "a"] }.compare_on(&reference, backend);
         assert_eq!((outcome.solved, outcome.compared), (2, 0), "{}", backend.name());

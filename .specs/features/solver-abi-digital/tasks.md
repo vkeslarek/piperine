@@ -14,6 +14,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Status**: Done
 **Build**: `cargo build -p piperine-digital-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`; `cargo build -p piperine-solver --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run digital**: `cargo test -p piperine-digital-solver`
+**Run engine**: `cargo test -p piperine-digital-solver --test engine`
 
 Executors: Sonnet sub-agents by default, one commit per task; verifier: Opus. The orchestrator may have Opus implement instead (a different Opus then verifies): the feature is protocol-delicate (ordering, transport, look-ahead), not numerically delicate, 13 tasks. Work in `/home/keslarek/Git/piperine-solver-completeness`, branch `feature/solver-completeness`. Never pass `--workspace`, never run `cargo clean`, do not set `CARGO_TARGET_DIR`, do not push. Starts after `solver-abi-core` is done (the crate `piperine-abi`, MD-61 and the `DiscreteSide` trait exist). Runs in parallel with `solver-abi-analog`, in its own worktree branched from the last commit of `solver-abi-core`: **no file outside `crates/piperine-digital-solver` is edited**, so the two branches merge without conflict.
 
@@ -468,7 +469,7 @@ Proof: run digital | test finish_marks_the_instant_final ... ok
 Proof: run digital | test a_quiet_commit_does_not_start_a_microstep ... ok
 
 **C28** - A start zeroes the store, commits every `init` at `(0, 0)` and fires `START` (SAD-12, AC 17)
-Proof: run digital | test start_commits_inits_and_fires_start ... ok
+Proof: run engine | test instant::start_commits_initializers_and_fires_start ... ok
 
 **C29** - A settle commit with no advancing delay is refused as unsupported (SAD-12, AC 18)
 Proof: run digital | test a_settle_commit_with_no_delay_is_refused ... ok

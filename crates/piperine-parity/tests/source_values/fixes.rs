@@ -8,8 +8,8 @@ use piperine_parity::source::bytes::CarrierBytes;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
-use piperine_solver::prelude::{Context, NodeIdentifier};
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_solver::protocol::ObservationKind;
 
 use piperine_parity::mixed;
@@ -25,9 +25,9 @@ const NS: i64 = 1_000_000;
 struct FixesModels;
 
 impl FixesModels {
-    fn project(file: &str) -> Project {
+    fn project(file: &str) -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 
@@ -46,7 +46,7 @@ impl FixesReadings {
         let mut running = FixesModels::project("literal_sources.msl").compile(top).unwrap_or_else(|r| panic!("{r}"));
         let a = running.ir.node_at(&format!("{top}.a")).expect("node a");
         let id = NodeIdentifier::Anonymous(a.id().index());
-        let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
         solved.get_node(&id).expect("v(a)")
     }
 
@@ -97,7 +97,7 @@ fn two_analog_blocks_act_as_one() {
     let mut running = FixesModels::project("two_blocks.msl").compile("Bench").unwrap_or_else(|r| panic!("{r}"));
     let a = running.ir.node_at("Bench.a").expect("node a");
     let id = NodeIdentifier::Anonymous(a.id().index());
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     let actual = solved.get_node(&id).expect("v(a)");
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("two analog blocks", "v(a)", Coordinate::OperatingPoint), 1.0, actual);
 }
@@ -191,7 +191,7 @@ fn a_cross_over_a_nan_of_known_values_fails_the_solve() {
     let built = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench");
     let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     let mut options = piperine_solver::prelude::TransientAnalysisOptions::new(0.5e-6, 0.1e-6);
-    options.dt_max = 0.1e-6;
+    options.max_time_step = 0.1e-6;
     let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).build();
     let err = solver.tran().and_then(|mut t| t.solve()).err().expect("the run fails").to_string();
     assert!(err.contains("not finite") && err.contains("abi.md A4"), "{err}");
@@ -242,7 +242,7 @@ fn a_cross_ttol_that_is_not_positive_is_e0510() {
     let built = BuiltDesign::of(&FixesModels::project("cross_tol.msl"), "NegativeTolBench");
     let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
     let mut options = piperine_solver::prelude::TransientAnalysisOptions::new(1e-6, 0.1e-6);
-    options.dt_max = 0.1e-6;
+    options.max_time_step = 0.1e-6;
     let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).build();
     let err = solver.tran().and_then(|mut t| t.solve()).err().expect("the run fails").to_string();
     assert!(err.contains("E0510") && err.contains("ttol"), "{err}");

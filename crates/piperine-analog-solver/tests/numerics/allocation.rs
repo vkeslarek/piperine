@@ -12,12 +12,12 @@ use std::sync::OnceLock;
 
 use piperine_abi::caller::Handle;
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, Created, DEFAULT, Eval, GROUND, Instance, List, Module, Note, Partial, React, Str, Value, cell, op, part, role, status};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, Created, DEFAULT, CallEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact, Str, CallValue, cell, op, part, role, status};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Unknown};
-use piperine_analog_solver::device::{Ambient, AnalogInstance, AnalogPlan, Assembly, JumpPosition, Stage};
+use piperine_analog_solver::device::{AssemblyAmbient, AnalogInstance, AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::TrBdf2Phase;
-use piperine_analog_solver::netlist::{Netlist, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogNetlist, NodeIdentifier};
 
 thread_local! {
     static ALLOCATIONS: StdCell<usize> = const { StdCell::new(0) };
@@ -52,7 +52,7 @@ struct Terms;
 impl Terms {
     /// The shape of the module.
     fn shape() -> ShapeRef {
-        let mut shape = ShapeBuf::new();
+        let mut shape = ShapeBuffer::new();
         let g = shape.pin(PinSpec::discrete("g", role::PARAM, &F64));
         let max = shape.pin(PinSpec::discrete("max", role::PARAM, &F64));
         let [x, y, z] = ["x", "y", "z"].map(|name| shape.pin(PinSpec::continuous(name, role::PORT)));
@@ -60,19 +60,19 @@ impl Terms {
         let t0 = shape.term(term("out", op::FLOW, x, DEFAULT));
         let t1 = shape.term(term("charge", op::DDT, y, DEFAULT));
         let t2 = shape.term(term("late", op::DELAY, z, max));
-        let pin = |index| Cell { kind: cell::PIN, index, part: part::VALUE };
-        let value = |index| Cell { kind: cell::TERM, index, part: part::VALUE };
-        shape.function(FunctionSpec {
+        let pin = |index| ShapeCell { kind: cell::PIN, index, part: part::VALUE };
+        let value = |index| ShapeCell { kind: cell::TERM, index, part: part::VALUE };
+        shape.function(ShapeFunctionSpec {
             name: "out",
             reads: vec![pin(x), pin(y), pin(z), pin(g)],
-            writes: vec![value(t0), value(t1), value(t2), Cell { kind: cell::TERM, index: t2, part: part::TIME }],
+            writes: vec![value(t0), value(t1), value(t2), ShapeCell { kind: cell::TERM, index: t2, part: part::TIME }],
             partials: vec![
                 Partial { write: 0, to: 0, read: 0, at: 0 },
                 Partial { write: 1, to: 0, read: 1, at: 0 },
                 Partial { write: 2, to: 0, read: 2, at: 0 },
                 Partial { write: 0, to: 0, read: 3, at: 0 },
             ],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         shape.freeze()
     }
@@ -84,36 +84,36 @@ impl Terms {
     }
 
     /// `create` of a module that has nothing but a shape: the instance is a marker no call reads.
-    unsafe extern "C" fn create(_module: *const Module, _values: List<'_, Value<'_>>, _note: *mut Note) -> Created {
-        Created { status: status::OK, instance: std::ptr::NonNull::<Instance>::dangling().as_ptr(), shape: Terms::prototype().shape() }
+    unsafe extern "C" fn create(_module: *const CallModule, _values: List<'_, CallValue<'_>>, _note: *mut Note) -> Created {
+        Created { status: status::OK, instance: std::ptr::NonNull::<CallInstance>::dangling().as_ptr(), shape: Terms::prototype().shape() }
     }
 
     /// `destroy` of the marker instance: nothing to free.
-    unsafe extern "C" fn destroy(_instance: *mut Instance) {}
+    unsafe extern "C" fn destroy(_instance: *mut CallInstance) {}
 
     /// `eval` that does nothing and allocates nothing: every written cell keeps its zero bytes.
-    unsafe extern "C" fn eval(_instance: *mut Instance, _function: u32, _frame: *const Eval) -> u32 {
+    unsafe extern "C" fn eval(_instance: *mut CallInstance, _function: u32, _frame: *const CallEval) -> u32 {
         status::OK
     }
 
     /// `react` of a module with no reactions.
-    unsafe extern "C" fn react(_instance: *mut Instance, _reaction: u32, _frame: *const React) -> u32 {
+    unsafe extern "C" fn react(_instance: *mut CallInstance, _reaction: u32, _frame: *const CallReact) -> u32 {
         status::OK
     }
 
     /// The module.
-    fn module() -> &'static Module {
-        static MODULE: OnceLock<Module> = OnceLock::new();
+    fn module() -> &'static CallModule {
+        static MODULE: OnceLock<CallModule> = OnceLock::new();
         MODULE.get_or_init(|| {
             // SAFETY: the prototype is a static shape, and the four functions keep the contracts of
             // abi.md §2 for the process: they read nothing and the instance is never dereferenced.
-            unsafe { Module::from_raw_parts(Str::from_static("terms"), Terms::prototype().shape(), std::ptr::null(), Terms::create, Terms::destroy, Terms::eval, Terms::react) }
+            unsafe { CallModule::from_raw_parts(Str::from_static("terms"), Terms::prototype().shape(), std::ptr::null(), Terms::create, Terms::destroy, Terms::eval, Terms::react) }
         })
     }
 
     /// An assembly of one instance of the module on three nodes.
     fn assembly() -> Assembly {
-        let mut netlist = Netlist::new();
+        let mut netlist = AnalogNetlist::new();
         let nodes: Vec<_> = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index))).collect();
         let handle = Handle::create(Terms::module(), &[]).expect("create terms");
         let pins = [Discrete(0), Discrete(1)].into_iter().chain(nodes.into_iter().map(Unknown)).collect();
@@ -127,8 +127,8 @@ struct Probe;
 
 impl Probe {
     /// The ambient of every evaluation.
-    fn ambient() -> Ambient {
-        Ambient { time: 0.0, freq: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+    fn ambient() -> AssemblyAmbient {
+        AssemblyAmbient { time: 0.0, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The allocations the calling thread makes while `work` runs.
@@ -155,9 +155,9 @@ fn the_second_evaluation_at_a_changed_iterate_allocates_nothing() {
 fn the_second_stamping_of_each_stage_into_a_kept_buffer_allocates_nothing() {
     for phase in [TrBdf2Phase::Trapezoidal, TrBdf2Phase::Bdf2] {
         let mut assembly = Terms::assembly();
-        assembly.push_stage(&[0.25; 3], Ambient { time: 0.0, ..Probe::ambient() }).expect("a row of history");
-        let stage = Stage { phase, h: 1e-6, prev_h: 1e-6, jump: JumpPosition::None };
-        let ambient = Ambient { time: 1e-6, ..Probe::ambient() };
+        assembly.push_stage(&[0.25; 3], AssemblyAmbient { time: 0.0, ..Probe::ambient() }).expect("a row of history");
+        let stage = DdtStage { phase, time_step: 1e-6, prev_time_step: 1e-6, jump: JumpPosition::None };
+        let ambient = AssemblyAmbient { time: 1e-6, ..Probe::ambient() };
         let mut stamps = Vec::new();
         assembly.assemble_tran_into(&[0.5; 3], ambient, stage, &mut stamps).expect("the first stamping");
         let first = stamps.len();

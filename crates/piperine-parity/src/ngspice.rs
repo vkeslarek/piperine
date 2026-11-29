@@ -7,21 +7,21 @@ use std::process::Command;
 
 use crate::corpus::Corpus;
 use crate::golden::{Complex, Golden};
-use crate::scratch::ScratchDir;
+use crate::scratch::ScratchDirectory;
 
 /// The name of the environment variable that picks the binary or turns the comparison off.
 const VARIABLE: &str = "PIPERINE_NGSPICE";
 
 /// What the lookup decided.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Lookup {
+pub enum NgspiceLookup {
     Binary(PathBuf),
     Skip,
 }
 
 /// What a run gave: ngspice's output, or nothing because the comparison is disabled.
 #[derive(Debug)]
-pub enum Reference {
+pub enum NgspiceReference {
     Golden(Golden),
     Skipped,
 }
@@ -37,23 +37,23 @@ pub enum Printed {
 /// A located ngspice (or the decision to skip it).
 #[derive(Clone, Debug)]
 pub struct Ngspice {
-    lookup: Lookup,
+    lookup: NgspiceLookup,
 }
 
 impl Ngspice {
-    pub fn new(lookup: Lookup) -> Self {
+    pub fn new(lookup: NgspiceLookup) -> Self {
         Ngspice { lookup }
     }
 
     /// The decision from the variable's value and the `PATH` value, both given: a path in the
     /// variable wins, the literal `skip` disables the comparison, otherwise `ngspice` is searched
     /// on the `PATH`. An error names what was looked for and the opt-out.
-    pub fn locate(variable: Option<&str>, path: Option<&OsStr>) -> Result<Lookup, String> {
+    pub fn locate(variable: Option<&str>, path: Option<&OsStr>) -> Result<NgspiceLookup, String> {
         match variable.filter(|value| !value.is_empty()) {
-            Some("skip") => return Ok(Lookup::Skip),
+            Some("skip") => return Ok(NgspiceLookup::Skip),
             Some(given) => {
                 return if Path::new(given).is_file() {
-                    Ok(Lookup::Binary(PathBuf::from(given)))
+                    Ok(NgspiceLookup::Binary(PathBuf::from(given)))
                 } else {
                     Err(format!("{VARIABLE}={given} names no file; set it to an ngspice binary, unset it, or set {VARIABLE}=skip to disable the comparison"))
                 };
@@ -64,7 +64,7 @@ impl Ngspice {
         for directory in std::env::split_paths(&searched) {
             let candidate = directory.join("ngspice");
             if candidate.is_file() {
-                return Ok(Lookup::Binary(candidate));
+                return Ok(NgspiceLookup::Binary(candidate));
             }
         }
         Err(format!(
@@ -92,7 +92,7 @@ impl Ngspice {
             .filter_map(|line| {
                 let (name, value) = line.split_once('=')?;
                 let value = match value.split_once(',') {
-                    Some((re, im)) => Printed::Complex(Complex { re: number(re)?, im: number(im)? }),
+                    Some((re, im)) => Printed::Complex(Complex { real: number(re)?, imaginary: number(im)? }),
                     None => Printed::Real(number(value)?),
                 };
                 Some((name.trim().to_string(), value))
@@ -112,15 +112,15 @@ impl Ngspice {
 
     /// Runs `ngspice -b <fixture>.cir` in a new scratch directory. Panics, naming the fixture and
     /// ngspice's captured output, when ngspice cannot start or exits non-zero.
-    pub fn run(&self, fixture: &str) -> Reference {
+    pub fn run(&self, fixture: &str) -> NgspiceReference {
         let binary = match &self.lookup {
-            Lookup::Skip => {
+            NgspiceLookup::Skip => {
                 println!("{}", Self::skip_line(fixture));
-                return Reference::Skipped;
+                return NgspiceReference::Skipped;
             }
-            Lookup::Binary(binary) => binary,
+            NgspiceLookup::Binary(binary) => binary,
         };
-        let scratch = ScratchDir::create(fixture);
+        let scratch = ScratchDirectory::create(fixture);
         let output = Command::new(binary)
             .arg("-b")
             .arg(Self::fixture_path(fixture))
@@ -132,7 +132,7 @@ impl Ngspice {
         if !output.status.success() {
             panic!("{fixture}: ngspice exited with {}\n--- ngspice stdout ---\n{stdout}\n--- ngspice stderr ---\n{stderr}", output.status);
         }
-        Reference::Golden(Golden::new(fixture, stdout, stderr, Self::version(binary), scratch))
+        NgspiceReference::Golden(Golden::new(fixture, stdout, stderr, Self::version(binary), scratch))
     }
 
     fn version(binary: &Path) -> String {
@@ -171,8 +171,8 @@ mod tests {
         assert_eq!(lines[0].1, Printed::Real(0.75));
         assert_eq!(lines[1].1, Printed::Real(750.0));
         assert_eq!(lines[2].1, Printed::Real(4000.0));
-        assert_eq!(lines[3].1, Printed::Complex(Complex { re: -1333.33, im: 0.0 }));
-        assert_eq!(lines[4].1, Printed::Complex(Complex { re: -1e6, im: -2.5 }));
+        assert_eq!(lines[3].1, Printed::Complex(Complex { real: -1333.33, imaginary: 0.0 }));
+        assert_eq!(lines[4].1, Printed::Complex(Complex { real: -1e6, imaginary: -2.5 }));
         assert_eq!(lines[5].1, Printed::Real(-1.875e-3));
     }
 
@@ -184,9 +184,9 @@ mod tests {
         let path = std::env::join_paths([on_path.path()]).expect("join paths");
 
         let from_variable = Ngspice::locate(named.to_str(), Some(&path));
-        assert_eq!(from_variable, Ok(Lookup::Binary(named.clone())), "a path in the variable wins over PATH");
+        assert_eq!(from_variable, Ok(NgspiceLookup::Binary(named.clone())), "a path in the variable wins over PATH");
         let from_path = Ngspice::locate(None, Some(&path));
-        assert_eq!(from_path, Ok(Lookup::Binary(on_path.path().join("ngspice"))));
+        assert_eq!(from_path, Ok(NgspiceLookup::Binary(on_path.path().join("ngspice"))));
         let from_empty = Ngspice::locate(Some(""), Some(&path));
         assert_eq!(from_empty, from_path, "an empty variable is unset");
         let missing = on_path.path().join("absent");
@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_binary_fails_naming_the_opt_out() {
+    fn a_missing_binary_fails_naming_the_exclusion() {
         let empty = tempfile::tempdir().expect("temp dir");
         let path = std::env::join_paths([empty.path()]).expect("join paths");
         let message = Ngspice::locate(None, Some(&path)).expect_err("no binary on PATH");
@@ -207,10 +207,10 @@ mod tests {
 
     #[test]
     fn skip_passes_and_prints_one_line() {
-        assert_eq!(Ngspice::locate(Some("skip"), None), Ok(Lookup::Skip), "skip wins even with no PATH");
+        assert_eq!(Ngspice::locate(Some("skip"), None), Ok(NgspiceLookup::Skip), "skip wins even with no PATH");
         let line = Ngspice::skip_line("divider");
         assert_eq!(line, "SKIP divider: ngspice comparison disabled by PIPERINE_NGSPICE=skip");
         assert_eq!(line.lines().count(), 1);
-        assert!(matches!(Ngspice::new(Lookup::Skip).run("divider"), Reference::Skipped));
+        assert!(matches!(Ngspice::new(NgspiceLookup::Skip).run("divider"), NgspiceReference::Skipped));
     }
 }

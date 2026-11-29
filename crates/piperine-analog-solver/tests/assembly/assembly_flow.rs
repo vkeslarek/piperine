@@ -89,7 +89,7 @@ fn a_divider_solves_to_its_ratio() {
     assembly.set_discrete(2, &Circuits::real_bytes(3e3));
 
     let x = AssemblySolves::solve_dc(&mut assembly, &net, &vec![0.0; AssemblySolves::size(&net)]);
-    let got = x[mid.idx().expect("mid")];
+    let got = x[mid.index().expect("mid")];
     assert!((got - 7.5).abs() <= 1e-12, "v(mid) = {got} vs 7.5");
 }
 
@@ -108,7 +108,7 @@ fn a_diode_satisfies_its_own_equation() {
     assembly.set_discrete(2, &Circuits::real_bytes(is));
 
     let x = AssemblySolves::solve_dc(&mut assembly, &net, &vec![0.0; AssemblySolves::size(&net)]);
-    let vd = x[mid.idx().expect("mid")];
+    let vd = x[mid.index().expect("mid")];
     let i_resistor = (vin - vd) / r;
     let i_diode = is * ((vd / VT).exp() - 1.0);
     assert!((i_resistor - i_diode).abs() < 1.0e-9, "i(r) = {i_resistor} A vs i(d) = {i_diode} A at vd = {vd}");

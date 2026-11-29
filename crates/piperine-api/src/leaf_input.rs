@@ -34,7 +34,7 @@ pub(crate) struct LeafEncoding<'a> {
     pub leaf: &'a CompositeLeaf,
     /// The leaf's own type (`UInt<60>` for a `Logic<60>` plane); `None` for an enum's tag or an `Option`'s presence byte, whose
     /// range is the layout's storage.
-    pub ty: Option<ValueType>,
+    pub value_type: Option<ValueType>,
 }
 
 impl LeafEncoding<'_> {
@@ -79,7 +79,7 @@ impl LeafEncoding<'_> {
 
     /// The type an integer leaf's value is read in: its own when the shape names it, else its storage.
     fn integer_type(&self) -> Option<ValueType> {
-        self.ty.clone().filter(ValueType::is_integer).or_else(|| self.storage_type())
+        self.value_type.clone().filter(ValueType::is_integer).or_else(|| self.storage_type())
     }
 
     /// The integer type the leaf's storage holds: `UInt<8>` for a `U8`, `UInt<128>` for two `U64`s; `None` for a leaf that is no

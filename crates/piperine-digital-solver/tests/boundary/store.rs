@@ -4,13 +4,13 @@
 //! nets that fire without bytes, `QUIET` nets that keep no previous.
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_digital_solver::net::{NetId, NetSpec};
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::store::Store;
 
-const BIT: NetId = NetId(0);
-const REAL: NetId = NetId(1);
-const EVENT: NetId = NetId(2);
-const STATE: NetId = NetId(3);
+const BIT: DigitalNetId = DigitalNetId(0);
+const REAL: DigitalNetId = DigitalNetId(1);
+const EVENT: DigitalNetId = DigitalNetId(2);
+const STATE: DigitalNetId = DigitalNetId(3);
 
 #[test]
 fn a_net_starts_as_zero_bytes() {
@@ -174,10 +174,10 @@ impl StoreSample {
     /// The store helper `store`.
     fn store() -> Store {
         Store::new(&[
-            NetSpec::discrete("bit", 1, 1),
-            NetSpec::discrete("real", 8, 8),
-            NetSpec::event("ev"),
-            NetSpec { quiet: true, ..NetSpec::discrete("state", 4, 4) },
+            DigitalNetSpec::discrete("bit", 1, 1),
+            DigitalNetSpec::discrete("real", 8, 8),
+            DigitalNetSpec::event("ev"),
+            DigitalNetSpec { quiet: true, ..DigitalNetSpec::discrete("state", 4, 4) },
         ])
     }
 

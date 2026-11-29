@@ -18,7 +18,7 @@ use piperine_ir::{CarrierRole, Ir, NodeRole};
 use piperine_lang::elab::HostSourceParam;
 
 use crate::failure::Failure;
-use crate::request::Analysis;
+use crate::request::RequestAnalysis;
 use crate::session::Session;
 
 /// The potential the host holds on one node port of the top, against `gnd` (§23.1 rule 1).
@@ -129,11 +129,11 @@ impl NodeSources {
 
     /// The sets of `source`'s corners on a run of `analysis`: `P0010` when the run has no time to
     /// land on, `E0806` for a corner before the start.
-    fn schedule(source: &NodeSource, port: &str, analysis: &Analysis) -> Result<Vec<SegmentSet>, Failure> {
+    fn schedule(source: &NodeSource, port: &str, analysis: &RequestAnalysis) -> Result<Vec<SegmentSet>, Failure> {
         if source.corners.is_empty() {
             return Ok(Vec::new());
         }
-        let Analysis::Transient { stop, .. } = analysis else {
+        let RequestAnalysis::Transient { stop, .. } = analysis else {
             return Err(Failure::Host { code: "P0010", message: format!("the source of `{port}` has corners: only a `transient` run has a time to land on, this run is `{}`", analysis.name()) });
         };
         if let Some((time, _)) = source.corners.iter().find(|(time, _)| *time < 0.0) {

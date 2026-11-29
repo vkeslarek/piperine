@@ -7,10 +7,10 @@
 //! and writes every changed param through the caller's writer, in instance order. A writer that
 //! refuses one write undoes the writes already made: the set changes nothing.
 
-use piperine_interp::{Dual, Value as Walked, Walk};
+use piperine_interp::{InterpreterDual, WalkValue as Walked, InterpreterWalk};
 use piperine_ir::{TypeConstant, Ir, ValueType};
-use piperine_plan::{Binding, CompositeLayout, DerivePlan, PinLayout};
-use piperine_solver::abi::Value;
+use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
+use piperine_solver::abi::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
 
@@ -41,7 +41,7 @@ pub struct Evaluated<'ir> {
     /// The design.
     ir: &'ir Ir,
     /// The plan's bindings, by `k`.
-    bindings: Vec<Binding>,
+    bindings: Vec<DeriveBinding>,
 }
 
 impl<'ir> Evaluated<'ir> {
@@ -63,7 +63,7 @@ impl Derive for Evaluated<'_> {
             let width = PinLayout::in_ir(self.ir, &declared.value_type).map(|layout| layout.size() as usize).ok_or_else(|| refused(&format!("the param `{}` of type {}", declared.name, declared.value_type)))?;
             let bytes = params.get(at..at + width).ok_or_else(|| format!("the parent `{}` holds {} bytes of params, fewer than its params need", binding.parent, params.len()))?;
             values.push(match declared.value_type {
-                ValueType::F64 => Walked::Real(Dual::constant(f64::from_le_bytes(bytes.try_into().map_err(|_| refused("a malformed real"))?))),
+                ValueType::F64 => Walked::Real(InterpreterDual::constant(f64::from_le_bytes(bytes.try_into().map_err(|_| refused("a malformed real"))?))),
                 ValueType::Bool => Walked::Bool(bytes.first().is_some_and(|byte| *byte != 0)),
                 // a param the expression does not read is left unread; one it reads is refused
                 _ if binding.reads.contains(&declared.name) => return Err(refused(&format!("the param `{}` of type {}", declared.name, declared.value_type))),
@@ -71,8 +71,8 @@ impl Derive for Evaluated<'_> {
             });
             at += width;
         }
-        match (Walk::new(self.ir, values, 0).eval(binding.expr), &binding.ty) {
-            (Ok(Walked::Real(real)), ValueType::F64) => Ok(real.v.to_le_bytes().to_vec()),
+        match (InterpreterWalk::new(self.ir, values, 0).eval(binding.expression), &binding.value_type) {
+            (Ok(Walked::Real(real)), ValueType::F64) => Ok(real.value.to_le_bytes().to_vec()),
             (Ok(Walked::Bool(flag)), ValueType::Bool) => Ok(vec![u8::from(flag)]),
             (Ok(_), ty) => Err(refused(&format!("an expression giving a value of type {ty}"))),
             (Err(error), _) => Err(format!("`{label}` could not be evaluated by the interpreter: {error}")),
@@ -119,7 +119,7 @@ impl PinBytes {
 pub struct Changed {
     pub instance: String,
     pub param: String,
-    pub ty: ValueType,
+    pub value_type: ValueType,
     pub old: f64,
     pub value: f64,
     /// Whether the param was recomputed from another (not the one the host set).
@@ -162,21 +162,21 @@ impl Changed {
     }
 
     /// The value as a scheduled `set` takes it.
-    pub fn scheduled(&self) -> Value {
+    pub fn scheduled(&self) -> IntrospectValue {
         if let Some(bytes) = &self.bytes {
-            return Value::Bytes(bytes.clone());
+            return IntrospectValue::Bytes(bytes.clone());
         }
-        match (&self.ty, self.derived) {
-            (ValueType::Bool, true) => Value::Boolean(self.value != 0.0),
-            (ty, _) if Changed::holds_integer(ty) => Value::Integer(self.value as i64),
-            _ => Value::Real(self.value),
+        match (&self.value_type, self.derived) {
+            (ValueType::Bool, true) => IntrospectValue::Boolean(self.value != 0.0),
+            (ty, _) if Changed::holds_integer(ty) => IntrospectValue::Integer(self.value as i64),
+            _ => IntrospectValue::Real(self.value),
         }
     }
 
     fn encoded(&self, v: f64) -> ParamValue {
-        match (&self.ty, self.derived) {
+        match (&self.value_type, self.derived) {
             (ValueType::Bool, true) => ParamValue::Bool(v != 0.0),
-            (ty, _) if Changed::holds_integer(ty) => ParamValue::Int(v as i64),
+            (ty, _) if Changed::holds_integer(ty) => ParamValue::Integer(v as i64),
             _ => ParamValue::Real(v),
         }
     }
@@ -362,7 +362,7 @@ impl Params {
             code: "E0801",
             message: format!("`{label}` names no leaf of `{instance}.{param}`: its leaves are {}", composite.layout.leaves().iter().map(|l| format!("`{}`", l.name)).collect::<Vec<_>>().join(", ")),
         })?;
-        let encoding = LeafEncoding { leaf: found, ty: composite.shape.as_ref().and_then(|shape| shape.leaf_type(leaf)) };
+        let encoding = LeafEncoding { leaf: found, value_type: composite.shape.as_ref().and_then(|shape| shape.leaf_type(leaf)) };
         let encoded = encoding.bytes(input).map_err(|why| Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: {why}", input.shown()) })?;
         let mut bytes = composite.bytes.clone();
         let at = found.offset as usize;
@@ -418,7 +418,7 @@ impl Params {
         self.refuse_derived(instance, param)?;
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
-        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), ty, old, value, derived: false, bytes: None, old_bytes: None, text: None }, derive)
+        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, bytes: None, old_bytes: None, text: None }, derive)
     }
 
     /// [`Params::changes`] for an integer, held exactly (PI-01 AC 4): the pin gets its own bytes and what a placement derives from it is
@@ -428,7 +428,7 @@ impl Params {
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
         let width = self.width_of(instance, param);
-        let first = Changed { instance: instance.to_string(), param: param.to_string(), ty, old, value: value as f64, derived: false, bytes: Some(value.to_le_bytes()[..width].to_vec()), old_bytes: None, text: Some(value.to_string()) };
+        let first = Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value: value as f64, derived: false, bytes: Some(value.to_le_bytes()[..width].to_vec()), old_bytes: None, text: Some(value.to_string()) };
         self.changes_from(first, derive)
     }
 
@@ -441,7 +441,7 @@ impl Params {
             return Err(Failure::Host { code: "E0802", message: format!("`{instance}.{param}` refuses the value {shown}: it is {} bytes, and the param holds {}", bytes.len(), held.len()) });
         }
         let ty = self.type_of(instance, param);
-        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
+        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
     }
 
     /// The changes writing the exact `bytes` of a param of a number width (`shown` is the text the host gave).
@@ -449,7 +449,7 @@ impl Params {
         self.refuse_derived(instance, param)?;
         let old = self.exact_bytes(instance, param).map(<[u8]>::to_vec);
         let ty = self.type_of(instance, param);
-        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
+        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
     }
 
     /// `E0802` for a param a placement gives: a host sets the param it derives from instead.
@@ -483,7 +483,7 @@ impl Params {
                 continue;
             }
             let inputs = working.parent_bytes(&binding.parent)?;
-            let derived = derive.derive(binding.k, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{}`: {reason}", binding.child, binding.param, changes[0].label()) })?;
+            let derived = derive.derive(binding.function_index, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{}`: {reason}", binding.child, binding.param, changes[0].label()) })?;
             let change = working.derived(binding, derived);
             if change.bytes != change.old_bytes {
                 working.apply(std::slice::from_ref(&change));
@@ -517,14 +517,14 @@ impl Params {
     }
 
     /// The change `binding` makes when its expression gives the pin bytes `bytes`.
-    fn derived(&self, binding: &Binding, bytes: Vec<u8>) -> Changed {
+    fn derived(&self, binding: &DeriveBinding, bytes: Vec<u8>) -> Changed {
         let old_bytes = match self.held_bytes(&binding.child, &binding.param) {
             Some(held) => Some(held.to_vec()),
             None => self.slot(&binding.child).and_then(|s| s.params.iter().zip(&s.widths).find(|((n, _, _), _)| *n == binding.param)).map(|((n, ty, value), width)| PinBytes::encode(ty, *value, self.exact_integer(&binding.child, n), *width)),
         };
-        let value = PinBytes::decode(&binding.ty, &bytes).0;
+        let value = PinBytes::decode(&binding.value_type, &bytes).0;
         let old = self.get(&binding.child, &binding.param).unwrap_or(f64::NAN);
-        Changed { instance: binding.child.clone(), param: binding.param.clone(), ty: binding.ty.clone(), old, value, derived: true, bytes: Some(bytes), old_bytes, text: None }
+        Changed { instance: binding.child.clone(), param: binding.param.clone(), value_type: binding.value_type.clone(), old, value, derived: true, bytes: Some(bytes), old_bytes, text: None }
     }
 
     /// Writes `changes` through `write`, undoing the writes already made when one is refused, then takes them into the table.
@@ -560,7 +560,7 @@ impl Params {
                 continue;
             }
             let held = match &change.bytes {
-                Some(bytes) => PinBytes::decode(&change.ty, bytes),
+                Some(bytes) => PinBytes::decode(&change.value_type, bytes),
                 None => (change.value, None),
             };
             if let Some((_, _, value)) = slot.params.iter_mut().find(|(n, _, _)| *n == change.param) {

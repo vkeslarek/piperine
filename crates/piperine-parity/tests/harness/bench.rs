@@ -4,9 +4,9 @@
 //! compared count of a real run). The other tests involve no ngspice binary.
 
 use piperine_parity::bench::Bench;
-use piperine_parity::ngspice::{Lookup, Ngspice};
-use piperine_parity::operating_point::{OperatingPoint, Outcome};
-use piperine_solver::prelude::Context;
+use piperine_parity::ngspice::{NgspiceLookup, Ngspice};
+use piperine_parity::operating_point::{OperatingPoint, OperatingPointOutcome};
+use piperine_solver::prelude::AnalysisContext;
 
 /// Runs a closure expected to panic and returns the panic message.
 struct Panicked;
@@ -22,7 +22,7 @@ impl Panicked {
 fn a_twin_loads_into_a_bound_circuit() {
     let mut bench = Bench::load("divider");
     let mid = bench.node("mid");
-    let result = bench.circuit().dc(Context::default()).expect("dc").solve().expect("solve");
+    let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
     let v = result.get_node(&mid).expect("v(mid)");
     assert!((v - 7.5).abs() < 1e-9, "v(mid) = {v}");
 }
@@ -72,12 +72,12 @@ fn a_failing_stage_is_named_with_its_diagnostics() {
 }
 
 #[test]
-fn nodes_and_sources_are_reached_by_cir_names() {
+fn nodes_and_sources_are_reached_by_circuit_names() {
     let mut bench = Bench::load("divider");
     assert_eq!(bench.path("r1"), "Divider.r1");
     let vin = bench.node("vin");
     let source = bench.source("v1");
-    let result = bench.circuit().dc(Context::default()).expect("dc").solve().expect("solve");
+    let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("solve");
     assert!((result.get_node(&vin).expect("v(vin)") - 10.0).abs() < 1e-9);
     // 10 V across 4 kOhm: 2.5 mA; the flow of the source is the current through it
     let flow = result.get_branch(source).expect("the source's flow");
@@ -88,16 +88,16 @@ fn nodes_and_sources_are_reached_by_cir_names() {
 fn a_skipped_reference_still_solves_the_msl_side() {
     let twin = OperatingPoint { fixture: "divider", nodes: &["vin", "mid"] };
     // the parity test's own comparison under skip: the MSL side is solved, nothing is compared
-    let skipped = twin.compare(&Ngspice::new(Lookup::Skip));
-    assert_eq!(skipped, Outcome { solved: 2, compared: 0 });
+    let skipped = twin.compare(&Ngspice::new(NgspiceLookup::Skip));
+    assert_eq!(skipped, OperatingPointOutcome { solved: 2, compared: 0 });
     // the same comparison against a real run: both nodes are solved and compared
     let lookup = Ngspice::locate(None, std::env::var_os("PATH").as_deref()).unwrap_or_else(|message| panic!("{message}"));
     let real = twin.compare(&Ngspice::new(lookup));
-    assert_eq!(real, Outcome { solved: 2, compared: 2 });
+    assert_eq!(real, OperatingPointOutcome { solved: 2, compared: 2 });
     // a twin that fails to load fails under skip too
     let missing = OperatingPoint { fixture: "no_such_twin", nodes: &["a"] };
     let message = Panicked::message(move || {
-        missing.compare(&Ngspice::new(Lookup::Skip));
+        missing.compare(&Ngspice::new(NgspiceLookup::Skip));
     });
     assert!(message.contains("no_such_twin"), "{message}");
 }

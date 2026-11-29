@@ -10,7 +10,7 @@
 #![cfg(unix)]
 
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::{Cell, List, cell};
+use piperine_abi::raw::{ShapeCell, List, cell};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, IrBuilder, NodeRole, Operator, QuantityRole, Statement, Terminal,
     ValueType,
@@ -22,7 +22,7 @@ use piperine_ir_fixtures::digital;
 use piperine_ir_fixtures::alone;
 
 use alone::Alone;
-use digital::{Buck, Dx};
+use digital::{Buck, DigitalExpressionBuilder};
 
 const F: &str = "gate.msl";
 
@@ -34,7 +34,7 @@ impl GateBody {
     fn gate(b: &mut IrBuilder) -> BodyId {
         let el = Buck::electrical(b);
         let node = |name: &str, col: u32| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) };
-        let mut x = Dx::new(b, F, 2, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 30);
         let volts = x.probe(Terminal::Node(0), Terminal::Node(1));
         let en = x.carrier(0, ValueType::Bool);
         let (a, other) = (x.param(0, ValueType::F64), x.param(1, ValueType::F64));
@@ -68,7 +68,7 @@ impl GateBody {
         let function = ListedItems::items(&shape.functions)[k];
         let reads: Vec<Vec<u8>> = ListedItems::items(&function.reads)
             .iter()
-            .map(|c: &Cell| {
+            .map(|c: &ShapeCell| {
                 assert_eq!(c.kind, cell::PIN, "a gate reads pins");
                 let value = match ListedItems::items(&shape.pins)[c.index as usize].name.as_str() {
                     "p" => 2.0,

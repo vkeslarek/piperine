@@ -3,17 +3,17 @@
 //! value the analog side reads, deliver it and solve again (a round, bounded:
 //! `E0506` names the nets still changing); then fire `SETTLE` once.
 
-use piperine_analog_solver::error::{Error, Result, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::sides::{AnalogSide, AnalysisKind, DiscreteSide, Horizon, InstantMode, Restart, Tick};
+use super::sides::{AnalogSide, SideAnalysisKind, DiscreteSide, SideHorizon, InstantMode, Restart, Tick};
 use super::transient::{Ended, Protocol};
 
 
 impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// The `E0506` error: the rounds of an operating point exceeded `max`;
     /// `nets` names the nets still changing.
-    fn too_many_rounds(max: u32, nets: &[String]) -> Error {
-        Error::simple(
+    fn too_many_rounds(max: u32, nets: &[String]) -> AnalogError {
+        AnalogError::simple(
             SolverDomain::Dc,
             format!("E0506: the operating point did not settle in {max} rounds; nets still changing: {}", nets.join(", ")),
         )
@@ -24,7 +24,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
     /// `Ended::Finish` and a later `transient` does nothing.
     pub fn operating_point(&mut self) -> Result<Ended> {
         let at = self.now_tick;
-        let analysis = AnalysisKind::OperatingPoint;
+        let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
         self.discrete.start(at)?;
         self.land_previous_point_settle_commits(at);
@@ -35,7 +35,7 @@ impl<D: DiscreteSide, A: AnalogSide> Protocol<D, A> {
         let mut samples = Vec::new();
         let quiet = InstantMode { is_static: true, settle: false };
         // Time does not advance in an operating point.
-        let bound = Horizon { stop: at, crossing: at };
+        let bound = SideHorizon { stop: at, crossing: at };
         loop {
             if unknowns {
                 rounds += 1;

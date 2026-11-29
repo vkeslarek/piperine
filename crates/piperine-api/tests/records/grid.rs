@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Session, Table};
-use piperine_solver::prelude::{Context, TransientAnalysisOptions};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -23,24 +23,24 @@ impl GridRun {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins").join(name)
     }
 
-    fn tran(stop: f64, print: &[&str]) -> Overrides {
-        Overrides { analysis: Some("transient".into()), stop: Some(stop), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() }
+    fn tran(stop: f64, print: &[&str]) -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() }
     }
 
-    fn session(path: &Path, backend: &str, overrides: Overrides) -> Session {
-        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &Overrides { backend: Some(backend.into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+    fn session(path: &Path, backend: &str, overrides: RequestOverrides) -> Session {
+        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { backend: Some(backend.into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The rows of the run of `overrides` on `backend`.
-    fn run(path: &Path, backend: &str, overrides: Overrides) -> Table {
+    fn run(path: &Path, backend: &str, overrides: RequestOverrides) -> Table {
         GridRun::session(path, backend, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{backend}: {f}"))
     }
 
     /// The table of the same run that keeps every accepted step: the solver's options as the session
     /// sets them, with `Keep::Every` (the default) and the window `from` if any.
-    fn kept_every(path: &Path, backend: &str, overrides: Overrides, stop: f64, from: Option<f64>) -> Table {
+    fn kept_every(path: &Path, backend: &str, overrides: RequestOverrides, stop: f64, from: Option<f64>) -> Table {
         let mut session = GridRun::session(path, backend, overrides);
         let probes = session.probes().to_vec();
         let mut options = TransientAnalysisOptions::new(stop, stop / 1000.0);
@@ -48,7 +48,7 @@ impl GridRun {
             options = options.with_record_from(from);
         }
         let circuit = session.circuit().expect("a circuit before any run");
-        let result = circuit.transient(options, Context::default()).and_then(|mut t| t.solve()).unwrap_or_else(|e| panic!("{backend}: {e}"));
+        let result = circuit.transient(options, AnalysisContext::default()).and_then(|mut t| t.solve()).unwrap_or_else(|e| panic!("{backend}: {e}"));
         Table::transient(&probes, &result).unwrap_or_else(|f| panic!("{f}"))
     }
 }
@@ -65,7 +65,7 @@ impl TableEquality {
             assert_eq!(row.len(), want.len(), "{what}: row {n}");
             for (cell, want) in row.iter().zip(want) {
                 match (cell, want) {
-                    (Cell::Real(a), Cell::Real(b)) => assert_eq!(a.to_bits(), b.to_bits(), "{what}: row {n}: {a} against {b}"),
+                    (TableCell::Real(a), TableCell::Real(b)) => assert_eq!(a.to_bits(), b.to_bits(), "{what}: row {n}: {a} against {b}"),
                     (a, b) => assert_eq!(a, b, "{what}: row {n}"),
                 }
             }
@@ -84,7 +84,7 @@ fn a_gridless_transient_equals_the_table_of_a_run_that_kept_every_step() {
         let want = GridRun::kept_every(&GridRun::twin("tran_rc.msl"), backend, plain.clone(), 10e-6, None);
         assert!(want.rows.len() > 10, "{backend}: the run took {} steps", want.rows.len());
         TableEquality::assert_bit_equal(&GridRun::run(&GridRun::twin("tran_rc.msl"), backend, plain), &want, &format!("{backend}, whole run"));
-        let from = Overrides { from: Some(3e-6), ..GridRun::tran(10e-6, &["vin", "out", "i(v1)"]) };
+        let from = RequestOverrides { from: Some(3e-6), ..GridRun::tran(10e-6, &["vin", "out", "i(v1)"]) };
         let want = GridRun::kept_every(&GridRun::twin("tran_rc.msl"), backend, from.clone(), 10e-6, Some(3e-6));
         assert!(want.rows.len() > 5, "{backend}: {} rows from 3 us", want.rows.len());
         TableEquality::assert_bit_equal(&GridRun::run(&GridRun::twin("tran_rc.msl"), backend, from), &want, &format!("{backend}, from 3 us"));
@@ -99,7 +99,7 @@ fn the_gridded_tran_rc_is_bit_equal_to_on_grid_on_both_backends() {
         let all = GridRun::kept_every(&GridRun::twin("tran_rc.msl"), backend, GridRun::tran(10e-6, &["vin", "out", "i(v1)"]), 10e-6, None);
         for step in [1e-6, 0.37e-6] {
             let want = all.on_grid(step, 0.0, 10e-6).unwrap_or_else(|f| panic!("{f}"));
-            let overrides = Overrides { print_step: Some(step), ..GridRun::tran(10e-6, &["vin", "out", "i(v1)"]) };
+            let overrides = RequestOverrides { print_step: Some(step), ..GridRun::tran(10e-6, &["vin", "out", "i(v1)"]) };
             TableEquality::assert_bit_equal(&GridRun::run(&GridRun::twin("tran_rc.msl"), backend, overrides), &want, &format!("{backend}, print_step {step:e}"));
         }
     }
@@ -112,9 +112,9 @@ fn a_gridded_run_with_from_starts_at_the_first_multiple_not_before_it() {
     for backend in BACKENDS {
         let all = GridRun::kept_every(&GridRun::twin("tran_rc.msl"), backend, GridRun::tran(10e-6, &["out"]), 10e-6, None);
         let want = all.on_grid(1e-6, 2.5e-6, 10e-6).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { print_step: Some(1e-6), from: Some(2.5e-6), ..GridRun::tran(10e-6, &["out"]) };
+        let overrides = RequestOverrides { print_step: Some(1e-6), from: Some(2.5e-6), ..GridRun::tran(10e-6, &["out"]) };
         let got = GridRun::run(&GridRun::twin("tran_rc.msl"), backend, overrides);
-        assert_eq!(got.rows[0][0], Cell::Real(3.0 * 1e-6), "{backend}: the first row");
+        assert_eq!(got.rows[0][0], TableCell::Real(3.0 * 1e-6), "{backend}: the first row");
         assert_eq!(got.rows.len(), 8, "{backend}: 3 to 10 us");
         TableEquality::assert_bit_equal(&got, &want, backend);
     }
@@ -136,15 +136,15 @@ fn a_counter_that_changes_between_analog_steps_is_exact_on_the_grid() {
     // a 0.505 us grid never lands on an edge before 3 us; its second row (0.505 us) lies just
     // after the first edge, between two analog steps (the solver takes steps of about 0.03 us
     // there and none at the edge), where a column sampled at the steps would still be 0
-    let overrides = Overrides { print_step: Some(0.505e-6), max_step: Some(1e-6), top: Some("Top".into()), ..GridRun::tran(3e-6, &["clk", "q"]) };
+    let overrides = RequestOverrides { print_step: Some(0.505e-6), max_step: Some(1e-6), top: Some("Top".into()), ..GridRun::tran(3e-6, &["clk", "q"]) };
     let table = GridRun::run(&file, "rust", overrides);
     assert_eq!(table.rows.len(), 6, "the multiples of 0.505 us up to 3 us");
     for row in &table.rows {
-        let Cell::Real(t) = row[0] else { panic!("a time") };
-        assert_eq!(row[2], Cell::Int(edges(t)), "q at {t:e} s");
+        let TableCell::Real(t) = row[0] else { panic!("a time") };
+        assert_eq!(row[2], TableCell::Integer(edges(t)), "q at {t:e} s");
     }
-    assert_eq!(table.rows[1][2], Cell::Int(1), "the edge at 0.5 us is before the row at 0.505 us");
-    assert_eq!(table.rows[5][2], Cell::Int(3), "three edges by 2.525 us");
+    assert_eq!(table.rows[1][2], TableCell::Integer(1), "the edge at 0.5 us is before the row at 0.505 us");
+    assert_eq!(table.rows[5][2], TableCell::Integer(3), "three edges by 2.525 us");
 }
 
 #[test]
@@ -152,11 +152,11 @@ fn a_run_table_and_flags_give_equal_tables() {
     // LR-07 AC 2: `examples/rc`'s `step` (a `[run]` table with `print_step`) and the same run
     // given as flags on its bench are one table
     let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
-    let project = Project::at(&rc).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(Some("step"), &Overrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let project = ApiProject::at(&rc).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let from_table = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
     let bench = rc.join("benches/step.msl");
-    let flags = Overrides { analysis: Some("transient".into()), stop: Some(5e-6), print_step: Some(1e-6), ..Overrides::default() };
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), print_step: Some(1e-6), ..RequestOverrides::default() };
     let from_flags = GridRun::run(&bench, "rust", flags);
     assert_eq!(from_table.rows.len(), 6, "0 to 5 us on a 1 us grid");
     TableEquality::assert_bit_equal(&from_flags, &from_table, "flags against the table");

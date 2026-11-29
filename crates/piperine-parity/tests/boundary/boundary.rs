@@ -16,7 +16,7 @@ use piperine_parity::mixed;
 use piperine_ir_fixtures::mixed::TopDesign;
 
 use devices::Devices;
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use mixed::BuiltDesign;
 
 const BIT: ValueType = ValueType::Bool;
@@ -38,13 +38,13 @@ impl BoundaryDesign {
     /// gate: the gate rises at 3 us and falls at 6 us (one period of 1 / f = 6 us, half a period
     /// from the start, from low).
     fn network(w: &mut TopDesign) {
-        let (osc, switch) = (Buck::oscillator(&mut w.b), Buck::switch(&mut w.b));
-        let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
+        let (osc, switch) = (Buck::oscillator(&mut w.builder), Buck::switch(&mut w.builder));
+        let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.builder), Devices::resistor(&mut w.builder), Devices::capacitor(&mut w.builder));
         w.place("osc", osc, vec![BoundaryDesign::real(1.0 / 6e-6)], &[("gate", BIT)]);
-        w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.v, 0.0]);
-        w.place_with("sw", switch, &["vs", "x"], vec![BoundaryDesign::real(NETWORK.ron), BoundaryDesign::real(NETWORK.roff)], &[("gate", BIT)]);
-        w.place_analog("r2", resistor, &["x", "gnd"], &[NETWORK.r2]);
-        w.place_analog("c1", capacitor, &["x", "gnd"], &[NETWORK.c]);
+        w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.voltage, 0.0]);
+        w.place_with("sw", switch, &["vs", "x"], vec![BoundaryDesign::real(NETWORK.on_resistance), BoundaryDesign::real(NETWORK.off_resistance)], &[("gate", BIT)]);
+        w.place_analog("r2", resistor, &["x", "gnd"], &[NETWORK.second_resistance]);
+        w.place_analog("c1", capacitor, &["x", "gnd"], &[NETWORK.capacitance]);
     }
 
     /// `module Kick(in clk: Bit, out g: Bit = false)`:
@@ -58,7 +58,7 @@ impl BoundaryDesign {
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("g", BIT, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 30)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 2, 8);
-        let mut x = Dx::new(b, F, 2, 22);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 22);
         let yes = x.boolean(true);
         let commit = x.commit(1, yes, None);
         Buck::reaction(b, body, vec![rise], vec![commit], vec![], F, 2);
@@ -67,7 +67,7 @@ impl BoundaryDesign {
 }
 
 #[test]
-fn the_adc_commits_the_rounded_code_after_tconv() {
+fn the_adc_commits_the_rounded_code_after_conversion_time() {
     // SPEC §4.1: 10-bit, Vref 1.6 V, mid-tread. Five held voltages: 0, one LSB, mid-scale, full
     // scale and above full scale
     const VREF: f64 = 1.6;
@@ -79,7 +79,7 @@ fn the_adc_commits_the_rounded_code_after_tconv() {
     assert_eq!(volts.map(expected_code), [0, 1, 512, 1023, 1023]);
 
     let mut w = TopDesign::new();
-    let (osc, adc, vsource) = (Buck::oscillator(&mut w.b), Buck::adc(&mut w.b), Devices::voltage_source(&mut w.b));
+    let (osc, adc, vsource) = (Buck::oscillator(&mut w.builder), Buck::adc(&mut w.builder), Devices::voltage_source(&mut w.builder));
     // a sample strobe once per 1 us: the oscillator rises at 0.5 us and again at 1.5 us
     w.place("osc", osc, vec![BoundaryDesign::real(1e6)], &[("sample", BIT)]);
     for (i, v) in volts.iter().enumerate() {
@@ -91,7 +91,7 @@ fn the_adc_commits_the_rounded_code_after_tconv() {
             adc,
             &[&node],
             vec![BoundaryDesign::real(VREF), BoundaryDesign::real(TCONV), BoundaryDesign::real(TSTROBE)],
-            &[("sample", BIT), (&code, ValueAliases::u(10)), (&done, BIT)],
+            &[("sample", BIT), (&code, ValueAliases::unsigned(10)), (&done, BIT)],
         );
     }
     // 1.4 us: the first conversion ends at 1.0 us and the second sample is not reached
@@ -126,26 +126,26 @@ fn the_adc_commits_the_rounded_code_after_tconv() {
 /// exp(-(t - t0) / tau)`, `v_inf = V * g / (g + 1/R2)` and `tau = C / (g + 1/R2)`: the Thevenin
 /// form of the first-order network.
 struct Network {
-    v: f64,
-    ron: f64,
-    roff: f64,
-    r2: f64,
-    c: f64,
+    voltage: f64,
+    on_resistance: f64,
+    off_resistance: f64,
+    second_resistance: f64,
+    capacitance: f64,
 }
 
 impl Network {
     /// The settled voltage and time constant with the switch conductance `g`.
     fn phase(&self, g: f64) -> (f64, f64) {
-        let total = g + 1.0 / self.r2;
-        (self.v * g / total, self.c / total)
+        let total = g + 1.0 / self.second_resistance;
+        (self.voltage * g / total, self.capacitance / total)
     }
 
     /// The node voltage at `t` seconds when the gate rises at `on` and, if given, falls at
     /// `off`; the operating point before `on` is the settled voltage with the switch open
     /// (the capacitor is open at DC).
     fn at(&self, t: f64, on: f64, off: Option<f64>) -> f64 {
-        let (open_v, open_tau) = self.phase(1.0 / self.roff);
-        let (closed_v, closed_tau) = self.phase(1.0 / self.ron);
+        let (open_v, open_tau) = self.phase(1.0 / self.off_resistance);
+        let (closed_v, closed_tau) = self.phase(1.0 / self.on_resistance);
         if t <= on {
             return open_v;
         }
@@ -160,7 +160,7 @@ impl Network {
     }
 }
 
-const NETWORK: Network = Network { v: 1.0, ron: 1e3, roff: 1e6, r2: 9e3, c: 0.5e-9 };
+const NETWORK: Network = Network { voltage: 1.0, on_resistance: 1e3, off_resistance: 1e6, second_resistance: 9e3, capacitance: 0.5e-9 };
 
 #[test]
 fn the_comparator_trips_at_its_thresholds() {
@@ -170,7 +170,7 @@ fn the_comparator_trips_at_its_thresholds() {
     const DOWN: f64 = 0.6 - 0.05 / 2.0;
     let mut w = TopDesign::new();
     BoundaryDesign::network(&mut w);
-    let a2d = Buck::comparator(&mut w.b);
+    let a2d = Buck::comparator(&mut w.builder);
     w.place_with("cmp", a2d, &["x"], vec![BoundaryDesign::real(0.6), BoundaryDesign::real(50e-3)], &[("d", BIT)]);
     // 8.9 us: the gate rises at 3 us, falls at 6 us and rises again at 9 us
     let seen = BuiltDesign::new(w.finish()).run(8.9e-6, 1e-8);
@@ -202,14 +202,14 @@ fn a_carrier_change_is_a_time_point_and_starts_the_response() {
     // the oscillator's first rising edge is the instant t0 = 3.0037 us, off the 1 ns grid the step
     // cap gives, so only a time point lands there; a compiled reaction commits
     // the gate high there, and the switch (closed: Ron) connects the source to the RC
-    let (osc, switch, kick) = (Buck::oscillator(&mut w.b), Buck::switch(&mut w.b), BoundaryDesign::kick(&mut w.b));
-    let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.b), Devices::resistor(&mut w.b), Devices::capacitor(&mut w.b));
+    let (osc, switch, kick) = (Buck::oscillator(&mut w.builder), Buck::switch(&mut w.builder), BoundaryDesign::kick(&mut w.builder));
+    let (vsource, resistor, capacitor) = (Devices::voltage_source(&mut w.builder), Devices::resistor(&mut w.builder), Devices::capacitor(&mut w.builder));
     w.place("osc", osc, vec![BoundaryDesign::real(1.0 / 6.0074e-6)], &[("clk", BIT)]);
     w.place("kick", kick, vec![], &[("clk", BIT), ("gate", BIT)]);
-    w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.v, 0.0]);
-    w.place_with("sw", switch, &["vs", "x"], vec![BoundaryDesign::real(NETWORK.ron), BoundaryDesign::real(NETWORK.roff)], &[("gate", BIT)]);
-    w.place_analog("r2", resistor, &["x", "gnd"], &[NETWORK.r2]);
-    w.place_analog("c1", capacitor, &["x", "gnd"], &[NETWORK.c]);
+    w.place_analog("v1", vsource, &["vs", "gnd"], &[NETWORK.voltage, 0.0]);
+    w.place_with("sw", switch, &["vs", "x"], vec![BoundaryDesign::real(NETWORK.on_resistance), BoundaryDesign::real(NETWORK.off_resistance)], &[("gate", BIT)]);
+    w.place_analog("r2", resistor, &["x", "gnd"], &[NETWORK.second_resistance]);
+    w.place_analog("c1", capacitor, &["x", "gnd"], &[NETWORK.capacitance]);
     let built = BuiltDesign::new(w.finish());
     let x = NodeIdentifier::Anonymous(built.ir.node_at("Top.x").expect("a node x").id().index());
     // 8.9 us: the oscillator rises again at 9 us. The step is capped at 10 ns, the harness's own

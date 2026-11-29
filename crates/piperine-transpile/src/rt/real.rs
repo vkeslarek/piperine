@@ -485,7 +485,7 @@ impl<const N: usize> Neg for Dual<N> {
 #[cfg(test)]
 mod tests {
     use super::{Dual, Real};
-    use piperine_interp::Dual as Reference;
+    use piperine_interp::InterpreterDual as Reference;
 
     /// The fixed points the dual numbers are checked at.
     struct SamplePoints;
@@ -510,7 +510,7 @@ mod tests {
         /// The value's bits equal, every tangent entry equal as `f64`; an entry the reference does
         /// not hold is zero there (its tangent is empty or shorter).
         fn same(what: &str, x: f64, ours: Dual<2>, reference: &Reference) {
-            assert_eq!(ours.v.to_bits(), reference.v.to_bits(), "{what} at {x}: value {} vs {}", ours.v, reference.v);
+            assert_eq!(ours.v.to_bits(), reference.value.to_bits(), "{what} at {x}: value {} vs {}", ours.v, reference.value);
             for (i, d) in ours.d.iter().enumerate() {
                 assert_eq!(*d, reference.tangent(i), "{what} at {x}: d[{i}]");
             }

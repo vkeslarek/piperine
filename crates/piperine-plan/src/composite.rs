@@ -13,7 +13,7 @@
 //! encoding is the type's) is one leaf of its `width` levels, the narrowest unsigned integer that
 //! holds them, whatever its fields are.
 
-use piperine_abi::raw::{Field, Str, leaf};
+use piperine_abi::raw::{ShapeField, Str, leaf};
 use piperine_ir::{TypeConstant, Ir, ReprForm, ModelTypeKind, ValueType};
 
 use crate::widths::NumberLayout;
@@ -61,10 +61,10 @@ impl CompositeLayout {
     }
 
     /// The ABI fields of the layout, one per leaf, each holding its value bytes at `offset`.
-    pub fn abi_fields(&self) -> Vec<Field<'_>> {
+    pub fn abi_fields(&self) -> Vec<ShapeField<'_>> {
         self.leaves
             .iter()
-            .map(|l| Field { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
+            .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
             .collect()
     }
 

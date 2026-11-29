@@ -15,20 +15,20 @@ pub struct ValueAliases;
 
 impl ValueAliases {
     /// The unsigned integer type of `n` bits.
-    pub fn u(n: u32) -> ValueType {
+    pub fn unsigned(n: u32) -> ValueType {
         ValueType::UnsignedInteger(n)
     }
 
     /// The signed integer type of `n` bits.
-    pub fn i(n: u32) -> ValueType {
+    pub fn signed(n: u32) -> ValueType {
         ValueType::Integer(n)
     }
 }
 
 /// Expression construction at one source position; every node takes its type from the caller.
-pub struct Dx<'b> {
+pub struct DigitalExpressionBuilder<'b> {
     /// The builder every node is made through.
-    pub b: &'b mut IrBuilder,
+    pub builder: &'b mut IrBuilder,
     /// The source file every node is attributed to.
     pub file: &'static str,
     /// The source line the next node is attributed to.
@@ -37,10 +37,10 @@ pub struct Dx<'b> {
     pub column: u32,
 }
 
-impl<'b> Dx<'b> {
+impl<'b> DigitalExpressionBuilder<'b> {
     /// A builder positioned at `file:line:column`.
-    pub fn new(b: &'b mut IrBuilder, file: &'static str, line: u32, column: u32) -> Self {
-        Dx { b, file, line, column }
+    pub fn new(builder: &'b mut IrBuilder, file: &'static str, line: u32, column: u32) -> Self {
+        DigitalExpressionBuilder { builder, file, line, column }
     }
 
     /// The origin of the current position.
@@ -57,7 +57,7 @@ impl<'b> Dx<'b> {
 
     fn emit(&mut self, kind: Expression, ty: ValueType) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(kind, ty, o)
+        self.builder.expression(kind, ty, o)
     }
 
     /// An integer literal of type `ty`.
@@ -127,12 +127,12 @@ impl<'b> Dx<'b> {
 
     /// The statement binding local `local` to `init`.
     pub fn let_(&mut self, local: u32, init: ExpressionId) -> StatementId {
-        self.b.statement(Statement::Let { local, initial_value: init })
+        self.builder.statement(Statement::Let { local, initial_value: init })
     }
 
     /// The statement evaluating `e` for its effect.
     pub fn statement(&mut self, e: ExpressionId) -> StatementId {
-        self.b.statement(Statement::Expression(e))
+        self.builder.statement(Statement::Expression(e))
     }
 
     /// `same(a, b)`.
@@ -167,7 +167,7 @@ impl<'b> Dx<'b> {
 
     /// `carrier <- value;`, or `carrier <- value after delay;`.
     pub fn commit(&mut self, carrier: u32, value: ExpressionId, after: Option<ExpressionId>) -> StatementId {
-        self.b.statement(Statement::Commit { carrier, value, after, target: None })
+        self.builder.statement(Statement::Commit { carrier, value, after, target: None })
     }
 
     /// `if cond { stmts }` with no `else`: the `else` is `()`, as `piperine-lang` lowers it.
@@ -224,14 +224,14 @@ impl Buck {
 
     /// `where <param index> <op> <bound>` at `file:line:column`.
     pub fn bound(b: &mut IrBuilder, file: &'static str, line: u32, column: u32, index: u32, op: BinaryOp, bound: ExpressionId) -> ExpressionId {
-        let mut x = Dx::new(b, file, line, column);
+        let mut x = DigitalExpressionBuilder::new(b, file, line, column);
         let p = x.param(index, ValueType::F64);
         x.bin(op, p, bound, ValueType::Bool)
     }
 
     /// `where <param index> > 0.0`.
     pub fn positive(b: &mut IrBuilder, file: &'static str, line: u32, column: u32, index: u32) -> ExpressionId {
-        let zero = Dx::new(b, file, line, column).real(0.0);
+        let zero = DigitalExpressionBuilder::new(b, file, line, column).real(0.0);
         Buck::bound(b, file, line, column, index, BinaryOp::GreaterThan, zero)
     }
 
@@ -247,7 +247,7 @@ impl Buck {
 
     /// `c.rise()` of a `Bit` carrier: `Changed(c)` guarded by `c` (spec, "`rise()`, `fall()` in the IR").
     pub fn rise(b: &mut IrBuilder, body: BodyId, carrier: u32, file: &'static str, line: u32, column: u32) -> u32 {
-        let mut x = Dx::new(b, file, line, column);
+        let mut x = DigitalExpressionBuilder::new(b, file, line, column);
         let c = x.carrier(carrier, ValueType::Bool);
         let guard = c;
         b.event(body, Event { source: EventSource::Changed(carrier), guard: Some(guard), origin: Buck::origin(file, line, column) }).expect("a body this builder handed out")
@@ -272,7 +272,7 @@ impl Buck {
         let body = b.body(BodySpec { params: vec![Buck::param("f", F, 8, Some(200e6), Some(check))], ..Buck::spec("Osc", F, 7) });
         b.carrier(body, Buck::carrier("clk", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 7, 20)).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 10, 22) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 10, 45);
+        let mut x = DigitalExpressionBuilder::new(b, F, 10, 45);
         let clk = x.carrier(0, ValueType::Bool);
         let toggled = x.unary(UnaryOp::Not, clk, ValueType::Bool);
         x.at(10, 57);
@@ -302,7 +302,7 @@ impl Buck {
     pub fn ref_ramp(b: &mut IrBuilder) -> BodyId {
         const F: &str = "control.msl";
         let body = b.body(Buck::spec("RefRamp", F, 22));
-        let word = ValueAliases::u(10);
+        let word = ValueAliases::unsigned(10);
         for (name, ty, role, init, line, column) in [
             ("tick", ValueType::Bool, CarrierRole::In, None, 22, 20),
             ("run", ValueType::Bool, CarrierRole::In, None, 22, 34),
@@ -313,13 +313,13 @@ impl Buck {
             b.carrier(body, Buck::carrier(name, ty, role, init, F, line, column)).expect("a body this builder handed out");
         }
         let (tick, run, target, reference, at_target) = (0, 1, 2, 3, 4);
-        let mut x = Dx::new(b, F, 24, 17);
+        let mut x = DigitalExpressionBuilder::new(b, F, 24, 17);
         let r = x.carrier(reference, word.clone());
         let t = x.carrier(target, word.clone());
         let same = x.bin(BinaryOp::Eq, r, t, ValueType::Bool);
         b.drive(body, Drive { carrier: at_target, value: same, after: None, origin: Buck::origin(F, 24, 5), element: None, path: vec![] }).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, tick, F, 27, 8);
-        let mut x = Dx::new(b, F, 30, 14);
+        let mut x = DigitalExpressionBuilder::new(b, F, 30, 14);
         let r = x.carrier(reference, word.clone());
         let t = x.carrier(target, word.clone());
         let above = x.bin(BinaryOp::GreaterThan, r, t, ValueType::Bool);
@@ -380,12 +380,12 @@ impl Buck {
             nodes: vec![BodyNode { name: "ain".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 19, 18) }],
             ..Buck::spec("Adc", F, 19)
         });
-        let word = ValueAliases::u(10);
+        let word = ValueAliases::unsigned(10);
         b.carrier(body, Buck::carrier("sample", ValueType::Bool, CarrierRole::In, None, F, 19, 33)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("code", word.clone(), CarrierRole::Out, Some(TypeConstant::Integer(0)), F, 19, 52)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("done", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 19, 76)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 28, 8);
-        let mut x = Dx::new(b, F, 29, 17);
+        let mut x = DigitalExpressionBuilder::new(b, F, 29, 17);
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
         let vref = x.param(0, ValueType::F64);
         let ratio = x.bin(BinaryOp::Div, v, vref, ValueType::F64);
@@ -436,7 +436,7 @@ impl Buck {
         });
         b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 9, 34)).expect("a body this builder handed out");
         // on above(v(a) - vth - hyst / 2.0) { d <- true; }
-        let mut x = Dx::new(b, F, 11, 14);
+        let mut x = DigitalExpressionBuilder::new(b, F, 11, 14);
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
         let vth = x.param(0, ValueType::F64);
         let over = x.bin(BinaryOp::Sub, v, vth, ValueType::F64);
@@ -479,7 +479,7 @@ impl Buck {
         b.carrier(body, Buck::carrier("d", ValueType::Bool, CarrierRole::In, None, F, 1, 32)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 44)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 2, 22);
-        let mut x = Dx::new(b, F, 2, 37);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 37);
         let d = x.carrier(1, ValueType::Bool);
         let commit = x.commit(2, d, None);
         Buck::reaction(b, body, vec![rise], vec![commit], vec![], F, 2);
@@ -498,13 +498,13 @@ impl Buck {
     /// ```
     pub fn setpoint_register(b: &mut IrBuilder) -> BodyId {
         const F: &str = "control.msl";
-        let u8_ = ValueAliases::u(8);
+        let u8_ = ValueAliases::unsigned(8);
         let body = b.body(Buck::spec("SetpointReg", F, 9));
         b.carrier(body, Buck::carrier("wr", ValueType::Bool, CarrierRole::In, None, F, 9, 27)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("data", u8_.clone(), CarrierRole::In, None, F, 9, 39)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("code", u8_.clone(), CarrierRole::Out, Some(TypeConstant::Integer(100)), F, 9, 60)).expect("a body this builder handed out");
         let rise = Buck::rise(b, body, 0, F, 11, 8);
-        let mut x = Dx::new(b, F, 12, 12);
+        let mut x = DigitalExpressionBuilder::new(b, F, 12, 12);
         let data = x.carrier(1, u8_.clone());
         let max = x.integer(168, u8_.clone());
         let capped = x.method(ValueMethod::Min, data, vec![max], u8_.clone());
@@ -548,7 +548,7 @@ impl Buck {
         let rev3 = Buck::rev3(b);
         let dithered = Buck::dithered_width(b, rev3);
         let body = b.body(Buck::spec("Dpwm", F, 40));
-        let (bit, u9, u3, u12) = (ValueType::Bool, ValueAliases::u(9), ValueAliases::u(3), ValueAliases::u(12));
+        let (bit, u9, u3, u12) = (ValueType::Bool, ValueAliases::unsigned(9), ValueAliases::unsigned(3), ValueAliases::unsigned(12));
         let no = || Some(TypeConstant::Bool(false));
         let zero = || Some(TypeConstant::Integer(0));
         for (name, ty, role, init, line, column) in [
@@ -576,7 +576,7 @@ impl Buck {
         let f9 = u9.clone();
 
         // sample = count == SAMPLE_COUNT;
-        let mut x = Dx::new(b, F, 51, 14);
+        let mut x = DigitalExpressionBuilder::new(b, F, 51, 14);
         let c = x.carrier(count, u9.clone());
         let at_zero = x.integer(0, u9.clone());
         let same = x.bin(BinaryOp::Eq, c, at_zero, fb.clone());
@@ -595,7 +595,7 @@ impl Buck {
             ("ls_next", fb.clone()),
         ];
         let (wrap, next, enabled, w, hs_trip, ls_trip, hs_next, off_at, ls_next) = (0, 1, 2, 3, 4, 5, 6, 7, 8);
-        let mut x = Dx::new(b, F, 57, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 57, 20);
         let mut stmts = Vec::new();
         // let wrap = count == N_PERIOD - 1;
         let c = x.carrier(count, u9.clone());
@@ -750,7 +750,7 @@ impl Buck {
     pub fn pid(b: &mut IrBuilder) -> BodyId {
         const F: &str = "control.msl";
         let body = b.body(Buck::spec("Pid", F, 46));
-        let (bit, u10, u12, i16_, i32_) = (ValueType::Bool, ValueAliases::u(10), ValueAliases::u(12), ValueAliases::i(16), ValueAliases::i(32));
+        let (bit, u10, u12, i16_, i32_) = (ValueType::Bool, ValueAliases::unsigned(10), ValueAliases::unsigned(12), ValueAliases::signed(16), ValueAliases::signed(32));
         let zero = || Some(TypeConstant::Integer(0));
         for (name, ty, role, init, line, column) in [
             ("tick", bit.clone(), CarrierRole::In, None, 46, 19),
@@ -771,7 +771,7 @@ impl Buck {
         let (e, p, d, u, u_max, windup) = (0, 1, 2, 3, 4, 5);
 
         // if !run { integ <- 0; deriv <- 0; e_prev <- 0; duty <- 0; }
-        let mut x = Dx::new(b, F, 57, 12);
+        let mut x = DigitalExpressionBuilder::new(b, F, 57, 12);
         let running = x.carrier(run, bit.clone());
         let stopped = x.unary(UnaryOp::Not, running, bit.clone());
         x.at(58, 13);
@@ -908,7 +908,7 @@ impl Buck {
             b.carrier(body, Buck::carrier(name, level.clone(), role, None, F, 74, column)).expect("a body this builder handed out");
         }
         for (target, own, other, line) in [(2, 0, 1, 76), (3, 1, 0, 77)] {
-            let mut x = Dx::new(b, F, line, 15);
+            let mut x = DigitalExpressionBuilder::new(b, F, line, 15);
             let cmd = x.carrier(own, ValueType::Bool);
             let blocker = x.carrier(other, ValueType::Bool);
             let not = x.unary(UnaryOp::Not, blocker, ValueType::Bool);
@@ -935,9 +935,9 @@ impl Buck {
         const F: &str = "switch.msl";
         let el = Buck::electrical(b);
         let ron = Buck::positive(b, F, 2, 30, 0);
-        let lower = Dx::new(b, F, 3, 32).param(0, ValueType::F64);
+        let lower = DigitalExpressionBuilder::new(b, F, 3, 32).param(0, ValueType::F64);
         let roff = Buck::bound(b, F, 3, 25, 1, BinaryOp::GreaterThan, lower);
-        let mut x = Dx::new(b, F, 5, 21);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 21);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let g = x.carrier(0, ValueType::Bool);
         let on = g;
@@ -969,21 +969,21 @@ impl Buck {
     /// `dpwm.msl:14`: `fn rev3(k: u3) -> u3 { ((k & 1) << 2) | (k & 2) | ((k >> 2) & 1) }`. A shift
     /// amount literal is `i32`, Rust's fallback for an unconstrained shift operand.
     pub fn rev3(b: &mut IrBuilder) -> FunctionId {
-        let k_ty = ValueAliases::u(3);
-        let mut x = Dx::new(b, "dpwm.msl", 14, 24);
+        let k_ty = ValueAliases::unsigned(3);
+        let mut x = DigitalExpressionBuilder::new(b, "dpwm.msl", 14, 24);
         let k = x.local(0, k_ty.clone());
-        let one = x.integer(1, ValueAliases::u(3));
+        let one = x.integer(1, ValueAliases::unsigned(3));
         let k_and_1 = x.bin(BinaryOp::BitAnd, k, one, k_ty.clone());
-        let two = x.integer(2, ValueAliases::i(32));
+        let two = x.integer(2, ValueAliases::signed(32));
         let shifted = x.bin(BinaryOp::Shl, k_and_1, two, k_ty.clone());
         let k = x.local(0, k_ty.clone());
-        let two_mask = x.integer(2, ValueAliases::u(3));
+        let two_mask = x.integer(2, ValueAliases::unsigned(3));
         let middle = x.bin(BinaryOp::BitAnd, k, two_mask, k_ty.clone());
         let high_low = x.bin(BinaryOp::BitOr, shifted, middle, k_ty.clone());
         let k = x.local(0, k_ty.clone());
-        let two = x.integer(2, ValueAliases::i(32));
+        let two = x.integer(2, ValueAliases::signed(32));
         let down = x.bin(BinaryOp::Shr, k, two, k_ty.clone());
-        let one = x.integer(1, ValueAliases::u(3));
+        let one = x.integer(1, ValueAliases::unsigned(3));
         let low = x.bin(BinaryOp::BitAnd, down, one, k_ty.clone());
         let body = x.bin(BinaryOp::BitOr, high_low, low, k_ty.clone());
         let origin = IrOrigin { file: "dpwm.msl".into(), line: 14, column: 1 };
@@ -1007,29 +1007,29 @@ impl Buck {
     /// }
     /// ```
     pub fn dithered_width(b: &mut IrBuilder, rev3: FunctionId) -> FunctionId {
-        let frame_ty = ValueAliases::u(3);
-        let width_ty = ValueAliases::u(9);
-        let mut x = Dx::new(b, "dpwm.msl", 19, 18);
-        let duty = x.local(0, ValueAliases::u(12));
-        let three = x.integer(3, ValueAliases::i(32));
-        let coarse = x.bin(BinaryOp::Shr, duty, three, ValueAliases::u(12));
-        let coarse = x.cast(coarse, ValueAliases::u(9), ValueAliases::u(9));
+        let frame_ty = ValueAliases::unsigned(3);
+        let width_ty = ValueAliases::unsigned(9);
+        let mut x = DigitalExpressionBuilder::new(b, "dpwm.msl", 19, 18);
+        let duty = x.local(0, ValueAliases::unsigned(12));
+        let three = x.integer(3, ValueAliases::signed(32));
+        let coarse = x.bin(BinaryOp::Shr, duty, three, ValueAliases::unsigned(12));
+        let coarse = x.cast(coarse, ValueAliases::unsigned(9), ValueAliases::unsigned(9));
         let let_coarse = x.let_(2, coarse);
         x.at(20, 16);
-        let duty = x.local(0, ValueAliases::u(12));
-        let seven = x.integer(7, ValueAliases::u(12));
-        let fine = x.bin(BinaryOp::BitAnd, duty, seven, ValueAliases::u(12));
-        let fine = x.cast(fine, ValueAliases::u(3), ValueAliases::u(3));
+        let duty = x.local(0, ValueAliases::unsigned(12));
+        let seven = x.integer(7, ValueAliases::unsigned(12));
+        let fine = x.bin(BinaryOp::BitAnd, duty, seven, ValueAliases::unsigned(12));
+        let fine = x.cast(fine, ValueAliases::unsigned(3), ValueAliases::unsigned(3));
         let let_fine = x.let_(3, fine);
         x.at(21, 5);
         let frame = x.local(1, frame_ty.clone());
         let rev = x.call(rev3, vec![frame], frame_ty.clone());
-        let fine = x.local(3, ValueAliases::u(3));
+        let fine = x.local(3, ValueAliases::unsigned(3));
         let cond = x.bin(BinaryOp::LessThan, rev, fine, ValueType::Bool);
-        let coarse = x.local(2, ValueAliases::u(9));
-        let one = x.integer(1, ValueAliases::u(9));
-        let wider = x.bin(BinaryOp::Add, coarse, one, ValueAliases::u(9));
-        let coarse = x.local(2, ValueAliases::u(9));
+        let coarse = x.local(2, ValueAliases::unsigned(9));
+        let one = x.integer(1, ValueAliases::unsigned(9));
+        let wider = x.bin(BinaryOp::Add, coarse, one, ValueAliases::unsigned(9));
+        let coarse = x.local(2, ValueAliases::unsigned(9));
         let width = x.if_(cond, wider, coarse, width_ty.clone());
         x.at(18, 52);
         let body = x.block(vec![let_coarse, let_fine], Some(width), width_ty.clone());
@@ -1037,13 +1037,13 @@ impl Buck {
         b.function(piperine_ir::BuildFunctionSpec {
             name: "dithered_width".into(),
             origin,
-            params: vec![Buck::local("duty", ValueAliases::u(12)), Buck::local("frame", frame_ty.clone())],
+            params: vec![Buck::local("duty", ValueAliases::unsigned(12)), Buck::local("frame", frame_ty.clone())],
             return_type: width_ty,
             locals: vec![
-                Buck::local("duty", ValueAliases::u(12)),
+                Buck::local("duty", ValueAliases::unsigned(12)),
                 Buck::local("frame", frame_ty),
-                Buck::local("coarse", ValueAliases::u(9)),
-                Buck::local("fine", ValueAliases::u(3)),
+                Buck::local("coarse", ValueAliases::unsigned(9)),
+                Buck::local("fine", ValueAliases::unsigned(3)),
             ],
             body,
         })

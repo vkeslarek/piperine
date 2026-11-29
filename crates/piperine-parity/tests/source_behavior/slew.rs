@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_parity::waveform::Waveform;
 use piperine_solver::prelude::NodeIdentifier;
 
@@ -20,7 +20,7 @@ impl SlewStepBench {
     /// `v(o)` over a transient to `stop` with the step cap `step`.
     fn output(stop: f64, step: f64) -> Waveform {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/operators/slew_step.msl");
-        let built = BuiltDesign::of(&Project::new(&path), "SlewStepBench");
+        let built = BuiltDesign::of(&ParityProject::new(&path), "SlewStepBench");
         let output_node = NodeIdentifier::Anonymous(built.ir.node_at("SlewStepBench.o").expect("node o").id().index());
         let (_, result) = built.run_with(stop, step);
         let accepted: Vec<_> = result.iter().collect();

@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use piperine_transpile::{Error, Rustc, Settings};
+use piperine_transpile::{TranspileError, Rustc, Settings};
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests here take turns.
@@ -35,7 +35,7 @@ fn a_missing_compiler_is_named_and_the_interpreter_is_offered() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("no-such-rustc");
     let err = Rustc::locate(&CompilerScript::settings(&missing)).expect_err("no compiler there");
-    assert!(matches!(err, Error::NoCompiler { .. }), "{err:?}");
+    assert!(matches!(err, TranspileError::NoCompiler { .. }), "{err:?}");
     let text = err.to_string();
     assert!(text.contains("rustc"), "{text}");
     assert!(text.contains("no-such-rustc"), "names where it looked: {text}");
@@ -50,7 +50,7 @@ fn a_compiler_below_1_85_is_refused_with_both_versions() {
     let old = dir.path().join("rustc");
     CompilerScript::script(&old, "printf 'rustc 1.70.0 (90c541806 2023-05-31)\\nbinary: rustc\\nrelease: 1.70.0\\n'");
     let err = Rustc::locate(&CompilerScript::settings(&old)).expect_err("1.70 is too old");
-    assert_eq!(err, Error::CompilerTooOld { found: "1.70.0".into(), required: "1.85" });
+    assert_eq!(err, TranspileError::CompilerTooOld { found: "1.70.0".into(), required: "1.85" });
     let text = err.to_string();
     assert!(text.contains("1.70.0") && text.contains("1.85"), "{text}");
 
@@ -103,7 +103,7 @@ fn the_compiler_is_run_directly_and_cargo_never() {
     std::fs::write(&src, "pub fn f( {").unwrap();
     let err = rustc.rlib(&src, &out).expect_err("bad source");
     match err {
-        Error::CompileFailed { stderr, source } => {
+        TranspileError::CompileFailed { stderr, source } => {
             assert!(stderr.contains("error"), "{stderr}");
             assert_eq!(source, src);
         }

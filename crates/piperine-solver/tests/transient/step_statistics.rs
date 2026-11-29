@@ -10,12 +10,12 @@ use piperine_device_fixtures::mixed;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{
-    CircuitBuilder, Context, SolverStats, TransientAnalysisOptions, TransientAnalysisResult,
+    CircuitBuilder, AnalysisContext, SolverStats, TransientAnalysisOptions, TransientAnalysisResult,
 };
 use piperine_solver::protocol::{
-    Advance, Attempt, Ended, LandingCause, ProposalBound, Protocol, ProtocolOptions, StepEnd, StepStatistics,
+    SideAdvance, Attempt, Ended, SideLandingCause, ProposalBound, Protocol, ProtocolOptions, StepEnd, StepStatistics,
 };
 
 /// One second per tick: a time and its tick are the same number.
@@ -48,12 +48,12 @@ impl Scenario {
             mixed::BitDigitalToAnalog::module(),
             "dac",
             &[("vref", ParamValue::Real(1.0))],
-            &[Port::Net("code".to_string()), Port::Node(source.clone())],
+            &[BindPort::Net("code".to_string()), BindPort::Node(source.clone())],
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &source, &output);
         CircuitBuilding::add_capacitor(&mut builder, "c1", 1.0e-7, &output, &ground);
         let mut circuit = builder.build().expect("build");
-        let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-4, 1.0e-6), Context::default()).expect("tran");
+        let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
         solver.schedule_write(2.0e-6, "code", ParamValue::Bool(true));
         solver.solve().expect("solve")
     }
@@ -73,14 +73,14 @@ impl Scenario {
             circuit::SineSource::module(),
             "vsin",
             &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1000.0))],
-            &[Port::Node(top.clone()), Port::Node(ground.clone())],
+            &[BindPort::Node(top.clone()), BindPort::Node(ground.clone())],
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &top, &mid);
         CircuitBuilding::add_capacitor(&mut builder, "c1", 1.0e-7, &mid, &ground);
         add_devices(&mut builder);
         let mut circuit = builder.build().expect("build");
         circuit
-            .transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5), Context::default())
+            .transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5), AnalysisContext::default())
             .expect("tran")
             .solve()
             .expect("solve")
@@ -96,18 +96,18 @@ impl Scenario {
 fn the_protocol_counts_one_landing_of_each_cause() {
     let (mut discrete, mut analog) = Scenario::sides();
     let causes = [
-        LandingCause::AnalogReadChanged,
-        LandingCause::ContinuousRead,
-        LandingCause::DeclaredReach,
-        LandingCause::Irreversible,
-        LandingCause::HostWaiter,
+        SideLandingCause::AnalogReadChanged,
+        SideLandingCause::ContinuousRead,
+        SideLandingCause::DeclaredReach,
+        SideLandingCause::Irreversible,
+        SideLandingCause::HostWaiter,
     ];
     for (index, cause) in causes.iter().enumerate() {
-        discrete.advances.push_back(Advance::Landing { tick: index as i64 + 1, cause: *cause });
+        discrete.advances.push_back(SideAdvance::Landing { tick: index as i64 + 1, cause: *cause });
     }
     // after the five landings (now = 5): a crossing step, a step at max_step, a capped step, the
     // controller's own and the stop
-    discrete.advances.extend([Advance::Reached; 5]);
+    discrete.advances.extend([SideAdvance::Reached; 5]);
     analog.proposals.extend([10.0, 10.0, 10.0, 10.0, 10.0, 7.0, 7.0, 8.0, 9.0, 10.0]);
     analog.bounds.extend([ProposalBound::Controller; 6]);
     analog.bounds.extend([ProposalBound::MaxStep, ProposalBound::Cap, ProposalBound::Controller, ProposalBound::Stop]);
@@ -186,8 +186,8 @@ fn a_step_at_max_step_is_counted() {
     CircuitBuilding::add_voltage_source(&mut builder, "v1", 1.0, &top, &ground);
     CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &top, &ground);
     let mut circuit = builder.build().expect("build");
-    let options = TransientAnalysisOptions::new(1.0e-4, 1.0e-6).with_dt_max(1.0e-5);
-    let result = circuit.transient(options, Context::default()).expect("tran").solve().expect("solve");
+    let options = TransientAnalysisOptions::new(1.0e-4, 1.0e-6).with_max_time_step(1.0e-5);
+    let result = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
     assert!(result.stats.steps_at_max_step > 0, "a circuit with no dynamics grows to max_step");
     assert_eq!(result.stats.steps_at_max_step as u64, result.statistics().ended(StepEnd::MaxStep));
 }

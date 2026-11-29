@@ -8,8 +8,8 @@
 
 use piperine_ir::{ExpressionId, FunctionId, ValueType};
 
-use crate::Error;
-use crate::print::expression::{Piece, Prec};
+use crate::TranspileError;
+use crate::print::expression::{ExpressionPiece, Precedence};
 use crate::print::{AnalogPrinter, ExpressionPrinter};
 
 impl ExpressionPrinter<'_> {
@@ -19,7 +19,7 @@ impl ExpressionPrinter<'_> {
     }
 
     /// The expression of `Expr::Resolve`: a block that gathers the present drives and calls the instance of their count.
-    pub(super) fn resolve_piece(&self, e: ExpressionId, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) -> Result<Piece, Error> {
+    pub(super) fn resolve_piece(&self, e: ExpressionId, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) -> Result<ExpressionPiece, TranspileError> {
         let Some(reads) = self.analog.as_ref() else { return Err(self.unsupported(e, "a resolve of drives")) };
         let mut gathered: Vec<(String, String)> = Vec::new();
         for (k, carrier) in drives.iter().enumerate() {
@@ -38,7 +38,7 @@ impl ExpressionPrinter<'_> {
         let driven = self.type_of(driven)?;
         if gathered.is_empty() {
             // no drive to gather: the instance of no drive, its empty array typed so that the call fixes its `Real`
-            return Ok(Piece::new(self.call_text(*first, vec![format!("[<{driven}>::default(); 0]")]), Prec::Atom));
+            return Ok(ExpressionPiece::new(self.call_text(*first, vec![format!("[<{driven}>::default(); 0]")]), Precedence::Atom));
         }
         let mut text = format!("{{ let mut present_ = [<{driven}>::default(); {}]; let mut count_ = 0usize; ", gathered.len());
         for (value, driving) in &gathered {
@@ -50,6 +50,6 @@ impl ExpressionPrinter<'_> {
             text.push_str(&format!("{count} => {}, ", self.call_text(*function, vec![format!("[{}]", elements.join(", "))])));
         }
         text.push_str("_ => unreachable!(\"more drives present than drives\") } }");
-        Ok(Piece::new(text, Prec::Atom))
+        Ok(ExpressionPiece::new(text, Precedence::Atom))
     }
 }

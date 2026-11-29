@@ -6,20 +6,20 @@
 
 use std::collections::BTreeSet;
 
-use crate::engine::{Digital, Horizon, Mode, Outcome};
-use crate::landing::{LandingCause, LandingTest};
-use crate::net::{NetId, NetKind};
+use crate::engine::{EngineDigital, EngineHorizon, EngineMode, EngineOutcome};
+use crate::landing::{DigitalLandingCause, LandingTest};
+use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
-use crate::queue::{Instant, Writer};
-use crate::run::{Ambient, Firing, FunctionRun, Phase, ReactionRun};
-use crate::tick::Tick;
+use crate::queue::{Instant, QueueWriter};
+use crate::run::{RunAmbient, Firing, FunctionRun, Phase, ReactionRun};
+use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 
 /// How a pass over an instant ended.
 pub(crate) enum Stepped {
-    Done(Outcome),
+    Done(EngineOutcome),
     /// A look-ahead stopped: the instant is a landing, for `cause`.
-    Landing { cause: LandingCause },
+    Landing { cause: DigitalLandingCause },
 }
 
 /// What the settle phase of an instant reported (`Digital::settle_phase`).
@@ -27,14 +27,14 @@ struct SettlePhase {
     /// A reaction of the phase returned `FINISH`.
     finish: bool,
     /// The nets that fired in the phase.
-    fired: BTreeSet<NetId>,
+    fired: BTreeSet<DigitalNetId>,
     /// The analog-read nets the phase's functions changed.
-    boundary: BTreeSet<NetId>,
+    boundary: BTreeSet<DigitalNetId>,
 }
 
 /// One discrete net as the commits due at a microstep left it.
 struct Settled {
-    net: NetId,
+    net: DigitalNetId,
     /// The element of an array net the commits are to.
     element: Option<u64>,
     /// The whole net: its value before the microstep, each commit's bytes laid over it in order.
@@ -49,19 +49,19 @@ struct Settled {
 #[derive(Default)]
 struct Reached {
     /// The nets the analog side reads that changed.
-    boundary: BTreeSet<NetId>,
+    boundary: BTreeSet<DigitalNetId>,
     /// The nets whose event fired.
-    fired: BTreeSet<NetId>,
+    fired: BTreeSet<DigitalNetId>,
 }
 
-impl Digital {
+impl EngineDigital {
     /// The discrete functions of the engine as a run over its plan, store, dirty set and observations.
     fn function_run(&mut self) -> FunctionRun<'_> {
-        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.obs)
+        FunctionRun::new(&self.plan, &mut self.store, &mut self.dirty, &mut self.observation)
     }
 
     /// The reactions of the engine's microstep `here`, reading `samples` and `ambient`.
-    fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a Ambient, here: Instant) -> ReactionRun<'a> {
+    fn reaction_run<'a>(&'a mut self, samples: &'a [f64], ambient: &'a RunAmbient, here: Instant) -> ReactionRun<'a> {
         ReactionRun {
             plan: &mut self.plan,
             store: &self.store,
@@ -69,7 +69,7 @@ impl Digital {
             ambient,
             at: here,
             queue: &mut self.queue,
-            observer: &mut self.obs,
+            observer: &mut self.observation,
             call: &mut self.call,
             settle_commits: &mut self.settle_commits,
         }
@@ -83,7 +83,7 @@ impl Digital {
     fn apply_due(&mut self, here: Instant) -> Vec<Settled> {
         let mut settled: Vec<Settled> = Vec::new();
         for p in self.queue.take_due(here) {
-            if self.plan.nets[p.net.0 as usize].kind == NetKind::Event {
+            if self.plan.nets[p.net.0 as usize].kind == DigitalNetKind::Event {
                 self.function_run().fire_net(p.net, here);
                 continue;
             }
@@ -101,7 +101,7 @@ impl Digital {
             let offset = p.offset as usize;
             let s = &mut settled[at];
             s.bytes[offset..offset + p.bytes.len()].copy_from_slice(&p.bytes);
-            s.host |= p.writer == Writer::Host;
+            s.host |= p.writer == QueueWriter::Host;
         }
         for s in &mut settled {
             s.changed = match s.element {
@@ -114,9 +114,9 @@ impl Digital {
 
     /// `HORIZON`: the last tick before the earliest pending commit and before `limit`, never
     /// before the instant itself (abi.md §5 R5).
-    pub(crate) fn horizon(&self, at: Tick, limit: Tick) -> Tick {
+    pub(crate) fn horizon(&self, at: DigitalTick, limit: DigitalTick) -> DigitalTick {
         let next = self.queue.next_due().map_or(limit, |(t, _)| t.min(limit));
-        Tick(next.0.saturating_sub(1)).max(at)
+        DigitalTick(next.0.saturating_sub(1)).max(at)
     }
 
     /// Runs the instant `at`: the commits due at (at, 0), then microsteps until quiet. `samples`
@@ -124,11 +124,11 @@ impl Digital {
     /// `limit.crossing` for one a `CROSS` watch can reach, `limit.stop` for the rest.
     pub fn run_instant(
         &mut self,
-        at: Tick,
+        at: DigitalTick,
         samples: &[f64],
-        limit: Horizon,
-        mode: Mode,
-    ) -> Result<Outcome, DigitalError> {
+        limit: EngineHorizon,
+        mode: EngineMode,
+    ) -> Result<EngineOutcome, DigitalError> {
         match self.microsteps(at, samples, limit, mode, false)? {
             Stepped::Done(outcome) => Ok(outcome),
             Stepped::Landing { .. } => unreachable!("only a look-ahead stops at a landing"),
@@ -141,14 +141,14 @@ impl Digital {
     /// `IRREVERSIBLE`; the caller restores its checkpoint.
     pub(crate) fn microsteps(
         &mut self,
-        at: Tick,
+        at: DigitalTick,
         samples: &[f64],
-        limit: Horizon,
-        mode: Mode,
+        limit: EngineHorizon,
+        mode: EngineMode,
         lookahead: bool,
     ) -> Result<Stepped, DigitalError> {
         self.now = at;
-        let mut out = Outcome::default();
+        let mut out = EngineOutcome::default();
         let mut reached = Reached::default();
         // a transient instant run for the owner records the values its analog-read nets pass through
         let tracks_passing = !lookahead && !mode.is_static;
@@ -163,11 +163,11 @@ impl Digital {
             }
             let ran = self.reaction_run(samples, &ambient, here).run(Phase::Microstep)?;
             out.finish |= ran.finish;
-            self.obs.flush();
+            self.observation.flush();
             out.microsteps = n + 1;
 
             // A host waiter's event fired: suspend until the host has answered (abi.md §5 R7).
-            let host_events: Vec<NetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
+            let host_events: Vec<DigitalNetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
             if !lookahead && !host_events.is_empty() {
                 return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), host_events, reached, out)));
             }
@@ -177,7 +177,7 @@ impl Digital {
             if !self.live_at(next) {
                 // what is left for this instant applies as it exits
                 self.apply_due(next);
-                self.obs.flush();
+                self.observation.flush();
                 break;
             }
             if (n + 1) as usize >= self.limits.max_delta_cycles {
@@ -201,7 +201,7 @@ impl Digital {
 
     /// Opens the microstep `here`: the commits due at it apply (a write to a host param is noted in `out`), the
     /// reaction counter starts again, and the ambient values (the horizons bounded by `limit`) are read.
-    fn begin_microstep(&mut self, here: (Tick, u32), limit: Horizon, mode: Mode, out: &mut Outcome) -> Ambient {
+    fn begin_microstep(&mut self, here: (DigitalTick, u32), limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> RunAmbient {
         let at = here.0;
         self.store.begin_microstep();
         self.call = 0;
@@ -216,13 +216,13 @@ impl Digital {
     }
 
     /// Whether a commit to a net that is not QUIET is due at `next`: the instant runs another microstep.
-    fn live_at(&self, next: (Tick, u32)) -> bool {
+    fn live_at(&self, next: (DigitalTick, u32)) -> bool {
         self.queue.due_at(next).any(|p| !self.plan.nets[p.net.0 as usize].is_quiet())
     }
 
     /// The instant suspended for the host's waiters (abi.md §5 R7): it resumes at the microstep `resume`, and what it
     /// reached so far is reported with the `host_events` that fired.
-    fn suspended_for_host(&mut self, resume: (Tick, u32), host_events: Vec<NetId>, reached: Reached, mut out: Outcome) -> Outcome {
+    fn suspended_for_host(&mut self, resume: (DigitalTick, u32), host_events: Vec<DigitalNetId>, reached: Reached, mut out: EngineOutcome) -> EngineOutcome {
         self.suspended = Some(resume);
         out.boundary = self.analog_values(reached.boundary);
         out.fired = reached.fired.into_iter().collect();
@@ -232,12 +232,12 @@ impl Digital {
     }
 
     /// Each net of `boundary` with the value the analog side reads.
-    fn analog_values(&self, boundary: BTreeSet<NetId>) -> Vec<(NetId, Vec<u8>)> {
+    fn analog_values(&self, boundary: BTreeSet<DigitalNetId>) -> Vec<(DigitalNetId, Vec<u8>)> {
         boundary.into_iter().map(|n| (n, self.store.analog_value(n, &self.plan.nets[n.0 as usize]))).collect()
     }
 
     /// The outcome of an instant that is done: the nets it reached, as the analog side reads them, and the settle commits.
-    fn report(&self, reached: Reached, mut out: Outcome) -> Stepped {
+    fn report(&self, reached: Reached, mut out: EngineOutcome) -> Stepped {
         out.boundary = self.analog_values(reached.boundary);
         out.fired = reached.fired.into_iter().collect();
         out.settle_boundary = self.settle_commits.boundary(&self.plan.nets, &self.store);
@@ -245,7 +245,7 @@ impl Digital {
     }
 
     /// In a look-ahead, the landing the time-point test (abi.md §5 R4) finds after a microstep's functions, if any.
-    fn landing_after_functions(&self, lookahead: bool, analog_now: bool) -> Option<LandingCause> {
+    fn landing_after_functions(&self, lookahead: bool, analog_now: bool) -> Option<DigitalLandingCause> {
         if !lookahead {
             return None;
         }
@@ -255,7 +255,7 @@ impl Digital {
 
     /// The microstep an instant at `at` starts at. An instant suspended for the host's waiters (or reopened) continues
     /// where it stopped, with what its nets passed through so far; a new instant starts the record again.
-    fn resume_microstep(&mut self, at: Tick, lookahead: bool) -> u32 {
+    fn resume_microstep(&mut self, at: DigitalTick, lookahead: bool) -> u32 {
         let resumed = match self.suspended.take() {
             Some((tick, microstep)) if tick == at && !lookahead => Some(microstep),
             _ => None,
@@ -271,7 +271,7 @@ impl Digital {
     fn scan_nets(&mut self, tracks_passing: bool, reached: &mut Reached) -> bool {
         let mut analog_now = false;
         for (i, spec) in self.plan.nets.iter().enumerate() {
-            let id = NetId(i as u32);
+            let id = DigitalNetId(i as u32);
             if self.store.fired(id) {
                 reached.fired.insert(id);
             }
@@ -288,7 +288,7 @@ impl Digital {
     }
 
     /// The `E0501` of an instant at `at` that is still not quiet at the microstep `next`: the nets due there.
-    fn not_quiet(&self, at: Tick, next: (Tick, u32)) -> DigitalError {
+    fn not_quiet(&self, at: DigitalTick, next: (DigitalTick, u32)) -> DigitalError {
         let mut nets: Vec<String> = self
             .queue
             .due_at(next)
@@ -306,7 +306,7 @@ impl Digital {
     /// the reactions whose event pins fired. Every reaction that runs is `on_settle` whatever its
     /// head names (§13 rule 14), and the phase's records are stamped `(at, last)`, the last
     /// microstep the instant ran (§19 Resolution).
-    fn settle_phase(&mut self, at: Tick, last: u32, samples: &[f64], limit: Horizon, mode: Mode) -> Result<SettlePhase, DigitalError> {
+    fn settle_phase(&mut self, at: DigitalTick, last: u32, samples: &[f64], limit: EngineHorizon, mode: EngineMode) -> Result<SettlePhase, DigitalError> {
         let here = (at, last);
         self.store.begin_microstep();
         self.call = 0;
@@ -320,7 +320,7 @@ impl Digital {
         ambient.crossing_horizon = self.horizon(at, limit.crossing);
         self.function_run().run(here, &ambient)?;
         for (i, spec) in self.plan.nets.iter().enumerate() {
-            let id = NetId(i as u32);
+            let id = DigitalNetId(i as u32);
             if self.store.fired(id) {
                 phase.fired.insert(id);
             }
@@ -333,7 +333,7 @@ impl Digital {
         // what the phase left for the instant, its records, applies as the instant exits, as at the
         // end of the loop: a record left queued would be a commit due at this tick forever
         self.apply_due((at, last + 1));
-        self.obs.flush();
+        self.observation.flush();
         Ok(phase)
     }
 }

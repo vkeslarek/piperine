@@ -38,7 +38,7 @@ impl SvgSeries {
 }
 
 #[test]
-fn the_divider_with_r2_at_1k_gives_5() {
+fn the_divider_with_second_resistance_at_one_kiloohm_gives_5() {
     // CLI-10 AC 4: divider.msl is 10 V over r1 = 1k and r2 = 3k; `--param r2.r=1000` makes it
     // 10 * 1000 / (1000 + 1000) = 5 for `Divider.mid`, and `5.000000e0` in the table
     let divider = ProjectDirectory::twin("divider.msl");
@@ -271,7 +271,7 @@ struct CommandLine;
 
 impl CommandLine {
     /// The settings the flags `args` of `piperine run` give, as the command line reads them.
-    fn flags(args: &[&str]) -> piperine_api::Overrides {
+    fn flags(args: &[&str]) -> piperine_api::RequestOverrides {
         let line: Vec<&str> = ["piperine", "run", "x"].iter().chain(args).copied().collect();
         match piperine_cli::Cli::parse(line) {
             Ok(piperine_cli::Invocation::Run { overrides, .. }) => overrides,

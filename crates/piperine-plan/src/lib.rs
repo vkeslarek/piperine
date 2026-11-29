@@ -17,11 +17,11 @@ mod widths;
 
 pub use array::ArrayPin;
 pub use composite::{CompositeLayout, CompositeLeaf};
-pub use derive::{Binding, DerivePlan, ParamReads};
+pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
 pub use error::PlanError;
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
-pub use netlist::{Modules, Netlist};
+pub use netlist::{Modules, PlanNetlist};
 pub use pin::PinLayout;
-pub use plan::{BodyPlan, DelayedPins, FunctionPlan, Mode, Pins, ResolvedPins, Source, Target, Term};
+pub use plan::{BodyPlan, DelayedPins, FunctionPlan, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;
 pub use widths::NumberLayout;

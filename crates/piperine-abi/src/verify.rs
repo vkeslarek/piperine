@@ -18,7 +18,7 @@ pub struct Mismatch {
 
 /// The verifier's answer for one function at one point.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Verdict {
+pub enum VerifyVerdict {
     /// Every declared partial agrees with its finite difference.
     Exact,
     /// The function writes limit input `limit` and its `LIMITED` differs from
@@ -27,7 +27,7 @@ pub enum Verdict {
     Mismatch(Vec<Mismatch>),
 }
 
-impl Verdict {
+impl VerifyVerdict {
     /// The little-endian `f64` at byte `at` of `bytes`.
     fn f64_at(bytes: &[u8], at: u32) -> f64 {
         let at = at as usize;
@@ -42,7 +42,7 @@ impl Verdict {
     /// finite difference is a mismatch, never a pass.
     /// A function that faults at the point returns its `CallError`.
     /// Kept for the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`).
-    pub fn of_partials(handle: &Handle, k: u32, input: &[Vec<u8>], rel_tol: f64) -> Result<Verdict, CallError> {
+    pub fn of_partials(handle: &Handle, k: u32, input: &[Vec<u8>], rel_tol: f64) -> Result<VerifyVerdict, CallError> {
         let shape = handle.shape();
         let f = shape.functions.get(k as usize).ok_or_else(|| CallError {
             status: crate::raw::status::FAULT,
@@ -73,7 +73,7 @@ impl Verdict {
             if let Some(l) = limited
                 && Self::f64_at(&out[j], 0) != Self::f64_at(&out[l], 0)
             {
-                return Ok(Verdict::Skipped { limit: c.index });
+                return Ok(VerifyVerdict::Skipped { limit: c.index });
             }
         }
 
@@ -100,6 +100,6 @@ impl Verdict {
                 mismatches.push(Mismatch { partial: i as u32, declared, finite });
             }
         }
-        Ok(if mismatches.is_empty() { Verdict::Exact } else { Verdict::Mismatch(mismatches) })
+        Ok(if mismatches.is_empty() { VerifyVerdict::Exact } else { VerifyVerdict::Mismatch(mismatches) })
     }
 }

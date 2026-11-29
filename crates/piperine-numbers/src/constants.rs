@@ -15,7 +15,7 @@ const GUARD_BITS: u32 = 32;
 
 /// Which constant a cache entry holds.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Constant {
+enum NumberConstant {
     /// The ratio of a circle's circumference to its diameter.
     Pi,
     /// The natural logarithm of 2.
@@ -29,8 +29,8 @@ struct ConstantCache;
 
 impl ConstantCache {
     /// The process-wide table.
-    fn table() -> &'static Mutex<HashMap<(Constant, u32), Interval>> {
-        static TABLE: OnceLock<Mutex<HashMap<(Constant, u32), Interval>>> = OnceLock::new();
+    fn table() -> &'static Mutex<HashMap<(NumberConstant, u32), Interval>> {
+        static TABLE: OnceLock<Mutex<HashMap<(NumberConstant, u32), Interval>>> = OnceLock::new();
         TABLE.get_or_init(|| Mutex::new(HashMap::new()))
     }
 }
@@ -41,21 +41,21 @@ pub struct ReferenceConstants;
 impl ReferenceConstants {
     /// pi, to `precision` bits (the interval is much narrower than two units in the last place).
     pub fn pi(precision: u32) -> Interval {
-        Self::cached(Constant::Pi, precision)
+        Self::cached(NumberConstant::Pi, precision)
     }
 
     /// ln 2, to `precision` bits.
     pub fn ln_two(precision: u32) -> Interval {
-        Self::cached(Constant::LnTwo, precision)
+        Self::cached(NumberConstant::LnTwo, precision)
     }
 
     /// ln 10, to `precision` bits.
     pub fn ln_ten(precision: u32) -> Interval {
-        Self::cached(Constant::LnTen, precision)
+        Self::cached(NumberConstant::LnTen, precision)
     }
 
     /// The cached value of a constant, computed on first use.
-    fn cached(constant: Constant, precision: u32) -> Interval {
+    fn cached(constant: NumberConstant, precision: u32) -> Interval {
         // Precisions round up to a multiple of 256 bits so nearby requests share one entry; the
         // interval is only narrower than asked.
         let precision = precision.div_ceil(256) * 256;
@@ -67,9 +67,9 @@ impl ReferenceConstants {
         }
         let working = precision + GUARD_BITS;
         let value = match constant {
-            Constant::Pi => Self::compute_pi(working),
-            Constant::LnTwo => Self::compute_ln_two(working),
-            Constant::LnTen => Self::compute_ln_ten(working),
+            NumberConstant::Pi => Self::compute_pi(working),
+            NumberConstant::LnTwo => Self::compute_ln_two(working),
+            NumberConstant::LnTen => Self::compute_ln_ten(working),
         };
         if let Ok(mut guard) = ConstantCache::table().lock() {
             guard.insert(key, value.clone());

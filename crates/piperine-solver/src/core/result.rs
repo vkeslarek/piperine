@@ -1,6 +1,6 @@
 //! Analysis result containers handed back to hosts (waveforms, operating points).
 use piperine_analog_solver::netlist::{BranchIdentifier, AnalogVariable, NodeIdentifier};
-use crate::core::net::Net;
+use crate::core::net::CoreNet;
 use crate::protocol::StepStatistics;
 use ndarray::Array2;
 use num_complex::Complex;
@@ -35,18 +35,18 @@ pub struct SolverStats {
     /// Accepted steps whose size is the analog side's `max_step`.
     pub steps_at_max_step: usize,
     /// Steps retaken at `dt_min` after a larger attempt failed.
-    pub dt_min_floor_hits: usize,
+    pub min_time_step_floor_hits: usize,
     /// Steps accepted at `dt_min` although they fail the truncation test (nothing smaller is
     /// allowed, and ngspice does not fail those either).
     pub floor_accepts: usize,
-    pub dt_min: f64,
-    pub dt_max: f64,
+    pub min_time_step: f64,
+    pub max_time_step: f64,
     // Homotopy / convergence strategy
     pub homotopy_strategy: Option<String>,
     pub homotopy_levels: usize,
     // Timing (nanoseconds)
-    pub assembly_time_ns: u64,
-    pub solve_time_ns: u64,
+    pub assembly_time_nanoseconds: u64,
+    pub solve_time_nanoseconds: u64,
 }
 
 #[derive(Debug)]
@@ -89,7 +89,7 @@ impl DcAnalysisResult {
     /// hosts, diagnostics, and result mappers. Returns `None` for any net
     /// the result does not cover (pseudo nets like ground, or unmapped
     /// digital nets — those live on a separate path).
-    pub fn get_net(&self, net: &Net) -> Option<f64> {
+    pub fn get_net(&self, net: &CoreNet) -> Option<f64> {
         let var = net.analog_variable()?;
         self.values.get(var).copied()
     }
@@ -153,7 +153,7 @@ impl TransientAnalysisResult {
     /// transient, not a panic.
     pub fn final_step(&self) -> Result<&TransientStep> {
         self.values.last().ok_or_else(|| {
-            piperine_analog_solver::error::Error::simple(
+            piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
                 "the run recorded no step, so it has no final state",
             )
@@ -240,7 +240,7 @@ impl DigitalNets {
 /// step bound of the accepted solution.
 #[derive(Debug, Clone)]
 pub(crate) struct ReentryState {
-    pub(crate) digital: piperine_digital_solver::engine::Checkpoint,
+    pub(crate) digital: piperine_digital_solver::engine::EngineCheckpoint,
     /// Every net's bytes, by net id.
     pub(crate) nets: Arc<DigitalNets>,
     pub(crate) assembly: piperine_analog_solver::device::AssemblySnapshot,
@@ -257,9 +257,9 @@ pub(crate) struct ReentryState {
 #[derive(Debug, Clone)]
 pub(crate) struct AnalogResume {
     newton: piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64>,
-    dt: f64,
-    prev_h: f64,
-    last_dt: f64,
+    time_step: f64,
+    prev_time_step: f64,
+    last_time_step: f64,
     last_step_accepted: bool,
     restart_pending: bool,
     last_read_jump: bool,
@@ -269,31 +269,31 @@ pub(crate) struct AnalogResume {
 impl AnalogResume {
     pub(crate) fn new(
         newton: piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64>,
-        dt: f64,
-        prev_h: f64,
-        last_dt: f64,
+        time_step: f64,
+        prev_time_step: f64,
+        last_time_step: f64,
         last_step_accepted: bool,
         restart_pending: bool,
         last_read_jump: bool,
         stepper: piperine_analog_solver::convergence::StepperMemory,
     ) -> Self {
-        Self { newton, dt, prev_h, last_dt, last_step_accepted, restart_pending, last_read_jump, stepper }
+        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, restart_pending, last_read_jump, stepper }
     }
 
     pub(crate) fn newton(&self) -> &piperine_analog_solver::math::circular_array::CircularArrayBuffer2<f64> {
         &self.newton
     }
 
-    pub(crate) fn dt(&self) -> f64 {
-        self.dt
+    pub(crate) fn time_step(&self) -> f64 {
+        self.time_step
     }
 
-    pub(crate) fn prev_h(&self) -> f64 {
-        self.prev_h
+    pub(crate) fn prev_time_step(&self) -> f64 {
+        self.prev_time_step
     }
 
-    pub(crate) fn last_dt(&self) -> f64 {
-        self.last_dt
+    pub(crate) fn last_time_step(&self) -> f64 {
+        self.last_time_step
     }
 
     pub(crate) fn last_step_accepted(&self) -> bool {
@@ -351,8 +351,8 @@ impl TransientStep {
     /// Read the digital net's bytes by [`Net`]. Returns `None` for analog and
     /// pseudo nets, or for digital nets that were not recorded this step.
     /// Kept for a host that reads one discrete net of a step.
-    pub fn digital_net(&self, net: &Net) -> Option<&[u8]> {
-        if !matches!(net.kind(), crate::core::net::NetKind::Digital) {
+    pub fn digital_net(&self, net: &CoreNet) -> Option<&[u8]> {
+        if !matches!(net.kind(), crate::core::net::CoreNetKind::Digital) {
             return None;
         }
         self.digital(net.dense()?)
@@ -406,7 +406,7 @@ impl TransientStep {
 
     /// Read the analog value by [`Net`] (the unified naming layer). Returns
     /// `None` for digital and pseudo nets.
-    pub fn get_net(&self, net: &Net) -> Option<f64> {
+    pub fn get_net(&self, net: &CoreNet) -> Option<f64> {
         let var = net.analog_variable()?;
         self.values.get(var).copied()
     }
@@ -480,7 +480,7 @@ impl AcAnalysisStep {
 
     /// Read the small-signal value by [`Net`]. Returns `None` for digital
     /// and pseudo nets — those have no AC representation here.
-    pub fn get_net(&self, net: &Net) -> Option<&Complex<f64>> {
+    pub fn get_net(&self, net: &CoreNet) -> Option<&Complex<f64>> {
         let var = net.analog_variable()?;
         self.values.get(var)
     }
@@ -491,13 +491,13 @@ pub struct NoiseContribution {
     pub element: String,
     pub source: String,
     pub kind: NoiseKind,
-    pub integrated_sq: f64,
+    pub integrated_squared: f64,
     pub psd: Vec<f64>,
 }
 
 pub struct NoiseAnalysisResult {
     pub frequencies: Vec<f64>,
-    pub out_noise_sq: Vec<f64>,
+    pub out_noise_squared: Vec<f64>,
     pub integrated_noise: f64,
     /// The band total of the output noise, V or A RMS, as ngspice's `onoise_total`: the root of
     /// the sum, over the sources, of each source's power-law integral
@@ -507,7 +507,7 @@ pub struct NoiseAnalysisResult {
     pub output_total: f64,
     /// With an input instance: the output density referred to the input, `out_noise_sq / |H_in|²`
     /// at each frequency (A²/Hz or V²/Hz of the input's own quantity).
-    pub input_noise_sq: Option<Vec<f64>>,
+    pub input_noise_squared: Option<Vec<f64>>,
     /// With an input instance: the band total of the input-referred noise, `inoise_total`, by the
     /// same per-source power-law rule as [`output_total`](Self::output_total).
     pub input_total: Option<f64>,
@@ -585,11 +585,11 @@ pub struct SpResult {
     pub frequencies: Vec<f64>,
     /// `s[k]` is the `n_ports × n_ports` matrix at `frequencies[k]`,
     /// `s[k][[i, j]] = S_ij` (port `i` response / port `j` excitation).
-    pub s: Vec<Array2<Complex<f64>>>,
+    pub scattering: Vec<Array2<Complex<f64>>>,
     /// Reference impedance of each port, indexed by port position (not
     /// necessarily the declared `num`).
-    pub z0: Vec<f64>,
-    pub n_ports: usize,
+    pub reference_impedance: Vec<f64>,
+    pub port_count: usize,
 }
 
 impl std::fmt::Display for TransferType {

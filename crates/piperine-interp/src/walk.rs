@@ -19,13 +19,13 @@ use piperine_ir::{
     Body, ExpressionId, Ir, Terminal, 
 };
 
-use crate::dual::Dual;
-use piperine_plan::Mode;
+use crate::dual::InterpreterDual;
+use piperine_plan::PlanMode;
 
 /// What an expression evaluates to.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Value {
-    Real(Dual),
+pub enum WalkValue {
+    Real(InterpreterDual),
     Bool(bool),
     Unit,
     /// A cell the running function does not declare as a read, or a value computed from one.
@@ -37,41 +37,41 @@ pub enum Value {
 /// The values an analog walk reads: one per body node, branch flow pin, site and ambient. `None`
 /// is a cell the running function does not read.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Frame {
-    pub nodes: Vec<Option<Dual>>,
+pub(crate) struct WalkFrame {
+    pub nodes: Vec<Option<InterpreterDual>>,
     /// The private flow pin of each branch (potential branches only).
-    pub flows: Vec<Option<Dual>>,
-    pub limits: Vec<Option<Dual>>,
-    pub stims: Vec<Option<Dual>>,
-    pub temperature: Option<Dual>,
-    pub gmin: Option<Dual>,
-    pub source_scale: Option<Dual>,
+    pub flows: Vec<Option<InterpreterDual>>,
+    pub limits: Vec<Option<InterpreterDual>>,
+    pub stimuli: Vec<Option<InterpreterDual>>,
+    pub temperature: Option<InterpreterDual>,
+    pub gmin: Option<InterpreterDual>,
+    pub source_scale: Option<InterpreterDual>,
     /// Whether the run set its temperature (`temperature()` is `Some`): a flag, not a number.
     pub temperature_given: Option<bool>,
 }
 
-impl Frame {
+impl WalkFrame {
     /// A read value, or `None` when the function does not read the cell.
-    fn read(cell: Option<&Option<Dual>>) -> Option<Dual> {
+    fn read(cell: Option<&Option<InterpreterDual>>) -> Option<InterpreterDual> {
         cell.and_then(|c| c.clone())
     }
 
     /// The potential of a terminal: its node's pin, or 0 for ground.
-    pub fn potential(&self, t: Terminal) -> Option<Dual> {
+    pub fn potential(&self, t: Terminal) -> Option<InterpreterDual> {
         match t {
             Terminal::Node(i) => Self::read(self.nodes.get(i as usize)),
-            Terminal::Ground => Some(Dual::constant(0.0)),
+            Terminal::Ground => Some(InterpreterDual::constant(0.0)),
             Terminal::Own(_) => panic!("Ir::check: an own terminal belongs in a child's node slot only"),
         }
     }
 
     /// `plus − minus`: what a probe reads.
-    pub fn probe(&self, plus: Terminal, minus: Terminal) -> Option<Dual> {
+    pub fn probe(&self, plus: Terminal, minus: Terminal) -> Option<InterpreterDual> {
         Some(self.potential(plus)? - self.potential(minus)?)
     }
 
     /// The private flow pin of branch `b`.
-    pub fn flow(&self, b: u32) -> Option<Dual> {
+    pub fn flow(&self, b: u32) -> Option<InterpreterDual> {
         Self::read(self.flows.get(b as usize))
     }
 }
@@ -79,13 +79,13 @@ impl Frame {
 /// The sums a `Terms` walk builds: per branch, its direct and its `ddt` addends, each signed.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Sums {
-    pub direct: Vec<Option<Dual>>,
-    pub ddt: Vec<Option<Dual>>,
+    pub direct: Vec<Option<InterpreterDual>>,
+    pub ddt: Vec<Option<InterpreterDual>>,
 }
 
 impl Sums {
     /// Adds `v` into the slot, or fills it.
-    fn add(slot: &mut Option<Dual>, v: Dual) {
+    fn add(slot: &mut Option<InterpreterDual>, v: InterpreterDual) {
         *slot = Some(match slot.take() {
             Some(acc) => acc + v,
             None => v,
@@ -95,7 +95,7 @@ impl Sums {
 
 /// What a `limit` site's function reads besides its dependency set (abi.md §4.1, A2).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Held {
+pub(crate) struct WalkHeld {
     /// `LAST`: the value held.
     pub last: f64,
     /// `AGE`: 0 none held, 1 from the last accepted solution, 2 from the previous iteration.
@@ -107,51 +107,51 @@ pub(crate) struct Held {
 /// What the function of a `limit` site writes: `x` with its tangent, and `f(x, old)`.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Limited {
-    pub proposed: Dual,
+    pub proposed: InterpreterDual,
     pub limited: f64,
 }
 
 /// What an analog walk runs over.
 struct Analog<'a> {
     body: Body<'a>,
-    mode: Mode,
-    frame: Frame,
+    mode: PlanMode,
+    frame: WalkFrame,
     sums: Sums,
-    held: Option<Held>,
+    held: Option<WalkHeld>,
     limited: Option<Limited>,
     /// The `(RE, IM)` a `Stim` walk wrote at its site.
     phasor: Option<(f64, f64)>,
 }
 
 /// One evaluation: the params of the body, and a stack of local frames (a call pushes one).
-pub struct Walk<'a> {
+pub struct InterpreterWalk<'a> {
     ir: &'a Ir,
-    params: Vec<Value>,
-    frames: Vec<Vec<Value>>,
+    params: Vec<WalkValue>,
+    frames: Vec<Vec<WalkValue>>,
     analog: Option<Analog<'a>>,
 }
 
-impl<'a> Walk<'a> {
+impl<'a> InterpreterWalk<'a> {
     /// The fault code of a form or a type the walk does not execute.
     pub const UNEXECUTED: u32 = 1;
 
     /// The fault code of a number or a decision taken from a cell the function does not read.
     pub const UNDECLARED: u32 = 3;
     /// A walk with `params` bound and one frame of `locals` unset (`Unit`) locals.
-    pub fn new(ir: &'a Ir, params: Vec<Value>, locals: usize) -> Walk<'a> {
-        Walk { ir, params, frames: vec![vec![Value::Unit; locals]], analog: None }
+    pub fn new(ir: &'a Ir, params: Vec<WalkValue>, locals: usize) -> InterpreterWalk<'a> {
+        InterpreterWalk { ir, params, frames: vec![vec![WalkValue::Unit; locals]], analog: None }
     }
 
     /// An analog walk of `body` in `mode`, over the reads in `frame` and `params` (one per param
     /// of the body; an unread param is `Unread`).
-    pub(crate) fn analog(body: Body<'a>, mode: Mode, frame: Frame, params: Vec<Value>) -> Walk<'a> {
+    pub(crate) fn analog(body: Body<'a>, mode: PlanMode, frame: WalkFrame, params: Vec<WalkValue>) -> InterpreterWalk<'a> {
         let branches = body.branches().len();
         let sums = Sums { direct: vec![None; branches], ddt: vec![None; branches] };
         let locals = body.locals().len();
-        Walk {
+        InterpreterWalk {
             ir: body.ir(),
             params,
-            frames: vec![vec![Value::Unit; locals]],
+            frames: vec![vec![WalkValue::Unit; locals]],
             analog: Some(Analog { body, mode, frame, sums, held: None, limited: None, phasor: None }),
         }
     }
@@ -172,28 +172,28 @@ impl<'a> Walk<'a> {
             }
         }
         match mode {
-            Mode::Terms => Ok(()),
-            Mode::Limit(_)
-            | Mode::Stim(_)
-            | Mode::Check(_)
-            | Mode::Cross(_)
-            | Mode::Drive(_)
-            | Mode::Event(_)
-            | Mode::DelayedEvent(_)
-            | Mode::Rearm { .. }
-            | Mode::Cap(_)
-            | Mode::Ttol(_)
-            | Mode::Etol(_)
-            | Mode::DerivativeAbstol(_)
-            | Mode::DelayMaximum(_)
-            | Mode::Noise(_) => {
+            PlanMode::Terms => Ok(()),
+            PlanMode::Limit(_)
+            | PlanMode::Stimulus(_)
+            | PlanMode::Check(_)
+            | PlanMode::Cross(_)
+            | PlanMode::Drive(_)
+            | PlanMode::Event(_)
+            | PlanMode::DelayedEvent(_)
+            | PlanMode::Rearm { .. }
+            | PlanMode::Cap(_)
+            | PlanMode::Ttol(_)
+            | PlanMode::Etol(_)
+            | PlanMode::DerivativeAbstol(_)
+            | PlanMode::DelayMaximum(_)
+            | PlanMode::Noise(_) => {
                 Err(Fault::new(Self::UNEXECUTED, format!("{}: the walk of {mode:?} ended without reaching its site", body.name())))
             }
         }
     }
 
     /// The sums the walk built, and the frame it read.
-    pub(crate) fn finish(self) -> Option<(Sums, Frame)> {
+    pub(crate) fn finish(self) -> Option<(Sums, WalkFrame)> {
         self.analog.map(|a| (a.sums, a.frame))
     }
 }
@@ -208,27 +208,27 @@ mod statements;
 mod tests {
     use piperine_ir::{BinaryOp, ValueEnvironment, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, IrOrigin, Statement, Terminal, UnaryOp, ValueType};
 
-    use super::{Value, Walk};
-    use piperine_ir_fixtures::devices::{Devices, Ex};
+    use super::{WalkValue, InterpreterWalk};
+    use piperine_ir_fixtures::devices::{Devices, ExpressionBuilder};
 
     /// A one-off IR holding hand-built expressions; the resistor top only completes the design.
-    struct Lab {
-        b: IrBuilder,
+    struct WalkLaboratory {
+        builder: IrBuilder,
     }
 
-    impl Lab {
-        fn new() -> Lab {
-            Lab { b: IrBuilder::new() }
+    impl WalkLaboratory {
+        fn new() -> WalkLaboratory {
+            WalkLaboratory { builder: IrBuilder::new() }
         }
 
-        fn ex(&mut self, line: u32, col: u32) -> Ex<'_> {
-            Ex::new(&mut self.b, "t.msl", line, col)
+        fn expression_builder(&mut self, line: u32, col: u32) -> ExpressionBuilder<'_> {
+            ExpressionBuilder::new(&mut self.builder, "t.msl", line, col)
         }
 
         fn finish(mut self) -> Ir {
-            let body = Devices::resistor(&mut self.b);
-            let top = Devices::alone(&mut self.b, body, "R", 1, vec![1.0]);
-            self.b.finish(top)
+            let body = Devices::resistor(&mut self.builder);
+            let top = Devices::alone(&mut self.builder, body, "R", 1, vec![1.0]);
+            self.builder.finish(top)
         }
     }
 
@@ -236,9 +236,9 @@ mod tests {
     struct ReferenceNumerics;
 
     impl ReferenceNumerics {
-        fn real(v: Value) -> f64 {
+        fn real(v: WalkValue) -> f64 {
             match v {
-                Value::Real(d) => d.v,
+                WalkValue::Real(d) => d.value,
                 other => panic!("expected a real, found {other:?}"),
             }
         }
@@ -267,8 +267,8 @@ mod tests {
 
     #[test]
     fn f64_arithmetic_and_methods_match_rust() {
-        let mut lab = Lab::new();
-        let mut e = lab.ex(1, 1);
+        let mut lab = WalkLaboratory::new();
+        let mut e = lab.expression_builder(1, 1);
         let (a, b, c) = (e.real(1.7), e.real(-0.4), e.real(3.0));
         let sum = e.binary(BinaryOp::Add, a, b);
         let prod = e.binary(BinaryOp::Mul, sum, c);
@@ -286,30 +286,30 @@ mod tests {
         let ne = e.binary(BinaryOp::Ne, a, b);
         let not = e.unary(UnaryOp::Not, ge);
         let ir = lab.finish();
-        let mut w = Walk::new(&ir, vec![], 0);
+        let mut w = InterpreterWalk::new(&ir, vec![], 0);
         let expect = -(((1.7_f64 + -0.4) * 3.0 - 0.7) / 3.0);
         assert!(ReferenceNumerics::close(ReferenceNumerics::real(w.eval(neg).unwrap()), expect));
         assert!(ReferenceNumerics::close(ReferenceNumerics::real(w.eval(ex).unwrap()), expect.exp()));
         assert!(ReferenceNumerics::close(ReferenceNumerics::real(w.eval(ln).unwrap()), 3.0_f64.ln()));
         assert!(ReferenceNumerics::close(ReferenceNumerics::real(w.eval(sq).unwrap()), 3.0_f64.sqrt()));
         assert!(ReferenceNumerics::close(ReferenceNumerics::real(w.eval(ab).unwrap()), expect.abs()));
-        assert_eq!(w.eval(lt).unwrap(), Value::Bool(true));
-        assert_eq!(w.eval(ge).unwrap(), Value::Bool(false));
-        assert_eq!(w.eval(eq).unwrap(), Value::Bool(true));
-        assert_eq!(w.eval(ne).unwrap(), Value::Bool(true));
-        assert_eq!(w.eval(not).unwrap(), Value::Bool(true));
+        assert_eq!(w.eval(lt).unwrap(), WalkValue::Bool(true));
+        assert_eq!(w.eval(ge).unwrap(), WalkValue::Bool(false));
+        assert_eq!(w.eval(eq).unwrap(), WalkValue::Bool(true));
+        assert_eq!(w.eval(ne).unwrap(), WalkValue::Bool(true));
+        assert_eq!(w.eval(not).unwrap(), WalkValue::Bool(true));
     }
 
     #[test]
     fn division_by_zero_is_ieee() {
-        let mut lab = Lab::new();
-        let mut e = lab.ex(1, 1);
+        let mut lab = WalkLaboratory::new();
+        let mut e = lab.expression_builder(1, 1);
         let (one, zero, minus) = (e.real(1.0), e.real(0.0), e.real(-1.0));
         let pos = e.binary(BinaryOp::Div, one, zero);
         let neg = e.binary(BinaryOp::Div, minus, zero);
         let nan = e.binary(BinaryOp::Div, zero, zero);
         let ir = lab.finish();
-        let mut w = Walk::new(&ir, vec![], 0);
+        let mut w = InterpreterWalk::new(&ir, vec![], 0);
         assert_eq!(ReferenceNumerics::real(w.eval(pos).unwrap()), f64::INFINITY);
         assert_eq!(ReferenceNumerics::real(w.eval(neg).unwrap()), f64::NEG_INFINITY);
         assert!(ReferenceNumerics::real(w.eval(nan).unwrap()).is_nan());
@@ -318,8 +318,8 @@ mod tests {
     #[test]
     fn short_circuit_and_if_evaluate_one_side() {
         // The side that must not run is a probe, which this walk faults on.
-        let mut lab = Lab::new();
-        let mut e = lab.ex(1, 1);
+        let mut lab = WalkLaboratory::new();
+        let mut e = lab.expression_builder(1, 1);
         let (t, f) = (e.boolean(true), e.boolean(false));
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
         let one = e.real(1.0);
@@ -329,9 +329,9 @@ mod tests {
         let taken = e.if_f64(t, one, probe);
         let other = e.if_f64(f, probe, one);
         let ir = lab.finish();
-        let mut w = Walk::new(&ir, vec![], 0);
-        assert_eq!(w.eval(skip_and).unwrap(), Value::Bool(false));
-        assert_eq!(w.eval(skip_or).unwrap(), Value::Bool(true));
+        let mut w = InterpreterWalk::new(&ir, vec![], 0);
+        assert_eq!(w.eval(skip_and).unwrap(), WalkValue::Bool(false));
+        assert_eq!(w.eval(skip_or).unwrap(), WalkValue::Bool(true));
         assert!(w.eval(run_and).is_err(), "`true && x` must evaluate x");
         assert_eq!(ReferenceNumerics::real(w.eval(taken).unwrap()), 1.0);
         assert_eq!(ReferenceNumerics::real(w.eval(other).unwrap()), 1.0);
@@ -343,8 +343,8 @@ mod tests {
         // take the else arm on a NaN stand-in; on `Unread` it runs neither (the probe arm would
         // fault in this walk) and gives `Unread`, and so does every operator over it, a call's body
         // over its argument among them. A number or a decision taken from it faults.
-        let mut lab = Lab::new();
-        let mut e = lab.ex(1, 1);
+        let mut lab = WalkLaboratory::new();
+        let mut e = lab.expression_builder(1, 1);
         let p0 = e.param(0);
         let one = e.real(1.0);
         let two = e.real(2.0);
@@ -355,8 +355,8 @@ mod tests {
         let ex = e.math(MathFn::Exp, p0);
         let neg = e.unary(UnaryOp::Neg, p0);
         let eq = e.binary(BinaryOp::Eq, p0, one);
-        let flag = lab.b.expression(piperine_ir::Expression::Param(1), ValueType::Bool, IrOrigin { file: "t.msl".into(), line: 2, column: 1 });
-        let mut e = lab.ex(2, 1);
+        let flag = lab.builder.expression(piperine_ir::Expression::Param(1), ValueType::Bool, IrOrigin { file: "t.msl".into(), line: 2, column: 1 });
+        let mut e = lab.expression_builder(2, 1);
         let f = e.boolean(false);
         let t = e.boolean(true);
         let and_left = e.binary(BinaryOp::And, flag, probe);
@@ -366,11 +366,11 @@ mod tests {
         let not = e.unary(UnaryOp::Not, flag);
         let on_flag = e.if_f64(flag, probe, two);
         // fn f(a) { if a > 1 { probe } else { 2 } }, called with the unread param.
-        let mut e = lab.ex(3, 1);
+        let mut e = lab.expression_builder(3, 1);
         let a = e.local(0);
         let a_above = e.binary(BinaryOp::GreaterThan, a, one);
         let body = e.if_f64(a_above, probe, two);
-        let f_a = lab.b.function(BuildFunctionSpec {
+        let f_a = lab.builder.function(BuildFunctionSpec {
             name: "f".into(),
             origin: IrOrigin { file: "t.msl".into(), line: 3, column: 1 },
             params: vec![Local { name: "a".into(), value_type: ValueType::F64, mutable: false }],
@@ -378,31 +378,31 @@ mod tests {
             locals: vec![Local { name: "a".into(), value_type: ValueType::F64, mutable: false }],
             body,
         });
-        let mut e = lab.ex(4, 1);
+        let mut e = lab.expression_builder(4, 1);
         let called = e.call(f_a, vec![p0]);
         let ir = lab.finish();
-        let mut w = Walk::new(&ir, vec![Value::Unread, Value::Unread], 0);
+        let mut w = InterpreterWalk::new(&ir, vec![WalkValue::Unread, WalkValue::Unread], 0);
         assert!(matches!(ir.expression(called), piperine_ir::Expression::Call { .. }), "the call is an `Expr::Call`");
         for id in [above, pick, sum, ex, neg, eq, and_left, or_left, and_right, not, on_flag, called] {
-            assert_eq!(w.eval(id).unwrap(), Value::Unread, "{id:?}");
+            assert_eq!(w.eval(id).unwrap(), WalkValue::Unread, "{id:?}");
         }
-        assert_eq!(w.eval(and_short).unwrap(), Value::Bool(false), "a decided left side needs no right side");
-        assert_eq!(w.eval_real(pick).unwrap_err().code, Walk::UNDECLARED);
-        assert_eq!(w.eval_real(called).unwrap_err().code, Walk::UNDECLARED);
-        assert_eq!(w.eval_bool(above).unwrap_err().code, Walk::UNDECLARED);
-        assert_eq!(w.eval_bool(flag).unwrap_err().code, Walk::UNDECLARED);
+        assert_eq!(w.eval(and_short).unwrap(), WalkValue::Bool(false), "a decided left side needs no right side");
+        assert_eq!(w.eval_real(pick).unwrap_err().code, InterpreterWalk::UNDECLARED);
+        assert_eq!(w.eval_real(called).unwrap_err().code, InterpreterWalk::UNDECLARED);
+        assert_eq!(w.eval_bool(above).unwrap_err().code, InterpreterWalk::UNDECLARED);
+        assert_eq!(w.eval_bool(flag).unwrap_err().code, InterpreterWalk::UNDECLARED);
     }
 
     #[test]
     fn calls_bind_parameters_and_closures_see_locals() {
-        let mut lab = Lab::new();
-        let pn = Devices::pnjlim(&mut lab.b);
+        let mut lab = WalkLaboratory::new();
+        let pn = Devices::pnjlim(&mut lab.builder);
         // fn sub(a, b) { a - b }: the order of the bound params matters.
-        let mut e = lab.ex(2, 1);
+        let mut e = lab.expression_builder(2, 1);
         let (a, b) = (e.local(0), e.local(1));
         let body = e.binary(BinaryOp::Sub, a, b);
         let local = |n: &str| Local { name: n.into(), value_type: ValueType::F64, mutable: false };
-        let sub = lab.b.function(BuildFunctionSpec {
+        let sub = lab.builder.function(BuildFunctionSpec {
             name: "sub".into(),
             origin: IrOrigin { file: "t.msl".into(), line: 2, column: 1 },
             params: vec![local("a"), local("b")],
@@ -410,7 +410,7 @@ mod tests {
             locals: vec![local("a"), local("b")],
             body,
         });
-        let mut e = lab.ex(3, 1);
+        let mut e = lab.expression_builder(3, 1);
         let (five, two) = (e.real(5.0), e.real(2.0));
         let call = e.call(sub, vec![five, two]);
         // a closure over local 0, parameter in local 1
@@ -418,7 +418,7 @@ mod tests {
         let product = e.binary(BinaryOp::Mul, l0, l1);
         let closure = e.closure(vec![1], product);
         let three = e.real(3.0);
-        let let_x = e.b.statement(Statement::Let { local: 0, initial_value: three });
+        let let_x = e.builder.statement(Statement::Let { local: 0, initial_value: three });
         // the six branch points of pnjlim
         let points = [
             (0.9, 0.7), // junction, old > 0, arg > 0
@@ -434,7 +434,7 @@ mod tests {
             calls.push(e.call(pn, args));
         }
         let ir = lab.finish();
-        let mut w = Walk::new(&ir, vec![], 2);
+        let mut w = InterpreterWalk::new(&ir, vec![], 2);
         assert_eq!(ReferenceNumerics::real(w.eval(call).unwrap()), 3.0);
         w.exec(let_x).unwrap();
         assert_eq!(w.call_closure(closure, &[4.0]).unwrap(), 12.0);
@@ -446,16 +446,16 @@ mod tests {
 
     #[test]
     fn an_unexecuted_form_faults_with_its_origin() {
-        let mut lab = Lab::new();
-        let mut e = lab.ex(7, 9);
+        let mut lab = WalkLaboratory::new();
+        let mut e = lab.expression_builder(7, 9);
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
-        let mut e = lab.ex(8, 3);
+        let mut e = lab.expression_builder(8, 3);
         let temp = e.environment(ValueEnvironment::Temperature);
-        let mut e = lab.ex(9, 5);
+        let mut e = lab.expression_builder(9, 5);
         let body = e.real(1.0);
         let closure = e.closure(vec![], body);
         let ir = lab.finish();
-        let mut w = Walk::new(&ir, vec![], 0);
+        let mut w = InterpreterWalk::new(&ir, vec![], 0);
         let fault = w.eval(probe).unwrap_err();
         assert!(fault.message.contains("Probe") && fault.message.contains("t.msl:7:9"), "{}", fault.message);
         let fault = w.eval(temp).unwrap_err();

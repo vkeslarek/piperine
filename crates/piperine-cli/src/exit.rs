@@ -2,7 +2,7 @@
 
 /// The outcome of a command, as the process reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Exit {
+pub enum CliExit {
     /// The command did what it was asked: 0.
     Done,
     /// The design, the run or a test failed: 1.
@@ -11,13 +11,13 @@ pub enum Exit {
     Usage,
 }
 
-impl Exit {
+impl CliExit {
     /// The process exit code.
     pub fn code(&self) -> i32 {
         match self {
-            Exit::Done => 0,
-            Exit::Failed => 1,
-            Exit::Usage => 2,
+            CliExit::Done => 0,
+            CliExit::Failed => 1,
+            CliExit::Usage => 2,
         }
     }
 }

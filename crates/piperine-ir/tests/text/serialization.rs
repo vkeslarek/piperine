@@ -4,7 +4,7 @@
 
 use piperine_ir_fixtures::devices;
 
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyData, BodyId, BodyNode, Branch, BranchKind, QuantityRole, Child, TypeConstant, ValueEnvironment, Expression, ExpressionData,
     ExpressionId, FunctionData, FunctionId, InstanceData, InstanceId, Ir, IrBuilder, Local, MathFn,
@@ -82,7 +82,7 @@ impl Corpus {
         Devices::diode(&mut b);
         Devices::current_source(&mut b);
         let origin = IrOrigin { file: "reals.msl".into(), line: 1, column: 1 };
-        let mut e = Ex::new(&mut b, "reals.msl", 1, 1);
+        let mut e = ExpressionBuilder::new(&mut b, "reals.msl", 1, 1);
         let reals = [f64::INFINITY, f64::NEG_INFINITY, -0.0, 0.0, 1e-14, f64::NAN, f64::MIN_POSITIVE];
         let ids: Vec<ExpressionId> = reals.iter().map(|&v| e.real(v)).collect();
         let sum = ids.iter().copied().reduce(|a, c| e.binary(BinaryOp::Add, a, c)).expect("reals");

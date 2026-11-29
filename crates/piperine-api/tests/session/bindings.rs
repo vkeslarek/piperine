@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Overrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -38,17 +38,17 @@ module Top() {
 struct BoundSession;
 
 impl BoundSession {
-    fn open(overrides: Overrides) -> Result<Session, piperine_api::Failure> {
+    fn open(overrides: RequestOverrides) -> Result<Session, piperine_api::Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
-    fn op_overrides(params: Vec<(String, f64)>) -> Overrides {
-        Overrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["a".into(), "c".into()], params, ..Overrides::default() }
+    fn op_overrides(params: Vec<(String, f64)>) -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["a".into(), "c".into()], params, ..RequestOverrides::default() }
     }
 
     fn run(params: Vec<(String, f64)>) -> Table {
@@ -58,7 +58,7 @@ impl BoundSession {
 
     /// What a 3 ms transient of `WATCHED` records, as (stream, fields), after `params` bound before the run
     /// and a timed `set_at` of `Top.w.r` when `timed` gives (value, instant).
-    fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::Field)>)> {
+    fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::ApiRecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
         impl RecordSink for All {
@@ -69,8 +69,8 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, WATCHED).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), backend: Some("rust".into()), top: Some("Top".into()), params, ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), backend: Some("rust".into()), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         if let Some((value, at)) = timed {
@@ -84,7 +84,7 @@ impl BoundSession {
 
     /// What a 1 ms transient of the lone module `Top` of `module` records, as (stream, fields), after `params`
     /// bound before the run.
-    fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::Field)>)> {
+    fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::ApiRecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
         impl RecordSink for All {
@@ -95,8 +95,8 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}{module}", &WATCHED[..WATCHED.find("module Watch").expect("the parts")])).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), backend: Some("rust".into()), top: Some("Top".into()), params, ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), backend: Some("rust".into()), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let kept = Rc::new(RefCell::new(All::default()));
@@ -110,9 +110,9 @@ impl BoundSession {
 struct ValueReading;
 
 impl ValueReading {
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }
     }
@@ -122,9 +122,9 @@ impl ValueReading {
     }
 
     /// The value of the field `name` of a record's fields.
-    fn field(fields: &[(String, piperine_api::Field)], name: &str) -> f64 {
+    fn field(fields: &[(String, piperine_api::ApiRecordField)], name: &str) -> f64 {
         match fields.iter().find(|(n, _)| n == name) {
-            Some((_, piperine_api::Field::Real(v))) => *v,
+            Some((_, piperine_api::ApiRecordField::Real(v))) => *v,
             other => panic!("a real field `{name}`, found {other:?}"),
         }
     }
@@ -144,7 +144,7 @@ fn a_before_run_binding_of_a_structural_param_selects_its_variant() {
 fn a_write_of_a_structural_param_after_open_is_e0803() {
     // F1: `short` fixes the variant at elaboration, so a sweep of it, or a `set` between open and
     // the run, would run the variant of the old value: both are refused naming it (§23.1 rule 7)
-    let sweep = Overrides { analysis: Some("dc".into()), sweep: Some("Top.m.short".into()), from: Some(0.0), to: Some(1.0), step: Some(1.0), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["a".into()], ..Overrides::default() };
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.m.short".into()), from: Some(0.0), to: Some(1.0), step: Some(1.0), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
     match BoundSession::open(sweep) {
         Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("Top.m.short"), "{message}"),
         other => panic!("a sweep of a key param is E0803, found {:?}", other.map(|_| ())),
@@ -188,7 +188,7 @@ module Top() {
 ";
 
 #[test]
-fn a_binding_of_k_recomputes_the_scale_a_body_let_derives() {
+fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
     // AS-12 AC 4 (host-ii X9): `l.scale` is the body `let` `derived` = 3 * k. A divider of 1 kOhm over
     // a load of conductance scale / 1 kOhm gives v(c) = 1 V / (1 + scale): 0.25 V at k = 1 (scale 3), and
     // after the host binds `Top.k` = 2 the child's scale is recomputed to 6: v(c) = 1 / 7.
@@ -196,8 +196,8 @@ fn a_binding_of_k_recomputes_the_scale_a_body_let_derives() {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DERIVED).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { analysis: Some("op".into()), backend: Some("rust".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
@@ -264,7 +264,7 @@ fn an_initial_value_over_a_param_follows_its_binding() {
     // AS-15 AC 1: `signal s: Bit<f64> = k0;` holds `k0` from (0, 0): 2.5 by default, and 4.0 after
     // `--param Top.k0=4.0` (the param is structural: the binding selects the variant that folds it).
     let top = "module Top() {\n    k0: f64 = 2.5;\n    signal s: Bit<f64> = k0;\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(0.5m) { emit(\"s\", v: s); } }\n";
-    let value = |records: &[(String, Vec<(String, piperine_api::Field)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
+    let value = |records: &[(String, Vec<(String, piperine_api::ApiRecordField)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
     assert_eq!(value(&BoundSession::emitted(top, vec![])), 2.5, "the default");
     assert_eq!(value(&BoundSession::emitted(top, vec![("Top.k0".into(), 4.0)])), 4.0, "after --param Top.k0=4.0");
     // and from (0, 0): the record at 0 reads the same value, not one reached later

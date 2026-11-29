@@ -9,7 +9,7 @@ use std::fmt;
 
 use crate::layout::F64;
 use crate::raw::{
-    Cell, List, WHOLE, DEFAULT, Field, Function, GROUND, Layout, Pin, Reaction, Shape, Str, ambient, cell, fn_flag, global,
+    ShapeCell, List, WHOLE, DEFAULT, ShapeField, ShapeFunction, GROUND, ShapeLayout, Pin, ShapeReaction, RawShape, Str, ambient, cell, fn_flag, global,
     input, kind, leaf, op, part, pin_flag, reaction_flag, role, statement_flag, watch,
 };
 
@@ -63,7 +63,7 @@ pub enum Rule {
     /// An array pin (`count >= 1`) that is not `DISCRETE` (§3.1, arrays of carriers).
     ArrayNotDiscrete,
     /// An array pin's `init` that is neither one element nor `count` elements long (§3.1).
-    ArrayInitLength,
+    ArrayInitialValueLength,
     /// A read element at or past its pin's `count`, `WHOLE` on a pin that is no array or in a function, or an
     /// `elements` list of another length than `reads` (§3, arrays of carriers).
     ElementOutOfRange,
@@ -93,7 +93,7 @@ impl Rule {
         Rule::CheckNotBool,
         Rule::QuietChangeRead,
         Rule::ArrayNotDiscrete,
-        Rule::ArrayInitLength,
+        Rule::ArrayInitialValueLength,
         Rule::ElementOutOfRange,
     ];
 
@@ -122,7 +122,7 @@ impl Rule {
             Rule::CheckNotBool => "a check that is not a discrete BOOL pin",
             Rule::QuietChangeRead => "PREVIOUS or CHANGED of a QUIET pin read by a reaction",
             Rule::ArrayNotDiscrete => "an array pin that is not DISCRETE",
-            Rule::ArrayInitLength => "an array pin's init that is neither one element nor count elements",
+            Rule::ArrayInitialValueLength => "an array pin's init that is neither one element nor count elements",
             Rule::ElementOutOfRange => "a read element past its pin's count, or a misplaced WHOLE read",
         }
     }
@@ -159,7 +159,7 @@ pub(crate) enum CellBytes<'s> {
     F64,
     Byte,
     I64,
-    Layout(&'s Layout<'s>),
+    Layout(&'s ShapeLayout<'s>),
     /// A `WHOLE` read of an array pin: the cell holds an `ArrayView`.
     View,
 }
@@ -186,13 +186,13 @@ pub enum Access {
 }
 
 /// The entry an error names.
-struct Entry<'s> {
+struct ValidateEntry<'s> {
     what: &'static str,
     name: &'s Str<'s>,
     origin: &'s Str<'s>,
 }
 
-impl Entry<'_> {
+impl ValidateEntry<'_> {
     fn fail(&self, rule: Rule, detail: String) -> ShapeError {
         ShapeError {
             rule,
@@ -266,17 +266,17 @@ const STATEMENT_FLAGS: u32 = statement_flag::LATER | statement_flag::REPLACE;
 /// shape breaks, as a [`ShapeError`] naming the entry.
 pub struct Validator<'s> {
     /// The shape every check reads.
-    shape: &'s Shape<'s>,
+    shape: &'s RawShape<'s>,
 }
 
 impl<'s> Validator<'s> {
     /// The checks over `shape`.
-    pub(crate) fn new(shape: &'s Shape<'s>) -> Validator<'s> {
+    pub(crate) fn new(shape: &'s RawShape<'s>) -> Validator<'s> {
         Validator { shape }
     }
 
     /// Checks every shape-local rule of abi.md §9; the first broken one is returned.
-    pub fn validate(shape: &'s Shape<'s>) -> Result<(), ShapeError> {
+    pub fn validate(shape: &'s RawShape<'s>) -> Result<(), ShapeError> {
         let validator = Validator::new(shape);
         validator.check_lists()?;
         validator.check_pins()?;
@@ -302,7 +302,7 @@ impl<'s> Validator<'s> {
         let mut seen_non_param = false;
         for pin in self.shape.pins.iter() {
             self.check_pin(pin)?;
-            let e = Entry { what: "pin", name: &pin.name, origin: &pin.origin };
+            let e = ValidateEntry { what: "pin", name: &pin.name, origin: &pin.origin };
             if pin.role == role::PARAM && seen_non_param {
                 return Err(e.fail(Rule::ParamAfterNonParam, "PARAM pins come first (P5)".into()));
             }
@@ -314,7 +314,7 @@ impl<'s> Validator<'s> {
     /// Every term has a known operator, continuous targets and discrete `F64` bounds.
     fn check_terms(&self) -> Result<(), ShapeError> {
         for term in self.shape.terms.iter() {
-            let e = Entry { what: "term", name: &term.name, origin: &term.origin };
+            let e = ValidateEntry { what: "term", name: &term.name, origin: &term.origin };
             if !OPS.contains(&term.op) {
                 return Err(e.fail(Rule::UnknownConstant, format!("op {}", term.op)));
             }
@@ -348,7 +348,7 @@ impl<'s> Validator<'s> {
     fn check_inputs(&self) -> Result<(), ShapeError> {
         for inp in self.shape.inputs.iter() {
             if !INPUTS.contains(&inp.kind) {
-                let e = Entry { what: "input", name: &inp.name, origin: &inp.origin };
+                let e = ValidateEntry { what: "input", name: &inp.name, origin: &inp.origin };
                 return Err(e.fail(Rule::UnknownConstant, format!("kind {}", inp.kind)));
             }
         }
@@ -359,7 +359,7 @@ impl<'s> Validator<'s> {
     /// tolerance pins that exist.
     fn check_watches(&self) -> Result<(), ShapeError> {
         for w in self.shape.watches.iter() {
-            let e = Entry { what: "watch", name: &w.name, origin: &w.origin };
+            let e = ValidateEntry { what: "watch", name: &w.name, origin: &w.origin };
             if !WATCHES.contains(&w.kind) {
                 return Err(e.fail(Rule::UnknownConstant, format!("kind {}", w.kind)));
             }
@@ -383,7 +383,7 @@ impl<'s> Validator<'s> {
 
     /// One pin's constants, layout, kind and role pair, array and check.
     fn check_pin(&self, pin: &Pin) -> Result<(), ShapeError> {
-        let e = Entry { what: "pin", name: &pin.name, origin: &pin.origin };
+        let e = ValidateEntry { what: "pin", name: &pin.name, origin: &pin.origin };
         if !KINDS.contains(&pin.kind) {
             return Err(e.fail(Rule::UnknownConstant, format!("kind {}", pin.kind)));
         }
@@ -416,7 +416,7 @@ impl<'s> Validator<'s> {
     }
 
     /// An array pin (`count > 0`) is discrete and its `init` holds one element or all of them.
-    fn check_array(e: &Entry<'_>, pin: &Pin) -> Result<(), ShapeError> {
+    fn check_array(e: &ValidateEntry<'_>, pin: &Pin) -> Result<(), ShapeError> {
         if pin.count == 0 {
             return Ok(());
         }
@@ -424,10 +424,10 @@ impl<'s> Validator<'s> {
             return Err(e.fail(Rule::ArrayNotDiscrete, format!("count {} on kind {}", pin.count, pin.kind)));
         }
         let element = pin.layout.size as u64;
-        let init = pin.init.len as u64;
+        let init = pin.initial_value.len as u64;
         if pin.flags & pin_flag::HAS_INIT != 0 && init != element && Some(init) != element.checked_mul(pin.count) {
             return Err(e.fail(
-                Rule::ArrayInitLength,
+                Rule::ArrayInitialValueLength,
                 format!("init of {init} bytes for {} elements of {element} bytes", pin.count),
             ));
         }
@@ -435,7 +435,7 @@ impl<'s> Validator<'s> {
     }
 
     /// A pin with `HAS_CHECK` names a discrete pin holding a `BOOL` at byte 0.
-    fn check_check(&self, e: &Entry<'_>, pin: &Pin) -> Result<(), ShapeError> {
+    fn check_check(&self, e: &ValidateEntry<'_>, pin: &Pin) -> Result<(), ShapeError> {
         if pin.flags & pin_flag::HAS_CHECK == 0 {
             return Ok(());
         }
@@ -450,9 +450,9 @@ impl<'s> Validator<'s> {
     }
 
     /// Every field of `layout` has a known leaf and lies inside the layout's bytes.
-    fn check_layout(e: &Entry<'_>, layout: &Layout) -> Result<(), ShapeError> {
+    fn check_layout(e: &ValidateEntry<'_>, layout: &ShapeLayout) -> Result<(), ShapeError> {
         for f in layout.fields.iter() {
-            let Some(width) = Field::leaf_size(f.leaf) else {
+            let Some(width) = ShapeField::leaf_size(f.leaf) else {
                 return Err(e.fail(Rule::UnknownConstant, format!("field {} leaf {}", f.name.as_str(), f.leaf)));
             };
             let end = f.offset as u64 + width as u64 * f.count as u64;
@@ -467,7 +467,7 @@ impl<'s> Validator<'s> {
     }
 
     /// The bytes of `c` under `access`, after checking its constants and index.
-    pub(crate) fn cell_bytes(&self, c: &Cell, element: u64, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
+    pub(crate) fn cell_bytes(&self, c: &ShapeCell, element: u64, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
         if !CELLS.contains(&c.kind) {
             return Err((Rule::UnknownConstant, format!("cell kind {}", c.kind)));
         }
@@ -485,17 +485,17 @@ impl<'s> Validator<'s> {
     }
 
     /// The error of a part the cell's kind does not have.
-    fn no_part(c: &Cell) -> (Rule, String) {
+    fn no_part(c: &ShapeCell) -> (Rule, String) {
         (Rule::UnknownConstant, format!("part {} of cell kind {} index {}", c.part, c.kind, c.index))
     }
 
     /// The error of a cell whose index is past its list.
-    fn out_of_range(c: &Cell) -> (Rule, String) {
+    fn out_of_range(c: &ShapeCell) -> (Rule, String) {
         (Rule::IndexOutOfRange, format!("cell kind {} index {}", c.kind, c.index))
     }
 
     /// The bytes of a `PIN` cell: an element of an array pin, its whole view, or a part of the pin.
-    fn pin_cell_bytes(&self, c: &Cell, element: u64, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
+    fn pin_cell_bytes(&self, c: &ShapeCell, element: u64, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
         let Some(pin) = self.shape.pins.get(c.index as usize) else { return Err(Self::out_of_range(c)) };
         let read = access != Access::FunctionWrite;
         if element != 0 {
@@ -521,7 +521,7 @@ impl<'s> Validator<'s> {
     }
 
     /// The bytes of an `AMBIENT` cell, which a function or a reaction may only read.
-    fn ambient_cell_bytes(c: &Cell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
+    fn ambient_cell_bytes(c: &ShapeCell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
         if !AMBIENTS.contains(&c.index) {
             return Err((Rule::UnknownConstant, format!("ambient {}", c.index)));
         }
@@ -548,7 +548,7 @@ impl<'s> Validator<'s> {
     }
 
     /// The bytes of a `TERM` cell, which a function only writes.
-    fn term_cell_bytes(&self, c: &Cell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
+    fn term_cell_bytes(&self, c: &ShapeCell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
         let Some(term) = self.shape.terms.get(c.index as usize) else { return Err(Self::out_of_range(c)) };
         match (c.part, access != Access::FunctionWrite) {
             (part::VALUE, false) => Ok(CellBytes::F64),
@@ -558,7 +558,7 @@ impl<'s> Validator<'s> {
     }
 
     /// The bytes of an `INPUT` cell: its value read, or the parts its kind writes.
-    fn input_cell_bytes(&self, c: &Cell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
+    fn input_cell_bytes(&self, c: &ShapeCell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
         let Some(inp) = self.shape.inputs.get(c.index as usize) else { return Err(Self::out_of_range(c)) };
         match (inp.kind, c.part, access != Access::FunctionWrite) {
             (_, part::VALUE, true) => Ok(CellBytes::F64),
@@ -572,7 +572,7 @@ impl<'s> Validator<'s> {
     }
 
     /// The bytes of a `WATCH` cell, which a function only writes.
-    fn watch_cell_bytes(&self, c: &Cell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
+    fn watch_cell_bytes(&self, c: &ShapeCell, access: Access) -> Result<CellBytes<'s>, (Rule, String)> {
         let Some(w) = self.shape.watches.get(c.index as usize) else { return Err(Self::out_of_range(c)) };
         match (c.part, access != Access::FunctionWrite) {
             (part::VALUE, false) if w.kind == watch::CROSS || w.kind == watch::CAP => Ok(CellBytes::F64),
@@ -582,8 +582,8 @@ impl<'s> Validator<'s> {
     }
 
     /// One function's flags, cells and partials, then the rules over what it reads and writes.
-    fn check_function(&self, f: &Function) -> Result<(), ShapeError> {
-        let e = Entry { what: "function", name: &f.name, origin: &f.origin };
+    fn check_function(&self, f: &ShapeFunction) -> Result<(), ShapeError> {
+        let e = ValidateEntry { what: "function", name: &f.name, origin: &f.origin };
         if !Self::known_bits(f.flags, fn_flag::OWNS_CORRECTION) {
             return Err(e.fail(Rule::UnknownConstant, format!("flags {:#x}", f.flags)));
         }
@@ -595,7 +595,7 @@ impl<'s> Validator<'s> {
     }
 
     /// Every cell of `f` is known, and every partial joins an `F64` it writes to an `F64` it reads.
-    fn check_partials(&self, e: &Entry<'_>, f: &Function) -> Result<(), ShapeError> {
+    fn check_partials(&self, e: &ValidateEntry<'_>, f: &ShapeFunction) -> Result<(), ShapeError> {
         let mut reads = Vec::with_capacity(f.reads.len());
         for (i, c) in f.reads.iter().enumerate() {
             reads.push(self.cell_bytes(c, f.elements.get(i).copied().unwrap_or(0), Access::FunctionRead).map_err(|(rule, d)| e.fail(rule, d))?);
@@ -616,13 +616,13 @@ impl<'s> Validator<'s> {
     }
 
     /// The pin `c` names, when `c` is a `PIN` cell of an existing pin.
-    fn pin_of(&self, c: &Cell) -> Option<&'s Pin<'s>> {
+    fn pin_of(&self, c: &ShapeCell) -> Option<&'s Pin<'s>> {
         self.shape.pins.get(c.index as usize).filter(|_| c.kind == cell::PIN)
     }
 
     /// A function writes analog cells or pins, not both (F2); a discrete one reads nothing analog
     /// (§4.2), and only an event-only writer reads `CHANGED` (§4.1).
-    fn check_sorts(&self, e: &Entry<'_>, f: &Function) -> Result<(), ShapeError> {
+    fn check_sorts(&self, e: &ValidateEntry<'_>, f: &ShapeFunction) -> Result<(), ShapeError> {
         let writes_pin = f.writes.iter().any(|c| c.kind == cell::PIN);
         let writes_analog = f.writes.iter().any(|c| c.kind != cell::PIN);
         if writes_pin && writes_analog {
@@ -649,7 +649,7 @@ impl<'s> Validator<'s> {
 
     /// A function writing a limit and a term owns the correction and declares no partial against
     /// that limit (A3).
-    fn check_limit_correction(e: &Entry<'_>, f: &Function) -> Result<(), ShapeError> {
+    fn check_limit_correction(e: &ValidateEntry<'_>, f: &ShapeFunction) -> Result<(), ShapeError> {
         let limit_writes: Vec<u32> = f
             .writes
             .iter()
@@ -673,7 +673,7 @@ impl<'s> Validator<'s> {
     }
 
     /// A function reads no `QUIET` or `RECORD` pin (P7).
-    fn check_quiet_reads(&self, e: &Entry<'_>, f: &Function) -> Result<(), ShapeError> {
+    fn check_quiet_reads(&self, e: &ValidateEntry<'_>, f: &ShapeFunction) -> Result<(), ShapeError> {
         for c in f.reads.iter() {
             if let Some(p) = self.pin_of(c)
                 && p.flags & (pin_flag::QUIET | pin_flag::RECORD) != 0
@@ -685,8 +685,8 @@ impl<'s> Validator<'s> {
     }
 
     /// One reaction's flags, event pins, read cells and statements.
-    fn check_reaction(&self, r: &Reaction) -> Result<(), ShapeError> {
-        let e = Entry { what: "reaction", name: &r.name, origin: &r.origin };
+    fn check_reaction(&self, r: &ShapeReaction) -> Result<(), ShapeError> {
+        let e = ValidateEntry { what: "reaction", name: &r.name, origin: &r.origin };
         if !Self::known_bits(r.flags, reaction_flag::IRREVERSIBLE) {
             return Err(e.fail(Rule::UnknownConstant, format!("flags {:#x}", r.flags)));
         }
@@ -710,7 +710,7 @@ impl<'s> Validator<'s> {
     }
 
     /// Every statement of a reaction has known flags and writes inside a discrete or event pin (§6).
-    fn check_statements(&self, e: &Entry<'_>, r: &Reaction) -> Result<(), ShapeError> {
+    fn check_statements(&self, e: &ValidateEntry<'_>, r: &ShapeReaction) -> Result<(), ShapeError> {
         for (i, s) in r.writes.iter().enumerate() {
             if !Self::known_bits(s.flags, STATEMENT_FLAGS) {
                 return Err(e.fail(Rule::UnknownConstant, format!("statement {i} flags {:#x}", s.flags)));

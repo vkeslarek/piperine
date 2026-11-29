@@ -29,7 +29,7 @@
 //! once that one node's `vntol` is tightened, observably changing
 //! whether the Newton loop would accept the step.
 
-use piperine_solver::prelude::{NodeIdentifier, Netlist, Tolerances};
+use piperine_solver::prelude::{NodeIdentifier, AnalogNetlist, Tolerances};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -66,7 +66,7 @@ fn tightened_node_vntol_rejects_the_same_step() {
 /// map is genuinely per-node, not a global switch in disguise).
 #[test]
 fn an_unrelated_node_is_unaffected_by_another_nodes_override() {
-    let mut netlist = Netlist::new();
+    let mut netlist = AnalogNetlist::new();
     let _n0 = netlist.connect_node(NodeIdentifier::Anonymous(0));
     let _n1 = netlist.connect_node(NodeIdentifier::Anonymous(1));
     let old_values = ndarray::Array1::from(vec![0.0, 0.0]);
@@ -104,8 +104,8 @@ impl OneNodeStep {
     /// at magnitude ~1 V the relative term alone (~1e-3 V) would swamp any
     /// vntol/override difference (both far below 1e-3), masking the effect
     /// this test exists to prove.
-    fn one_node_step() -> (Netlist, ndarray::Array1<f64>, ndarray::Array1<f64>) {
-        let mut netlist = Netlist::new();
+    fn one_node_step() -> (AnalogNetlist, ndarray::Array1<f64>, ndarray::Array1<f64>) {
+        let mut netlist = AnalogNetlist::new();
         let _reference = netlist.connect_node(NodeIdentifier::Anonymous(0));
         let old_values = ndarray::Array1::from(vec![0.0]);
         let new_values = ndarray::Array1::from(vec![5e-7]); // +5e-7 V

@@ -5,10 +5,10 @@
 //! is untouched by either.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::temperature::{Thermo};
+use piperine_device_fixtures::solver_devices::temperature::{Thermal};
 
-use piperine_solver::abi::{AnalogReference, Port};
-use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, Solver, Tolerances};
+use piperine_solver::abi::{AnalogReference, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Solver, Tolerances};
 
 /// ABI-19: when the solver enters an analysis, the `TEMPERATURE` global
 /// holds the run's temperature before the first evaluation: the very first
@@ -17,9 +17,9 @@ use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, Context, Solver,
 fn set_temperature_called_before_first_load() {
     let (circuit, out) = TemperatureCircuit::circuit();
     let run_temperature = 325.0;
-    let ctx = Context {
+    let ctx = AnalysisContext {
         tolerances: Tolerances { temperature: run_temperature, ..Tolerances::default() },
-        ..Context::default()
+        ..AnalysisContext::default()
     };
     let mut solver = Solver::new(circuit).with_context(ctx).build();
     let result = solver.dc().unwrap().solve().unwrap();
@@ -36,16 +36,16 @@ fn set_temperature_called_before_first_load() {
 fn temperature_sweep_reseeds_every_element() {
     let (mut circuit, out) = TemperatureCircuit::circuit();
     let nominal = Tolerances::default().temperature;
-    assert!((TemperatureCircuit::v_out(&mut circuit, &out) - nominal * 1.0e-3).abs() < 1e-9);
+    assert!((TemperatureCircuit::output_voltage(&mut circuit, &out) - nominal * 1.0e-3).abs() < 1e-9);
 
     let sweep_t = 380.0;
     circuit.set_temperature(sweep_t);
-    let v = TemperatureCircuit::v_out(&mut circuit, &out);
+    let v = TemperatureCircuit::output_voltage(&mut circuit, &out);
     assert!((v - sweep_t * 1.0e-3).abs() < 1e-9, "sweep temperature {sweep_t} reached the device: v(out) = {v}");
 
     // Back to the seeded temperature: nothing stays written.
     circuit.set_temperature(nominal);
-    assert!((TemperatureCircuit::v_out(&mut circuit, &out) - nominal * 1.0e-3).abs() < 1e-9);
+    assert!((TemperatureCircuit::output_voltage(&mut circuit, &out) - nominal * 1.0e-3).abs() < 1e-9);
 }
 
 /// ABI-19 edge case: a device with no `TEMPERATURE` pin is unaffected.
@@ -59,9 +59,9 @@ fn default_set_temperature_is_noop() {
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &src, &mid);
     CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &mid, &gnd);
     let mut circuit = b.build().expect("build");
-    let before = TemperatureCircuit::v_out(&mut circuit, &mid);
+    let before = TemperatureCircuit::output_voltage(&mut circuit, &mid);
     circuit.set_temperature(350.0);
-    assert_eq!(TemperatureCircuit::v_out(&mut circuit, &mid), before);
+    assert_eq!(TemperatureCircuit::output_voltage(&mut circuit, &mid), before);
     assert!((before - 0.5).abs() < 1e-12);
 }
 
@@ -78,14 +78,14 @@ impl TemperatureCircuit {
         let out = b.node("out");
         let src = b.node("src");
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &out, &gnd);
-        b.device(Thermo::module(), "t1", &[], &[Port::Node(out.clone()), Port::Node(gnd.clone())]);
+        b.device(Thermal::module(), "t1", &[], &[BindPort::Node(out.clone()), BindPort::Node(gnd.clone())]);
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &src, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &src, &gnd);
         (b.build().expect("build"), out)
     }
 
     /// The v out helper `v_out`.
-    fn v_out(circuit: &mut CircuitInstance, out: &AnalogReference) -> f64 {
-        circuit.dc(Context::default()).unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(out)).unwrap()
+    fn output_voltage(circuit: &mut CircuitInstance, out: &AnalogReference) -> f64 {
+        circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(out)).unwrap()
     }
 }

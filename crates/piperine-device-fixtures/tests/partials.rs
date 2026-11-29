@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use piperine_abi::device::Device;
-use piperine_abi::raw::{Module, Shape};
+use piperine_abi::raw::{CallModule, RawShape};
 use piperine_device_fixtures::analog;
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::analyses;
@@ -38,7 +38,7 @@ struct ListedDevice {
     /// `module::Type`, the path of the device inside the crate, taken from the type itself.
     label: String,
     /// The module the device builds.
-    module: &'static Module,
+    module: &'static CallModule,
     /// How the partials of the device are checked.
     check: Check,
 }
@@ -46,11 +46,11 @@ struct ListedDevice {
 impl ListedDevice {
     /// The row of the device `Type`: its label is the type's path, and `module` must be the module built
     /// from `Type`'s own prototype, or this panics.
-    fn of<Type: Device>(module: &'static Module, check: Check) -> ListedDevice {
+    fn of<Type: Device>(module: &'static CallModule, check: Check) -> ListedDevice {
         let path = std::any::type_name::<Type>();
         let label = path.split_once("::").map_or(path, |(_, inside)| inside).to_string();
-        let own = Type::prototype() as *const Shape<'static>;
-        assert!(std::ptr::eq(module.prototype_ptr(), own), "the row of {label} holds the module of another device");
+        let own = Type::prototype() as *const RawShape<'static>;
+        assert!(std::ptr::eq(module.prototype_pointer(), own), "the row of {label} holds the module of another device");
         ListedDevice { label, module, check }
     }
 }
@@ -220,22 +220,22 @@ impl EveryDevice {
     /// The devices of `solver_devices::abi_noise`.
     fn solver_devices_abi_noise() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_noise::NoisyR>(solver_devices::abi_noise::NoisyR::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::abi_noise::AbiNoisyResistor>(solver_devices::abi_noise::AbiNoisyResistor::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_sensitivity`.
     fn solver_devices_abi_sensitivity() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_sensitivity::Gd>(solver_devices::abi_sensitivity::Gd::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::abi_sensitivity::DiscreteConductance>(solver_devices::abi_sensitivity::DiscreteConductance::module(), Check::Generic),
         ]
     }
 
     /// The devices of `solver_devices::abi_tran`.
     fn solver_devices_abi_tran() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::abi_tran::ChargedC>(solver_devices::abi_tran::ChargedC::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::abi_tran::FlakyC>(solver_devices::abi_tran::FlakyC::module(), Check::Holding(&[(0, 3, 0.0)])),
+            ListedDevice::of::<solver_devices::abi_tran::ChargedCapacitor>(solver_devices::abi_tran::ChargedCapacitor::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::abi_tran::FlakyCapacitor>(solver_devices::abi_tran::FlakyCapacitor::module(), Check::Holding(&[(0, 3, 0.0)])),
         ]
     }
 
@@ -282,7 +282,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::environment`.
     fn solver_devices_environment() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::environment::EnvProbe>(solver_devices::environment::EnvProbe::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::environment::EnvironmentProbeDevice>(solver_devices::environment::EnvironmentProbeDevice::module(), Check::Generic),
             ListedDevice::of::<solver_devices::environment::FlagProbe>(solver_devices::environment::FlagProbe::module(), Check::Generic),
             ListedDevice::of::<solver_devices::environment::GminLoad>(solver_devices::environment::GminLoad::module(), Check::Generic),
         ]
@@ -303,7 +303,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::host_set`.
     fn solver_devices_host_set() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::host_set::CheckedR>(solver_devices::host_set::CheckedR::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::host_set::CheckedResistor>(solver_devices::host_set::CheckedResistor::module(), Check::Generic),
             ListedDevice::of::<solver_devices::host_set::Collapsible>(solver_devices::host_set::Collapsible::module(), Check::Holding(&[(0, 0, 1.0e3)])),
         ]
     }
@@ -352,8 +352,8 @@ impl EveryDevice {
         vec![
             ListedDevice::of::<solver_devices::parity_baseline::DigitalSource>(solver_devices::parity_baseline::DigitalSource::module(), Check::Generic),
             ListedDevice::of::<solver_devices::parity_baseline::FixedDiode>(solver_devices::parity_baseline::FixedDiode::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::parity_baseline::GatedISink>(solver_devices::parity_baseline::GatedISink::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::parity_baseline::SineVsrc>(solver_devices::parity_baseline::SineVsrc::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::parity_baseline::GatedCurrentSink>(solver_devices::parity_baseline::GatedCurrentSink::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::parity_baseline::SineVoltageSource>(solver_devices::parity_baseline::SineVoltageSource::module(), Check::Generic),
             ListedDevice::of::<solver_devices::parity_baseline::ThresholdComparator>(solver_devices::parity_baseline::ThresholdComparator::module(), Check::Generic),
         ]
     }
@@ -376,7 +376,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::protocol_real`.
     fn solver_devices_protocol_real() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::protocol_real::FlakyG>(solver_devices::protocol_real::FlakyG::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::protocol_real::ProtocolFlakyConductance>(solver_devices::protocol_real::ProtocolFlakyConductance::module(), Check::Generic),
         ]
     }
 
@@ -397,8 +397,8 @@ impl EveryDevice {
     /// The devices of `solver_devices::sensitivity_fallback`.
     fn solver_devices_sensitivity_fallback() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::sensitivity_fallback::Gan>(solver_devices::sensitivity_fallback::Gan::module(), Check::Generic),
-            ListedDevice::of::<solver_devices::sensitivity_fallback::Gfb>(solver_devices::sensitivity_fallback::Gfb::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::sensitivity_fallback::AnalyticConductance>(solver_devices::sensitivity_fallback::AnalyticConductance::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::sensitivity_fallback::FallbackConductance>(solver_devices::sensitivity_fallback::FallbackConductance::module(), Check::Generic),
         ]
     }
 
@@ -420,7 +420,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::temperature`.
     fn solver_devices_temperature() -> Vec<ListedDevice> {
         vec![
-            ListedDevice::of::<solver_devices::temperature::Thermo>(solver_devices::temperature::Thermo::module(), Check::Generic),
+            ListedDevice::of::<solver_devices::temperature::Thermal>(solver_devices::temperature::Thermal::module(), Check::Generic),
         ]
     }
 

@@ -11,7 +11,7 @@ use piperine_numbers::format::{BinaryFormat, FloatClass};
 use piperine_numbers::limbs::Limbs;
 
 use crate::failure::Failure;
-use crate::table::Cell;
+use crate::table::TableCell;
 
 /// The interchange format of a float cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +86,7 @@ impl FloatCell {
 
     /// Whether the value is neither NaN nor an infinity.
     pub fn is_finite(&self) -> bool {
-        !matches!(self.format.binary().classify(self.bits), FloatClass::NaN | FloatClass::Infinite)
+        !matches!(self.format.binary().classify(self.bits), FloatClass::NotANumber | FloatClass::Infinite)
     }
 
     /// The nearest `f64`, rounded once from the value (a plot's coordinate).
@@ -197,11 +197,11 @@ impl NumberCell {
     }
 
     /// The cell of the pin bytes `bytes` of a value of the number-width type `ty`; a length other than the type's is a `Failure`.
-    pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<Cell, Failure> {
+    pub fn decode(ty: &ValueType, bytes: &[u8]) -> Result<TableCell, Failure> {
         let wrong = || Failure::Backend(format!("cannot decode a value of type {ty} from {} bytes", bytes.len()));
         if let Some(format) = FloatFormat::of(ty) {
-            return FloatCell::from_bytes(format, bytes).map(Cell::Float).ok_or_else(wrong);
+            return FloatCell::from_bytes(format, bytes).map(TableCell::Float).ok_or_else(wrong);
         }
-        WideCell::from_bytes(ty, bytes).map(Cell::Wide).ok_or_else(wrong)
+        WideCell::from_bytes(ty, bytes).map(TableCell::Wide).ok_or_else(wrong)
     }
 }

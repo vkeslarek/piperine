@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use piperine_solver::prelude::{NodeIdentifier, Solver, TransientAnalysisOptions};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use piperine_ir_fixtures::digital;
 use piperine_parity::mixed;
@@ -85,7 +85,7 @@ impl ClosedLoopRun {
             let kept = Rc::new(RefCell::new(Kept { nets: NETS.iter().map(|p| (p.to_string(), Vec::new())).collect(), ..Kept::default() }));
             let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
             let mut options = TransientAnalysisOptions::new(STOP, STEP);
-            options.dt_max = STEP;
+            options.max_time_step = STEP;
             // only the last 20 periods are read as analog values: earlier steps are not kept (each
             // kept step holds every unknown; the whole run would hold hundreds of thousands)
             options.record_from = STOP - 20.0 * PERIOD;
@@ -117,7 +117,7 @@ impl ClosedLoopReading {
 }
 
 impl Sink for SeenSink {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         let mut kept = self.kept.borrow_mut();
         match &o.kind {
             ObservationKind::Change { bytes } => {
@@ -126,7 +126,7 @@ impl Sink for SeenSink {
                 }
             }
             ObservationKind::Record { site: Some((reaction, statement)), bytes }
-                if o.path == format!("{NEVER}.checks") && o.analysis == AnalysisKind::Transient =>
+                if o.path == format!("{NEVER}.checks") && o.analysis == SideAnalysisKind::Transient =>
             {
                 // the record names its own site (abi.md C5): decoded on its own, no pairing
                 let (_, site) = self.ir.record_at(&o.path, *reaction, *statement).expect("a record decodes to its emit");
@@ -166,7 +166,7 @@ fn power_good_is_high_and_no_fault_is_latched() {
 }
 
 #[test]
-fn the_output_settles_within_10_mv_of_0v8() {
+fn the_output_settles_within_10_millivolts_of_0_8_volts() {
     let o = ClosedLoopRun::outcome();
     // DIG-16 AC 3: the mean of v(vout) over the last 20 switching periods, each accepted point
     // weighted by the step that ends at it

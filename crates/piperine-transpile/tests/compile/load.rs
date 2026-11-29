@@ -7,11 +7,11 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_transpile::{AbiSource, Cache, Entry, Error, Key, Loaded, Rustc, Settings};
+use piperine_transpile::{AbiSource, Cache, CacheEntry, TranspileError, Key, Loaded, Rustc, Settings};
 
 /// A compiler, the ABI rlib built from the embedded sources, and a private cache.
 struct Workshop {
-    dir: tempfile::TempDir,
+    directory: tempfile::TempDir,
     rustc: Rustc,
     abi: PathBuf,
     cache: Cache,
@@ -19,18 +19,18 @@ struct Workshop {
 
 impl Workshop {
     fn new() -> Workshop {
-        let dir = tempfile::tempdir().unwrap();
-        let rustc = Rustc::locate(&Settings { rustc: None, cache: dir.path().to_path_buf() }).expect("rustc on PATH");
-        let abi_src = dir.path().join("abi-src");
+        let directory = tempfile::tempdir().unwrap();
+        let rustc = Rustc::locate(&Settings { rustc: None, cache: directory.path().to_path_buf() }).expect("rustc on PATH");
+        let abi_src = directory.path().join("abi-src");
         AbiSource::write_to(&abi_src).unwrap();
-        let abi = dir.path().join("libpiperine_abi.rlib");
+        let abi = directory.path().join("libpiperine_abi.rlib");
         rustc.rlib(&abi_src.join("lib.rs"), &abi).expect("the ABI builds");
-        let cache = Cache::at(&dir.path().join("cache")).unwrap();
-        Workshop { dir, rustc, abi, cache }
+        let cache = Cache::at(&directory.path().join("cache")).unwrap();
+        Workshop { directory, rustc, abi, cache }
     }
 
     /// An entry whose library is the `cdylib` of `source`; `key` keeps entries apart.
-    fn library(&self, key: &str, source: &str) -> Entry {
+    fn library(&self, key: &str, source: &str) -> CacheEntry {
         self.entry(key, |entry| {
             std::fs::write(entry.source(), source).unwrap();
             self.rustc.cdylib(&entry.source(), &self.abi, &entry.library()).expect("the test library builds");
@@ -38,14 +38,14 @@ impl Workshop {
     }
 
     /// An entry whose library file holds `bytes`, whatever they are.
-    fn file(&self, key: &str, bytes: &[u8]) -> Entry {
+    fn file(&self, key: &str, bytes: &[u8]) -> CacheEntry {
         self.entry(key, |entry| std::fs::write(entry.library(), bytes).unwrap())
     }
 
-    fn entry(&self, key: &str, fill: impl FnOnce(&Entry)) -> Entry {
+    fn entry(&self, key: &str, fill: impl FnOnce(&CacheEntry)) -> CacheEntry {
         self.cache
             .build(&Key::of(&[key.as_bytes()]), self.rustc.version_text(), Rustc::FLAGS, |staging| {
-                let entry = Entry::at(staging);
+                let entry = CacheEntry::at(staging);
                 std::fs::write(entry.runtime(), "// no runtime").unwrap();
                 std::fs::write(entry.source(), "// no source").unwrap();
                 fill(&entry);
@@ -55,7 +55,7 @@ impl Workshop {
     }
 
     fn root(&self) -> &Path {
-        self.dir.path()
+        self.directory.path()
     }
 }
 
@@ -91,9 +91,9 @@ impl LibrarySource {
 struct LoadError;
 
 impl LoadError {
-    fn must_name(err: &Error, entry: &Entry, what: &str) {
+    fn must_name(err: &TranspileError, entry: &CacheEntry, what: &str) {
         match err {
-            Error::Load { file, cause } => {
+            TranspileError::Load { file, cause } => {
                 assert_eq!(file, &entry.library(), "the error names the library file");
                 assert!(cause.contains(what), "cause `{cause}` should mention `{what}`");
             }
@@ -176,7 +176,7 @@ fn a_library_whose_bytes_changed_is_not_loaded() {
     LoadError::must_name(&err, &entry, "bytes changed");
     assert!(!err.to_string().contains("cannot be opened"), "the hash check came before the open: {err}");
     // the manifest still records the original hash: the entry did not adopt the change
-    assert_ne!(entry.manifest().unwrap().library_sha256, piperine_transpile::Manifest::hash(&bytes));
+    assert_ne!(entry.manifest().unwrap().library_sha256, piperine_transpile::CacheManifest::hash(&bytes));
     let _ = shop.root();
 }
 

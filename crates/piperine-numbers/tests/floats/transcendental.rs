@@ -22,9 +22,9 @@ struct ExactRow {
     /// The function name.
     function: String,
     /// The first argument's bits.
-    x: u128,
+    first_argument: u128,
     /// The second argument: bits, a decimal `powi` exponent, or none.
-    y: Option<String>,
+    second_argument: Option<String>,
     /// The expected bits.
     expected: u128,
 }
@@ -78,7 +78,7 @@ impl ReferenceVectors {
 
     /// The rows of `exact.tsv`.
     fn exact(&self) -> Vec<ExactRow> {
-        self.rows("exact.tsv").iter().filter_map(|row| Some(ExactRow { function: row.first()?.clone(), x: Self::bits(row.get(1)?)?, y: row.get(2).filter(|field| *field != "-").cloned(), expected: Self::bits(row.get(3)?)? })).collect()
+        self.rows("exact.tsv").iter().filter_map(|row| Some(ExactRow { function: row.first()?.clone(), first_argument: Self::bits(row.get(1)?)?, second_argument: row.get(2).filter(|field| *field != "-").cloned(), expected: Self::bits(row.get(3)?)? })).collect()
     }
 
     /// Whether `bits` is a valid binary128 result: any pattern but a NaN that is not the canonical quiet NaN.
@@ -118,8 +118,8 @@ fn the_reference_vectors_are_complete_and_well_formed() {
         assert!(exact.iter().any(|row| row.function == function), "exact.tsv covers {function}");
     }
     for row in &exact {
-        assert!(ReferenceVectors::is_valid_result(row.expected), "exact {} {:#x}: invalid result", row.function, row.x);
-        match (row.function.as_str(), row.y.as_deref()) {
+        assert!(ReferenceVectors::is_valid_result(row.expected), "exact {} {:#x}: invalid result", row.function, row.first_argument);
+        match (row.function.as_str(), row.second_argument.as_deref()) {
             ("powi", Some(exponent)) => assert!(exponent.parse::<i32>().is_ok(), "powi exponent {exponent}"),
             (_, Some(second)) => assert!(ReferenceVectors::bits(second).is_some(), "second argument {second}"),
             (name, None) => assert!(!matches!(name, "powf" | "powi" | "atan2"), "{name} takes two arguments"),
@@ -154,8 +154,8 @@ impl VectorComparison {
             rows += 1;
         }
         for row in self.vectors.exact().iter().filter(|row| row.function == name) {
-            let actual = function(Float128::from_bits(row.x));
-            assert!(Self::same(row.expected, actual), "exact {name}({:#034x}): expected {:#034x}, got {:#034x}", row.x, row.expected, actual.to_bits());
+            let actual = function(Float128::from_bits(row.first_argument));
+            assert!(Self::same(row.expected, actual), "exact {name}({:#034x}): expected {:#034x}, got {:#034x}", row.first_argument, row.expected, actual.to_bits());
             rows += 1;
         }
         assert!(rows >= 1_000, "{name}: only {rows} rows compared");
@@ -182,9 +182,9 @@ impl VectorComparison {
             rows += 1;
         }
         for row in self.vectors.exact().iter().filter(|row| row.function == "atan2") {
-            let x = row.y.as_deref().and_then(ReferenceVectors::bits).unwrap_or(0);
-            let actual = Float128::from_bits(row.x).atan2(Float128::from_bits(x));
-            assert!(Self::same(row.expected, actual), "exact atan2({:#034x}, {x:#034x}): expected {:#034x}, got {:#034x}", row.x, row.expected, actual.to_bits());
+            let x = row.second_argument.as_deref().and_then(ReferenceVectors::bits).unwrap_or(0);
+            let actual = Float128::from_bits(row.first_argument).atan2(Float128::from_bits(x));
+            assert!(Self::same(row.expected, actual), "exact atan2({:#034x}, {x:#034x}): expected {:#034x}, got {:#034x}", row.first_argument, row.expected, actual.to_bits());
             rows += 1;
         }
         assert!(rows >= 2_000, "only {rows} atan2 rows compared");
@@ -199,9 +199,9 @@ impl VectorComparison {
             rows += 1;
         }
         for row in self.vectors.exact().iter().filter(|row| row.function == "powf") {
-            let y = row.y.as_deref().and_then(ReferenceVectors::bits).unwrap_or(0);
-            let actual = Float128::from_bits(row.x).powf(Float128::from_bits(y));
-            assert!(Self::same(row.expected, actual), "exact powf({:#034x}, {y:#034x}): expected {:#034x}, got {:#034x}", row.x, row.expected, actual.to_bits());
+            let y = row.second_argument.as_deref().and_then(ReferenceVectors::bits).unwrap_or(0);
+            let actual = Float128::from_bits(row.first_argument).powf(Float128::from_bits(y));
+            assert!(Self::same(row.expected, actual), "exact powf({:#034x}, {y:#034x}): expected {:#034x}, got {:#034x}", row.first_argument, row.expected, actual.to_bits());
             rows += 1;
         }
         for (x, exponent, expected) in self.vectors.integer_power() {
@@ -210,9 +210,9 @@ impl VectorComparison {
             rows += 1;
         }
         for row in self.vectors.exact().iter().filter(|row| row.function == "powi") {
-            let exponent: i32 = row.y.as_deref().and_then(|text| text.parse().ok()).unwrap_or(0);
-            let actual = Float128::from_bits(row.x).powi(exponent);
-            assert!(Self::same(row.expected, actual), "exact powi({:#034x}, {exponent}): expected {:#034x}, got {:#034x}", row.x, row.expected, actual.to_bits());
+            let exponent: i32 = row.second_argument.as_deref().and_then(|text| text.parse().ok()).unwrap_or(0);
+            let actual = Float128::from_bits(row.first_argument).powi(exponent);
+            assert!(Self::same(row.expected, actual), "exact powi({:#034x}, {exponent}): expected {:#034x}, got {:#034x}", row.first_argument, row.expected, actual.to_bits());
             rows += 1;
         }
         assert!(rows >= 4_000, "only {rows} power rows compared");

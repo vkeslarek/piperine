@@ -8,16 +8,16 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::probe::OutputProbe;
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 
 /// The model file `tests/structure/params.msl`, loaded as a project.
 struct ParamsModels;
 
 impl ParamsModels {
     /// The project of `tests/structure/params.msl`.
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/params.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 

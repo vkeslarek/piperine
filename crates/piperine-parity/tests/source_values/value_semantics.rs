@@ -5,7 +5,7 @@
 //! model.
 #![cfg(unix)]
 
-use piperine_api::Field;
+use piperine_api::ApiRecordField;
 
 use piperine_parity::source::bytes;
 use piperine_parity::source::operators;
@@ -111,12 +111,12 @@ fn the_reporting_functions_emit_the_same_records() {
     // standard library gave them: the text fields stay on the site, the values are the call's.
     let records = RUN.records_of("reports.msl", "ReportBench");
     let first = |stream: &str| records.iter().filter(|r| r.stream == stream).map(|r| r.fields.clone()).collect::<Vec<_>>();
-    let text = |value: &str| Field::Text(value.to_string());
-    let field = |name: &str, value: Field| (name.to_string(), value);
-    assert_eq!(first("log")[0], vec![field("severity", Field::Variant("Warning".to_string())), field("msg", text("hello"))], "log: Severity::Warning is read by its name (CV-22)");
+    let text = |value: &str| ApiRecordField::Text(value.to_string());
+    let field = |name: &str, value: ApiRecordField| (name.to_string(), value);
+    assert_eq!(first("log")[0], vec![field("severity", ApiRecordField::Variant("Warning".to_string())), field("msg", text("hello"))], "log: Severity::Warning is read by its name (CV-22)");
     let checks = first("checks");
-    assert_eq!(checks[0], vec![field("kind", text("require")), field("name", text("held")), field("pass", Field::Bool(true))]);
-    assert_eq!(checks[1], vec![field("kind", text("cover")), field("name", text("seen")), field("pass", Field::Bool(true))]);
-    assert_eq!(checks[2], vec![field("kind", text("target")), field("name", text("margin")), field("margin", Field::Real(0.25))]);
+    assert_eq!(checks[0], vec![field("kind", text("require")), field("name", text("held")), field("pass", ApiRecordField::Bool(true))]);
+    assert_eq!(checks[1], vec![field("kind", text("cover")), field("name", text("seen")), field("pass", ApiRecordField::Bool(true))]);
+    assert_eq!(checks[2], vec![field("kind", text("target")), field("name", text("margin")), field("margin", ApiRecordField::Real(0.25))]);
 }
 

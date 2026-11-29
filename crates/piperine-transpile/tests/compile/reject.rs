@@ -10,7 +10,7 @@ use piperine_ir::{
     Addend, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Expression, IrBuilder, Local,
     NodeRole, Operator, IrOrigin, QuantityRole, AnalogSite, Statement, Terminal, ValueType,
 };
-use piperine_transpile::{Error, Transpiler};
+use piperine_transpile::{TranspileError, Transpiler};
 
 use piperine_ir_fixtures::devices;
 use piperine_ir_fixtures::digital;
@@ -18,7 +18,7 @@ use piperine_ir_fixtures::alone;
 
 use alone::Alone;
 use devices::Devices;
-use digital::{Buck, Dx};
+use digital::{Buck, DigitalExpressionBuilder};
 
 #[test]
 fn an_ir_that_fails_check_gives_no_source() {
@@ -32,7 +32,7 @@ fn an_ir_that_fails_check_gives_no_source() {
 
     match Transpiler::new(Arc::new(ir)) {
         Ok(_) => panic!("a broken IR gives a transpiler, and with it a source"),
-        Err(Error::Rejected(entries)) => {
+        Err(TranspileError::Rejected(entries)) => {
             assert_eq!(entries, expected);
             assert!(entries.iter().all(|e| !e.item.is_empty() && !e.what.is_empty() && !e.origin.file.is_empty()));
         }
@@ -64,7 +64,7 @@ impl SampledBody {
     /// analog read of a carrier §3.3.5 allows), with `limits`/`stims` naming its site.
     fn sampled(b: &mut IrBuilder, limits: Vec<AnalogSite>, stims: Vec<AnalogSite>, site: fn(&mut IrBuilder, piperine_ir::ExpressionId) -> piperine_ir::ExpressionId) -> BodyId {
         let el = Buck::electrical(b);
-        let mut x = Dx::new(b, F, 3, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 20);
         let en = x.carrier(0, ValueType::Bool);
         let one = x.real(1.0);
         let zero = x.real(0.0);
@@ -96,7 +96,7 @@ impl SampledBody {
 }
 
 #[test]
-fn a_limit_or_stim_function_reading_a_carrier_lowers() {
+fn a_limit_or_stimulus_function_reading_a_carrier_lowers() {
     // analog-structure T21 (AS-06 AC 2, AC 5) lifted the refusal this test asserted (verification
     // F-B6): a `limit` or `ac_stim` function that reads a carrier (`en` read as a real, the
     // analog read §3.3.5 allows) is an ordinary read of the site's function, decoded as a `terms`

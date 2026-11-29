@@ -4,13 +4,13 @@
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::{F64};
 use piperine_abi::raw::{
-    Cell, Created, DEFAULT, Eval as RawEval, GROUND, Instance, List, Module, Note, Partial, React as RawReact, Shape,
-    Field, Layout, ShapeStatement, Str, Value, ambient, cell, fn_flag, global, input, op, part, role, status, watch,
+    ShapeCell, Created, DEFAULT, CallEval as RawEval, GROUND, CallInstance, List, CallModule, Note, Partial, CallReact as RawReact, RawShape,
+    ShapeField, ShapeLayout, ShapeStatement, Str, CallValue, ambient, cell, fn_flag, global, input, op, part, role, status, watch,
 };
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec, WatchSpec};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec, WatchSpec};
 
 use crate::circuit::{Capacitor, Resistor, VoltageSource};
 use crate::digital::DataFlipFlop;
@@ -27,34 +27,34 @@ static TIGHT_CAPACITOR: OnceLock<ShapeRef> = OnceLock::new();
 impl TightCapacitor {
     /// The shape of `TightCapacitor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let c = s.pin(ShapeParts::param("c"));
         let tol = s.pin(ShapeParts::param("tol"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(TermSpec { abstol: tol, ..ShapeParts::flow("q", op::DDT, p, n) });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "q",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(c)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for TightCapacitor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&TIGHT_CAPACITOR, TightCapacitor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((TightCapacitor, Arc::clone(ShapeParts::shared(&TIGHT_CAPACITOR, TightCapacitor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (v, c) = (cx.f64(0) - cx.f64(1), cx.f64(2));
         cx.set(0, c * v);
-        cx.jac().copy_from_slice(&[c, -c, v]);
+        cx.jacobian().copy_from_slice(&[c, -c, v]);
         Ok(())
     }
 }
@@ -63,63 +63,63 @@ impl Device for TightCapacitor {
 #[derive(Clone, Copy)]
 pub struct FixtureModules {
     /// The module of the resistor fixture.
-    pub resistor: &'static Module,
+    pub resistor: &'static CallModule,
     /// The module of the diode fixture.
-    pub diode: &'static Module,
+    pub diode: &'static CallModule,
     /// The module of the capacitor fixture.
-    pub capacitor: &'static Module,
+    pub capacitor: &'static CallModule,
     /// The module of the flip flop fixture.
-    pub flip_flop: &'static Module,
+    pub flip_flop: &'static CallModule,
     /// The module of the comparator fixture.
-    pub comparator: &'static Module,
+    pub comparator: &'static CallModule,
     /// The module of the dac fixture.
-    pub digital_to_analog: &'static Module,
+    pub digital_to_analog: &'static CallModule,
     /// The module of the cubic fixture.
-    pub cubic: &'static Module,
+    pub cubic: &'static CallModule,
     /// The module of the bad limit fixture.
-    pub bad_limit: &'static Module,
+    pub bad_limit: &'static CallModule,
     /// The module of the source fixture.
-    pub source: &'static Module,
+    pub source: &'static CallModule,
     /// The module of the counted fixture.
-    pub counted: &'static Module,
+    pub counted: &'static CallModule,
     /// The module of the probe fixture.
-    pub probe: &'static Module,
+    pub probe: &'static CallModule,
     /// The module of the faulty fixture.
-    pub faulty: &'static Module,
+    pub faulty: &'static CallModule,
     /// The module of the plain diode fixture.
-    pub plain_diode: &'static Module,
+    pub plain_diode: &'static CallModule,
     /// The module of the vsource fixture.
-    pub voltage_source: &'static Module,
+    pub voltage_source: &'static CallModule,
     /// The module of the clamp fixture.
-    pub clamp: &'static Module,
+    pub clamp: &'static CallModule,
     /// The module of the owner fixture.
-    pub owner: &'static Module,
+    pub owner: &'static CallModule,
     /// The module of the reader fixture.
-    pub reader: &'static Module,
+    pub reader: &'static CallModule,
     /// The module of the tracker fixture.
-    pub tracker: &'static Module,
+    pub tracker: &'static CallModule,
     /// The module of the delay line fixture.
-    pub delay_line: &'static Module,
+    pub delay_line: &'static CallModule,
     /// The module of the trio fixture.
-    pub trio: &'static Module,
+    pub trio: &'static CallModule,
     /// The module of the ac vsource fixture.
-    pub ac_voltage_source: &'static Module,
+    pub ac_voltage_source: &'static CallModule,
     /// The module of the noisy fixture.
-    pub noisy: &'static Module,
+    pub noisy: &'static CallModule,
     /// The module of the split fixture.
-    pub split: &'static Module,
+    pub split: &'static CallModule,
     /// The module of the flicker fixture.
-    pub flicker: &'static Module,
+    pub flicker: &'static CallModule,
     /// The module of the capper fixture.
-    pub cap_watch_device: &'static Module,
+    pub cap_watch_device: &'static CallModule,
     /// The module of the tracer fixture.
-    pub tracer: &'static Module,
+    pub tracer: &'static CallModule,
     /// The module of the sample hold fixture.
-    pub sample_hold: &'static Module,
+    pub sample_hold: &'static CallModule,
     /// The module of the charge diode fixture.
-    pub charge_diode: &'static Module,
+    pub charge_diode: &'static CallModule,
     /// The module of the tight capacitor fixture.
-    pub tight_capacitor: &'static Module,
+    pub tight_capacitor: &'static CallModule,
 }
 
 /// pins: k=0 (PARAM F64); p=1, n=2 (PORT continuous)
@@ -131,34 +131,34 @@ static CUBIC: OnceLock<ShapeRef> = OnceLock::new();
 impl Cubic {
     /// The shape of `Cubic`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let k = s.pin(ShapeParts::param("k"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(k)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for Cubic {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&CUBIC, Cubic::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Cubic, Arc::clone(ShapeParts::shared(&CUBIC, Cubic::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (v, k) = (cx.f64(0) - cx.f64(1), cx.f64(2));
         cx.set(0, k * v * v * v);
         let g = 3.0 * k * v * v;
-        cx.jac().copy_from_slice(&[g, -g, v * v * v]);
+        cx.jacobian().copy_from_slice(&[g, -g, v * v * v]);
         Ok(())
     }
 }
@@ -173,17 +173,17 @@ static BAD_LIMIT: OnceLock<ShapeRef> = OnceLock::new();
 impl BadLimit {
     /// The shape that breaks the rule.
     pub fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let k = s.pin(PinSpec::continuous("k", role::PORT));
         let i0 = s.input(InputSpec { name: "vd", origin: "fixture:bad_limit", kind: input::LIMIT });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, a, k));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "both",
             origin: "fixture:bad_limit:fn0",
             reads: vec![ShapeParts::pin(a), ShapeParts::pin(k)],
             writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED), ShapeParts::term(t0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
@@ -192,12 +192,12 @@ impl BadLimit {
     /// library could: the thunks of `piperine_abi::thunk` validate before they
     /// return a shape, so only a hand-written module reaches bind with one that
     /// breaks a rule. Its instance is never called.
-    pub fn module() -> Module {
+    pub fn module() -> CallModule {
         // SAFETY: the prototype is a frozen static shape that lives for the
         // process; `create` hands out that shape and a never-dereferenced
         // instance, `destroy` frees nothing, and `eval`/`react` read nothing.
         unsafe {
-            Module::from_raw_parts(
+            CallModule::from_raw_parts(
                 Str::from_static("BadLimit"),
                 ShapeParts::shared(&BAD_LIMIT, BadLimit::shape).as_raw(),
                 std::ptr::null(),
@@ -210,21 +210,21 @@ impl BadLimit {
     }
 
     /// `create`: hands out the unchecked shape and a never-dereferenced instance.
-    extern "C" fn create(_: *const Module, _: List<Value>, _: *mut Note) -> Created {
+    extern "C" fn create(_: *const CallModule, _: List<CallValue>, _: *mut Note) -> Created {
         let shape = ShapeParts::shared(&BAD_LIMIT, BadLimit::shape).as_raw();
         Created { status: status::OK, instance: NonNull::dangling().as_ptr(), shape }
     }
 
     /// `destroy`: frees nothing.
-    extern "C" fn destroy(_: *mut Instance) {}
+    extern "C" fn destroy(_: *mut CallInstance) {}
 
     /// `eval`: reads nothing and faults.
-    extern "C" fn eval(_: *mut Instance, _: u32, _: *const RawEval) -> u32 {
+    extern "C" fn eval(_: *mut CallInstance, _: u32, _: *const RawEval) -> u32 {
         status::FAULT
     }
 
     /// `react`: reads nothing and faults.
-    extern "C" fn react(_: *mut Instance, _: u32, _: *const RawReact) -> u32 {
+    extern "C" fn react(_: *mut CallInstance, _: u32, _: *const RawReact) -> u32 {
         status::FAULT
     }
 }
@@ -256,35 +256,35 @@ static SOURCE: OnceLock<ShapeRef> = OnceLock::new();
 impl CurrentSource {
     /// The shape of `CurrentSource`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(ShapeParts::param("tag"));
         let idc = s.pin(ShapeParts::param("idc"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::pin(idc)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for CurrentSource {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&SOURCE, CurrentSource::shape).shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((CurrentSource { tag: RecordedCall::tag_of(values) }, Arc::clone(ShapeParts::shared(&SOURCE, CurrentSource::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         RecordedCall::record(self.tag, cx, 1);
         let idc = cx.f64(0);
         cx.set(0, idc);
-        cx.jac()[0] = 1.0;
+        cx.jacobian()[0] = 1.0;
         Ok(())
     }
 }
@@ -300,35 +300,35 @@ static COUNTED: OnceLock<ShapeRef> = OnceLock::new();
 impl CountedResistor {
     /// The shape of `CountedResistor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(ShapeParts::param("tag"));
         let r = s.pin(ShapeParts::param("r"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(r)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for CountedResistor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&COUNTED, CountedResistor::shape).shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((CountedResistor { tag: RecordedCall::tag_of(values) }, Arc::clone(ShapeParts::shared(&COUNTED, CountedResistor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         RecordedCall::record(self.tag, cx, 3);
         let (v, r) = (cx.f64(0) - cx.f64(1), cx.f64(2));
         cx.set(0, v / r);
-        cx.jac().copy_from_slice(&[1.0 / r, -1.0 / r, -v / (r * r)]);
+        cx.jacobian().copy_from_slice(&[1.0 / r, -1.0 / r, -v / (r * r)]);
         Ok(())
     }
 }
@@ -344,11 +344,11 @@ static PROBE: OnceLock<ShapeRef> = OnceLock::new();
 impl RecordingConductance {
     /// The shape of `RecordingConductance`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(ShapeParts::param("tag"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let t0 = s.term(ShapeParts::flow("g", op::FLOW, p, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "g",
             reads: vec![
                 ShapeParts::pin(p),
@@ -360,24 +360,24 @@ impl RecordingConductance {
             ],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for RecordingConductance {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&PROBE, RecordingConductance::shape).shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((RecordingConductance { tag: RecordedCall::tag_of(values) }, Arc::clone(ShapeParts::shared(&PROBE, RecordingConductance::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         RecordedCall::record(self.tag, cx, 1);
         let v = cx.f64(0);
         cx.set(0, v);
-        cx.jac()[0] = 1.0;
+        cx.jacobian()[0] = 1.0;
         Ok(())
     }
 }
@@ -394,31 +394,31 @@ static FAULTY: OnceLock<ShapeRef> = OnceLock::new();
 impl ModeFaulty {
     /// The shape of `ModeFaulty`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let mode = s.pin(ShapeParts::param("mode"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(TermSpec { origin: "fixture:faulty:T0", ..ShapeParts::flow("i", op::FLOW, p, n) });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: "fixture:faulty:fn0",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(mode)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for ModeFaulty {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&FAULTY, ModeFaulty::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((ModeFaulty, Arc::clone(ShapeParts::shared(&FAULTY, ModeFaulty::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let mode = cx.f64(2);
         if mode == 4.0 {
             return Err(Fault::new(7, "mode four"));
@@ -427,7 +427,7 @@ impl Device for ModeFaulty {
         cx.set(0, if mode == 1.0 { f64::NAN } else { v });
         let g = if mode == 2.0 { f64::INFINITY } else { 1.0 };
         let dm = if mode == 3.0 { f64::INFINITY } else { 0.0 };
-        cx.jac().copy_from_slice(&[g, -1.0, dm]);
+        cx.jacobian().copy_from_slice(&[g, -1.0, dm]);
         Ok(())
     }
 }
@@ -447,35 +447,35 @@ static PLAIN_DIODE: OnceLock<ShapeRef> = OnceLock::new();
 impl PlainDiode {
     /// The shape of `PlainDiode`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let is = s.pin(ShapeParts::param("is"));
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let k = s.pin(PinSpec::continuous("k", role::PORT));
         let t0 = s.term(ShapeParts::flow("id", op::FLOW, a, k));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "id",
             reads: vec![ShapeParts::pin(a), ShapeParts::pin(k), ShapeParts::pin(is)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for PlainDiode {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&PLAIN_DIODE, PlainDiode::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((PlainDiode, Arc::clone(ShapeParts::shared(&PLAIN_DIODE, PlainDiode::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (v, is) = (cx.f64(0) - cx.f64(1), cx.f64(2));
         let e = (v / VT).exp();
         cx.set(0, is * (e - 1.0));
         let gd = is * e / VT;
-        cx.jac().copy_from_slice(&[gd, -gd, e - 1.0]);
+        cx.jacobian().copy_from_slice(&[gd, -gd, e - 1.0]);
         Ok(())
     }
 }
@@ -496,7 +496,7 @@ static CLAMP: OnceLock<ShapeRef> = OnceLock::new();
 
 impl Clamp {
     /// The reads of a limit fixture (pins `a` and `k`, then `extra`) and its partials against the two pins.
-    fn limit_reads_and_partials(a: u32, k: u32, extra: Vec<Cell>) -> (Vec<Cell>, Vec<Partial>) {
+    fn limit_reads_and_partials(a: u32, k: u32, extra: Vec<ShapeCell>) -> (Vec<ShapeCell>, Vec<Partial>) {
         let mut reads = vec![ShapeParts::pin(a), ShapeParts::pin(k)];
         reads.extend(extra);
         (reads, vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1)])
@@ -504,49 +504,49 @@ impl Clamp {
 
     /// The shape of `Clamp`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let off = s.pin(ShapeParts::param("off"));
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let k = s.pin(PinSpec::continuous("k", role::PORT));
         let i0 = s.input(InputSpec { name: "x", origin: "fixture:clamp:I0", kind: input::LIMIT });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, a, k));
         let (reads, partials) = Clamp::limit_reads_and_partials(a, k, vec![ShapeParts::pin(off)]);
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             reads,
             writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED)],
             partials,
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::input_cell(i0, part::VALUE)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for Clamp {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&CLAMP, Clamp::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Clamp, Arc::clone(ShapeParts::shared(&CLAMP, Clamp::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let x = cx.f64(0) - cx.f64(1);
             let off = cx.f64(2);
             cx.set(0, x);
             cx.set(1, x + off);
-            cx.jac().copy_from_slice(&[1.0, -1.0]);
+            cx.jacobian().copy_from_slice(&[1.0, -1.0]);
         } else {
             let xh = cx.f64(0);
             cx.set(0, G_LIMIT * xh * xh);
-            cx.jac()[0] = 2.0 * G_LIMIT * xh;
+            cx.jacobian()[0] = 2.0 * G_LIMIT * xh;
         }
         Ok(())
     }
@@ -565,37 +565,37 @@ static OWNER: OnceLock<ShapeRef> = OnceLock::new();
 impl CorrectionOwner {
     /// The shape of `CorrectionOwner`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let off = s.pin(ShapeParts::param("off"));
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let k = s.pin(PinSpec::continuous("k", role::PORT));
         let i0 = s.input(InputSpec { name: "x", origin: "fixture:owner:I0", kind: input::LIMIT });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, a, k));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "all",
             flags: fn_flag::OWNS_CORRECTION,
             reads: vec![ShapeParts::pin(a), ShapeParts::pin(k), ShapeParts::pin(off)],
             writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED), ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(2, 0), ShapeParts::partial(2, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for CorrectionOwner {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&OWNER, CorrectionOwner::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((CorrectionOwner, Arc::clone(ShapeParts::shared(&OWNER, CorrectionOwner::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let v = cx.f64(0) - cx.f64(1);
         cx.set(0, v);
         cx.set(1, v + cx.f64(2));
         cx.set(2, G_LIMIT * v + 1e-3);
-        cx.jac().copy_from_slice(&[1.0, -1.0, G_LIMIT, -G_LIMIT]);
+        cx.jacobian().copy_from_slice(&[1.0, -1.0, G_LIMIT, -G_LIMIT]);
         Ok(())
     }
 }
@@ -612,34 +612,34 @@ static READER: OnceLock<ShapeRef> = OnceLock::new();
 impl LimitReader {
     /// The shape of `LimitReader`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(ShapeParts::param("tag"));
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let i0 = s.input(InputSpec { name: "x", origin: "fixture:reader:I0", kind: input::LIMIT });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, a, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::input_cell(i0, part::VALUE)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for LimitReader {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&READER, LimitReader::shape).shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((LimitReader { tag: RecordedCall::tag_of(values) }, Arc::clone(ShapeParts::shared(&READER, LimitReader::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         RecordedCall::record(self.tag, cx, 1);
         let xh = cx.f64(0);
         cx.set(0, 2.0 * xh);
-        cx.jac()[0] = 2.0;
+        cx.jacobian()[0] = 2.0;
         Ok(())
     }
 }
@@ -658,7 +658,7 @@ static TRACKER: OnceLock<ShapeRef> = OnceLock::new();
 impl Tracker {
     /// The shape of `Tracker`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(ShapeParts::param("tag"));
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let k = s.pin(PinSpec::continuous("k", role::PORT));
@@ -666,42 +666,42 @@ impl Tracker {
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, a, k));
         let extra = vec![ShapeParts::input_cell(i0, part::LAST), ShapeParts::input_cell(i0, part::AGE), ShapeParts::ambient(ambient::STATIC)];
         let (reads, partials) = Clamp::limit_reads_and_partials(a, k, extra);
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             reads,
             writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED)],
             partials,
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::input_cell(i0, part::VALUE)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for Tracker {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&TRACKER, Tracker::shape).shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Tracker { tag: RecordedCall::tag_of(values) }, Arc::clone(ShapeParts::shared(&TRACKER, Tracker::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             RecordedCall::record(self.tag, cx, 2);
             let v = cx.f64(0) - cx.f64(1);
             cx.set(0, v);
             cx.set(1, v);
-            cx.jac().copy_from_slice(&[1.0, -1.0]);
+            cx.jacobian().copy_from_slice(&[1.0, -1.0]);
         } else {
             let xh = cx.f64(0);
             cx.set(0, G_LIMIT * xh);
-            cx.jac()[0] = G_LIMIT;
+            cx.jacobian()[0] = G_LIMIT;
         }
         Ok(())
     }
@@ -718,35 +718,35 @@ static DELAY_LINE: OnceLock<ShapeRef> = OnceLock::new();
 impl DelayLine {
     /// The shape of `DelayLine`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let td = s.pin(ShapeParts::param("td"));
         let max = s.pin(ShapeParts::param("max"));
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let o = s.pin(PinSpec::continuous("o", role::PORT));
         let t0 = s.term(TermSpec { origin: "fixture:delay:T0", max, ..ShapeParts::flow("d", op::DELAY, o, GROUND) });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "d",
             reads: vec![ShapeParts::pin(a), ShapeParts::pin(td)],
-            writes: vec![ShapeParts::term(t0), Cell { kind: cell::TERM, index: t0, part: part::TIME }],
+            writes: vec![ShapeParts::term(t0), ShapeCell { kind: cell::TERM, index: t0, part: part::TIME }],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for DelayLine {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&DELAY_LINE, DelayLine::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((DelayLine, Arc::clone(ShapeParts::shared(&DELAY_LINE, DelayLine::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (v, td) = (cx.f64(0), cx.f64(1));
         cx.set(0, v);
         cx.set(1, td);
-        cx.jac()[0] = 1.0;
+        cx.jacobian()[0] = 1.0;
         Ok(())
     }
 }
@@ -765,7 +765,7 @@ static TRIO: OnceLock<ShapeRef> = OnceLock::new();
 impl Trio {
     /// The shape of `Trio`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let (a, b, c, td) = (s.pin(ShapeParts::param("a")), s.pin(ShapeParts::param("b")), s.pin(ShapeParts::param("c")), s.pin(ShapeParts::param("td")));
         let p0 = s.pin(PinSpec::continuous("p0", role::PORT));
         let p1 = s.pin(PinSpec::continuous("p1", role::PORT));
@@ -773,31 +773,31 @@ impl Trio {
         let t0 = s.term(ShapeParts::flow("f", op::FLOW, p0, GROUND));
         let t1 = s.term(ShapeParts::flow("q", op::DDT, p1, GROUND));
         let t2 = s.term(ShapeParts::flow("d", op::DELAY, p2, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "all",
             reads: vec![ShapeParts::pin(p0), ShapeParts::pin(p1), ShapeParts::pin(p2), ShapeParts::pin(a), ShapeParts::pin(b), ShapeParts::pin(c), ShapeParts::pin(td)],
-            writes: vec![ShapeParts::term(t0), ShapeParts::term(t1), ShapeParts::term(t2), Cell { kind: cell::TERM, index: t2, part: part::TIME }],
+            writes: vec![ShapeParts::term(t0), ShapeParts::term(t1), ShapeParts::term(t2), ShapeCell { kind: cell::TERM, index: t2, part: part::TIME }],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(1, 1), ShapeParts::partial(2, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for Trio {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&TRIO, Trio::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Trio, Arc::clone(ShapeParts::shared(&TRIO, Trio::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (a, b, c, td) = (cx.f64(3), cx.f64(4), cx.f64(5), cx.f64(6));
         cx.set(0, a * cx.f64(0));
         cx.set(1, b * cx.f64(1));
         cx.set(2, c * cx.f64(2));
         cx.set(3, td);
-        cx.jac().copy_from_slice(&[a, b, c]);
+        cx.jacobian().copy_from_slice(&[a, b, c]);
         Ok(())
     }
 }
@@ -814,7 +814,7 @@ static AC_VSOURCE: OnceLock<ShapeRef> = OnceLock::new();
 impl AcVoltageSource {
     /// The shape of `AcVoltageSource`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let (dc, re, im) = (s.pin(ShapeParts::param("dc")), s.pin(ShapeParts::param("re")), s.pin(ShapeParts::param("im")));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
@@ -822,35 +822,35 @@ impl AcVoltageSource {
         let i0 = s.input(InputSpec { name: "ac", origin: "fixture:ac_vsource:I0", kind: input::STIM });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, p, n));
         let t1 = s.term(ShapeParts::flow("eq", op::FLOW, f, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "v",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(f), ShapeParts::pin(dc), ShapeParts::input_cell(i0, part::VALUE)],
             writes: vec![ShapeParts::term(t0), ShapeParts::term(t1)],
             partials: vec![ShapeParts::partial(0, 2), ShapeParts::partial(1, 0), ShapeParts::partial(1, 1), ShapeParts::partial(1, 4)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "ac",
             reads: vec![ShapeParts::pin(re), ShapeParts::pin(im)],
             writes: vec![ShapeParts::input_cell(i0, part::RE), ShapeParts::input_cell(i0, part::IM)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for AcVoltageSource {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&AC_VSOURCE, AcVoltageSource::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((AcVoltageSource, Arc::clone(ShapeParts::shared(&AC_VSOURCE, AcVoltageSource::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             cx.set(0, cx.f64(2));
             cx.set(1, cx.f64(0) - cx.f64(1) - cx.f64(3) - cx.f64(4));
-            cx.jac().copy_from_slice(&[1.0, 1.0, -1.0, -1.0]);
+            cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0, -1.0]);
         } else {
             cx.set(0, cx.f64(0));
             cx.set(1, cx.f64(1));
@@ -874,41 +874,41 @@ static NOISY: OnceLock<ShapeRef> = OnceLock::new();
 impl FixedTemperatureNoisyResistor {
     /// The shape of `FixedTemperatureNoisyResistor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let r = s.pin(ShapeParts::param("r"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let i0 = s.input(InputSpec { name: "thermal", origin: "fixture:noisy:I0", kind: input::NOISE });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(r), ShapeParts::input_cell(i0, part::VALUE)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1), ShapeParts::partial(0, 2), ShapeParts::partial(0, 3)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "psd",
             reads: vec![ShapeParts::pin(r)],
             writes: vec![ShapeParts::input_cell(i0, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for FixedTemperatureNoisyResistor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&NOISY, FixedTemperatureNoisyResistor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((FixedTemperatureNoisyResistor, Arc::clone(ShapeParts::shared(&NOISY, FixedTemperatureNoisyResistor::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let (v, r) = (cx.f64(0) - cx.f64(1), cx.f64(2));
             cx.set(0, v / r + cx.f64(3));
-            cx.jac().copy_from_slice(&[1.0 / r, -1.0 / r, -v / (r * r), 1.0]);
+            cx.jacobian().copy_from_slice(&[1.0 / r, -1.0 / r, -v / (r * r), 1.0]);
         } else {
             cx.set(0, 4.0 * K_B * T_NOISE / cx.f64(0));
         }
@@ -931,7 +931,7 @@ static SPLIT: OnceLock<ShapeRef> = OnceLock::new();
 impl Split {
     /// The shape of `Split`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let r = s.pin(ShapeParts::param("r"));
         let sh = s.pin(ShapeParts::param("shared"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
@@ -940,7 +940,7 @@ impl Split {
         let i1 = s.input(InputSpec { name: "b", origin: "fixture:split:I1", kind: input::NOISE });
         let t0 = s.term(ShapeParts::flow("ha", op::FLOW, p, n));
         let t1 = s.term(ShapeParts::flow("hb", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(n), ShapeParts::pin(r), ShapeParts::pin(sh), ShapeParts::input_cell(i0, part::VALUE), ShapeParts::input_cell(i1, part::VALUE)],
             writes: vec![ShapeParts::term(t0), ShapeParts::term(t1)],
@@ -953,32 +953,32 @@ impl Split {
                 ShapeParts::partial(1, 4),
                 ShapeParts::partial(1, 5),
             ],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "psd",
             reads: vec![ShapeParts::pin(r)],
             writes: vec![ShapeParts::input_cell(i0, part::PSD), ShapeParts::input_cell(i1, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for Split {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&SPLIT, Split::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Split, Arc::clone(ShapeParts::shared(&SPLIT, Split::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let (v, r, sh) = (cx.f64(0) - cx.f64(1), cx.f64(2), cx.f64(3));
             let g = 1.0 / (2.0 * r);
             cx.set(0, g * v + cx.f64(4));
             cx.set(1, g * v - sh * cx.f64(4) + (1.0 - sh) * cx.f64(5));
-            cx.jac().copy_from_slice(&[g, -g, 1.0, g, -g, -sh, 1.0 - sh]);
+            cx.jacobian().copy_from_slice(&[g, -g, 1.0, g, -g, -sh, 1.0 - sh]);
         } else {
             let psd = 4.0 * K_B * T_NOISE / (2.0 * cx.f64(0));
             cx.set(0, psd);
@@ -1001,39 +1001,39 @@ static FLICKER: OnceLock<ShapeRef> = OnceLock::new();
 impl Flicker {
     /// The shape of `Flicker`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(ShapeParts::param("tag"));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let i0 = s.input(InputSpec { name: "flicker", origin: "fixture:flicker:I0", kind: input::NOISE });
         let t0 = s.term(ShapeParts::flow("i", op::FLOW, p, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             reads: vec![ShapeParts::pin(p), ShapeParts::input_cell(i0, part::VALUE)],
             writes: vec![ShapeParts::term(t0)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "psd",
             reads: vec![ShapeParts::ambient(ambient::FREQ)],
             writes: vec![ShapeParts::input_cell(i0, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for Flicker {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&FLICKER, Flicker::shape).shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Flicker { tag: RecordedCall::tag_of(values) }, Arc::clone(ShapeParts::shared(&FLICKER, Flicker::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             cx.set(0, G_LIMIT * cx.f64(0) + cx.f64(1));
-            cx.jac().copy_from_slice(&[G_LIMIT, 1.0]);
+            cx.jacobian().copy_from_slice(&[G_LIMIT, 1.0]);
         } else {
             RecordedCall::record(self.tag, cx, 0);
             cx.set(0, KF / cx.f64(0));
@@ -1059,30 +1059,30 @@ impl CapWatch {
 
     /// The shape of `CapWatch`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let (c1, c2) = (s.pin(ShapeParts::param("c1")), s.pin(ShapeParts::param("c2")));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let w0 = s.watch(CapWatch::cap_watch("a"));
         let w1 = s.watch(CapWatch::cap_watch("b"));
-        let w = |index| Cell { kind: cell::WATCH, index, part: part::VALUE };
-        s.function(FunctionSpec {
+        let w = |index| ShapeCell { kind: cell::WATCH, index, part: part::VALUE };
+        s.function(ShapeFunctionSpec {
             name: "caps",
             reads: vec![ShapeParts::pin(p), ShapeParts::pin(c1), ShapeParts::pin(c2)],
             writes: vec![w(w0), w(w1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for CapWatch {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&CAPPER, CapWatch::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((CapWatch, Arc::clone(ShapeParts::shared(&CAPPER, CapWatch::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (v, c1, c2) = (cx.f64(0), cx.f64(1), cx.f64(2));
         cx.set(0, c1 * (1.0 + v));
         cx.set(1, c2);
@@ -1098,17 +1098,17 @@ impl Device for CapWatch {
 pub struct ThresholdTracer;
 static TRACER: OnceLock<ShapeRef> = OnceLock::new();
 
-static HI_FIELDS: [Field; 2] = [
-    Field { name: Str::from_static("some"), leaf: piperine_abi::raw::leaf::BOOL, offset: 0, count: 1 },
-    Field { name: Str::from_static("v"), leaf: piperine_abi::raw::leaf::F64, offset: 8, count: 1 },
+static HI_FIELDS: [ShapeField; 2] = [
+    ShapeField { name: Str::from_static("some"), leaf: piperine_abi::raw::leaf::BOOL, offset: 0, count: 1 },
+    ShapeField { name: Str::from_static("v"), leaf: piperine_abi::raw::leaf::F64, offset: 8, count: 1 },
 ];
 /// The record of `ThresholdTracer`: a `BOOL` presence field, then the traced `F64` (abi.md A5).
-pub static HI: Layout = Layout { size: 16, align: 8, fields: piperine_abi::raw::List::from_slice(&HI_FIELDS) };
+pub static HI: ShapeLayout = ShapeLayout { size: 16, align: 8, fields: piperine_abi::raw::List::from_slice(&HI_FIELDS) };
 
 impl ThresholdTracer {
     /// The shape of `ThresholdTracer`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let t0 = s.term(ShapeParts::flow("g", op::FLOW, p, GROUND));
         let w0 = s.watch(WatchSpec {
@@ -1120,28 +1120,28 @@ impl ThresholdTracer {
             ttol: DEFAULT,
             etol: DEFAULT,
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "g",
             reads: vec![ShapeParts::pin(p)],
-            writes: vec![ShapeParts::term(t0), Cell { kind: cell::WATCH, index: w0, part: part::VALUE }],
+            writes: vec![ShapeParts::term(t0), ShapeCell { kind: cell::WATCH, index: w0, part: part::VALUE }],
             partials: vec![ShapeParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for ThresholdTracer {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&TRACER, ThresholdTracer::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((ThresholdTracer, Arc::clone(ShapeParts::shared(&TRACER, ThresholdTracer::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let v = cx.f64(0);
         cx.set(0, v);
-        cx.jac()[0] = 1.0;
+        cx.jacobian()[0] = 1.0;
         if v > 0.5 {
             let rec = cx.out_bytes(1);
             rec[0] = 1;
@@ -1160,7 +1160,7 @@ static SAMPLE_HOLD: OnceLock<ShapeRef> = OnceLock::new();
 impl SampleHold {
     /// The shape of `SampleHold`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let inp_ = s.pin(PinSpec::continuous("inp", role::PORT));
         let clk = s.pin(PinSpec::event("clk", role::PORT));
         let out = s.pin(PinSpec::discrete("out", role::PORT, &F64));
@@ -1176,18 +1176,18 @@ impl SampleHold {
 }
 
 impl Device for SampleHold {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&SAMPLE_HOLD, SampleHold::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((SampleHold, Arc::clone(ShapeParts::shared(&SAMPLE_HOLD, SampleHold::shape))))
     }
-    fn eval(&self, _k: u32, _cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval) -> Result<(), Fault> {
         Ok(())
     }
-    fn react(&self, _k: u32, cx: &mut React) -> Result<Flow, Fault> {
+    fn react(&self, _k: u32, cx: &mut DeviceReact) -> Result<DeviceFlow, Fault> {
         cx.commit(0, &cx.f64(0).to_le_bytes(), 0.0)?;
-        Ok(Flow::Continue)
+        Ok(DeviceFlow::Continue)
     }
 }
 
@@ -1206,7 +1206,7 @@ static CHARGE_DIODE: OnceLock<ShapeRef> = OnceLock::new();
 impl ChargeDiode {
     /// The shape of `ChargeDiode`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let is = s.pin(ShapeParts::param("is"));
         let n = s.pin(ShapeParts::param("n"));
         let tt = s.pin(ShapeParts::param("tt"));
@@ -1216,32 +1216,32 @@ impl ChargeDiode {
         let i0 = s.input(InputSpec { name: "vd", origin: "abi.md:11.2", kind: input::LIMIT });
         let t0 = s.term(ShapeParts::flow("id", op::FLOW, a, k));
         let t1 = s.term(ShapeParts::flow("q", op::DDT, a, k));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             reads: vec![ShapeParts::pin(a), ShapeParts::pin(k), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(t), ShapeParts::input_cell(i0, part::LAST), ShapeParts::input_cell(i0, part::AGE), ShapeParts::ambient(ambient::STATIC)],
             writes: vec![ShapeParts::input_cell(i0, part::PROPOSED), ShapeParts::input_cell(i0, part::LIMITED)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "current",
             reads: vec![ShapeParts::input_cell(i0, part::VALUE), ShapeParts::pin(is), ShapeParts::pin(n), ShapeParts::pin(tt), ShapeParts::pin(t)],
             writes: vec![ShapeParts::term(t0), ShapeParts::term(t1)],
             partials: vec![ShapeParts::partial(0, 0), ShapeParts::partial(1, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 }
 
 impl Device for ChargeDiode {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ShapeParts::shared(&CHARGE_DIODE, ChargeDiode::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((ChargeDiode, Arc::clone(ShapeParts::shared(&CHARGE_DIODE, ChargeDiode::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let nvt = cx.f64(3) * K_B * cx.f64(4) / Q;
             let vcrit = nvt * (nvt / (SQRT_2 * cx.f64(2))).ln();
@@ -1252,14 +1252,14 @@ impl Device for ChargeDiode {
             let limited = if age == 0 || (is_static && age == 1) { vcrit } else { LimitingDiode::limit_junction(v, cx.f64(5), nvt, vcrit) };
             cx.set(0, v);
             cx.set(1, limited);
-            cx.jac().copy_from_slice(&[1.0, -1.0]);
+            cx.jacobian().copy_from_slice(&[1.0, -1.0]);
         } else {
             let (vd, is, tt) = (cx.f64(0), cx.f64(1), cx.f64(3));
             let nvt = cx.f64(2) * K_B * cx.f64(4) / Q;
             let e = (vd / nvt).exp();
             cx.set(0, is * (e - 1.0));
             cx.set(1, tt * is * (e - 1.0));
-            cx.jac().copy_from_slice(&[is * e / nvt, tt * is * e / nvt]);
+            cx.jacobian().copy_from_slice(&[is * e / nvt, tt * is * e / nvt]);
         }
         Ok(())
     }
@@ -1274,7 +1274,7 @@ impl FixtureModules {
 
     /// One module per fixture type, built once.
     pub fn all() -> FixtureModules {
-        static M: [OnceLock<Module>; 29] = [const { OnceLock::new() }; 29];
+        static M: [OnceLock<CallModule>; 29] = [const { OnceLock::new() }; 29];
         FixtureModules {
             resistor: Resistor::module(),
             diode: ShapeParts::module_of::<LimitingDiode>(&M[1], "Diode"),
@@ -1311,7 +1311,7 @@ impl FixtureModules {
 
 impl RecordedCall {
     /// Appends to the recorded calls one call tagged `tag`: the bytes of every read and which of its `partials` were seeded.
-    fn record(tag: u64, cx: &Eval, partials: usize) {
+    fn record(tag: u64, cx: &DeviceEval, partials: usize) {
         let call = RecordedCall {
             tag,
             reads: (0..cx.reads()).map(|i| cx.bytes(i).to_vec()).collect(),
@@ -1327,7 +1327,7 @@ impl RecordedCall {
     }
 
     /// The tag a recording fixture was created with (its `tag` param, pin 0).
-    fn tag_of(values: &Values<'_>) -> u64 {
+    fn tag_of(values: &DeviceValues<'_>) -> u64 {
         values.f64(0).map_or(0, |t| t as u64)
     }
 }

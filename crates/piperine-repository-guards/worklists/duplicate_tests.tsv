@@ -35,7 +35,7 @@ sens_divider	kept: parity oracle (Q9): the parity target reproduces the ngspice 
 simparam_flag_is_repeatable_and_a_non_number_is_p0010	kept: the cli definition drives the flag, the api definition drives the manifest table and the merge order
 temp_res	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
 tf_divider	kept: parity oracle (Q9): the parity target reproduces the ngspice case from the source and tests/scenarios.rs runs the same named case through the host; both stay
-the_adc_commits_the_rounded_code_after_tconv	kept: boundary.rs drives the ADC as hand-built IR and buck_boundary.rs drives the buck's MSL source (an on-demand target, test = false); two layers, deferred (design.md line 282, T90)
+the_adc_commits_the_rounded_code_after_conversion_time	kept: boundary.rs drives the ADC as hand-built IR and buck_boundary.rs drives the buck's MSL source (an on-demand target, test = false); two layers, deferred (design.md line 282, T90)
 the_comparator_trips_at_its_thresholds	kept: boundary.rs drives the comparator as hand-built IR and buck_boundary.rs drives the buck's MSL source network (an on-demand target, test = false); two layers, deferred (design.md line 282, T90)
 the_crate_depends_on_the_abi_crate_only	kept: each crate guards its own manifest
 the_dpwm_dithers_keeps_dead_time_and_never_overlaps	kept: two layers of one behaviour, the MSL-source test of piperine-parity and the hand-built-IR test of piperine-transpile; the layer deduplication is deferred (design.md line 282, T90)

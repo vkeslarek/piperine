@@ -6,8 +6,8 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AnalogVariable, Context, SensAnalysisOptions};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, SensitivityAnalysisOptions};
 
 /// The params ngspice differentiates by, as `(its name, the instance, the param)`.
 const WRT: [(&str, &str, &str); 3] = [("r1", "r1", "r"), ("r2", "r2", "r"), ("v1", "v1", "dc")];
@@ -16,7 +16,7 @@ const WRT: [(&str, &str, &str); 3] = [("r1", "r1", "r"), ("r2", "r2", "r"), ("v1
 struct SensitivityComparison;
 
 impl SensitivityComparison {
-    fn compare(reference: &Reference, backend: Backend) {
+    fn compare(reference: &NgspiceReference, backend: Backend) {
         let mut bench = Bench::load_on("sens_divider", backend);
         let node = AnalogVariable::Node(bench.node("mid"));
         let params: Vec<(String, String)> = WRT.iter().map(|(_, instance, param)| (bench.path(instance), param.to_string())).collect();
@@ -24,10 +24,10 @@ impl SensitivityComparison {
         let label = output.label().to_string();
         let result = bench
             .circuit()
-            .sens(SensAnalysisOptions::new(vec![output], params), Context::default())
+            .sensitivity(SensitivityAnalysisOptions::new(vec![output], params), AnalysisContext::default())
             .and_then(|solver| solver.solve())
             .unwrap_or_else(|error| panic!("sens_divider: the sensitivity does not solve on {}: {error}", backend.name()));
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         for (printed, instance, param) in WRT {
             let actual = result.get(&label, &bench.path(instance), param).unwrap_or_else(|| panic!("sens_divider: no d(v(mid))/d({instance}.{param}) on {}", backend.name()));
             let quantity = format!("d v(mid) / d {instance}.{param}");
@@ -48,15 +48,15 @@ fn sens_divider() {
 }
 
 #[test]
-fn sens_divider_through_a_session() {
+fn sensitivity_divider_through_a_session() {
     // HII-06 AC 2: the run key `wrt` with the three params, `mid` printed, each derivative of the
     // table against ngspice's `.sens`
     let reference = Ngspice::from_environment().run("sens_divider");
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     for backend in BackendSelection::selected() {
         let table = HostRun::new("sens_divider", "sens", backend)
             .keys(|keys| {
-                keys.wrt = WRT.iter().map(|(_, instance, param)| format!("{instance}.{param}")).collect();
+                keys.with_respect_to = WRT.iter().map(|(_, instance, param)| format!("{instance}.{param}")).collect();
                 keys.print = vec!["mid".into()];
             })
             .table();

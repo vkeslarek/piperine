@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::probe::OutputProbe;
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 
 use piperine_parity::buck_fixture::NetChanges;
 use piperine_parity::mixed::BuiltDesign;
@@ -18,9 +18,9 @@ struct ReachModels;
 
 impl ReachModels {
     /// The project of `tests/structure/reach.msl`.
-    fn project() -> Project {
+    fn project() -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/structure/reach.msl");
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 }
 

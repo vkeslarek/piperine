@@ -5,16 +5,16 @@
 //! section cited at its assertion), and every shape passes `piperine_abi::validate`.
 
 use super::shape_entry::ShapeEntry;
-use piperine_abi::raw::{Cell, DEFAULT, ambient, watch, cell, global, kind, leaf, part, pin_flag, role, statement_flag};
+use piperine_abi::raw::{ShapeCell, DEFAULT, ambient, watch, cell, global, kind, leaf, part, pin_flag, role, statement_flag};
 use piperine_ir::{
     Addend, ValueAnalysisKind, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, EmitField, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir,
     IrBuilder, NodeRole, Operator, IrOrigin, QuantityRole, Statement, Stream, StreamField, Terminal, ValueType,
 };
-use piperine_plan::{BodyPlan, Mode, Source, Target};
+use piperine_plan::{BodyPlan, PlanMode, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
 
-use digital::{Buck, Dx};
+use digital::{Buck, DigitalExpressionBuilder};
 
 const F: &str = "amended.msl";
 
@@ -48,13 +48,13 @@ struct AmendedShapeProbe;
 
 impl AmendedShapeProbe {
     /// A cell of a pin.
-    fn pin(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part }
+    fn pin(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part }
     }
 
     /// An ambient cell (abi.md §4.2: no shape entry, named by its constant).
-    fn ambient(index: u32) -> Cell {
-        Cell { kind: cell::AMBIENT, index, part: part::VALUE }
+    fn ambient(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::AMBIENT, index, part: part::VALUE }
     }
 
     /// Two `Electrical` ports `p`, `n` of a body declared at line 1.
@@ -71,10 +71,10 @@ impl AmendedShapeProbe {
     /// a potential branch whose one addend reads the branch's own flow.
     fn reads_its_flow(b: &mut IrBuilder, name: &str, param: &str, operator: Operator) -> BodyId {
         let nodes = AmendedShapeProbe::ports(b);
-        let mut x = Dx::new(b, F, 3, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 30);
         let k = x.param(0, ValueType::F64);
         let o = x.origin();
-        let flow = x.b.expression(Expression::Flow { branch: 0 }, ValueType::F64, o);
+        let flow = x.builder.expression(Expression::Flow { branch: 0 }, ValueType::F64, o);
         let value = x.bin(piperine_ir::BinaryOp::Mul, k, flow, ValueType::F64);
         let contribution = b.statement(Statement::Contribute {
             branch: 0,
@@ -101,12 +101,12 @@ fn time_and_static_are_ambient_reads() {
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
-        let mut x = Dx::new(b, F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 20);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
+        let now = x.builder.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
         let product = x.bin(piperine_ir::BinaryOp::Mul, v, now, ValueType::F64);
-        let stat = x.b.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o);
+        let stat = x.builder.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o);
         let (one, zero) = (x.real(1.0), x.real(0.0));
         let level = x.if_(stat, one, zero, ValueType::F64);
         let sum = x.bin(piperine_ir::BinaryOp::Add, product, level, ValueType::F64);
@@ -123,17 +123,17 @@ fn time_and_static_are_ambient_reads() {
         });
         b.carrier(body, Buck::carrier("t", ValueType::F64, CarrierRole::Out, None, F, 1, 30)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("s", ValueType::Bool, CarrierRole::Out, None, F, 1, 45)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 4, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 4, 30);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o);
+        let now = x.builder.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o);
         let crossed = x.bin(piperine_ir::BinaryOp::Sub, v, now, ValueType::F64);
         let cross = b.event(body, Event { source: EventSource::Cross { expression: crossed, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 4, 25) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 4, 60);
+        let mut x = DigitalExpressionBuilder::new(b, F, 4, 60);
         let o = x.origin();
-        let now = x.b.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
+        let now = x.builder.expression(Expression::Environment(ValueEnvironment::Time), ValueType::F64, o.clone());
         let t = x.commit(0, now, None);
-        let stat = x.b.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o);
+        let stat = x.builder.expression(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, o);
         let s = x.commit(1, stat, None);
         Buck::reaction(b, body, vec![cross], vec![t, s], vec![], F, 4);
         body
@@ -147,24 +147,24 @@ fn time_and_static_are_ambient_reads() {
     // they are no differentiable read, so `terms` declares its partials against p and n only
     let (reads, writes, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), stat, time]);
-    assert_eq!(writes, [Cell { kind: cell::TERM, index: 0, part: part::VALUE }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::TERM, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against TIME or STATIC");
-    let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
-    assert_eq!(terms.reads, [Source::Node(0), Source::Node(1), Source::Static, Source::Time]);
+    let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
+    assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::Node(1), PlanSource::Static, PlanSource::Time]);
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
 
     // the `cross:0` function is analog too: it reads TIME beside the pins, differentiated
     // against the pins only
     let (reads, writes, partials) = ShapeEntry::function(shape, "cross:0");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), time]);
-    assert_eq!(writes, [Cell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
+    assert_eq!(writes, [ShapeCell { kind: cell::WATCH, index: 0, part: part::VALUE }]);
     assert_eq!(partials, [(0, 0), (0, 1)]);
 
     // abi.md §4.1: "A reaction reads PIN cells and the ambient inputs TIME, STATIC, TICK,
     // HORIZON": the reaction reads both, and commits t then s
     let (t, s, event) = (ShapeEntry::pin(shape, "t"), ShapeEntry::pin(shape, "s"), ShapeEntry::pin(shape, "event:0"));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event], vec![stat, time], vec![(t, 0, 8, 0, 0.0), (s, 0, 1, 0, 0.0)]));
-    assert_eq!(plan.reactions()[0].reads, [Source::Static, Source::Time]);
+    assert_eq!(plan.reactions()[0].reads, [PlanSource::Static, PlanSource::Time]);
 
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
@@ -186,21 +186,21 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
         b.carrier(body, Buck::carrier("t0", ValueType::F64, CarrierRole::Signal, init(10e-9), F, 2, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("dt", ValueType::F64, CarrierRole::Signal, init(5e-9), F, 2, 30)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("fired", ValueType::Bool, CarrierRole::Out, None, F, 1, 14)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 11);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 11);
         let (t0, dt) = (x.carrier(0, ValueType::F64), x.carrier(1, ValueType::F64));
         let sum = x.bin(piperine_ir::BinaryOp::Add, t0, dt, ValueType::F64);
         let at = b.event(body, Event { source: EventSource::At(sum), guard: None, origin: Buck::origin(F, 5, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 22);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 22);
         let yes = x.boolean(true);
         let commit = x.commit(2, yes, None);
         Buck::reaction(b, body, vec![at], vec![commit], vec![], F, 5);
-        let mut x = Dx::new(b, F, 6, 11);
+        let mut x = DigitalExpressionBuilder::new(b, F, 6, 11);
         let dt = x.carrier(1, ValueType::F64);
         let dt_guard = x.carrier(1, ValueType::F64);
         let zero = x.real(0.0);
         let positive = x.bin(piperine_ir::BinaryOp::GreaterThan, dt_guard, zero, ValueType::Bool);
         let guarded = b.event(body, Event { source: EventSource::At(dt), guard: Some(positive), origin: Buck::origin(F, 6, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 6, 40);
+        let mut x = DigitalExpressionBuilder::new(b, F, 6, 40);
         let no = x.boolean(false);
         let commit = x.commit(2, no, None);
         Buck::reaction(b, body, vec![guarded], vec![commit], vec![], F, 6);
@@ -230,7 +230,7 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     // the guarded timer's event function: the guard's carrier and the timer pin's CHANGED
     assert_eq!(ShapeEntry::function(shape, "event:1"), (vec![AmendedShapeProbe::pin(dt, part::VALUE), AmendedShapeProbe::pin(timer1, part::CHANGED)], vec![AmendedShapeProbe::pin(event1, part::CHANGED)], vec![]));
     assert!(shape.functions.iter().all(|f| f.name.as_str() != "event:0"), "an unguarded timer fires its event pin itself");
-    assert_eq!(plan.functions().iter().filter(|f| matches!(f.mode, Mode::Rearm { .. })).count(), 3);
+    assert_eq!(plan.functions().iter().filter(|f| matches!(f.mode, PlanMode::Rearm { .. })).count(), 3);
 
     // the arming reactions: on START and the re-arming pins; they read what the time reads and
     // TIME (abi.md §4.1: a reaction reads TIME); one REPLACE statement on the pin the timer fires,
@@ -274,9 +274,9 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
         ];
         let trace = b.stream(body, Stream { name: "trace".into(), fields }).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 4, 9);
+        let mut x = DigitalExpressionBuilder::new(b, F, 4, 9);
         let (code, level) = (x.integer(7, ValueType::UnsignedInteger(8)), x.real(1.5));
-        let first = x.b.statement(Statement::Emit {
+        let first = x.builder.statement(Statement::Emit {
             stream: trace,
             fields: vec![EmitField::Value { field: 0, value: code }, EmitField::Value { field: 1, value: level }],
         });
@@ -285,7 +285,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
         let commit = x.commit(1, yes, None);
         x.at(6, 9);
         let ok = x.boolean(true);
-        let second = x.b.statement(Statement::Emit {
+        let second = x.builder.statement(Statement::Emit {
             stream: trace,
             fields: vec![EmitField::Value { field: 2, value: ok }, EmitField::Text { name: "note".into(), text: "hi".into() }],
         });
@@ -314,9 +314,9 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
     assert_eq!((on, reads), (vec![event], vec![]));
     assert_eq!(statements, [(trace, 0, 24, 0, 0.0), (x, 0, 1, 0, 0.0), (trace, 0, 24, 0, 0.0)]);
-    assert_eq!(plan.reactions()[0].statements.iter().map(|s| s.target).collect::<Vec<_>>(), [Target::Record(0), Target::Carrier(1), Target::Record(0)]);
+    assert_eq!(plan.reactions()[0].statements.iter().map(|s| s.target).collect::<Vec<_>>(), [PlanTarget::Record(0), PlanTarget::Carrier(1), PlanTarget::Record(0)]);
     // nothing reads the pin (P7: RECORD implies QUIET)
-    let read = |c: &Cell| c.kind == cell::PIN && c.index == trace;
+    let read = |c: &ShapeCell| c.kind == cell::PIN && c.index == trace;
     assert!(shape.functions.iter().all(|f| !f.reads.iter().any(read)) && shape.reactions.iter().all(|r| !r.reads.iter().any(read)));
 
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
@@ -340,8 +340,8 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     // own, after the nodes): `terms` reads p, n, f, then l
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), AmendedShapeProbe::pin(f, part::VALUE), AmendedShapeProbe::pin(l, part::VALUE)]);
-    let terms_plan = plan.functions().iter().find(|x| x.mode == Mode::Terms).expect("terms");
-    assert_eq!(terms_plan.reads, [Source::Node(0), Source::Node(1), Source::BranchFlow(0), Source::Param(0)]);
+    let terms_plan = plan.functions().iter().find(|x| x.mode == PlanMode::Terms).expect("terms");
+    assert_eq!(terms_plan.reads, [PlanSource::Node(0), PlanSource::Node(1), PlanSource::BranchFlow(0), PlanSource::Param(0)]);
     assert_eq!(terms_plan.slots, 3);
     // write 0 (KCL) against f; write 1 (the row, v(p, n) with no direct addend) against p and n;
     // write 2 (the charge `l·f`) against f
@@ -357,7 +357,7 @@ fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
     let shape = plan.shape().shape();
     let (_, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(partials, [(0, 2), (1, 0), (1, 1), (1, 2)], "the row against p, n and f");
-    let terms_plan = plan.functions().iter().find(|x| x.mode == Mode::Terms).expect("terms");
+    let terms_plan = plan.functions().iter().find(|x| x.mode == PlanMode::Terms).expect("terms");
     assert_eq!(terms_plan.affine, [true, true]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
@@ -379,21 +379,21 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
         for (name, role, col) in [("clk", CarrierRole::In, 12), ("d", CarrierRole::In, 25), ("q", CarrierRole::Out, 36)] {
             b.carrier(body, Buck::carrier(name, ValueType::Bool, role, None, F, 1, col)).expect("a body this builder handed out");
         }
-        let mut x = Dx::new(b, F, 3, 25);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 25);
         let o = x.origin();
-        let prev = x.b.expression(Expression::Previous(0), ValueType::Bool, o);
+        let prev = x.builder.expression(Expression::Previous(0), ValueType::Bool, o);
         let not_was_high = x.unary(piperine_ir::UnaryOp::Not, prev, ValueType::Bool);
         let clk = x.carrier(0, ValueType::Bool);
         let guard = x.bin(piperine_ir::BinaryOp::And, not_was_high, clk, ValueType::Bool);
         let rise = b.event(body, Event { source: EventSource::Changed(0), guard: Some(guard), origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 3, 90);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 90);
         let d = x.carrier(1, ValueType::Bool);
         let commit = x.commit(2, d, None);
         Buck::reaction(b, body, vec![rise], vec![commit], vec![], F, 3);
         let changed = b.event(body, Event { source: EventSource::Changed(1), guard: None, origin: Buck::origin(F, 4, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 4, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 4, 30);
         let o = x.origin();
-        let prev = x.b.expression(Expression::Previous(1), ValueType::Bool, o);
+        let prev = x.builder.expression(Expression::Previous(1), ValueType::Bool, o);
         let commit = x.commit(2, prev, None);
         Buck::reaction(b, body, vec![changed], vec![commit], vec![], F, 4);
         body
@@ -406,10 +406,10 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
     let (reads, writes, _) = ShapeEntry::function(shape, "event:0");
     assert_eq!(reads, [AmendedShapeProbe::pin(clk, part::VALUE), AmendedShapeProbe::pin(clk, part::PREVIOUS), AmendedShapeProbe::pin(clk, part::CHANGED)]);
     assert_eq!(writes, [AmendedShapeProbe::pin(event, part::CHANGED)]);
-    assert_eq!(plan.functions().iter().find(|f| f.mode == Mode::Event(0)).map(|f| f.reads.clone()), Some(vec![
-        Source::Carrier(0),
-        Source::CarrierPrevious(0),
-        Source::CarrierChanged(0),
+    assert_eq!(plan.functions().iter().find(|f| f.mode == PlanMode::Event(0)).map(|f| f.reads.clone()), Some(vec![
+        PlanSource::Carrier(0),
+        PlanSource::CarrierPrevious(0),
+        PlanSource::CarrierChanged(0),
     ]));
     // abi.md §4.1: "PREVIOUS ... changes exactly when VALUE does, so any function or reaction may
     // read it": the reaction reads d's PREVIOUS (not its VALUE) and commits q
@@ -425,7 +425,7 @@ fn a_previous_value_is_the_previous_part_of_the_pin() {
 }
 
 #[test]
-fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
+fn frequency_reads_the_ambient_and_analysis_reads_its_global_pin() {
     // ```text
     // module Probe(p, n) {
     //     analog { i(p, n) +> v(p, n) * if analysis(Analysis::Dc) { 1.0 } else if analysis(Analysis::Ac) { freq() } else { 0.0 }; }
@@ -433,12 +433,12 @@ fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
-        let mut x = Dx::new(b, F, 2, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 2, 20);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let o = x.origin();
-        let dc = x.b.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Dc)), ValueType::Bool, o.clone());
-        let ac = x.b.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Ac)), ValueType::Bool, o.clone());
-        let freq = x.b.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, o);
+        let dc = x.builder.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Dc)), ValueType::Bool, o.clone());
+        let ac = x.builder.expression(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Ac)), ValueType::Bool, o.clone());
+        let freq = x.builder.expression(Expression::Environment(ValueEnvironment::Frequency), ValueType::F64, o);
         let (one, zero) = (x.real(1.0), x.real(0.0));
         let inner = x.if_(ac, freq, zero, ValueType::F64);
         let level = x.if_(dc, one, inner, ValueType::F64);
@@ -476,10 +476,10 @@ fn freq_reads_the_ambient_and_analysis_reads_its_global_pin() {
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
     assert_eq!(reads, [AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE), AmendedShapeProbe::ambient(ambient::FREQ), AmendedShapeProbe::pin(dc, part::VALUE), AmendedShapeProbe::pin(ac, part::VALUE)]);
     assert_eq!(partials, [(0, 0), (0, 1)], "no partial against FREQ or a global");
-    let terms = plan.functions().iter().find(|f| f.mode == Mode::Terms).expect("terms");
+    let terms = plan.functions().iter().find(|f| f.mode == PlanMode::Terms).expect("terms");
     assert_eq!(
         terms.reads,
-        [Source::Node(0), Source::Node(1), Source::Freq, Source::Analysis(ValueAnalysisKind::Dc), Source::Analysis(ValueAnalysisKind::Ac)]
+        [PlanSource::Node(0), PlanSource::Node(1), PlanSource::Frequency, PlanSource::Analysis(ValueAnalysisKind::Dc), PlanSource::Analysis(ValueAnalysisKind::Ac)]
     );
     assert_eq!(terms.slots, 2, "two tangent slots: p and n");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
@@ -495,7 +495,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
-        let mut x = Dx::new(b, F, 3, 20);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 20);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let (one, base) = (x.real(1.0), x.real(1e-9));
         let sum = x.bin(piperine_ir::BinaryOp::Add, one, v, ValueType::F64);
@@ -508,11 +508,11 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
             ..Buck::spec("Step", F, 1)
         });
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, F, 1, 30)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 30);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let (tt, et) = (x.param(0, ValueType::F64), x.param(1, ValueType::F64));
         let cross = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: Some(tt), etol: Some(et) }, guard: None, origin: Buck::origin(F, 5, 25) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 60);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 60);
         let yes = x.boolean(true);
         let commit = x.commit(0, yes, None);
         Buck::reaction(b, body, vec![cross], vec![commit], vec![], F, 5);
@@ -535,12 +535,12 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
 
     // The tolerances are written by discrete functions reading the params they name; the cap by
     // an analog function reading the probe, writing the watch's `VALUE`.
-    let value = |k: u32, index: u32| Cell { kind: k, index, part: part::VALUE };
+    let value = |k: u32, index: u32| ShapeCell { kind: k, index, part: part::VALUE };
     assert_eq!(ShapeEntry::function(shape, "ttol:0"), (vec![AmendedShapeProbe::pin(tt, part::VALUE)], vec![AmendedShapeProbe::pin(ttol, part::VALUE)], vec![]));
     assert_eq!(ShapeEntry::function(shape, "etol:0"), (vec![AmendedShapeProbe::pin(et, part::VALUE)], vec![AmendedShapeProbe::pin(etol, part::VALUE)], vec![]));
     assert_eq!(ShapeEntry::function(shape, "cap:0"), (vec![AmendedShapeProbe::pin(p, part::VALUE), AmendedShapeProbe::pin(n, part::VALUE)], vec![value(cell::WATCH, 1)], vec![]));
-    let modes: Vec<Mode> = plan.functions().iter().map(|f| f.mode).collect();
-    assert!(modes.contains(&Mode::Cap(0)) && modes.contains(&Mode::Ttol(0)) && modes.contains(&Mode::Etol(0)), "{modes:?}");
+    let modes: Vec<PlanMode> = plan.functions().iter().map(|f| f.mode).collect();
+    assert!(modes.contains(&PlanMode::Cap(0)) && modes.contains(&PlanMode::Ttol(0)) && modes.contains(&PlanMode::Etol(0)), "{modes:?}");
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }
 
@@ -557,12 +557,12 @@ fn a_fired_read_names_the_event_pin() {
         let body = b.body(BodySpec { nodes, ..Buck::spec("Which", F, 1) });
         b.carrier(body, Buck::carrier("a", ValueType::Bool, CarrierRole::In, None, F, 1, 30)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", ValueType::Bool, CarrierRole::Out, None, F, 1, 45)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 3, 30);
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 30);
         let v = x.probe(Terminal::Node(0), Terminal::Node(1));
         let cross = b.event(body, Event { source: EventSource::Cross { expression: v, ttol: None, etol: None }, guard: None, origin: Buck::origin(F, 3, 25) }).expect("a body this builder handed out");
         let changed = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Buck::origin(F, 3, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 3, 60);
-        let fired = x.b.expression(Expression::Fired(0), ValueType::Bool, x.origin());
+        let mut x = DigitalExpressionBuilder::new(b, F, 3, 60);
+        let fired = x.builder.expression(Expression::Fired(0), ValueType::Bool, x.origin());
         let commit = x.commit(1, fired, None);
         Buck::reaction(b, body, vec![cross, changed], vec![commit], vec![], F, 3);
         body
@@ -574,6 +574,6 @@ fn a_fired_read_names_the_event_pin() {
     // abi.md §4.1: a reaction reads the `CHANGED` byte of an event pin: here event 0's, and
     // nothing of event 1 (which the reaction only waits on).
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0, event1], vec![AmendedShapeProbe::pin(event0, part::CHANGED)], vec![(q, 0, 1, 0, 0.0)]));
-    assert_eq!(plan.reactions()[0].reads, [Source::Fired(0)]);
+    assert_eq!(plan.reactions()[0].reads, [PlanSource::Fired(0)]);
     assert_eq!(piperine_abi::validate::Validator::validate(shape), Ok(()));
 }

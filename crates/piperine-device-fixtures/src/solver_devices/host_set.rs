@@ -1,10 +1,10 @@
 //! The devices of the solver target `host_set`, one type per device.
 
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
-use piperine_abi::raw::{Cell, DEFAULT, Module, Partial, Shape, cell, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, Partial, RawShape, cell, op, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 const ORIGIN: &str = "host_set.rs";
@@ -18,18 +18,18 @@ const KILOHM: [u8; 8] = 1.0e3_f64.to_le_bytes();
 /// terms: T0 FLOW{p, n}
 /// fn 0 "where": reads [r] writes [ok]; ok = r > 0
 /// fn 1 "i": reads [p, n, r] writes [T0] partials (0<-0) (0<-1); g = 1/r
-pub struct CheckedR;
+pub struct CheckedResistor;
 static CHECKED_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static CHECKED: OnceLock<Module> = OnceLock::new();
+static CHECKED: OnceLock<CallModule> = OnceLock::new();
 
-impl Device for CheckedR {
-    fn prototype() -> &'static Shape<'static> {
+impl Device for CheckedResistor {
+    fn prototype() -> &'static RawShape<'static> {
         CHECKED_SHAPE.get_or_init(HostSetShapes::checked_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((CheckedR, Arc::clone(CHECKED_SHAPE.get_or_init(HostSetShapes::checked_shape))))
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
+        Ok((CheckedResistor, Arc::clone(CHECKED_SHAPE.get_or_init(HostSetShapes::checked_shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let ok = if cx.f64(0) > 0.0 { HIGH } else { LOW };
             cx.out_bytes(0).copy_from_slice(&ok);
@@ -37,7 +37,7 @@ impl Device for CheckedR {
         }
         let g = 1.0 / cx.f64(2);
         cx.set(0, g * cx.f64(0) - g * cx.f64(1));
-        cx.jac().copy_from_slice(&[g, -g]);
+        cx.jacobian().copy_from_slice(&[g, -g]);
         Ok(())
     }
 }
@@ -63,18 +63,18 @@ pub struct Collapsible {
 pub static SPLIT_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
 /// The shape `Collapsible` takes when `r` is below its threshold: one resistor with no middle node.
 pub static WHOLE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static COLLAPSIBLE: OnceLock<Module> = OnceLock::new();
+static COLLAPSIBLE: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for Collapsible {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         HostSetShapes::split_shape().shape()
     }
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         let split = values.f64(0).unwrap_or(1.0e3) >= THRESHOLD;
         let shape = if split { HostSetShapes::split_shape() } else { HostSetShapes::whole_shape() };
         Ok((Collapsible { split }, Arc::clone(shape)))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             if (cx.f64(0) >= THRESHOLD) != self.split {
                 return Err(Fault::reshape("r crossed the threshold"));
@@ -86,25 +86,25 @@ impl Device for Collapsible {
             let g = 2.0 / cx.f64(3);
             cx.set(0, g * cx.f64(0) - g * cx.f64(1));
             cx.set(1, g * cx.f64(1) - g * cx.f64(2));
-            cx.jac().copy_from_slice(&[g, -g, g, -g]);
+            cx.jacobian().copy_from_slice(&[g, -g, g, -g]);
         } else {
             let g = 1.0 / cx.f64(2);
             cx.set(0, g * cx.f64(0) - g * cx.f64(1));
-            cx.jac().copy_from_slice(&[g, -g]);
+            cx.jacobian().copy_from_slice(&[g, -g]);
         }
         Ok(())
     }
 }
-impl CheckedR {
+impl CheckedResistor {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
-        CHECKED.get_or_init(|| module::<CheckedR>("CheckedR"))
+    pub fn module() -> &'static CallModule {
+        CHECKED.get_or_init(|| module::<CheckedResistor>("CheckedR"))
     }
 }
 
 impl Collapsible {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         COLLAPSIBLE.get_or_init(|| module::<Collapsible>("Collapsible"))
     }
 }
@@ -114,13 +114,13 @@ pub struct HostSetShapes;
 
 impl HostSetShapes {
     /// The cell of the value of pin `index`.
-    pub fn pin(index: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part: part::VALUE }
+    pub fn pin(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 
     /// The cell of the value of term `index`.
-    pub fn term(index: u32) -> Cell {
-        Cell { kind: cell::TERM, index, part: part::VALUE }
+    pub fn term(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::TERM, index, part: part::VALUE }
     }
 
     /// The partial of write `write` against read `read`: the first seed, against nothing else.
@@ -135,10 +135,10 @@ impl HostSetShapes {
 
     /// The shape of `CheckedR`, built once and shared by every instance.
     pub fn checked_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(PinSpec {
             flags: pin_flag::HAS_INIT | pin_flag::HAS_CHECK,
-            init: &KILOHM,
+            initial_value: &KILOHM,
             check: 3,
             ..PinSpec::discrete("r", role::PARAM, &F64)
         });
@@ -146,47 +146,47 @@ impl HostSetShapes {
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let ok = s.pin(PinSpec::discrete("ok", role::PRIVATE, &BIT));
         let t0 = s.term(HostSetShapes::flow("i", p, n));
-        s.function(FunctionSpec { name: "where", origin: ORIGIN, reads: vec![HostSetShapes::pin(0)], writes: vec![HostSetShapes::pin(ok)], ..FunctionSpec::default() });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec { name: "where", origin: ORIGIN, reads: vec![HostSetShapes::pin(0)], writes: vec![HostSetShapes::pin(ok)], ..ShapeFunctionSpec::default() });
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![HostSetShapes::pin(p), HostSetShapes::pin(n), HostSetShapes::pin(0)],
             writes: vec![HostSetShapes::term(t0)],
             partials: vec![HostSetShapes::partial(0, 0), HostSetShapes::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The shape of the collapsible fixture, built once and shared by every instance.
     pub fn collapsible_shape(split: bool) -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &KILOHM, ..PinSpec::discrete("r", role::PARAM, &F64) });
+        let mut s = ShapeBuffer::new();
+        s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &KILOHM, ..PinSpec::discrete("r", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let big = s.pin(PinSpec::discrete("big", role::PRIVATE, &BIT));
-        s.function(FunctionSpec { name: "setup", origin: ORIGIN, reads: vec![HostSetShapes::pin(0)], writes: vec![HostSetShapes::pin(big)], ..FunctionSpec::default() });
+        s.function(ShapeFunctionSpec { name: "setup", origin: ORIGIN, reads: vec![HostSetShapes::pin(0)], writes: vec![HostSetShapes::pin(big)], ..ShapeFunctionSpec::default() });
         if split {
             let m = s.pin(PinSpec::continuous("m", role::PRIVATE));
             let t0 = s.term(HostSetShapes::flow("a", p, m));
             let t1 = s.term(HostSetShapes::flow("b", m, n));
-            s.function(FunctionSpec {
+            s.function(ShapeFunctionSpec {
                 name: "i",
                 origin: ORIGIN,
                 reads: vec![HostSetShapes::pin(p), HostSetShapes::pin(m), HostSetShapes::pin(n), HostSetShapes::pin(0)],
                 writes: vec![HostSetShapes::term(t0), HostSetShapes::term(t1)],
                 partials: vec![HostSetShapes::partial(0, 0), HostSetShapes::partial(0, 1), HostSetShapes::partial(1, 1), HostSetShapes::partial(1, 2)],
-                ..FunctionSpec::default()
+                ..ShapeFunctionSpec::default()
             });
         } else {
             let t0 = s.term(HostSetShapes::flow("a", p, n));
-            s.function(FunctionSpec {
+            s.function(ShapeFunctionSpec {
                 name: "i",
                 origin: ORIGIN,
                 reads: vec![HostSetShapes::pin(p), HostSetShapes::pin(n), HostSetShapes::pin(0)],
                 writes: vec![HostSetShapes::term(t0)],
                 partials: vec![HostSetShapes::partial(0, 0), HostSetShapes::partial(0, 1)],
-                ..FunctionSpec::default()
+                ..ShapeFunctionSpec::default()
             });
         }
         s.freeze()

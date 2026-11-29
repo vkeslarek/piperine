@@ -11,8 +11,8 @@ use piperine_parity::source::run;
 use std::path::{Path, PathBuf};
 
 use bytes::CarrierBytes;
-use piperine_api::{Field, Record};
-use piperine_parity::project::Project;
+use piperine_api::{ApiRecordField, Record};
+use piperine_parity::project::ParityProject;
 use run::SourceRun;
 use piperine_parity::buck_fixture::NetChanges;
 use piperine_parity::mixed::BuiltDesign;
@@ -22,9 +22,9 @@ struct ModuleModels;
 
 impl ModuleModels {
     /// The project of `file`.
-    fn project(file: &str) -> Project {
+    fn project(file: &str) -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/generics").join(file);
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 
     /// What `Bench` of `file` committed at its first rising edge: the value of each carrier in `names`.
@@ -144,7 +144,7 @@ impl HoistedRecords {
     /// The integer field `name` of `record`.
     fn integer(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, Field::Int(value))) => i128::from(*value),
+            Some((_, ApiRecordField::Integer(value))) => i128::from(*value),
             other => panic!("{name} is an integer: {other:?}"),
         }
     }

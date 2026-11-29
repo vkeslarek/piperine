@@ -1,9 +1,9 @@
 //! The host's scheduled writes of a transient: live parameter sets and discrete-net writes at given times.
 
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
 use crate::core::bind::ParamValue;
-use crate::core::introspect::Value;
+use crate::core::introspect::IntrospectValue;
 use crate::core::result::Result;
 use crate::protocol::SetOutcome;
 
@@ -13,16 +13,16 @@ use super::{TransientProtocol, TransientSolver};
 /// `param` on the element labeled `label` to `value`.
 #[derive(Debug, Clone)]
 pub struct ScheduledSet {
-    pub t: f64,
+    pub time: f64,
     pub label: String,
     pub param: String,
-    pub value: crate::core::introspect::Value,
+    pub value: crate::core::introspect::IntrospectValue,
 }
 
 /// One host-scheduled write of a value to a discrete net at simulation time `t`.
 #[derive(Debug, Clone)]
 pub(super) struct ScheduledWrite {
-    pub(super) t: f64,
+    pub(super) time: f64,
     pub(super) net: String,
     pub(super) value: crate::core::bind::ParamValue,
 }
@@ -39,9 +39,9 @@ impl TransientSolver<'_> {
         t: f64,
         label: impl Into<String>,
         param: impl Into<String>,
-        value: crate::core::introspect::Value,
+        value: crate::core::introspect::IntrospectValue,
     ) {
-        self.sets.push(ScheduledSet { t, label: label.into(), param: param.into(), value });
+        self.sets.push(ScheduledSet { time: t, label: label.into(), param: param.into(), value });
     }
 
     /// Schedule a host write of `value` to the discrete net `net` (its name in the digital plan)
@@ -49,7 +49,7 @@ impl TransientSolver<'_> {
     /// run (`CircuitInstance::write_net`); a later one is a host commit the protocol enters at
     /// microstep 0 of `t`, so a reaction on the net's change fires at that instant.
     pub fn schedule_write(&mut self, t: f64, net: impl Into<String>, value: crate::core::bind::ParamValue) {
-        self.net_writes.push(ScheduledWrite { t, net: net.into(), value });
+        self.net_writes.push(ScheduledWrite { time: t, net: net.into(), value });
     }
 
     /// The scheduled writes as the run commits them: a write at or before the start is made before
@@ -59,23 +59,23 @@ impl TransientSolver<'_> {
         let mut later = Vec::new();
         for set in std::mem::take(&mut self.sets) {
             let value = match set.value {
-                Value::Real(v) => ParamValue::Real(v),
-                Value::Integer(v) => ParamValue::Int(v),
-                Value::Boolean(v) => ParamValue::Bool(v),
-                Value::Bytes(bytes) => ParamValue::Bytes(bytes),
-                Value::Text(_) => {
-                    return Err(Error::simple(SolverDomain::Transient, format!("`{}.{}`: a text value has no byte layout", set.label, set.param)));
+                IntrospectValue::Real(v) => ParamValue::Real(v),
+                IntrospectValue::Integer(v) => ParamValue::Integer(v),
+                IntrospectValue::Boolean(v) => ParamValue::Bool(v),
+                IntrospectValue::Bytes(bytes) => ParamValue::Bytes(bytes),
+                IntrospectValue::Text(_) => {
+                    return Err(AnalogError::simple(SolverDomain::Transient, format!("`{}.{}`: a text value has no byte layout", set.label, set.param)));
                 }
             };
-            if set.t <= self.options.start_time {
+            if set.time <= self.options.start_time {
                 self.system.circuit.set(&set.label, &set.param, value)?;
             } else {
-                later.push((set.t, set.label, set.param, value));
+                later.push((set.time, set.label, set.param, value));
             }
         }
         let mut later_nets = Vec::new();
         for write in std::mem::take(&mut self.net_writes) {
-            if write.t <= self.options.start_time {
+            if write.time <= self.options.start_time {
                 self.system.circuit.write_net(&write.net, write.value)?;
             } else {
                 later_nets.push(write);
@@ -89,7 +89,7 @@ impl TransientSolver<'_> {
         }
         for write in &later_nets {
             let (net, bytes) = bound.net_bytes(&write.net, &write.value)?;
-            commits.push(HostCommit { time: write.t, what: write.net.clone(), net: net.0, bytes });
+            commits.push(HostCommit { time: write.time, what: write.net.clone(), net: net.0, bytes });
         }
         Ok(HostCommits(commits))
     }
@@ -119,10 +119,10 @@ impl HostCommits {
             match protocol.set(*net, 0, bytes, Some(*t))? {
                 SetOutcome::Committed => {}
                 SetOutcome::Refused { reason } => {
-                    return Err(Error::simple(SolverDomain::Transient, format!("the write of `{what}` at {t:e} s is refused: {reason}")));
+                    return Err(AnalogError::simple(SolverDomain::Transient, format!("the write of `{what}` at {t:e} s is refused: {reason}")));
                 }
                 SetOutcome::Reshape { instance } => {
-                    return Err(Error::simple(
+                    return Err(AnalogError::simple(
                         SolverDomain::Transient,
                         format!(
                             "the write of `{what}` at {t:e} s is refused: instance {instance} would need \

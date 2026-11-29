@@ -4,12 +4,12 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::Project;
+use piperine_api::ApiProject;
 
 use crate::cli::Out;
 use crate::commands::Locate;
-use crate::exit::Exit;
-use crate::render::diagnostic::Report;
+use crate::exit::CliExit;
+use crate::render::diagnostic::DiagnosticReport;
 
 /// `piperine check`: the project, or a lone file.
 pub struct CheckCommand {
@@ -21,9 +21,9 @@ impl CheckCommand {
     /// Exit 0 with `ok: <package> (<c> crates, <r> runs)` when every stage passes (CLI-14 AC 2,
     /// 4), else exit 1 with every diagnostic on standard error and no `ok` line (AC 3). Runs
     /// that share a source report the same diagnostic once.
-    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> Exit {
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match &self.target {
-            Some(file) => Project::file(file),
+            Some(file) => ApiProject::file(file),
             None => Locate::package(self.project.as_deref()),
         };
         let checked = match project {
@@ -36,10 +36,10 @@ impl CheckCommand {
                 let mut out = out.borrow_mut();
                 let wrote = writeln!(out, "{line}").and_then(|()| out.flush());
                 match wrote {
-                    Ok(()) => Exit::Done,
+                    Ok(()) => CliExit::Done,
                     Err(error) => {
                         let _ = writeln!(err, "error: cannot write to standard output: {error}");
-                        Exit::Failed
+                        CliExit::Failed
                     }
                 }
             }
@@ -48,14 +48,14 @@ impl CheckCommand {
                 for failure in &failures {
                     let mut text = Vec::new();
                     // a vector takes every write
-                    let _ = Report::write(failure, &mut text);
+                    let _ = DiagnosticReport::write(failure, &mut text);
                     if !seen.contains(&text) {
                         // a closed standard error leaves nothing to tell; the command fails either way
                         let _ = err.write_all(&text);
                         seen.push(text);
                     }
                 }
-                Exit::Failed
+                CliExit::Failed
             }
         }
     }

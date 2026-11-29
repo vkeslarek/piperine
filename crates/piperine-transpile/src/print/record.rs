@@ -7,9 +7,9 @@
 use std::cell::{Cell, RefCell};
 
 use piperine_ir::{Body, CommitTarget, EmitField, ExpressionId, ReservedField, ReservedStream, StatementId, Stream, ValueType};
-use piperine_plan::{RecordLayout, StatementPlan, Target};
+use piperine_plan::{RecordLayout, StatementPlan, PlanTarget};
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::ExpressionPrinter;
 
 /// Prints the record writes of one owner: the record streams and trace sites of its body, the
@@ -71,9 +71,9 @@ impl RecordPrinter {
 
     /// The commit of statement `s` of a reaction: `value` (from `after`, `0.0` when none) to `carrier` through
     /// `target`, numbered as the next statement of the shape.
-    pub(crate) fn commit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, carrier: u32, value: ExpressionId, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<String, Error> {
+    pub(crate) fn commit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, carrier: u32, value: ExpressionId, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<String, TranspileError> {
         if !self.commits {
-            return Err(Error::Unsupported {
+            return Err(TranspileError::Unsupported {
                 form: "commit".into(),
                 path: format!("{} s{}", expressions.path, s.index()),
                 origin: expressions.ir.expression_origin(value).clone(),
@@ -83,9 +83,9 @@ impl RecordPrinter {
             return Err(expressions.unsupported(value, "a commit to a carrier out of range"));
         }
         let statement = Self::commit_statement(expressions, value, carrier, after, target)?;
-        let value = expressions.expr(value)?;
+        let value = expressions.expression(value)?;
         let after = match after {
-            Some(a) => expressions.expr(a)?,
+            Some(a) => expressions.expression(a)?,
             None => "0.0".to_string(),
         };
         let index = {
@@ -106,19 +106,19 @@ impl RecordPrinter {
 
     /// The statement a commit of `carrier` through `target` goes through: the whole pin, one element, or the range of
     /// a field (what `piperine-plan` declares for the same commit).
-    fn commit_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId, carrier: u32, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<StatementPlan, Error> {
+    fn commit_statement(expressions: &ExpressionPrinter<'_>, e: ExpressionId, carrier: u32, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<StatementPlan, TranspileError> {
         let Some(held) = expressions.facts.get(carrier as usize) else {
             return Err(expressions.unsupported(e, "a commit to a carrier out of range"));
         };
         let path = target.map_or(&[][..], |t| t.path.as_slice());
-        let statement = StatementPlan::commit_through(expressions.ir, carrier, &held.ty, held.count, after, path);
+        let statement = StatementPlan::commit_through(expressions.ir, carrier, &held.value_type, held.count, after, path);
         // a commit of a resolved carrier writes its drive pin
-        Ok(if held.resolved { StatementPlan { target: Target::ResolvedDrive(carrier), ..statement } } else { statement })
+        Ok(if held.resolved { StatementPlan { target: PlanTarget::ResolvedDrive(carrier), ..statement } } else { statement })
     }
 
     /// The call that makes a commit through statement number `index`: an element commit names the element, checked
     /// against the count (CV-25 AC 5), every other commit goes through the statement's range.
-    fn commit_call(expressions: &ExpressionPrinter<'_>, index: usize, carrier: u32, target: Option<&CommitTarget>, value: &str, after: &str) -> Result<String, Error> {
+    fn commit_call(expressions: &ExpressionPrinter<'_>, index: usize, carrier: u32, target: Option<&CommitTarget>, value: &str, after: &str) -> Result<String, TranspileError> {
         match target.and_then(|t| t.element) {
             Some(element) => {
                 let facts = &expressions.facts[carrier as usize];
@@ -135,7 +135,7 @@ impl RecordPrinter {
     /// the site; `terms` copies the buffer to the site's `TRACE` watch. A statement that does not
     /// execute leaves the buffer empty, which is the empty record (abi.md A5). The text fields stay
     /// in the IR.
-    pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, site: u32, fields: &[EmitField]) -> Result<String, Error> {
+    pub(crate) fn trace(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, site: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
         let origin = fields
             .iter()
             .find_map(|f| match f {
@@ -143,7 +143,7 @@ impl RecordPrinter {
                 EmitField::Text { .. } => None,
             })
             .unwrap_or_else(|| expressions.origin.clone());
-        let unsupported = |form: &str| Error::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
+        let unsupported = |form: &str| TranspileError::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
         let Some(declared) = self.traces.get(site as usize).and_then(|stream| self.streams.get(*stream as usize)) else {
             return Err(unsupported("a trace of a site the body does not have"));
         };
@@ -159,7 +159,7 @@ impl RecordPrinter {
                     let (Some((offset, _)), Some(field_type)) = (layout.fields.get(*field as usize), declared.fields.get(*field as usize)) else {
                         return Err(unsupported(&format!("a trace of field {field} of stream `{}`, out of range", declared.name)));
                     };
-                    let mut text = expressions.expr(*value)?;
+                    let mut text = expressions.expression(*value)?;
                     // a real is an `R` in a generic block: its value is what the record holds
                     if field_type.value_type == ValueType::F64 && !expressions.plain {
                         text = format!("({text}).value()");
@@ -182,7 +182,7 @@ impl RecordPrinter {
     /// all zero first so a field the site leaves out has its zero (abi.md C5), each value
     /// field written where the layout puts it, and the record committed through the site's
     /// statement. The text fields stay in the IR (`Body::record_site`): a comment names them.
-    pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, stream: u32, fields: &[EmitField]) -> Result<String, Error> {
+    pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, stream: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
         let origin = fields
             .iter()
             .find_map(|f| match f {
@@ -190,7 +190,7 @@ impl RecordPrinter {
                 EmitField::Text { .. } => None,
             })
             .unwrap_or_else(|| expressions.origin.clone());
-        let unsupported = |form: &str| Error::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
+        let unsupported = |form: &str| TranspileError::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
         if !self.commits {
             return Err(unsupported("emit outside a reaction"));
         }
@@ -210,7 +210,7 @@ impl RecordPrinter {
                     let (Some((offset, _)), Some(declared)) = (layout.fields.get(*field as usize), declared.fields.get(*field as usize)) else {
                         return Err(unsupported(&format!("emit of field {field} of stream `{}`, out of range", declared.name)));
                     };
-                    let mut value = expressions.expr(*value)?;
+                    let mut value = expressions.expression(*value)?;
                     if value.contains("commits_") {
                         // a value that emits is evaluated before the record's own `commits_`
                         // calls, so that two never borrow it at once

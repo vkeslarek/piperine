@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::backend::Backend;
@@ -18,17 +18,17 @@ use crate::sinks::Ignore;
 pub struct HostRun {
     twin: String,
     backend: Backend,
-    overrides: Overrides,
+    overrides: RequestOverrides,
 }
 
 impl HostRun {
     /// A run of `tests/e2e/twins/<twin>.msl` that takes `analysis`, on `backend`.
     pub fn new(twin: &str, analysis: &str, backend: Backend) -> HostRun {
-        HostRun { twin: twin.to_string(), backend, overrides: Overrides { analysis: Some(analysis.to_string()), ..Overrides::default() } }
+        HostRun { twin: twin.to_string(), backend, overrides: RequestOverrides { analysis: Some(analysis.to_string()), ..RequestOverrides::default() } }
     }
 
     /// The run keys, given by `set` on the request.
-    pub fn keys(mut self, set: impl FnOnce(&mut Overrides)) -> HostRun {
+    pub fn keys(mut self, set: impl FnOnce(&mut RequestOverrides)) -> HostRun {
         set(&mut self.overrides);
         self
     }
@@ -36,8 +36,8 @@ impl HostRun {
     /// The table the run gives; a failure panics naming the twin, the backend and the failure.
     pub fn table(self) -> Table {
         let fail = |stage: &str, what: &dyn std::fmt::Display| -> ! { panic!("{}: {stage} on {}: {what}", self.twin, self.backend.name()) };
-        let project = Project::file(&Bench::twin_path(&self.twin)).unwrap_or_else(|f| fail("project", &f));
-        let overrides = Overrides { backend: Some(self.backend.name().to_string()), ..self.overrides.clone() };
+        let project = ApiProject::file(&Bench::twin_path(&self.twin)).unwrap_or_else(|f| fail("project", &f));
+        let overrides = RequestOverrides { backend: Some(self.backend.name().to_string()), ..self.overrides.clone() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| fail("request", &f));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| fail("open", &f));
         session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| fail("run", &f))
@@ -50,15 +50,15 @@ impl HostRun {
     }
 
     /// The real number of `cell`; any other cell is a failure of the table's shape.
-    pub fn real(cell: &Cell) -> f64 {
+    pub fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(value) => *value,
+            TableCell::Real(value) => *value,
             other => panic!("a real number, found {other:?}"),
         }
     }
 
     /// The row of `table` whose first cell is the text `key`.
-    pub fn row<'t>(table: &'t Table, key: &str) -> &'t [Cell] {
-        table.rows.iter().find(|row| row[0] == Cell::Text(key.to_string())).unwrap_or_else(|| panic!("no row `{key}` in {table:?}")).as_slice()
+    pub fn row<'t>(table: &'t Table, key: &str) -> &'t [TableCell] {
+        table.rows.iter().find(|row| row[0] == TableCell::Text(key.to_string())).unwrap_or_else(|| panic!("no row `{key}` in {table:?}")).as_slice()
     }
 }

@@ -10,9 +10,9 @@ use piperine_ir::{
 };
 
 /// Expression construction at one source position; types follow the operator.
-pub struct Ex<'b> {
+pub struct ExpressionBuilder<'b> {
     /// The builder every node is made through.
-    pub b: &'b mut IrBuilder,
+    pub builder: &'b mut IrBuilder,
     /// The source file every node is attributed to.
     pub file: &'static str,
     /// The source line the next node is attributed to.
@@ -21,10 +21,10 @@ pub struct Ex<'b> {
     pub column: u32,
 }
 
-impl<'b> Ex<'b> {
+impl<'b> ExpressionBuilder<'b> {
     /// A builder positioned at `file:line:column`.
-    pub fn new(b: &'b mut IrBuilder, file: &'static str, line: u32, column: u32) -> Self {
-        Ex { b, file, line, column }
+    pub fn new(builder: &'b mut IrBuilder, file: &'static str, line: u32, column: u32) -> Self {
+        ExpressionBuilder { builder, file, line, column }
     }
 
     fn origin(&self) -> IrOrigin {
@@ -41,38 +41,38 @@ impl<'b> Ex<'b> {
     /// A real literal.
     pub fn real(&mut self, v: f64) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Real(IrReal::new(v)), ValueType::F64, o)
+        self.builder.expression(Expression::Real(IrReal::new(v)), ValueType::F64, o)
     }
 
     /// A boolean literal.
     pub fn boolean(&mut self, v: bool) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Bool(v), ValueType::Bool, o)
+        self.builder.expression(Expression::Bool(v), ValueType::Bool, o)
     }
 
     /// The unit value.
     pub fn unit(&mut self) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Unit, ValueType::Unit, o)
+        self.builder.expression(Expression::Unit, ValueType::Unit, o)
     }
 
     /// The read of local `i`.
     pub fn local(&mut self, i: u32) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Local(i), ValueType::F64, o)
+        self.builder.expression(Expression::Local(i), ValueType::F64, o)
     }
 
     /// The read of parameter `i`.
     pub fn param(&mut self, i: u32) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Param(i), ValueType::F64, o)
+        self.builder.expression(Expression::Param(i), ValueType::F64, o)
     }
 
     /// A unary operation, `f64` for negation and `bool` otherwise.
     pub fn unary(&mut self, op: UnaryOp, expr: ExpressionId) -> ExpressionId {
         let o = self.origin();
         let ty = if op == UnaryOp::Neg { ValueType::F64 } else { ValueType::Bool };
-        self.b.expression(Expression::Unary { operator: op, expression: expr }, ty, o)
+        self.builder.expression(Expression::Unary { operator: op, expression: expr }, ty, o)
     }
 
     /// A binary operation, `f64` for arithmetic and `bool` otherwise.
@@ -82,68 +82,68 @@ impl<'b> Ex<'b> {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => ValueType::F64,
             _ => ValueType::Bool,
         };
-        self.b.expression(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, o)
+        self.builder.expression(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, o)
     }
 
     /// An `if` of `f64` arms.
     pub fn if_f64(&mut self, cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::If { condition: cond, then, otherwise }, ValueType::F64, o)
+        self.builder.expression(Expression::If { condition: cond, then, otherwise }, ValueType::F64, o)
     }
 
     /// A block of statements with an optional value of type `ty`.
     pub fn block(&mut self, stmts: Vec<piperine_ir::StatementId>, value: Option<ExpressionId>, ty: ValueType) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Block { statements: stmts, value }, ty, o)
+        self.builder.expression(Expression::Block { statements: stmts, value }, ty, o)
     }
 
     /// A call of `function`.
     pub fn call(&mut self, function: FunctionId, args: Vec<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Call { function, arguments: args }, ValueType::F64, o)
+        self.builder.expression(Expression::Call { function, arguments: args }, ValueType::F64, o)
     }
 
     /// A math function applied to `arg`.
     pub fn math(&mut self, f: MathFn, arg: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Math { function: f, arguments: vec![arg] }, ValueType::F64, o)
+        self.builder.expression(Expression::Math { function: f, arguments: vec![arg] }, ValueType::F64, o)
     }
 
     /// A closure over the parameters `params` with body `body`.
     pub fn closure(&mut self, params: Vec<u32>, body: ExpressionId) -> ExpressionId {
         let o = self.origin();
         let ty = ValueType::Fn(vec![ValueType::F64; params.len()], Box::new(ValueType::F64));
-        self.b.expression(Expression::Closure { params, body }, ty, o)
+        self.builder.expression(Expression::Closure { params, body }, ty, o)
     }
 
     /// The probe of the branch from `plus` to `minus`.
     pub fn probe(&mut self, plus: Terminal, minus: Terminal) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Probe { plus, minus }, ValueType::F64, o)
+        self.builder.expression(Expression::Probe { plus, minus }, ValueType::F64, o)
     }
 
     /// The read of an environment value.
     pub fn environment(&mut self, environment: ValueEnvironment) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Environment(environment), ValueType::F64, o)
+        self.builder.expression(Expression::Environment(environment), ValueType::F64, o)
     }
 
     /// A boolean environment read (`temperature_given`).
     pub fn environment_flag(&mut self, environment: ValueEnvironment) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Environment(environment), ValueType::Bool, o)
+        self.builder.expression(Expression::Environment(environment), ValueType::Bool, o)
     }
 
     /// A `$limit` call at `site` of `x` through `f`, with an optional seed.
     pub fn limit(&mut self, site: u32, x: ExpressionId, f: ExpressionId, seed: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Limit { site, unlimited: x, limiter: f, seed }, ValueType::F64, o)
+        self.builder.expression(Expression::Limit { site, unlimited: x, limiter: f, seed }, ValueType::F64, o)
     }
 
     /// An AC stimulus at `site` of magnitude `mag` and optional `phase`.
     pub fn stimulus(&mut self, site: u32, mag: ExpressionId, phase: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
-        self.b.expression(Expression::Stimulus { site, magnitude: mag, phase }, ValueType::F64, o)
+        self.builder.expression(Expression::Stimulus { site, magnitude: mag, phase }, ValueType::F64, o)
     }
 }
 
@@ -174,7 +174,7 @@ impl Devices {
 
     /// `where <param> <op> 0.0` over param `index`.
     fn positive(b: &mut IrBuilder, op: BinaryOp, index: u32, line: u32, column: u32) -> ExpressionId {
-        let mut e = Ex::new(b, Self::FILE, line, column);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, line, column);
         let p = e.param(index);
         let zero = e.real(0.0);
         e.binary(op, p, zero)
@@ -195,7 +195,7 @@ impl Devices {
         if let Some(id) = b.find_function("vt") {
             return id;
         }
-        let mut e = Ex::new(b, "analog.msl", 10, 24);
+        let mut e = ExpressionBuilder::new(b, "analog.msl", 10, 24);
         let kb = e.real(1.380649e-23);
         let t = e.local(0);
         let num = e.binary(BinaryOp::Mul, kb, t);
@@ -217,7 +217,7 @@ impl Devices {
         if let Some(id) = b.find_function("pnjlim") {
             return id;
         }
-        let mut e = Ex::new(b, "analog.msl", 22, 8);
+        let mut e = ExpressionBuilder::new(b, "analog.msl", 22, 8);
         let (new, old, nvt, vcrit) = (0u32, 1u32, 2u32, 3u32);
         // new > vcrit && (new - old).abs() > 2.0 * nvt
         let n = e.local(new);
@@ -245,8 +245,8 @@ impl Devices {
         let d = e.binary(BinaryOp::Sub, n, o);
         let nv = e.local(nvt);
         let arg_init = e.binary(BinaryOp::Div, d, nv);
-        let let_arg = e.b.statement(Statement::Let { local: 4, initial_value: arg_init });
-        let mut e = Ex::new(e.b, "analog.msl", 25, 17);
+        let let_arg = e.builder.statement(Statement::Let { local: 4, initial_value: arg_init });
+        let mut e = ExpressionBuilder::new(e.builder, "analog.msl", 25, 17);
         // if arg > 0.0 { old + nvt * (2.0 + (arg - 2.0).ln()) } else { old - nvt * (2.0 + (2.0 - arg).ln()) }
         let a = e.local(4);
         let z = e.real(0.0);
@@ -301,8 +301,8 @@ impl Devices {
         let one = e.real(1.0);
         let rhs = e.binary(BinaryOp::Sub, twice, one);
         let arg_init = e.if_f64(old_pos, lhs, rhs);
-        let let_arg = e.b.statement(Statement::Let { local: 5, initial_value: arg_init });
-        let mut e = Ex::new(e.b, "analog.msl", 29, 12);
+        let let_arg = e.builder.statement(Statement::Let { local: 5, initial_value: arg_init });
+        let mut e = ExpressionBuilder::new(e.builder, "analog.msl", 29, 12);
         let n = e.local(new);
         let a = e.local(5);
         let below = e.binary(BinaryOp::LessThan, n, a);
@@ -328,7 +328,7 @@ impl Devices {
     pub fn resistor(b: &mut IrBuilder) -> BodyId {
         let el = Self::electrical(b);
         let check = Self::positive(b, BinaryOp::GreaterThan, 0, 6, 17);
-        let mut e = Ex::new(b, Self::FILE, 8, 32);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 8, 32);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let r = e.param(0);
         let value = e.binary(BinaryOp::Div, v, r);
@@ -355,7 +355,7 @@ impl Devices {
     pub fn capacitor(b: &mut IrBuilder) -> BodyId {
         let el = Self::electrical(b);
         let check = Self::positive(b, BinaryOp::GreaterEqual, 0, 12, 17);
-        let mut e = Ex::new(b, Self::FILE, 14, 40);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 14, 40);
         let c = e.param(0);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         let value = e.binary(BinaryOp::Mul, c, v);
@@ -382,7 +382,7 @@ impl Devices {
     fn source(b: &mut IrBuilder, name: &str, line: u32, kind: BranchKind) -> BodyId {
         let el = Self::electrical(b);
         let column = 20;
-        let mut e = Ex::new(b, Self::FILE, line + 4, 30);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, line + 4, 30);
         let dc = e.param(0);
         let scale = e.environment(ValueEnvironment::SourceScale);
         let scaled = e.binary(BinaryOp::Mul, dc, scale);
@@ -436,7 +436,7 @@ impl Devices {
             Self::positive(b, BinaryOp::GreaterEqual, cj0, 34, 18),
         ];
         // let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
-        let mut e = Ex::new(b, Self::FILE, 37, 17);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 37, 17);
         let p = e.param(n);
         let given = e.environment_flag(ValueEnvironment::TemperatureGiven);
         let temperature = e.environment(ValueEnvironment::Temperature);
@@ -446,7 +446,7 @@ impl Devices {
         let init = e.binary(BinaryOp::Mul, p, call);
         let let_nvt = b.statement(Statement::Let { local: nvt, initial_value: init });
         // let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-        let mut e = Ex::new(b, Self::FILE, 38, 17);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 38, 17);
         let l = e.local(nvt);
         let l2 = e.local(nvt);
         let two = e.real(2.0);
@@ -458,7 +458,7 @@ impl Devices {
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = b.statement(Statement::Let { local: vcrit, initial_value: init });
         // let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
-        let mut e = Ex::new(b, Self::FILE, 39, 28);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 39, 28);
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
         let (a_new, a_old, a_nvt, a_vcrit) = (e.local(4), e.local(5), e.local(nvt), e.local(vcrit));
         let call = e.call(pnjlim, vec![a_new, a_old, a_nvt, a_vcrit]);
@@ -467,7 +467,7 @@ impl Devices {
         let init = e.limit(0, x, f, Some(seed));
         let let_vd = b.statement(Statement::Let { local: vd, initial_value: init });
         // let id = is * ((vd / nvt).exp() - 1.0);
-        let mut e = Ex::new(b, Self::FILE, 40, 17);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 40, 17);
         let p = e.param(is);
         let v = e.local(vd);
         let nv = e.local(nvt);
@@ -478,7 +478,7 @@ impl Devices {
         let init = e.binary(BinaryOp::Mul, p, minus);
         let let_id = b.statement(Statement::Let { local: id, initial_value: init });
         // i(a, k) +> id + gmin() * vd + ddt(cj0 * vd);
-        let mut e = Ex::new(b, Self::FILE, 41, 17);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 41, 17);
         let i = e.local(id);
         let g = e.environment(ValueEnvironment::Gmin);
         let v = e.local(vd);
@@ -551,7 +551,7 @@ impl Devices {
         let el = Self::electrical(b);
         let f64_local = |name: &str| Local { name: name.to_string(), value_type: ValueType::F64, mutable: false };
         // fn id(x: f64) -> f64 { x }
-        let mut e = Ex::new(b, "all.msl", 2, 1);
+        let mut e = ExpressionBuilder::new(b, "all.msl", 2, 1);
         let x = e.local(0);
         let function = b.function(BuildFunctionSpec {
             name: "identity".into(),
@@ -561,26 +561,26 @@ impl Devices {
             locals: vec![f64_local("x")],
             body: x,
         });
-        let mut e = Ex::new(b, "all.msl", 3, 1);
+        let mut e = ExpressionBuilder::new(b, "all.msl", 3, 1);
         let one = e.real(1.0);
         let two = e.real(2.0);
         let sum = e.binary(BinaryOp::Add, one, two);
         let let_x = b.statement(Statement::Let { local: 0, initial_value: sum });
-        let mut e = Ex::new(b, "all.msl", 4, 1);
+        let mut e = ExpressionBuilder::new(b, "all.msl", 4, 1);
         // a block with a let and a value, inside a statement
         let t = e.boolean(true);
         let not = e.unary(UnaryOp::Not, t);
         let unit = e.unit();
         let inner_let = e.local(0);
-        let blk_let = e.b.statement(Statement::Let { local: 1, initial_value: inner_let });
-        let mut e = Ex::new(b, "all.msl", 5, 1);
+        let blk_let = e.builder.statement(Statement::Let { local: 1, initial_value: inner_let });
+        let mut e = ExpressionBuilder::new(b, "all.msl", 5, 1);
         let y = e.local(1);
         let neg = e.unary(UnaryOp::Neg, y);
         let abs = e.math(MathFn::Abs, neg);
         let block = e.block(vec![blk_let], Some(abs), ValueType::F64);
         let block_stmt = b.statement(Statement::Expression(block));
         let unit_stmt = b.statement(Statement::Expression(unit));
-        let mut e = Ex::new(b, "all.msl", 6, 1);
+        let mut e = ExpressionBuilder::new(b, "all.msl", 6, 1);
         let tt = e.boolean(true);
         let cond = e.binary(BinaryOp::Or, not, tt);
         let a1 = e.real(1.0);

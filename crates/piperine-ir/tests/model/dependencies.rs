@@ -5,7 +5,7 @@
 
 use piperine_ir_fixtures::devices;
 
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Dependencies, ValueEnvironment, ExpressionId,
     BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
@@ -146,11 +146,11 @@ impl Row {
         ir.body(BodyId(0)).is_affine(0)
     }
 
-    fn expression_builder(b: &mut IrBuilder) -> Ex<'_> {
-        Ex::new(b, Self::FILE, 1, 1)
+    fn expression_builder(b: &mut IrBuilder) -> ExpressionBuilder<'_> {
+        ExpressionBuilder::new(b, Self::FILE, 1, 1)
     }
 
-    fn value(e: &mut Ex<'_>) -> ExpressionId {
+    fn value(e: &mut ExpressionBuilder<'_>) -> ExpressionId {
         e.probe(Terminal::Node(0), Terminal::Node(1))
     }
 
@@ -337,7 +337,7 @@ fn affine_means_probes_meet_only_linear_operators() {
 struct Limited;
 
 impl Limited {
-    fn read(e: &mut Ex<'_>, site: u32) -> ExpressionId {
+    fn read(e: &mut ExpressionBuilder<'_>, site: u32) -> ExpressionId {
         let x = Row::value(e);
         let new = e.local(2);
         let f = e.closure(vec![2, 3], new);

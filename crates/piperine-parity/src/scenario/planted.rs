@@ -16,21 +16,21 @@ const MANIFEST: &str = "[package]\nname = \"planted\"\nversion = \"0.1.0\"\n\n[r
 /// The planted package, deleted with this value.
 pub struct PlantedPackage {
     /// The temporary directory holding the package; removed with the value.
-    dir: TempDir,
+    directory: TempDir,
 }
 
 impl PlantedPackage {
     /// Writes the package into a fresh temporary directory.
     pub fn write() -> PlantedPackage {
-        let dir = tempfile::tempdir().expect("a temporary directory");
-        std::fs::create_dir_all(dir.path().join("src")).expect("the source directory");
-        std::fs::write(dir.path().join("Piperine.toml"), MANIFEST).expect("the manifest");
-        std::fs::write(dir.path().join("src/lib.msl"), LIBRARY).expect("the library");
-        PlantedPackage { dir }
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::create_dir_all(directory.path().join("src")).expect("the source directory");
+        std::fs::write(directory.path().join("Piperine.toml"), MANIFEST).expect("the manifest");
+        std::fs::write(directory.path().join("src/lib.msl"), LIBRARY).expect("the library");
+        PlantedPackage { directory }
     }
 
     /// The package's directory.
     pub fn path(&self) -> &Path {
-        self.dir.path()
+        self.directory.path()
     }
 }

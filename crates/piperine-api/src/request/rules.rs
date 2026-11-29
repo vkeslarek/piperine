@@ -3,14 +3,14 @@
 
 use piperine_lang::msl::Span;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, Analysis, Given, Grid, Keys, OPTION_NAMES, Options, RunSpec, Source};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 
 /// The rules of one run: its keys, its name, and the manifest a fault points into.
 struct Rules<'k> {
     keys: &'k Keys,
     name: &'k str,
-    source: &'k Option<Source>,
+    source: &'k Option<RequestSource>,
 }
 
 impl Keys {
@@ -29,7 +29,7 @@ impl Keys {
             "plot" => self.plot.as_ref().and_then(|g| g.at),
             "input" => self.input.as_ref().and_then(|g| g.at),
             "output" => self.output.as_ref().and_then(|g| g.at),
-            "wrt" => self.wrt.as_ref().and_then(|g| g.at),
+            "wrt" => self.with_respect_to.as_ref().and_then(|g| g.at),
             "period" => self.period.as_ref().and_then(|g| g.at),
             "tstab" => self.tstab.as_ref().and_then(|g| g.at),
             _ => None,
@@ -51,7 +51,7 @@ impl Keys {
             "plot" => self.plot.is_some(),
             "input" => self.input.is_some(),
             "output" => self.output.is_some(),
-            "wrt" => self.wrt.is_some(),
+            "wrt" => self.with_respect_to.is_some(),
             "period" => self.period.is_some(),
             "tstab" => self.tstab.is_some(),
             _ => false,
@@ -60,14 +60,14 @@ impl Keys {
 
 
     /// The rules of CLI-03 and CLI-09 over these keys; the request when they hold.
-    pub(super) fn spec(self, name: String, source: Option<Source>) -> Result<RunSpec, Failure> {
+    pub(super) fn spec(self, name: String, source: Option<RequestSource>) -> Result<RunSpec, Failure> {
         let rules = Rules { keys: &self, name: &name, source: &source };
         let analysis = rules.analysis()?;
         let reads = rules.reads(analysis)?;
         rules.refuse_foreign_keys(analysis, reads)?;
         rules.check_options()?;
         let parsed = match analysis.value.as_str() {
-            "op" => Analysis::Op,
+            "op" => RequestAnalysis::Op,
             "dc" => rules.sweep()?,
             "ac" | "noise" => rules.frequency(analysis)?,
             "tf" | "pz" => rules.transfer(analysis)?,
@@ -100,7 +100,7 @@ impl Keys {
 impl Rules<'_> {
     /// A `P0010` at `at` in the manifest, or with no span when a flag gave the key.
     fn fault(&self, at: Option<Span>, message: String, label: &str) -> Failure {
-        Source::fault_in(self.source.as_ref(), at, message, label)
+        RequestSource::fault_in(self.source.as_ref(), at, message, label)
     }
 
     /// The fault of a key the `analysis` run needs and does not have.
@@ -109,9 +109,9 @@ impl Rules<'_> {
     }
 
     /// `key`, when given, must be greater than 0.
-    fn positive(&self, key: &str, given: &Option<Given<f64>>) -> Result<(), Failure> {
+    fn positive(&self, key: &str, given: &Option<RequestGiven<f64>>) -> Result<(), Failure> {
         match given {
-            Some(Given { value, at }) if !(*value > 0.0) => {
+            Some(RequestGiven { value, at }) if !(*value > 0.0) => {
                 Err(self.fault(*at, format!("run `{}`: `{key}` must be greater than 0, found {value}", self.name), "not greater than 0"))
             }
             _ => Ok(()),
@@ -119,18 +119,18 @@ impl Rules<'_> {
     }
 
     /// The `analysis` key of the run, which every run needs.
-    fn analysis(&self) -> Result<&Given<String>, Failure> {
+    fn analysis(&self) -> Result<&RequestGiven<String>, Failure> {
         match &self.keys.analysis {
             Some(analysis) => Ok(analysis),
             None => {
-                let message = format!("run `{}` has no `analysis`: it is one of {}", self.name, Analysis::listed());
+                let message = format!("run `{}` has no `analysis`: it is one of {}", self.name, RequestAnalysis::listed());
                 Err(self.fault(self.keys.name_at, message, "no `analysis`"))
             }
         }
     }
 
     /// The keys whose meaning belongs to `analysis`; an analysis that is none is refused.
-    fn reads(&self, analysis: &Given<String>) -> Result<&'static [&'static str], Failure> {
+    fn reads(&self, analysis: &RequestGiven<String>) -> Result<&'static [&'static str], Failure> {
         Ok(match analysis.value.as_str() {
             "op" => &[],
             "dc" => &["sweep", "from", "to", "step", "plot"],
@@ -141,14 +141,14 @@ impl Rules<'_> {
             "sens" => &["wrt"],
             "pss" => &["period", "tstab", "max_step", "print_step", "plot"],
             other => {
-                let message = format!("unknown analysis `{other}`: the analyses are {}", Analysis::listed());
+                let message = format!("unknown analysis `{other}`: the analyses are {}", RequestAnalysis::listed());
                 return Err(self.fault(analysis.at, message, "not an analysis"));
             }
         })
     }
 
     /// A key of another analysis than `analysis` is refused.
-    fn refuse_foreign_keys(&self, analysis: &Given<String>, reads: &[&str]) -> Result<(), Failure> {
+    fn refuse_foreign_keys(&self, analysis: &RequestGiven<String>, reads: &[&str]) -> Result<(), Failure> {
         if let Some(key) = ANALYSIS_KEYS.iter().find(|k| self.keys.has(k) && !reads.contains(k)) {
             let nothing = if *key == "plot" && analysis.value == "op" { ": an operating point has nothing to plot" } else { "" };
             let message = format!("run `{}`: `{key}` is not read by a `{}` run{nothing}", self.name, analysis.value);
@@ -164,14 +164,14 @@ impl Rules<'_> {
         for (key, given) in [("reltol", &keys.reltol), ("abstol", &keys.abstol), ("vntol", &keys.vntol), ("trtol", &keys.trtol), ("resolution", &keys.resolution)] {
             self.positive(key, given)?;
         }
-        if let Some(Given { value, at }) = &keys.temp {
+        if let Some(RequestGiven { value, at }) = &keys.temp {
             if !(*value > ABSOLUTE_ZERO) {
                 let message = format!("run `{}`: `temp` must be greater than {ABSOLUTE_ZERO} (degrees Celsius), found {value}", self.name);
                 return Err(self.fault(*at, message, "not above absolute zero"));
             }
         }
         for (key, given) in [("maxrounds", &keys.maxrounds), ("maxmicro", &keys.maxmicro), ("max_steps", &keys.max_steps)] {
-            if let Some(Given { value: 0, at }) = given {
+            if let Some(RequestGiven { value: 0, at }) = given {
                 return Err(self.fault(*at, format!("run `{}`: `{key}` must be a whole number of at least 1, found 0", self.name), "less than 1"));
             }
         }
@@ -183,9 +183,9 @@ impl Rules<'_> {
     }
 
     /// The session options the run gives.
-    fn options(&self) -> Options {
+    fn options(&self) -> RequestOptions {
         let keys = self.keys;
-        Options {
+        RequestOptions {
             reltol: keys.reltol.as_ref().map(|g| g.value),
             abstol: keys.abstol.as_ref().map(|g| g.value),
             vntol: keys.vntol.as_ref().map(|g| g.value),
@@ -202,7 +202,7 @@ impl Rules<'_> {
     }
 
     /// The `dc` sweep: its four keys, with a step that is not 0 and points toward `to`.
-    fn sweep(&self) -> Result<Analysis, Failure> {
+    fn sweep(&self) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let sweep = keys.sweep.as_ref().ok_or_else(|| self.missing("sweep", "dc"))?;
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", "dc"))?;
@@ -215,17 +215,17 @@ impl Rules<'_> {
             let message = format!("run `{}`: `step` {} points away from `to` ({} to {})", self.name, step.value, from.value, to.value);
             return Err(self.fault(step.at, message, "points away from `to`"));
         }
-        Ok(Analysis::Dc { sweep: sweep.value.clone(), from: from.value, to: to.value, step: step.value })
+        Ok(RequestAnalysis::Dc { sweep: sweep.value.clone(), from: from.value, to: to.value, step: step.value })
     }
 
     /// The frequency grid of an `ac` or a `noise` run: exactly one of `per_decade` and `points`.
-    fn grid(&self, analysis: &Given<String>) -> Result<Grid, Failure> {
+    fn grid(&self, analysis: &RequestGiven<String>) -> Result<RequestGrid, Failure> {
         let keys = self.keys;
         // The article the analysis name takes in a message: "an `ac` run", "a `noise` run".
         let article = if analysis.value == "ac" { "an" } else { "a" };
         match (&keys.per_decade, &keys.points) {
-            (Some(n), None) if n.value > 0 => Ok(Grid::PerDecade(n.value)),
-            (None, Some(n)) if n.value > 0 => Ok(Grid::Points(n.value)),
+            (Some(n), None) if n.value > 0 => Ok(RequestGrid::PerDecade(n.value)),
+            (None, Some(n)) if n.value > 0 => Ok(RequestGrid::Points(n.value)),
             (Some(n), None) | (None, Some(n)) => {
                 Err(self.fault(n.at, format!("run `{}`: `per_decade` or `points` must be greater than 0", self.name), "not greater than 0"))
             }
@@ -241,7 +241,7 @@ impl Rules<'_> {
     }
 
     /// An `ac` or a `noise` run: a grid, and a range from above 0 up.
-    fn frequency(&self, analysis: &Given<String>) -> Result<Analysis, Failure> {
+    fn frequency(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let grid = self.grid(analysis)?;
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", &analysis.value))?;
@@ -254,44 +254,44 @@ impl Rules<'_> {
             return Err(self.fault(to.at, message, "less than `from`"));
         }
         if analysis.value == "ac" {
-            return Ok(Analysis::Ac { from: from.value, to: to.value, grid });
+            return Ok(RequestAnalysis::Ac { from: from.value, to: to.value, grid });
         }
         let output = keys.output.as_ref().ok_or_else(|| self.missing("output", "noise"))?;
-        Ok(Analysis::Noise { output: output.value.clone(), input: keys.input.as_ref().map(|g| g.value.clone()), from: from.value, to: to.value, grid })
+        Ok(RequestAnalysis::Noise { output: output.value.clone(), input: keys.input.as_ref().map(|g| g.value.clone()), from: from.value, to: to.value, grid })
     }
 
     /// A `tf` or a `pz` run: the source and the node.
-    fn transfer(&self, analysis: &Given<String>) -> Result<Analysis, Failure> {
+    fn transfer(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let input = keys.input.as_ref().ok_or_else(|| self.missing("input", &analysis.value))?;
         let output = keys.output.as_ref().ok_or_else(|| self.missing("output", &analysis.value))?;
         let (input, output) = (input.value.clone(), output.value.clone());
-        Ok(if analysis.value == "tf" { Analysis::Tf { input, output } } else { Analysis::Pz { input, output } })
+        Ok(if analysis.value == "tf" { RequestAnalysis::Tf { input, output } } else { RequestAnalysis::Pz { input, output } })
     }
 
     /// A `sens` run: at least one param to differentiate by.
-    fn sensitivity(&self) -> Result<Analysis, Failure> {
+    fn sensitivity(&self) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
-        let wrt = keys.wrt.as_ref().ok_or_else(|| self.missing("wrt", "sens"))?;
+        let wrt = keys.with_respect_to.as_ref().ok_or_else(|| self.missing("wrt", "sens"))?;
         if wrt.value.is_empty() {
             return Err(self.fault(wrt.at.or(keys.name_at), format!("run `{}`: `wrt` must name at least one param", self.name), "empty"));
         }
-        Ok(Analysis::Sens { wrt: wrt.value.clone() })
+        Ok(RequestAnalysis::Sensitivity { with_respect_to: wrt.value.clone() })
     }
 
     /// A `pss` run: a positive period and steps, and a `tstab` of at least 0.
-    fn periodic(&self) -> Result<Analysis, Failure> {
+    fn periodic(&self) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let period = keys.period.as_ref().ok_or_else(|| self.missing("period", "pss"))?;
         self.positive("period", &keys.period)?;
         self.positive("max_step", &keys.max_step)?;
         self.positive("print_step", &keys.print_step)?;
-        if let Some(Given { value, at }) = &keys.tstab {
+        if let Some(RequestGiven { value, at }) = &keys.tstab {
             if !(*value >= 0.0) {
                 return Err(self.fault(*at, format!("run `{}`: `tstab` must be at least 0, found {value}", self.name), "negative"));
             }
         }
-        Ok(Analysis::Pss {
+        Ok(RequestAnalysis::Pss {
             period: period.value,
             tstab: keys.tstab.as_ref().map_or(0.0, |g| g.value),
             max_step: keys.max_step.as_ref().map(|g| g.value),
@@ -300,7 +300,7 @@ impl Rules<'_> {
     }
 
     /// A `transient` run: a positive `stop`, and a `from` inside `[0, stop)`.
-    fn transient(&self) -> Result<Analysis, Failure> {
+    fn transient(&self) -> Result<RequestAnalysis, Failure> {
         let keys = self.keys;
         let stop = keys.stop.as_ref().ok_or_else(|| self.missing("stop", "transient"))?;
         self.positive("stop", &keys.stop)?;
@@ -312,7 +312,7 @@ impl Rules<'_> {
                 return Err(self.fault(from.at, message, "outside [0, stop)"));
             }
         }
-        Ok(Analysis::Transient {
+        Ok(RequestAnalysis::Transient {
             stop: stop.value,
             max_step: keys.max_step.as_ref().map(|g| g.value),
             print_step: keys.print_step.as_ref().map(|g| g.value),

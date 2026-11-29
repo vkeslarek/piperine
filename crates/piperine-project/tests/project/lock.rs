@@ -10,7 +10,7 @@ use crate::support;
 use std::fs;
 use std::path::Path;
 
-use piperine_project::{Options, Resolver};
+use piperine_project::{ResolverOptions, Resolver};
 use support::{PackageDirectory, GitRepository};
 
 /// The lockfile a resolution wrote beside an application.
@@ -27,8 +27,8 @@ struct NamedRepository;
 
 impl NamedRepository {
     /// A repository holding the package `name`, and its first commit.
-    fn named_repo(dir: &Path, name: &str, lib_text: &str) -> (git2::Repository, git2::Oid) {
-        let repo = GitRepository::repo(dir);
+    fn named_repository(dir: &Path, name: &str, lib_text: &str) -> (git2::Repository, git2::Oid) {
+        let repo = GitRepository::repository(dir);
         let oid = GitRepository::commit(&repo, &ResolvedGraph::files(&PackageDirectory::package_files(name, "1.0.0", lib_text)), "first");
         (repo, oid)
     }
@@ -37,8 +37,8 @@ impl NamedRepository {
 #[test]
 fn the_lockfile_records_each_git_package() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, util_oid) = NamedRepository::named_repo(&base.join("util-repo"), "util", "");
-    let (cells, cells_oid) = NamedRepository::named_repo(&base.join("cells-repo"), "cells", "");
+    let (util, util_oid) = NamedRepository::named_repository(&base.join("util-repo"), "util", "");
+    let (cells, cells_oid) = NamedRepository::named_repository(&base.join("cells-repo"), "cells", "");
     GitRepository::tag(&cells, "v1", cells_oid);
     let app = PackageDirectory::package(
         &base.join("app"),
@@ -68,7 +68,7 @@ fn the_lockfile_records_each_git_package() {
 #[test]
 fn a_locked_commit_is_kept_when_the_branch_moves() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, first) = NamedRepository::named_repo(&base.join("util-repo"), "util", "// first\n");
+    let (util, first) = NamedRepository::named_repository(&base.join("util-repo"), "util", "// first\n");
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&util))], "");
     ResolvedGraph::ok(&app);
     let second = GitRepository::commit(&util, &[("src/lib.msl", "// second\n")], "second");
@@ -91,8 +91,8 @@ fn no_git_package_no_lockfile() {
 #[test]
 fn the_lockfile_is_deterministic() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, _) = NamedRepository::named_repo(&base.join("util-repo"), "util", "");
-    let (basis, _) = NamedRepository::named_repo(&base.join("base-repo"), "base", "");
+    let (util, _) = NamedRepository::named_repository(&base.join("util-repo"), "util", "");
+    let (basis, _) = NamedRepository::named_repository(&base.join("base-repo"), "base", "");
     // `util` is written first; the lockfile still lists `base` first.
     let app = PackageDirectory::package(
         &base.join("app"),
@@ -118,11 +118,11 @@ fn the_lockfile_is_deterministic() {
 #[test]
 fn update_moves_the_lock_to_the_new_commit() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, first) = NamedRepository::named_repo(&base.join("util-repo"), "util", "// first\n");
+    let (util, first) = NamedRepository::named_repository(&base.join("util-repo"), "util", "// first\n");
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&util))], "");
     ResolvedGraph::ok(&app);
     let second = GitRepository::commit(&util, &[("src/lib.msl", "// second\n")], "second");
-    let graph = Resolver::resolve(&app, Options { update: true }).unwrap();
+    let graph = Resolver::resolve(&app, ResolverOptions { update: true }).unwrap();
     assert_eq!(graph.packages[1].commit, Some(second.to_string()));
     assert_eq!(fs::read_to_string(&graph.graph.crates()[1].root).unwrap(), "// second\n");
     assert!(LockFile::lock_of(&app).contains(&second.to_string()) && !LockFile::lock_of(&app).contains(&first.to_string()));
@@ -133,7 +133,7 @@ fn update_moves_the_lock_to_the_new_commit() {
 #[test]
 fn stale_entries_leave_the_lockfile() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, first) = NamedRepository::named_repo(&base.join("util-repo"), "util", "// first\n");
+    let (util, first) = NamedRepository::named_repository(&base.join("util-repo"), "util", "// first\n");
     let default = util.head().unwrap().shorthand().unwrap().to_string();
     support::GitRepository::branch(&util, "dev", first);
     support::GitRepository::switch(&util, "dev");
@@ -158,11 +158,11 @@ fn stale_entries_leave_the_lockfile() {
 #[test]
 fn an_invalid_lockfile_is_e0176() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, _) = NamedRepository::named_repo(&base.join("util-repo"), "util", "");
+    let (util, _) = NamedRepository::named_repository(&base.join("util-repo"), "util", "");
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&util))], "");
     for text in ["version = 1\n\n[[package]\nname = \"util", "version = 2\n", "[[package]]\nname = \"util\"\n"] {
         PackageDirectory::write(&app.join("Piperine.lock"), text);
-        let mut errors = Resolver::resolve(&app, Options::default()).err().expect("the lockfile was accepted");
+        let mut errors = Resolver::resolve(&app, ResolverOptions::default()).err().expect("the lockfile was accepted");
         assert_eq!(errors.len(), 1, "{errors:?}");
         let error = errors.remove(0);
         assert_eq!(error.code(), "E0176", "{text}");
@@ -171,14 +171,14 @@ fn an_invalid_lockfile_is_e0176() {
         assert!(error.diagnostic.span().end <= text.len() + 1);
         assert!(!app.join("target/deps").exists(), "{text}: something was fetched");
     }
-    let error = Resolver::resolve(&app, Options { update: true }).err().unwrap().remove(0);
+    let error = Resolver::resolve(&app, ResolverOptions { update: true }).err().unwrap().remove(0);
     assert_eq!(error.code(), "E0176");
 }
 
 #[test]
 fn a_lockfile_commit_must_be_forty_lowercase_hex_digits() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, first) = NamedRepository::named_repo(&base.join("util-repo"), "util", "");
+    let (util, first) = NamedRepository::named_repository(&base.join("util-repo"), "util", "");
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&util))], "");
     let source = format!("git+{}", GitRepository::url(&util));
     let upper = first.to_string().to_uppercase();
@@ -186,7 +186,7 @@ fn a_lockfile_commit_must_be_forty_lowercase_hex_digits() {
     for bad in ["zz", "main", "..", "", upper.as_str(), short.as_str()] {
         let text = format!("version = 1\n\n[[package]]\nname = \"util\"\nversion = \"1.0.0\"\nsource = \"{source}\"\ncommit = \"{bad}\"\n");
         PackageDirectory::write(&app.join("Piperine.lock"), &text);
-        for options in [Options::default(), Options { update: true }] {
+        for options in [ResolverOptions::default(), ResolverOptions { update: true }] {
             let mut errors = Resolver::resolve(&app, options).err().expect("the lockfile was accepted");
             assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
             let error = errors.remove(0);
@@ -205,7 +205,7 @@ fn a_lockfile_commit_must_be_forty_lowercase_hex_digits() {
 #[test]
 fn a_locked_checkout_needs_no_repository() {
     let (_tmp, base) = PackageDirectory::workspace();
-    let (util, first) = NamedRepository::named_repo(&base.join("util-repo"), "util", "// kept\n");
+    let (util, first) = NamedRepository::named_repository(&base.join("util-repo"), "util", "// kept\n");
     let app = PackageDirectory::package(&base.join("app"), "app", "1.0.0", &[&format!("util = {{ git = \"{}\" }}", GitRepository::url(&util))], "");
     ResolvedGraph::ok(&app);
     // The repository, and the clone made of it, are gone.
@@ -222,14 +222,14 @@ fn a_locked_checkout_needs_no_repository() {
 fn only_the_root_lockfile_counts() {
     let (_tmp, base) = PackageDirectory::workspace();
     // `base` has two commits; its head is the second.
-    let (base_repo, old) = NamedRepository::named_repo(&base.join("base-repo"), "base", "");
+    let (base_repo, old) = NamedRepository::named_repository(&base.join("base-repo"), "base", "");
     let mut again = PackageDirectory::package_files("base", "1.0.0", "");
     again.push(("marker.txt".to_string(), "newer".to_string()));
     let head = GitRepository::commit(&base_repo, &ResolvedGraph::files(&again), "second");
     assert_ne!(old, head);
     // `util`'s own committed lockfile pins `base` at the OLD commit: a resolver that honoured it
     // would check `base` out at `old`.
-    let util = GitRepository::repo(&base.join("util-repo"));
+    let util = GitRepository::repository(&base.join("util-repo"));
     let source = format!("git+{}", GitRepository::url(&base_repo));
     let mut all = PackageDirectory::package_files("util", "1.0.0", "");
     for (name, text) in all.iter_mut() {

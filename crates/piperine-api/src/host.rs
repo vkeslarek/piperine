@@ -6,7 +6,7 @@
 //! time (`TransientSolver::schedule_set` and `schedule_write`).
 
 use piperine_ir::{CarrierRole, ValueType};
-use piperine_solver::abi::Value;
+use piperine_solver::abi::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 
 use piperine_solver::prelude::CircuitInstance;
@@ -17,7 +17,7 @@ use crate::params::{Changed, Derive, Params};
 
 use crate::failure::Failure;
 use piperine_lang::types::LogicPattern;
-use crate::request::Analysis;
+use crate::request::RequestAnalysis;
 use crate::session::{ParamPath, ParamTarget, Session};
 
 /// A `set` the host scheduled at `at > 0`, as it gave it.
@@ -50,7 +50,7 @@ pub(crate) enum HostAction {
     /// The discrete net `net` of the plan takes `value`.
     Drive { net: String, value: ParamValue, at: f64 },
     /// The param takes `value`.
-    Set { path: ParamPath, value: Value, at: f64 },
+    Set { path: ParamPath, value: IntrospectValue, at: f64 },
 }
 
 impl Session {
@@ -65,7 +65,7 @@ impl Session {
         let (net, ty, _) = self.top_input(port)?;
         let fits = match (&ty, &value) {
             (ValueType::F64, ParamValue::Real(_)) | (ValueType::Bool, ParamValue::Bool(_)) => true,
-            (ty, ParamValue::Int(n)) => ty.integer_range().is_some_and(|(low, high)| (low..=high).contains(&i128::from(*n))),
+            (ty, ParamValue::Integer(n)) => ty.integer_range().is_some_and(|(low, high)| (low..=high).contains(&i128::from(*n))),
             _ => false,
         };
         if !fits {
@@ -219,8 +219,8 @@ impl Session {
             return Err(Session::ran());
         }
         match &self.spec().analysis {
-            Analysis::Transient { stop, .. } if at > *stop => Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s, after the run's stop at {stop:e} s: the run never reaches it") }),
-            Analysis::Transient { .. } => Ok(()),
+            RequestAnalysis::Transient { stop, .. } if at > *stop => Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s, after the run's stop at {stop:e} s: the run never reaches it") }),
+            RequestAnalysis::Transient { .. } => Ok(()),
             other if at > 0.0 => Err(Failure::Host { code: "P0010", message: format!("{action} is scheduled at {at:e} s: only a `transient` run has a time to land on, this run is `{}`", other.name()) }),
             _ => Ok(()),
         }

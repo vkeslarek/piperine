@@ -16,7 +16,7 @@ use piperine_numbers::decimal::DecimalText;
 use piperine_numbers::format::BinaryFormat;
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
-use piperine_numbers::wide::{WideInt, WideUInt};
+use piperine_numbers::wide::{WideInteger, WideUnsignedInteger};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
@@ -254,10 +254,10 @@ fn const_contexts_compute_every_width_as_the_run_does() {
     quad.floats::<Float128>();
     quad.check("f128");
 
-    // integers wider than 64 bits wrap modulo 2^N (§1 rule 6) with the arithmetic of `WideUInt`/`WideInt`
+    // integers wider than 64 bits wrap modulo 2^N (§1 rule 6) with the arithmetic of `WideUnsignedInteger`/`WideInteger`
     let mut wide = Folds::new();
-    let (a, b) = (WideUInt::<200, 4>::from_limbs(&[0x1234_5678_9abc_def0, 0xfedc_ba98_7654_3210, 0, 0]), WideUInt::<200, 4>::from_limbs(&[7, 0, 0, 0]));
-    let limbs = |value: WideUInt<200, 4>| value.limbs().to_vec();
+    let (a, b) = (WideUnsignedInteger::<200, 4>::from_limbs(&[0x1234_5678_9abc_def0, 0xfedc_ba98_7654_3210, 0, 0]), WideUnsignedInteger::<200, 4>::from_limbs(&[7, 0, 0, 0]));
+    let limbs = |value: WideUnsignedInteger<200, 4>| value.limbs().to_vec();
     wide.expect_wide("UInt<200>", "WA + WB", limbs(a + b));
     wide.expect_wide("UInt<200>", "WB - WA", limbs(b - a));
     wide.expect_wide("UInt<200>", "WA * WB", limbs(a * b));
@@ -268,8 +268,8 @@ fn const_contexts_compute_every_width_as_the_run_does() {
     wide.expect("bool", "WB < WA", TypeConstant::Bool(b < a));
     wide.expect_wide("UInt<200>", "WA / WB", limbs(a.checked_divide(b).expect("a divisor")));
     wide.expect_wide("UInt<200>", "WA % WB", limbs(a.checked_remainder(b).expect("a divisor")));
-    let (p, q) = (WideInt::<100, 2>::from_i128(-123_456_789_012_345_678_901_234_567), WideInt::<100, 2>::from_i128(98_765_432_109_876_543));
-    let signed = |value: WideInt<100, 2>| value.sign_extended_limbs().to_vec();
+    let (p, q) = (WideInteger::<100, 2>::from_i128(-123_456_789_012_345_678_901_234_567), WideInteger::<100, 2>::from_i128(98_765_432_109_876_543));
+    let signed = |value: WideInteger<100, 2>| value.sign_extended_limbs().to_vec();
     wide.expect_wide("Int<100>", "SP", signed(p));
     wide.expect_wide("Int<100>", "SP / SQ", signed(p.checked_divide(q).expect("a divisor")));
     wide.expect_wide("Int<100>", "SP % SQ", signed(p.checked_remainder(q).expect("a divisor")));

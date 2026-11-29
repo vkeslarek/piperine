@@ -2,19 +2,19 @@
 //! strategy-driven damped iteration loop with predictor seed, and the
 //! solution-history buffer it owns.
 use crate::device::LimitState;
-use crate::error::{Error, RunCode, SolverDomain};
+use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::singular::SingularityReport;
 use crate::math::circular_array::CircularArrayBuffer2;
 use crate::math::iv::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use crate::math::linear::{AsIndex, Stamp};
-use crate::math::num::Scalar;
+use crate::math::num::NumberScalar;
 use crate::convergence::{DampContext, NewtonStrategy};
 use crate::tolerances::{Policy, Tolerances};
 use ndarray::{Array1, ArrayView1};
 use tracing::debug;
 
-pub trait NonLinearSystem<A: AsIndex, E: Scalar> {
+pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     fn assemble(
         &mut self,
         state: &CircularArrayBuffer2<E>,
@@ -36,7 +36,7 @@ pub trait NonLinearSystem<A: AsIndex, E: Scalar> {
     /// reads it for the per-row convergence tests; routing it through the
     /// system (instead of a separate parameter) lets the solver reborrow it
     /// each iteration without aliasing the `&mut system` borrow.
-    fn netlist(&self) -> &crate::netlist::Netlist;
+    fn netlist(&self) -> &crate::netlist::AnalogNetlist;
 
     fn converged(&self, _state: &CircularArrayBuffer2<E>, _delta: &ArrayView1<E>) -> bool {
         true
@@ -113,8 +113,8 @@ enum TimedPart {
 #[derive(Debug, Clone, Copy, Default)]
 struct SolveTimer {
     enabled: bool,
-    assembly_ns: u64,
-    solve_ns: u64,
+    assembly_nanoseconds: u64,
+    solve_nanoseconds: u64,
 }
 
 impl SolveTimer {
@@ -138,22 +138,22 @@ impl SolveTimer {
         let Some(started) = started else { return };
         let elapsed = started.elapsed().as_nanos() as u64;
         match part {
-            TimedPart::Assembly => self.assembly_ns += elapsed,
-            TimedPart::Solve => self.solve_ns += elapsed,
+            TimedPart::Assembly => self.assembly_nanoseconds += elapsed,
+            TimedPart::Solve => self.solve_nanoseconds += elapsed,
         }
     }
 
     /// Zero both totals, keeping the on/off setting.
     fn reset(&mut self) {
-        self.assembly_ns = 0;
-        self.solve_ns = 0;
+        self.assembly_nanoseconds = 0;
+        self.solve_nanoseconds = 0;
     }
 }
 
 pub struct NewtonRaphsonSolver<A, E>
 where
     A: AsIndex,
-    E: Scalar,
+    E: NumberScalar,
 {
     linear_system: FaerSparseLinearSystem<E>,
     symbolic: FaerSymbolicMatrix,
@@ -182,7 +182,7 @@ where
 impl<A, E> NewtonRaphsonSolver<A, E>
 where
     A: AsIndex,
-    E: Scalar,
+    E: NumberScalar,
 {
     pub fn new(
         system: &mut dyn NonLinearSystem<A, E>,
@@ -195,7 +195,7 @@ where
             .iter()
             .filter_map(|stamp| match stamp {
                 Stamp::Matrix(r, c, v) => Some(Stamp::Matrix(r.as_index()?, c.as_index()?, *v)),
-                Stamp::Rhs(..) => None,
+                Stamp::RightHandSide(..) => None,
             })
             .collect();
         let symbolic = FaerSymbolicMatrix::new(size, dry_run_stamps).map_err(|cause| {
@@ -212,7 +212,7 @@ where
             .all_references()
             .iter()
             .filter(|reference| reference.is_node())
-            .filter_map(|reference| reference.idx())
+            .filter_map(|reference| reference.index())
             .collect();
 
         Ok(Self {
@@ -233,16 +233,16 @@ where
 
     /// The library's own text of a failed factorization (the `Caused by` of
     /// the error, or the error itself).
-    fn cause_text(error: &Error) -> String {
+    fn cause_text(error: &AnalogError) -> String {
         match error {
-            Error::WithCause { cause, .. } => cause.to_string(),
+            AnalogError::WithCause { cause, .. } => cause.to_string(),
             other => other.to_string(),
         }
     }
 
     /// Stores `guess` as the latest row of the iterate buffer; a buffer with no row is the
     /// solver's error, not a panic.
-    fn commit(&mut self, guess: &ArrayView1<E>) -> Result<(), Error> {
+    fn commit(&mut self, guess: &ArrayView1<E>) -> Result<(), AnalogError> {
         match self.state.latest_mut() {
             Some(mut latest) => {
                 latest.assign(guess);
@@ -254,7 +254,7 @@ where
 
     /// The `E0503`/`E0507` of the system just stamped, which `what` failed to
     /// solve: reads the entries still held by the linear system.
-    fn singular(&self, what: &str) -> Error {
+    fn singular(&self, what: &str) -> AnalogError {
         let entries: Vec<Stamp<usize, E>> = self
             .linear_system
             .matrix_entries()
@@ -267,14 +267,14 @@ where
     /// The exhaustion of `max_iter` iterations: names the unknowns of the last
     /// iteration that failed the update or residual test and the limits still
     /// vetoing. The caller's driver re-codes it (`E0505`, `E0508`, `E0504`).
-    fn exhausted(max_iter: usize, failing: Vec<usize>, limits: &[LimitState]) -> Error {
+    fn exhausted(max_iter: usize, failing: Vec<usize>, limits: &[LimitState]) -> AnalogError {
         let mut detail = format!("Newton failed to converge after {max_iter} iterations");
         if !limits.is_empty() {
             let named: Vec<String> =
                 limits.iter().map(|l| format!("{} (limit {})", l.instance, l.input)).collect();
             detail.push_str(&format!(", limiting: {}", named.join(", ")));
         }
-        Error::run(RunCode::E0505, SolverDomain::Newton, detail).with_unknowns(failing)
+        AnalogError::run(RunCode::E0505, SolverDomain::Newton, detail).with_unknowns(failing)
     }
 
     /// Rebuild the nonlinear residual + scale vectors in place from the
@@ -296,7 +296,7 @@ where
                         self.scale[ri] += term.abs();
                     }
                 }
-                Stamp::Rhs(r, val) => {
+                Stamp::RightHandSide(r, val) => {
                     if let Some(ri) = r.as_index() {
                         self.residual[ri] -= *val;
                         self.scale[ri] += val.abs();
@@ -307,7 +307,7 @@ where
     }
 
     pub fn push_initial_conditions(&mut self, ivs: Vec<InitialValue<A, E>>) {
-        self.state.apply_iv(ivs);
+        self.state.apply_current_voltage(ivs);
     }
 
     pub fn solve(
@@ -386,7 +386,7 @@ where
         system: &mut dyn NonLinearSystem<A, E>,
         max_iter: usize,
         failing: Vec<usize>,
-    ) -> Error {
+    ) -> AnalogError {
         self.last_iterations = max_iter;
         self.total_iterations += max_iter;
         if let Some(latest) = self.state.latest() {
@@ -430,13 +430,13 @@ where
     }
 
     /// Cumulative assembly+stamping wall time (ns) since the last reset.
-    pub fn assembly_time_ns(&self) -> u64 {
-        self.timer.assembly_ns
+    pub fn assembly_time_nanoseconds(&self) -> u64 {
+        self.timer.assembly_nanoseconds
     }
 
     /// Cumulative sparse-solve wall time (ns) since the last reset.
-    pub fn solve_time_ns(&self) -> u64 {
-        self.timer.solve_ns
+    pub fn solve_time_nanoseconds(&self) -> u64 {
+        self.timer.solve_nanoseconds
     }
 
     /// Arm the first-order predictor for the next `solve_with_strategy`
@@ -592,26 +592,26 @@ where
 mod tests {
     use super::*;
     use crate::convergence::NoDamping;
-    use crate::netlist::{AnalogReference, Netlist, NodeIdentifier};
+    use crate::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 
     type Solver = NewtonRaphsonSolver<AnalogReference, f64>;
 
     /// A diagonal system `g_i · x_i = rhs_i(x)` over anonymous nodes.
     struct Diagonal {
-        netlist: Netlist,
+        netlist: AnalogNetlist,
         nodes: Vec<AnalogReference>,
         conductance: Vec<f64>,
         /// Row `i`'s right-hand side as a function of the previous iterate.
-        rhs: fn(usize, f64) -> f64,
+        right_hand_side: fn(usize, f64) -> f64,
     }
 
     impl Diagonal {
-        fn new(conductance: Vec<f64>, rhs: fn(usize, f64) -> f64) -> Self {
-            let mut netlist = Netlist::new();
+        fn new(conductance: Vec<f64>, right_hand_side: fn(usize, f64) -> f64) -> Self {
+            let mut netlist = AnalogNetlist::new();
             let nodes = (0..conductance.len())
                 .map(|i| netlist.connect_node(NodeIdentifier::Anonymous(i + 1)))
                 .collect();
-            Self { netlist, nodes, conductance, rhs }
+            Self { netlist, nodes, conductance, right_hand_side }
         }
     }
 
@@ -624,12 +624,12 @@ mod tests {
             for (i, node) in self.nodes.iter().enumerate() {
                 let previous = state.latest().map_or(0.0, |row| row[i]);
                 stamps.push(Stamp::Matrix(node.clone(), node.clone(), self.conductance[i]));
-                stamps.push(Stamp::Rhs(node.clone(), (self.rhs)(i, previous)));
+                stamps.push(Stamp::RightHandSide(node.clone(), (self.right_hand_side)(i, previous)));
             }
             Ok(stamps)
         }
 
-        fn netlist(&self) -> &Netlist {
+        fn netlist(&self) -> &AnalogNetlist {
             &self.netlist
         }
     }
@@ -656,7 +656,7 @@ mod tests {
         let err = solver
             .solve_with_strategy(&mut system, &NoDamping, &Tolerances::default(), &policy)
             .expect_err("unknown 0 never settles");
-        let Error::Run(run) = &err else { panic!("a run error, got {err}") };
+        let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
         assert_eq!(run.code, RunCode::E0505);
         assert_eq!(run.unknowns, vec![0], "only the diverging unknown failed: {err}");
         assert!(run.detail.contains("6 iterations"), "{err}");
@@ -684,14 +684,14 @@ mod tests {
     #[test]
     fn without_timing_a_solve_reads_no_clock() {
         let solver = SolverTiming::solver_after_one_solve(false);
-        assert_eq!(solver.assembly_time_ns(), 0);
-        assert_eq!(solver.solve_time_ns(), 0);
+        assert_eq!(solver.assembly_time_nanoseconds(), 0);
+        assert_eq!(solver.solve_time_nanoseconds(), 0);
     }
 
     #[test]
     fn with_timing_a_solve_reports_both_totals() {
         let solver = SolverTiming::solver_after_one_solve(true);
-        assert!(solver.assembly_time_ns() > 0, "assembly time");
-        assert!(solver.solve_time_ns() > 0, "solve time");
+        assert!(solver.assembly_time_nanoseconds() > 0, "assembly time");
+        assert!(solver.solve_time_nanoseconds() > 0, "solve time");
     }
 }

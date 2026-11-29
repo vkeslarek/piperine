@@ -1,7 +1,0 @@
-crates/piperine-numbers/src/format.rs::NaN	1
-crates/piperine-numbers/src/wide.rs::WideInt	1
-crates/piperine-numbers/src/wide.rs::WideUInt	1
-crates/piperine-numbers/tests/floats/quad.rs::f128_exact_methods_follow_h2	1
-crates/piperine-numbers/tests/floats/transcendental.rs::x	1
-crates/piperine-numbers/tests/floats/transcendental.rs::y	1
-crates/piperine-numbers/tests/integers/integers.rs::wide_integers_above_128_bits_agree_with_big_integers_modulo_two_to_the_n	1

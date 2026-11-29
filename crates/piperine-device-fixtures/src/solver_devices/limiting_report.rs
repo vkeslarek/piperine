@@ -3,12 +3,12 @@
 use crate::examples::LimitingDiode;
 use std::result::Result;
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{
-    Cell, DEFAULT, GROUND, Module, Partial, Shape, ambient, cell, input, op, part, pin_flag, role,
+    ShapeCell, DEFAULT, GROUND, CallModule, Partial, RawShape, ambient, cell, input, op, part, pin_flag, role,
 };
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 const ORIGIN: &str = "limiting_report.rs";
@@ -24,24 +24,24 @@ const THERMAL_VOLTAGE: f64 = 0.02585;
 /// fn 1 "i": reads [I0] writes [T0] partial (0<-0)=1e-3
 pub struct AlwaysLimited;
 static ALWAYS_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static ALWAYS: OnceLock<Module> = OnceLock::new();
+static ALWAYS: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for AlwaysLimited {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         ALWAYS_SHAPE.get_or_init(LimitingReportShapes::always_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((AlwaysLimited, Arc::clone(ALWAYS_SHAPE.get_or_init(LimitingReportShapes::always_shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let v = cx.f64(0);
             cx.set(0, v);
             cx.set(1, v + cx.f64(1));
-            cx.jac().copy_from_slice(&[1.0]);
+            cx.jacobian().copy_from_slice(&[1.0]);
         } else {
             cx.set(0, 1.0e-3 * cx.f64(0));
-            cx.jac()[0] = 1.0e-3;
+            cx.jacobian()[0] = 1.0e-3;
         }
         Ok(())
     }
@@ -55,16 +55,16 @@ impl Device for AlwaysLimited {
 /// fn 1 "i": reads [I0, is] writes [T0] partials (0<-0)=gd (0<-1)
 pub struct LimitedDiode;
 static LD_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static LD: OnceLock<Module> = OnceLock::new();
+static LD: OnceLock<CallModule> = OnceLock::new();
 
 impl Device for LimitedDiode {
-    fn prototype() -> &'static Shape<'static> {
-        LD_SHAPE.get_or_init(LimitingReportShapes::ld_shape).shape()
+    fn prototype() -> &'static RawShape<'static> {
+        LD_SHAPE.get_or_init(LimitingReportShapes::limited_diode_shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
-        Ok((LimitedDiode, Arc::clone(LD_SHAPE.get_or_init(LimitingReportShapes::ld_shape))))
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
+        Ok((LimitedDiode, Arc::clone(LD_SHAPE.get_or_init(LimitingReportShapes::limited_diode_shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let vt = THERMAL_VOLTAGE;
             let vcrit = vt * (vt / (std::f64::consts::SQRT_2 * cx.f64(2))).ln();
@@ -73,26 +73,26 @@ impl Device for LimitedDiode {
             let old = if age == 0 || (is_static && age == 1) { vcrit } else { cx.f64(3) };
             cx.set(0, v);
             cx.set(1, LimitingDiode::limit_junction(v, old, vt, vcrit));
-            cx.jac().copy_from_slice(&[1.0, -1.0]);
+            cx.jacobian().copy_from_slice(&[1.0, -1.0]);
         } else {
             let (vd, is) = (cx.f64(0), cx.f64(1));
             let e = (vd / THERMAL_VOLTAGE).exp();
             cx.set(0, is * (e - 1.0));
-            cx.jac().copy_from_slice(&[is * e / THERMAL_VOLTAGE, e - 1.0]);
+            cx.jacobian().copy_from_slice(&[is * e / THERMAL_VOLTAGE, e - 1.0]);
         }
         Ok(())
     }
 }
 impl AlwaysLimited {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         ALWAYS.get_or_init(|| module::<AlwaysLimited>("AlwaysLimited"))
     }
 }
 
 impl LimitedDiode {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         LD.get_or_init(|| module::<LimitedDiode>("LimitedDiode"))
     }
 }
@@ -102,8 +102,8 @@ pub struct LimitingReportShapes;
 
 impl LimitingReportShapes {
     /// The cell of kind `kind` and index `index`.
-    pub fn cell_of(kind: u32, index: u32, part: u32) -> Cell {
-        Cell { kind, index, part }
+    pub fn cell_of(kind: u32, index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind, index, part }
     }
 
     /// The partial of write `write` against read `read`: the first seed, against nothing else.
@@ -113,39 +113,39 @@ impl LimitingReportShapes {
 
     /// The shape of `AlwaysLimited`, built once and shared by every instance.
     pub fn always_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        let off = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &0.3_f64.to_le_bytes(), ..PinSpec::discrete("off", role::PARAM, &F64) });
+        let mut s = ShapeBuffer::new();
+        let off = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &0.3_f64.to_le_bytes(), ..PinSpec::discrete("off", role::PARAM, &F64) });
         let a = s.pin(PinSpec::continuous("a", role::PORT));
         let i0 = s.input(InputSpec { name: "x", origin: ORIGIN, kind: input::LIMIT });
         let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: a, minus: GROUND, abstol: DEFAULT, max: DEFAULT });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             origin: ORIGIN,
             reads: vec![LimitingReportShapes::cell_of(cell::PIN, a, part::VALUE), LimitingReportShapes::cell_of(cell::PIN, off, part::VALUE)],
             writes: vec![LimitingReportShapes::cell_of(cell::INPUT, i0, part::PROPOSED), LimitingReportShapes::cell_of(cell::INPUT, i0, part::LIMITED)],
             partials: vec![LimitingReportShapes::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![LimitingReportShapes::cell_of(cell::INPUT, i0, part::VALUE)],
             writes: vec![LimitingReportShapes::cell_of(cell::TERM, t0, part::VALUE)],
             partials: vec![LimitingReportShapes::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The shape of `LimitedDiode`, built once and shared by every instance.
-    pub fn ld_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
-        let is = s.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &IS_DEFAULT, ..PinSpec::discrete("is_sat", role::PARAM, &F64) });
+    pub fn limited_diode_shape() -> ShapeRef {
+        let mut s = ShapeBuffer::new();
+        let is = s.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &IS_DEFAULT, ..PinSpec::discrete("is_sat", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let i0 = s.input(InputSpec { name: "vd", origin: ORIGIN, kind: input::LIMIT });
         let t0 = s.term(TermSpec { name: "i", origin: ORIGIN, op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "limit",
             origin: ORIGIN,
             reads: vec![
@@ -158,15 +158,15 @@ impl LimitingReportShapes {
             ],
             writes: vec![LimitingReportShapes::cell_of(cell::INPUT, i0, part::PROPOSED), LimitingReportShapes::cell_of(cell::INPUT, i0, part::LIMITED)],
             partials: vec![LimitingReportShapes::partial(0, 0), LimitingReportShapes::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![LimitingReportShapes::cell_of(cell::INPUT, i0, part::VALUE), LimitingReportShapes::cell_of(cell::PIN, is, part::VALUE)],
             writes: vec![LimitingReportShapes::cell_of(cell::TERM, t0, part::VALUE)],
             partials: vec![LimitingReportShapes::partial(0, 0), LimitingReportShapes::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }

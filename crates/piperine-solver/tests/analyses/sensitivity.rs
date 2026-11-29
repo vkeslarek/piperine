@@ -4,7 +4,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::circuits::NodeMap;
-use piperine_solver::prelude::{CircuitInstance, Context, Net, SensAnalysisOptions};
+use piperine_solver::prelude::{CircuitInstance, AnalysisContext, CoreNet, SensitivityAnalysisOptions};
 
 /// Divider analytics: `v_mid = V·r2/(r1+r2)` →
 /// `∂v_mid/∂r2 = V·r1/(r1+r2)² = 2.5e-3 V/Ω` and `∂v_mid/∂v1.dc = 0.5`.
@@ -12,11 +12,11 @@ use piperine_solver::prelude::{CircuitInstance, Context, Net, SensAnalysisOption
 fn divider_sensitivities_match_analytic_values() {
     let (mut circuit, info) = SensitivityCircuit::build("Top");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
-    let opts = SensAnalysisOptions::new(
+    let opts = SensitivityAnalysisOptions::new(
         vec![mid.clone()],
         vec![("r2".into(), "r".into()), ("v1".into(), "dc".into())],
     );
-    let result = circuit.sens(opts, Context::default()).expect("sens").solve().expect("solve");
+    let result = circuit.sensitivity(opts, AnalysisContext::default()).expect("sens").solve().expect("solve");
 
     let d_r2 = result.get(mid.label(), "r2", "r").expect("d(mid)/d(r2.r)");
     let analytic = 10.0 * 1.0e3 / (2.0e3_f64).powi(2); // 2.5e-3
@@ -37,11 +37,11 @@ fn diode_sensitivity_is_step_independent_and_signed() {
     let (mut circuit, info) = SensitivityCircuit::build("DiodeTop");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
 
-    let mut opts = SensAnalysisOptions::new(vec![mid.clone()], vec![("r1".into(), "r".into())]);
+    let mut opts = SensitivityAnalysisOptions::new(vec![mid.clone()], vec![("r1".into(), "r".into())]);
     let fine =
-        circuit.sens(opts.clone(), Context::default()).expect("sens").solve().expect("solve");
-    opts.dp_rel = 1.0e-4;
-    let coarse = circuit.sens(opts, Context::default()).expect("sens").solve().expect("solve");
+        circuit.sensitivity(opts.clone(), AnalysisContext::default()).expect("sens").solve().expect("solve");
+    opts.parameter_step_relative = 1.0e-4;
+    let coarse = circuit.sensitivity(opts, AnalysisContext::default()).expect("sens").solve().expect("solve");
 
     let a = fine.get(mid.label(), "r1", "r").expect("fine");
     let b = coarse.get(mid.label(), "r1", "r").expect("coarse");
@@ -53,14 +53,14 @@ fn diode_sensitivity_is_step_independent_and_signed() {
 /// ones), a Rebuild-class (presence-flipping) parameter, and a
 /// digital/pseudo output net.
 #[test]
-fn sens_error_paths_are_loud() {
+fn sensitivity_error_paths_are_loud() {
     let (mut circuit, info) = SensitivityCircuit::build("Top");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
 
     let err = circuit
-        .sens(
-            SensAnalysisOptions::new(vec![mid.clone()], vec![("nope".into(), "r".into())]),
-            Context::default(),
+        .sensitivity(
+            SensitivityAnalysisOptions::new(vec![mid.clone()], vec![("nope".into(), "r".into())]),
+            AnalysisContext::default(),
         )
         .expect("sens")
         .solve()
@@ -68,9 +68,9 @@ fn sens_error_paths_are_loud() {
     assert!(err.to_string().contains("nope"), "names the element: {err}");
 
     let err = circuit
-        .sens(
-            SensAnalysisOptions::new(vec![mid], vec![("r2".into(), "bogus".into())]),
-            Context::default(),
+        .sensitivity(
+            SensitivityAnalysisOptions::new(vec![mid], vec![("r2".into(), "bogus".into())]),
+            AnalysisContext::default(),
         )
         .expect("sens")
         .solve()
@@ -78,11 +78,11 @@ fn sens_error_paths_are_loud() {
     assert!(err.to_string().contains("bogus"), "names the param: {err}");
 
     // Non-addressable output: a digital net is not a solved analog net — loud.
-    let digital = Net::digital(0, "d0");
+    let digital = CoreNet::digital(0, "d0");
     let err = circuit
-        .sens(
-            SensAnalysisOptions::new(vec![digital], vec![("r2".into(), "r".into())]),
-            Context::default(),
+        .sensitivity(
+            SensitivityAnalysisOptions::new(vec![digital], vec![("r2".into(), "r".into())]),
+            AnalysisContext::default(),
         )
         .expect("sens")
         .solve()
@@ -98,14 +98,14 @@ fn sens_error_paths_are_loud() {
 /// across a rebuild boundary is not a sensitivity, so the analysis fails
 /// loud naming the param.
 #[test]
-fn sens_rebuild_class_param_fails_loud() {
+fn sensitivity_rebuild_class_param_fails_loud() {
     let (mut circuit, info) = SensitivityCircuit::build("OptTop");
     let mid = CircuitBuilding::net_for(&circuit, &info, "mid");
 
     let err = circuit
-        .sens(
-            SensAnalysisOptions::new(vec![mid], vec![("r1".into(), "w".into())]),
-            Context::default(),
+        .sensitivity(
+            SensitivityAnalysisOptions::new(vec![mid], vec![("r1".into(), "w".into())]),
+            AnalysisContext::default(),
         )
         .expect("sens")
         .solve()
@@ -115,11 +115,11 @@ fn sens_rebuild_class_param_fails_loud() {
     assert!(msg.contains("Rebuild"), "names the invalidation class: {msg}");
 
     // The given-at-build scalar param stays Restamp-class and solves fine.
-    let opts = SensAnalysisOptions::new(
+    let opts = SensitivityAnalysisOptions::new(
         vec![CircuitBuilding::net_for(&circuit, &info, "mid")],
         vec![("r2".into(), "r".into())],
     );
-    circuit.sens(opts, Context::default()).expect("sens").solve().expect("restampable param solves");
+    circuit.sensitivity(opts, AnalysisContext::default()).expect("sens").solve().expect("restampable param solves");
 }
 
 /// The circuit the sensitivity tests differentiate.

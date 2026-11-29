@@ -6,7 +6,7 @@
 use piperine_parity::probe::NodeVoltages;
 use std::path::{Path, PathBuf};
 
-use piperine_parity::project::Project;
+use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
 use piperine_parity::buck_fixture::NetChanges;
 use piperine_parity::mixed::BuiltDesign;
@@ -16,9 +16,9 @@ struct GenerationModels;
 
 impl GenerationModels {
     /// The project of `file`.
-    fn project(file: &str) -> Project {
+    fn project(file: &str) -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/generation").join(file);
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 
     /// The middle node of a 1k feed from 1 V into `load` ohms: Rust's divider.

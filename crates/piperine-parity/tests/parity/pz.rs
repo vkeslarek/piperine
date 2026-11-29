@@ -9,8 +9,8 @@ use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::golden::{Complex, Golden};
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AnalogVariable, Context, PoleZeroOptions};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, PoleZeroOptions};
 
 /// The roots ngspice printed, by the kind its `display` lists them under.
 struct Roots;
@@ -29,7 +29,7 @@ impl Roots {
     }
 
     fn sort(roots: &mut [Complex]) {
-        roots.sort_by(|a, b| a.re.total_cmp(&b.re).then(a.im.total_cmp(&b.im)));
+        roots.sort_by(|a, b| a.real.total_cmp(&b.real).then(a.imaginary.total_cmp(&b.imaginary)));
     }
 }
 
@@ -37,16 +37,16 @@ impl Roots {
 struct PzComparison;
 
 impl PzComparison {
-    fn compare(reference: &Reference, backend: Backend) {
+    fn compare(reference: &NgspiceReference, backend: Backend) {
         let mut bench = Bench::load_on("pz_lowpass", backend);
         let options = PoleZeroOptions { input_source: bench.source("v1"), output: AnalogVariable::Node(bench.node("out")), output_ref: None };
-        let solver = bench.circuit().pz(options, Context::default()).unwrap_or_else(|error| panic!("pz_lowpass: the pencil does not extract on {}: {error}", backend.name()));
+        let solver = bench.circuit().pz(options, AnalysisContext::default()).unwrap_or_else(|error| panic!("pz_lowpass: the pencil does not extract on {}: {error}", backend.name()));
         let found = [("pole", solver.poles()), ("zero", solver.zeros())];
         let found: Vec<(&str, Vec<Complex>)> = found
             .into_iter()
             .map(|(kind, roots)| {
                 let roots = roots.unwrap_or_else(|error| panic!("pz_lowpass: no {kind}s on {}: {error}", backend.name()));
-                let mut roots: Vec<Complex> = roots.iter().map(|root| Complex { re: root.re, im: root.im }).collect();
+                let mut roots: Vec<Complex> = roots.iter().map(|root| Complex { real: root.re, imaginary: root.im }).collect();
                 Roots::sort(&mut roots);
                 (kind, roots)
             })
@@ -55,12 +55,12 @@ impl PzComparison {
         for (kind, roots) in &found {
             assert_eq!(roots.len(), 1, "pz_lowpass: one finite {kind} on {}: {roots:?}", backend.name());
         }
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         for (kind, actual) in found {
             let wanted = Roots::printed(golden, kind);
             assert_eq!(wanted.len(), actual.len(), "pz_lowpass: ngspice lists {} {kind}s, piperine gives {} on {}: {actual:?}", wanted.len(), actual.len(), backend.name());
             for (k, (wanted, actual)) in wanted.iter().zip(&actual).enumerate() {
-                for (part, golden_value, actual_value) in [("re", wanted.re, actual.re), ("im", wanted.im, actual.im)] {
+                for (part, golden_value, actual_value) in [("re", wanted.real, actual.real), ("im", wanted.imaginary, actual.imaginary)] {
                     let quantity = format!("{kind}({}) {part}", k + 1);
                     let at = Point::new("pz_lowpass", &quantity, Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());
                     eprintln!("pz_lowpass {quantity} on {}: ngspice {golden_value:e}, piperine {actual_value:e}, deviation {:e}", backend.name(), (golden_value - actual_value).abs());
@@ -84,7 +84,7 @@ fn pz_lowpass_through_a_session() {
     // HII-05 AC 2: the run keys `input = "v1"` and `output = "out"`, the table's poles and zeros
     // against ngspice's, root for root
     let reference = Ngspice::from_environment().run("pz_lowpass");
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     for backend in BackendSelection::selected() {
         let table = HostRun::new("pz_lowpass", "pz", backend)
             .keys(|keys| {
@@ -93,12 +93,12 @@ fn pz_lowpass_through_a_session() {
             })
             .table();
         for kind in ["pole", "zero"] {
-            let mut actual: Vec<Complex> = table.rows.iter().filter(|row| row[0] == piperine_api::Cell::Text(kind.into())).map(|row| Complex { re: HostRun::real(&row[1]), im: HostRun::real(&row[2]) }).collect();
+            let mut actual: Vec<Complex> = table.rows.iter().filter(|row| row[0] == piperine_api::TableCell::Text(kind.into())).map(|row| Complex { real: HostRun::real(&row[1]), imaginary: HostRun::real(&row[2]) }).collect();
             Roots::sort(&mut actual);
             let wanted = Roots::printed(golden, kind);
             assert_eq!(wanted.len(), actual.len(), "pz_lowpass: ngspice lists {} {kind}s, the session gives {} on {}: {actual:?}", wanted.len(), actual.len(), backend.name());
             for (k, (wanted, actual)) in wanted.iter().zip(&actual).enumerate() {
-                for (part, golden_value, actual_value) in [("re", wanted.re, actual.re), ("im", wanted.im, actual.im)] {
+                for (part, golden_value, actual_value) in [("re", wanted.real, actual.real), ("im", wanted.imaginary, actual.imaginary)] {
                     let quantity = format!("{kind}({}) {part} through a session", k + 1);
                     let at = Point::new("pz_lowpass", &quantity, Coordinate::OperatingPoint).with_ngspice(golden.version()).with_backend(backend.name());
                     ToleranceContract::PZ_ROOT.assert(&at, golden_value, actual_value);

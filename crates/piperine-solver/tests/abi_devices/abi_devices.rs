@@ -7,18 +7,18 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::mixed;
 use piperine_abi::caller::Handle;
-use piperine_abi::raw::Module;
+use piperine_abi::raw::CallModule;
 use piperine_abi::validate::Validator;
-use piperine_abi::verify::Verdict;
+use piperine_abi::verify::VerifyVerdict;
 
 #[test]
 fn every_device_function_passes_the_partials_verifier() {
     for (name, module, k, points) in DeviceCalls::table() {
         let handle = Handle::create(module, &[]).unwrap_or_else(|e| panic!("create {name}: {e}"));
         for (i, point) in points.iter().enumerate() {
-            let verdict = Verdict::of_partials(&handle, k, point, 1.0e-6)
+            let verdict = VerifyVerdict::of_partials(&handle, k, point, 1.0e-6)
                 .unwrap_or_else(|e| panic!("{name} point {i}: the function faulted: {e}"));
-            assert_eq!(verdict, Verdict::Exact, "{name} point {i}");
+            assert_eq!(verdict, VerifyVerdict::Exact, "{name} point {i}");
         }
     }
 }
@@ -99,19 +99,19 @@ impl DeviceCalls {
     }
 
     /// `ROpt`'s third read is its `w`, an `F64` that is 1 mS when the point gives none.
-    fn ropt_point(vp: f64, vn: f64, w: Option<f64>) -> Vec<Vec<u8>> {
+    fn optimal_resistance_point(vp: f64, vn: f64, w: Option<f64>) -> Vec<Vec<u8>> {
         vec![vp.to_le_bytes().to_vec(), vn.to_le_bytes().to_vec(), w.unwrap_or(1.0e-3).to_le_bytes().to_vec()]
     }
 
     /// (name, module, function, operating points): reads in the order the shape lists them.
-    fn table() -> Vec<(&'static str, &'static Module, u32, Vec<Vec<Vec<u8>>>)> {
+    fn table() -> Vec<(&'static str, &'static CallModule, u32, Vec<Vec<Vec<u8>>>)> {
         vec![
             ("R", circuit::Resistor::module(), 0, vec![DeviceCalls::reals(&[0.7, 0.2, 2.0e3]), DeviceCalls::reals(&[-1.0, 3.0, 1.0e3]), DeviceCalls::reals(&[5.0, 0.0, 47.0])]),
             (
                 "ROpt",
                 circuit::OptionalResistor::module(),
                 0,
-                vec![DeviceCalls::ropt_point(0.7, 0.2, None), DeviceCalls::ropt_point(0.7, 0.2, Some(4.0e-3)), DeviceCalls::ropt_point(-2.0, 1.0, Some(1.0e-6))],
+                vec![DeviceCalls::optimal_resistance_point(0.7, 0.2, None), DeviceCalls::optimal_resistance_point(0.7, 0.2, Some(4.0e-3)), DeviceCalls::optimal_resistance_point(-2.0, 1.0, Some(1.0e-6))],
             ),
             ("C", circuit::Capacitor::module(), 0, vec![DeviceCalls::reals(&[0.4, 0.1, 1.0e-6]), DeviceCalls::reals(&[-2.0, 1.0, 1.0e-9])]),
             (

@@ -190,12 +190,12 @@ block	errors#4	d6f143186449ee41	shown	-	-	-
 block	pom#1	e6a2cd05f83340b4	shown	-	-	-
 block	pom#2	b7ce5fba7e2d63f3	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
 block	pom#3	349bd80a32a83f03	shown	-	-	-
-block	abi#1	c715b5183a7012a9	shown	-	-	-
+block	abi#1	3e8c4cc69858c1e7	shown	-	-	-
 block	abi#2	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	-
-block	abi#3	051cb6db57f75a67	shown	-	-	-
+block	abi#3	53bddebf42a7b0c4	shown	-	-	-
 block	abi#4	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
-block	abi#5	97e83a277ec19321	shown	-	-	-
-block	abi#6	52e5d7721de89cee	shown	-	-	-
+block	abi#5	4e0dd02d4e295631	shown	-	-	-
+block	abi#6	04dbc082f4b604e4	shown	-	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	dd1f1631781e10eb	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	835ad43867b51f3a	shown	-	-	-
@@ -247,7 +247,7 @@ block	cli#45	1c66b4b4d5d7a1e2	shown	-	-	-
 block	cli#46	47b905ff64d8b849	shown	-	-	-
 block	cli#47	cbf2049e23d2892d	held	piperine-cli/book_buck::the_buck_block_is_what_the_binary_prints	-	piperine run startup
 block	cli#48	0d76250cc10f06b4	shown	-	-	-
-block	simulation#1	d9cc2e5f5567945e	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_ma	-	-
+block	simulation#1	d9cc2e5f5567945e	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
 block	simulation#2	4f09c3cb5927442c	shown	-	-	-
 block	simulation#3	075f2bf64f79c2a7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis op
 block	simulation#4	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
@@ -481,7 +481,7 @@ claim	core-std~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::core_std::e0161_th
 claim	core-std~6e04c51d	6e04c51dd9c78a87	holds	piperine/book::core_std::e0702_is_raised_for_a_pattern_with_another_character_or_another_length	-	E0702
 claim	errors~ed0997b0	ed0997b0b111f69a	prose	-	-	An error belongs to one of five phases: package (reading manifests and dependencies), parse, elaboration (names, types, params, the netlist), run (an analysis fails, naming the instance and the instant) and host (a host request is refused, and the analysis goes on).
 claim	errors~1f3eeee4	1f3eeee41c6df4bc	holds	piperine/book::errors::e0310_is_found_on_the_bare_port_of_the_worked_example	-	E0310 on clk: Bit.
-claim	errors~d6787e9a	d6787e9a56d74451	holds	piperine/book::errors::e0430_is_found_on_the_head_of_the_worked_example_s_reaction	-	E0430 on on clk.
+claim	errors~d6787e9a	d6787e9a56d74451	holds	piperine/book::errors::e0430_is_found_on_the_head_of_the_reaction_of_the_worked_example	-	E0430 on on clk.
 claim	errors~a1afa480	a1afa480e9edfee0	binary	piperine-cli/commands::commands::check_renders_every_diagnostic_and_exits_1	-	The diagnostics come on the error output, each with its code, the file, the line and the source excerpt, as in the two renderings at the top of this chapter, and the command exits with status 1.
 claim	errors~2db98d22	2db98d22c5ef3135	holds	piperine/book::errors::the_three_fixes_make_the_worked_example_elaborate	-	Fix the three lines and the same command prints one ok line and exits with 0.
 claim	errors~3a745a24	3a745a2447904edf	prose	-	-	It cannot tell you that your counter wraps one edge late.
@@ -556,7 +556,7 @@ block	solver#17	cdcd861b458be80e	shown	-	-	-
 block	solver#18	c375d7209380093e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1
 block	solver#19	6f7e18a9dd9c3243	shown	-	-	-
 block	solver#20	c2057ebbb7378f77	shown	-	-	-
-block	solver#21	b920698c6959c65d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
+block	solver#21	d877f2bb586041da	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
 claim	solver~611c58a3	611c58a31a4817cb	holds	piperine/book::solver::the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter	-	Only the resistor of hiss.msl makes noise, so the density is its 4 k T / r shaped by the filter, and the input-referred density is flat.
 claim	solver~fe59ce49	fe59ce49a19424cb	prose	-	-	This chapter explains what it does with them, so that you can predict what a simulation will do and read what it reports.
 claim	solver~83cb975b	83cb975b79c20f2c	holds	piperine/book::solver::the_two_sides_of_the_solver_never_depend_on_each_other	-	The analog and digital solvers never call each other: everything that crosses between them is an event the owner carries.
@@ -575,29 +575,29 @@ claim	solver~27f60967	27f60967e3fdbe04	holds	piperine/book::solver::the_filter_r
 claim	solver~871f37eb	871f37eb42287715	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	The run starts at time zero from the initial values the design gives, here vout at 0 V.
 claim	solver~a00b14aa	a00b14aa35baf634	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	Transfer function and pole-zero. input names a voltage source by its instance and output a node. tf gives three numbers at DC; pz lists the poles and zeros of the same transfer, in rad/s.
 claim	solver~6826722d	6826722de8125f30	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	Sensitivity. wrt names params, each by its path; the table has the derivative of every printed signal by each.
-claim	solver~ebde9a95	ebde9a95a617bca0	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	An option that is not given keeps the default of the tables below; a run that gives none is a run with every default.
+claim	solver~ebde9a95	ebde9a95a617bca0	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	An option that is not given keeps the default of the tables below; a run that gives none is a run with every default.
 claim	solver~79471dce	79471dce26c8d09a	holds	piperine/book::solver::a_value_outside_its_range_and_a_key_outside_its_analysis_are_p0010	-	A value outside the range of its option is refused with P0010 before the design is compiled.
 claim	solver~8cf56b9b	8cf56b9bb7ea910a	holds	piperine/book::solver::the_step_options_of_a_transient_bound_its_steps_and_its_budget	-	A run that uses it up stops with an error that says where it was.
 claim	solver~e5a88955	e5a88955f4ce10f0	holds	piperine/book::errors::e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step	-	A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14).
 claim	solver~1cdf59b8	1cdf59b8aad79ff0	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	This is what a run that exhausts a small budget prints:
 claim	solver~9e407280	9e407280fd2380f3	holds	piperine/book::solver::a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models	-	A path that names no node is E0801.
-claim	solver~bfc62286	bfc62286901a47eb	holds	piperine/book::solver::the_bound_on_the_rounds_of_an_operating_point_is_the_run_s_maxrounds	-	How many times an operating point of a mixed design may alternate between the analog solve and the digital reactions before it fails with E0506.
+claim	solver~bfc62286	bfc62286901a47eb	holds	piperine/book::solver::the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run	-	How many times an operating point of a mixed design may alternate between the analog solve and the digital reactions before it fails with E0506.
 claim	solver~b1a27ddc	b1a27ddc7fc3303c	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	An initial value is not an option of a run: it belongs to the design. signal vout: Electrical = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the operating point pays it no attention, as the first listing shows.
 claim	solver~e8f12a9b	e8f12a9bf47047fd	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	How many microsteps one instant may take before the run fails with E0501.
 claim	solver~ff13a07c	ff13a07cc954253a	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	A run gives per_decade or points, never both.
-claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	1e-15 s (1 fs)
-claim	solver~39210a09	39210a09bb5f7b8b	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	1e-12 s (1 ps)
+claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-15 s (1 fs)
+claim	solver~39210a09	39210a09bb5f7b8b	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 s (1 ps)
 claim	solver~da323789	da3237896a428e85	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, 1n).
 claim	solver~a7fb5a0a	a7fb5a0a6ff960f4	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, etol: 1m).
 claim	solver~cd5659df	cd5659df62f52bbc	prose	-	-	Both are tried, in that order, whenever the direct solve fails.
-claim	solver~5377a9ef	5377a9effe1a2063	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	1e-3
-claim	solver~c2d4b93e	c2d4b93eff89fad9	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	1e-6 (1 µV)
-claim	solver~e1c0761b	e1c0761bf9723b0e	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	1e-12 (1 pA)
-claim	solver~af63aa4c	af63aa4c86019796	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	7
-claim	solver~08030107	08030107b4c319c6	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	27
-claim	solver~8b782f93	8b782f930f02c440	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	1e-12 S
-claim	solver~08030407	08030407b4c31edf	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	20
-claim	solver~a10a0edf	a10a0edf68b2a7ad	holds	piperine/book::solver::every_default_the_chapter_states_is_the_solver_s_own	-	2000000
+claim	solver~5377a9ef	5377a9effe1a2063	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-3
+claim	solver~c2d4b93e	c2d4b93eff89fad9	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-6 (1 µV)
+claim	solver~e1c0761b	e1c0761bf9723b0e	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 (1 pA)
+claim	solver~af63aa4c	af63aa4c86019796	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	7
+claim	solver~08030107	08030107b4c319c6	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	27
+claim	solver~8b782f93	8b782f930f02c440	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 S
+claim	solver~08030407	08030407b4c31edf	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	20
+claim	solver~a10a0edf	a10a0edf68b2a7ad	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	2000000
 claim	solver~646ead0b	646ead0b3bf08ec5	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	1e-15 (1 fs)
 claim	solver~0d8269f0	0d8269f0f88e4a24	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	1000
 claim	compiler~696ad77d	696ad77df2130b34	holds	piperine/book::compiler::the_intermediate_form_prints_in_a_stable_form	-	It is an object model, not a text format, but it prints in a stable form for reading and for tests.
@@ -647,13 +647,13 @@ claim	cli~44b8ab83	44b8ab83717ab274	holds	piperine/book::cli::the_options_carry_
 claim	cli~271fd4c4	271fd4c48b9541aa	holds	piperine/book::cli::a_nodeset_seeds_the_operating_point_of_ac_and_transient	-	A nodeset seeds the operating point of every analysis, ac and transient included, which take their own inside the solver: where the circuit has more than one equilibrium, the run reaches the one the seed picks.
 claim	cli~bdc8428b	bdc8428b7c761681	holds	piperine/book::cli::the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives	-	A transient that needs more attempts than max_steps fails naming the budget; raise it and the same run succeeds.
 claim	cli~fc253bca	fc253bca1a1515a3	holds	piperine/book::cli::tf_names_its_source_by_instance_or_in_full_and_refuses_what_is_no_voltage_source	-	The source is named by its instance, v1 or in full, Lowpass.v1; a source that is not a voltage source is a P0010 error.
-claim	cli~1c685364	1c6853643ba9f52d	holds	piperine/book::cli::sens_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	sens gives the derivative of each printed signal with respect to each param named by wrt, at the operating point:
+claim	cli~1c685364	1c6853643ba9f52d	holds	piperine/book::cli::sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	sens gives the derivative of each printed signal with respect to each param named by wrt, at the operating point:
 claim	cli~21c5d5e3	21c5d5e3675cf082	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition and whether they are structural; the ports; and the record streams.
 claim	cli~e4cb970e	e4cb970ee526f394	binary	piperine-cli/commands::info::info_of_a_broken_design_prints_diagnostics_and_exits_1	-	A design that does not elaborate gets the diagnostics piperine check prints, and exit 1.
 claim	cli~bc9ef575	bc9ef5755c6ae5ca	binary	piperine-cli/commands::commands::new_creates_the_four_files_and_says_created	-	piperine new <name> creates the directory <name> with Piperine.toml, src/lib.msl, benches/step.msl and .gitignore, and prints created <name>.
 claim	cli~00319f47	00319f47e195c786	binary	piperine-cli/commands::commands::build_prints_one_line_per_run	-	It prints one line per run:
 claim	cli~3c91ac79	3c91ac7934517bca	binary	piperine-cli/commands::commands::test_prints_no_table_and_no_other_record	-	It prints no table and no other record.
-claim	cli~906cefdd	906cefdd790b38f5	binary	piperine-cli/commands::commands::test_prints_fail_fatal_with_the_msg	-	The model called fatal: the run ended at that instant and fails with the message.
+claim	cli~906cefdd	906cefdd790b38f5	binary	piperine-cli/commands::commands::test_prints_fail_fatal_with_the_message	-	The model called fatal: the run ended at that instant and fails with the message.
 claim	cli~3bb4a4a0	3bb4a4a09bb88bb3	binary	piperine-cli/commands::commands::test_prints_target_margins_after_the_run_line	-	A target is an objective that reports and never fails.
 claim	cli~f6eae41a	f6eae41adfb0e423	binary	piperine-cli/commands::commands::test_prints_target_margins_after_the_run_line	-	After the line of a run, piperine test prints one line per target, target <name> margin=<value>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red.
 claim	cli~9ed0890c	9ed0890c5c21c733	binary	piperine-cli/commands::commands::test_prints_fail_and_the_failing_records	-	A require is the constraint that fails.
@@ -673,9 +673,9 @@ claim	structure~e6791845	e679184513f3ee4f	prose	-	-	It reads the command line, c
 claim	structure~b45cc292	b45cc292b6849768	holds	piperine/book::structure::the_intermediate_form_crate_knows_neither_the_language_nor_the_solver	-	It knows neither the language nor the solver, and prints in a stable form for reading.
 claim	structure~f9cbf76a	f9cbf76a7374932d	holds	piperine/book::structure::the_compiled_backend_compiles_once_and_keeps_the_result_in_its_cache	-	It prints the design as Rust, compiles it once with rustc, keeps the result in a cache and loads it.
 claim	structure~00d9ae38	00d9ae382cd12fca	holds	piperine/book::structure::analog_and_digital_meet_only_in_the_owner_of_time	-	Everything that crosses between analog and digital is an event the owner of time carries.
-claim	simulation~d78d9147	d78d9147423aad1b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_ma	-	Everything below runs on one file: a 5 V source, two resistors that divide it, and a capacitor on the middle node.
-claim	simulation~d2ecd8c7	d2ecd8c7a343d083	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_ma	-	Four fifths of 5 V, as the divider rule says.
-claim	simulation~5345ca14	5345ca140a12386b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_1_ma	-	The third unknown, the current through v1, is −1 mA: add i(v1) to the run's print list to see it.
+claim	simulation~d78d9147	d78d9147423aad1b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	Everything below runs on one file: a 5 V source, two resistors that divide it, and a capacitor on the middle node.
+claim	simulation~d2ecd8c7	d2ecd8c7a343d083	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	Four fifths of 5 V, as the divider rule says.
+claim	simulation~5345ca14	5345ca140a12386b	holds	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	The third unknown, the current through v1, is −1 mA: add i(v1) to the run's print list to see it.
 claim	simulation~dbd60847	dbd6084707cb4503	prose	-	-	The answers fill the matrix, the matrix is solved, and the result is the next guess.
 claim	simulation~2e9367d7	2e9367d7153fbdcf	prose	-	-	With the defaults a 4 V node may still move by about 4 mV; a node near 0 V by 1 µV.
 claim	simulation~ff5a5276	ff5a52765f2951ab	prose	-	-	If a step fails, the conductance is raised again and lowered more gently.
@@ -692,9 +692,9 @@ claim	simulation~ffb969ab	ffb969abace6ca9f	holds	piperine/book::simulation::a_tr
 claim	simulation~0225bb03	0225bb03c5325c42	holds	piperine/book::simulation::a_transient_starts_at_a_thousandth_of_its_stop_and_no_step_exceeds_a_hundredth	-	The first step is 40 ns, a thousandth of the 40 µs.
 claim	simulation~700ac9f6	700ac9f610abc834	holds	piperine/book::simulation::a_transient_starts_at_a_thousandth_of_its_stop_and_no_step_exceeds_a_hundredth	-	The steps then grow as the controller finds the curve easy, and from about 3.6 µs on they sit at 400 ns, a hundredth of stop: for this gentle curve it is the cap, not the error, that sets the step.
 claim	simulation~17c534dc	17c534dc719861b2	holds	piperine/book::errors::e0504_is_a_step_after_a_digital_change_that_does_not_converge	-	At the smallest step there is nothing shorter to try: a Newton failure there ends the run with E0508, or with E0504 when the step is the one right after a digital change, which then names the carrier that changed.
-claim	simulation~9ad7af02	9ad7af0265d53fa0	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_v_to_the_accuracy_of_the_waveform	-	It must fire at the moment the voltage passes 2 V, and the solver's steps do not know that moment in advance.
+claim	simulation~9ad7af02	9ad7af0265d53fa0	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform	-	It must fire at the moment the voltage passes 2 V, and the solver's steps do not know that moment in advance.
 claim	simulation~5c11b6a4	5c11b6a495fd1e61	prose	-	-	It estimates the crossing time from the points it has, returns to the checkpoint, and takes a shorter step that ends on the estimate.
-claim	simulation~9ed04be9	9ed04be96fb38ada	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_v_to_the_accuracy_of_the_waveform	-	The 0.32 ns between them is not an error of the locating: it is the accuracy of the waveform itself, which was computed to reltol.
+claim	simulation~9ed04be9	9ed04be96fb38ada	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform	-	The 0.32 ns between them is not an error of the locating: it is the accuracy of the waveform itself, which was computed to reltol.
 claim	simulation~dc329233	dc32923307259275	prose	-	-	It stops before the first instant that touches the analog side, and puts itself back as it was just before it.
 claim	simulation~cc86bbe8	cc86bbe86bdaa03d	prose	-	-	If Newton fails or the error is too large, both sides return to the checkpoint and the loop starts again with a shorter step.
 claim	simulation~037256d6	037256d67f81f679	prose	-	-	A loop of commits with no delay never gets there; chapter 19 gives the bound and the error.
@@ -709,9 +709,9 @@ claim	simulation~eb0ab9b1	eb0ab9b17c16b6d7	prose	-	-	After each landing the step
 claim	simulation~0f0316da	0f0316daf5a91f46	prose	-	-	The run settles at roughly three steps per clock edge, about 128 000 accepted steps per 100 µs with an average step under a nanosecond, and never comes near its own max_step of 10 ns.
 claim	simulation~5437d48e	5437d48e7e30d6d7	prose	-	-	A run that fails to converge at 1e-3 rarely converges at 1e-6.
 claim	simulation~10069752	10069752c180c584	holds	piperine/book::simulation::a_transient_out_of_attempts_says_where_it_was_and_how_small_its_step_had_become	-	The budget of attempts after which a transient gives up and says so.
-claim	simulation~b707c0fc	b707c0fc3a86e21e	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_v_to_the_accuracy_of_the_waveform	-	0.32 ns early
+claim	simulation~b707c0fc	b707c0fc3a86e21e	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform	-	0.32 ns early
 claim	simulation~fe78b35e	fe78b35ed40cda5a	holds	piperine/book::simulation::max_step_is_the_first_step_and_the_longest	-	0.22 ns late
-claim	simulation~e14946a7	e14946a7a2527082	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_v_to_the_accuracy_of_the_waveform	-	0.005 ns early
+claim	simulation~e14946a7	e14946a7a2527082	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform	-	0.005 ns early
 claim	simulation~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503
 claim	simulation~5c44ec1d	5c44ec1dcf9aec98	holds	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	E0505
 claim	simulation~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::errors::e0507_is_a_non_finite_value_in_a_solve	-	E0507
@@ -757,15 +757,15 @@ claim	mixed~758eca03	758eca03356a7662	holds	piperine/book::mixed::the_buck_contr
 claim	mixed~3bce4014	3bce401452e45841	holds	piperine/book::mixed::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	At the end the error is zero and the duty sits where 12 V times the duty, less the small drop in the switch, equals 3.3 V: about 0.28.
 claim	mixed~9d07c4b9	9d07c4b9576fd829	holds	piperine/book::mixed::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	It checks, at every time point after start-up, that the output stays within 50 mV of the target:
 claim	mixed~ac0aefe3	ac0aefe3b2ca4ca9	holds	piperine/book::mixed::the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero	-	Its = 0.0 holds it at 0 V through the transient's operating point.
-claim	mixed~e5a35079	e5a35079f65c79a7	binary	piperine-cli/buck::startup_ends_within_3_mv_of_0_8_volts	-	A full-size digitally controlled buck converter (12 V in, 200 MHz digital PWM, PID, ADC, comparators and a supervisor) starts from its .msl and regulates at 0.8 V within 3 mV with its loop closed, and the piperine command runs it (chapter 15).
+claim	mixed~e5a35079	e5a35079f65c79a7	binary	piperine-cli/buck::startup_ends_within_3_millivolts_of_0_8_volts	-	A full-size digitally controlled buck converter (12 V in, 200 MHz digital PWM, PID, ADC, comparators and a supervisor) starts from its .msl and regulates at 0.8 V within 3 mV with its loop closed, and the piperine command runs it (chapter 15).
 claim	mixed~a879bf2a	a879bf2aa5b759ac	prose	-	-	In the cycle counter, set hyst: 0.0 and add a small 50 kHz ripple to the source (a second Vsin in series).
 claim	compiler~05f756b4	05f756b4750e40ff	holds	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	Its operating point puts mid at 7.5 V, the same number ngspice prints for the same circuit.
 claim	cli~a717f995	a717f9954de38412	binary	piperine-cli/book::the_plot_in_the_chapter_is_the_file_the_binary_writes	-	This is the file it wrote, as it is: Step.vin flat at 1 V, Step.vout rising towards it with the time constant of 1 µs.
-claim	cli~662c11ca	662c11cac0eb42a8	holds	piperine/book::cli::sens_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	Raising r1 by one ohm lowers the output by 1.875 mV, and raising r2 by one ohm raises it by 0.625 mV: the output is 10·R2/(R1+R2), and the numbers are its two partial derivatives.
-claim	cli~3d1453da	3d1453dac50df26b	binary	piperine-cli/buck::startup_ends_within_3_mv_of_0_8_volts	-	The same commands run a full-size design: a digitally controlled buck converter that steps 12 V down to 0.8 V, with an analog power stage, a 200 MHz digital PWM, an ADC, a fixed-point PID, a soft start and a supervisor, all in MSL.
+claim	cli~662c11ca	662c11cac0eb42a8	holds	piperine/book::cli::sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	Raising r1 by one ohm lowers the output by 1.875 mV, and raising r2 by one ohm raises it by 0.625 mV: the output is 10·R2/(R1+R2), and the numbers are its two partial derivatives.
+claim	cli~3d1453da	3d1453dac50df26b	binary	piperine-cli/buck::startup_ends_within_3_millivolts_of_0_8_volts	-	The same commands run a full-size design: a digitally controlled buck converter that steps 12 V down to 0.8 V, with an analog power stage, a 200 MHz digital PWM, an ADC, a fixed-point PID, a soft start and a supervisor, all in MSL.
 claim	cli~6acf516c	6acf516c01fb6a39	prose	-	-	Then it simulates 600 µs of a circuit switching at 500 kHz with a 200 MHz clock, a couple of minutes on a laptop.
 claim	cli~9c4b6fcf	9c4b6fcf8e2fe12f	binary	piperine-cli/book_buck::the_buck_block_is_what_the_binary_prints	-	The table has 1 201 rows, one per 0.5 µs from time 0 to 600 µs; the listing shows the first five, where the supervisor is still off, the reference is 0 and the output is at its initial rest.
-claim	cli~57d761cd	57d761cd96fcbc10	binary	piperine-cli/buck::startup_ends_within_3_mv_of_0_8_volts	-	The last row, at 600 µs, reads reference 128, the code of 0.8 V; mode Regulate, after Off and SoftStart; and an output within 3 mV of 0.8 V (0.8025).
+claim	cli~57d761cd	57d761cd96fcbc10	binary	piperine-cli/buck::startup_ends_within_3_millivolts_of_0_8_volts	-	The last row, at 600 µs, reads reference 128, the code of 0.8 V; mode Regulate, after Off and SoftStart; and an output within 3 mV of 0.8 V (0.8025).
 claim	cli~5010f432	5010f43297534039	binary	piperine-cli/buck::startup_prints_no_failed_check	-	There are no record lines, yet the converter checks itself at every clock: its PWM carries a monitor that writes a checks record at every edge of the 200 MHz clock, saying the two power switches are never on together.
 claim	cli~76428b9c	76428b9c4b7a91f6	holds	piperine/book::cli::the_bode_exercise_reads_0_707_and_minus_45_degrees_at_159_kilohertz	-	In the project of chapter 1, add a run [run.bode] that sweeps the filter from 1 kHz to 10 MHz with 10 points per decade and plots it. (The source needs a small-signal stimulus: v(p, n) + dc + ac_stim(1.0, 0.0);, chapter 8.
 claim	cli~e1afdf04	e1afdf0449b3645f	holds	piperine/book::cli::the_bode_exercise_reads_0_707_and_minus_45_degrees_at_159_kilohertz	-	The table needs analysis = "ac", from = 1e3, to = 1e7, per_decade = 10, print = ["vout"] and plot = "bode.svg".) At which frequency should mag(Step.vout) read 0.707 and phase(Step.vout) read −45? (At 1 / (2π · r · c) = 159 kHz.)
@@ -802,10 +802,10 @@ claim	digital~7043b74c	7043b74c6cecee25	prose	-	-	Driven::strongest gives x at S
 claim	digital~5b9db6d2	5b9db6d2361d0559	prose	-	-	An instability is a different thing: a loop of drives through others(), with no reaction and no after in it, that never stops changing, such as two modules that each drive the inverse of what the other drives.
 claim	digital~3342854e	3342854e3d8ed4a0	prose	-	-	After its bounded passes the run stops with error E0511, naming the two drives.
 claim	digital~0566fbc2	0566fbc2d0e7d2c9	prose	-	-	Each drive of a net has one type, and the nature picks its impl by that type: two modules that drove different types into one DataBus would be error E0225, naming both.
-block	digital#17	92bd65e1da0d2057	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_f_4	-	-
-block	digital#18	daa3f16a70d5d389	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_f_4	-	-
-block	digital#19	1cea38fcad18c9b2	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_f_4	-	-
-block	digital#20	bcac1d0094b1326d	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_f_4	-	-
+block	digital#17	92bd65e1da0d2057	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
+block	digital#18	daa3f16a70d5d389	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
+block	digital#19	1cea38fcad18c9b2	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
+block	digital#20	bcac1d0094b1326d	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
 claim	welcome~4623a9b2	4623a9b2d4d858a7	prose	-	-	So the terminal shows a checks record only when it fails.
 claim	natures~91c3bffe	91c3bffedec5bb6f	holds	piperine/book::natures::the_pulldown_alarm_prints_the_exercise_answer	-	Replace Pullup(alarm_n) with Pulldown(alarm_n) and predict the stream for the same stimulus. (One record at time zero, level = 0, strength = Pull; then at 1 µs the strength becomes Strong with the level still low, and at 3 µs it returns to Pull.
 claim	analog~39ba351d	39ba351dbc1213b3	holds	piperine/book::analog::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180

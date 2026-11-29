@@ -6,7 +6,7 @@
 use super::model::Library;
 use piperine_ir_fixtures::devices;
 
-use devices::{Devices, Ex};
+use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, Broken, BodySpec, Branch, BranchKind, Expression, ExpressionId, ValueExtrapolation, IrReal, TableControl, TableDegree, FunctionId, BuildFunctionSpec, Ir,
     IrBuilder, Local, NodeRole, Operator, IrOrigin, QuantityRole, Statement, StatementId, Terminal, ValueType,
@@ -47,8 +47,8 @@ impl Shape {
         IrOrigin { file: Self::FILE.into(), line: 1, column: 1 }
     }
 
-    fn expression_builder(b: &mut IrBuilder) -> Ex<'_> {
-        Ex::new(b, Self::FILE, 2, 3)
+    fn expression_builder(b: &mut IrBuilder) -> ExpressionBuilder<'_> {
+        ExpressionBuilder::new(b, Self::FILE, 2, 3)
     }
 
     fn ir(locals: usize, value: impl FnOnce(&mut IrBuilder) -> (Vec<StatementId>, ExpressionId)) -> Ir {
@@ -104,7 +104,7 @@ impl Shape {
 
     /// A one-parameter function `name` whose body calls `callee` with its parameter.
     fn caller(b: &mut IrBuilder, name: &str, callee: FunctionId) -> FunctionId {
-        let mut e = Ex::new(b, Self::FILE, 9, 1);
+        let mut e = ExpressionBuilder::new(b, Self::FILE, 9, 1);
         let x = e.local(0);
         let body = e.call(callee, vec![x]);
         let x = Local { name: "x".into(), value_type: ValueType::F64, mutable: false };

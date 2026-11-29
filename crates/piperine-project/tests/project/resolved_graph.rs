@@ -1,6 +1,6 @@
 //! The graph a resolution gave, or the one error it refused with.
 
-use piperine_project::{Options, PackageError, PackageGraph, Resolver};
+use piperine_project::{ResolverOptions, PackageError, PackageGraph, Resolver};
 
 /// The graph a resolution gave, or the one error it refused with, and a file list read as pairs of text.
 pub(crate) struct ResolvedGraph;
@@ -11,14 +11,14 @@ impl ResolvedGraph {
     }
 
     pub(crate) fn ok(dir: &std::path::Path) -> PackageGraph {
-        match Resolver::resolve(dir, Options::default()) {
+        match Resolver::resolve(dir, ResolverOptions::default()) {
             Ok(graph) => graph,
             Err(errors) => panic!("resolution failed: {errors:?}"),
         }
     }
 
     pub(crate) fn only(dir: &std::path::Path) -> PackageError {
-        let mut errors = Resolver::resolve(dir, Options::default()).err().expect("the project was accepted");
+        let mut errors = Resolver::resolve(dir, ResolverOptions::default()).err().expect("the project was accepted");
         assert_eq!(errors.len(), 1, "{errors:?}");
         errors.remove(0)
     }

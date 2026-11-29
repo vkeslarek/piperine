@@ -10,10 +10,10 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{NodeSource, Overrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{NodeSource, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
-use piperine_parity::ngspice::{Ngspice, Reference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_parity::waveform::Waveform;
 
 /// A sink that keeps nothing: these runs read the table.
@@ -28,10 +28,10 @@ struct HostDrivenRc;
 
 impl HostDrivenRc {
     /// A session of `RcTop` on the Rust backend with `overrides` on top of the top and the print.
-    fn session(overrides: Overrides) -> Session {
+    fn session(overrides: RequestOverrides) -> Session {
         let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "source_host", "rc_top.msl"].iter().collect();
-        let project = Project::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
-        let overrides = Overrides { backend: Some("rust".to_string()), top: Some("RcTop".to_string()), print: vec!["out".to_string()], ..overrides };
+        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
+        let overrides = RequestOverrides { backend: Some("rust".to_string()), top: Some("RcTop".to_string()), print: vec!["out".to_string()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
         Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"))
     }
@@ -47,18 +47,18 @@ fn a_host_driven_rc_matches_ac_rc_in_ac() {
     // the ngspice source `V1 vin 0 DC 0 AC 1`: dc 0, magnitude 1, phase 0
     let reference = Ngspice::from_environment().run("ac_rc");
     let rows = match &reference {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let rows = golden.complex("ac_rc_ac");
             golden.expect_rows("ac_rc_ac", &rows, 41);
             rows
         }
-        Reference::Skipped => Vec::new(),
+        NgspiceReference::Skipped => Vec::new(),
     };
-    let overrides = Overrides { analysis: Some("ac".to_string()), from: Some(1e3), to: Some(10e6), per_decade: Some(10), ..Overrides::default() };
+    let overrides = RequestOverrides { analysis: Some("ac".to_string()), from: Some(1e3), to: Some(10e6), per_decade: Some(10), ..RequestOverrides::default() };
     let mut session = HostDrivenRc::session(overrides);
     session.source("vin", NodeSource::dc(0.0).with_ac(1.0, 0.0)).expect("a source on vin");
     let table = HostDrivenRc::table(&mut session);
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     assert_eq!(table.rows.len(), rows.len(), "the sweep has ngspice's grid");
     for ((frequency, wanted), row) in rows.iter().zip(&table.rows) {
         // the table's columns are `freq`, `mag(RcTop.out)` and `phase(RcTop.out)` in degrees
@@ -78,20 +78,20 @@ fn a_host_driven_rc_step_matches_tran_rc() {
     // the ngspice source `V1 vin 0 DC 1` with the capacitor discharged (`uic`): dc 1 from t = 0
     let reference = Ngspice::from_environment().run("tran_rc");
     let rows = match &reference {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let rows = golden.real("tran_rc_tran");
             golden.expect_rows("tran_rc_tran", &rows, 100);
             rows
         }
-        Reference::Skipped => Vec::new(),
+        NgspiceReference::Skipped => Vec::new(),
     };
     // the run goes one print step past ngspice's last time (10 us): the table's grid is the sum of
     // print steps, whose last row falls one ulp short of 10 us, and a waveform is not extrapolated
-    let overrides = Overrides { analysis: Some("transient".to_string()), stop: Some(10e-6 + 1e-7), max_step: Some(1e-8), print_step: Some(1e-7), ..Overrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(10e-6 + 1e-7), max_step: Some(1e-8), print_step: Some(1e-7), ..RequestOverrides::default() };
     let mut session = HostDrivenRc::session(overrides);
     session.source("vin", NodeSource::dc(1.0)).expect("a source on vin");
     let table = HostDrivenRc::table(&mut session);
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     let waveform = Waveform::new(table.rows.iter().map(|row| HostRun::real(&row[0])).collect(), table.rows.iter().map(|row| HostRun::real(&row[1])).collect());
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the result"));
@@ -106,20 +106,20 @@ fn a_host_pwl_into_the_rc_matches_tran_pwl_rc() {
     // held at 0.25 V after the last
     let reference = Ngspice::from_environment().run("tran_pwl_rc");
     let rows = match &reference {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let rows = golden.real("tran_pwl_rc_tran");
             golden.expect_rows("tran_pwl_rc_tran", &rows, 100);
             rows
         }
-        Reference::Skipped => Vec::new(),
+        NgspiceReference::Skipped => Vec::new(),
     };
     let corners = vec![(0.0, 0.0), (2e-6, 1.0), (5e-6, 1.0), (6e-6, 0.25)];
     // one print step past ngspice's last time, as in the DC step above
-    let overrides = Overrides { analysis: Some("transient".to_string()), stop: Some(10e-6 + 1e-7), max_step: Some(1e-8), print_step: Some(1e-7), ..Overrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(10e-6 + 1e-7), max_step: Some(1e-8), print_step: Some(1e-7), ..RequestOverrides::default() };
     let mut session = HostDrivenRc::session(overrides);
     session.source("vin", NodeSource::dc(0.0).with_corners(corners)).expect("a piecewise-linear source on vin");
     let table = HostDrivenRc::table(&mut session);
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     let waveform = Waveform::new(table.rows.iter().map(|row| HostRun::real(&row[0])).collect(), table.rows.iter().map(|row| HostRun::real(&row[1])).collect());
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the result"));
@@ -156,19 +156,19 @@ fn a_host_square_into_the_rc_matches_tran_square_rc() {
     // square of four periods; both sides cap their step at 10 ns (`tran 0.1u 42u 0 10n uic`, `max_step 1e-8`)
     let reference = Ngspice::from_environment().run("tran_square_rc");
     let rows = match &reference {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let rows = golden.real("tran_square_rc_tran");
             golden.expect_rows("tran_square_rc_tran", &rows, 420);
             rows
         }
-        Reference::Skipped => Vec::new(),
+        NgspiceReference::Skipped => Vec::new(),
     };
     // one print step past ngspice's last time, as in the PWL comparison above
-    let overrides = Overrides { analysis: Some("transient".to_string()), stop: Some(42e-6 + 1e-7), max_step: Some(1e-8), print_step: Some(1e-7), ..Overrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(42e-6 + 1e-7), max_step: Some(1e-8), print_step: Some(1e-7), ..RequestOverrides::default() };
     let mut session = HostDrivenRc::session(overrides);
     session.source("vin", NodeSource::dc(0.0).with_corners(SquareCorners::corners())).expect("a piecewise-linear source on vin");
     let table = HostDrivenRc::table(&mut session);
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     let waveform = Waveform::new(table.rows.iter().map(|row| HostRun::real(&row[0])).collect(), table.rows.iter().map(|row| HostRun::real(&row[1])).collect());
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("the time {time:e} s lies outside the result"));

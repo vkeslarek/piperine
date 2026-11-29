@@ -17,12 +17,12 @@ use std::sync::Arc;
 
 use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, Stream};
 use piperine_plan::RecordLayout;
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use crate::composite::{CellShape, CompositeCell};
 use crate::failure::Failure;
 use crate::recorder::Recorder;
-use crate::table::Cell;
+use crate::table::TableCell;
 
 /// One `emit` record: when, which instance's site, which stream, and its fields in source
 /// order.
@@ -31,28 +31,28 @@ pub struct Record {
     pub time: f64,
     pub instance: String,
     pub stream: String,
-    pub fields: Vec<(String, Field)>,
+    pub fields: Vec<(String, ApiRecordField)>,
     /// The Newton iteration that wrote the record: `Some` for a trace (`emit` in `analog`, §19 rule
     /// 3), `None` for the record of a reaction.
     pub iteration: Option<u32>,
     /// The analysis that wrote the record, when the solver says which.
-    pub analysis: Option<AnalysisKind>,
+    pub analysis: Option<SideAnalysisKind>,
 }
 
 impl Record {
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
     /// `failed`.
     pub fn holds(&self, name: &str) -> bool {
-        self.fields.iter().any(|(field, value)| field == name && *value == Field::Bool(true))
+        self.fields.iter().any(|(field, value)| field == name && *value == ApiRecordField::Bool(true))
     }
 }
 
 /// The value of one field of a record.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Field {
+pub enum ApiRecordField {
     Real(f64),
     Bool(bool),
-    Int(i128),
+    Integer(i128),
     /// An `f16`, `f32` or `f128`, exact.
     Float(crate::number_cell::FloatCell),
     /// An integer wider than 64 bits, exact.
@@ -136,7 +136,7 @@ impl Streams {
     /// The record `o` holds; `None` when `o` is no record. A record of a pin no stream has, of a
     /// site that is no `emit` of that stream, or of bytes that are not its layout's size is a
     /// `Failure`, never a guessed or truncated record.
-    pub fn decode(&self, o: &Observation) -> Option<Result<Record, Failure>> {
+    pub fn decode(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
             return self.trace(o, *iteration, bytes);
         }
@@ -151,7 +151,7 @@ impl Streams {
     /// fields, read through the watch's layout (a presence byte, then the stream's record). `None`
     /// unless the run names the stream (`streams`): a trace is a debugging surface the host asks for
     /// (Q5); a trace of a site the design lacks, or of the wrong size, is a `Failure`.
-    fn trace(&self, o: &Observation, iteration: u32, bytes: &[u8]) -> Option<Result<Record, Failure>> {
+    fn trace(&self, o: &SideObservation, iteration: u32, bytes: &[u8]) -> Option<Result<Record, Failure>> {
         let (instance, site, stream_name) = self.traces.get(&o.path)?;
         let stream_pin = format!("{instance}.{stream_name}");
         // a trace is delivered only for a stream the run names
@@ -161,7 +161,7 @@ impl Streams {
         Some(self.trace_record(o, iteration, instance, *site, &stream_pin, bytes))
     }
 
-    fn trace_record(&self, o: &Observation, iteration: u32, instance: &str, site: u32, stream_pin: &str, bytes: &[u8]) -> Result<Record, Failure> {
+    fn trace_record(&self, o: &SideObservation, iteration: u32, instance: &str, site: u32, stream_pin: &str, bytes: &[u8]) -> Result<Record, Failure> {
         let refused = |why: String| Failure::Backend(format!("a trace on `{}` at {}: {why}", o.path, o.time));
         let (_, stream, layout) = self.pins.get(stream_pin).ok_or_else(|| refused("no stream of the design has that path".into()))?;
         let start = layout.trace_start() as usize;
@@ -170,24 +170,24 @@ impl Streams {
         }
         let record = &bytes[start..];
         let body = self.ir.instance_at(instance).ok_or_else(|| refused("no instance of the design has that path".into()))?.body();
-        let value = |field: u32| -> Result<(String, Field), Failure> {
+        let value = |field: u32| -> Result<(String, ApiRecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &record[*offset as usize..(offset + carrier.size()) as usize];
             let cell = match CellShape::of(&self.ir, &f.value_type) {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
-                _ => Cell::decode(&self.ir.carried(&f.value_type), slice)?,
+                _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
-            Ok((f.name.clone(), Field::of(cell)?))
+            Ok((f.name.clone(), ApiRecordField::of(cell)?))
         };
         let mut fields = (0..stream.fields.len() as u32).map(value).collect::<Result<Vec<_>, Failure>>()?;
-        fields.extend(body.trace_texts(site).into_iter().map(|(name, text)| (name.to_string(), Field::Text(text.to_string()))));
+        fields.extend(body.trace_texts(site).into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
         Ok(Record { time: o.time, instance: instance.to_string(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
     /// The instant of `o` when it is a `sim` record whose `finish` is true, whether or not the run
     /// keeps the `sim` stream: a model's `finish()` ends the run whatever streams the host asked for.
-    pub fn finish_of(&self, o: &Observation) -> Option<f64> {
+    pub fn finish_of(&self, o: &SideObservation) -> Option<f64> {
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         let (_, stream, _) = self.pins.get(&o.path)?;
         if !ReservedStream::Simulation.is(&stream.name) {
@@ -197,21 +197,21 @@ impl Streams {
         record.holds(ReservedField::Finish.name()).then_some(record.time)
     }
 
-    fn record(&self, o: &Observation, site: Option<(u32, u32)>, bytes: &[u8]) -> Result<Record, Failure> {
+    fn record(&self, o: &SideObservation, site: Option<(u32, u32)>, bytes: &[u8]) -> Result<Record, Failure> {
         let refused = |why: String| Failure::Backend(format!("a record on `{}` at {}: {why}", o.path, o.time));
         let (instance, stream, layout) = self.pins.get(&o.path).ok_or_else(|| refused("no stream of the design has that path".into()))?;
         if bytes.len() != layout.size as usize {
             return Err(refused(format!("{} bytes where the stream's layout holds {}", bytes.len(), layout.size)));
         }
-        let value = |field: u32| -> Result<(String, Field), Failure> {
+        let value = |field: u32| -> Result<(String, ApiRecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &bytes[*offset as usize..(offset + carrier.size()) as usize];
             let cell = match CellShape::of(&self.ir, &f.value_type) {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
-                _ => Cell::decode(&self.ir.carried(&f.value_type), slice)?,
+                _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
-            Ok((f.name.clone(), Field::of(cell)?))
+            Ok((f.name.clone(), ApiRecordField::of(cell)?))
         };
         let fields = match site {
             Some((reaction, statement)) => {
@@ -224,7 +224,7 @@ impl Streams {
                     .iter()
                     .map(|f| match f {
                         EmitField::Value { field, .. } => value(*field),
-                        EmitField::Text { name, text } => Ok((name.clone(), Field::Text(text.clone()))),
+                        EmitField::Text { name, text } => Ok((name.clone(), ApiRecordField::Text(text.clone()))),
                     })
                     .collect::<Result<Vec<_>, Failure>>()?
             }
@@ -238,21 +238,21 @@ impl Record {
     /// Whether this is a passing check: a record of the reserved `checks` stream whose `pass`
     /// is true. A failing check and a `target` (which has no `pass`) are not.
     pub fn is_passing_check(&self) -> bool {
-        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == Field::Bool(true))
+        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == ApiRecordField::Bool(true))
     }
 }
 
-impl Field {
-    fn of(cell: Cell) -> Result<Field, Failure> {
+impl ApiRecordField {
+    fn of(cell: TableCell) -> Result<ApiRecordField, Failure> {
         Ok(match cell {
-            Cell::Real(v) => Field::Real(v),
-            Cell::Bool(v) => Field::Bool(v),
-            Cell::Int(v) => Field::Int(v),
-            Cell::Float(v) => Field::Float(v),
-            Cell::Wide(v) => Field::Wide(v),
-            Cell::Text(v) => Field::Variant(v),
-            Cell::Composite(v) => Field::Composite(v),
-            Cell::Absent => return Err(Failure::Backend("a record field decoded from its bytes is a value, never the absent cell".into())),
+            TableCell::Real(v) => ApiRecordField::Real(v),
+            TableCell::Bool(v) => ApiRecordField::Bool(v),
+            TableCell::Integer(v) => ApiRecordField::Integer(v),
+            TableCell::Float(v) => ApiRecordField::Float(v),
+            TableCell::Wide(v) => ApiRecordField::Wide(v),
+            TableCell::Text(v) => ApiRecordField::Variant(v),
+            TableCell::Composite(v) => ApiRecordField::Composite(v),
+            TableCell::Absent => return Err(Failure::Backend("a record field decoded from its bytes is a value, never the absent cell".into())),
         })
     }
 }
@@ -260,7 +260,7 @@ impl Field {
 /// The solver's sink of a session's run: each record decoded and handed to the host's sink as
 /// it is delivered, each change of a net to the recorder of the run's table; the first record
 /// that cannot be decoded is kept for the run to report.
-pub(crate) struct Delivery {
+pub(crate) struct RecordDelivery {
     pub(crate) streams: Streams,
     pub(crate) sink: Rc<RefCell<dyn RecordSink>>,
     pub(crate) failure: Rc<RefCell<Option<Failure>>>,
@@ -271,8 +271,8 @@ pub(crate) struct Delivery {
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
 }
 
-impl Sink for Delivery {
-    fn observe(&mut self, o: &Observation) {
+impl Sink for RecordDelivery {
+    fn observe(&mut self, o: &SideObservation) {
         // a change with bytes is a net taking a value; one with none is an event firing
         if let (Some(recorder), ObservationKind::Change { bytes }) = (&self.recorder, &o.kind) {
             if !bytes.is_empty() {

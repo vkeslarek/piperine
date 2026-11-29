@@ -6,7 +6,7 @@ use piperine_analog_solver::netlist::AnalogReference;
 use piperine_device_fixtures::analyses::{Bias, Quadratic, Wire};
 use piperine_device_fixtures::circuit::{Capacitor, Inductor, Resistor, VoltageSource};
 
-use crate::core::bind::{ParamValue, Port};
+use crate::core::bind::{ParamValue, BindPort};
 use crate::core::builder::CircuitBuilder;
 
 /// Places the fixtures crate's two-terminal devices on a circuit builder.
@@ -14,8 +14,8 @@ pub(crate) struct AnalysisDevices;
 
 impl AnalysisDevices {
     /// The two node ports a two-terminal device is bound to.
-    fn nodes(p: &AnalogReference, n: &AnalogReference) -> [Port; 2] {
-        [Port::Node(p.clone()), Port::Node(n.clone())]
+    fn nodes(p: &AnalogReference, n: &AnalogReference) -> [BindPort; 2] {
+        [BindPort::Node(p.clone()), BindPort::Node(n.clone())]
     }
 
     /// A resistor between `p` and `n`.
@@ -31,7 +31,7 @@ impl AnalysisDevices {
     /// A 1 nS conductance from `n` to ground that exists at DC only: a node that is otherwise floating gets a
     /// defined operating point and no small-signal admittance.
     pub(crate) fn dc_bias(b: &mut CircuitBuilder, path: &str, n: &AnalogReference) {
-        b.device(Bias::module(), path, &[], &[Port::Node(n.clone())]);
+        b.device(Bias::module(), path, &[], &[BindPort::Node(n.clone())]);
     }
 
     /// An ideal wire between two distinct nodes.
@@ -40,7 +40,7 @@ impl AnalysisDevices {
     }
 
     /// An ideal DC voltage source between `p` and `n`.
-    pub(crate) fn vsrc(b: &mut CircuitBuilder, path: &str, p: &AnalogReference, n: &AnalogReference, dc: f64) {
+    pub(crate) fn voltage_source(b: &mut CircuitBuilder, path: &str, p: &AnalogReference, n: &AnalogReference, dc: f64) {
         b.device(VoltageSource::module(), path, &[("dc", ParamValue::Real(dc))], &Self::nodes(p, n));
     }
 
@@ -50,7 +50,7 @@ impl AnalysisDevices {
     }
 
     /// A device whose AC stamp at (`n1`, `n2`) is `jω²k`: not affine in `jω`.
-    pub(crate) fn freq_nonlinear(b: &mut CircuitBuilder, path: &str, n1: &AnalogReference, n2: &AnalogReference, k: f64) {
+    pub(crate) fn frequency_nonlinear(b: &mut CircuitBuilder, path: &str, n1: &AnalogReference, n2: &AnalogReference, k: f64) {
         b.device(Quadratic::module(), path, &[("k", ParamValue::Real(k))], &Self::nodes(n1, n2));
     }
 }

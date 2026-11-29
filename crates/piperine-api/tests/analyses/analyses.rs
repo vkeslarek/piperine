@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -21,15 +21,15 @@ impl AnalysisRun {
     }
 
     /// The run of the lone file `path` with `overrides`, on `backend`.
-    fn run(path: &Path, backend: &str, overrides: Overrides) -> Result<Table, Failure> {
-        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &Overrides { backend: Some(backend.into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+    fn run(path: &Path, backend: &str, overrides: RequestOverrides) -> Result<Table, Failure> {
+        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, &RequestOverrides { backend: Some(backend.into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))
     }
 
     /// The lone file `text` run with `overrides`: a source over a divider, `Top`.
-    fn run_text(text: &str, overrides: Overrides) -> Result<Table, Failure> {
+    fn run_text(text: &str, overrides: RequestOverrides) -> Result<Table, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
@@ -47,7 +47,7 @@ impl AnalysisRun {
         (dir, file)
     }
 
-    fn pss_run(overrides: Overrides) -> Result<Table, Failure> {
+    fn pss_run(overrides: RequestOverrides) -> Result<Table, Failure> {
         let (_dir, file) = AnalysisRun::pss_file();
         AnalysisRun::run(&file, "rust", overrides)
     }
@@ -57,49 +57,49 @@ impl AnalysisRun {
 struct AnalysisOverrides;
 
 impl AnalysisOverrides {
-    fn op(print: &[&str]) -> Overrides {
-        Overrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() }
+    fn op(print: &[&str]) -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() }
     }
 
-    fn transient(stop: f64, print: &[&str]) -> Overrides {
-        Overrides { analysis: Some("transient".into()), stop: Some(stop), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() }
+    fn transient(stop: f64, print: &[&str]) -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() }
     }
 
-    fn dc(sweep: &str, from: f64, to: f64, step: f64, print: &[&str]) -> Overrides {
-        Overrides {
+    fn dc(sweep: &str, from: f64, to: f64, step: f64, print: &[&str]) -> RequestOverrides {
+        RequestOverrides {
             analysis: Some("dc".into()),
             sweep: Some(sweep.into()),
             from: Some(from),
             to: Some(to),
             step: Some(step),
             print: print.iter().map(|s| s.to_string()).collect(),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         }
     }
 
-    fn ac(from: f64, to: f64, per_decade: Option<u32>, points: Option<u32>, print: &[&str]) -> Overrides {
-        Overrides {
+    fn ac(from: f64, to: f64, per_decade: Option<u32>, points: Option<u32>, print: &[&str]) -> RequestOverrides {
+        RequestOverrides {
             analysis: Some("ac".into()),
             from: Some(from),
             to: Some(to),
             per_decade,
             points,
             print: print.iter().map(|s| s.to_string()).collect(),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         }
     }
 
-    fn with_params(overrides: Overrides, params: &[(&str, f64)]) -> Overrides {
-        Overrides { params: params.iter().map(|(p, v)| (p.to_string(), *v)).collect(), ..overrides }
+    fn with_params(overrides: RequestOverrides, params: &[(&str, f64)]) -> RequestOverrides {
+        RequestOverrides { params: params.iter().map(|(p, v)| (p.to_string(), *v)).collect(), ..overrides }
     }
 
-    fn small_signal(analysis: &str) -> Overrides {
-        Overrides { analysis: Some(analysis.into()), top: Some("Top".into()), backend: Some("interp".into()), ..Overrides::default() }
+    fn small_signal(analysis: &str) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), backend: Some("interp".into()), ..RequestOverrides::default() }
     }
 
     /// The RC of `PSS_RC`: period 4 us, RC 1 us, high for the first half.
-    fn pss(period: f64, tstab: f64, print_step: Option<f64>) -> Overrides {
-        Overrides {
+    fn pss(period: f64, tstab: f64, print_step: Option<f64>) -> RequestOverrides {
+        RequestOverrides {
             analysis: Some("pss".into()),
             top: Some("PssRc".into()),
             period: Some(period),
@@ -108,7 +108,7 @@ impl AnalysisOverrides {
             // the source has 1 ps edges and no breakpoint: a step cap of 1 ns keeps the orbit true
             max_step: Some(1e-9),
             print: vec!["vout".into()],
-            ..Overrides::default()
+            ..RequestOverrides::default()
         }
     }
 }
@@ -117,16 +117,16 @@ impl AnalysisOverrides {
 struct TableReading;
 
 impl TableReading {
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }
     }
 
     /// The value of the row named `signal` of an operating point.
-    fn value<'t>(table: &'t Table, signal: &str) -> &'t Cell {
-        let row = table.rows.iter().find(|r| r[0] == Cell::Text(signal.into())).unwrap_or_else(|| panic!("no row `{signal}` in {table:?}"));
+    fn value<'t>(table: &'t Table, signal: &str) -> &'t TableCell {
+        let row = table.rows.iter().find(|r| r[0] == TableCell::Text(signal.into())).unwrap_or_else(|| panic!("no row `{signal}` in {table:?}"));
         &row[1]
     }
 
@@ -144,8 +144,8 @@ fn an_operating_point_is_signal_and_value_in_print_order() {
     // CLI-05 AC 1: divider.msl, 10 V over 1 kOhm then 3 kOhm
     let table = AnalysisRun::run(&AnalysisRun::twin("divider.msl"), "interp", AnalysisOverrides::op(&["mid", "vin", "i(v1)"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, ["signal", "value"]);
-    let names: Vec<&Cell> = table.rows.iter().map(|r| &r[0]).collect();
-    assert_eq!(names, [&Cell::Text("Divider.mid".into()), &Cell::Text("Divider.vin".into()), &Cell::Text("i(Divider.v1)".into())]);
+    let names: Vec<&TableCell> = table.rows.iter().map(|r| &r[0]).collect();
+    assert_eq!(names, [&TableCell::Text("Divider.mid".into()), &TableCell::Text("Divider.vin".into()), &TableCell::Text("i(Divider.v1)".into())]);
     assert!((TableReading::real(&table.rows[1][1]) - 10.0).abs() <= 1e-9, "vin is the source's 10 V");
     // the source drives 10 V / 4 kOhm = 2.5 mA; the sign of a branch flow is the solver's
     // convention, which the spec does not fix, so the magnitude is asserted
@@ -156,12 +156,12 @@ fn an_operating_point_is_signal_and_value_in_print_order() {
     let file = dir.path().join("mixed.msl");
     let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top(in en: Bit = false) {\n    signal a: Electrical;\n    signal flag: Bit = false;\n    let v1 = Vsource(a, gnd) { dc: 2.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
     std::fs::write(&file, text).expect("write");
-    let overrides = Overrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["flag", "a", "en"]) };
+    let overrides = RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["flag", "a", "en"]) };
     let table = AnalysisRun::run(&file, "rust", overrides).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows, [
-        vec![Cell::Text("Top.flag".into()), Cell::Bool(false)],
-        vec![Cell::Text("Top.a".into()), table.rows[1][1].clone()],
-        vec![Cell::Text("Top.en".into()), Cell::Bool(false)],
+        vec![TableCell::Text("Top.flag".into()), TableCell::Bool(false)],
+        vec![TableCell::Text("Top.a".into()), table.rows[1][1].clone()],
+        vec![TableCell::Text("Top.en".into()), TableCell::Bool(false)],
     ]);
     assert!((TableReading::real(&table.rows[1][1]) - 2.0).abs() <= 1e-9, "a is the source's 2 V");
 }
@@ -188,7 +188,7 @@ fn a_transient_has_one_row_per_accepted_step() {
     assert!(t.windows(2).all(|w| w[0] < w[1]), "times increase strictly");
     assert_eq!(t[t.len() - 1], 10e-6, "the last accepted step is `stop`");
     // the held node starts at 0 V (tran_rc.msl: `out = 0.0`)
-    assert_eq!(table.rows[0][2], Cell::Real(0.0));
+    assert_eq!(table.rows[0][2], TableCell::Real(0.0));
 }
 
 #[test]
@@ -251,7 +251,7 @@ fn a_sweep_of_no_param_is_e0801() {
 }
 
 #[test]
-fn an_ac_sweep_has_mag_and_phase_in_degrees() {
+fn an_ac_sweep_has_magnitude_and_phase_in_degrees() {
     // CLI-09 AC 2: `freq`, then `mag(<path>)` and `phase(<path>)` per printed signal; ac_rc.msl
     // from 1e3 to 1e7 at 10 per decade is 41 rows, the first at 1e3 and the last at 1e7; far
     // below the corner the RC passes everything (mag 1, phase near 0), far above it the phase
@@ -347,7 +347,7 @@ const DIVIDER: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f6
 fn tf_input_must_be_a_voltage_source() {
     // HII-04 AC 4: a resistor has no potential contribution: P0010 naming the instance and saying
     // that the input must be a voltage source
-    let tf = |input: &str| Overrides { input: Some(input.into()), output: Some("mid".into()), ..AnalysisOverrides::small_signal("tf") };
+    let tf = |input: &str| RequestOverrides { input: Some(input.into()), output: Some("mid".into()), ..AnalysisOverrides::small_signal("tf") };
     let Err(Failure::Host { code, message }) = AnalysisRun::run_text(DIVIDER, tf("r1")) else { panic!("a resistor input is a P0010") };
     assert_eq!(code, "P0010");
     assert!(message.contains("Top.r1") && message.contains("voltage source"), "{message}");
@@ -366,7 +366,7 @@ fn tf_input_must_be_a_voltage_source() {
 #[test]
 fn tf_output_naming_nothing_is_e0801() {
     // HII-04 AC 5, and an input that names no instance, are E0801 naming the entry
-    let tf = |input: &str, output: &str| Overrides { input: Some(input.into()), output: Some(output.into()), ..AnalysisOverrides::small_signal("tf") };
+    let tf = |input: &str, output: &str| RequestOverrides { input: Some(input.into()), output: Some(output.into()), ..AnalysisOverrides::small_signal("tf") };
     for (input, output, named) in [("v1", "nowhere", "nowhere"), ("ghost", "mid", "ghost")] {
         let Err(Failure::Host { code, message }) = AnalysisRun::run_text(DIVIDER, tf(input, output)) else { panic!("{input}/{output} is refused") };
         assert_eq!(code, "E0801");
@@ -377,17 +377,17 @@ fn tf_output_naming_nothing_is_e0801() {
 #[test]
 fn pz_of_a_circuit_without_poles_fails() {
     // HII-05 AC 3: a resistive divider has no finite pole: the solver's error, no table
-    let pz = Overrides { input: Some("v1".into()), output: Some("mid".into()), ..AnalysisOverrides::small_signal("pz") };
+    let pz = RequestOverrides { input: Some("v1".into()), output: Some("mid".into()), ..AnalysisOverrides::small_signal("pz") };
     let Err(failure) = AnalysisRun::run_text(DIVIDER, pz) else { panic!("a circuit with no poles gives no table") };
     assert!(matches!(&failure, Failure::Solver { analysis: "pz", .. }), "{failure:?}");
     assert!(AnalysisRun::message(&failure).contains("no finite poles"), "{failure}");
 }
 
 #[test]
-fn sens_wrt_naming_nothing_is_e0801() {
+fn sensitivity_with_respect_to_naming_nothing_is_e0801() {
     // HII-06 AC 4: a `wrt` entry that names no param is E0801 naming it
     for entry in ["r1.nope", "ghost.r"] {
-        let sens = Overrides { wrt: vec![entry.into()], print: vec!["mid".into()], ..AnalysisOverrides::small_signal("sens") };
+        let sens = RequestOverrides { with_respect_to: vec![entry.into()], print: vec!["mid".into()], ..AnalysisOverrides::small_signal("sens") };
         let Err(Failure::Host { code, message }) = AnalysisRun::run_text(DIVIDER, sens) else { panic!("{entry} is refused") };
         assert_eq!(code, "E0801");
         assert!(message.contains(entry), "{message}");
@@ -395,9 +395,9 @@ fn sens_wrt_naming_nothing_is_e0801() {
 }
 
 #[test]
-fn sens_of_a_discrete_net_is_refused() {
+fn sensitivity_of_a_discrete_net_is_refused() {
     // HII-06 AC 5: a printed discrete net has no sensitivity: P0010 naming it
-    let sens = Overrides { wrt: vec!["r1.r".into()], print: vec!["mid".into(), "flag".into()], ..AnalysisOverrides::small_signal("sens") };
+    let sens = RequestOverrides { with_respect_to: vec!["r1.r".into()], print: vec!["mid".into(), "flag".into()], ..AnalysisOverrides::small_signal("sens") };
     let with_flag = DIVIDER.replace("    let v1", "    signal flag: Bit = false;\n    let v1");
     let Err(Failure::Host { code, message }) = AnalysisRun::run_text(&with_flag, sens) else { panic!("a discrete net is refused") };
     assert_eq!(code, "P0010");
@@ -405,16 +405,16 @@ fn sens_of_a_discrete_net_is_refused() {
 }
 
 #[test]
-fn sens_wrt_a_derived_param_is_refused() {
+fn sensitivity_with_respect_to_a_derived_param_is_refused() {
     // HII-18's edge: `Mid.rr` is the value its child's `r` derives from (the probe of GAPS S2), so
     // a finite difference of `rr` alone would skip the child: P0010 naming both
     let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Mid(a: Electrical, b: Electrical) {\n    rr: f64 = 1k;\n    let r = Resistor { r: rr }(a, b);\n}\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let m = Mid(a, b);\n    let r2 = Resistor(b, gnd) { r: 3k };\n}\n";
-    let sens = Overrides { wrt: vec!["m.rr".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
+    let sens = RequestOverrides { with_respect_to: vec!["m.rr".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
     let Err(Failure::Host { code, message }) = AnalysisRun::run_text(text, sens) else { panic!("a param a child derives from is refused") };
     assert_eq!(code, "P0010");
     assert!(message.contains("Top.m.rr") && message.contains("r.r"), "{message}");
     // the child's own param is not derived from anything: it is accepted
-    let own = Overrides { wrt: vec!["r2.r".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
+    let own = RequestOverrides { with_respect_to: vec!["r2.r".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
     let table = AnalysisRun::run_text(text, own).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, ["param", "d(Top.b)"]);
 }
@@ -483,7 +483,7 @@ fn a_pss_orbit_that_does_not_close_at_the_step_says_so() {
     // HII-07 AC 6 (F8): the drive is periodic, but with no step cap a step misplaces its 1 ps
     // edges and the orbit does not repeat; the error says the step is a possible cause instead
     // of blaming the drive alone, and there is no table
-    let Err(failure) = AnalysisRun::pss_run(Overrides { max_step: None, ..AnalysisOverrides::pss(4e-6, 8e-6, None) }) else { panic!("an uncapped step misplaces the edges of the twin's source") };
+    let Err(failure) = AnalysisRun::pss_run(RequestOverrides { max_step: None, ..AnalysisOverrides::pss(4e-6, 8e-6, None) }) else { panic!("an uncapped step misplaces the edges of the twin's source") };
     let text = format!("{failure}");
     assert!(text.contains("does not repeat") && text.contains("misplaces") && text.contains("maximum step"), "{text}");
 }
@@ -492,8 +492,8 @@ fn a_pss_orbit_that_does_not_close_at_the_step_says_so() {
 fn a_pss_plot_draws_its_rows() {
     // HII-07 AC 7: the plot of a pss run is drawn from its table, as a transient's
     let (_dir, file) = AnalysisRun::pss_file();
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = Overrides { backend: Some("rust".into()), plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { backend: Some("rust".into()), plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
@@ -501,7 +501,7 @@ fn a_pss_plot_draws_its_rows() {
     assert_eq!(table.rows.len(), 101);
     let points: usize = plot.panels.iter().flat_map(|p| &p.series).map(|s| s.runs.iter().map(Vec::len).sum::<usize>()).sum();
     assert_eq!(points, 101, "the panel draws the 101 rows of the table");
-    assert_eq!(plot.panels[0].x.title, "time");
+    assert_eq!(plot.panels[0].horizontal_axis.title, "time");
 }
 
 #[test]
@@ -509,7 +509,7 @@ fn pss_takes_the_sessions_step_budget() {
     // HII-02 AC 9 reaches every transient of the session, the shots of a pss among them: a
     // budget of 100 attempts cannot cover a period of 4000 steps of 1 ns
     let (period, budget) = (4e-6, 100);
-    let Err(failure) = AnalysisRun::pss_run(Overrides { max_steps: Some(budget), ..AnalysisOverrides::pss(period, 8e-6, None) }) else { panic!("{budget} attempts cannot cover a period") };
+    let Err(failure) = AnalysisRun::pss_run(RequestOverrides { max_steps: Some(budget), ..AnalysisOverrides::pss(period, 8e-6, None) }) else { panic!("{budget} attempts cannot cover a period") };
     assert!(matches!(&failure, Failure::Solver { analysis: "pss", .. }), "{failure:?}");
 }
 
@@ -522,7 +522,7 @@ fn a_where_holds_at_equality_and_reads_the_other_params() {
     // `fixtures/bounded_params.msl`: a `Thresh` with a param bounded below by a constant
     // (`x >= 0.0`) and one bounded by another param (`v_release < v_pick`); the CLI tests share it
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bounded_params.msl");
-    let overrides = |params: &[(&str, f64)]| AnalysisOverrides::with_params(Overrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["a"]) }, params);
+    let overrides = |params: &[(&str, f64)]| AnalysisOverrides::with_params(RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["a"]) }, params);
     for backend in ["interp", "rust"] {
         for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)]] {
             AnalysisRun::run(&file, backend, overrides(accepted)).unwrap_or_else(|f| panic!("{backend} {accepted:?}: {f}"));

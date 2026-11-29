@@ -2,10 +2,10 @@
 
 use std::result::Result;
 use std::sync::{Arc, OnceLock};
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{Cell, DEFAULT, Module, Partial, Shape, ambient, cell, input, op, part, pin_flag, role};
-use piperine_abi::shape::{FunctionSpec, InputSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::raw::{ShapeCell, DEFAULT, CallModule, Partial, RawShape, ambient, cell, input, op, part, pin_flag, role};
+use piperine_abi::shape::{ShapeFunctionSpec, InputSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 /// The density constants of the two sources of [`TwinFlicker`]: `FIRST/f` and `SECOND/f` A²/Hz.
@@ -18,8 +18,8 @@ const SECOND: f64 = 3.0e-24;
 pub struct Cells;
 
 impl Cells {
-    fn at(kind: u32, index: u32, part: u32) -> Cell {
-        Cell { kind, index, part }
+    fn at(kind: u32, index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind, index, part }
     }
 
     fn partial(read: u32) -> Partial {
@@ -35,18 +35,18 @@ impl Cells {
 /// fn 1 "first": reads [FREQ] writes [I0.PSD]; fn 2 "second": reads [FREQ] writes [I1.PSD]
 pub struct TwinFlicker;
 static TWIN_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static TWIN: OnceLock<Module> = OnceLock::new();
+static TWIN: OnceLock<CallModule> = OnceLock::new();
 
 impl TwinFlicker {
     fn shape() -> ShapeRef {
-        let mut shape = ShapeBuf::new();
-        shape.pin(PinSpec { flags: pin_flag::HAS_INIT, init: &1.0e3_f64.to_le_bytes(), ..PinSpec::discrete("r", role::PARAM, &F64) });
+        let mut shape = ShapeBuffer::new();
+        shape.pin(PinSpec { flags: pin_flag::HAS_INIT, initial_value: &1.0e3_f64.to_le_bytes(), ..PinSpec::discrete("r", role::PARAM, &F64) });
         let p = shape.pin(PinSpec::continuous("p", role::PORT));
         let n = shape.pin(PinSpec::continuous("n", role::PORT));
         let i0 = shape.input(InputSpec { name: "flicker", origin: "noise_report.rs", kind: input::NOISE });
         let i1 = shape.input(InputSpec { name: "flicker", origin: "noise_report.rs", kind: input::NOISE });
         let t0 = shape.term(TermSpec { name: "i", origin: "noise_report.rs", op: op::FLOW, plus: p, minus: n, abstol: DEFAULT, max: DEFAULT });
-        shape.function(FunctionSpec {
+        shape.function(ShapeFunctionSpec {
             name: "i",
             origin: "noise_report.rs",
             reads: vec![
@@ -58,15 +58,15 @@ impl TwinFlicker {
             ],
             writes: vec![Cells::at(cell::TERM, t0, part::VALUE)],
             partials: (0..5).map(Cells::partial).collect(),
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         for (name, input) in [("first", i0), ("second", i1)] {
-            shape.function(FunctionSpec {
+            shape.function(ShapeFunctionSpec {
                 name,
                 origin: "noise_report.rs",
                 reads: vec![Cells::at(cell::AMBIENT, ambient::FREQ, part::VALUE)],
                 writes: vec![Cells::at(cell::INPUT, input, part::PSD)],
-                ..FunctionSpec::default()
+                ..ShapeFunctionSpec::default()
             });
         }
         shape.freeze()
@@ -74,19 +74,19 @@ impl TwinFlicker {
 }
 
 impl Device for TwinFlicker {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         TWIN_SHAPE.get_or_init(TwinFlicker::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((TwinFlicker, Arc::clone(TWIN_SHAPE.get_or_init(TwinFlicker::shape))))
     }
-    fn eval(&self, function: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, function: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         match function {
             0 => {
                 let (vp, vn, r, first, second) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3), cx.f64(4));
                 let g = 1.0 / r;
                 cx.set(0, g * vp - g * vn + first + second);
-                cx.jac().copy_from_slice(&[g, -g, -(vp - vn) / (r * r), 1.0, 1.0]);
+                cx.jacobian().copy_from_slice(&[g, -g, -(vp - vn) / (r * r), 1.0, 1.0]);
             }
             1 => cx.set(0, FIRST / cx.f64(0)),
             _ => cx.set(0, SECOND / cx.f64(0)),
@@ -97,7 +97,7 @@ impl Device for TwinFlicker {
 
 impl TwinFlicker {
     /// The module of the device, built once.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         TWIN.get_or_init(|| module::<TwinFlicker>("TwinFlicker"))
     }
 }

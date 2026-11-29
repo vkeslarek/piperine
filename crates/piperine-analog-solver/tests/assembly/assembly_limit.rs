@@ -13,7 +13,7 @@ use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_device_fixtures::examples::{K_B, LimitingDiode, Q};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{Ambient, AnalogPlan, Assembly};
+use piperine_analog_solver::device::{AssemblyAmbient, AnalogPlan, Assembly};
 
 #[test]
 fn a_limit_reader_is_linearized_at_the_held_iterate() {
@@ -107,11 +107,11 @@ fn a_limited_diode_reaches_the_unlimited_operating_point() {
             assembly.set_discrete(slot, &Circuits::real_bytes(value));
         }
         let mut x0 = vec![0.0; AssemblySolves::size(&net)];
-        x0[top.idx().expect("top")] = vin;
-        x0[mid.idx().expect("mid")] = start;
+        x0[top.index().expect("top")] = vin;
+        x0[mid.index().expect("mid")] = start;
         let x = AssemblySolves::solve_dc_with(&mut assembly, &net, &x0, &AssemblySolves::tight());
         assert!(assembly.limiting_active().is_empty(), "converged with no active limit");
-        x[mid.idx().expect("mid")]
+        x[mid.index().expect("mid")]
     };
     // Both solves stop at the tight tolerances: under the defaults each stops
     // within 1e-3 relative of the root, along its own Newton path.
@@ -153,7 +153,7 @@ fn age_and_last_follow_the_table_of_the_abi() {
         assembly.set_discrete(slot, &Circuits::real_bytes(value));
     }
     assembly.accept(&[0.3, 0.0], AssemblySolves::at_rest()).expect("accept at 0.3 V");
-    let held = |assembly: &mut Assembly, ambient: Ambient| {
+    let held = |assembly: &mut Assembly, ambient: AssemblyAmbient| {
         assembly.evaluate(&[1.5, 0.0], ambient).expect("evaluate");
         assembly.limiting_active()[0].limited
     };

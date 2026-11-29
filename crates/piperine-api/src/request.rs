@@ -14,21 +14,21 @@ mod overrides;
 mod rules;
 mod run_table;
 
-pub use grid::Grid;
-pub use options::Options;
-pub use overrides::Overrides;
+pub use grid::RequestGrid;
+pub use options::RequestOptions;
+pub use overrides::RequestOverrides;
 
 use crate::failure::Failure;
 
 /// The analysis of a run, with the numbers it reads.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Analysis {
+pub enum RequestAnalysis {
     /// The operating point.
     Op,
     /// A DC sweep: the param `sweep` at `from + k*step` while not past `to`.
     Dc { sweep: String, from: f64, to: f64, step: f64 },
     /// A small-signal sweep from `from` to `to` hertz.
-    Ac { from: f64, to: f64, grid: Grid },
+    Ac { from: f64, to: f64, grid: RequestGrid },
     /// A transient to `stop`; `from` is the first time the result keeps (ngspice's `tstart`).
     Transient { stop: f64, max_step: Option<f64>, print_step: Option<f64>, from: Option<f64> },
     /// The DC transfer function (ngspice `.tf`) from the voltage source `input` to the node `output`.
@@ -36,36 +36,36 @@ pub enum Analysis {
     /// The poles and zeros (ngspice `.pz`) of the transfer from the voltage source `input` to the node `output`.
     Pz { input: String, output: String },
     /// The DC sensitivity (ngspice `.sens`) of the printed signals with respect to each param of `wrt`.
-    Sens { wrt: Vec<String> },
+    Sensitivity { with_respect_to: Vec<String> },
     /// The noise analysis: the density of `output` from `from` to `to` hertz; with `input`, also
     /// referred to that source instance (AO-05).
-    Noise { output: String, input: Option<String>, from: f64, to: f64, grid: Grid },
+    Noise { output: String, input: Option<String>, from: f64, to: f64, grid: RequestGrid },
     /// The periodic steady state of a circuit driven with period `period`; the orbit starts at
     /// `tstab` (a transient of that length comes first). `max_step` bounds the steps of a shot.
     Pss { period: f64, tstab: f64, max_step: Option<f64>, print_step: Option<f64> },
 }
 
-impl Analysis {
+impl RequestAnalysis {
     /// The nine names a user writes, in the order they are listed.
     pub const NAMES: [&'static str; 9] = ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise"];
 
     /// The names as a fault lists them: each in backquotes, comma separated.
     fn listed() -> String {
-        Analysis::NAMES.map(|name| format!("`{name}`")).join(", ")
+        RequestAnalysis::NAMES.map(|name| format!("`{name}`")).join(", ")
     }
 
     /// The name a user writes.
     pub fn name(&self) -> &'static str {
         match self {
-            Analysis::Op => "op",
-            Analysis::Dc { .. } => "dc",
-            Analysis::Ac { .. } => "ac",
-            Analysis::Transient { .. } => "transient",
-            Analysis::Tf { .. } => "tf",
-            Analysis::Pz { .. } => "pz",
-            Analysis::Sens { .. } => "sens",
-            Analysis::Pss { .. } => "pss",
-            Analysis::Noise { .. } => "noise",
+            RequestAnalysis::Op => "op",
+            RequestAnalysis::Dc { .. } => "dc",
+            RequestAnalysis::Ac { .. } => "ac",
+            RequestAnalysis::Transient { .. } => "transient",
+            RequestAnalysis::Tf { .. } => "tf",
+            RequestAnalysis::Pz { .. } => "pz",
+            RequestAnalysis::Sensitivity { .. } => "sens",
+            RequestAnalysis::Pss { .. } => "pss",
+            RequestAnalysis::Noise { .. } => "noise",
         }
     }
 }
@@ -76,7 +76,7 @@ pub struct RunSpec {
     pub name: String,
     pub bench: Option<PathBuf>,
     pub top: Option<String>,
-    pub analysis: Analysis,
+    pub analysis: RequestAnalysis,
     pub print: Vec<String>,
     pub streams: Vec<String>,
     pub params: Vec<(String, f64)>,
@@ -89,31 +89,31 @@ pub struct RunSpec {
     /// Whether the terminal shows the passing `checks` records too (CLI-06 AC 7).
     pub all_checks: bool,
     /// The session options (HII-01), read for every analysis.
-    pub options: Options,
+    pub options: RequestOptions,
     /// What spelled the request, kept so that flags can be merged and validated again.
     keys: Keys,
     /// The manifest the keys were read from; `None` for a request made from flags.
-    source: Option<Source>,
+    source: Option<RequestSource>,
 }
 
 /// The manifest a request was read from: where a `P0010` points.
 #[derive(Debug, Clone, PartialEq)]
-struct Source {
+struct RequestSource {
     file: PathBuf,
     text: String,
 }
 
 /// A value and where the manifest wrote it (`None` when a flag gave it).
 #[derive(Debug, Clone, PartialEq)]
-struct Given<T> {
+struct RequestGiven<T> {
     value: T,
     at: Option<Span>,
 }
 
-impl<T> Given<T> {
+impl<T> RequestGiven<T> {
     /// A value a flag gave: no span.
-    fn flag(value: T) -> Given<T> {
-        Given { value, at: None }
+    fn flag(value: T) -> RequestGiven<T> {
+        RequestGiven { value, at: None }
     }
 }
 
@@ -121,41 +121,41 @@ impl<T> Given<T> {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Keys {
     name_at: Option<Span>,
-    bench: Option<Given<PathBuf>>,
-    top: Option<Given<String>>,
-    analysis: Option<Given<String>>,
-    stop: Option<Given<f64>>,
-    max_step: Option<Given<f64>>,
-    print_step: Option<Given<f64>>,
-    sweep: Option<Given<String>>,
-    from: Option<Given<f64>>,
-    to: Option<Given<f64>>,
-    step: Option<Given<f64>>,
-    per_decade: Option<Given<u32>>,
-    points: Option<Given<u32>>,
+    bench: Option<RequestGiven<PathBuf>>,
+    top: Option<RequestGiven<String>>,
+    analysis: Option<RequestGiven<String>>,
+    stop: Option<RequestGiven<f64>>,
+    max_step: Option<RequestGiven<f64>>,
+    print_step: Option<RequestGiven<f64>>,
+    sweep: Option<RequestGiven<String>>,
+    from: Option<RequestGiven<f64>>,
+    to: Option<RequestGiven<f64>>,
+    step: Option<RequestGiven<f64>>,
+    per_decade: Option<RequestGiven<u32>>,
+    points: Option<RequestGiven<u32>>,
     print: Vec<String>,
     streams: Vec<String>,
     params: Vec<(String, f64)>,
     param_texts: Vec<(String, String)>,
-    backend: Option<Given<String>>,
-    csv: Option<Given<PathBuf>>,
-    records: Option<Given<PathBuf>>,
-    plot: Option<Given<PathBuf>>,
-    all_checks: Option<Given<bool>>,
-    reltol: Option<Given<f64>>,
-    abstol: Option<Given<f64>>,
-    vntol: Option<Given<f64>>,
-    trtol: Option<Given<f64>>,
-    temp: Option<Given<f64>>,
-    resolution: Option<Given<f64>>,
-    maxrounds: Option<Given<u32>>,
-    maxmicro: Option<Given<u32>>,
-    max_steps: Option<Given<u32>>,
-    input: Option<Given<String>>,
-    output: Option<Given<String>>,
-    wrt: Option<Given<Vec<String>>>,
-    period: Option<Given<f64>>,
-    tstab: Option<Given<f64>>,
+    backend: Option<RequestGiven<String>>,
+    csv: Option<RequestGiven<PathBuf>>,
+    records: Option<RequestGiven<PathBuf>>,
+    plot: Option<RequestGiven<PathBuf>>,
+    all_checks: Option<RequestGiven<bool>>,
+    reltol: Option<RequestGiven<f64>>,
+    abstol: Option<RequestGiven<f64>>,
+    vntol: Option<RequestGiven<f64>>,
+    trtol: Option<RequestGiven<f64>>,
+    temp: Option<RequestGiven<f64>>,
+    resolution: Option<RequestGiven<f64>>,
+    maxrounds: Option<RequestGiven<u32>>,
+    maxmicro: Option<RequestGiven<u32>>,
+    max_steps: Option<RequestGiven<u32>>,
+    input: Option<RequestGiven<String>>,
+    output: Option<RequestGiven<String>>,
+    with_respect_to: Option<RequestGiven<Vec<String>>>,
+    period: Option<RequestGiven<f64>>,
+    tstab: Option<RequestGiven<f64>>,
     nodeset: Vec<(String, f64)>,
     simparam: Vec<(String, f64)>,
 }
@@ -181,7 +181,7 @@ impl RunSpec {
     /// Every `[run.<name>]` of the manifest `text` (the content of `file`), in source order. A
     /// manifest with no `run` table has no run. Every fault of every run is returned.
     pub fn read(text: &str, file: &Path) -> Result<Vec<RunSpec>, Vec<Failure>> {
-        let source = Source { file: file.to_path_buf(), text: text.to_string() };
+        let source = RequestSource { file: file.to_path_buf(), text: text.to_string() };
         let table = match DeTable::parse(text) {
             Ok(table) => table,
             Err(e) => {
@@ -205,13 +205,13 @@ impl RunSpec {
     }
 
     /// A request made from flags alone: a lone file's run, named `name`.
-    pub fn from_flags(name: &str, overrides: &Overrides) -> Result<RunSpec, Failure> {
+    pub fn from_flags(name: &str, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = Keys::default().with(overrides);
         keys.spec(name.to_string(), None)
     }
 
     /// This request with `overrides` applied (a flag over the key it shares), validated again.
-    pub fn merged(&self, overrides: &Overrides) -> Result<RunSpec, Failure> {
+    pub fn merged(&self, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = self.keys.clone().with(overrides);
         keys.spec(self.name.clone(), self.source.clone())
     }
@@ -224,7 +224,7 @@ impl RunSpec {
     /// A `P0010` at `at` in the manifest this request was read from, or with no span when the
     /// request has no manifest or `at` is `None`.
     pub(crate) fn fault(&self, at: Option<Span>, message: String, label: &str) -> Failure {
-        Source::fault_in(self.source.as_ref(), at, message, label)
+        RequestSource::fault_in(self.source.as_ref(), at, message, label)
     }
 }
 
@@ -276,8 +276,8 @@ mod tests {
     struct SampleOptions;
 
     impl SampleOptions {
-        fn options() -> Options {
-            Options {
+        fn options() -> RequestOptions {
+            RequestOptions {
                 reltol: Some(1e-4),
                 abstol: Some(1e-13),
                 vntol: Some(2e-6),
@@ -343,7 +343,7 @@ points = 5
         let step = &runs[0];
         assert_eq!(step.bench.as_deref(), Some(Path::new("benches/step.msl")));
         assert_eq!(step.top.as_deref(), Some("Step"));
-        assert_eq!(step.analysis, Analysis::Transient { stop: 10e-6, max_step: Some(10e-9), print_step: Some(1e-6), from: Some(2e-6) });
+        assert_eq!(step.analysis, RequestAnalysis::Transient { stop: 10e-6, max_step: Some(10e-9), print_step: Some(1e-6), from: Some(2e-6) });
         assert_eq!(step.print, ["out", "i(v1)"]);
         assert_eq!(step.streams, ["trip", "checks"]);
         assert_eq!(step.params, [("r1.r".to_string(), 2000.0), ("c1.c".to_string(), 1.0)], "an integer is a number");
@@ -352,9 +352,9 @@ points = 5
         assert_eq!(step.records.as_deref(), Some(Path::new("out/step.jsonl")));
         assert_eq!(step.plot.as_deref(), Some(Path::new("out/step.svg")));
         assert!(step.all_checks && !runs[1].all_checks, "`all_checks` is off unless a run turns it on");
-        assert_eq!(runs[1].analysis, Analysis::Dc { sweep: "v1.dc".into(), from: -1.0, to: 0.8, step: 0.05 });
-        assert_eq!(runs[2].analysis, Analysis::Ac { from: 1e3, to: 1e7, grid: Grid::PerDecade(10) });
-        assert_eq!(runs[3].analysis, Analysis::Ac { from: 1e3, to: 5e3, grid: Grid::Points(5) });
+        assert_eq!(runs[1].analysis, RequestAnalysis::Dc { sweep: "v1.dc".into(), from: -1.0, to: 0.8, step: 0.05 });
+        assert_eq!(runs[2].analysis, RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(10) });
+        assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1, `all_checks` (CLI-06 AC 7) and the nine session options
         // of HII-01 and `max_steps` (HII-01 amendment), no more
         assert_eq!(RUN_KEYS.len(), 36);
@@ -467,7 +467,7 @@ points = 5
         }
         // a step toward `to`, down
         let down = RunManifest::one("[run.a]\nanalysis = \"dc\"\nsweep = \"v1.dc\"\nfrom = 1\nto = 0\nstep = -0.25\n");
-        assert_eq!(down.analysis, Analysis::Dc { sweep: "v1.dc".into(), from: 1.0, to: 0.0, step: -0.25 });
+        assert_eq!(down.analysis, RequestAnalysis::Dc { sweep: "v1.dc".into(), from: 1.0, to: 0.0, step: -0.25 });
     }
 
     #[test]
@@ -492,42 +492,42 @@ points = 5
     }
 
     #[test]
-    fn per_decade_gives_round_n_log10_plus_one_points() {
+    fn per_decade_gives_round_count_log10_plus_one_points() {
         // CLI-09 AC 4: 1e3 to 1e7 is 4 decades, so 10 per decade is 4 * 10 + 1 = 41 (the 41
         // rows of ac_rc's ngspice export); 1 to 1e3 at 3 per decade is 3 * 3 + 1 = 10
-        assert_eq!(Grid::PerDecade(10).steps(1e3, 1e7), 41);
-        assert_eq!(Grid::PerDecade(3).steps(1.0, 1e3), 10);
+        assert_eq!(RequestGrid::PerDecade(10).steps(1e3, 1e7), 41);
+        assert_eq!(RequestGrid::PerDecade(3).steps(1.0, 1e3), 10);
         // not a whole number of decades: 10 * log10(5) = 6.99, which rounds to 7, so 8 points
-        assert_eq!(Grid::PerDecade(10).steps(1.0, 5.0), 8);
+        assert_eq!(RequestGrid::PerDecade(10).steps(1.0, 5.0), 8);
         // `from` equal to `to` is one point
-        assert_eq!(Grid::PerDecade(10).steps(1e3, 1e3), 1);
+        assert_eq!(RequestGrid::PerDecade(10).steps(1e3, 1e3), 1);
         // AC 6: `points = n` is n points in all
-        assert_eq!(Grid::Points(5).steps(1e3, 5e3), 5);
+        assert_eq!(RequestGrid::Points(5).steps(1e3, 5e3), 5);
     }
 
     #[test]
     fn a_flag_overrides_a_key() {
         // CLI-03 AC 3: the flag wins; a key no flag names keeps the table's value
         let table = RunManifest::one("[run.a]\nanalysis = \"transient\"\nstop = 1e-3\nprint_step = 1e-4\nprint = [\"out\"]\nparams = { \"r1.r\" = 2000.0 }\n");
-        let flags = Overrides { stop: Some(2e-3), print: vec!["vin".into()], params: vec![("r1.r".into(), 1000.0)], ..Overrides::default() };
+        let flags = RequestOverrides { stop: Some(2e-3), print: vec!["vin".into()], params: vec![("r1.r".into(), 1000.0)], ..RequestOverrides::default() };
         let merged = table.merged(&flags).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(merged.analysis, Analysis::Transient { stop: 2e-3, max_step: None, print_step: Some(1e-4), from: None });
+        assert_eq!(merged.analysis, RequestAnalysis::Transient { stop: 2e-3, max_step: None, print_step: Some(1e-4), from: None });
         assert_eq!(merged.print, ["vin"], "a list flag replaces the key");
         // CLI-10 AC 1: the table's params first, then the flags'
         assert_eq!(merged.params, [("r1.r".to_string(), 2000.0), ("r1.r".to_string(), 1000.0)]);
         assert_eq!(merged.name, "a");
         // no flag: the table's request unchanged
-        assert_eq!(table.merged(&Overrides::default()).ok().as_ref(), Some(&table));
+        assert_eq!(table.merged(&RequestOverrides::default()).ok().as_ref(), Some(&table));
         // the merged request is validated again: a flag that breaks a rule is a P0010 naming
         // the key, with no span since no manifest wrote it
-        let bad = table.merged(&Overrides { stop: Some(0.0), ..Overrides::default() }).expect_err("stop 0");
+        let bad = table.merged(&RequestOverrides { stop: Some(0.0), ..RequestOverrides::default() }).expect_err("stop 0");
         assert!(matches!(&bad, Failure::Host { code: "P0010", message } if message.contains("`stop`")), "{bad:?}");
-        let other = table.merged(&Overrides { analysis: Some("op".into()), ..Overrides::default() }).expect_err("op reads no stop");
+        let other = table.merged(&RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).expect_err("op reads no stop");
         assert!(other.to_string().contains("`stop`") && other.to_string().contains("`op`"), "{other}");
         // a request from flags alone, as a lone file's
-        let lone = RunSpec::from_flags("divider", &Overrides { analysis: Some("op".into()), ..Overrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!((lone.name.as_str(), &lone.analysis), ("divider", &Analysis::Op));
-        assert!(RunSpec::from_flags("divider", &Overrides::default()).is_err(), "no analysis");
+        let lone = RunSpec::from_flags("divider", &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!((lone.name.as_str(), &lone.analysis), ("divider", &RequestAnalysis::Op));
+        assert!(RunSpec::from_flags("divider", &RequestOverrides::default()).is_err(), "no analysis");
     }
 
     /// The nine option keys of HII-01 AC 1, as a run table gives them.
@@ -550,7 +550,7 @@ points = 5
         for analysis in analyses {
             let spec = RunManifest::one(&format!("[run.a]\n{analysis}{ALL_OPTIONS}"));
             assert_eq!(spec.options, SampleOptions::options(), "{analysis}");
-            assert_eq!(RunManifest::one(&format!("[run.a]\n{analysis}")).options, Options::default(), "{analysis}");
+            assert_eq!(RunManifest::one(&format!("[run.a]\n{analysis}")).options, RequestOptions::default(), "{analysis}");
         }
         assert_eq!(RUN_KEYS[20..30], ["reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "nodeset", "max_steps"]);
     }
@@ -602,15 +602,15 @@ points = 5
         // HII-01 AC 2: a flag replaces the key it shares; a nodeset flag replaces the entry of its
         // path and leaves the others; a bad flag value is a P0010 with no span
         let table = RunManifest::one(&format!("[run.a]\nanalysis = \"op\"\n{ALL_OPTIONS}"));
-        let flags = Overrides {
+        let flags = RequestOverrides {
             reltol: Some(1e-6),
             temp: Some(-40.0),
             maxrounds: Some(3),
             nodeset: vec![("Top.a".into(), 9.0), ("Top.c".into(), 2.0)],
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let merged = table.merged(&flags).unwrap_or_else(|f| panic!("{f}"));
-        let want = Options {
+        let want = RequestOptions {
             reltol: Some(1e-6),
             temp: Some(-40.0),
             maxrounds: Some(3),
@@ -618,9 +618,9 @@ points = 5
             ..SampleOptions::options()
         };
         assert_eq!(merged.options, want);
-        let alone = RunSpec::from_flags("a", &Overrides { analysis: Some("op".into()), vntol: Some(1e-7), ..Overrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(alone.options, Options { vntol: Some(1e-7), ..Options::default() });
-        let bad = table.merged(&Overrides { maxmicro: Some(0), ..Overrides::default() }).expect_err("maxmicro 0");
+        let alone = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), vntol: Some(1e-7), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(alone.options, RequestOptions { vntol: Some(1e-7), ..RequestOptions::default() });
+        let bad = table.merged(&RequestOverrides { maxmicro: Some(0), ..RequestOverrides::default() }).expect_err("maxmicro 0");
         assert!(matches!(&bad, Failure::Host { code: "P0010", message } if message.contains("`maxmicro`")), "{bad:?}");
     }
 
@@ -629,7 +629,7 @@ points = 5
         // HII-04 AC 3 and HII-05 AC 4: a run lacking either key is a P0010 naming it
         for analysis in ["tf", "pz"] {
             let both = RunManifest::one(&format!("[run.a]\nanalysis = \"{analysis}\"\ninput = \"v1\"\noutput = \"out\"\n"));
-            let want = if analysis == "tf" { Analysis::Tf { input: "v1".into(), output: "out".into() } } else { Analysis::Pz { input: "v1".into(), output: "out".into() } };
+            let want = if analysis == "tf" { RequestAnalysis::Tf { input: "v1".into(), output: "out".into() } } else { RequestAnalysis::Pz { input: "v1".into(), output: "out".into() } };
             assert_eq!(both.analysis, want);
             for (keys, missing) in [("output = \"out\"\n", "input"), ("input = \"v1\"\n", "output"), ("", "input")] {
                 let f = RunManifest::fault(&format!("[run.a]\nanalysis = \"{analysis}\"\n{keys}"));
@@ -639,9 +639,9 @@ points = 5
             }
         }
         // a flag gives the key as a table does
-        let flags = Overrides { analysis: Some("tf".into()), input: Some("v1".into()), output: Some("out".into()), ..Overrides::default() };
+        let flags = RequestOverrides { analysis: Some("tf".into()), input: Some("v1".into()), output: Some("out".into()), ..RequestOverrides::default() };
         let spec = RunSpec::from_flags("d", &flags).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(spec.analysis, Analysis::Tf { input: "v1".into(), output: "out".into() });
+        assert_eq!(spec.analysis, RequestAnalysis::Tf { input: "v1".into(), output: "out".into() });
         // `input` belongs to `tf` and `pz` alone
         let f = RunManifest::fault("[run.a]\nanalysis = \"op\"\ninput = \"v1\"\n");
         let (_, message, spanned) = RunManifest::located(&f);
@@ -654,11 +654,11 @@ points = 5
         // HII-07 AC 5: a `pss` run lacking `period`, with a `period` not above 0 or a negative
         // `tstab` is a P0010 naming the key
         let ok = RunManifest::one("[run.a]\nanalysis = \"pss\"\nperiod = 1e-3\ntstab = 5e-3\nprint_step = 1e-5\n");
-        assert_eq!(ok.analysis, Analysis::Pss { period: 1e-3, tstab: 5e-3, max_step: None, print_step: Some(1e-5) });
+        assert_eq!(ok.analysis, RequestAnalysis::Pss { period: 1e-3, tstab: 5e-3, max_step: None, print_step: Some(1e-5) });
         // `tstab` defaults to 0, and 0 itself is allowed
         for keys in ["", "tstab = 0\n"] {
             let spec = RunManifest::one(&format!("[run.a]\nanalysis = \"pss\"\nperiod = 2e-3\n{keys}"));
-            assert_eq!(spec.analysis, Analysis::Pss { period: 2e-3, tstab: 0.0, max_step: None, print_step: None }, "{keys:?}");
+            assert_eq!(spec.analysis, RequestAnalysis::Pss { period: 2e-3, tstab: 0.0, max_step: None, print_step: None }, "{keys:?}");
         }
         for (keys, key, at) in [("", "period", "a"), ("period = 0\n", "period", "0"), ("period = -1e-3\n", "period", "-1e-3"), ("period = 1e-3\ntstab = -1e-3\n", "tstab", "-1e-3")] {
             let f = RunManifest::fault(&format!("[run.a]\nanalysis = \"pss\"\n{keys}"));
@@ -668,8 +668,8 @@ points = 5
         }
         // a flag gives the keys as a table does, and wins over the table
         let table = RunManifest::one("[run.a]\nanalysis = \"pss\"\nperiod = 1e-3\n");
-        let merged = table.merged(&Overrides { period: Some(4e-3), tstab: Some(1e-3), ..Overrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(merged.analysis, Analysis::Pss { period: 4e-3, tstab: 1e-3, max_step: None, print_step: None });
+        let merged = table.merged(&RequestOverrides { period: Some(4e-3), tstab: Some(1e-3), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(merged.analysis, RequestAnalysis::Pss { period: 4e-3, tstab: 1e-3, max_step: None, print_step: None });
         // `period` and `tstab` belong to `pss` alone, and `plot` is allowed on it
         let f = RunManifest::fault("[run.a]\nanalysis = \"op\"\nperiod = 1e-3\n");
         assert!(RunManifest::located(&f).1.contains("`period`"), "{f:?}");
@@ -677,10 +677,10 @@ points = 5
     }
 
     #[test]
-    fn sens_needs_a_non_empty_wrt() {
+    fn sensitivity_needs_a_non_empty_with_respect_to() {
         // HII-06 AC 3: no `wrt`, or an empty one, is a P0010 naming the key
         let ok = RunManifest::one("[run.a]\nanalysis = \"sens\"\nwrt = [\"r1.r\", \"r2.r\"]\n");
-        assert_eq!(ok.analysis, Analysis::Sens { wrt: vec!["r1.r".into(), "r2.r".into()] });
+        assert_eq!(ok.analysis, RequestAnalysis::Sensitivity { with_respect_to: vec!["r1.r".into(), "r2.r".into()] });
         for (keys, at) in [("", "a"), ("wrt = []\n", "[]")] {
             let f = RunManifest::fault(&format!("[run.a]\nanalysis = \"sens\"\n{keys}"));
             let (code, message, spanned) = RunManifest::located(&f);
@@ -689,8 +689,8 @@ points = 5
         }
         // the flag list replaces the key, in the order given
         let table = RunManifest::one("[run.a]\nanalysis = \"sens\"\nwrt = [\"r1.r\"]\n");
-        let merged = table.merged(&Overrides { wrt: vec!["r2.r".into(), "v1.dc".into()], ..Overrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(merged.analysis, Analysis::Sens { wrt: vec!["r2.r".into(), "v1.dc".into()] });
+        let merged = table.merged(&RequestOverrides { with_respect_to: vec!["r2.r".into(), "v1.dc".into()], ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(merged.analysis, RequestAnalysis::Sensitivity { with_respect_to: vec!["r2.r".into(), "v1.dc".into()] });
         // `wrt` belongs to `sens` alone
         let f = RunManifest::fault("[run.a]\nanalysis = \"tf\"\ninput = \"v1\"\noutput = \"out\"\nwrt = [\"r1.r\"]\n");
         assert!(RunManifest::located(&f).1.contains("`wrt`"), "{f:?}");
@@ -699,10 +699,10 @@ points = 5
     #[test]
     fn the_eight_analysis_names() {
         // HII-08 AC 3: eight names, in the order listed, each written in an unknown-analysis fault
-        assert_eq!(Analysis::NAMES, ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise"]);
+        assert_eq!(RequestAnalysis::NAMES, ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise"]);
         let f = RunManifest::fault("[run.a]\nanalysis = \"tran\"\nstop = 1e-3\n");
         let (_, message, _) = RunManifest::located(&f);
-        for name in Analysis::NAMES {
+        for name in RequestAnalysis::NAMES {
             assert!(message.contains(&format!("`{name}`")), "{message} names {name}");
         }
         for (analysis, keys) in [("tf", "input = \"v1\"\noutput = \"o\"\n"), ("pz", "input = \"v1\"\noutput = \"o\"\n"), ("sens", "wrt = [\"r.r\"]\n"), ("pss", "period = 1e-3\n")] {
@@ -711,7 +711,7 @@ points = 5
     }
 
     #[test]
-    fn plot_is_refused_for_tf_pz_and_sens() {
+    fn plot_is_refused_for_tf_pz_and_sensitivity() {
         // HII-08 AC 3: a `plot` key on a run of the three is a P0010 at the key's value, naming both
         for (analysis, keys) in [("tf", "input = \"v1\"\noutput = \"o\"\n"), ("pz", "input = \"v1\"\noutput = \"o\"\n"), ("sens", "wrt = [\"r.r\"]\n")] {
             let f = RunManifest::fault(&format!("[run.a]\nanalysis = \"{analysis}\"\n{keys}plot = \"p.svg\"\n"));

@@ -4,7 +4,7 @@
 //! expected offset is the byte offset §2's table gives: the parts' value bytes one after another,
 //! the first lowest, and nothing else (abi.md P3).
 
-use piperine_abi::raw::Layout;
+use piperine_abi::raw::ShapeLayout;
 use piperine_abi::raw::leaf;
 use piperine_ir::{
     AggregateData, BodySpec, TypeConstant, Derives, Expression, TypeFieldsForm, BuildFunctionSpec, InstanceSpec, Ir, IrBuilder, Local, IrOrigin, IrReal, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData,
@@ -14,7 +14,7 @@ use piperine_plan::{CompositeLayout, PinLayout};
 /// The types of the fixture's arena.
 struct Types {
     pair: IrTypeId,
-    tx: IrTypeId,
+    tagged_type: IrTypeId,
     marker: IrTypeId,
     single: IrTypeId,
 }
@@ -41,7 +41,7 @@ impl Types {
             repr: Default::default(),
         });
         let variant = |name: &str, discriminant, form, fields: Vec<(String, ValueType)>| TypeVariantData { name: name.into(), discriminant, form, fields };
-        let tx = b.type_data(TypeData {
+        let tagged_type = b.type_data(TypeData {
             name: "Tx".into(),
             path: "m::Tx".into(),
             origin: Types::origin(),
@@ -67,7 +67,7 @@ impl Types {
             instance: None,
             repr: Default::default(),
         });
-        Types { pair, tx, marker, single }
+        Types { pair, tagged_type, marker, single }
     }
 }
 
@@ -129,7 +129,7 @@ fn composite_layouts_list_their_leaves() {
     assert_eq!(Leaves::of(&ir, &array), (Leaves::named(&[("[0]", leaf::I16, 0), ("[1]", leaf::I16, 2), ("[2]", leaf::I16, 4)]), 6), "an array has one field per element");
     let option = ValueType::Option(Box::new(ValueType::F64));
     assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9), "an option is its presence byte then its payload");
-    let tx = ValueType::Enum(t.tx);
+    let tx = ValueType::Enum(t.tagged_type);
     assert_eq!(
         Leaves::of(&ir, &tx),
         (Leaves::named(&[("tag", leaf::U8, 0), ("Data.n", leaf::U8, 1)]), 2),
@@ -148,10 +148,10 @@ fn two_pins_of_a_composite_net_have_equal_layouts() {
     let ty = ValueType::Struct(t.pair);
     let (a, b) = (PinLayout::in_ir(&ir, &ty).expect("a layout"), PinLayout::in_ir(&ir, &ty).expect("a layout"));
     let (fa, fb) = (a.fields(), b.fields());
-    assert!(Layout::equals(&a.layout(&fa), &b.layout(&fb)), "equal layouts for one type");
+    assert!(ShapeLayout::equals(&a.layout(&fa), &b.layout(&fb)), "equal layouts for one type");
     let other = PinLayout::in_ir(&ir, &ValueType::Tuple(vec![ValueType::F64, ValueType::Bool])).expect("a layout");
     let other_fields = other.fields();
-    assert!(Layout::equals(&a.layout(&fa), &other.layout(&other_fields)), "names do not count: a struct and a tuple of the same leaves are equal");
+    assert!(ShapeLayout::equals(&a.layout(&fa), &other.layout(&other_fields)), "names do not count: a struct and a tuple of the same leaves are equal");
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn a_constant_is_the_bytes_the_layout_names() {
         let mut ids = None;
         let (ir, t) = Design::of(|b, t| {
             let pair = b.aggregate(AggregateData { value_type: ValueType::Struct(t.pair), variant: None, parts: vec![TypeConstant::Real(IrReal::new(1.5)), TypeConstant::Bool(true)] });
-            let data = b.aggregate(AggregateData { value_type: ValueType::Enum(t.tx), variant: Some(1), parts: vec![TypeConstant::Integer(5)] });
+            let data = b.aggregate(AggregateData { value_type: ValueType::Enum(t.tagged_type), variant: Some(1), parts: vec![TypeConstant::Integer(5)] });
             ids = Some((pair, data));
         });
         let (pair, data) = ids.expect("ids");
@@ -188,8 +188,8 @@ fn a_constant_is_the_bytes_the_layout_names() {
     let mut expected = 1.5f64.to_le_bytes().to_vec();
     expected.push(1);
     assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Struct(t.pair), pair_value), Some(expected));
-    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(t.tx), data_value), Some(vec![1, 5]), "tag 1 (Data), n = 5");
-    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(t.tx), pair_value), None, "a struct constant is no enum value");
+    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(t.tagged_type), data_value), Some(vec![1, 5]), "tag 1 (Data), n = 5");
+    assert_eq!(CompositeLayout::bytes(&ir, &ValueType::Enum(t.tagged_type), pair_value), None, "a struct constant is no enum value");
 }
 
 /// Types whose `Repr` the author wrote: the layout reads the declared width, never the functions.
@@ -244,5 +244,5 @@ fn a_hand_written_repr_is_one_leaf_of_its_width() {
     let ty = ValueType::Enum(one_hot);
     let (a, b) = (PinLayout::in_ir(&ir, &ty).expect("a layout"), PinLayout::in_ir(&ir, &ty).expect("a layout"));
     let (fa, fb) = (a.fields(), b.fields());
-    assert!(Layout::equals(&a.layout(&fa), &b.layout(&fb)), "equal layouts for one hand-written type");
+    assert!(ShapeLayout::equals(&a.layout(&fa), &b.layout(&fb)), "equal layouts for one hand-written type");
 }

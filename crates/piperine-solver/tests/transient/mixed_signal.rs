@@ -13,20 +13,20 @@
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed;
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::abi::{ParamValue, Port};
-use piperine_solver::prelude::{CircuitBuilder, Context, TransientAnalysisOptions};
+use piperine_solver::abi::{ParamValue, BindPort};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, TransientAnalysisOptions};
 
 #[test]
-fn clock_src_reads_its_waveform() {
+fn clock_source_reads_its_waveform() {
     let period = 1.0e-3;
     let mut b = CircuitBuilder::new("clock");
     let gnd = b.ground();
     let clk = b.node("clk");
-    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[Port::Node(clk.clone()), Port::Node(gnd.clone())]);
+    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_resistor(&mut b, "rl", 1.0e3, &clk, &gnd);
     let mut circuit = b.build().expect("build");
     let result = circuit
-        .transient(TransientAnalysisOptions::new(3.0e-3, 1.0e-5), Context::default())
+        .transient(TransientAnalysisOptions::new(3.0e-3, 1.0e-5), AnalysisContext::default())
         .expect("tran")
         .solve()
         .expect("solve");
@@ -54,13 +54,13 @@ fn a_comparator_and_toggle_divide_the_clock() {
     let gnd = b.ground();
     let clk = b.node("clk");
     let r = b.node("r");
-    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[Port::Node(clk.clone()), Port::Node(gnd.clone())]);
+    b.device(mixed::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
-    b.device(mixed::Comparator::module(), "cmp", &[], &[Port::Node(clk), Port::Node(r), Port::Net("c".into())]);
-    b.device(mixed::ToggleFlipFlop::module(), "ff", &[], &[Port::Net("c".into()), Port::Net("q".into())]);
+    b.device(mixed::Comparator::module(), "cmp", &[], &[BindPort::Node(clk), BindPort::Node(r), BindPort::Net("c".into())]);
+    b.device(mixed::ToggleFlipFlop::module(), "ff", &[], &[BindPort::Net("c".into()), BindPort::Net("q".into())]);
     let mut circuit = b.build().expect("build");
     circuit
-        .transient(TransientAnalysisOptions::new(2.9e-3, 1.0e-5), Context::default())
+        .transient(TransientAnalysisOptions::new(2.9e-3, 1.0e-5), AnalysisContext::default())
         .expect("tran")
         .solve()
         .expect("solve");

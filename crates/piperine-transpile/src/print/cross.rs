@@ -9,15 +9,15 @@
 //! (a plain `T`, not differentiable, like every read of `terms` that is no pin).
 
 use piperine_ir::EventSource;
-use piperine_plan::Mode;
+use piperine_plan::PlanMode;
 
-use crate::Error;
+use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
 
 impl<'a> DigitalPrinter<'a> {
     /// Function `k` of the plan, which runs `Mode::Cross`: the watch's value and its partials.
-    pub fn cross(&self, k: usize) -> Result<String, Error> {
-        let unsupported = |form: String| Error::Unsupported {
+    pub fn cross(&self, k: usize) -> Result<String, TranspileError> {
+        let unsupported = |form: String| TranspileError::Unsupported {
             form,
             path: format!("body {}", self.body.name()),
             origin: self.body.origin().clone(),
@@ -25,7 +25,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(unsupported(format!("function {k} as a cross watch")));
         };
-        let Mode::Cross(e) = f.mode else {
+        let PlanMode::Cross(e) = f.mode else {
             return Err(unsupported(format!("function {k} as a cross watch")));
         };
         let Some(event) = self.body.events().get(e as usize) else {
@@ -36,7 +36,7 @@ impl<'a> DigitalPrinter<'a> {
         };
         // the expression is code over reals: generic, like an `analog` block
         let values = ExpressionPrinter::of_body(self.ir, self.body).with_reads(self.reads());
-        let expr = values.expr(crossed)?;
+        let expr = values.expression(crossed)?;
         let reads: Vec<(usize, _)> =
             f.reads.iter().copied().enumerate().filter(|(_, s)| values.uses(&self.names.read_name(*s))).collect();
 
@@ -47,7 +47,7 @@ impl<'a> DigitalPrinter<'a> {
             binds.push(self.names.decode("cx_", *i, *s)?);
         }
         let names: Vec<String> = f.reads.iter().map(|s| self.names.read_name(*s)).collect();
-        let write = self.names.write_name(f.writes.first().copied().unwrap_or(piperine_plan::Target::Watch(e)));
+        let write = self.names.write_name(f.writes.first().copied().unwrap_or(piperine_plan::PlanTarget::Watch(e)));
         let name = self.function_name(f);
         let args: Vec<String> = reads
             .iter()
@@ -69,7 +69,7 @@ impl<'a> DigitalPrinter<'a> {
         t.line("}");
         t.line("");
         self.header(&mut t, k, f);
-        t.line(&format!("fn {name}(cx_: &mut Eval<'_>) -> Result<(), Fault> {{"));
+        t.line(&format!("fn {name}(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {{"));
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
@@ -82,7 +82,7 @@ impl<'a> DigitalPrinter<'a> {
             for (p, (_, slot)) in f.partials.iter().enumerate() {
                 t.line(&format!("// partial {p}: d {write} / d {}", names[*slot]));
                 t.line(&format!("if cx_.wanted({p}) {{"));
-                t.indented(|t| t.line(&format!("cx_.jac()[{p}] = at_iterate_.d[{slot}];")));
+                t.indented(|t| t.line(&format!("cx_.jacobian()[{p}] = at_iterate_.d[{slot}];")));
                 t.line("}");
             }
             t.line("Ok(())");
@@ -96,7 +96,7 @@ impl<'a> DigitalPrinter<'a> {
 
 #[cfg(test)]
 mod tests {
-    use piperine_plan::{BodyPlan, Mode};
+    use piperine_plan::{BodyPlan, PlanMode};
 
     use super::*;
     use piperine_ir_fixtures::alone::Alone;
@@ -110,7 +110,7 @@ mod tests {
         let printer = DigitalPrinter::new(ir.body(body), &plan);
         let print = |name: &str| {
             let k = plan.shape().shape().functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no `{name}`"));
-            assert!(matches!(plan.functions()[k].mode, Mode::Cross { .. }));
+            assert!(matches!(plan.functions()[k].mode, PlanMode::Cross { .. }));
             printer.cross(k).unwrap_or_else(|e| panic!("{e}"))
         };
         // convert.msl:11 `on cross(v(a) - vth - hyst / 2.0)`: abi.md §11.5's comparator function
@@ -124,7 +124,7 @@ fn cross0_block<R: Real>(a: R, vth: R, hyst: R) -> R {
 }
 
 // function 0 `cross:0`: reads a, vth, hyst; writes cross:0 @ convert.msl:11:8
-fn cross0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn cross0(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let a = cx_.f64(0);
     let vth = cx_.f64(1);
     let hyst = cx_.f64(2);
@@ -135,7 +135,7 @@ fn cross0(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });
     // partial 0: d cross:0 / d a
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_.d[0];
+        cx_.jacobian()[0] = at_iterate_.d[0];
     }
     Ok(())
 }";
@@ -149,7 +149,7 @@ fn cross1_block<R: Real>(a: R, vth: R, hyst: R) -> R {
 }
 
 // function 1 `cross:1`: reads a, vth, hyst; writes cross:1 @ convert.msl:12:8
-fn cross1(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn cross1(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let a = cx_.f64(0);
     let vth = cx_.f64(1);
     let hyst = cx_.f64(2);
@@ -160,7 +160,7 @@ fn cross1(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, if at_iterate_.v.is_nan() { f64::INFINITY } else { at_iterate_.v });
     // partial 0: d cross:1 / d a
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_iterate_.d[0];
+        cx_.jacobian()[0] = at_iterate_.d[0];
     }
     Ok(())
 }";
@@ -175,7 +175,7 @@ fn cross1(cx_: &mut Eval<'_>) -> Result<(), Fault> {
         // them (a carrier is constant in the node potentials)
         let (ir, body) = Alone::design(Buck::switch);
         let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
-        let k = plan.functions().iter().position(|f| f.mode == Mode::Terms).expect("a terms function");
+        let k = plan.functions().iter().position(|f| f.mode == PlanMode::Terms).expect("a terms function");
         let text = AnalogPrinter::new(ir.body(body), &plan).terms(k).unwrap_or_else(|e| panic!("{e}"));
         let expected = "\
 // Switch.analog @ switch.msl:1:1
@@ -190,7 +190,7 @@ fn terms_block<R: Real>(p: R, n: R, ron: R, roff: R, g: bool) -> [R; 1] {
 }
 
 // function 0 `terms`: reads p, n, ron, roff, g; writes b0.flow @ switch.msl:1:1
-fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
+fn terms(cx_: &mut DeviceEval<'_>) -> Result<(), Fault> {
     let p = cx_.f64(0);
     let n = cx_.f64(1);
     let ron = cx_.f64(2);
@@ -202,11 +202,11 @@ fn terms(cx_: &mut Eval<'_>) -> Result<(), Fault> {
     cx_.set(0, at_zero_[0].v + (0.0 + at_zero_[0].d[0] * p + at_zero_[0].d[1] * n));
     // partial 0: d b0.flow / d p
     if cx_.wanted(0) {
-        cx_.jac()[0] = at_zero_[0].d[0];
+        cx_.jacobian()[0] = at_zero_[0].d[0];
     }
     // partial 1: d b0.flow / d n
     if cx_.wanted(1) {
-        cx_.jac()[1] = at_zero_[0].d[1];
+        cx_.jacobian()[1] = at_zero_[0].d[1];
     }
     Ok(())
 }";

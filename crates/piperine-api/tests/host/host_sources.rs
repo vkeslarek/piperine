@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, NodeSource, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, NodeSource, RequestOverrides, ApiProject, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -21,23 +21,23 @@ impl Bench {
 
     /// An `op` session of `top` that prints the nodes `print`.
     fn session(top: &str, print: &[&str]) -> Session {
-        Self::open(top, Overrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..Overrides::default() })
+        Self::open(top, RequestOverrides { analysis: Some("op".into()), print: print.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() })
     }
 
     /// A `transient` session of `top` to `stop` s with the step cap `max_step` and the print step
     /// `print_step`, printing `a`.
     fn transient(top: &str, stop: f64, max_step: f64, print_step: f64) -> Session {
-        Self::open(top, Overrides { analysis: Some("transient".into()), stop: Some(stop), max_step: Some(max_step), print_step: Some(print_step), print: vec!["a".into()], ..Overrides::default() })
+        Self::open(top, RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), max_step: Some(max_step), print_step: Some(print_step), print: vec!["a".into()], ..RequestOverrides::default() })
     }
 
     /// A session of `Top`, the text of `top` after `DEVICES`, with `extra` on top of the backend
     /// and the top.
-    fn open(top: &str, extra: Overrides) -> Session {
+    fn open(top: &str, extra: RequestOverrides) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}\n{top}", Self::DEVICES)).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { backend: Some("rust".into()), top: Some("Top".into()), ..extra };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -56,14 +56,14 @@ fn a_dc_source_sets_the_port_at_the_operating_point() {
     let mut s = Bench::session(LOADED, &["a"]);
     s.source("a", NodeSource::dc(1.5)).expect("a source on `a`");
     let table = Bench::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
-    let Cell::Real(volts) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0][1]) };
+    let TableCell::Real(volts) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0][1]) };
     assert!((volts - 1.5).abs() < 1e-9, "v(a) = {volts}");
     // written in full, and a later call replaces the earlier one
     let mut s = Bench::session(LOADED, &["a"]);
     s.source("Top.a", NodeSource::dc(1.5)).expect("written in full");
     s.source("a", NodeSource::dc(2.5)).expect("replaced");
     let table = Bench::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
-    let Cell::Real(volts) = table.rows[0][1] else { panic!("a real") };
+    let TableCell::Real(volts) = table.rows[0][1] else { panic!("a real") };
     assert!((volts - 2.5).abs() < 1e-9, "v(a) = {volts}");
 }
 
@@ -119,9 +119,9 @@ impl Waveform {
     }
 
     /// The number a real cell holds; any other cell panics.
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(value) => *value,
+            TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
         }
     }

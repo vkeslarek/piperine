@@ -741,7 +741,7 @@ T38
 **Done when**:
 
 - [x] Tests with exactly these names pass in `cargo test -p piperine-api --test analyses`: `an_ac_sweep_has_mag_and_phase_in_degrees`, `points_sweeps_linearly`, `the_rc_corner_is_minus_3_db_and_minus_45_degrees`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-api --lib`: `request::tests::per_decade_gives_round_n_log10_plus_one_points`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-api --lib`: `request::tests::per_decade_gives_round_count_log10_plus_one_points`
 - [x] Gate check passes: Full (see Gate Check Commands)
 - [x] Test count: the 4 test(s) named above, and no existing test removed or edited
 
@@ -1345,7 +1345,7 @@ Proof: run shape | test default_members_are_the_green_crates ... ok
 Proof: run usage | test the_binary_is_named_piperine ... ok
 
 **C3** - The root `src/lib.rs` holds `pub use piperine_api::*;` and no other item. (CLI-01, AC 3; T4)
-Proof: run shape | test the_root_package_is_a_re_export_and_nothing_else ... ok
+Proof: run shape | test workspace_shape::the_root_package_is_a_reexport_and_nothing_else ... ok
 
 **C4** - No source of `piperine-api` or `piperine-cli` names `parse_and_elaborate`, `Element`, `piperine_codegen`, `piperine_python`, `piperine_plugin` or `.vams`. (CLI-01, AC 4; T5) (retired by code-clarity T9: a guard against a retired architecture; no way back to it)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1396,7 +1396,7 @@ Proof: run project | test a_lone_file_with_no_manifest_is_a_crate_alone ... ok
 Proof: run project | test a_file_under_a_package_is_its_bench ... ok
 
 **C20** - `Project::file` on `<pkg>/src/a.msl` is `P0010` whose message says the file is part of the crate. (CLI-02, AC 11; T9)
-Proof: run project | test a_file_under_src_is_refused_with_p0010 ... ok
+Proof: run probes | test project::a_file_under_src_is_refused_with_p0010 ... ok
 
 **C21** - A table with all nineteen keys of CLI-03 AC 1 reads into a `RunSpec` with each value where the key says. (CLI-03, AC 1; T7)
 Proof: run apilib | test request::tests::a_run_table_reads_its_nineteen_keys ... ok
@@ -1582,13 +1582,13 @@ Proof: run buck | test piperine_test_passes_on_the_buck ... ok
 Proof: run analyses | test a_dc_sweep_has_one_row_per_point ... ok
 
 **C82** - An `ac` table has `freq`, then `mag(AcRc.out)` and `phase(AcRc.out)`; at 1 kHz the phase is within 1e-2 of -0.5729 degrees (atan of 0.01). (CLI-09, AC 2; T23)
-Proof: run analyses | test an_ac_sweep_has_mag_and_phase_in_degrees ... ok
+Proof: run analyses | test analyses::an_ac_sweep_has_magnitude_and_phase_in_degrees ... ok
 
 **C83** - A `dc` run without `sweep`, without `step`, with `step = 0`, and with `from = 0, to = 1, step = -0.1` is each `P0010` naming the key. (CLI-09, AC 3; T7)
 Proof: run apilib | test request::tests::a_dc_sweep_needs_its_four_keys_and_a_step_toward_to ... ok
 
 **C84** - `from = 1e3, to = 1e7, per_decade = 10` is 41 points; `to = 2e3, per_decade = 10` is 4. (CLI-09, AC 4; T23)
-Proof: run apilib | test request::tests::per_decade_gives_round_n_log10_plus_one_points ... ok
+Proof: run apilib | test request::tests::per_decade_gives_round_count_log10_plus_one_points ... ok
 
 **C85** - Both grids, neither, `from = 0` and `to < from` are each `P0010` naming the keys. (CLI-09, AC 5; T7)
 Proof: run apilib | test request::tests::an_ac_grid_is_exactly_one_of_two_and_its_range_is_ordered ... ok
@@ -1615,7 +1615,7 @@ Proof: run analyses | test a_param_path_that_names_nothing_is_e0801 ... ok
 Proof: run analyses | test a_refused_value_is_e0802_and_nothing_runs ... ok
 
 **C93** - `piperine run tests/ngspice/divider.msl --analysis op --param r2.r=1000` prints `Divider.mid  5.000000e0`. (CLI-10, AC 4; T24)
-Proof: run options | test the_divider_with_r2_at_1k_gives_5 ... ok
+Proof: run commands | test options::the_divider_with_second_resistance_at_one_kiloohm_gives_5 ... ok
 
 **C94** - `--csv out.csv` writes a header row and the rows with `,` between cells in the text table's number format, and standard output ends with `wrote out.csv (<n> rows)` with `n` the row count. (CLI-11, AC 1; T26)
 Proof: run options | test csv_writes_the_table_and_prints_wrote ... ok

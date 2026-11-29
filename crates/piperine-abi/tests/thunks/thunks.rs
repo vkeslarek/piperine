@@ -10,19 +10,19 @@ use std::cell::{Cell as StdCell, RefCell};
 use std::ffi::c_void;
 use std::sync::{Arc, OnceLock, Weak};
 
-use piperine_abi::device::{Device, Eval, Fault, Flow, React, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceFlow, DeviceReact, DeviceValues};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::raw::{
-    self, Bytes, Cell, Created, DEFAULT, GROUND, Host, List, MINOR, Module, NOTE_TEXT, Note, Partial, Shape, ShapeStatement,
-    Value, cell, op, part, pin_flag, role, status,
+    self, Bytes, ShapeCell, Created, DEFAULT, GROUND, Host, List, MINOR, CallModule, NOTE_TEXT, Note, Partial, RawShape, ShapeStatement,
+    CallValue, cell, op, part, pin_flag, role, status,
 };
-use piperine_abi::shape::{FunctionSpec, PinSpec, ReactionSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ReactionSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::{library, module};
 
 thread_local! {
     static EVALS: StdCell<usize> = const { StdCell::new(0) };
     static DROPS: StdCell<usize> = const { StdCell::new(0) };
-    static LAST_SHAPE: RefCell<Weak<ShapeBuf>> = const { RefCell::new(Weak::new()) };
+    static LAST_SHAPE: RefCell<Weak<ShapeBuffer>> = const { RefCell::new(Weak::new()) };
 }
 
 const GAIN_DEFAULT: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0x40];
@@ -38,12 +38,12 @@ impl Drop for Probe {
 }
 
 impl Device for Probe {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         static PROTO: OnceLock<ShapeRef> = OnceLock::new();
         PROTO.get_or_init(ProbeCalls::probe_shape).shape()
     }
 
-    fn create(values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         let gain = values.f64(0).unwrap_or(2.0);
         if gain < 0.0 {
             panic!("negative gain {gain}");
@@ -53,14 +53,14 @@ impl Device for Probe {
         Ok((Probe { gain }, shape))
     }
 
-    fn eval(&self, k: u32, cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         EVALS.with(|n| n.set(n.get() + 1));
         match k {
             0 => {
                 let (x, g) = (cx.f64(0), cx.f64(1));
                 assert_eq!(g, self.gain, "the solver seeds the param net with the created value");
                 cx.set(0, g * x);
-                cx.jac().copy_from_slice(&[g, x]);
+                cx.jacobian().copy_from_slice(&[g, x]);
                 Ok(())
             }
             1 => panic!("probe panicked on purpose"),
@@ -68,18 +68,18 @@ impl Device for Probe {
         }
     }
 
-    fn react(&self, k: u32, cx: &mut React<'_>) -> Result<Flow, Fault> {
+    fn react(&self, k: u32, cx: &mut DeviceReact<'_>) -> Result<DeviceFlow, Fault> {
         match k {
             0 => {
                 let level = if cx.f64(0) > 0.0 { HIGH } else { LOW };
                 cx.commit(0, &level, 1e-9)?;
-                Ok(Flow::Continue)
+                Ok(DeviceFlow::Continue)
             }
             1 => {
                 cx.commit(0, &[], 0.0)?;
-                Ok(Flow::Continue)
+                Ok(DeviceFlow::Continue)
             }
-            _ => Ok(Flow::Finish),
+            _ => Ok(DeviceFlow::Finish),
         }
     }
 }
@@ -113,7 +113,7 @@ fn module_pointers_call_the_device() {
     assert_eq!(f64::from_le_bytes(GAIN_3), 3.0);
     let m = module::<Probe>("probe");
     assert_eq!(m.name().as_str(), "probe");
-    assert_eq!(m.prototype_ptr(), Probe::prototype() as *const Shape);
+    assert_eq!(m.prototype_pointer(), Probe::prototype() as *const RawShape);
     assert!(m.data().is_null());
 
     let mut note = ProbeCalls::empty_note();
@@ -240,7 +240,7 @@ fn a_value_for_a_non_param_pin_is_refused() {
     let m = module::<Probe>("probe");
     for pin in [1u32, 99] {
         let mut note = ProbeCalls::empty_note();
-        let value = Value { pin, bytes: Bytes::from_static(&GAIN_3) };
+        let value = CallValue { pin, bytes: Bytes::from_static(&GAIN_3) };
         let created = ProbeCalls::create_with(&m, &[value], &mut note);
         assert_eq!(created.status, status::FAULT);
         assert!(created.instance.is_null());
@@ -250,7 +250,7 @@ fn a_value_for_a_non_param_pin_is_refused() {
 
 #[test]
 fn library_fills_its_header() {
-    static MODULES: OnceLock<[Module; 1]> = OnceLock::new();
+    static MODULES: OnceLock<[CallModule; 1]> = OnceLock::new();
     let modules = MODULES.get_or_init(|| [module::<Probe>("probe")]);
     let lib = library("probes", "test", modules);
     assert_eq!(lib.size as usize, size_of::<piperine_abi::raw::Library>());
@@ -280,7 +280,7 @@ struct EvalOnly;
 impl EvalOnly {
     /// The shape of a device with one reaction, on one event pin, that its code never writes.
     fn shape() -> ShapeRef {
-        let mut buffer = ShapeBuf::new();
+        let mut buffer = ShapeBuffer::new();
         let event = buffer.pin(PinSpec::event("e", role::PRIVATE));
         buffer.reaction(ReactionSpec { name: "react", on: vec![event], ..ReactionSpec::default() });
         buffer.freeze()
@@ -288,16 +288,16 @@ impl EvalOnly {
 }
 
 impl Device for EvalOnly {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         static PROTOTYPE: OnceLock<ShapeRef> = OnceLock::new();
         PROTOTYPE.get_or_init(EvalOnly::shape).shape()
     }
 
-    fn create(_values: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_values: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((EvalOnly, EvalOnly::shape()))
     }
 
-    fn eval(&self, _k: u32, _cx: &mut Eval<'_>) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, _cx: &mut DeviceEval<'_>) -> Result<(), Fault> {
         Ok(())
     }
 }
@@ -326,10 +326,10 @@ impl ProbeCalls {
     /// reaction 1 "tick":  on [e] writes [S0 {e}] (an event statement)
     /// reaction 2 "stop":  on [e] returns Finish
     fn probe_shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let gain = s.pin(PinSpec {
             flags: pin_flag::HAS_INIT,
-            init: &GAIN_DEFAULT,
+            initial_value: &GAIN_DEFAULT,
             origin: "probe:1:1",
             ..PinSpec::discrete("gain", role::PARAM, &F64)
         });
@@ -345,17 +345,17 @@ impl ProbeCalls {
             abstol: DEFAULT,
             max: DEFAULT,
         });
-        let pin = |index, part| Cell { kind: cell::PIN, index, part };
-        s.function(FunctionSpec {
+        let pin = |index, part| ShapeCell { kind: cell::PIN, index, part };
+        s.function(ShapeFunctionSpec {
             name: "out",
             origin: "probe:5:1",
             reads: vec![pin(x, part::VALUE), pin(gain, part::VALUE)],
-            writes: vec![Cell { kind: cell::TERM, index: t0, part: part::VALUE }],
+            writes: vec![ShapeCell { kind: cell::TERM, index: t0, part: part::VALUE }],
             partials: vec![Partial { write: 0, to: 0, read: 0, at: 0 }, Partial { write: 0, to: 0, read: 1, at: 0 }],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         for name in ["boom", "fault"] {
-            s.function(FunctionSpec { name, origin: "probe:6:1", ..FunctionSpec::default() });
+            s.function(ShapeFunctionSpec { name, origin: "probe:6:1", ..ShapeFunctionSpec::default() });
         }
         s.reaction(ReactionSpec {
             name: "drive",
@@ -392,24 +392,24 @@ impl ProbeCalls {
     }
 
     /// The create with helper `create_with`.
-    fn create_with(m: &Module, values: &[Value], note: &mut Note) -> Created {
+    fn create_with(m: &CallModule, values: &[CallValue], note: &mut Note) -> Created {
         // SAFETY: `m` comes from `module::<Probe>`, `values` and `note` live for the call.
         unsafe { (m.create())(m, List::from_slice(values), note) }
     }
 
     /// Calls function `k` with the given reads; returns (status, output, jac).
-    fn eval_with(m: &Module, inst: &Created, k: u32, reads: &[&[u8]], note: &mut Note) -> (u32, [u8; 8], [f64; 2]) {
+    fn eval_with(m: &CallModule, inst: &Created, k: u32, reads: &[&[u8]], note: &mut Note) -> (u32, [u8; 8], [f64; 2]) {
         let input: Vec<*const u8> = reads.iter().map(|r| r.as_ptr()).collect();
         let mut out = [0u8; 8];
         let output = [out.as_mut_ptr()];
         let seed = [1u8, 1];
         let mut jac = [0.0f64; 2];
-        let frame = raw::Eval {
-            size: size_of::<raw::Eval>() as u32,
+        let frame = raw::CallEval {
+            size: size_of::<raw::CallEval>() as u32,
             input: input.as_ptr(),
             output: output.as_ptr(),
             seed: seed.as_ptr(),
-            jac: jac.as_mut_ptr(),
+            jacobian: jac.as_mut_ptr(),
             note,
         };
         // SAFETY: the frame holds one pointer per read and write of function `k`, each to its cell's bytes.
@@ -418,12 +418,12 @@ impl ProbeCalls {
     }
 
     /// The react with helper `react_with`.
-    fn react_with(m: &Module, inst: &Created, k: u32, reads: &[&[u8]], answer: u32, note: &mut Note) -> (u32, Seen) {
+    fn react_with(m: &CallModule, inst: &Created, k: u32, reads: &[&[u8]], answer: u32, note: &mut Note) -> (u32, Seen) {
         let input: Vec<*const u8> = reads.iter().map(|r| r.as_ptr()).collect();
         let host = Host { size: size_of::<Host>() as u32, commit: record, commit_element: refuse_element };
         let mut rec = Recorder { seen: Vec::new(), answer };
-        let frame = raw::React {
-            size: size_of::<raw::React>() as u32,
+        let frame = raw::CallReact {
+            size: size_of::<raw::CallReact>() as u32,
             input: input.as_ptr(),
             host: &host,
             host_data: (&mut rec as *mut Recorder).cast::<c_void>(),
@@ -435,13 +435,13 @@ impl ProbeCalls {
     }
 
     /// The destroy helper `destroy`.
-    fn destroy(m: &Module, inst: &Created) {
+    fn destroy(m: &CallModule, inst: &Created) {
         // SAFETY: `inst` came from `m.create` and is destroyed once.
         unsafe { (m.destroy())(inst.instance) }
     }
 
     /// The gain value helper `gain_value`.
-    fn gain_value(bytes: &'static [u8; 8]) -> Value<'static> {
-        Value { pin: 0, bytes: Bytes::from_static(bytes) }
+    fn gain_value(bytes: &'static [u8; 8]) -> CallValue<'static> {
+        CallValue { pin: 0, bytes: Bytes::from_static(bytes) }
     }
 }

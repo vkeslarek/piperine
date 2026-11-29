@@ -16,7 +16,7 @@ use piperine_device_fixtures::assembly::{Solver, AssemblySolves, Tran};
 use piperine_device_fixtures::examples::{K_B, Q};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::tolerances::Tolerances;
-use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, Stage};
+use piperine_analog_solver::device::{AnalogPlan, Assembly, JumpPosition, DdtStage};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::iv::InitialValue;
 
@@ -34,7 +34,7 @@ fn a_ddt_term_is_silent_in_an_equilibrium_solve() {
     // A step that is not positive adds nothing either, as `C::load_transient`.
     assembly.push_stage(&[0.5, 0.1], AssemblySolves::at_time(0.0)).expect("push");
     for h in [0.0, -1e-6] {
-        let stage = Stage { phase: TrBdf2Phase::Trapezoidal, h, prev_h: 1e-6, jump: JumpPosition::None };
+        let stage = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: h, prev_time_step: 1e-6, jump: JumpPosition::None };
         let stamps = assembly.assemble_tran(&[0.8, 0.3], AssemblySolves::at_time(1e-6), stage).expect("assemble");
         let (a, b) = AssemblySolves::dense(&stamps, 2);
         assert_eq!((a, b), (vec![vec![0.0; 2]; 2], vec![0.0; 2]), "h = {h}");
@@ -60,13 +60,13 @@ fn a_ddt_term_stamps_the_capacitor_companion() {
         for r in &rows {
             assembly.push_stage(r, AssemblySolves::at_time(0.0)).expect("push");
         }
-        let stamps = assembly.assemble_tran(&x, AssemblySolves::at_time(h), Stage { phase, h, prev_h, jump: JumpPosition::None }).expect("assemble");
+        let stamps = assembly.assemble_tran(&x, AssemblySolves::at_time(h), DdtStage { phase, time_step: h, prev_time_step: prev_h, jump: JumpPosition::None }).expect("assemble");
 
         // C::load_transient, term for term.
-        let (c0, c1, c2) = TrBdf2::stage_coeffs(phase, h, prev_h);
+        let (c0, c1, c2) = TrBdf2::stage_coefficients(phase, h, prev_h);
         let mut i_c = c0 * q_now + c1 * q1 + c2 * q2;
         if matches!(phase, TrBdf2Phase::Trapezoidal) && prev_h > 0.0 {
-            let (d0, d1, d2) = TrBdf2::phase_coeffs(TrBdf2Phase::Bdf2, prev_h);
+            let (d0, d1, d2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, prev_h);
             i_c -= d0 * q1 + d1 * q2 + d2 * q3;
         }
         let rhs = c0 * q_now - i_c;
@@ -99,7 +99,7 @@ fn an_rc_step_reads_one_minus_exp() {
 
     // The initial row: the source at 1 V, the capacitor uncharged.
     let x0 = [1.0, 0.0, 0.0];
-    let first = Stage { phase: TrBdf2Phase::Trapezoidal, h: tau / 100.0, prev_h: 0.0, jump: JumpPosition::None };
+    let first = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: tau / 100.0, prev_time_step: 0.0, jump: JumpPosition::None };
     let mut solver = Solver::new(&mut Tran { assembly: &mut assembly, net: &net, ambient: AssemblySolves::at_time(0.0), stage: first }, AssemblySolves::size(&net), 4)
         .expect("dry run");
     let ivs = n.iter().zip(x0).map(|(r, value)| InitialValue { reference: r.clone(), value }).collect();
@@ -111,14 +111,14 @@ fn an_rc_step_reads_one_minus_exp() {
     let mut x = x0.to_vec();
     for _ in 0..steps {
         let gamma = TrBdf2::GAMMA * dt;
-        let trap = Stage { phase: TrBdf2Phase::Trapezoidal, h: dt, prev_h, jump: JumpPosition::None };
+        let trap = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: dt, prev_time_step: prev_h, jump: JumpPosition::None };
         AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + gamma), trap);
-        let bdf2 = Stage { phase: TrBdf2Phase::Bdf2, h: dt, prev_h, jump: JumpPosition::None };
+        let bdf2 = DdtStage { phase: TrBdf2Phase::Bdf2, time_step: dt, prev_time_step: prev_h, jump: JumpPosition::None };
         x = AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + dt), bdf2).to_vec();
         t += dt;
         prev_h = dt;
     }
-    let got = x[out.idx().expect("out")];
+    let got = x[out.index().expect("out")];
     let analytic = 1.0 - (-1.0_f64).exp();
     assert!((t - tau).abs() < 1.0e-12, "stopped at t = {t}");
     assert!((got - analytic).abs() < 1.0e-3, "v(rc) = {got} vs 1 - 1/e = {analytic}");
@@ -127,7 +127,7 @@ fn an_rc_step_reads_one_minus_exp() {
 #[test]
 fn a_restore_returns_histories_and_limit_state() {
     let x = [0.70, 0.20];
-    let stage = Stage { phase: TrBdf2Phase::Trapezoidal, h: 2e-6, prev_h: 1e-6, jump: JumpPosition::None };
+    let stage = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: 2e-6, prev_time_step: 1e-6, jump: JumpPosition::None };
     let mut assembly = DdtCircuits::capacitor();
     assembly.push_stage(&[0.1, 0.0], AssemblySolves::at_time(0.0)).expect("push");
     assembly.push_stage(&[0.3, 0.1], AssemblySolves::at_time(1e-6)).expect("push");
@@ -168,10 +168,10 @@ fn a_restore_returns_histories_and_limit_state() {
 #[test]
 fn a_nonlinear_charge_through_a_limit_keeps_the_operating_point() {
     let (mut assembly, net, n) = DdtCircuits::charge_diode_circuit();
-    let a = n[1].idx().expect("a");
+    let a = n[1].index().expect("a");
     let x_op = AssemblySolves::solve_dc(&mut assembly, &net, &[1.0, 0.0, 0.0]).to_vec();
     let h = 1e-7;
-    let first = Stage { phase: TrBdf2Phase::Trapezoidal, h, prev_h: 0.0, jump: JumpPosition::None };
+    let first = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: h, prev_time_step: 0.0, jump: JumpPosition::None };
     let mut solver = Solver::new(&mut Tran { assembly: &mut assembly, net: &net, ambient: AssemblySolves::at_time(0.0), stage: first }, AssemblySolves::size(&net), 4)
         .expect("dry run");
     let ivs: Vec<_> = n.iter().zip(&x_op).map(|(r, value)| InitialValue { reference: r.clone(), value: *value }).collect();
@@ -184,9 +184,9 @@ fn a_nonlinear_charge_through_a_limit_keeps_the_operating_point() {
     let tol = Tolerances::default();
     let (mut t, mut prev_h) = (0.0, 0.0);
     for step in 0..5 {
-        let trap = Stage { phase: TrBdf2Phase::Trapezoidal, h, prev_h, jump: JumpPosition::None };
+        let trap = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: h, prev_time_step: prev_h, jump: JumpPosition::None };
         AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + TrBdf2::GAMMA * h), trap);
-        let bdf2 = Stage { phase: TrBdf2Phase::Bdf2, h, prev_h, jump: JumpPosition::None };
+        let bdf2 = DdtStage { phase: TrBdf2Phase::Bdf2, time_step: h, prev_time_step: prev_h, jump: JumpPosition::None };
         let x = AssemblySolves::solve_stage(&mut solver, &mut assembly, &net, AssemblySolves::at_time(t + h), bdf2);
         t += h;
         prev_h = h;
@@ -198,7 +198,7 @@ fn a_nonlinear_charge_through_a_limit_keeps_the_operating_point() {
 #[test]
 fn the_ddt_history_holds_the_charge_at_the_solution() {
     let m = FixtureModules::all();
-    let stage = Stage { phase: TrBdf2Phase::Trapezoidal, h: 1e-7, prev_h: 0.0, jump: JumpPosition::None };
+    let stage = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: 1e-7, prev_time_step: 0.0, jump: JumpPosition::None };
     let diode = || {
         let (net, n) = Circuits::netlist(1, &[]);
         let d1 = Circuits::instance("d1", m.charge_diode, vec![Discrete(0), Discrete(1), Discrete(2), Circuits::at(&n[0]), Ground, Discrete(3)]);
@@ -248,19 +248,19 @@ fn the_assembly_reports_each_ddt_state_after_a_step() {
         assembly.assemble_dc(&x_op, AssemblySolves::at_rest()).expect("the equilibrium solve");
         assembly.push_stage(&x_op, AssemblySolves::at_rest()).expect("push the operating point");
         assembly.push_stage(&x_op, AssemblySolves::at_rest()).expect("push the operating point");
-        let trap = Stage { phase: TrBdf2Phase::Trapezoidal, h, prev_h: 0.0, jump: JumpPosition::None };
+        let trap = DdtStage { phase: TrBdf2Phase::Trapezoidal, time_step: h, prev_time_step: 0.0, jump: JumpPosition::None };
         assembly.assemble_tran(&x_g, AssemblySolves::at_time(TrBdf2::GAMMA * h), trap).expect("trapezoidal stage");
         assembly.push_stage(&x_g, AssemblySolves::at_time(TrBdf2::GAMMA * h)).expect("push the trapezoidal stage");
-        let bdf2 = Stage { phase: TrBdf2Phase::Bdf2, h, prev_h: 0.0, jump: JumpPosition::None };
+        let bdf2 = DdtStage { phase: TrBdf2Phase::Bdf2, time_step: h, prev_time_step: 0.0, jump: JumpPosition::None };
         assembly.assemble_tran(&x_1, AssemblySolves::at_time(h), bdf2).expect("BDF2 stage");
         assembly.push_stage(&x_1, AssemblySolves::at_time(h)).expect("push the BDF2 stage");
 
         let states = assembly.ddt_states();
         assert_eq!(states.len(), 1, "one DDT term");
-        let (c0, c1, c2) = TrBdf2::phase_coeffs(TrBdf2Phase::Bdf2, h);
+        let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
         let i_end = c0 * q(&x_1) + c1 * q(&x_g) + c2 * q(&x_op);
-        assert_eq!(states[0].q, [q(&x_op), q(&x_g), q(&x_1)], "the state at t_n, t_n+γ, t_n+1");
-        assert_eq!(states[0].i, [0.0, i_end], "the current at t_n (the operating point) and t_n+1");
+        assert_eq!(states[0].charge, [q(&x_op), q(&x_g), q(&x_1)], "the state at t_n, t_n+γ, t_n+1");
+        assert_eq!(states[0].current, [0.0, i_end], "the current at t_n (the operating point) and t_n+1");
         assert_eq!(states[0].abstol, expected_abstol, "the term's own abstol, when it has one");
     }
 }
@@ -281,7 +281,7 @@ impl DdtCircuits {
 
     /// 1 V through 1 kOhm into a `ChargeDiode` (`tt` = 1 us, n·k·T/q = VT): a node `a` at about 0.63 V
     /// whose only dynamics is `ddt(tt·id)`, a nonlinear function of a limited voltage.
-    fn charge_diode_circuit() -> (Assembly, piperine_analog_solver::netlist::Netlist, Vec<piperine_analog_solver::netlist::AnalogReference>) {
+    fn charge_diode_circuit() -> (Assembly, piperine_analog_solver::netlist::AnalogNetlist, Vec<piperine_analog_solver::netlist::AnalogReference>) {
         let m = FixtureModules::all();
         let (net, n) = Circuits::netlist(2, &["v1.f"]);
         let (top, a, f) = (&n[0], &n[1], &n[2]);

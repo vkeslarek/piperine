@@ -17,20 +17,20 @@ use crate::session::ParamPath;
 
 /// One value a text gives: a real, or an integer held exactly (never through an `f64`, PI-01 AC 4).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Scalar {
+pub enum ParamTextScalar {
     /// A real, a flag as 0 or 1.
     Real(f64),
     /// An integer of the param's type, or the tag of a unit enum's variant.
     Integer(i128),
 }
 
-impl Scalar {
+impl ParamTextScalar {
     /// The value as an `f64` when it is exact in one: a real, or an integer of at most 2^53.
     pub fn exact_real(&self) -> Option<f64> {
         match *self {
-            Scalar::Real(value) => Some(value),
-            Scalar::Integer(value) if value.unsigned_abs() <= 1 << 53 => Some(value as f64),
-            Scalar::Integer(_) => None,
+            ParamTextScalar::Real(value) => Some(value),
+            ParamTextScalar::Integer(value) if value.unsigned_abs() <= 1 << 53 => Some(value as f64),
+            ParamTextScalar::Integer(_) => None,
         }
     }
 }
@@ -39,7 +39,7 @@ impl Scalar {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParamText {
     /// A param of one value: a number, an integer, a flag as 0 or 1, or an enum's tag.
-    Whole(Scalar),
+    Whole(ParamTextScalar),
     /// A param of a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits): the exact bytes of its pin.
     Exact {
         /// The pin's bytes, the value read from the text in its own format.
@@ -50,7 +50,7 @@ pub enum ParamText {
         /// Whether the param holds a value.
         some: bool,
         /// The payload, zero for `None`.
-        value: Scalar,
+        value: ParamTextScalar,
     },
     /// A `Logic<N>` param: the exact bytes of its pin, the planes `binary` and `value` its pattern lays out (`abi.md` P3), at any
     /// `N`.
@@ -62,7 +62,7 @@ pub enum ParamText {
 }
 
 /// The reading of one text, with the names the refusal uses.
-struct Reading<'a> {
+struct ParamTextReading<'a> {
     /// The design, whose arena names the variants of an enum.
     ir: &'a Ir,
     /// The param as the refusal names it, `<instance>.<param>`.
@@ -79,7 +79,7 @@ impl ParamText {
             .instance_at(&path.instance)
             .and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{}` names no param of the design", path.label()) })?;
-        let reading = Reading { ir, label: path.label(), text: text.trim() };
+        let reading = ParamTextReading { ir, label: path.label(), text: text.trim() };
         match &ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
             ValueType::Option(payload) => reading.option(payload),
@@ -94,14 +94,14 @@ impl ParamText {
     pub fn leaves(&self) -> Option<[(&'static str, LeafInput); 2]> {
         let ParamText::Option { some, value } = self else { return None };
         let payload = match value {
-            Scalar::Real(real) => LeafInput::Number(*real),
-            Scalar::Integer(integer) => LeafInput::Text(integer.to_string()),
+            ParamTextScalar::Real(real) => LeafInput::Number(*real),
+            ParamTextScalar::Integer(integer) => LeafInput::Text(integer.to_string()),
         };
         Some([("some", LeafInput::Number(f64::from(u8::from(*some)))), ("value", payload)])
     }
 }
 
-impl Reading<'_> {
+impl ParamTextReading<'_> {
     /// The text as the four-state pattern of a `Logic<N>` param `ty` (§22.1.4): `E0702` for a character outside `0 1 x z` or a
     /// length other than `N`.
     fn pattern(&self, ty: &ValueType) -> Result<ParamText, Failure> {
@@ -135,16 +135,16 @@ impl Reading<'_> {
     }
 
     /// The text as a value of the one-valued type `ty`.
-    fn scalar(&self, ty: &ValueType) -> Result<Scalar, Failure> {
+    fn scalar(&self, ty: &ValueType) -> Result<ParamTextScalar, Failure> {
         match ty {
-            ValueType::F64 => self.text.parse::<f64>().map(Scalar::Real).map_err(|_| self.refused("it is not a number".to_string())),
+            ValueType::F64 => self.text.parse::<f64>().map(ParamTextScalar::Real).map_err(|_| self.refused("it is not a number".to_string())),
             ValueType::Bool => match self.text {
-                "true" => Ok(Scalar::Real(1.0)),
-                "false" => Ok(Scalar::Real(0.0)),
+                "true" => Ok(ParamTextScalar::Real(1.0)),
+                "false" => Ok(ParamTextScalar::Real(0.0)),
                 _ => Err(self.refused("a `bool` is `true` or `false`".to_string())),
             },
-            integer if integer.is_integer() => self.integer(integer).map(Scalar::Integer),
-            ValueType::Enum(_) => self.variant(ty).map(Scalar::Integer),
+            integer if integer.is_integer() => self.integer(integer).map(ParamTextScalar::Integer),
+            ValueType::Enum(_) => self.variant(ty).map(ParamTextScalar::Integer),
             other => Err(self.refused(format!("a value of type {other} cannot be given as text"))),
         }
     }
@@ -177,10 +177,10 @@ impl Reading<'_> {
     /// `None`, or a value of the payload type, bare or as `Some(value)`.
     fn option(&self, payload: &ValueType) -> Result<ParamText, Failure> {
         if self.text == "None" {
-            return Ok(ParamText::Option { some: false, value: Scalar::Real(0.0) });
+            return Ok(ParamText::Option { some: false, value: ParamTextScalar::Real(0.0) });
         }
         let inner = self.text.strip_prefix("Some(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(self.text);
-        let reading = Reading { ir: self.ir, label: self.label.clone(), text: inner.trim() };
+        let reading = ParamTextReading { ir: self.ir, label: self.label.clone(), text: inner.trim() };
         if self.ir.is_composite_value(payload) {
             return Err(self.refused("the payload is a composite: set `some` and the leaves of `value`".to_string()));
         }
@@ -218,9 +218,9 @@ mod tests {
         // D24: decimal, `0x`, `0b` and `_` read; the range of the type decides.
         assert!(Texts::read(ValueType::UnsignedInteger(8), "0x_ff").is_err(), "a `_` first among the digits is no literal");
         for (text, wanted) in [("6", 6), ("0x1F", 31), ("0b101", 5), ("1_000", 1000)] {
-            assert_eq!(Texts::read(ValueType::UnsignedInteger(16), text).expect(text), ParamText::Whole(Scalar::Integer(wanted)), "{text}");
+            assert_eq!(Texts::read(ValueType::UnsignedInteger(16), text).expect(text), ParamText::Whole(ParamTextScalar::Integer(wanted)), "{text}");
         }
-        assert_eq!(Texts::read(ValueType::Integer(8), "-128").expect("the lowest i8"), ParamText::Whole(Scalar::Integer(-128)));
+        assert_eq!(Texts::read(ValueType::Integer(8), "-128").expect("the lowest i8"), ParamText::Whole(ParamTextScalar::Integer(-128)));
         for refused in ["256", "1.5", "1e1", "-1", "six"] {
             assert!(matches!(Texts::read(ValueType::UnsignedInteger(8), refused), Err(Failure::Host { code: "E0802", .. })), "{refused}");
         }
@@ -230,8 +230,8 @@ mod tests {
     fn an_integer_above_2_pow_53_is_read_exactly() {
         // PI-01 AC 4, D24: the literal is the value; no `f64` round trip rounds it.
         let wanted = 9_007_199_254_740_993_i128;
-        assert_eq!(Texts::read(ValueType::UnsignedInteger(64), "9007199254740993").expect("in range"), ParamText::Whole(Scalar::Integer(wanted)));
-        assert_eq!(Scalar::Integer(wanted).exact_real(), None, "an `f64` cannot hold it");
-        assert_eq!(Texts::read(ValueType::UnsignedInteger(64), "18446744073709551615").expect("the highest u64"), ParamText::Whole(Scalar::Integer(i128::from(u64::MAX))));
+        assert_eq!(Texts::read(ValueType::UnsignedInteger(64), "9007199254740993").expect("in range"), ParamText::Whole(ParamTextScalar::Integer(wanted)));
+        assert_eq!(ParamTextScalar::Integer(wanted).exact_real(), None, "an `f64` cannot hold it");
+        assert_eq!(Texts::read(ValueType::UnsignedInteger(64), "18446744073709551615").expect("the highest u64"), ParamText::Whole(ParamTextScalar::Integer(i128::from(u64::MAX))));
     }
 }

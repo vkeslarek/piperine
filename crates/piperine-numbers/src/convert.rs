@@ -7,7 +7,7 @@
 
 use super::format::{BinaryFormat, FloatClass};
 use super::limbs::{Limbs, ToLimbs};
-use super::wide::{WideInt, WideUInt};
+use super::wide::{WideInteger, WideUnsignedInteger};
 
 /// The owner of every `as` conversion among numeric widths.
 pub struct NumberConversion;
@@ -28,12 +28,12 @@ impl NumberConversion {
     }
 
     /// An unsigned integer of any width to the nearest float of `target`.
-    pub fn unsigned_to_float<const N: u32, const L: usize>(value: WideUInt<N, L>, target: BinaryFormat) -> u128 {
+    pub fn unsigned_to_float<const N: u32, const L: usize>(value: WideUnsignedInteger<N, L>, target: BinaryFormat) -> u128 {
         Self::integer_to_float(false, value.limbs(), target)
     }
 
     /// A signed integer of any width to the nearest float of `target`.
-    pub fn signed_to_float<const N: u32, const L: usize>(value: WideInt<N, L>, target: BinaryFormat) -> u128 {
+    pub fn signed_to_float<const N: u32, const L: usize>(value: WideInteger<N, L>, target: BinaryFormat) -> u128 {
         Self::integer_to_float(value.is_negative(), value.magnitude().limbs(), target)
     }
 
@@ -50,32 +50,32 @@ impl NumberConversion {
     }
 
     /// A float to an unsigned integer of `N` bits: truncate, clamp to `0..=2^N - 1`, NaN to 0.
-    pub fn float_to_unsigned<const N: u32, const L: usize>(source: BinaryFormat, pattern: u128) -> WideUInt<N, L> {
+    pub fn float_to_unsigned<const N: u32, const L: usize>(source: BinaryFormat, pattern: u128) -> WideUnsignedInteger<N, L> {
         match source.decode(pattern) {
             Some((negative, significand, exponent)) => match Self::truncated_magnitude(significand, exponent, N as u64 + 1) {
-                _ if negative => WideUInt::ZERO,
-                Some(magnitude) if magnitude.bit_length() <= N as u64 => WideUInt::from_limbs(&magnitude),
-                _ => WideUInt::maximum(),
+                _ if negative => WideUnsignedInteger::ZERO,
+                Some(magnitude) if magnitude.bit_length() <= N as u64 => WideUnsignedInteger::from_limbs(&magnitude),
+                _ => WideUnsignedInteger::maximum(),
             },
-            None if source.classify(pattern) == FloatClass::Infinite && !source.is_negative(pattern) => WideUInt::maximum(),
-            None => WideUInt::ZERO,
+            None if source.classify(pattern) == FloatClass::Infinite && !source.is_negative(pattern) => WideUnsignedInteger::maximum(),
+            None => WideUnsignedInteger::ZERO,
         }
     }
 
     /// A float to a signed integer of `N` bits: truncate, clamp to `-2^(N-1)..=2^(N-1) - 1`, NaN to 0.
-    pub fn float_to_signed<const N: u32, const L: usize>(source: BinaryFormat, pattern: u128) -> WideInt<N, L> {
-        let clamp = |negative: bool| if negative { WideInt::minimum() } else { WideInt::maximum() };
+    pub fn float_to_signed<const N: u32, const L: usize>(source: BinaryFormat, pattern: u128) -> WideInteger<N, L> {
+        let clamp = |negative: bool| if negative { WideInteger::minimum() } else { WideInteger::maximum() };
         match source.decode(pattern) {
             Some((negative, significand, exponent)) => match Self::truncated_magnitude(significand, exponent, N as u64 + 1) {
                 Some(magnitude) => {
                     let length = magnitude.bit_length();
                     let fits = length < N as u64 || (negative && length == N as u64 && magnitude.trailing_zero_bits() == N as u64 - 1);
-                    if fits { WideInt::from_magnitude(negative, WideUInt::from_limbs(&magnitude)) } else { clamp(negative) }
+                    if fits { WideInteger::from_magnitude(negative, WideUnsignedInteger::from_limbs(&magnitude)) } else { clamp(negative) }
                 }
                 None => clamp(negative),
             },
             None if source.classify(pattern) == FloatClass::Infinite => clamp(source.is_negative(pattern)),
-            None => WideInt::ZERO,
+            None => WideInteger::ZERO,
         }
     }
 }

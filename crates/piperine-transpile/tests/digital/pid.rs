@@ -14,7 +14,7 @@ use piperine_ir_fixtures::digital;
 use piperine_parity::buck_fixture::ByteInteger;
 use piperine_parity::mixed;
 
-use digital::{Buck, Dx, ValueAliases};
+use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 use mixed::{BuiltDesign, Seen};
 use piperine_ir_fixtures::mixed::TopDesign;
 
@@ -29,12 +29,12 @@ struct PidDesign;
 impl PidDesign {
     /// `if s < t0 { v0 } else if s < t1 { v1 } ... else { last }`, over the local `s` (a plain
     /// `u8`), the values built by `value`.
-    fn chain(x: &mut Dx<'_>, steps: &[(i128, i128)], last: i128, ty: &ValueType) -> piperine_ir::ExpressionId {
-        let make = |x: &mut Dx<'_>, v: i128| if *ty == BIT { x.boolean(v != 0) } else { x.integer(v, ty.clone()) };
+    fn chain(x: &mut DigitalExpressionBuilder<'_>, steps: &[(i128, i128)], last: i128, ty: &ValueType) -> piperine_ir::ExpressionId {
+        let make = |x: &mut DigitalExpressionBuilder<'_>, v: i128| if *ty == BIT { x.boolean(v != 0) } else { x.integer(v, ty.clone()) };
         let mut tail = make(x, last);
         for (limit, value) in steps.iter().rev() {
-            let s = x.local(0, ValueAliases::u(8));
-            let at = x.integer(*limit, ValueAliases::u(8));
+            let s = x.local(0, ValueAliases::unsigned(8));
+            let at = x.integer(*limit, ValueAliases::unsigned(8));
             let below = x.bin(BinaryOp::LessThan, s, at, BIT);
             let v = make(x, *value);
             tail = x.if_(below, v, tail, ty.clone());
@@ -63,17 +63,17 @@ impl PidDesign {
     /// edge `m` is at `m` periods: the `fall` with `n = s` writes the inputs of sample `s`.
     fn script_body(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Script", F, 1));
-        let (u8_, u10) = (ValueAliases::u(8), ValueAliases::u(10));
+        let (u8_, u10) = (ValueAliases::unsigned(8), ValueAliases::unsigned(10));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("run", BIT, CarrierRole::Out, Some(TypeConstant::Bool(PidReference::script(0).0)), F, 1, 30)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("target", u10.clone(), CarrierRole::Out, Some(TypeConstant::Integer(PidReference::script(0).1 as i128)), F, 1, 40)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("meas", u10.clone(), CarrierRole::Out, Some(TypeConstant::Integer(PidReference::script(0).2 as i128)), F, 1, 50)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("n", u8_.clone(), CarrierRole::Signal, Some(TypeConstant::Integer(0)), F, 2, 12)).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 5, 12);
+        let mut x = DigitalExpressionBuilder::new(b, F, 5, 12);
         let clk = x.carrier(0, BIT);
         let low = x.unary(UnaryOp::Not, clk, BIT);
         let fall = b.event(body, Event { source: EventSource::Changed(0), guard: Some(low), origin: Buck::origin(F, 5, 8) }).expect("a body this builder handed out");
-        let mut x = Dx::new(b, F, 6, 17);
+        let mut x = DigitalExpressionBuilder::new(b, F, 6, 17);
         let n = x.carrier(4, u8_.clone());
         let let_s = x.let_(0, n);
         x.at(7, 9);
@@ -97,13 +97,13 @@ impl PidDesign {
 
     fn design() -> BuiltDesign {
         let mut w = TopDesign::new();
-        let osc = Buck::oscillator(&mut w.b);
-        let script_body = PidDesign::script_body(&mut w.b);
-        let ramp = Buck::ref_ramp(&mut w.b);
-        let pid = Buck::pid(&mut w.b);
-        let (u10, u12) = (ValueAliases::u(10), ValueAliases::u(12));
+        let osc = Buck::oscillator(&mut w.builder);
+        let script_body = PidDesign::script_body(&mut w.builder);
+        let ramp = Buck::ref_ramp(&mut w.builder);
+        let pid = Buck::pid(&mut w.builder);
+        let (u10, u12) = (ValueAliases::unsigned(10), ValueAliases::unsigned(12));
         w.place("osc", osc, vec![TypeConstant::Real(IrReal::new(200e6))], &[("clk", BIT)]);
-        w.place("script", script_body, vec![], &[("clk", BIT), ("run", BIT), ("target", u10.clone()), ("meas", u10.clone()), ("script.n", ValueAliases::u(8))]);
+        w.place("script", script_body, vec![], &[("clk", BIT), ("run", BIT), ("target", u10.clone()), ("meas", u10.clone()), ("script.n", ValueAliases::unsigned(8))]);
         // tick, run, target, reference, at_target
         w.place("ramp", ramp, vec![], &[("clk", BIT), ("run", BIT), ("target", u10.clone()), ("reference", u10.clone()), ("at_target", BIT)]);
         // tick, run, reference, meas, duty, then the signals integ, deriv, e_prev
@@ -115,11 +115,11 @@ impl PidDesign {
                 ("clk", BIT),
                 ("run", BIT),
                 ("reference", u10),
-                ("meas", ValueAliases::u(10)),
+                ("meas", ValueAliases::unsigned(10)),
                 ("duty", u12),
-                ("pid.integ", ValueAliases::i(32)),
-                ("pid.deriv", ValueAliases::i(32)),
-                ("pid.e_prev", ValueAliases::i(16)),
+                ("pid.integ", ValueAliases::signed(32)),
+                ("pid.deriv", ValueAliases::signed(32)),
+                ("pid.e_prev", ValueAliases::signed(16)),
             ],
         );
         BuiltDesign::new(w.finish())
@@ -157,7 +157,7 @@ impl PidReference {
     /// reads the other's value from before the edge: the PID reads the reference the ramp committed
     /// at the previous sample (SPEC §9: a delay of exactly one sample).
     fn model() -> Vec<State> {
-        let mut s = State { reference: 0, duty: 0, integ: 0, deriv: 0, e_prev: 0 };
+        let mut s = State { reference: 0, duty: 0, integrator: 0, derivative: 0, error_prev: 0 };
         let mut states = Vec::new();
         for sample in 0..SAMPLES {
             let (run, target, meas) = PidReference::script(sample);
@@ -176,21 +176,21 @@ impl PidReference {
             };
             if !run {
                 // SPEC §6.4: not running resets the integrator, the derivative state and the output
-                s.integ = 0;
-                s.deriv = 0;
-                s.e_prev = 0;
+                s.integrator = 0;
+                s.derivative = 0;
+                s.error_prev = 0;
                 s.duty = 0;
             } else {
                 let e = (old_reference - meas).clamp(E_MIN, E_MAX);
                 let p = KP * e;
-                let d = (s.deriv >> D_SHIFT) + KD * (e - s.e_prev);
-                let u = (p + s.integ + d) >> Q_SHIFT;
+                let d = (s.derivative >> D_SHIFT) + KD * (e - s.error_prev);
+                let u = (p + s.integrator + d) >> Q_SHIFT;
                 let windup = (u > DUTY_MAX && e > 0) || (u < 0 && e < 0);
                 if !windup {
-                    s.integ = (s.integ + KI * e).clamp(0, DUTY_MAX << Q_SHIFT);
+                    s.integrator = (s.integrator + KI * e).clamp(0, DUTY_MAX << Q_SHIFT);
                 }
-                s.deriv = d;
-                s.e_prev = e;
+                s.derivative = d;
+                s.error_prev = e;
                 s.duty = u.clamp(0, DUTY_MAX);
             }
             states.push(s.clone());
@@ -221,9 +221,9 @@ impl PidObservation {
                 State {
                     reference: ByteInteger::decode(PidObservation::value_at(&reference, at), 2, false),
                     duty: ByteInteger::decode(PidObservation::value_at(&duty, at), 2, false),
-                    integ: ByteInteger::decode(PidObservation::value_at(&integ, at), 4, true),
-                    deriv: ByteInteger::decode(PidObservation::value_at(&deriv, at), 4, true),
-                    e_prev: ByteInteger::decode(PidObservation::value_at(&e_prev, at), 2, true),
+                    integrator: ByteInteger::decode(PidObservation::value_at(&integ, at), 4, true),
+                    derivative: ByteInteger::decode(PidObservation::value_at(&deriv, at), 4, true),
+                    error_prev: ByteInteger::decode(PidObservation::value_at(&e_prev, at), 2, true),
                 }
             })
             .collect()
@@ -235,9 +235,9 @@ impl PidObservation {
 struct State {
     reference: i32,
     duty: i32,
-    integ: i32,
-    deriv: i32,
-    e_prev: i32,
+    integrator: i32,
+    derivative: i32,
+    error_prev: i32,
 }
 
 /// SPEC §6.3 gains and limits (Q4 fixed point) and §6.4 clamps.
@@ -256,11 +256,11 @@ fn the_ramp_and_the_pid_follow_their_difference_equations() {
     // the script reaches what it is for, so a loop that did nothing could not match: both rails,
     // the integrator's hold while saturated, the resets, the ramp both ways
     assert!(expected.iter().any(|s| s.duty == DUTY_MAX), "saturates high");
-    assert!(expected.windows(2).any(|w| w[0].duty > 0 && w[1].duty == 0 && w[1].integ > 0), "saturates low with the integrator held");
-    assert!(expected.windows(2).any(|w| w[1].duty == DUTY_MAX && w[1].integ == w[0].integ && w[1].integ > 0), "holds the integrator at the top");
-    assert!(expected.iter().any(|s| s.integ == 0 && s.deriv == 0 && s.e_prev == 0 && s.reference == 0));
+    assert!(expected.windows(2).any(|w| w[0].duty > 0 && w[1].duty == 0 && w[1].integrator > 0), "saturates low with the integrator held");
+    assert!(expected.windows(2).any(|w| w[1].duty == DUTY_MAX && w[1].integrator == w[0].integrator && w[1].integrator > 0), "holds the integrator at the top");
+    assert!(expected.iter().any(|s| s.integrator == 0 && s.derivative == 0 && s.error_prev == 0 && s.reference == 0));
     assert!(expected.windows(2).any(|w| w[1].reference < w[0].reference && w[1].reference > 0), "the ramp goes down");
-    assert!(expected.iter().any(|s| s.e_prev == E_MIN) && expected.iter().any(|s| s.e_prev == E_MAX || s.e_prev > 100));
+    assert!(expected.iter().any(|s| s.error_prev == E_MIN) && expected.iter().any(|s| s.error_prev == E_MAX || s.error_prev > 100));
 
     let seen = PidDesign::design().run(1.0e-6, 1e-8);
     let observed = PidObservation::observed(&seen);

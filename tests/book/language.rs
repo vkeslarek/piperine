@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::{Field, FloatCell, FloatFormat, Overrides, WideCell};
+use piperine::{ApiRecordField, FloatCell, FloatFormat, RequestOverrides, WideCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -25,9 +25,9 @@ fn the_literal_forms_have_the_values_their_comments_give() {
     // language~afc884b8 "A
     // let may leave the type out. let r = 4.7k; has the type of its right side" (`r * c` is float arithmetic)
     let record = ValueFile::only(Chapter::read().marked("literals.msl", "language#1").run(ValueFile::transient()), "literals");
-    ValueFile::int(&record, "count", 1000);
-    ValueFile::int(&record, "mask", 255);
-    ValueFile::int(&record, "code", 12);
+    ValueFile::integer(&record, "count", 1000);
+    ValueFile::integer(&record, "mask", 255);
+    ValueFile::integer(&record, "code", 12);
     ValueFile::flag(&record, "ready", true);
     for (name, printed) in [("gain", "2.500000e0"), ("tiny", "1.500000e-3"), ("r", "4.700000e3"), ("c", "1.000000e-8"), ("tau", "4.700000e-5")] {
         Printed::holds(printed, Fields::real(&record, name), name);
@@ -38,9 +38,9 @@ fn the_literal_forms_have_the_values_their_comments_give() {
     for (name, value) in [("k", 4.7e3), ("n", 1e-8), ("m", 1e6), ("u", 1e-6)] {
         assert!((Fields::real(&scaled, name) / value - 1.0).abs() < 1e-12, "{name}: {:?}", scaled.fields);
     }
-    ValueFile::int(&scaled, "typed", 1);
-    ValueFile::int(&scaled, "octal", 15);
-    ValueFile::int(&scaled, "binary", 10);
+    ValueFile::integer(&scaled, "typed", 1);
+    ValueFile::integer(&scaled, "octal", 15);
+    ValueFile::integer(&scaled, "binary", 10);
 }
 
 #[test]
@@ -49,29 +49,29 @@ fn arithmetic_keeps_the_low_bits_and_as_converts_without_failing() {
     // types, and never fails" (every row of the chapter's table, NaN included)
     let record = ValueFile::only(Chapter::read().marked("arith.msl", "language#4").run(ValueFile::transient()), "arith");
     for (name, value) in [("wrapped", 4), ("below", 255), ("quotient", 3), ("shifted", 8), ("narrow", 44), ("signed", 65535), ("clamped", 255)] {
-        ValueFile::int(&record, name, value);
+        ValueFile::integer(&record, name, value);
     }
     Printed::holds("3.500000e0", Fields::real(&record, "ratio"), "ratio");
     Printed::holds("1.250000e2", Fields::real(&record, "half"), "half");
     ValueFile::flag(&record, "both", true);
     assert_eq!(Fields::real(&record, "over_zero"), f64::INFINITY, "a float division by zero is an infinity");
     let converted = ValueFile::written("", "let nan = 0.0 / 0.0; emit(\"r\", nan: nan as u8, low: -300.7 as i8, flag: true as u8, same: nan == nan, toward_zero: -7 / 2, i32_wraps: 2147483647 + 1, inverted: !0b1010_0101u8);");
-    ValueFile::int(&converted, "nan", 0);
-    ValueFile::int(&converted, "low", -128);
-    ValueFile::int(&converted, "flag", 1);
+    ValueFile::integer(&converted, "nan", 0);
+    ValueFile::integer(&converted, "low", -128);
+    ValueFile::integer(&converted, "flag", 1);
     ValueFile::flag(&converted, "same", false);
-    ValueFile::int(&converted, "toward_zero", -3);
-    ValueFile::int(&converted, "i32_wraps", -2147483648);
-    ValueFile::int(&converted, "inverted", 90);
+    ValueFile::integer(&converted, "toward_zero", -3);
+    ValueFile::integer(&converted, "i32_wraps", -2147483648);
+    ValueFile::integer(&converted, "inverted", 90);
     // language~3fa105cb "Any width is a type: a 3-bit duty word is a u3, a 10-bit converter code a u10": each
     // wraps at its own width
     let widths = ValueFile::written("", "let duty: u3 = 5; let code: u10 = 1000; emit(\"r\", duty: duty + 3, code: code + 24);");
-    ValueFile::int(&widths, "duty", 0);
-    ValueFile::int(&widths, "code", 0);
+    ValueFile::integer(&widths, "duty", 0);
+    ValueFile::integer(&widths, "code", 0);
     // language~84715108 "In arith.msl, change a + 10 to a + 100 and predict wrapped before you run" (94), and
     // the ratio the same exercise asks for: 4000 / 750
     let tried = ValueFile::written("fn parallel(a: f64, b: f64) -> f64 { a * b / (a + b) }\nfn series(a: f64, b: f64) -> f64 { a + b }", "let a: u8 = 250; emit(\"r\", wrapped: a + 100, ratio: series(1k, 3k) / parallel(1k, 3k));");
-    ValueFile::int(&tried, "wrapped", 94);
+    ValueFile::integer(&tried, "wrapped", 94);
     Printed::holds("5.333333e0", Fields::real(&tried, "ratio"), "series over parallel");
 }
 
@@ -106,12 +106,12 @@ fn blocks_ifs_and_matches_are_expressions_with_one_value() {
     for (name, printed) in [("level", "3.600000e0"), ("step", "1.000000e0")] {
         Printed::holds(printed, Fields::real(&record, name), name);
     }
-    ValueFile::int(&record, "code", 36);
-    ValueFile::int(&record, "grade", 2);
+    ValueFile::integer(&record, "code", 36);
+    ValueFile::integer(&record, "grade", 2);
     ValueFile::flag(&record, "inside", false);
     let scoped = ValueFile::written("", "let x = 2.0; let y = { let s = x * 10.0; s + 1.0 }; let outer = 5; { let outer = 1.5; emit(\"inner\", outer: outer); } emit(\"r\", y: y, outer: outer);");
     Printed::holds("2.100000e1", Fields::real(&scoped, "y"), "the block's last expression is its value");
-    ValueFile::int(&scoped, "outer", 5);
+    ValueFile::integer(&scoped, "outer", 5);
     let gone = ValueFile::refused("language~fb958b67", "", "{ let inner = 1; } emit(\"r\", x: inner);");
     assert_eq!(gone.first("E0161").message, "cannot find `inner` in this scope");
 }
@@ -131,7 +131,7 @@ fn constants_and_functions_compute_before_and_during_the_run() {
     // use a later constant"; 64-bit integers wrap at 64 bits
     let ordered = ValueFile::written("const H: f64 = 2.0 * V;\nconst V: f64 = 3.3;\nfn first() -> f64 { second() }\nfn second() -> f64 { H }", "let big: u64 = 18446744073709551615; emit(\"r\", h: first(), big: big + 2);");
     Printed::holds("6.600000e0", Fields::real(&ordered, "h"), "a constant computed from a later one, through two functions");
-    ValueFile::int(&ordered, "big", 1);
+    ValueFile::integer(&ordered, "big", 1);
     // "A function with no -> yields ()": it runs for what it writes
     let unit = Model::written("unit.msl", "fn say(x: f64) { emit(\"said\", x: x); }\nmodule Top() {}\ndigital for Top { on at(1u) { say(2.0); } }\n").run(ValueFile::transient()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(unit.stream("said").len(), 1, "{:?}", unit.records);
@@ -175,10 +175,10 @@ fn the_sum_below_listing_runs_with_the_literal_typed_by_its_use() {
     // T11 to T20, every local a place since value-semantics T2 and T3); `let total = 0` then `total += k` with `k: u32`
     // is a literal whose type the later use fixes (§1.4.4), so `total` is a `u32` and the sum of 0, 1, 2 and 3 is 6.
     let chapter = Chapter::read();
-    let overrides = Overrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..Overrides::default() };
+    let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let source = "module Top() { }\ndigital for Top { on at(1u) { emit(\"r\", s: sum_below(4)); } }\n";
     let record = ValueFile::only(chapter.wrapped("sum.msl", "", "language#13", source).run(overrides), "r");
-    ValueFile::int(&record, "s", 6);
+    ValueFile::integer(&record, "s", 6);
 }
 
 #[test]
@@ -204,12 +204,12 @@ fn floats_of_every_width_and_wide_integers_run() {
     // language~b0e5f677 "Running today: bool, integers of any width, f16, f32, f64 and f128, ...": the two models the status
     // box used to refuse run now, each emitting the value it was given
     let single = ValueFile::written("", "let x: f32 = 1.5; emit(\"r\", x: x);");
-    assert_eq!(Fields::of(&single, "x"), &Field::Float(FloatCell { format: FloatFormat::Single, bits: u128::from(1.5f32.to_bits()) }), "`f32` 1.5 is the bits of Rust's 1.5f32");
+    assert_eq!(Fields::of(&single, "x"), &ApiRecordField::Float(FloatCell { format: FloatFormat::Single, bits: u128::from(1.5f32.to_bits()) }), "`f32` 1.5 is the bits of Rust's 1.5f32");
     let wide = ValueFile::written("", "let x: u128 = 1; emit(\"r\", x: x);");
-    assert_eq!(Fields::of(&wide, "x"), &Field::Wide(WideCell { signed: false, width: 128, limbs: vec![1, 0] }), "a `u128` is wider than 64 bits: one exact value of two limbs, which reads as 1");
-    assert_eq!(match Fields::of(&wide, "x") { Field::Wide(cell) => cell.text(), other => panic!("{other:?}") }, "1");
+    assert_eq!(Fields::of(&wide, "x"), &ApiRecordField::Wide(WideCell { signed: false, width: 128, limbs: vec![1, 0] }), "a `u128` is wider than 64 bits: one exact value of two limbs, which reads as 1");
+    assert_eq!(match Fields::of(&wide, "x") { ApiRecordField::Wide(cell) => cell.text(), other => panic!("{other:?}") }, "1");
     let wider = ValueFile::written("", "let x: UInt<200> = 1; let y = x << 199u8; emit(\"r\", y: y);");
-    assert_eq!(Fields::of(&wider, "y"), &Field::Wide(WideCell { signed: false, width: 200, limbs: vec![0, 0, 0, 1 << 7] }), "2^199 over four limbs, one exact value");
+    assert_eq!(Fields::of(&wider, "y"), &ApiRecordField::Wide(WideCell { signed: false, width: 200, limbs: vec![0, 0, 0, 1 << 7] }), "2^199 over four limbs, one exact value");
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn e0909_e0905_and_e0903_a_literal_too_large_a_character_and_a_keyword_as_a_name
     let keyword = ValueFile::refused("language~80317e1d", "", "let module = 2; emit(\"r\", y: module);");
     assert_eq!(keyword.first("E0903").message, "`module` is a reserved keyword and cannot be used as an identifier");
     let raw = ValueFile::written("", "let r#module = 2; emit(\"r\", y: r#module);");
-    ValueFile::int(&raw, "y", 2);
+    ValueFile::integer(&raw, "y", 2);
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn e0903_mut_is_not_a_word_of_the_language() {
     assert_eq!(refused.first("E0903").message, "`mut` is a reserved keyword");
     assert_eq!(refused.first("E0903").help.as_deref(), Some("write the plain form `let x`: every local may be assigned"));
     let plain = ValueFile::written("", "let x = 5; x = 6; emit(\"r\", x: x);");
-    ValueFile::int(&plain, "x", 6);
+    ValueFile::integer(&plain, "x", 6);
 }
 
 #[test]

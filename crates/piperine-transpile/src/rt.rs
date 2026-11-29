@@ -85,7 +85,7 @@ pub mod widths;
 
 pub use numbers::half::Float16;
 pub use numbers::quad::Float128;
-pub use numbers::wide::{WideInt, WideUInt};
+pub use numbers::wide::{WideInteger, WideUnsignedInteger};
 pub use widths::{Convert, FloatRepr, IntegerRepr};
 ";
 

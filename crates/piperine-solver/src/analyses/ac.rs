@@ -5,9 +5,9 @@
 //! architecture D2). The sweep tunables travel as
 //! [`AcSweepAnalysisOptions`] arguments, and the shared
 //! [`Context`](crate::analyses::Context) carries what every analysis shares.
-use piperine_analog_solver::device::Ambient;
+use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;
 use crate::core::circuit::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -79,7 +79,7 @@ impl AcSweepAnalysisOptions {
 /// typically converges in a single step.
 pub struct AcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: Context,
+    pub context: AnalysisContext,
     pub dc_point: DcAnalysisResult,
     pub frequency: f64,
 }
@@ -95,7 +95,7 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
         self.assemble_device()
     }
 
-    fn netlist(&self) -> &piperine_analog_solver::netlist::Netlist {
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
 }
@@ -106,7 +106,7 @@ impl AcSystem<'_> {
     pub(crate) fn operating_vector(circuit: &CircuitInstance, dc_point: &DcAnalysisResult) -> Vec<f64> {
         let mut op = vec![0.0; circuit.netlist().max_index().map_or(0, |i| i + 1)];
         for reference in circuit.netlist().all_references() {
-            if let (Some(i), Some(v)) = (reference.idx(), dc_point.values().get(reference.variable())) {
+            if let (Some(i), Some(v)) = (reference.index(), dc_point.values().get(reference.variable())) {
                 op[i] = *v;
             }
         }
@@ -119,9 +119,9 @@ impl AcSystem<'_> {
     /// assembly. No reaction runs and no pin changes during a sweep.
     fn assemble_device(&mut self) -> crate::core::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = Self::operating_vector(self.circuit, &self.dc_point);
-        let amb = Ambient {
+        let amb = AssemblyAmbient {
             time: 0.0,
-            freq: self.frequency,
+            frequency: self.frequency,
             is_static: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
@@ -161,7 +161,7 @@ impl<'a> AcSolver<'a> {
     ///
     /// # Returns
     /// Initialized AC solver ready for frequency sweep
-    pub fn new(circuit: &'a mut CircuitInstance, context: Context) -> crate::core::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::core::result::Result<Self> {
         Self::observed_by(circuit, context, Default::default())
     }
 
@@ -170,10 +170,10 @@ impl<'a> AcSolver<'a> {
     /// The sweep itself evaluates nothing the host observes.
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,
-        context: Context,
+        context: AnalysisContext,
         host: crate::analyses::adapters::HostHooks,
     ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::raw::global::AC)?;
@@ -235,7 +235,7 @@ impl<'a> AcSolver<'a> {
 
             let mut values = HashMap::new();
             for reference in self.system.circuit.netlist().all_references() {
-                if let Some(idx) = reference.idx() {
+                if let Some(idx) = reference.index() {
                     values.insert(reference.variable().clone(), solution[idx]);
                 }
             }

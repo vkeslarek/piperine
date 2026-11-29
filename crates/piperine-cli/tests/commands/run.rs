@@ -413,7 +413,7 @@ fn run_prints_the_fatal_line_and_exits_1() {
 }
 
 #[test]
-fn a_fatal_run_prints_its_msg_and_exits_1() {
+fn a_fatal_run_prints_its_message_and_exits_1() {
     // HII-15 AC 1 (`std/io.msl`: `fatal` writes `sim` with `failed = true` and its `msg`): the
     // records already printed stay, the fatal line is the last of standard error, exit 1; the
     // same bench with `finish` instead is no failure and prints its table
@@ -475,14 +475,14 @@ struct CompositeRun {
     /// Standard output.
     stdout: String,
     /// The directory holding the written files.
-    dir: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 impl CompositeRun {
     /// `piperine run bench.msl` printing `print`; with `files`, writing a CSV, JSON Lines and a plot
     /// instead of printing the table and the records.
     fn of(print: &[&str], files: bool) -> CompositeRun {
-        let dir = ProjectDirectory::written(&[("bench.msl", COMPOSITES)]);
+        let directory = ProjectDirectory::written(&[("bench.msl", COMPOSITES)]);
         let mut args: Vec<String> = ["run", "bench.msl", "--analysis", "transient", "--stop", "1e-8", "--max-step", "1e-9"].iter().map(|s| s.to_string()).collect();
         for signal in print {
             args.extend(["--print".to_string(), signal.to_string()]);
@@ -491,13 +491,13 @@ impl CompositeRun {
             args.extend(["--csv", "out.csv", "--records", "out.jsonl", "--plot", "out.svg"].iter().map(|s| s.to_string()));
         }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &refs));
-        CompositeRun { stdout, dir }
+        let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(directory.path(), CompileCache::shared().path(), &refs));
+        CompositeRun { stdout, directory }
     }
 
     /// A file the run wrote.
     fn file(&self, name: &str) -> String {
-        std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_else(|e| panic!("no {name}: {e}"))
+        std::fs::read_to_string(self.directory.path().join(name)).unwrap_or_else(|e| panic!("no {name}: {e}"))
     }
 }
 
@@ -716,7 +716,7 @@ impl WidthRun {
         args.extend(extra.iter().map(|s| s.to_string()));
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let stdout = PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &refs));
-        CompositeRun { stdout, dir }
+        CompositeRun { stdout, directory: dir }
     }
 }
 

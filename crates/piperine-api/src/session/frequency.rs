@@ -5,7 +5,7 @@ use piperine_solver::prelude::{AcSweepAnalysisOptions, NodeIdentifier, NoiseAnal
 use super::run::AnalysisRun;
 use crate::failure::Failure;
 use crate::noise::{NoiseOutput, NoiseReport};
-use crate::request::Grid;
+use crate::request::RequestGrid;
 use crate::table::Table;
 
 /// Runs an `ac` or a `noise` request.
@@ -20,12 +20,12 @@ impl<'s> FrequencyRunner<'s> {
     }
 
     /// The sweep from `from` to `to` hertz on `grid`.
-    fn sweep(from: f64, to: f64, grid: Grid) -> AcSweepAnalysisOptions {
-        AcSweepAnalysisOptions { start_frequency: from, stop_frequency: to, steps: grid.steps(from, to), logarithmic: matches!(grid, Grid::PerDecade(_)) }
+    fn sweep(from: f64, to: f64, grid: RequestGrid) -> AcSweepAnalysisOptions {
+        AcSweepAnalysisOptions { start_frequency: from, stop_frequency: to, steps: grid.steps(from, to), logarithmic: matches!(grid, RequestGrid::PerDecade(_)) }
     }
 
     /// The `ac` sweep from `from` to `to` hertz.
-    pub(super) fn ac(self, from: f64, to: f64, grid: Grid) -> Result<Table, Failure> {
+    pub(super) fn ac(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let options = Self::sweep(from, to, grid);
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
@@ -34,7 +34,7 @@ impl<'s> FrequencyRunner<'s> {
     }
 
     /// The `noise` density of the output the run resolved, from `from` to `to` hertz.
-    pub(super) fn noise(self, from: f64, to: f64, grid: Grid) -> Result<Table, Failure> {
+    pub(super) fn noise(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, .. } = self.run;
         let probe = session.noise.as_ref().ok_or_else(|| Failure::Backend("a noise run resolved no output".into()))?;
         let (output_node, reference_node, output_flow) = match &probe.output {

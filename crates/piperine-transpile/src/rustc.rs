@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::error::Error;
+use crate::error::TranspileError;
 use crate::settings::Settings;
 
 /// A located compiler of an accepted version.
@@ -29,7 +29,7 @@ impl Rustc {
     /// The compiler `settings` names (`PIPERINE_RUSTC`), else `rustc` on `PATH`, asked for
     /// `-vV`. A compiler that cannot be run is `Error::NoCompiler`; one below [`Rustc::MINIMUM`]
     /// is `Error::CompilerTooOld`.
-    pub fn locate(settings: &Settings) -> Result<Rustc, Error> {
+    pub fn locate(settings: &Settings) -> Result<Rustc, TranspileError> {
         let (program, looked_for) = match &settings.rustc {
             Some(path) => (path.clone(), format!("PIPERINE_RUSTC={}", path.display())),
             None => (PathBuf::from("rustc"), "`rustc` on PATH".to_string()),
@@ -37,9 +37,9 @@ impl Rustc {
         let output = Command::new(&program)
             .arg("-vV")
             .output()
-            .map_err(|e| Error::NoCompiler { looked_for: format!("{looked_for}: {e}") })?;
+            .map_err(|e| TranspileError::NoCompiler { looked_for: format!("{looked_for}: {e}") })?;
         if !output.status.success() {
-            return Err(Error::NoCompiler { looked_for: format!("{looked_for}: `-vV` exited with {}", output.status) });
+            return Err(TranspileError::NoCompiler { looked_for: format!("{looked_for}: `-vV` exited with {}", output.status) });
         }
         let version_text = String::from_utf8_lossy(&output.stdout).into_owned();
         let release = version_text
@@ -49,7 +49,7 @@ impl Rustc {
             .unwrap_or("unknown")
             .to_string();
         if !Rustc::accepts(&release) {
-            return Err(Error::CompilerTooOld { found: release, required: Rustc::MINIMUM });
+            return Err(TranspileError::CompilerTooOld { found: release, required: Rustc::MINIMUM });
         }
         Ok(Rustc { program, version_text, builds: AtomicU32::new(0) })
     }
@@ -68,13 +68,13 @@ impl Rustc {
 
     /// Builds the `piperine_abi` library from `src` (its `lib.rs`) into `out`; the compiler's
     /// standard error, which holds any warning, on success.
-    pub fn rlib(&self, src: &Path, out: &Path) -> Result<String, Error> {
+    pub fn rlib(&self, src: &Path, out: &Path) -> Result<String, TranspileError> {
         self.build(src, out, &["--crate-type", "rlib", "--crate-name", "piperine_abi"], None)
     }
 
     /// Builds the design `src` into the `cdylib` `out`, linking the `rlib` built by
     /// [`Rustc::rlib`] as `piperine_abi`; the compiler's standard error on success.
-    pub fn cdylib(&self, src: &Path, extern_abi: &Path, out: &Path) -> Result<String, Error> {
+    pub fn cdylib(&self, src: &Path, extern_abi: &Path, out: &Path) -> Result<String, TranspileError> {
         self.build(src, out, &["--crate-type", "cdylib", "--crate-name", "design"], Some(extern_abi))
     }
 
@@ -83,7 +83,7 @@ impl Rustc {
         self.builds.load(Ordering::SeqCst)
     }
 
-    fn build(&self, src: &Path, out: &Path, kind: &[&str], extern_abi: Option<&Path>) -> Result<String, Error> {
+    fn build(&self, src: &Path, out: &Path, kind: &[&str], extern_abi: Option<&Path>) -> Result<String, TranspileError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         let mut command = Command::new(&self.program);
         command.args(Rustc::FLAGS).args(kind);
@@ -96,12 +96,12 @@ impl Rustc {
         command.arg(src).arg("-o").arg(out);
         let output = command
             .output()
-            .map_err(|e| Error::NoCompiler { looked_for: format!("{}: {e}", self.program.display()) })?;
+            .map_err(|e| TranspileError::NoCompiler { looked_for: format!("{}: {e}", self.program.display()) })?;
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if output.status.success() {
             Ok(stderr)
         } else {
-            Err(Error::CompileFailed { stderr, source: src.to_path_buf() })
+            Err(TranspileError::CompileFailed { stderr, source: src.to_path_buf() })
         }
     }
 }

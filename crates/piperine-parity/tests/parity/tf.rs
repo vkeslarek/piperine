@@ -6,22 +6,22 @@ use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
-use piperine_parity::ngspice::{Ngspice, Reference};
-use piperine_solver::prelude::{AnalogVariable, Context, TransferFunctionAnalysisOptions};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
+use piperine_solver::prelude::{AnalogVariable, AnalysisContext, TransferFunctionAnalysisOptions};
 
 /// A transfer-function twin compared with the reference on one backend.
 struct TfComparison;
 
 impl TfComparison {
-    fn compare(reference: &Reference, backend: Backend) {
+    fn compare(reference: &NgspiceReference, backend: Backend) {
         let mut bench = Bench::load_on("tf_divider", backend);
         let options = TransferFunctionAnalysisOptions { output: AnalogVariable::Node(bench.node("vout")), output_ref: None, input_source: bench.source("v1") };
         let result = bench
             .circuit()
-            .transfer_function(options, Context::default())
+            .transfer_function(options, AnalysisContext::default())
             .and_then(|mut solver| solver.solve())
             .unwrap_or_else(|error| panic!("tf_divider: the transfer does not solve on {}: {error}", backend.name()));
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         let rows = [
             ("transfer_function", "gain", result.gain),
             ("output_impedance_at_v(out)", "output_resistance", result.output_resistance),
@@ -49,7 +49,7 @@ fn tf_divider_through_a_session() {
     // HII-04 AC 2: the run keys `input = "v1"` and `output = "vout"`, the three rows of the table
     // against what ngspice prints
     let reference = Ngspice::from_environment().run("tf_divider");
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     for backend in BackendSelection::selected() {
         let table = HostRun::new("tf_divider", "tf", backend)
             .keys(|keys| {

@@ -6,20 +6,20 @@ use piperine_lang::msl::{Diagnostic, Span};
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 
-use super::{Given, Keys, RUN_KEYS, RunSpec, Source};
+use super::{RequestGiven, Keys, RUN_KEYS, RunSpec, RequestSource};
 use crate::failure::Failure;
 
 pub(super) type Key<'i> = Spanned<DeString<'i>>;
 pub(super) type Value<'i> = Spanned<DeValue<'i>>;
 
-impl Source {
+impl RequestSource {
     /// A `P0010` at `at` in this manifest.
     pub(super) fn fault(&self, at: Option<Span>, message: String, label: &str) -> Failure {
-        Source::fault_in(Some(self), at, message, label)
+        RequestSource::fault_in(Some(self), at, message, label)
     }
 
     /// A `P0010` at `at` in `source`, or with no span when there is no manifest or no span.
-    pub(super) fn fault_in(source: Option<&Source>, at: Option<Span>, message: String, label: &str) -> Failure {
+    pub(super) fn fault_in(source: Option<&RequestSource>, at: Option<Span>, message: String, label: &str) -> Failure {
         match (source, at) {
             (Some(s), Some(span)) => {
                 Failure::Request { diagnostic: Diagnostic::new("P0010", message, span, label), file: s.file.clone(), text: s.text.clone() }
@@ -62,11 +62,11 @@ impl Source {
             self.fault(Some(whole), message, &format!("expected {wants}"))
         };
         let v = value.get_ref();
-        let text = || v.as_str().map(|s| Given { value: s.to_string(), at }).ok_or_else(|| wrong("a string"));
-        let path = || v.as_str().map(|s| Given { value: PathBuf::from(s), at }).ok_or_else(|| wrong("a string"));
-        let flag = || v.as_bool().map(|b| Given { value: b, at }).ok_or_else(|| wrong("a boolean"));
-        let real = || Keys::number(v).map(|n| Given { value: n, at }).ok_or_else(|| wrong("a number"));
-        let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).map(|n| Given { value: n, at }).ok_or_else(|| wrong("a whole number"));
+        let text = || v.as_str().map(|s| RequestGiven { value: s.to_string(), at }).ok_or_else(|| wrong("a string"));
+        let path = || v.as_str().map(|s| RequestGiven { value: PathBuf::from(s), at }).ok_or_else(|| wrong("a string"));
+        let flag = || v.as_bool().map(|b| RequestGiven { value: b, at }).ok_or_else(|| wrong("a boolean"));
+        let real = || Keys::number(v).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a number"));
+        let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a whole number"));
         let strings = || {
             let array = v.as_array().ok_or_else(|| wrong("an array of strings"))?;
             array.iter().map(|e| e.get_ref().as_str().map(str::to_string)).collect::<Option<Vec<_>>>().ok_or_else(|| wrong("an array of strings"))
@@ -103,7 +103,7 @@ impl Source {
             "max_steps" => keys.max_steps = Some(count()?),
             "input" => keys.input = Some(text()?),
             "output" => keys.output = Some(text()?),
-            "wrt" => keys.wrt = Some(Given { value: strings()?, at }),
+            "wrt" => keys.with_respect_to = Some(RequestGiven { value: strings()?, at }),
             "period" => keys.period = Some(real()?),
             "tstab" => keys.tstab = Some(real()?),
             "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),

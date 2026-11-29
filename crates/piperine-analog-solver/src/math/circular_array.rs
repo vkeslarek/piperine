@@ -3,7 +3,7 @@
 //! allocation.
 use crate::math::iv::InitialValue;
 use crate::math::linear::AsIndex;
-use crate::math::num::Scalar;
+use crate::math::num::NumberScalar;
 use ndarray::{Array1, Array2, ArrayView1, ArrayViewMut1};
 use num_traits::Zero;
 
@@ -90,9 +90,9 @@ impl<V: Zero + Clone> CircularArrayBuffer2<V> {
     }
 }
 
-impl<V: Scalar> CircularArrayBuffer2<V> {
+impl<V: NumberScalar> CircularArrayBuffer2<V> {
     /// Overlays `initial_values` on the latest row of the history, pushed as a new row.
-    pub fn apply_iv<A: AsIndex>(&mut self, initial_values: Vec<InitialValue<A, V>>) {
+    pub fn apply_current_voltage<A: AsIndex>(&mut self, initial_values: Vec<InitialValue<A, V>>) {
         // Overlay the initial values on the latest state (e.g. user `ic`
         // on top of the DC point) rather than zeroing unrelated nodes.
         let base = self

@@ -704,7 +704,7 @@ T25 → T26 → T27
 ## Checks
 
 **C1** - The solver's manifest lists no workspace crate as a dev-dependency and no `rayon`, `rand_distr` or `piperine-ir` (SR-01, AC 1)
-Proof: run boundaries | test workspace_shape::solver_manifest_has_no_in_tree_dev_dependency ... ok
+Proof: run boundaries | test workspace_shape::solver_manifest_has_no_in_tree_development_dependency ... ok
 
 **C2** - Every test target of `piperine-solver` builds and every test passes with no other crate of the tree (SR-01, AC 2)
 Proof: `cargo test -p piperine-solver`

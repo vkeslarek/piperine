@@ -160,7 +160,7 @@ T5 → T6 → T7 → T8 → T9 → T10
 - [x] Two runs started from two threads have different directories, both gone after drop
 - [x] The first line of `ngspice --version` is kept on the `Golden`
 - [x] Tests with exactly these names pass in `cargo test -p piperine-parity --test harness`: `ngspice_runs_in_batch_in_an_empty_scratch_directory`, `each_run_has_its_own_scratch_removed_on_drop`, `a_failed_run_or_missing_export_names_the_fixture`, `parallel_runs_do_not_share_a_scratch_directory`
-- [x] Tests with exactly these names pass in `cargo test -p piperine-parity --lib`: `ngspice::tests::the_binary_comes_from_the_variable_or_the_path`, `ngspice::tests::a_missing_binary_fails_naming_the_opt_out`, `ngspice::tests::skip_passes_and_prints_one_line`
+- [x] Tests with exactly these names pass in `cargo test -p piperine-parity --lib`: `ngspice::tests::the_binary_comes_from_the_variable_or_the_path`, `ngspice::tests::a_missing_binary_fails_naming_the_exclusion`, `ngspice::tests::skip_passes_and_prints_one_line`
 - [x] Gate check passes: `cargo test -p piperine-parity`
 - [x] Test count: the tests named above, and no existing test removed
 
@@ -359,10 +359,10 @@ Proof: run twins | test the_corpus_holds_the_library_and_the_twins ... ok
 Proof: run twins | test every_twin_builds_without_diagnostics ... ok
 
 **C3** - The system SHALL name each node of a twin's top module as its `.cir` names it, so that `v(mid)` and `<Top>.mid` are the same quantity. (PAR-01, AC 3; T1)
-Proof: run twins | test top_nodes_carry_the_cir_names ... ok
+Proof: run bench | test twins::top_nodes_carry_the_circuit_names ... ok
 
 **C4** - The system SHALL leave every `.cir` file of `tests/ngspice/` byte-identical. (PAR-01, AC 4; T1)
-Proof: run twins | test the_cir_fixtures_are_byte_identical ... ok
+Proof: run bench | test twins::the_circuit_fixtures_are_byte_identical ... ok
 
 **C5** - WHEN `Bench::load` is given a twin's name THEN the system SHALL build the `Design` from `tests/ngspice/<name>.msl`, elaborate its one module that has no port, interpret the `Ir` and return the bound `CircuitInstance`. (PAR-02, AC 1; T5)
 Proof: run bench | test a_twin_loads_into_a_bound_circuit ... ok
@@ -371,7 +371,7 @@ Proof: run bench | test a_twin_loads_into_a_bound_circuit ... ok
 Proof: run bench | test a_failing_stage_is_named_with_its_diagnostics ... ok
 
 **C7** - The system SHALL give access to a node's value by the name the `.cir` uses and to a source's branch flow by the instance's name. (PAR-02, AC 3; T5)
-Proof: run bench | test nodes_and_sources_are_reached_by_cir_names ... ok
+Proof: run bench | test bench::nodes_and_sources_are_reached_by_circuit_names ... ok
 
 **C8** - WHEN a fixture is run THEN the system SHALL execute `ngspice -b <absolute path of the .cir>` with a new, empty scratch directory as its working directory. (PAR-03, AC 1; T3)
 Proof: run harness | test ngspice_runs_in_batch_in_an_empty_scratch_directory ... ok
@@ -395,7 +395,7 @@ Proof: run lib | test contract::tests::a_rejection_names_the_ngspice_version ...
 Proof: run lib | test ngspice::tests::the_binary_comes_from_the_variable_or_the_path ... ok
 
 **C15** - IF no binary is found THEN each parity test SHALL fail with a message that names what it looked for and the opt-out. (PAR-04, AC 2; T3)
-Proof: run lib | test ngspice::tests::a_missing_binary_fails_naming_the_opt_out ... ok
+Proof: run lib | test ngspice::tests::a_missing_binary_fails_naming_the_exclusion ... ok
 
 **C16** - WHERE `PIPERINE_NGSPICE` is set to `skip` each parity test SHALL pass without running ngspice and SHALL print one line `SKIP <fixture>: ngspice comparison disabled by PIPERINE_NGSPICE=skip`. (PAR-04, AC 3; T3)
 Proof: run lib | test ngspice::tests::skip_passes_and_prints_one_line ... ok
@@ -425,7 +425,7 @@ Proof: run op | test divider ... ok
 Proof: run op | test diode_series ... ok
 
 **C25** - WHEN the test `diode_iv` runs THEN the system SHALL set `v1.dc` to each of the 37 sweep values of the export, solve `Dc` at each, and compare the flow of `v1` with ngspice's `i(v1)` under `DC_CURRENT`. (PAR-06, AC 3; T7)
-Proof: run dc | test diode_iv ... ok
+Proof: run ac | test dc::diode_iv ... ok
 
 **C26** - WHEN the test `ac_rc` runs THEN the system SHALL run an `Ac` sweep over the 41 frequencies of the export and compare the magnitude of `v(out)` under `AC_MAGNITUDE` and its phase under `AC_PHASE`. (PAR-06, AC 4; T8)
 Proof: run ac | test ac_rc ... ok
@@ -440,7 +440,7 @@ Proof: run tran | test tran_rc ... ok
 Proof: run tran | test the_transient_step_cap_is_a_tenth_of_the_print_step ... ok
 
 **C30** - IF a `<name>.msl` under `tests/ngspice/` other than `devices.msl` has no `<name>.cir`, or no test function named `<name>` in a parity target, THEN the guard SHALL fail naming the file. (PAR-07, AC 1; T10)
-Proof: run corpus | test every_twin_has_a_cir_and_a_test ... ok
+Proof: run ac | test corpus::every_twin_has_a_circuit_and_a_test ... ok
 
 **C31** - IF a parity test target contains a comparison of an absolute difference with a numeric literal THEN the guard SHALL fail naming the file and the line. (PAR-07, AC 2; T10)
 Proof: run corpus | test a_literal_tolerance_in_a_parity_target_is_reported ... ok
@@ -452,10 +452,10 @@ Proof: run corpus | test the_guards_report_planted_text ... ok
 Proof: run twins | test the_current_source_twin_exists ... ok
 
 **C34** - WHEN the test `isrc_r` runs THEN the system SHALL compare `v(a)` with ngspice's under `DC_VOLTAGE`. (PAR-08, AC 2; T6)
-Proof: run op | test isrc_r ... ok
+Proof: run ac | test op::isrc_r ... ok
 
 **C39** - WHEN the test `diode_rev` runs THEN the system SHALL compare the flow of `v1` at each of the 20 rows of the -1 V to -20 V sweep with ngspice's `i(v1)` under `DC_CURRENT`, and a diode without the `gmin` shunt SHALL fail it. (PAR-08, AC 3; F1 fix)
-Proof: run dc | test diode_rev ... ok
+Proof: run ac | test dc::diode_rev ... ok
 
 **C35** - WHEN the golden value and the actual value are both exactly 0 THEN the system SHALL accept the pair. (PAR edge case 1; T2)
 Proof: run lib | test contract::tests::two_zeros_are_accepted ... ok

@@ -15,7 +15,7 @@ pub enum FloatClass {
     /// Plus or minus infinity.
     Infinite,
     /// Not a number.
-    NaN,
+    NotANumber,
 }
 
 /// The parameters of one binary interchange format.
@@ -79,7 +79,7 @@ impl BinaryFormat {
         let field = self.field(pattern);
         let fraction = self.fraction(pattern);
         if field == self.special_field() {
-            if fraction == 0 { FloatClass::Infinite } else { FloatClass::NaN }
+            if fraction == 0 { FloatClass::Infinite } else { FloatClass::NotANumber }
         } else if field == 0 {
             if fraction == 0 { FloatClass::Zero } else { FloatClass::Subnormal }
         } else {
@@ -101,7 +101,7 @@ impl BinaryFormat {
     pub fn decode(&self, pattern: u128) -> Option<(bool, u128, i64)> {
         let negative = self.is_negative(pattern);
         match self.classify(pattern) {
-            FloatClass::Infinite | FloatClass::NaN => None,
+            FloatClass::Infinite | FloatClass::NotANumber => None,
             FloatClass::Zero | FloatClass::Subnormal => Some((negative, self.fraction(pattern), self.minimum_exponent() as i64 - self.fraction_bits() as i64)),
             FloatClass::Normal => {
                 let significand = self.fraction(pattern) | 1u128 << self.fraction_bits();

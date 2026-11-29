@@ -16,10 +16,10 @@ mod step;
 mod transient;
 
 pub use sides::{
-    Accepted, Advance, AnalogSide, AnalysisKind, Attempt, Boundary, DiscreteSide, Horizon, InstantMode, LandingCause,
-    Observation, ObservationKind, Origin, Outcome, ProposalBound, Restart, Shadow, Tick,
+    SideAccepted, SideAdvance, AnalogSide, SideAnalysisKind, Attempt, SideBoundary, DiscreteSide, SideHorizon, InstantMode, SideLandingCause,
+    SideObservation, ObservationKind, SideOrigin, SideOutcome, ProposalBound, Restart, SideShadow, Tick,
 };
-pub use host::{HostCx, SetOutcome, Waiter};
+pub use host::{HostContext, SetOutcome, Waiter};
 pub use sink::Sink;
 pub use statistics::{InstantCause, StepEnd, StepStatistics, ZeroWidthCause};
 pub use step::{StepObserver, StepView};

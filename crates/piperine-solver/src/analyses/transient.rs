@@ -26,17 +26,17 @@ pub use system::{TransientSystem, UicClamp};
 
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::netlist::AnalogReference;
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use crate::core::circuit::CircuitInstance;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::iv::InitialValue;
 use piperine_analog_solver::math::linear::AsIndex;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
-use piperine_analog_solver::device::Ambient;
+use piperine_analog_solver::device::AssemblyAmbient;
 use crate::prelude::{TransientAnalysisResult, TransientStep};
 use std::collections::HashMap;
 
-use piperine_analog_solver::error::{Error, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
 use crate::analyses::adapters::{DigitalSide, Settled, TransientSide};
 use crate::core::result::{ReentryState, Result};
@@ -48,7 +48,7 @@ use step_control::TimeLoop;
 #[cfg(test)]
 mod step_tests {
     use super::*;
-    use crate::core::net::Net;
+    use crate::core::net::CoreNet;
     use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
     use std::sync::Arc;
 
@@ -61,12 +61,12 @@ mod step_tests {
         let digital = crate::core::result::DigitalNets::new(names, vec![vec![1, 1], vec![0, 1]]);
         let step = TransientStep::new(0.0, values).with_digital(digital);
 
-        let analog_net: Net = (&AnalogReference::new(var.clone(), 0)).into();
+        let analog_net: CoreNet = (&AnalogReference::new(var.clone(), 0)).into();
         assert_eq!(step.get_net(&analog_net), Some(1.25));
 
-        let digital_net = Net::digital(1, "top.clk");
+        let digital_net = CoreNet::digital(1, "top.clk");
         assert_eq!(step.digital_net(&digital_net), Some(&[0u8, 1][..]));
-        assert_eq!(step.digital_net(&Net::digital(0, "d0")), Some(&[1u8, 1][..]));
+        assert_eq!(step.digital_net(&CoreNet::digital(0, "d0")), Some(&[1u8, 1][..]));
         assert_eq!(step.digital_named("top.clk"), Some(&[0u8, 1][..]));
         // A digital net carries no analog value.
         assert_eq!(step.get_net(&digital_net), None);
@@ -75,7 +75,7 @@ mod step_tests {
         assert_eq!(step.digital_net(&analog_net), None);
 
         // Digital net past the recorded snapshot returns None.
-        assert_eq!(step.digital_net(&Net::digital(99, "x")), None);
+        assert_eq!(step.digital_net(&CoreNet::digital(99, "x")), None);
         assert_eq!(step.digital_named("x"), None);
     }
 }
@@ -116,7 +116,7 @@ impl<'a> TransientSolver<'a> {
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
     ) -> crate::core::result::Result<Self> {
         Self::with_plan(circuit, options, context, piperine_analog_solver::convergence::ConvergencePlan::default())
     }
@@ -127,13 +127,13 @@ impl<'a> TransientSolver<'a> {
     pub fn with_plan(
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,
-        context: Context,
+        context: AnalysisContext,
         plan: piperine_analog_solver::convergence::ConvergencePlan,
     ) -> crate::core::result::Result<Self> {
-        Context::init_global();
+        AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
         if options.keep == Keep::Last && (options.record_device_state || !options.probe_selection.requests.is_empty()) {
-            return Err(piperine_analog_solver::error::Error::simple(
+            return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
                 "`Keep::Last` keeps one step and cannot record device state: drop `record_device_state` \
                  and the `probe_selection`, or keep every step",
@@ -148,8 +148,8 @@ impl<'a> TransientSolver<'a> {
             context,
             time: options.start_time,
             phase: TrBdf2Phase::Trapezoidal,
-            h: options.dt,
-            prev_h: 0.0,
+            time_step: options.time_step,
+            prev_time_step: 0.0,
             jump: JumpPosition::None,
             last_read_jump: false,
             tfinal: options.stop_time,
@@ -200,13 +200,13 @@ impl<'a> TransientSolver<'a> {
         let bound = &circuit.abi;
         for (label, observable) in &selection.requests {
             let Some((terms, vars)) = bound.analog.observable_names(label) else {
-                return Err(piperine_analog_solver::error::Error::simple(
+                return Err(piperine_analog_solver::error::AnalogError::simple(
                     piperine_analog_solver::error::SolverDomain::Device,
                     format!("device `{label}` not found"),
                 ));
             };
             if !terms.contains(&observable.as_str()) && !vars.contains(&observable.as_str()) {
-                return Err(piperine_analog_solver::error::Error::simple(
+                return Err(piperine_analog_solver::error::AnalogError::simple(
                     piperine_analog_solver::error::SolverDomain::Device,
                     format!("device `{label}` has no observable `{observable}`"),
                 ));
@@ -244,7 +244,7 @@ impl<'a> TransientSolver<'a> {
     fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::core::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = Ambient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = AssemblyAmbient { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         let bound = &mut self.system.circuit.abi;
         bound.analog.push_stage(&x, amb)?;
         Ok(())
@@ -308,12 +308,12 @@ impl<'a> TransientSolver<'a> {
         result.stats.jump_steps = st.jump_steps;
         result.stats.jump_retakes = st.jump_retakes;
         result.stats.steps_at_max_step = st.steps_at_max_step;
-        result.stats.dt_min_floor_hits = st.dt_min_floor_hits;
+        result.stats.min_time_step_floor_hits = st.min_time_step_floor_hits;
         result.stats.floor_accepts = st.floor_accepts;
-        result.stats.dt_min = if st.dt_min_seen.is_finite() { st.dt_min_seen } else { 0.0 };
-        result.stats.dt_max = st.dt_max_seen;
-        result.stats.assembly_time_ns = self.solver.assembly_time_ns();
-        result.stats.solve_time_ns = self.solver.solve_time_ns();
+        result.stats.min_time_step = if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 };
+        result.stats.max_time_step = st.max_time_step_seen;
+        result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
+        result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
         result
     }
 
@@ -333,7 +333,7 @@ impl<'a> TransientSolver<'a> {
         // A circuit of devices with no unknown has no solution row.
         if let Some(latest_state) = self.solver.current_guess() {
             for reference in netlist.all_references() {
-                if let Some(idx) = reference.idx() {
+                if let Some(idx) = reference.index() {
                     values.insert(reference.variable().clone(), latest_state[idx]);
                 }
             }
@@ -361,7 +361,7 @@ impl<'a> TransientSolver<'a> {
     /// values and the `VAR` watches' accepted values, all of them when the
     /// selection is empty (`record_device_state`), else the requested ones.
     fn collect_instance_banks(
-        bound: &crate::core::bind::Bound,
+        bound: &crate::core::bind::BindBound,
         selection: &crate::core::introspect::ProbeSelection,
     ) -> HashMap<String, (Vec<f64>, Vec<f64>)> {
         let mut device_state = HashMap::new();
@@ -416,7 +416,7 @@ impl RunStart {
                 protocol.resume_at_tick(start, state.digital.now().0, samples);
                 for (net, bytes) in &self.rewrites {
                     if let crate::protocol::SetOutcome::Refused { reason } = protocol.set(*net, 0, bytes, None)? {
-                        return Err(Error::simple(
+                        return Err(AnalogError::simple(
                             SolverDomain::Transient,
                             format!("a host write made since the capture is refused at the re-entry: {reason}"),
                         ));
@@ -459,7 +459,7 @@ impl TransientSolver<'_> {
     /// operating point, whose start time must be a finite time at or after 0.
     fn reentry_point(&mut self) -> Result<Option<(TransientStep, std::sync::Arc<ReentryState>)>> {
         match self.reentry_state.take() {
-            None if !self.options.start_time.is_finite() || self.options.start_time < 0.0 => Err(Error::simple(
+            None if !self.options.start_time.is_finite() || self.options.start_time < 0.0 => Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
                     "the start time {:e} s is not a finite time at or after 0; a transient starts at a \
@@ -470,7 +470,7 @@ impl TransientSolver<'_> {
             None => Ok(None),
             Some(step) => {
                 let Some(state) = step.reentry().cloned() else {
-                    return Err(Error::simple(
+                    return Err(AnalogError::simple(
                         SolverDomain::Transient,
                         format!(
                             "the step at {:e} s carries no state of the device instances: \
@@ -490,7 +490,7 @@ impl TransientSolver<'_> {
         if let Some((_, state)) = resume
             && state.nets.names() != bound.digital.plan().nets.iter().map(|n| n.name.clone()).collect::<Vec<_>>()
         {
-            return Err(Error::simple(
+            return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 "the captured step belongs to another binding of this circuit (it was re-bound since)",
             ));
@@ -538,7 +538,7 @@ impl TransientSolver<'_> {
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
-        let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.spt) };
+        let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) };
         let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options);
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
         let outcome = nets
@@ -559,11 +559,11 @@ impl TransientSolver<'_> {
         let RunEnd { outcome, statistics, mut run } = end;
         outcome.map_err(|error| self.system.circuit.name_error(error))?;
         if self.options.keep == Keep::Last {
-            run.steps.push(self.full_snapshot(run.st.origin + run.st.current_time));
+            run.steps.push(self.full_snapshot(run.time_loop.origin + run.time_loop.current_time));
         }
         let bound = &self.system.circuit.abi;
         let nets = (0..bound.digital.plan().nets.len())
-            .map(|i| bound.digital.read_analog(piperine_digital_solver::net::NetId(i as u32)))
+            .map(|i| bound.digital.read_analog(piperine_digital_solver::net::DigitalNetId(i as u32)))
             .collect();
         let state = ReentryState {
             digital: bound.digital.checkpoint(),
@@ -575,7 +575,7 @@ impl TransientSolver<'_> {
         if let Some(last) = run.steps.last_mut() {
             last.set_reentry(Some(std::sync::Arc::new(state)));
         }
-        let mut result = self.finish_run(&run.st, run.steps);
+        let mut result = self.finish_run(&run.time_loop, run.steps);
         result.set_statistics(statistics);
         Ok(result)
     }

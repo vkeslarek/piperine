@@ -11,8 +11,8 @@ use piperine_lang::msl::format::Formatter;
 
 use crate::cli::Out;
 use crate::commands::Locate;
-use crate::exit::Exit;
-use crate::render::diagnostic::Report;
+use crate::exit::CliExit;
+use crate::render::diagnostic::DiagnosticReport;
 
 /// The directories of a project whose files `fmt` formats when none is named.
 const SOURCES: [&str; 2] = ["src", "benches"];
@@ -25,7 +25,7 @@ pub struct FmtCommand {
 }
 
 /// What became of one file.
-enum Outcome {
+enum FmtOutcome {
     /// Already formatted: nothing printed.
     Kept,
     /// Rewritten, or, with `--check`, would be.
@@ -38,18 +38,18 @@ impl FmtCommand {
     /// Exit 0 when every file is formatted (printing `formatted <path>` for each one rewritten,
     /// nothing when none was); exit 1 when a file failed, or, with `--check`, when one would
     /// change (printing `would format <path>`).
-    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> Exit {
-        let Some(files) = self.files(err) else { return Exit::Failed };
+    pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
+        let Some(files) = self.files(err) else { return CliExit::Failed };
         let mut failed = false;
         let mut differs = false;
         for (path, shown) in &files {
             match self.one(path, shown, out, err) {
-                Outcome::Kept => {}
-                Outcome::Differs => differs = true,
-                Outcome::Failed => failed = true,
+                FmtOutcome::Kept => {}
+                FmtOutcome::Differs => differs = true,
+                FmtOutcome::Failed => failed = true,
             }
         }
-        if failed || (self.check && differs) { Exit::Failed } else { Exit::Done }
+        if failed || (self.check && differs) { CliExit::Failed } else { CliExit::Done }
     }
 
     /// The files to format, each with the path a line names it by: the files named, as given;
@@ -63,14 +63,14 @@ impl FmtCommand {
             Ok(project) => project,
             Err(failure) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
-                let _ = Report::write(&failure, err);
+                let _ = DiagnosticReport::write(&failure, err);
                 return None;
             }
         };
         let mut files = Vec::new();
         for dir in SOURCES {
             let mut found = Vec::new();
-            if let Err(message) = FmtCommand::walk(&project.dir().join(dir), &mut found) {
+            if let Err(message) = FmtCommand::walk(&project.directory().join(dir), &mut found) {
                 let _ = writeln!(err, "error: {message}");
                 return None;
             }
@@ -81,7 +81,7 @@ impl FmtCommand {
             files
                 .into_iter()
                 .map(|path| {
-                    let relative = path.strip_prefix(project.dir()).unwrap_or(&path);
+                    let relative = path.strip_prefix(project.directory()).unwrap_or(&path);
                     let shown = relative.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
                     (path, shown)
                 })
@@ -110,7 +110,7 @@ impl FmtCommand {
     }
 
     /// Formats the file at `path`, named `shown` on every line about it.
-    fn one(&self, path: &Path, shown: &str, out: &Out, err: &mut dyn Write) -> Outcome {
+    fn one(&self, path: &Path, shown: &str, out: &Out, err: &mut dyn Write) -> FmtOutcome {
         let text = match std::fs::read(path).map(String::from_utf8) {
             Ok(Ok(text)) => text,
             Ok(Err(_)) => return FmtCommand::fail(err, &format!("{shown}: not UTF-8 text")),
@@ -126,7 +126,7 @@ impl FmtCommand {
             }
         };
         if formatted == text {
-            return Outcome::Kept;
+            return FmtOutcome::Kept;
         }
         let line = if self.check {
             format!("would format {shown}")
@@ -138,7 +138,7 @@ impl FmtCommand {
         };
         let mut out = out.borrow_mut();
         match writeln!(out, "{line}").and_then(|()| out.flush()) {
-            Ok(()) => Outcome::Differs,
+            Ok(()) => FmtOutcome::Differs,
             Err(e) => FmtCommand::fail(err, &format!("cannot write to standard output: {e}")),
         }
     }
@@ -160,9 +160,9 @@ impl FmtCommand {
         written
     }
 
-    fn fail(err: &mut dyn Write, message: &str) -> Outcome {
+    fn fail(err: &mut dyn Write, message: &str) -> FmtOutcome {
         // a closed standard error leaves nothing to tell; the file fails either way
         let _ = writeln!(err, "error: {message}");
-        Outcome::Failed
+        FmtOutcome::Failed
     }
 }

@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::project::Project;
-use piperine_solver::prelude::{Context, NodeIdentifier};
+use piperine_parity::project::ParityProject;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 
 /// The project files of `tests/boundary/`, with the dependency crate of devices.
 struct BoundaryProject;
@@ -17,9 +17,9 @@ impl BoundaryProject {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/buck/divider").join(file)
     }
 
-    fn project(root: &str) -> Project {
+    fn project(root: &str) -> ParityProject {
         let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("project-cache");
-        Project::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl")).cache(&cache)
+        ParityProject::new(&BoundaryProject::fixture(root)).dependency("devices", &BoundaryProject::fixture("devices/lib.msl")).cache(&cache)
     }
 }
 
@@ -29,7 +29,7 @@ fn a_project_with_a_dependency_crate_loads_and_runs() {
     assert!(running.compiled().report().warnings.is_empty(), "the generated source compiles with no warning");
     let mid = running.ir.node_at("Divider.mid").expect("the divider's mid node");
     let id = NodeIdentifier::Anonymous(mid.id().index());
-    let solved = running.circuit.dc(Context::default()).expect("dc").solve().expect("the operating point solves");
+    let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
     let actual = solved.get_node(&id).expect("v(mid)");
     // 10 V across 1 k over 3 k: v(mid) = 10 · 3k / (1k + 3k).
     let wanted = 10.0 * 3e3 / (1e3 + 3e3);

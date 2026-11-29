@@ -3,9 +3,9 @@
 use piperine_abi::device::Fault;
 use piperine_ir::{ValueEnvironment, Expression, ExpressionId, IrOrigin};
 
-use super::{Value, Walk};
+use super::{WalkValue, InterpreterWalk};
 
-impl<'a> Walk<'a> {
+impl<'a> InterpreterWalk<'a> {
     /// The `file:line:col` text of an origin.
     pub(super) fn origin(origin: &IrOrigin) -> String {
         format!("{}:{}:{}", origin.file, origin.line, origin.column)
@@ -109,13 +109,13 @@ impl<'a> Walk<'a> {
     }
 
     /// The name of the kind of a value, for a fault.
-    pub(super) fn kind(value: &Value) -> &'static str {
+    pub(super) fn kind(value: &WalkValue) -> &'static str {
         match value {
-            Value::Real(_) => "a real",
-            Value::Bool(_) => "a bool",
-            Value::Unit => "a unit",
-            Value::Unread => "a cell the function does not read",
-            Value::Closure(_) => "a closure (only `limit` calls one)",
+            WalkValue::Real(_) => "a real",
+            WalkValue::Bool(_) => "a bool",
+            WalkValue::Unit => "a unit",
+            WalkValue::Unread => "a cell the function does not read",
+            WalkValue::Closure(_) => "a closure (only `limit` calls one)",
         }
     }
 }

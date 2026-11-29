@@ -30,23 +30,23 @@ pub enum JumpPosition {
 
 /// One TR-BDF2 stage.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stage {
+pub struct DdtStage {
     pub phase: TrBdf2Phase,
     /// The full step `h` of the TR-BDF2 step this stage belongs to.
-    pub h: f64,
+    pub time_step: f64,
     /// The previous accepted step; 0 after a discontinuity (restart).
-    pub prev_h: f64,
+    pub prev_time_step: f64,
     /// Where the step stands relative to a jump.
     pub jump: JumpPosition,
 }
 
-impl Stage {
+impl DdtStage {
     /// The companion coefficients `(c0, c1, c2)` of this stage: the first-order ones of
     /// `TrBdf2::jump_coeffs` in the step that reads a jump, `TrBdf2::stage_coeffs` otherwise.
     pub(crate) fn coefficients(&self) -> (f64, f64, f64) {
         match self.jump {
-            JumpPosition::Reads => TrBdf2::jump_coeffs(self.phase, self.h),
-            JumpPosition::None | JumpPosition::After => TrBdf2::stage_coeffs(self.phase, self.h, self.prev_h),
+            JumpPosition::Reads => TrBdf2::jump_coefficients(self.phase, self.time_step),
+            JumpPosition::None | JumpPosition::After => TrBdf2::stage_coefficients(self.phase, self.time_step, self.prev_time_step),
         }
     }
 }
@@ -57,44 +57,44 @@ impl Stage {
 /// produced (an operating point, an initial condition).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct History {
-    q: [f64; 3],
-    i: [f64; 3],
+    charge: [f64; 3],
+    current: [f64; 3],
     len: usize,
 }
 
 impl History {
     /// Records the value of a converged solve and the companion current at it.
     pub fn push(&mut self, q: f64, i: f64) {
-        self.q = [q, self.q[0], self.q[1]];
-        self.i = [i, self.i[0], self.i[1]];
+        self.charge = [q, self.charge[0], self.charge[1]];
+        self.current = [i, self.current[0], self.current[1]];
         self.len = (self.len + 1).min(3);
     }
 
     /// The companion current `lookback` (1 to 3) solves back; 0 when the history is shorter.
     pub fn current_back(&self, lookback: usize) -> f64 {
-        if lookback <= self.len { self.i[lookback - 1] } else { 0.0 }
+        if lookback <= self.len { self.current[lookback - 1] } else { 0.0 }
     }
 
     /// The value `lookback` (1 to 3) solves back; 0 when the history is
     /// shorter, as a missing buffer row reads 0 in `C::load_transient`.
     pub fn back(&self, lookback: usize) -> f64 {
-        if lookback <= self.len { self.q[lookback - 1] } else { 0.0 }
+        if lookback <= self.len { self.charge[lookback - 1] } else { 0.0 }
     }
 
     /// The companion current `i = c0·q + c1·q₁ + c2·q₂` of a term whose value at the solve of `stage`
     /// is `q` (minus the previous derivative in a trapezoidal stage: the stored one after a jump step, the
     /// BDF2 re-derivation after a regular step); 0
     /// when the step is not positive.
-    pub fn companion_current(&self, stage: Stage, q: f64) -> f64 {
-        if stage.h <= 0.0 {
+    pub fn companion_current(&self, stage: DdtStage, q: f64) -> f64 {
+        if stage.time_step <= 0.0 {
             return 0.0;
         }
         let (c0, c1, c2) = stage.coefficients();
         let mut i = c0 * q + c1 * self.back(1) + c2 * self.back(2);
         if matches!(stage.phase, TrBdf2Phase::Trapezoidal) && stage.jump == JumpPosition::After {
             i -= self.current_back(1);
-        } else if matches!(stage.phase, TrBdf2Phase::Trapezoidal) && stage.prev_h > 0.0 {
-            let (d0, d1, d2) = TrBdf2::phase_coeffs(TrBdf2Phase::Bdf2, stage.prev_h);
+        } else if matches!(stage.phase, TrBdf2Phase::Trapezoidal) && stage.prev_time_step > 0.0 {
+            let (d0, d1, d2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, stage.prev_time_step);
             i -= d0 * self.back(1) + d1 * self.back(2) + d2 * self.back(3);
         }
         i
@@ -111,7 +111,7 @@ pub(crate) struct DdtStamp<'a> {
     /// The accepted values of the term.
     pub history: &'a History,
     /// The TR-BDF2 stage being stamped.
-    pub stage: Stage,
+    pub stage: DdtStage,
 }
 
 impl DdtStamp<'_> {
@@ -122,12 +122,12 @@ impl DdtStamp<'_> {
     /// with 0.
     pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
         let rows = FlowStamp::new(self.term, self.linear);
-        if self.stage.h <= 0.0 {
+        if self.stage.time_step <= 0.0 {
             rows.rows(0.0, 0.0, out);
             return;
         }
         let (c0, ..) = self.stage.coefficients();
-        let i = self.history.companion_current(self.stage, self.linear.v);
+        let i = self.history.companion_current(self.stage, self.linear.value);
         rows.rows(c0, c0 * self.linear.dot(x) - i, out);
     }
 }

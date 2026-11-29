@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Field, Overrides, Project as HostProject, Record, RecordSink, Session, Streams};
-use piperine_parity::project::Project;
+use piperine_api::{ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_parity::project::ParityProject;
 use piperine_parity::mixed::BuiltDesign;
 
 /// The models of `tests/stdlib_generic/` and what they record.
@@ -20,9 +20,9 @@ struct StdModels;
 
 impl StdModels {
     /// The project of the model file `file`.
-    fn project(file: &str) -> Project {
+    fn project(file: &str) -> ParityProject {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stdlib_generic").join(file);
-        Project::new(&path)
+        ParityProject::new(&path)
     }
 
     /// Every record of the transient of `top` of `file` up to `stop` seconds at `step`, decoded as the host decodes it.
@@ -41,7 +41,7 @@ impl StdModels {
     /// The real field `name` of `record`.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, Field::Real(value))) => *value,
+            Some((_, ApiRecordField::Real(value))) => *value,
             other => panic!("{name} is a real: {other:?}"),
         }
     }
@@ -49,7 +49,7 @@ impl StdModels {
     /// The integer field `name` of `record`.
     fn integer(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, Field::Int(value))) => (*value).into(),
+            Some((_, ApiRecordField::Integer(value))) => (*value).into(),
             other => panic!("{name} is an integer: {other:?}"),
         }
     }
@@ -58,7 +58,7 @@ impl StdModels {
     fn checks_named(records: &[Record], name: &str) -> Vec<(f64, bool)> {
         Self::of_stream(records, "checks")
             .into_iter()
-            .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, Field::Text(text))) if text == name))
+            .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, ApiRecordField::Text(text))) if text == name))
             .map(|record| (record.time, RecordFields::boolean(record, "pass")))
             .collect()
     }
@@ -241,7 +241,7 @@ impl InertialLabels {
     /// The variant name the `y` record holds.
     fn recorded(record: &Record) -> String {
         match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, Field::Variant(name))) => name.clone(),
+            Some((_, ApiRecordField::Variant(name))) => name.clone(),
             other => panic!("a y record holds a variant: {other:?}"),
         }
     }
@@ -301,7 +301,7 @@ fn the_water_model_boils_and_vaporizes() {
     let phases: Vec<(f64, String)> = StdModels::of_stream(&records, "phase")
         .iter()
         .map(|record| match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, Field::Variant(name))) => (record.time, name.clone()),
+            Some((_, ApiRecordField::Variant(name))) => (record.time, name.clone()),
             other => panic!("a phase record holds a variant: {other:?}"),
         })
         .collect();
@@ -507,7 +507,7 @@ fn noise_table_gives_the_interpolated_psd() {
     let table = [(1e3, 4e-18), (1e5, 1e-18), (5e5, 3e-18)];
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stdlib_generic/noise_table.msl");
     let project = HostProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = Overrides { top: Some("TableBench".into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..Overrides::default() };
+    let overrides = RequestOverrides { top: Some("TableBench".into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let dir = tempfile::tempdir().expect("a temp dir");
     let settings = piperine_transpile::Settings { rustc: None, cache: dir.path().to_path_buf() };

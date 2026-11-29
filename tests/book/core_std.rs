@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{Field, Overrides};
+use piperine::{ApiRecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -52,13 +52,13 @@ struct Commands;
 
 impl Commands {
     /// An operating point of the top `Top`.
-    fn operating_point() -> Overrides {
+    fn operating_point() -> RequestOverrides {
         Faulty::operating_point_of("Top")
     }
 
     /// A transient of the top `Top` to `stop`, printing every `print_step` seconds when given.
-    fn transient(stop: f64, print_step: Option<f64>) -> Overrides {
-        Overrides { print_step, ..Faulty::transient_of_top(stop, None) }
+    fn transient(stop: f64, print_step: Option<f64>) -> RequestOverrides {
+        RequestOverrides { print_step, ..Faulty::transient_of_top(stop, None) }
     }
 }
 
@@ -102,8 +102,8 @@ fn the_latch_takes_its_input_at_the_rising_edge() {
     let chapter = Chapter::read();
     let after = |data: &str| format!("module Top() {{ signal clk: Bit = false; signal d: Bit<u8>{data}; signal q: Bit<u8>; let l = Latch(clk, d, q); }}\ndigital for Top {{ on at(1u) {{ clk <- true; }} }}\n");
     let ran = chapter.wrapped("latch.msl", "", "core-std#4", &after(" = 5")).run(Commands::transient(3e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(ran.table.rows[0][3], piperine::Cell::Int(0), "before the edge, the initial value");
-    assert_eq!(ran.table.rows.last().expect("a last row")[3], piperine::Cell::Int(5), "after it, the input");
+    assert_eq!(ran.table.rows[0][3], piperine::TableCell::Integer(0), "before the edge, the initial value");
+    assert_eq!(ran.table.rows.last().expect("a last row")[3], piperine::TableCell::Integer(5), "after it, the input");
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn the_resolved_line_runs_on_its_nature() {
     let ran = chapter.wrapped("board.msl", "", "core-std#6", Bench::IRQ_BENCH).run(Commands::transient(4e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let rows = Rows::of(&ran.stream("line"), &["level", "strength"]);
     assert_eq!(rows, ["0 1 Pull", "1000 0 Strong", "3000 1 Pull"].map(str::to_string), "released, one request, the second request changes nothing, released again");
-    let listed = chapter.wrapped("board.msl", "", "core-std#6", Bench::IRQ_BENCH).run(Overrides { print_step: Some(0.5e-6), print: vec!["board.irq_n".to_string()], ..Commands::transient(4e-6, Some(0.5e-6)) }).unwrap_or_else(|failure| panic!("{failure}"));
+    let listed = chapter.wrapped("board.msl", "", "core-std#6", Bench::IRQ_BENCH).run(RequestOverrides { print_step: Some(0.5e-6), print: vec!["board.irq_n".to_string()], ..Commands::transient(4e-6, Some(0.5e-6)) }).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(
         DrivenCells::column(&listed.table, "Top.board.irq_n"),
         ["1 Pull", "1 Pull", "0 Strong", "0 Strong", "0 Strong", "0 Strong", "1 Pull", "1 Pull", "1 Pull"].map(str::to_string),
@@ -142,10 +142,10 @@ fn the_pad_drives_its_node_and_reads_it_back() {
     let after = format!("{}module Top() {{ signal d: Bit = true; signal q: Bit; signal n: Electrical; signal vdd: Electrical; let s = Vdc(vdd) {{ dc: 2.0 }}; let p = Pad(d, q, n, vdd); }}\ndigital for Top {{ on at(1u) {{ d <- false; }} }}\n", Bench::PARTS);
     let ran = chapter.wrapped("pad.msl", "", "core-std#7", &after).run(Commands::transient(4e-6, Some(1e-6))).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.real(0, "Top.n"), 2.0, "high drives the supply");
-    assert_eq!(ran.table.rows[0][2], piperine::Cell::Bool(true), "and `q` reads it high");
+    assert_eq!(ran.table.rows[0][2], piperine::TableCell::Bool(true), "and `q` reads it high");
     let last = ran.table.rows.len() - 1;
     assert!(ran.real(last, "Top.n").abs() < 1e-6, "low drives zero");
-    assert_eq!(ran.table.rows[last][2], piperine::Cell::Bool(false), "and `q` follows it");
+    assert_eq!(ran.table.rows[last][2], piperine::TableCell::Bool(false), "and `q` follows it");
 }
 
 #[test]
@@ -160,9 +160,9 @@ fn the_register_with_a_setup_check_runs() {
         let ran = chapter.wrapped("reg.msl", "", "core-std#8", &after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "core-std#8")));
         let checks = ran.stream("checks");
         assert_eq!(checks.len(), 1, "the check runs at the one rising edge: {text}");
-        assert_eq!(Fields::of(checks[0], "name"), &Field::Text("setup".to_string()));
+        assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("setup".to_string()));
         let age = 1e-6 - changed_at;
-        assert_eq!(Fields::of(checks[0], "pass"), &Field::Bool(age >= ts), "`d` was stable {age:e} s before the edge: {text}");
+        assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(age >= ts), "`d` was stable {age:e} s before the edge: {text}");
     }
 }
 
@@ -175,12 +175,12 @@ fn the_probe_writes_a_check_and_a_log_record() {
     let ran = chapter.wrapped("probe.msl", "", "core-std#9", after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
-    assert_eq!(Fields::of(checks[0], "name"), &Field::Text("ok_at_edge".to_string()));
-    assert_eq!(Fields::of(checks[0], "pass"), &Field::Bool(true));
+    assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("ok_at_edge".to_string()));
+    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(true));
     let logs = ran.stream("log");
     assert_eq!(logs.len(), 1);
-    assert_eq!(Fields::of(logs[0], "msg"), &Field::Text("edge".to_string()));
-    assert_eq!(Fields::of(logs[0], "severity"), &Field::Variant("Info".to_string()), "Severity::Info is read by its name (CV-22)");
+    assert_eq!(Fields::of(logs[0], "msg"), &ApiRecordField::Text("edge".to_string()));
+    assert_eq!(Fields::of(logs[0], "severity"), &ApiRecordField::Variant("Info".to_string()), "Severity::Info is read by its name (CV-22)");
 }
 
 #[test]
@@ -210,11 +210,11 @@ fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
     let stuck = ran.stream("stuck");
     assert_eq!(stuck.len(), 1);
     Printed::holds("3.500000e-6", stuck[0].time, "the fourth rising edge of a 1 MHz clock");
-    assert_eq!(Fields::of(stuck[0], "edges"), &Field::Int(3), "the count");
+    assert_eq!(Fields::of(stuck[0], "edges"), &ApiRecordField::Integer(3), "the count");
     let fatal = ran.stream("sim");
     assert_eq!(fatal.len(), 1, "one `sim` record");
-    assert_eq!(Fields::of(fatal[0], "failed"), &Field::Bool(true), "fatal marks the end as failed");
-    assert_eq!(Fields::of(fatal[0], "msg"), &Field::Text("busy was never released".to_string()));
+    assert_eq!(Fields::of(fatal[0], "failed"), &ApiRecordField::Bool(true), "fatal marks the end as failed");
+    assert_eq!(Fields::of(fatal[0], "msg"), &ApiRecordField::Text("busy was never released".to_string()));
     Printed::holds("3.500000e-6", ran.real(ran.table.rows.len() - 1, "time"), "the run ends at that instant");
 }
 
@@ -259,7 +259,7 @@ fn the_library_declares_the_noise_sources_and_the_monitors_only_report() {
     let ran = Model::written("never.msl", source).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
-    assert_eq!(Fields::of(checks[0], "pass"), &Field::Bool(false), "the property failed and the monitor reports it");
+    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(false), "the property failed and the monitor reports it");
 }
 
 #[test]

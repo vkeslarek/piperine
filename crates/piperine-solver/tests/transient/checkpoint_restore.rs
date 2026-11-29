@@ -27,7 +27,7 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::checkpoint_restore::{AGES, AgedDiode};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 
-use piperine_solver::abi::{ParamValue, Port};
+use piperine_solver::abi::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, Policy, Solver, TransientAnalysisOptions};
 
 /// Spec ABI-02/03/08: the sine-driven RC low-pass naturally overshoots its
@@ -45,7 +45,7 @@ fn transient_reject_drives_restore_accept_discards() {
         circuit::SineSource::module(),
         "vsin",
         &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(freq))],
-        &[Port::Node(top.clone()), Port::Node(gnd.clone())],
+        &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())],
     );
     CircuitBuilding::add_resistor(&mut b, "r1", r, &top, &mid);
     CircuitBuilding::add_capacitor(&mut b, "c1", c, &mid, &gnd);
@@ -135,8 +135,8 @@ impl DiodeCircuit {
         CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &src, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r1", 1000.0, &src, &anode);
         b.device(AgedDiode::module(), "d1", &[], &[
-            Port::Node(anode.clone()),
-            Port::Node(gnd),
+            BindPort::Node(anode.clone()),
+            BindPort::Node(gnd),
         ]);
         (b.build().expect("build"), anode)
     }

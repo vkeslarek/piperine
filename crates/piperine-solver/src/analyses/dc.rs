@@ -1,10 +1,10 @@
 //! DC operating point (`.op`): the Newton driver (`DcSystem`/`DcSolver`) over
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
-use piperine_analog_solver::device::{Ambient, AssemblySnapshot};
+use piperine_analog_solver::device::{AssemblyAmbient, AssemblySnapshot};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
-use crate::analyses::Context;
+use crate::analyses::AnalysisContext;
 use piperine_analog_solver::tolerances::Policy;
 use crate::core::circuit::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -25,7 +25,7 @@ use std::collections::HashMap;
 /// convergence checking, damping, and Safe Operating Area (SOA) violation detection.
 pub struct DcSystem<'a> {
     pub circuit: &'a mut CircuitInstance,
-    pub context: Context,
+    pub context: AnalysisContext,
     /// Extra node-to-ground conductance for **gmin stepping** (SPICE homotopy):
     /// 0 in normal operation, ramped large → 0 by [`DcSolver::solve_gmin_stepping`]
     /// so each intermediate problem is diagonally dominant. Owned here, not in
@@ -34,7 +34,7 @@ pub struct DcSystem<'a> {
     /// Forced-source scale for **source stepping** (SPICE homotopy): 1.0 in
     /// normal operation, ramped 0 → 1 by [`DcSolver::solve_source_stepping`].
     /// Read by the devices as the `SOURCE_SCALE` ambient input.
-    pub src_scale: f64,
+    pub source_scale: f64,
     /// UIC hold clamps (ngspice `CKTsetIC`): stamped only by the transient
     /// driver's internal t=0 solve — empty for a standalone DC analysis.
     pub uic_clamps: Vec<crate::analyses::transient::UicClamp>,
@@ -53,7 +53,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         self.assemble_device(state)
     }
 
-    fn netlist(&self) -> &piperine_analog_solver::netlist::Netlist {
+    fn netlist(&self) -> &piperine_analog_solver::netlist::AnalogNetlist {
         self.circuit.netlist()
     }
 
@@ -111,13 +111,13 @@ impl DcSystem<'_> {
 
     /// The coordinates of an equilibrium solve (abi.md §4.2): `STATIC`, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
-    pub(crate) fn ambient(&self) -> Ambient {
-        Ambient {
+    pub(crate) fn ambient(&self) -> AssemblyAmbient {
+        AssemblyAmbient {
             time: self.time,
-            freq: 0.0,
+            frequency: 0.0,
             is_static: true,
             gmin: self.context.tolerances.gmin + self.gmin_extra,
-            source_scale: self.src_scale,
+            source_scale: self.source_scale,
         }
     }
 
@@ -176,8 +176,8 @@ pub struct DcSolver<'a> {
 }
 
 impl<'a> DcSolver<'a> {
-    pub fn new(circuit: &'a mut CircuitInstance, mut context: Context) -> crate::core::result::Result<Self> {
-        Context::init_global();
+    pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::core::result::Result<Self> {
+        AnalysisContext::initialize_global();
         let bound = &circuit.abi;
         bound.tighten(&mut context.tolerances);
         circuit.setup_all(&context)?;
@@ -189,7 +189,7 @@ impl<'a> DcSolver<'a> {
             circuit,
             context,
             gmin_extra: 0.0,
-            src_scale: 1.0,
+            source_scale: 1.0,
             time: 0.0,
             uic_clamps: Vec::new(),
         };
@@ -220,7 +220,7 @@ impl<'a> DcSolver<'a> {
     /// The first Newton iterate of an operating point of `circuit` (Part V §16 step 3): the host's
     /// nodeset, and for each node it names no value of, the node's own `= value` (`Bound::holds`);
     /// a node with neither starts from zero.
-    fn start_values(circuit: &CircuitInstance, context: &Context) -> Vec<InitialValue<AnalogReference, f64>> {
+    fn start_values(circuit: &CircuitInstance, context: &AnalysisContext) -> Vec<InitialValue<AnalogReference, f64>> {
         let mut start = context.nodeset.clone();
         let bound = &circuit.abi;
         for hold in &bound.holds {
@@ -233,7 +233,7 @@ impl<'a> DcSolver<'a> {
 
     /// The operating point of another analysis (`global::AC` or `global::NOISE`): the same solve,
     /// its digital side carrying the caller's analysis global instead of `DC` (§11.1.1, FIX-11).
-    pub fn under(circuit: &'a mut CircuitInstance, context: Context, analysis: u32) -> crate::core::result::Result<Self> {
+    pub fn under(circuit: &'a mut CircuitInstance, context: AnalysisContext, analysis: u32) -> crate::core::result::Result<Self> {
         let mut dc = Self::new(circuit, context)?;
         dc.analysis = analysis;
         Ok(dc)
@@ -318,7 +318,7 @@ impl<'a> DcSolver<'a> {
         let mut values = HashMap::new();
         if let Some(solution) = solution {
             for reference in self.system.circuit.netlist().all_references() {
-                if let Some(i) = reference.idx() {
+                if let Some(i) = reference.index() {
                     values.insert(reference.variable().clone(), solution[i]);
                 }
             }
@@ -328,8 +328,8 @@ impl<'a> DcSolver<'a> {
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);
         result.stats.homotopy_levels = self.newton_calls.saturating_sub(1);
-        result.stats.assembly_time_ns = self.solver.assembly_time_ns();
-        result.stats.solve_time_ns = self.solver.solve_time_ns();
+        result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
+        result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
         Ok(result)
     }
 
@@ -352,8 +352,8 @@ impl HomotopyDriver for DcSolver<'_> {
         self.system.gmin_extra = g;
     }
 
-    fn set_src_scale(&mut self, s: f64) {
-        self.system.src_scale = s;
+    fn set_source_scale(&mut self, s: f64) {
+        self.system.source_scale = s;
     }
 
     fn gmin_floor(&self) -> f64 {

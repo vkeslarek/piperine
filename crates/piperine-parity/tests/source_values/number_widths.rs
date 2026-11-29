@@ -460,8 +460,8 @@ struct Vectors;
 
 /// One row: the inputs (one or two binary128 patterns, or a pattern and an `i32` exponent) and the expected pattern.
 struct VectorRow {
-    x: u128,
-    y: Option<String>,
+    input: u128,
+    output: Option<String>,
     expected: u128,
 }
 
@@ -476,8 +476,8 @@ impl Vectors {
             .map(|line| {
                 let fields: Vec<&str> = line.split('\t').collect();
                 match fields.as_slice() {
-                    [x, expected] => VectorRow { x: bits(x), y: None, expected: bits(expected) },
-                    [x, y, expected] => VectorRow { x: bits(x), y: Some((*y).to_string()), expected: bits(expected) },
+                    [x, expected] => VectorRow { input: bits(x), output: None, expected: bits(expected) },
+                    [x, y, expected] => VectorRow { input: bits(x), output: Some((*y).to_string()), expected: bits(expected) },
                     other => panic!("a row of {function}.tsv has {} fields", other.len()),
                 }
             })
@@ -505,8 +505,8 @@ impl VectorTable {
             let step = rows.len() / Self::PER_METHOD;
             for (k, row) in rows.iter().step_by(step).take(Self::PER_METHOD).enumerate() {
                 let x = format!("x_{method}_{k}");
-                inputs.push((x.clone(), "f128".to_string(), Self::text(row.x)));
-                let expression = match (&row.y, function) {
+                inputs.push((x.clone(), "f128".to_string(), Self::text(row.input)));
+                let expression = match (&row.output, function) {
                     (Some(exponent), "powi") => format!("{x}.powi({exponent})"),
                     (Some(y), _) => {
                         let y_name = format!("y_{method}_{k}");
@@ -761,7 +761,7 @@ impl WideTable {
 }
 
 #[test]
-fn wide_integers_wrap_modulo_two_to_the_n_in_every_operation() {
+fn wide_integers_wrap_modulo_two_to_the_width_in_every_operation() {
     // CV-32 AC 1, §1 rule 6: at 65, 100, 128, 200 and 1000 bits every operator wraps modulo 2^N, a shift of the width or
     // more gives 0 (or the sign), `/` truncates and `%` takes the dividend's sign, every H.1 method and `as` gives the
     // value `num-bigint` gives reduced to the type, and a `Bit<UInt<200>>` pin is one `U64` field of count 4

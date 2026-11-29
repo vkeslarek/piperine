@@ -96,7 +96,7 @@ every adversarial input I wrote. Passing-check hiding never changes a `test` ver
 | C81 | `piperine-api analyses.rs` `a_dc_sweep_has_one_row_per_point` | yes - on 0..10 by 2.5 (and 3.0, and a downward sweep) rather than the 0..1 by 0.25 the check names; first column and every point asserted |
 | C82 | `piperine-api analyses.rs` `an_ac_sweep_has_mag_and_phase_in_degrees` | no - asserts the 1 kHz phase in (-2, 0), not within 1e-2 of -0.5729 (F5); degrees are held by C87 and the 10 MHz bound |
 | C83 | `piperine-api lib` `a_dc_sweep_needs_its_four_keys_and_a_step_toward_to` | yes - exact values |
-| C84 | `piperine-api lib` `per_decade_gives_round_n_log10_plus_one_points` | yes - exact values |
+| C84 | `piperine-api lib` `per_decade_gives_round_count_log10_plus_one_points` | yes - exact values |
 | C85 | `piperine-api lib` `an_ac_grid_is_exactly_one_of_two_and_its_range_is_ordered` | yes - exact values |
 | C86 | `piperine-api analyses.rs` `points_sweeps_linearly` | yes - spec tolerances, both backends where named |
 | C87 | `piperine-api analyses.rs` `the_rc_corner_is_minus_3_db_and_minus_45_degrees` | yes - spec tolerances, both backends where named |

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use piperine_parity::mixed::BuiltDesign;
-use piperine_parity::project::Project as ParityProject;
+use piperine_parity::project::ParityProject as ParityProject;
 
 use crate::suite::{IntegratedPackage, Suite};
 
@@ -17,13 +17,13 @@ impl Designs {
     /// The top of the run `run`, from the package's manifest.
     fn top_of(run: &str) -> String {
         let project = IntegratedPackage::project();
-        let spec = project.request(Some(run), &piperine::Overrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
+        let spec = project.request(Some(run), &piperine::RequestOverrides::default()).unwrap_or_else(|failure| panic!("{run}: {failure}"));
         spec.top.unwrap_or_else(|| panic!("the run `{run}` names a top"))
     }
 
     /// `top` of the package's root crate, elaborated and compiled once.
     fn build(top: &str) -> BuiltDesign {
-        let root = IntegratedPackage::dir().join("src/lib.msl");
+        let root = IntegratedPackage::directory().join("src/lib.msl");
         let ir = ParityProject::new(&root).elaborate(top).unwrap_or_else(|rejection| panic!("{rejection}"));
         BuiltDesign::new(ir)
     }
@@ -73,7 +73,7 @@ fn opening_every_run_leaves_only_the_package_sources() {
     let sessions: Vec<_> = IntegratedPackage::RUNS.iter().map(|run| IntegratedPackage::open(run, cache.path())).collect();
     let mut expected: BTreeSet<PathBuf> = ["Piperine.toml", "src/lib.msl"].map(PathBuf::from).into();
     expected.extend(IntegratedPackage::RUNS.iter().map(|run| PathBuf::from(format!("src/{run}.msl"))));
-    assert_eq!(IntegratedPackage::files(&IntegratedPackage::dir()), expected);
+    assert_eq!(IntegratedPackage::files(&IntegratedPackage::directory()), expected);
     drop(sessions);
 }
 

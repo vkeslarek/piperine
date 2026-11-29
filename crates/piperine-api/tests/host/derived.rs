@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Cell, Failure, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -49,25 +49,25 @@ impl DerivedSource {
 struct DerivedSession;
 
 impl DerivedSession {
-    fn open(text: &str, overrides: Overrides) -> Session {
+    fn open(text: &str, overrides: RequestOverrides) -> Session {
         DerivedSession::open_with(text, overrides, &CompileCache::shared().settings())
     }
 
     /// [`open`] building into `settings`' cache.
-    fn open_with(text: &str, overrides: Overrides, settings: &Settings) -> Session {
+    fn open_with(text: &str, overrides: RequestOverrides, settings: &Settings) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = if overrides.print.is_empty() { vec!["b".into()] } else { overrides.print.clone() };
         let backend = overrides.backend.clone().or(Some("rust".into()));
-        let overrides = Overrides { backend, top: Some("Top".into()), print, ..overrides };
+        let overrides = RequestOverrides { backend, top: Some("Top".into()), print, ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"))
     }
 
-    fn op() -> Overrides {
-        Overrides { analysis: Some("op".into()), ..Overrides::default() }
+    fn op() -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }
     }
 
     fn run(session: &mut Session) -> Result<Table, Failure> {
@@ -75,8 +75,8 @@ impl DerivedSession {
     }
 
     /// A transient to 3 us with a row each microsecond, printing `b` and the param `q`.
-    fn product_run() -> Overrides {
-        Overrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), print: vec!["b".into(), "Top.q".into()], ..Overrides::default() }
+    fn product_run() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), print: vec!["b".into(), "Top.q".into()], ..RequestOverrides::default() }
     }
 }
 
@@ -84,9 +84,9 @@ impl DerivedSession {
 struct DerivedReading;
 
 impl DerivedReading {
-    fn real(cell: &Cell) -> f64 {
+    fn real(cell: &TableCell) -> f64 {
         match cell {
-            Cell::Real(v) => *v,
+            TableCell::Real(v) => *v,
             other => panic!("a real, found {other:?}"),
         }
     }
@@ -120,11 +120,11 @@ impl DirectoryWalk {
 }
 
 #[test]
-fn the_s2_probe_prints_three_quarters() {
+fn the_scenario_2_probe_prints_three_quarters() {
     // HII-18 AC 1 and 6: `--param Top.m.rr=3000` reaches the child (`r = rr`): the middle node is
     // 3000 / (3000 + 1000) = 0.75 (it was 0.5 with the child at its elaborated 1k); with no `set`
     // the design prints what it always printed, 0.5 (HII-20 AC 3)
-    let mut set = DerivedSession::open(&DerivedSource::source("rr", "1k"), Overrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
+    let mut set = DerivedSession::open(&DerivedSource::source("rr", "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
     let table = DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.75, "rr = 3000");
     let mut plain = DerivedSession::open(&DerivedSource::source("rr", "1k"), DerivedSession::op());
@@ -135,7 +135,7 @@ fn the_s2_probe_prints_three_quarters() {
 #[test]
 fn a_sweep_recomputes_the_child_at_each_point() {
     // HII-18 AC 2: three points of `rr`, three different rows: r / (r + 1k) for 1k, 2k, 3k
-    let sweep = Overrides { analysis: Some("dc".into()), sweep: Some("Top.m.rr".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), ..Overrides::default() };
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.m.rr".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::source("rr", "1k"), sweep);
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     let rows: Vec<f64> = table.rows.iter().map(|r| DerivedReading::real(&r[1])).collect();
@@ -149,7 +149,7 @@ fn a_sweep_recomputes_the_child_at_each_point() {
 fn a_timed_set_recomputes_at_the_same_instant() {
     // HII-18 AC 3: `rr = 3000` at 1.5 us: the grid rows at 0 and 1 us hold 0.5, the rows at 2 and
     // 3 us hold 0.75, so the child moved with its parent at that instant
-    let tran = Overrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..Overrides::default() };
+    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::source("rr", "1k"), tran);
     session.set_at("Top.m.rr", 3000.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
@@ -222,7 +222,7 @@ const DEFINITION_DESIGN: &str = "module Scale(in a: Bit<f64>, out y: Bit<f64>) {
 fn a_definition_is_recomputed_at_the_set() {
     // HII-19 AC 2: `y = a * k` with `a = 4`: 8 while `k = 2`; `k = 5` at 1.5 us recomputes the
     // definition at that instant: the grid rows at 0 and 1 us hold 8, the rows at 2 and 3 us hold 20
-    let tran = Overrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), print: vec!["y".into()], ..Overrides::default() };
+    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), print: vec!["y".into()], ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&format!("{PARTS}{DEFINITION_DESIGN}"), tran);
     session.drive("a", piperine_api::ParamValue::Real(4.0), 0.0).unwrap_or_else(|f| panic!("{f}"));
     session.set_at("Top.sc.k", 5.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
@@ -239,14 +239,14 @@ const METHOD_PLACEMENT: &str = "rr.max(10.0)";
 fn a_method_call_placement_derives_through_a_param_flag() {
     // HII-18 AC 1 and 6 (F1): `r: rr.max(10.0)` with `--param Top.m.rr=3000` is 3000, so the
     // middle node is 0.75 (it printed 0.5 while the walk skipped the method)
-    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), Overrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
+    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.75, "rr = 3000");
 }
 
 #[test]
 fn a_method_call_placement_derives_at_each_sweep_point() {
     // HII-18 AC 2 (F1): three points, three different rows 1k, 2k, 3k: r / (r + 1k)
-    let sweep = Overrides { analysis: Some("dc".into()), sweep: Some("Top.m.rr".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), ..Overrides::default() };
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.m.rr".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), sweep);
     let rows: Vec<f64> = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}")).rows.iter().map(|r| DerivedReading::real(&r[1])).collect();
     assert_eq!(rows.len(), 3, "{rows:?}");
@@ -258,7 +258,7 @@ fn a_method_call_placement_derives_at_each_sweep_point() {
 #[test]
 fn a_method_call_placement_derives_in_a_timed_set() {
     // HII-18 AC 3 (F1): `rr = 3000` at 1.5 us moves the child at that instant
-    let tran = Overrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..Overrides::default() };
+    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), tran);
     session.set_at("Top.m.rr", 3000.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
     let rows: Vec<f64> = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}")).rows.iter().map(|r| DerivedReading::real(&r[1])).collect();
@@ -272,7 +272,7 @@ fn a_method_call_placement_derives_in_a_timed_set() {
 fn the_interpreter_refuses_a_set_a_method_call_placement_derives_from() {
     // HII-20 AC 2 (F1): the interpreter does not recompute, so it refuses and names the child
     // param and `--backend rust` (it accepted the set and printed the stale 0.5)
-    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), Overrides { backend: Some("interp".into()), ..DerivedSession::op() });
+    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { backend: Some("interp".into()), ..DerivedSession::op() });
     match session.set_at("Top.m.rr", 3000.0, 0.0) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r") && message.contains("--backend rust"), "{message}"),
         other => panic!("expected E0802, found {other:?}"),
@@ -315,16 +315,16 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, DerivedSource::product_source()).expect("write");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = Overrides { analysis: Some("op".into()), top: Some("Top".into()), backend: Some("rust".into()), params: vec![("Top.q".into(), 1500.0)], ..Overrides::default() };
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), backend: Some("rust".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let described = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}")).1;
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     for metadata in [described, session.metadata()] {
         let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
-        assert_eq!(value("Top.q"), Some(Cell::Real(1500.0)));
-        assert_eq!(value("Top.m.rr"), Some(Cell::Real(1500.0)));
-        assert_eq!(value("Top.m.res.r"), Some(Cell::Real(1500.0)));
+        assert_eq!(value("Top.q"), Some(TableCell::Real(1500.0)));
+        assert_eq!(value("Top.m.rr"), Some(TableCell::Real(1500.0)));
+        assert_eq!(value("Top.m.res.r"), Some(TableCell::Real(1500.0)));
     }
 }
 
@@ -334,9 +334,9 @@ fn a_param_no_pin_holds_prints_the_value_the_run_used() {
     // `q = 1500` prints 1500, a `dc` sweep prints each point, and the transient's timed set shows
     // 500 until the step after 2 us (the print failed with "no net of the digital plan has that path")
     let print = || vec!["b".to_string(), "Top.q".to_string()];
-    let mut set = DerivedSession::open(&DerivedSource::product_source(), Overrides { print: print(), params: vec![("Top.q".into(), 1500.0)], ..DerivedSession::op() });
+    let mut set = DerivedSession::open(&DerivedSource::product_source(), RequestOverrides { print: print(), params: vec![("Top.q".into(), 1500.0)], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}")).rows[1][1]), 1500.0, "op");
-    let sweep = Overrides { analysis: Some("dc".into()), sweep: Some("Top.q".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), print: print(), ..Overrides::default() };
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.q".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), print: print(), ..RequestOverrides::default() };
     let table = DerivedSession::run(&mut DerivedSession::open(&DerivedSource::product_source(), sweep)).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(DerivedReading::column(&table, 2), [1000.0, 2000.0, 3000.0], "dc");
     let mut timed = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
@@ -362,7 +362,7 @@ fn a_refused_set_leaves_the_param_the_circuit_reads_as_it_was() {
 fn a_timed_set_whose_derived_child_fails_where_is_refused() {
     // HII-18 AC 3 and 4 (F12): the same `rr = 400` at 1.5 us: the child's `r = -100` fails its
     // `where` when the set is given, E0802 naming it, and the run then holds 0.375 at every row
-    let tran = Overrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..Overrides::default() };
+    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::observable_source(), tran);
     match session.set_at("Top.m.rr", 400.0, 1.5e-6) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r"), "{message}"),

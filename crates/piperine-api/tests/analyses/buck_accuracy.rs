@@ -13,7 +13,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use piperine_api::{Cell, Overrides, Project, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
 use piperine_solver::protocol::{InstantCause, StepEnd};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
@@ -51,13 +51,13 @@ impl Run {
     fn with_max_step(max_step: f64) -> Run {
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck");
         let cache = tempfile::tempdir().expect("tmp");
-        let project = Project::at(&buck).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides {
+        let project = ApiProject::at(&buck).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
             stop: Some(100e-6),
             max_step: Some(max_step),
             print_step: Some(0.5e-6),
             print: ["buck.vout", "buck.ctl.reference", "mode"].map(String::from).to_vec(),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
@@ -97,14 +97,14 @@ impl Columns {
 }
 
 #[test]
-fn the_first_100_us_match_the_fine_reference_within_0_104_mv() {
+fn the_first_100_microseconds_match_the_fine_reference_within_0_104_millivolts() {
     let (run, reference) = Run::pair();
     assert_eq!(run.table.rows.len(), reference.table.rows.len(), "the same 0.5 us grid");
     let at = Columns::index(&run.table, "vout");
     let mut largest = (0.0_f64, 0.0_f64);
     for (row, fine) in run.table.rows.iter().zip(&reference.table.rows) {
         match (&row[0], &row[at], &fine[at]) {
-            (Cell::Real(time), Cell::Real(value), Cell::Real(fine_value)) => {
+            (TableCell::Real(time), TableCell::Real(value), TableCell::Real(fine_value)) => {
                 let difference = (value - fine_value).abs();
                 if difference > largest.0 {
                     largest = (difference, *time);
@@ -129,7 +129,7 @@ fn the_digital_columns_equal_the_fine_reference_row_for_row() {
 }
 
 #[test]
-fn the_first_100_us_land_at_most_1000_times() {
+fn the_first_100_microseconds_land_at_most_1000_times() {
     // TP-03 AC 6: only the instants something observes are landings
     let (run, _) = Run::pair();
     eprintln!("buck landings: {} in the first 100 us (limit {LANDING_BOUND})", run.landings);
@@ -137,7 +137,7 @@ fn the_first_100_us_land_at_most_1000_times() {
 }
 
 #[test]
-fn the_first_100_us_run_an_instant_only_where_something_is_due() {
+fn the_first_100_microseconds_run_an_instant_only_where_something_is_due() {
     // TP-08 AC 2: an instant runs for a crossing or for a time the discrete side holds something
     // at, and a landing is the latter (a step that ends where nothing is due runs none)
     let (run, _) = Run::pair();

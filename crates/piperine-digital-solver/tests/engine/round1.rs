@@ -8,9 +8,9 @@ use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, CallCounts, ClockWatch, Rearm, DriveDisjunction, Timer};
 use piperine_device_fixtures::binding::Placed;
 use piperine_abi::layout::HIGH;
-use piperine_digital_solver::engine::{Digital, Horizon, Mode};
-use piperine_digital_solver::net::NetId;
-use piperine_digital_solver::tick::{Resolution, Tick};
+use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
+use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
 
@@ -25,12 +25,12 @@ fn a_settled_relax_group_leaves_nothing_due_after_its_instant() {
         ("keep", And2::handle(), vec![("a", "v"), ("b", "v"), ("y", "d")]),
     ]);
     d.start().unwrap();
-    d.host_commit(EngineBinding::net(&d, "e"), 0, &HIGH, Tick(0)).unwrap();
-    RearmingTimer::instant(&mut d, Tick(0));
+    d.host_commit(EngineBinding::net(&d, "e"), 0, &HIGH, DigitalTick(0)).unwrap();
+    RearmingTimer::instant(&mut d, DigitalTick(0));
     assert_eq!(d.read(EngineBinding::net(&d, "v")), HIGH);
     assert_eq!(d.next_due(), None, "nothing queued, nothing changed: no second instant at tick 0");
     let before = CallCounts::of("resolver").0;
-    d.advance(Tick(100)).unwrap();
+    d.advance(DigitalTick(100)).unwrap();
     assert_eq!(CallCounts::of("resolver").0, before, "and the group's functions are not called again");
 }
 
@@ -40,25 +40,25 @@ fn replace_with_an_infinite_delay_removes_the_pending_commits() {
     // its own commit never comes due (a statement that is not REPLACE keeps the earlier ones)
     let mut d = EngineBinding::engine(vec![("clock", Timer::handle(), vec![("out", "clk"), ("tick", "t")])]);
     d.start().unwrap();
-    RearmingTimer::instant(&mut d, Tick(0));
-    assert_eq!(d.next_due(), Some(Tick(10 * NS)), "the start armed the edge and the tick");
-    d.host_commit(EngineBinding::net(&d, "clock.half"), 0, &f64::INFINITY.to_le_bytes(), Tick(5)).unwrap();
-    d.fire(EngineBinding::net(&d, "global:7"), Tick(5)).unwrap();
-    RearmingTimer::instant(&mut d, Tick(5));
+    RearmingTimer::instant(&mut d, DigitalTick(0));
+    assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)), "the start armed the edge and the tick");
+    d.host_commit(EngineBinding::net(&d, "clock.half"), 0, &f64::INFINITY.to_le_bytes(), DigitalTick(5)).unwrap();
+    d.fire(EngineBinding::net(&d, "global:7"), DigitalTick(5)).unwrap();
+    RearmingTimer::instant(&mut d, DigitalTick(5));
     d.drain_observations();
-    d.advance(Tick(11 * NS)).unwrap();
+    d.advance(DigitalTick(11 * NS)).unwrap();
     let seen = d.drain_observations();
-    use piperine_digital_solver::observe::Observation;
-    let at_10 = |o: &&Observation| match o {
-        Observation::Fire { at, .. } | Observation::Change { at, .. } => at.0 == Tick(10 * NS),
+    use piperine_digital_solver::observe::ObserveObservation;
+    let at_10 = |o: &&ObserveObservation| match o {
+        ObserveObservation::Fire { at, .. } | ObserveObservation::Change { at, .. } => at.0 == DigitalTick(10 * NS),
         _ => false,
     };
     assert!(
-        seen.iter().filter(at_10).any(|o| matches!(o, Observation::Change { net, .. } if net == "clk")),
+        seen.iter().filter(at_10).any(|o| matches!(o, ObserveObservation::Change { net, .. } if net == "clk")),
         "the edge (a statement without REPLACE) was not removed: {seen:?}"
     );
     assert!(
-        !seen.iter().filter(at_10).any(|o| matches!(o, Observation::Fire { net, .. } if net == "t")),
+        !seen.iter().filter(at_10).any(|o| matches!(o, ObserveObservation::Fire { net, .. } if net == "t")),
         "the tick (a REPLACE statement) was removed by the never-due commit: {seen:?}"
     );
 }
@@ -66,28 +66,28 @@ fn replace_with_an_infinite_delay_removes_the_pending_commits() {
 #[test]
 fn a_host_write_outside_its_net_fails_loud_and_changes_nothing() {
     // finding 5: it used to be accepted and to panic inside the store at the instant
-    use piperine_digital_solver::net::NetSpec;
+    use piperine_digital_solver::net::DigitalNetSpec;
     use piperine_digital_solver::plan::DigitalPlan;
     use piperine_digital_solver::error::DigitalError;
     let plan = DigitalPlan::bind(
-        vec![NetSpec::discrete("n", 1, 1), NetSpec::event("ev")],
+        vec![DigitalNetSpec::discrete("n", 1, 1), DigitalNetSpec::event("ev")],
         vec![],
-        Resolution::default(),
+        TickResolution::default(),
     )
     .unwrap();
-    let mut d = Digital::new(plan, DigitalLimits::default(), TimePointRule::default());
+    let mut d = EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default());
     d.start().unwrap();
     let before = d.checkpoint();
     for (net, offset, bytes) in [(0u32, 1u32, &[1u8, 1][..]), (0, 2, &[1][..]), (0, u32::MAX, &[1, 1][..]), (1, 0, &[1][..]), (9, 0, &[][..])] {
-        match d.host_commit(NetId(net), offset, bytes, Tick(1)) {
+        match d.host_commit(DigitalNetId(net), offset, bytes, DigitalTick(1)) {
             Err(DigitalError::HostWrite { .. }) => {}
             other => panic!("net {net} offset {offset} len {}: expected a refusal, got {other:?}", bytes.len()),
         }
     }
     assert_eq!(d.checkpoint(), before, "nothing was queued");
-    d.host_commit(NetId(0), 0, &[1], Tick(1)).expect("the last byte of the net is in range");
-    d.host_commit(NetId(0), 0, &[1], Tick(1)).expect("the whole net is in range");
-    RearmingTimer::instant(&mut d, Tick(1));
+    d.host_commit(DigitalNetId(0), 0, &[1], DigitalTick(1)).expect("the last byte of the net is in range");
+    d.host_commit(DigitalNetId(0), 0, &[1], DigitalTick(1)).expect("the whole net is in range");
+    RearmingTimer::instant(&mut d, DigitalTick(1));
 }
 
 #[test]
@@ -106,19 +106,19 @@ fn horizon_counts_the_commits_other_reactions_make_in_the_same_microstep() {
         let cw: Placed<'_> = ("cw", ClockWatch::handle(), vec![("go", "a")]);
         let mut d = EngineBinding::engine(if emulator_first { vec![emu, cw] } else { vec![cw, emu] });
         d.start().unwrap();
-        RearmingTimer::instant(&mut d, Tick(0));
-        d.fire(EngineBinding::net(&d, "a"), Tick(100)).unwrap();
-        RearmingTimer::instant(&mut d, Tick(100));
+        RearmingTimer::instant(&mut d, DigitalTick(0));
+        d.fire(EngineBinding::net(&d, "a"), DigitalTick(100)).unwrap();
+        RearmingTimer::instant(&mut d, DigitalTick(100));
         let seen = d.read(EngineBinding::net(&d, "cw.seen")).to_vec();
         assert_eq!(i64::from_le_bytes(seen[8..].try_into().unwrap()), 100, "emulator_first = {emulator_first}");
-        assert_eq!(d.next_due(), Some(Tick(105)), "the re-fire is pending");
+        assert_eq!(d.next_due(), Some(DigitalTick(105)), "the re-fire is pending");
     }
     // alone, an irreversible reaction keeps the horizon the queue and the limit give it
     CallCounts::reset();
     let mut d = EngineBinding::engine(vec![("emu", Rearm::handle(), vec![("a", "a")])]);
     d.start().unwrap();
-    d.fire(EngineBinding::net(&d, "a"), Tick(100)).unwrap();
-    RearmingTimer::instant(&mut d, Tick(100));
+    d.fire(EngineBinding::net(&d, "a"), DigitalTick(100)).unwrap();
+    RearmingTimer::instant(&mut d, DigitalTick(100));
     assert_eq!(CallCounts::of("rearm").1, 1);
 }
 
@@ -127,8 +127,8 @@ struct RearmingTimer;
 
 impl RearmingTimer {
     /// The instant helper `instant`.
-    fn instant(d: &mut Digital, at: Tick) {
-        d.run_instant(at, &[], Horizon::uniform(Tick(i64::MAX)), Mode::default()).unwrap();
+    fn instant(d: &mut EngineDigital, at: DigitalTick) {
+        d.run_instant(at, &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).unwrap();
     }
 
     /// What the clockwatch of the instant at 10 ns read as `HORIZON`, with a timer re-arming the event it
@@ -138,9 +138,9 @@ impl RearmingTimer {
         let watch: Placed<'_> = ("cw", ClockWatch::handle(), vec![("go", "t")]);
         let mut d = EngineBinding::engine(if watch_first { vec![watch, clock] } else { vec![clock, watch] });
         d.start().unwrap();
-        RearmingTimer::instant(&mut d, Tick(0));
-        assert_eq!(d.next_due(), Some(Tick(10 * NS)));
-        RearmingTimer::instant(&mut d, Tick(10 * NS));
+        RearmingTimer::instant(&mut d, DigitalTick(0));
+        assert_eq!(d.next_due(), Some(DigitalTick(10 * NS)));
+        RearmingTimer::instant(&mut d, DigitalTick(10 * NS));
         let seen = d.read(EngineBinding::net(&d, "cw.seen")).to_vec();
         assert_eq!(i64::from_le_bytes(seen[..8].try_into().unwrap()), 10 * NS, "TICK");
         i64::from_le_bytes(seen[8..].try_into().unwrap())

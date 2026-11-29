@@ -2,7 +2,7 @@
 //! (`P0010`) and the flags that win over them. The run itself is covered by the targets that
 //! follow in this file's later sections.
 
-use piperine_api::request::{Analysis, Overrides, RunSpec};
+use piperine_api::request::{RequestAnalysis, RequestOverrides, RunSpec};
 
 /// A manifest with the one run `[run.n]`, a noise run.
 struct NoiseManifest;
@@ -32,7 +32,7 @@ fn a_noise_run_without_output_or_sweep_is_p0010() {
         assert!(message.contains(naming), "{keys}: the report names the missing key ({naming}): {message}");
     }
     let ok = NoiseManifest::spec("output = \"o\"\nfrom = 1.0\nto = 1e3\nper_decade = 5\n").expect("a complete noise run");
-    assert!(matches!(ok.analysis, Analysis::Noise { ref output, input: None, .. } if output == "o"));
+    assert!(matches!(ok.analysis, RequestAnalysis::Noise { ref output, input: None, .. } if output == "o"));
 }
 
 #[test]
@@ -50,9 +50,9 @@ fn a_key_of_another_analysis_is_p0010_in_a_noise_run() {
 fn the_output_and_input_flags_win_over_the_keys() {
     // AO-05 AC 3: `--output` and `--input` replace the table's `output` and `input`.
     let table = NoiseManifest::spec("output = \"a\"\ninput = \"vin\"\nfrom = 1.0\nto = 1e3\nper_decade = 5\n").expect("run");
-    let flags = Overrides { output: Some("b".into()), input: Some("v2".into()), ..Overrides::default() };
+    let flags = RequestOverrides { output: Some("b".into()), input: Some("v2".into()), ..RequestOverrides::default() };
     let merged = table.merged(&flags).expect("merge");
-    assert!(matches!(merged.analysis, Analysis::Noise { ref output, input: Some(ref input), .. } if output == "b" && input == "v2"));
+    assert!(matches!(merged.analysis, RequestAnalysis::Noise { ref output, input: Some(ref input), .. } if output == "b" && input == "v2"));
 }
 
 pub mod resolution {
@@ -60,7 +60,7 @@ pub mod resolution {
     //! compiles), against the AC RC twin.
     use std::path::{Path, PathBuf};
 
-    use piperine_api::{Failure, Overrides, Project, Session};
+    use piperine_api::{Failure, RequestOverrides, ApiProject, Session};
     use piperine_transpile::Settings;
 
     /// The AC RC twin, opened for noise runs.
@@ -75,8 +75,8 @@ pub mod resolution {
         /// Opens a noise run of the design in `file` (relative to this crate) with `output` and `input`.
         pub fn open_file(file: &str, output: &str, input: Option<&str>) -> Result<Session, Failure> {
             let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-            let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
-            let overrides = Overrides {
+            let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+            let overrides = RequestOverrides {
                 analysis: Some("noise".into()),
                 output: Some(output.into()),
                 input: input.map(str::to_string),
@@ -84,7 +84,7 @@ pub mod resolution {
                 to: Some(1e6),
                 per_decade: Some(5),
                 backend: Some("interp".into()),
-                ..Overrides::default()
+                ..RequestOverrides::default()
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let settings = Settings { rustc: None, cache: std::env::temp_dir() };
@@ -142,7 +142,7 @@ mod run {
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
 
-    use piperine_api::{Cell, Overrides, Project, Session, Table};
+    use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
     use piperine_parity::compile_cache::CompileCache;
     use piperine_parity::sinks::Ignore;
 
@@ -154,15 +154,15 @@ mod run {
         /// decade (`round(1 * 3) + 1 = 4` frequencies), and its table.
         fn run(input: Option<&str>) -> (Session, Table) {
             let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/ac_rc.msl");
-            let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
-            let overrides = Overrides {
+            let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+            let overrides = RequestOverrides {
                 analysis: Some("noise".into()),
                 output: Some("out".into()),
                 input: input.map(str::to_string),
                 from: Some(1e3),
                 to: Some(1e6),
                 per_decade: Some(1),
-                ..Overrides::default()
+                ..RequestOverrides::default()
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -172,12 +172,12 @@ mod run {
     }
 
     #[test]
-    fn a_noise_run_prints_freq_onoise_and_the_total() {
+    fn a_noise_run_prints_frequency_onoise_and_the_total() {
         // AO-05 AC 1: columns `freq`, `onoise`; one row per frequency, 1e3 to 1e6 at one point
         // per decade is 4 rows; the summary is `onoise_total` alone.
         let (session, table) = NoiseRun::run(None);
         assert_eq!(table.columns, ["freq", "onoise"]);
-        let frequencies: Vec<f64> = table.rows.iter().map(|row| match row[0] { Cell::Real(f) => f, _ => panic!("a frequency") }).collect();
+        let frequencies: Vec<f64> = table.rows.iter().map(|row| match row[0] { TableCell::Real(f) => f, _ => panic!("a frequency") }).collect();
         assert_eq!(frequencies.len(), 4);
         let want = [1e3, 1e4, 1e5, 1e6];
         for (got, want) in frequencies.iter().zip(want) {
@@ -215,7 +215,7 @@ mod run {
     fn a_design_with_no_noise_source_prints_zero_and_succeeds() {
         // AO-05 edge case: no source means a density of 0 at every frequency, not a failure.
         let (_, table) = NoiseRun::run(None);
-        assert!(table.rows.iter().all(|row| row[1] == Cell::Real(0.0)), "{:?}", table.rows);
+        assert!(table.rows.iter().all(|row| row[1] == TableCell::Real(0.0)), "{:?}", table.rows);
     }
 }
 
@@ -231,7 +231,7 @@ mod report {
     impl Contributions {
         /// One contribution of `element`, named `source` (empty: unnamed), with the power density `psd`.
         fn contribution(element: &str, source: &str, psd: &[f64]) -> NoiseContribution {
-            NoiseContribution { element: element.into(), source: source.into(), kind: NoiseKind::Thermal, integrated_sq: 0.0, psd: psd.to_vec() }
+            NoiseContribution { element: element.into(), source: source.into(), kind: NoiseKind::Thermal, integrated_squared: 0.0, psd: psd.to_vec() }
         }
     }
 
@@ -242,10 +242,10 @@ mod report {
         // instance path; groups keep their first-seen order; the totals are carried unchanged.
         let result = NoiseAnalysisResult {
             frequencies: vec![1.0, 10.0],
-            out_noise_sq: vec![25.0, 36.0],
+            out_noise_squared: vec![25.0, 36.0],
             integrated_noise: 0.0,
             output_total: 7.5,
-            input_noise_sq: Some(vec![4.0, 9.0]),
+            input_noise_squared: Some(vec![4.0, 9.0]),
             input_total: Some(2.5),
             contributions: vec![
                 Contributions::contribution("top.r1", "thermal", &[9.0, 16.0]),

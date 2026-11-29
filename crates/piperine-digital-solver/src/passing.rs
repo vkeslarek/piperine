@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::net::{NetId, NetSpec};
+use crate::net::{DigitalNetId, DigitalNetSpec};
 use crate::store::Store;
 
 /// What the analog-read nets held during one run of the microstep loop.
@@ -15,15 +15,15 @@ use crate::store::Store;
 pub struct PassingValues {
     /// Each analog-read net that changed in the instant, with the value it held after its last
     /// change so far.
-    held: BTreeMap<NetId, Vec<u8>>,
+    held: BTreeMap<DigitalNetId, Vec<u8>>,
     /// Each analog-read net that lost a value it held, with the first value it lost.
-    passed: BTreeMap<NetId, Vec<u8>>,
+    passed: BTreeMap<DigitalNetId, Vec<u8>>,
 }
 
 impl PassingValues {
     /// Notes that the analog-read `net` changed at the end of a microstep, to `value` (an array net's
     /// windows): a value it already held in this instant is lost, and the first one lost is kept.
-    pub(crate) fn changed(&mut self, net: NetId, value: &[u8]) {
+    pub(crate) fn changed(&mut self, net: DigitalNetId, value: &[u8]) {
         if let Some(lost) = self.held.insert(net, value.to_vec()) {
             self.passed.entry(net).or_insert(lost);
         }
@@ -46,7 +46,7 @@ impl PassingValues {
     /// at the first value it passed through when it passed through one, and at its value as the
     /// store holds it otherwise; an array net as the analog side reads it, its windows (`specs`). Empty when no net passed
     /// through a value.
-    pub(crate) fn read_state(&self, store: &Store, specs: &[NetSpec]) -> Vec<(NetId, Vec<u8>)> {
+    pub(crate) fn read_state(&self, store: &Store, specs: &[DigitalNetSpec]) -> Vec<(DigitalNetId, Vec<u8>)> {
         if self.is_empty() {
             return Vec::new();
         }

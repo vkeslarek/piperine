@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine_api::{Overrides, Project, Session};
+use piperine_api::{RequestOverrides, ApiProject, Session};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -21,13 +21,13 @@ impl PeakHeap {
     /// The rows and the peak live heap of `examples/rc`'s `step` run to `stop` on `print_step`.
     fn measured(stop: f64, print_step: f64, cache: &Path) -> (usize, usize) {
         let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
-        let project = Project::at(&rc).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides {
+        let project = ApiProject::at(&rc).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
             stop: Some(stop),
             print_step: Some(print_step),
             max_step: Some(1e-8),
             print: vec!["vin".into(), "vout".into()],
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let spec = project.request(Some("step"), &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));

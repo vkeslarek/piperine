@@ -12,9 +12,9 @@
 use piperine_parity::backend::{Backend, BackendSelection};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::{Lookup, Ngspice, Reference};
+use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::waveform::Waveform;
-use piperine_solver::prelude::{Context, TransientAnalysisOptions};
+use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 
 /// How the transient of a twin is configured from ngspice's export.
 struct TranRun;
@@ -32,32 +32,32 @@ impl TranRun {
     fn options_to(times: &[f64], stop: f64) -> TransientAnalysisOptions {
         let print_step = times[1] - times[0];
         let mut options = TransientAnalysisOptions::new(stop, print_step / 10.0);
-        options.dt_max = print_step / 10.0;
+        options.max_time_step = print_step / 10.0;
         options
     }
 
     /// Runs the transient of `bench` (a twin loaded on its backend) with the options `options_of`
     /// makes from the export's times, and holds `v(node)` to the reference at each exported time
     /// under `TRAN_VOLTAGE`.
-    fn compare(bench: &mut Bench, node: &str, reference: &Reference, expected_rows: usize, options_of: impl Fn(&[f64]) -> TransientAnalysisOptions) {
+    fn compare(bench: &mut Bench, node: &str, reference: &NgspiceReference, expected_rows: usize, options_of: impl Fn(&[f64]) -> TransientAnalysisOptions) {
         let (fixture, backend) = (bench.fixture().to_string(), bench.backend());
         let export = format!("{fixture}_tran");
         let quantity = format!("v({node})");
         let out = bench.node(node);
         let rows = match reference {
-            Reference::Golden(golden) => {
+            NgspiceReference::Golden(golden) => {
                 let rows = golden.real(&export);
                 golden.expect_rows(&export, &rows, expected_rows);
                 rows
             }
-            Reference::Skipped => vec![(0.0, 0.0), (0.1e-6, 0.0)],
+            NgspiceReference::Skipped => vec![(0.0, 0.0), (0.1e-6, 0.0)],
         };
         let times: Vec<f64> = rows.iter().map(|(t, _)| *t).collect();
         let options = options_of(&times);
-        let result = bench.circuit().transient(options, Context::default()).expect("transient").solve().unwrap_or_else(|error| panic!("{fixture}: the transient does not solve on {}: {error}", backend.name()));
+        let result = bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().unwrap_or_else(|error| panic!("{fixture}: the transient does not solve on {}: {error}", backend.name()));
         let steps: Vec<_> = result.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).unwrap_or_else(|| panic!("{fixture}: no {quantity}"))).collect());
-        let Reference::Golden(golden) = reference else { return };
+        let NgspiceReference::Golden(golden) = reference else { return };
         for (time, wanted) in rows {
             let actual = waveform.at(time).unwrap_or_else(|| panic!("{fixture}: the time {time:e} s lies outside the solver's result on {}", backend.name()));
             let at = Point::new(&fixture, &quantity, Coordinate::Time(time)).with_ngspice(golden.version()).with_backend(backend.name());
@@ -72,12 +72,12 @@ struct TranComparison;
 impl TranComparison {
     /// The transient of the twin `fixture` on `backend`, reading `v(node)`, against the reference run
     /// already made.
-    fn compare_on(fixture: &str, node: &str, reference: &Reference, backend: Backend) {
+    fn compare_on(fixture: &str, node: &str, reference: &NgspiceReference, backend: Backend) {
         TranComparison::compare_with(fixture, node, reference, backend, 100, TranRun::options);
     }
 
     /// [`compare_on`] with the export's `expected_rows` and the options `options_of` makes from its times.
-    fn compare_with(fixture: &str, node: &str, reference: &Reference, backend: Backend, expected_rows: usize, options_of: impl Fn(&[f64]) -> TransientAnalysisOptions) {
+    fn compare_with(fixture: &str, node: &str, reference: &NgspiceReference, backend: Backend, expected_rows: usize, options_of: impl Fn(&[f64]) -> TransientAnalysisOptions) {
         let mut bench = Bench::load_on(fixture, backend);
         TranRun::compare(&mut bench, node, reference, expected_rows, options_of);
     }
@@ -92,10 +92,10 @@ const FLOOR_ROWS: usize = 20;
 fn the_transient_step_cap_is_a_tenth_of_the_print_step() {
     let times = [0.0, 0.1e-6, 0.2e-6];
     let options = TranRun::options(&times);
-    assert_eq!(options.dt_max, (times[1] - times[0]) / 10.0);
+    assert_eq!(options.max_time_step, (times[1] - times[0]) / 10.0);
     assert_eq!(options.stop_time, 10e-6);
     let shifted = TranRun::options(&[1e-7, 3e-7]);
-    assert_eq!(shifted.dt_max, 2e-8);
+    assert_eq!(shifted.max_time_step, 2e-8);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn tran_corner() {
     for backend in BackendSelection::compiled() {
         let options = |times: &[f64]| {
             let mut options = TranRun::options_to(times, FLOOR_STOP);
-            options.dt_min = 1e-9;
+            options.min_time_step = 1e-9;
             options
         };
         TranComparison::compare_with("tran_corner", "top", &reference, backend, FLOOR_ROWS, options);
@@ -144,13 +144,13 @@ fn tran_floor() {
     // A node no step can settle after 1 us: ngspice stops with "Timestep too small" at 1 us,
     // piperine fails E0508 at the same time, on a Newton failure at the floor.
     let reference = Ngspice::from_environment().run("tran_floor");
-    if let Reference::Golden(golden) = &reference {
+    if let NgspiceReference::Golden(golden) = &reference {
         assert!(golden.said("Timestep too small"), "ngspice stops at the floor:\n{}", golden.captured());
     }
     for backend in BackendSelection::compiled() {
         let mut bench = Bench::load_on("tran_floor", backend);
         let options = TranRun::options_to(&[0.0, 0.1e-6], FLOOR_STOP);
-        let error = bench.circuit().transient(options, Context::default()).and_then(|mut tran| tran.solve()).map(|_| ()).expect_err("the step no Newton iteration settles must fail");
+        let error = bench.circuit().transient(options, AnalysisContext::default()).and_then(|mut tran| tran.solve()).map(|_| ()).expect_err("the step no Newton iteration settles must fail");
         let text = error.to_string();
         assert!(text.contains("E0508"), "{}: {text}", backend.name());
         let time = text.split("at t = ").nth(1).and_then(|t| t.split(' ').next()).and_then(|t| t.parse::<f64>().ok()).expect("the time of the failing step");
@@ -187,18 +187,18 @@ fn tran_rc_with_a_scaled_derivative() {
     let mut bench = Bench::load_file_on("tran_rc", path, Backend::Rust);
     let out = bench.node("out");
     let rows = match &reference {
-        Reference::Golden(golden) => {
+        NgspiceReference::Golden(golden) => {
             let rows = golden.real("tran_rc_tran");
             golden.expect_rows("tran_rc_tran", &rows, 100);
             rows
         }
-        Reference::Skipped => vec![(0.0, 0.0), (0.1e-6, 0.0)],
+        NgspiceReference::Skipped => vec![(0.0, 0.0), (0.1e-6, 0.0)],
     };
     let times: Vec<f64> = rows.iter().map(|(t, _)| *t).collect();
-    let result = bench.circuit().transient(TranRun::options(&times), Context::default()).expect("transient").solve().unwrap_or_else(|error| panic!("tran_rc_scaled: the transient does not solve: {error}"));
+    let result = bench.circuit().transient(TranRun::options(&times), AnalysisContext::default()).expect("transient").solve().unwrap_or_else(|error| panic!("tran_rc_scaled: the transient does not solve: {error}"));
     let steps: Vec<_> = result.iter().collect();
     let waveform = Waveform::new(steps.iter().map(|s| s.time()).collect(), steps.iter().map(|s| s.get_node(&out).expect("v(out)")).collect());
-    let Reference::Golden(golden) = &reference else { return };
+    let NgspiceReference::Golden(golden) = &reference else { return };
     for (time, wanted) in rows {
         let actual = waveform.at(time).unwrap_or_else(|| panic!("tran_rc_scaled: the time {time:e} s lies outside the result"));
         let at = Point::new("tran_rc_scaled", "v(out)", Coordinate::Time(time)).with_ngspice(golden.version()).with_backend(Backend::Rust.name());
@@ -222,8 +222,8 @@ fn uic_rc_runs_and_prints_the_skip_line_without_ngspice() {
     // AS-18 AC 3: with the comparison disabled `Ngspice::run` prints its skip line and returns
     // `Skipped`, and the twin still solves its transient on the Rust backend (`compare_on` runs it
     // and compares nothing).
-    let reference = Ngspice::new(Lookup::Skip).run("uic_rc");
-    assert!(matches!(reference, Reference::Skipped));
+    let reference = Ngspice::new(NgspiceLookup::Skip).run("uic_rc");
+    assert!(matches!(reference, NgspiceReference::Skipped));
     assert_eq!(Ngspice::skip_line("uic_rc"), "SKIP uic_rc: ngspice comparison disabled by PIPERINE_NGSPICE=skip");
     for backend in BackendSelection::compiled() {
         TranComparison::compare_on("uic_rc", "out", &reference, backend);

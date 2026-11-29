@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{CellShape, Cell, Failure, Field, Overrides, ParamValue, Project, Record, Session};
+use piperine_api::{CellShape, TableCell, Failure, ApiRecordField, RequestOverrides, ParamValue, ApiProject, Record, Session};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -30,8 +30,8 @@ impl Host {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..Overrides::default() };
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { backend: Some("rust".into()), top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
         session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
@@ -48,7 +48,7 @@ impl Host {
     }
 
     /// The `seen` record of the run.
-    fn seen(&mut self) -> Vec<(String, Field)> {
+    fn seen(&mut self) -> Vec<(String, ApiRecordField)> {
         let kept = Rc::new(RefCell::new(Kept::default()));
         self.session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
         let records = kept.borrow().0.clone();
@@ -63,7 +63,7 @@ struct Seen;
 
 impl Seen {
     /// The field `name` of `fields`; the test fails naming it when there is none.
-    fn of<'a>(fields: &'a [(String, Field)], name: &str) -> &'a Field {
+    fn of<'a>(fields: &'a [(String, ApiRecordField)], name: &str) -> &'a ApiRecordField {
         &fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {fields:?}")).1
     }
 }
@@ -92,12 +92,12 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     assert_eq!(host.refused("Top.t.1", 2.0).0, "E0802", "a bool leaf holds 0 or 1");
     // the run reads what was written: g.a = 7, num[2] = 0.5, t.1 = true, g.on = true, the rest the defaults
     let seen = host.seen();
-    assert_eq!(Seen::of(&seen, "a"), &Field::Int(7));
-    assert_eq!(Seen::of(&seen, "n"), &Field::Real(0.5));
-    assert_eq!(Seen::of(&seen, "t1"), &Field::Bool(true));
-    assert_eq!(Seen::of(&seen, "armed"), &Field::Bool(true));
-    assert_eq!(Seen::of(&seen, "b"), &Field::Real(0.5), "g.b is the default");
-    assert_eq!(Seen::of(&seen, "t0"), &Field::Int(4), "t.0 is the default");
+    assert_eq!(Seen::of(&seen, "a"), &ApiRecordField::Integer(7));
+    assert_eq!(Seen::of(&seen, "n"), &ApiRecordField::Real(0.5));
+    assert_eq!(Seen::of(&seen, "t1"), &ApiRecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "armed"), &ApiRecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "b"), &ApiRecordField::Real(0.5), "g.b is the default");
+    assert_eq!(Seen::of(&seen, "t0"), &ApiRecordField::Integer(4), "t.0 is the default");
 }
 
 #[test]
@@ -128,15 +128,15 @@ impl Carried {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, CARRIED).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = Overrides {
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
             backend: Some("rust".into()),
             top: Some("Top".into()),
             analysis: Some("transient".into()),
             stop: Some(2e-7),
             max_step: Some(1e-8),
             print: print.iter().map(|s| s.to_string()).collect(),
-            ..Overrides::default()
+            ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.path().to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
@@ -146,7 +146,7 @@ impl Carried {
     }
 
     /// The last row of the run's table: each printed signal's final value.
-    fn last(&mut self) -> (Vec<String>, Vec<Cell>) {
+    fn last(&mut self) -> (Vec<String>, Vec<TableCell>) {
         let table = self.session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}"));
         (table.columns.clone(), table.rows.last().expect("a row").clone())
     }
@@ -160,20 +160,20 @@ fn a_carried_enum_reads_as_its_variant_name() {
     let mut run = Carried::open(&["mode", "pair", "tx", "pair.a", "tx.Data.n"]);
     let (columns, row) = run.last();
     assert_eq!(columns, ["time", "Top.mode", "Top.pair", "Top.tx", "Top.pair.a", "Top.tx.Data.n"]);
-    assert_eq!(row[1], Cell::Text("Regulate".into()), "the variant's name");
-    let literal = |cell: &Cell| match cell {
-        Cell::Composite(value) => value.literal(&|leaf| match leaf {
-            Cell::Real(v) => v.to_string(),
-            Cell::Bool(v) => v.to_string(),
-            Cell::Int(v) => v.to_string(),
+    assert_eq!(row[1], TableCell::Text("Regulate".into()), "the variant's name");
+    let literal = |cell: &TableCell| match cell {
+        TableCell::Composite(value) => value.literal(&|leaf| match leaf {
+            TableCell::Real(v) => v.to_string(),
+            TableCell::Bool(v) => v.to_string(),
+            TableCell::Integer(v) => v.to_string(),
             other => format!("{other:?}"),
         }),
         other => panic!("a composite, found {other:?}"),
     };
     assert_eq!(literal(&row[2]), "Pair { a: 7, b: true }");
     assert_eq!(literal(&row[3]), "Tx::Data { n: 5 }");
-    assert_eq!(row[4], Cell::Int(7), "pair.a is the leaf alone");
-    assert_eq!(row[5], Cell::Int(5), "tx.Data.n is the leaf alone");
+    assert_eq!(row[4], TableCell::Integer(7), "pair.a is the leaf alone");
+    assert_eq!(row[5], TableCell::Integer(5), "tx.Data.n is the leaf alone");
 }
 
 #[test]
@@ -185,8 +185,8 @@ fn enum_names_live_in_the_ir_not_in_the_net_bytes() {
     let ir = run.session.ir();
     let mode = ir.top().body().carriers().iter().find(|c| c.name == "mode").expect("the carrier mode").value_type.clone();
     let shape = CellShape::of(ir, &mode).expect("a shape");
-    assert_eq!(shape.decode(&[1]).expect("decodes"), Cell::Text("Regulate".into()), "tag 1: the second variant");
-    assert_eq!(shape.decode(&[2]).expect("decodes"), Cell::Text("Fault".into()));
+    assert_eq!(shape.decode(&[1]).expect("decodes"), TableCell::Text("Regulate".into()), "tag 1: the second variant");
+    assert_eq!(shape.decode(&[2]).expect("decodes"), TableCell::Text("Fault".into()));
     assert!(shape.decode(&[3]).is_err(), "tag 3 names no variant: a failure, never a guess");
     let names: Vec<String> = match &shape {
         CellShape::Enum { variants, tag_width, .. } => {
@@ -203,11 +203,11 @@ struct Declared;
 
 impl Declared {
     /// The shape of `Top`'s carrier `l` in `source`.
-    fn shape_of_l(source: &str) -> CellShape {
+    fn shape_of_inductance(source: &str) -> CellShape {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, source).expect("write");
-        let ir = piperine_parity::project::Project::new(&file).elaborate("Top").unwrap_or_else(|rejection| panic!("{rejection}"));
+        let ir = piperine_parity::project::ParityProject::new(&file).elaborate("Top").unwrap_or_else(|rejection| panic!("{rejection}"));
         let carrier = ir.top().body().carriers().iter().find(|c| c.name == "l").expect("the carrier l").value_type.clone();
         CellShape::of(&ir, &carrier).expect("a shape")
     }
@@ -217,9 +217,9 @@ impl Declared {
 fn only_the_librarys_logic_prints_as_a_pattern() {
     // EU-15 AC 4 (finding 58): the cell of the library's `Logic<4>` is its pattern, `1010` for the planes 15 and 10; a
     // project's own struct named `Logic<4>` with the same two fields is a struct, whatever its name says
-    let library = Declared::shape_of_l("module Top() { signal l: Bit<Logic<4>> = Logic::from(0b1010u4); }\n");
-    assert_eq!(library.decode(&[15, 10]).expect("decodes"), Cell::Text("1010".into()), "the library's Logic is its pattern");
+    let library = Declared::shape_of_inductance("module Top() { signal l: Bit<Logic<4>> = Logic::from(0b1010u4); }\n");
+    assert_eq!(library.decode(&[15, 10]).expect("decodes"), TableCell::Text("1010".into()), "the library's Logic is its pattern");
     let own = "#[derive(Repr)]\nstruct Logic<const N: usize = 1> { binary: UInt<N>, value: UInt<N> }\nmodule Top() { signal l: Bit<Logic<4>> = Logic { binary: 15, value: 10 }; }\n";
-    let cell = Declared::shape_of_l(own).decode(&[15, 10]).expect("decodes");
-    assert!(matches!(cell, Cell::Composite(_)), "a project's own Logic is a struct: {cell:?}");
+    let cell = Declared::shape_of_inductance(own).decode(&[15, 10]).expect("decodes");
+    assert!(matches!(cell, TableCell::Composite(_)), "a project's own Logic is a struct: {cell:?}");
 }

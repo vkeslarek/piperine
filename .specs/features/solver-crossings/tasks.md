@@ -347,7 +347,7 @@ Proof: run solver | test steps_of_a_few_ticks_grow_back ... ok
 Proof: run solverenv | test analog_and_reactions_read_one_gmin_at_the_transient_start ... ok
 
 **C4** - On the solver, `x <- HIGH; x <- LOW;` on `x = LOW` fires `x.changed()` once in the run, at the initial value (DSV-01, AC 4)
-Proof: run solver | test x_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok
+Proof: run solverenv | test settled_value::unknown_changed_does_not_fire_when_the_settled_value_is_unchanged ... ok
 
 **C5** - A 1 kV/s ramp through 0.5 V, with `etol` out of play, lands no later than 0.5 ms plus `ttol` plus one tick and not before it, for initial steps of 10, 7 and 3 µs (SCX-01, AC 1)
 Proof: run solver | test a_ramp_lands_within_ttol_plus_one_tick ... ok

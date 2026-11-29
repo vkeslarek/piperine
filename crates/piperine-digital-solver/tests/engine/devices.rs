@@ -5,9 +5,9 @@
 use piperine_device_fixtures::digital::{And2, CheckedParameter, ClockWatch, Counter, DataFlipFlop, LaterDelayed, BitFaulty, Inverter, Odd, Rearm, MultiRecorder, DriveDisjunction, Rogue, Sampler, Setter, Settler, Stub, Successor, Timer};
 use piperine_device_fixtures::binding::{PlanBinding};
 use piperine_abi::validate::Validator;
-use piperine_digital_solver::dag::Step;
+use piperine_digital_solver::dag::DagStep;
 use piperine_digital_solver::plan::NetWriter;
-use piperine_digital_solver::tick::Resolution;
+use piperine_digital_solver::tick::TickResolution;
 
 #[test]
 fn every_fixture_shape_is_valid() {
@@ -46,17 +46,17 @@ fn fixtures_bind_into_a_plan() {
             ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "dn"), ("q", "q")]),
             ("inv", Inverter::handle(), vec![("a", "q"), ("y", "dn")]),
         ],
-        Resolution::default(),
+        TickResolution::default(),
     )
     .expect("a divider binds");
     let a = plan.analysis();
     assert_eq!(a.writer(PlanBinding::net_named(&plan, "clk")), NetWriter::Statements { instance: 0 });
     assert_eq!(a.writer(PlanBinding::net_named(&plan, "q")), NetWriter::Statements { instance: 1 });
-    assert_eq!(a.writer(PlanBinding::net_named(&plan, "dn")), NetWriter::Function { instance: 2, k: 0 });
+    assert_eq!(a.writer(PlanBinding::net_named(&plan, "dn")), NetWriter::Function { instance: 2, function_index: 0 });
     assert_eq!(a.writer(PlanBinding::net_named(&plan, "global:7")), NetWriter::Host, "the START net is written by the owner");
     assert_eq!(plan.dag().order().len(), 2, "the flip-flop's edge detector and the inverter");
-    assert!(plan.dag().order().iter().all(|s| matches!(s, Step::Run(_))));
+    assert!(plan.dag().order().iter().all(|s| matches!(s, DagStep::Run(_))));
     assert!(!plan.analysis().later(0, 0, 0), "the timer promises no LATER");
     // the flip-flop's q starts LOW through its init
-    assert_eq!(plan.nets[PlanBinding::net_named(&plan, "q").0 as usize].init, [0]);
+    assert_eq!(plan.nets[PlanBinding::net_named(&plan, "q").0 as usize].initial_value, [0]);
 }

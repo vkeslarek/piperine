@@ -5,12 +5,12 @@
 
 use std::sync::{Arc, OnceLock};
 
-use piperine_abi::device::{Device, Eval, Fault, Values};
+use piperine_abi::device::{Device, DeviceEval, Fault, DeviceValues};
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{
-    Cell, DEFAULT, GROUND, Module, Partial, Shape, ambient, cell, op, part, pin_flag, role,
+    ShapeCell, DEFAULT, GROUND, CallModule, Partial, RawShape, ambient, cell, op, part, pin_flag, role,
 };
-use piperine_abi::shape::{FunctionSpec, PinSpec, ShapeBuf, ShapeRef, TermSpec};
+use piperine_abi::shape::{ShapeFunctionSpec, PinSpec, ShapeBuffer, ShapeRef, TermSpec};
 use piperine_abi::thunk::module;
 
 /// The solver constant every junction module of the corpus uses.
@@ -43,47 +43,47 @@ const ORIGIN: &str = "abi.md:11";
 /// step controller turns into diverging step times (the differential oracle).
 pub struct Resistor;
 static R_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static R_MODULE: OnceLock<Module> = OnceLock::new();
+static R_MODULE: OnceLock<CallModule> = OnceLock::new();
 const R_DEFAULT: [u8; 8] = 1.0e3_f64.to_le_bytes();
 
 impl Resistor {
     /// The shape of `Resistor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("r", &R_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(0)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0), CircuitParts::partial(0, 1), CircuitParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `Resistor`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<Resistor>(&R_MODULE, "R")
     }
 }
 
 impl Device for Resistor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&R_SHAPE, Resistor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Resistor, Arc::clone(CircuitParts::shape_of(&R_SHAPE, Resistor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (vp, vn, r) = (cx.f64(0), cx.f64(1), cx.f64(2));
         let g = 1.0 / r;
         cx.set(0, g * vp - g * vn);
         // `dF/dr = -(V_p - V_n) / r^2`: the sensitivity partial.
-        cx.jac().copy_from_slice(&[g, -g, -(vp - vn) / (r * r)]);
+        cx.jacobian().copy_from_slice(&[g, -g, -(vp - vn) / (r * r)]);
         Ok(())
     }
 }
@@ -113,45 +113,45 @@ pub struct OptionalResistor;
 /// The default of `ROpt`'s `w`: 1 mS, as little-endian bytes.
 static W_DEFAULT: [u8; 8] = 1.0e-3f64.to_le_bytes();
 static ROPT_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static ROPT_MODULE: OnceLock<Module> = OnceLock::new();
+static ROPT_MODULE: OnceLock<CallModule> = OnceLock::new();
 
 impl OptionalResistor {
     /// The shape of `OptionalResistor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("r", &R_DEFAULT));
-        let w = s.pin(PinSpec { flags: pin_flag::STRUCTURAL | pin_flag::HAS_INIT, init: &W_DEFAULT, ..PinSpec::discrete("w", role::PARAM, &F64) });
+        let w = s.pin(PinSpec { flags: pin_flag::STRUCTURAL | pin_flag::HAS_INIT, initial_value: &W_DEFAULT, ..PinSpec::discrete("w", role::PARAM, &F64) });
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(w)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0), CircuitParts::partial(0, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `OptionalResistor`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<OptionalResistor>(&ROPT_MODULE, "ROpt")
     }
 }
 
 impl Device for OptionalResistor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&ROPT_SHAPE, OptionalResistor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((OptionalResistor, Arc::clone(CircuitParts::shape_of(&ROPT_SHAPE, OptionalResistor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let g = cx.f64(2);
         cx.set(0, (cx.f64(0) - cx.f64(1)) * g);
-        cx.jac().copy_from_slice(&[g, -g]);
+        cx.jacobian().copy_from_slice(&[g, -g]);
         Ok(())
     }
 }
@@ -172,45 +172,45 @@ impl Device for OptionalResistor {
 /// fn 0 "q": reads [p, n, c] writes [T0] partials (0<-0) (0<-1) (0<-2)
 pub struct Capacitor;
 static C_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static C_MODULE: OnceLock<Module> = OnceLock::new();
+static C_MODULE: OnceLock<CallModule> = OnceLock::new();
 const C_DEFAULT: [u8; 8] = 1.0e-6_f64.to_le_bytes();
 
 impl Capacitor {
     /// The shape of `Capacitor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("c", &C_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(CircuitParts::flow("q", op::DDT, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "q",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(0)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0), CircuitParts::partial(0, 1), CircuitParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `Capacitor`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<Capacitor>(&C_MODULE, "C")
     }
 }
 
 impl Device for Capacitor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&C_SHAPE, Capacitor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Capacitor, Arc::clone(CircuitParts::shape_of(&C_SHAPE, Capacitor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (v, c) = (cx.f64(0) - cx.f64(1), cx.f64(2));
         cx.set(0, c * v);
-        cx.jac().copy_from_slice(&[c, -c, v]);
+        cx.jacobian().copy_from_slice(&[c, -c, v]);
         Ok(())
     }
 }
@@ -230,48 +230,48 @@ impl Device for Capacitor {
 /// fn 0 "i": reads [p, n, is_sat] writes [T0] partials (0<-0) (0<-1) (0<-2)
 pub struct Diode;
 static D_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static D_MODULE: OnceLock<Module> = OnceLock::new();
+static D_MODULE: OnceLock<CallModule> = OnceLock::new();
 const D_DEFAULT: [u8; 8] = 1.0e-14_f64.to_le_bytes();
 
 impl Diode {
     /// The shape of `Diode`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("is_sat", &D_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(0)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0), CircuitParts::partial(0, 1), CircuitParts::partial(0, 2)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `Diode`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<Diode>(&D_MODULE, "D")
     }
 }
 
 impl Device for Diode {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&D_SHAPE, Diode::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Diode, Arc::clone(CircuitParts::shape_of(&D_SHAPE, Diode::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (vd, is_sat) = (cx.f64(0) - cx.f64(1), cx.f64(2));
         let ex = (vd / THERMAL_VOLTAGE).exp();
         let gd = is_sat / THERMAL_VOLTAGE * ex;
         cx.set(0, is_sat * (ex - 1.0));
         // `dF/d is_sat = exp(vd / vt) - 1`.
-        cx.jac().copy_from_slice(&[gd, -gd, ex - 1.0]);
+        cx.jacobian().copy_from_slice(&[gd, -gd, ex - 1.0]);
         Ok(())
     }
 }
@@ -296,49 +296,49 @@ impl Device for Diode {
 ///       partials (0<-f) (1<-p) (1<-n) (1<-dc)
 pub struct VoltageSource;
 static VSRC_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static VSRC_MODULE: OnceLock<Module> = OnceLock::new();
+static VSRC_MODULE: OnceLock<CallModule> = OnceLock::new();
 const VSRC_DEFAULT: [u8; 8] = 10.0_f64.to_le_bytes();
 
 impl VoltageSource {
     /// The shape of `VoltageSource`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("dc", &VSRC_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let f = s.pin(PinSpec::continuous("f", role::PRIVATE));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
         let t1 = s.term(CircuitParts::flow("eq", op::FLOW, f, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "v",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(f), CircuitParts::pin(0), CircuitParts::ambient_cell(ambient::SOURCE_SCALE)],
             writes: vec![CircuitParts::term(t0), CircuitParts::term(t1)],
             partials: vec![CircuitParts::partial(0, 2), CircuitParts::partial(1, 0), CircuitParts::partial(1, 1), CircuitParts::partial(1, 3)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `VoltageSource`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<VoltageSource>(&VSRC_MODULE, "Vsrc")
     }
 }
 
 impl Device for VoltageSource {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&VSRC_SHAPE, VoltageSource::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((VoltageSource, Arc::clone(CircuitParts::shape_of(&VSRC_SHAPE, VoltageSource::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (vp, vn, f, dc, scale) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3), cx.f64(4));
         cx.set(0, f);
         cx.set(1, vp - vn - dc * scale);
         // The branch row is `V_p - V_n - dc*scale`, so `dF/d dc = -scale`.
-        cx.jac().copy_from_slice(&[1.0, 1.0, -1.0, -scale]);
+        cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0, -scale]);
         Ok(())
     }
 }
@@ -355,14 +355,14 @@ impl Device for VoltageSource {
 ///       partials (0<-f) (1<-p) (1<-n) (1<-amp) (1<-freq)
 pub struct SineSource;
 static VSINE_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static VSINE_MODULE: OnceLock<Module> = OnceLock::new();
+static VSINE_MODULE: OnceLock<CallModule> = OnceLock::new();
 const VSINE_AMP: [u8; 8] = 5.0_f64.to_le_bytes();
 const VSINE_FREQ: [u8; 8] = 1.0e3_f64.to_le_bytes();
 
 impl SineSource {
     /// The shape of `SineSource`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("amp", &VSINE_AMP));
         s.pin(CircuitParts::real_param("freq", &VSINE_FREQ));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
@@ -370,36 +370,36 @@ impl SineSource {
         let f = s.pin(PinSpec::continuous("f", role::PRIVATE));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
         let t1 = s.term(CircuitParts::flow("eq", op::FLOW, f, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "v",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(f), CircuitParts::pin(0), CircuitParts::pin(1), CircuitParts::ambient_cell(ambient::TIME)],
             writes: vec![CircuitParts::term(t0), CircuitParts::term(t1)],
             partials: vec![CircuitParts::partial(0, 2), CircuitParts::partial(1, 0), CircuitParts::partial(1, 1), CircuitParts::partial(1, 3), CircuitParts::partial(1, 4)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `SineSource`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<SineSource>(&VSINE_MODULE, "Vsine")
     }
 }
 
 impl Device for SineSource {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&VSINE_SHAPE, SineSource::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((SineSource, Arc::clone(CircuitParts::shape_of(&VSINE_SHAPE, SineSource::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (vp, vn, f, amp, freq, t) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3), cx.f64(4), cx.f64(5));
         let arg = 2.0 * PI_LITERAL * freq * t;
         cx.set(0, f);
         cx.set(1, vp - vn - amp * arg.sin());
-        cx.jac().copy_from_slice(&[1.0, 1.0, -1.0, -arg.sin(), -amp * arg.cos() * 2.0 * PI_LITERAL * t]);
+        cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0, -arg.sin(), -amp * arg.cos() * 2.0 * PI_LITERAL * t]);
         Ok(())
     }
 }
@@ -413,46 +413,46 @@ impl Device for SineSource {
 /// fn 0: reads [p, n, f, TIME] writes [T0, T1] partials (0<-f) (1<-p) (1<-n)
 pub struct RampSource;
 static VRAMP_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static VRAMP_MODULE: OnceLock<Module> = OnceLock::new();
+static VRAMP_MODULE: OnceLock<CallModule> = OnceLock::new();
 
 impl RampSource {
     /// The shape of `RampSource`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
         let f = s.pin(PinSpec::continuous("f", role::PRIVATE));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
         let t1 = s.term(CircuitParts::flow("eq", op::FLOW, f, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "v",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(f), CircuitParts::ambient_cell(ambient::TIME)],
             writes: vec![CircuitParts::term(t0), CircuitParts::term(t1)],
             partials: vec![CircuitParts::partial(0, 2), CircuitParts::partial(1, 0), CircuitParts::partial(1, 1)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `RampSource`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<RampSource>(&VRAMP_MODULE, "Vramp")
     }
 }
 
 impl Device for RampSource {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&VRAMP_SHAPE, RampSource::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((RampSource, Arc::clone(CircuitParts::shape_of(&VRAMP_SHAPE, RampSource::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (vp, vn, f, t) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3));
         cx.set(0, f);
         cx.set(1, vp - vn - 1.0e3 * t);
-        cx.jac().copy_from_slice(&[1.0, 1.0, -1.0]);
+        cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0]);
         Ok(())
     }
 }
@@ -464,56 +464,56 @@ impl Device for RampSource {
 /// fn 1 "load": reads [I0.VALUE] writes [T0] partials (0<-0) = -1
 pub struct AcCurrentSource;
 static IAC_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static IAC_MODULE: OnceLock<Module> = OnceLock::new();
+static IAC_MODULE: OnceLock<CallModule> = OnceLock::new();
 const IAC_DEFAULT: [u8; 8] = 1.0_f64.to_le_bytes();
 
 impl AcCurrentSource {
     /// The shape of `AcCurrentSource`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("i", &IAC_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let i0 = s.input(piperine_abi::shape::InputSpec { name: "stim", origin: ORIGIN, kind: piperine_abi::raw::input::STIM });
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "stim",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(0)],
             writes: vec![CircuitParts::input_cell(i0, part::RE), CircuitParts::input_cell(i0, part::IM)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "load",
             origin: ORIGIN,
             reads: vec![CircuitParts::input_cell(i0, part::VALUE)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `AcCurrentSource`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<AcCurrentSource>(&IAC_MODULE, "Iac")
     }
 }
 
 impl Device for AcCurrentSource {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&IAC_SHAPE, AcCurrentSource::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((AcCurrentSource, Arc::clone(CircuitParts::shape_of(&IAC_SHAPE, AcCurrentSource::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let i = cx.f64(0);
             cx.set(0, i);
             cx.set(1, 0.0_f64);
         } else {
             cx.set(0, -cx.f64(0));
-            cx.jac().copy_from_slice(&[-1.0]);
+            cx.jacobian().copy_from_slice(&[-1.0]);
         }
         Ok(())
     }
@@ -526,13 +526,13 @@ impl Device for AcCurrentSource {
 ///       partials (0<-f) (1<-p) (1<-n) (2<-f) (2<-l)
 pub struct Inductor;
 static L_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static L_MODULE: OnceLock<Module> = OnceLock::new();
+static L_MODULE: OnceLock<CallModule> = OnceLock::new();
 const L_DEFAULT: [u8; 8] = 1.0e-3_f64.to_le_bytes();
 
 impl Inductor {
     /// The shape of `Inductor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("l", &L_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
@@ -540,36 +540,36 @@ impl Inductor {
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
         let t1 = s.term(CircuitParts::flow("eq", op::FLOW, f, GROUND));
         let t2 = s.term(CircuitParts::flow("flux", op::DDT, f, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "l",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(f), CircuitParts::pin(0)],
             writes: vec![CircuitParts::term(t0), CircuitParts::term(t1), CircuitParts::term(t2)],
             partials: vec![CircuitParts::partial(0, 2), CircuitParts::partial(1, 0), CircuitParts::partial(1, 1), CircuitParts::partial(2, 2), CircuitParts::partial(2, 3)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `Inductor`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<Inductor>(&L_MODULE, "L")
     }
 }
 
 impl Device for Inductor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&L_SHAPE, Inductor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((Inductor, Arc::clone(CircuitParts::shape_of(&L_SHAPE, Inductor::shape))))
     }
-    fn eval(&self, _k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, _k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         let (vp, vn, f, l) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3));
         cx.set(0, f);
         cx.set(1, vp - vn);
         cx.set(2, -l * f);
-        cx.jac().copy_from_slice(&[1.0, 1.0, -1.0, -l, -f]);
+        cx.jacobian().copy_from_slice(&[1.0, 1.0, -1.0, -l, -f]);
         Ok(())
     }
 }
@@ -588,12 +588,12 @@ pub const K_B: f64 = 1.380649e-23;
 /// fn 1 "thermal": reads [r, temp] writes [I0.PSD]
 pub struct NoisyResistor;
 static RN_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static RN_MODULE: OnceLock<Module> = OnceLock::new();
+static RN_MODULE: OnceLock<CallModule> = OnceLock::new();
 
 impl NoisyResistor {
     /// The shape of `NoisyResistor`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("r", &R_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let n = s.pin(PinSpec::continuous("n", role::PORT));
@@ -603,43 +603,43 @@ impl NoisyResistor {
         });
         let i0 = s.input(CircuitParts::noise_input("thermal"));
         let t0 = s.term(CircuitParts::flow("i", op::FLOW, p, n));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "i",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(p), CircuitParts::pin(n), CircuitParts::pin(0), CircuitParts::input_cell(i0, part::VALUE)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0), CircuitParts::partial(0, 1), CircuitParts::partial(0, 2), CircuitParts::partial(0, 3)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "thermal",
             origin: ORIGIN,
             reads: vec![CircuitParts::pin(0), CircuitParts::pin(t)],
             writes: vec![CircuitParts::input_cell(i0, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `NoisyResistor`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<NoisyResistor>(&RN_MODULE, "Rn")
     }
 }
 
 impl Device for NoisyResistor {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&RN_SHAPE, NoisyResistor::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((NoisyResistor, Arc::clone(CircuitParts::shape_of(&RN_SHAPE, NoisyResistor::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         if k == 0 {
             let (vp, vn, r, noise) = (cx.f64(0), cx.f64(1), cx.f64(2), cx.f64(3));
             let g = 1.0 / r;
             cx.set(0, g * vp - g * vn + noise);
-            cx.jac().copy_from_slice(&[g, -g, -(vp - vn) / (r * r), 1.0]);
+            cx.jacobian().copy_from_slice(&[g, -g, -(vp - vn) / (r * r), 1.0]);
         } else {
             cx.set(0, 4.0 * K_B * cx.f64(1) / cx.f64(0));
         }
@@ -656,68 +656,68 @@ impl Device for NoisyResistor {
 /// fn 2 "psd": reads [] writes [I0.PSD] = 1e-18
 pub struct NoisePair;
 static PAIR_SHAPE: OnceLock<ShapeRef> = OnceLock::new();
-static PAIR_MODULE: OnceLock<Module> = OnceLock::new();
+static PAIR_MODULE: OnceLock<CallModule> = OnceLock::new();
 const PAIR_DEFAULT: [u8; 8] = (-1.0_f64).to_le_bytes();
 
 impl NoisePair {
     /// The shape of `NoisePair`, built once and shared by every instance.
     fn shape() -> ShapeRef {
-        let mut s = ShapeBuf::new();
+        let mut s = ShapeBuffer::new();
         s.pin(CircuitParts::real_param("k", &PAIR_DEFAULT));
         let p = s.pin(PinSpec::continuous("p", role::PORT));
         let i0 = s.input(CircuitParts::noise_input("n"));
         let t0 = s.term(CircuitParts::flow("a", op::FLOW, p, GROUND));
         let t1 = s.term(CircuitParts::flow("b", op::FLOW, p, GROUND));
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "a",
             origin: ORIGIN,
             reads: vec![CircuitParts::input_cell(i0, part::VALUE)],
             writes: vec![CircuitParts::term(t0)],
             partials: vec![CircuitParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "b",
             origin: ORIGIN,
             reads: vec![CircuitParts::input_cell(i0, part::VALUE), CircuitParts::pin(0)],
             writes: vec![CircuitParts::term(t1)],
             partials: vec![CircuitParts::partial(0, 0)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
-        s.function(FunctionSpec {
+        s.function(ShapeFunctionSpec {
             name: "psd",
             origin: ORIGIN,
             reads: vec![],
             writes: vec![CircuitParts::input_cell(i0, part::PSD)],
-            ..FunctionSpec::default()
+            ..ShapeFunctionSpec::default()
         });
         s.freeze()
     }
 
     /// The module of `NoisePair`, built once from its shape.
-    pub fn module() -> &'static Module {
+    pub fn module() -> &'static CallModule {
         CircuitParts::module_of::<NoisePair>(&PAIR_MODULE, "Pair")
     }
 }
 
 impl Device for NoisePair {
-    fn prototype() -> &'static Shape<'static> {
+    fn prototype() -> &'static RawShape<'static> {
         CircuitParts::shape_of(&PAIR_SHAPE, NoisePair::shape).shape()
     }
-    fn create(_: &Values<'_>) -> Result<(Self, ShapeRef), Fault> {
+    fn create(_: &DeviceValues<'_>) -> Result<(Self, ShapeRef), Fault> {
         Ok((NoisePair, Arc::clone(CircuitParts::shape_of(&PAIR_SHAPE, NoisePair::shape))))
     }
-    fn eval(&self, k: u32, cx: &mut Eval) -> Result<(), Fault> {
+    fn eval(&self, k: u32, cx: &mut DeviceEval) -> Result<(), Fault> {
         match k {
             0 => {
                 let noise = cx.f64(0);
                 cx.set(0, noise);
-                cx.jac().copy_from_slice(&[1.0]);
+                cx.jacobian().copy_from_slice(&[1.0]);
             }
             1 => {
                 let (noise, gain) = (cx.f64(0), cx.f64(1));
                 cx.set(0, gain * noise);
-                cx.jac().copy_from_slice(&[gain]);
+                cx.jacobian().copy_from_slice(&[gain]);
             }
             _ => cx.set(0, 1.0e-18_f64),
         }
@@ -730,18 +730,18 @@ pub struct CircuitParts;
 
 impl CircuitParts {
     /// The cell of the value of pin `index`.
-    fn pin(index: u32) -> Cell {
-        Cell { kind: cell::PIN, index, part: part::VALUE }
+    fn pin(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::PIN, index, part: part::VALUE }
     }
 
     /// The cell of the value of term `index`.
-    fn term(index: u32) -> Cell {
-        Cell { kind: cell::TERM, index, part: part::VALUE }
+    fn term(index: u32) -> ShapeCell {
+        ShapeCell { kind: cell::TERM, index, part: part::VALUE }
     }
 
     /// The cell of the ambient constant `constant`.
-    fn ambient_cell(constant: u32) -> Cell {
-        Cell { kind: cell::AMBIENT, index: constant, part: part::VALUE }
+    fn ambient_cell(constant: u32) -> ShapeCell {
+        ShapeCell { kind: cell::AMBIENT, index: constant, part: part::VALUE }
     }
 
     /// The partial of write `write` against read `read`: the first seed, against nothing else.
@@ -756,7 +756,7 @@ impl CircuitParts {
 
     /// A `PARAM` pin holding one `F64` with its default.
     fn real_param(name: &'static str, default: &'static [u8; 8]) -> PinSpec<'static> {
-        PinSpec { flags: pin_flag::HAS_INIT, init: default, ..PinSpec::discrete(name, role::PARAM, &F64) }
+        PinSpec { flags: pin_flag::HAS_INIT, initial_value: default, ..PinSpec::discrete(name, role::PARAM, &F64) }
     }
 
     /// The shape `build` makes, built the first time and kept in `slot` so every instance shares it.
@@ -765,7 +765,7 @@ impl CircuitParts {
     }
 
     /// The module of the device type `Kind` named `name`, built the first time and kept in `slot`.
-    fn module_of<Kind: Device>(slot: &'static OnceLock<Module>, name: &'static str) -> &'static Module {
+    fn module_of<Kind: Device>(slot: &'static OnceLock<CallModule>, name: &'static str) -> &'static CallModule {
         slot.get_or_init(|| module::<Kind>(name))
     }
 
@@ -774,8 +774,8 @@ impl CircuitParts {
     // ---------------------------------------------------------------------------
 
     /// The cell of part `part` of input `index`.
-    fn input_cell(index: u32, part: u32) -> Cell {
-        Cell { kind: cell::INPUT, index, part }
+    fn input_cell(index: u32, part: u32) -> ShapeCell {
+        ShapeCell { kind: cell::INPUT, index, part }
     }
 
     /// The `NOISE` input named `name`.

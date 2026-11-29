@@ -7,19 +7,19 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{Context, Solver, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{AnalysisKind, Observation, ObservationKind, Sink};
+use piperine_solver::prelude::{AnalysisContext, Solver, TransientAnalysisOptions, TransientAnalysisResult};
+use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 /// What the sink kept.
 #[derive(Clone, Default)]
-pub struct Seen(Rc<RefCell<Vec<Observation>>>);
+pub struct Seen(Rc<RefCell<Vec<SideObservation>>>);
 
 /// The sink the solver reports to: it appends every observation to what a `Seen` holds.
 struct SeenSink(Seen);
 
 impl Sink for SeenSink {
-    fn observe(&mut self, o: &Observation) {
+    fn observe(&mut self, o: &SideObservation) {
         (self.0).0.borrow_mut().push(o.clone());
     }
 }
@@ -46,7 +46,7 @@ impl Seen {
         self.0
             .borrow()
             .iter()
-            .filter(|o| o.path == path && o.analysis == AnalysisKind::Transient)
+            .filter(|o| o.path == path && o.analysis == SideAnalysisKind::Transient)
             .filter_map(|o| match &o.kind {
                 ObservationKind::Change { bytes } => Some(((o.time * 1e15).round() as i64, bytes.clone())),
                 _ => None,
@@ -79,7 +79,7 @@ impl Seen {
         self.0
             .borrow()
             .iter()
-            .filter(|o| o.path == path && o.analysis == AnalysisKind::Transient)
+            .filter(|o| o.path == path && o.analysis == SideAnalysisKind::Transient)
             .filter_map(|o| match &o.kind {
                 ObservationKind::Commit { made, .. } => Some(*made),
                 _ => None,
@@ -88,7 +88,7 @@ impl Seen {
     }
 
     /// Every observation, in the order the sink saw them.
-    pub fn all(&self) -> Vec<Observation> {
+    pub fn all(&self) -> Vec<SideObservation> {
         self.0.borrow().clone()
     }
 }
@@ -104,7 +104,7 @@ pub struct BuiltDesign {
 
 impl BuiltDesign {
     /// `top` of `project`, elaborated and compiled once.
-    pub fn of(project: &crate::project::Project, top: &str) -> BuiltDesign {
+    pub fn of(project: &crate::project::ParityProject, top: &str) -> BuiltDesign {
         let ir = project.elaborate(top).unwrap_or_else(|r| panic!("{r}"));
         BuiltDesign::new(ir)
     }
@@ -130,15 +130,15 @@ impl BuiltDesign {
 
     /// The same, with the analog result of the transient.
     pub fn run_with(&self, stop: f64, step: f64) -> (Seen, TransientAnalysisResult) {
-        self.run_in(Context::default(), stop, step)
+        self.run_in(AnalysisContext::default(), stop, step)
     }
 
     /// The same, in the session `context` (its temperature, its `gmin`, ...).
-    pub fn run_in(&self, context: Context, stop: f64, step: f64) -> (Seen, TransientAnalysisResult) {
+    pub fn run_in(&self, context: AnalysisContext, stop: f64, step: f64) -> (Seen, TransientAnalysisResult) {
         let circuit = self.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let seen = Seen::default();
         let mut options = TransientAnalysisOptions::new(stop, step);
-        options.dt_max = step;
+        options.max_time_step = step;
         let mut solver = Solver::new(circuit)
             .with_context(context)
             .with_tran_opts(options)

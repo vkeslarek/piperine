@@ -70,7 +70,7 @@ fn every_crate_of_the_tree_has_a_documented_row() {
 }
 
 #[test]
-fn the_leaves_and_the_sub_solvers_keep_their_dev_dependencies_out_of_the_tree() {
+fn the_leaves_and_the_sub_solvers_keep_their_development_dependencies_out_of_the_tree() {
     for name in ["piperine-abi", "piperine-ir", "piperine-numbers", "piperine-analog-solver", "piperine-digital-solver", "piperine-repository-guards"] {
         let dev = SourceTree::manifest_section(&ManifestArrows::manifest_of(name), "dev-dependencies");
         let own_fixtures = format!("{name}-fixtures");
