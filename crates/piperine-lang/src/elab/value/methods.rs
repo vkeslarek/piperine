@@ -8,21 +8,21 @@ use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr};
 
 use crate::elab::functions::instances::ConcreteValue;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::elab::functions::variants::Half;
 use crate::refusal::forms::GenericsForm;
-use crate::pom::{DeclId, ExprId};
-use crate::types::Ty;
+use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
     /// The call `receiver.f(arguments)` of the method `function`: the receiver and the arguments lowered
     /// in order, a `Call` of the method's variant (for a function of a trait, the instance for the type
     /// of the receiver). `None` after a diagnostic.
-    pub(super) fn lower_method_call(&mut self, scope: &mut Scope, expr: ExprId, function: DeclId, receiver: ExprId, arguments: &[ExprId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_method_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
         let mut impl_arguments = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, receiver)? } else { Vec::new() };
         // a generic method runs for its own arguments too, after its `impl`'s (§3.8.5)
         if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
-            let span = self.state.design.expr_node(expr).span;
+            let span = self.state.design.expression_node(expr).span;
             for value in &own {
                 impl_arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
             }
@@ -38,9 +38,9 @@ impl ValueLowering<'_, '_, '_> {
             all.extend_from_slice(arguments);
             return self.digital().inline_emitting_value(scope, function, &all, origin);
         }
-        let mut lowered = vec![self.lower_expr(scope, receiver)?];
+        let mut lowered = vec![self.lower_expression(scope, receiver)?];
         for argument in arguments {
-            lowered.push(self.lower_expr(scope, *argument)?);
+            lowered.push(self.lower_expression(scope, *argument)?);
         }
         // a trait's own function runs for the type of its receiver, which is `Self` there
         let instance = if self.is_trait_function(function) { vec![ConcreteValue::Type(self.typed(receiver)?)] } else { impl_arguments };
@@ -50,9 +50,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The arguments the generic `impl` of the method `function` takes from the type of `receiver`, concrete. `None`
     /// after a diagnostic.
-    pub(in crate::elab) fn method_impl_arguments(&mut self, scope: &Scope, expr: ExprId, function: DeclId, receiver: ExprId) -> Option<Vec<ConcreteValue>> {
+    pub(in crate::elab) fn method_impl_arguments(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
         let receiver_type = self.typed(receiver)?;
-        let span = self.state.design.expr_node(expr).span;
+        let span = self.state.design.expression_node(expr).span;
         let Some(values) = self.state.types.impl_arguments(function, &receiver_type) else {
             self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
             return None;
@@ -63,8 +63,8 @@ impl ValueLowering<'_, '_, '_> {
     /// The call `receiver.f(arguments)` through a bound (`Callee::Bound { item }`, the trait's own function): the
     /// receiver's type is concrete in the instance being lowered, so the call is the `impl`'s item for that type, or
     /// the trait's default body with `Self` bound to it (static dispatch, GN-04). `None` after a diagnostic.
-    pub(super) fn lower_bound_call(&mut self, scope: &mut Scope, expr: ExprId, item: DeclId, receiver: ExprId, arguments: &[ExprId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expr_node(expr).span;
+    pub(super) fn lower_bound_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(expr).span;
         let receiver_type = self.typed(receiver)?;
         let Some(target) = self.bound_implementation(expr, item, &receiver_type) else {
             self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
@@ -75,8 +75,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The item that runs for the call `expr` of the trait function `item` through a bound on a receiver of type `receiver`
     /// (`consts/dispatch.rs`).
-    pub(in crate::elab) fn bound_implementation(&mut self, expr: ExprId, item: DeclId, receiver: &Ty) -> Option<DeclId> {
-        self.state.consts.bound_implementation(expr, item, receiver)
+    pub(in crate::elab) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &CheckedType) -> Option<DeclarationId> {
+        self.state.constants.bound_implementation(expr, item, receiver)
     }
 
 }

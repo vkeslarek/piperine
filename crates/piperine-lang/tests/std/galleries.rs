@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use piperine_lang::msl::format::Formatter;
-use piperine_lang::pom::{Design, ExprKind, Reference, Reflect, Resolution};
+use piperine_lang::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
 
 /// One gallery section: (section, fixture models appended to its fence, `std` items it must
@@ -52,7 +52,7 @@ const TABLE: [Row; 18] = [
 struct GalleryText;
 
 impl GalleryText {
-    fn fixture_dir() -> PathBuf {
+    fn fixture_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gallery")
     }
 
@@ -83,7 +83,7 @@ impl GalleryText {
     }
 
     fn fixture(model: &str) -> String {
-        std::fs::read_to_string(GalleryText::fixture_dir().join(format!("{model}.msl"))).unwrap_or_else(|e| panic!("fixture {model}.msl: {e}"))
+        std::fs::read_to_string(GalleryText::fixture_directory().join(format!("{model}.msl"))).unwrap_or_else(|e| panic!("fixture {model}.msl: {e}"))
     }
 
     /// The trimmed lines of every `rust` fence of `docs/spec/`, and the code spans of Appendix D's
@@ -189,9 +189,9 @@ impl GalleryDesign {
     /// The `Field` and `MethodCall` slots of the root crate that stayed `Unresolved`, by name.
     fn unresolved_members(design: &Design, g: &Gallery) -> Vec<String> {
         let mut out = Vec::new();
-        for decl in design.root_crate().decls() {
-            for expr in decl.exprs() {
-                if matches!(expr.kind(), ExprKind::Field { .. } | ExprKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
+        for decl in design.root_crate().declarations() {
+            for expr in decl.expressions() {
+                if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == PomResolution::Unresolved {
                     out.push(format!("{}:{}: unresolved member `{}`", g.block.file, g.block.line, expr.text()));
                 }
             }
@@ -206,11 +206,11 @@ impl GalleryDesign {
             .filter(|name| match design.std_crate().find(name) {
                 Some(item) => {
                     let in_root = item.references().iter().any(|r| match r {
-                        Reference::Path(p) => p.enclosing().krate().is_root(),
-                        Reference::Member(e) => e.enclosing().krate().is_root(),
-                        Reference::Pattern(p) => p.enclosing().krate().is_root(),
+                        ReflectedReference::Path(p) => p.enclosing().owning_crate().is_root(),
+                        ReflectedReference::Member(e) => e.enclosing().owning_crate().is_root(),
+                        ReflectedReference::Pattern(p) => p.enclosing().owning_crate().is_root(),
                     });
-                    !(item.krate().is_std() && in_root)
+                    !(item.owning_crate().is_std() && in_root)
                 }
                 None => true,
             })
@@ -232,7 +232,7 @@ struct Gallery {
 
 #[test]
 fn gallery_fixtures_exist() {
-    let mut on_disk: Vec<String> = std::fs::read_dir(GalleryText::fixture_dir())
+    let mut on_disk: Vec<String> = std::fs::read_dir(GalleryText::fixture_directory())
         .expect("tests/fixtures/gallery exists")
         .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
         .collect();
@@ -499,7 +499,7 @@ impl GenericModules {
 }
 
 #[test]
-fn the_fences_generics_phase_c_lifted_are_checked() {
+fn the_generic_module_fences_are_checked() {
     // GN-31 AC 2: a gallery fence that writes a generic module (and, in it, a generation `for`) is held to the type checker,
     // each of its modules as the top: it checks clean, with no diagnostic at all (the generic "not supported yet" included), but for the bundle (L25) and the bundle literal, each `P0001` by name and pinned exactly
     let mut held = Vec::new();

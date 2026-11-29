@@ -8,7 +8,7 @@ use crate::elab::consts::ConstEval;
 use crate::elab::digital::state::DigitalTables;
 use crate::elab::functions::state::FunctionTables;
 use crate::elab::structure::state::StructureTables;
-use crate::elab::structure::structural::Overrides;
+use crate::elab::structure::structural::StructuralOverrides;
 use crate::elab::value::state::ExpressionTables;
 use crate::pom::{Design, DesignDiagnostic};
 use crate::types::Types;
@@ -21,13 +21,13 @@ pub(in crate::elab) struct ElaborationState<'d, 't> {
     /// The types the check gave the design, only read.
     pub(in crate::elab) types: &'t Types<'d>,
     /// The constant evaluator every concern folds through (§8.1.21).
-    pub(in crate::elab) consts: ConstEval<'d, 't>,
+    pub(in crate::elab) constants: ConstEval<'d, 't>,
     /// The IR being built.
     pub(in crate::elab) builder: IrBuilder,
     /// The source position of a declaration, an expression or a statement: the origin of what lowers from it.
     pub(in crate::elab) locator: Locator<'d>,
     /// The params the host bound before the run.
-    pub(in crate::elab) overrides: Overrides,
+    pub(in crate::elab) overrides: StructuralOverrides,
     /// Every trait and `impl` of the design: what a call through a bound resolves against (`methods.rs`).
     pub(in crate::elab) impls: crate::types::ImplTable<'d>,
     /// What the run has reported so far, in report order.
@@ -49,11 +49,11 @@ pub(in crate::elab) struct ElaborationState<'d, 't> {
 impl<'d, 't> ElaborationState<'d, 't> {
     /// The state of a run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads
     /// through a child of a child the runs before it found (`demands`).
-    pub(in crate::elab) fn new(design: &'d Design, types: &'t Types<'d>, overrides: Overrides, demands: Vec<crate::elab::structure::reach::demands::NestedDemand>) -> Self {
+    pub(in crate::elab) fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: Vec<crate::elab::structure::reach::demands::NestedDemand>) -> Self {
         ElaborationState {
             design,
             types,
-            consts: ConstEval::new(design, types),
+            constants: ConstEval::new(design, types),
             builder: IrBuilder::new(),
             locator: Locator::new(design),
             overrides,

@@ -12,7 +12,7 @@ use super::*;
 
 /// The kind of block a statement sits in.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Ctx {
+pub(crate) enum ParseCheckContext {
     /// A module body: the statements a module body does not hold.
     Module,
     /// The body of a `fn` (closures inside it included).
@@ -25,15 +25,15 @@ pub(crate) enum Ctx {
     Other,
 }
 
-impl Ctx {
+impl ParseCheckContext {
     fn name(self) -> &'static str {
         match self {
-            Ctx::Module => "a module body",
-            Ctx::Fn => "a function body",
-            Ctx::Analog => "an `analog` block",
-            Ctx::Reaction => "a reaction",
-            Ctx::Closure => "a closure",
-            Ctx::Other => "this block",
+            ParseCheckContext::Module => "a module body",
+            ParseCheckContext::Fn => "a function body",
+            ParseCheckContext::Analog => "an `analog` block",
+            ParseCheckContext::Reaction => "a reaction",
+            ParseCheckContext::Closure => "a closure",
+            ParseCheckContext::Other => "this block",
         }
     }
 
@@ -41,9 +41,9 @@ impl Ctx {
     /// `on` whose event expression holds a call of an event module (`on every(..) { .. }`,
     /// `on every(..) && en { .. }`, `on (every(..)) { .. }`) in a reaction, which is that module
     /// placed in a reaction body (`E0350`, §8.3.4).
-    fn nested_reaction(self, reaction: &Reaction, span: Span) -> Diagnostic {
+    fn nested_reaction(self, reaction: &SyntaxReaction, span: Span) -> Diagnostic {
         let placed = match self {
-            Ctx::Reaction => Self::called_module(&reaction.event),
+            ParseCheckContext::Reaction => Self::called_module(&reaction.event),
             _ => None,
         };
         match placed {
@@ -54,17 +54,17 @@ impl Ctx {
     }
 }
 
-impl Ctx {
+impl ParseCheckContext {
     /// The name of the first one-segment call in an event expression, looking through parentheses,
     /// unary and binary operators: the call of an event module the event places.
-    fn called_module(event: &Expr) -> Option<&str> {
+    fn called_module(event: &SyntaxExpression) -> Option<&str> {
         match &event.kind {
-            ExprKind::Call { callee, .. } => match &callee.kind {
-                ExprKind::Path(path) if path.segments.len() == 1 => Some(path.segments[0].ident.name.as_str()),
+            SyntaxExpressionKind::Call { callee, .. } => match &callee.kind {
+                SyntaxExpressionKind::Path(path) if path.segments.len() == 1 => Some(path.segments[0].identifier.name.as_str()),
                 _ => None,
             },
-            ExprKind::Paren(inner) | ExprKind::Unary { expr: inner, .. } => Self::called_module(inner),
-            ExprKind::Binary { lhs, rhs, .. } => Self::called_module(lhs).or_else(|| Self::called_module(rhs)),
+            SyntaxExpressionKind::Parenthesized(inner) | SyntaxExpressionKind::Unary { expression: inner, .. } => Self::called_module(inner),
+            SyntaxExpressionKind::Binary { left: lhs, right: rhs, .. } => Self::called_module(lhs).or_else(|| Self::called_module(rhs)),
             _ => None,
         }
     }
@@ -93,7 +93,7 @@ impl ParseCheck {
     }
 
     /// E0143: a second function of the same name in one scope is an overload.
-    fn overload(f: &FnDecl, seen: &mut std::collections::HashSet<String>, out: &mut Vec<Diagnostic>) {
+    fn overload(f: &FnDeclaration, seen: &mut std::collections::HashSet<String>, out: &mut Vec<Diagnostic>) {
         if !seen.insert(f.name.name.clone()) {
             out.push(
                 Diagnostic::new(
@@ -109,7 +109,7 @@ impl ParseCheck {
 
     /// E0142: no positional argument follows a named one (Part I §3.2.4); a forwarded `..name` is no positional argument
     /// (§3.2.15: it comes alone or after other fields).
-    fn argument_order(args: &[Arg], out: &mut Vec<Diagnostic>) {
+    fn argument_order(args: &[SyntaxArgument], out: &mut Vec<Diagnostic>) {
         let mut named = None;
         for a in args {
             match (&a.name, &named) {
@@ -130,26 +130,26 @@ impl ParseCheck {
 
     fn item_kind(kind: &ItemKind, out: &mut Vec<Diagnostic>) {
         match kind {
-            ItemKind::Fn(f) => ParseCheck::fn_decl(f, out),
+            ItemKind::Fn(f) => ParseCheck::fn_declaration(f, out),
             ItemKind::Impl(i) => ParseCheck::impl_items(&i.items, out),
             ItemKind::Trait(t) => ParseCheck::impl_items(&t.items, out),
             ItemKind::Mod(m) => ParseCheck::items(m.items.as_deref().unwrap_or(&[]), out),
             ItemKind::Module(m) => ParseCheck::module(m, out),
             ItemKind::Behavior(b) => match &b.body {
-                BehaviorBody::Analog(stmts) => stmts.iter().for_each(|s| ParseCheck::statement(s, Ctx::Analog, out)),
+                BehaviorBody::Analog(stmts) => stmts.iter().for_each(|s| ParseCheck::statement(s, ParseCheckContext::Analog, out)),
                 BehaviorBody::Digital(list) => ParseCheck::digital(list, out),
             },
             ItemKind::Const(c) => {
                 if let Some(v) = &c.value {
-                    ParseCheck::expression(v, Ctx::Other, out);
+                    ParseCheck::expression(v, ParseCheckContext::Other, out);
                 }
             }
             _ => {}
         }
     }
 
-    fn module(m: &ModuleDecl, out: &mut Vec<Diagnostic>) {
-        let mut e = |x: &Expr| ParseCheck::expression(x, Ctx::Other, out);
+    fn module(m: &SyntaxModuleDeclaration, out: &mut Vec<Diagnostic>) {
+        let mut e = |x: &SyntaxExpression| ParseCheck::expression(x, ParseCheckContext::Other, out);
         m.where_.iter().for_each(&mut e);
         m.ports.iter().filter_map(|p| p.default.as_ref()).for_each(&mut e);
         m.result.iter().for_each(&mut e);
@@ -158,21 +158,21 @@ impl ParseCheck {
 
     fn module_items(list: &[ModuleItem], out: &mut Vec<Diagnostic>) {
         for item in list {
-            let mut e = |x: &Expr| ParseCheck::expression(x, Ctx::Other, out);
+            let mut e = |x: &SyntaxExpression| ParseCheck::expression(x, ParseCheckContext::Other, out);
             match &item.kind {
                 ModuleItemKind::Param { default, where_, .. } => {
                     default.iter().chain(where_.iter()).for_each(&mut e);
                 }
-                ModuleItemKind::Signal { init, .. } => init.iter().for_each(&mut e),
+                ModuleItemKind::Signal { initial_value: init, .. } => init.iter().for_each(&mut e),
                 ModuleItemKind::Let { value, .. } => e(value),
-                ModuleItemKind::Def { place, value, after } => {
+                ModuleItemKind::Definition { place, value, after } => {
                     e(place);
                     e(value);
                     after.iter().for_each(&mut e);
                 }
-                ModuleItemKind::Gen(g) => {
+                ModuleItemKind::Generation(g) => {
                     let (exprs, lists) = ParseCheck::generation(g);
-                    exprs.into_iter().for_each(|x| ParseCheck::expression(x, Ctx::Other, out));
+                    exprs.into_iter().for_each(|x| ParseCheck::expression(x, ParseCheckContext::Other, out));
                     lists.into_iter().for_each(|l| ParseCheck::module_items(l, out));
                 }
                 ModuleItemKind::Error => {}
@@ -182,23 +182,23 @@ impl ParseCheck {
 
     /// The expressions (conditions, iterator) and the item lists of a generation,
     /// its `else` chain included.
-    fn generation<X>(g: &Gen<X>) -> (Vec<&Expr>, Vec<&[X]>) {
+    fn generation<X>(g: &SyntaxGeneration<X>) -> (Vec<&SyntaxExpression>, Vec<&[X]>) {
         let mut exprs = Vec::new();
         let mut lists: Vec<&[X]> = Vec::new();
         let mut next = Some(g);
         while let Some(g) = next {
             next = None;
             match &g.kind {
-                GenKind::For { iter, body, .. } => {
+                GenerationKind::For { iter, body, .. } => {
                     exprs.push(iter);
                     lists.push(body);
                 }
-                GenKind::If { cond, then, else_ } => {
+                GenerationKind::If { condition: cond, then, else_ } => {
                     exprs.push(cond);
                     lists.push(then);
                     match else_.as_deref() {
-                        Some(GenElse::Block(b)) => lists.push(b),
-                        Some(GenElse::If(inner)) => next = Some(inner),
+                        Some(GenerationElse::Block(b)) => lists.push(b),
+                        Some(GenerationElse::If(inner)) => next = Some(inner),
                         None => {}
                     }
                 }
@@ -211,12 +211,12 @@ impl ParseCheck {
         for item in list {
             match &item.kind {
                 DigitalItemKind::Reaction(r) => {
-                    ParseCheck::expression(&r.event, Ctx::Reaction, out);
-                    ParseCheck::block(&r.body, Ctx::Reaction, out);
+                    ParseCheck::expression(&r.event, ParseCheckContext::Reaction, out);
+                    ParseCheck::block(&r.body, ParseCheckContext::Reaction, out);
                 }
-                DigitalItemKind::Gen(g) => {
+                DigitalItemKind::Generation(g) => {
                     let (exprs, lists) = ParseCheck::generation(g);
-                    exprs.into_iter().for_each(|x| ParseCheck::expression(x, Ctx::Reaction, out));
+                    exprs.into_iter().for_each(|x| ParseCheck::expression(x, ParseCheckContext::Reaction, out));
                     lists.into_iter().for_each(|l| ParseCheck::digital(l, out));
                 }
                 DigitalItemKind::Error => {}
@@ -228,22 +228,22 @@ impl ParseCheck {
         let mut seen = std::collections::HashSet::new();
         for item in list {
             if let ImplItemKind::Fn(f) = &item.kind {
-                ParseCheck::fn_decl(f, out);
+                ParseCheck::fn_declaration(f, out);
                 ParseCheck::overload(f, &mut seen, out);
             }
         }
     }
 
-    fn fn_decl(f: &FnDecl, out: &mut Vec<Diagnostic>) {
+    fn fn_declaration(f: &FnDeclaration, out: &mut Vec<Diagnostic>) {
         if let Some(body) = &f.body {
-            ParseCheck::block(body, Ctx::Fn, out);
+            ParseCheck::block(body, ParseCheckContext::Fn, out);
         }
     }
 
     /// The diagnostic of a statement of the wrong kind: `E0121` in a function
     /// body, `E0404` in any other block.
-    pub(crate) fn misplaced(ctx: Ctx, what: &str, span: Span, fn_help: &str, help: &str) -> Diagnostic {
-        if ctx == Ctx::Fn {
+    pub(crate) fn misplaced(ctx: ParseCheckContext, what: &str, span: Span, fn_help: &str, help: &str) -> Diagnostic {
+        if ctx == ParseCheckContext::Fn {
             Diagnostic::new(
                 "E0121",
                 format!("{what} in a function body"),
@@ -257,16 +257,16 @@ impl ParseCheck {
         }
     }
 
-    fn block(b: &Block, ctx: Ctx, out: &mut Vec<Diagnostic>) {
-        for s in &b.stmts {
+    fn block(b: &SyntaxBlock, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
+        for s in &b.statements {
             ParseCheck::statement(s, ctx, out);
         }
     }
 
-    fn statement(s: &Stmt, ctx: Ctx, out: &mut Vec<Diagnostic>) {
+    fn statement(s: &SyntaxStatement, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
         let span = s.span.0;
         match &s.kind {
-            StmtKind::Let { init, else_, .. } => {
+            SyntaxStatementKind::Let { initial_value: init, else_, .. } => {
                 if let Some(e) = init {
                     ParseCheck::expression(e, ctx, out);
                 }
@@ -274,8 +274,8 @@ impl ParseCheck {
                     ParseCheck::block(b, ctx, out);
                 }
             }
-            StmtKind::Expr { expr: e, .. } => ParseCheck::expression(e, ctx, out),
-            StmtKind::Item(item) => {
+            SyntaxStatementKind::Expression { expression: e, .. } => ParseCheck::expression(e, ctx, out),
+            SyntaxStatementKind::Item(item) => {
                 if matches!(item.kind, ItemKind::Module(_)) {
                     out.push(
                         Diagnostic::new(
@@ -290,8 +290,8 @@ impl ParseCheck {
                 // A nested function is a function body of its own.
                 ParseCheck::item_kind(&item.kind, out);
             }
-            StmtKind::Contribution { lhs, rhs } => {
-                if ctx != Ctx::Analog {
+            SyntaxStatementKind::Contribution { left: lhs, right: rhs } => {
+                if ctx != ParseCheckContext::Analog {
                     out.push(ParseCheck::misplaced(
                         ctx,
                         "a contribution (`+>`)",
@@ -303,12 +303,12 @@ impl ParseCheck {
                 ParseCheck::expression(lhs, ctx, out);
                 ParseCheck::expression(rhs, ctx, out);
             }
-            StmtKind::Commit { place, value, after } => {
+            SyntaxStatementKind::Commit { place, value, after } => {
                 if !SourceParser::is_place(place) {
                     let c = ParseDiagnostics::not_a_place();
                     out.push(Diagnostic::new(c.code, c.message, place.span.0, "not a place").with_help(c.help.unwrap_or_default()));
                 }
-                if ctx != Ctx::Reaction {
+                if ctx != ParseCheckContext::Reaction {
                     out.push(ParseCheck::misplaced(
                         ctx,
                         "a commit (`<-`)",
@@ -323,7 +323,7 @@ impl ParseCheck {
                     ParseCheck::expression(a, ctx, out);
                 }
             }
-            StmtKind::Signal { init, .. } => {
+            SyntaxStatementKind::Signal { initial_value: init, .. } => {
                 out.push(ParseCheck::misplaced(
                     ctx,
                     "`signal`",
@@ -335,72 +335,72 @@ impl ParseCheck {
                     ParseCheck::expression(e, ctx, out);
                 }
             }
-            StmtKind::Reaction(r) => {
+            SyntaxStatementKind::Reaction(r) => {
                 out.push(ctx.nested_reaction(r, span));
                 ParseCheck::expression(&r.event, ctx, out);
                 ParseCheck::block(&r.body, ctx, out);
             }
-            StmtKind::Empty => {}
+            SyntaxStatementKind::Empty => {}
         }
     }
 
     /// Check an expression and the expressions inside it against the context `ctx`.
-    fn expression(e: &Expr, ctx: Ctx, out: &mut Vec<Diagnostic>) {
+    fn expression(e: &SyntaxExpression, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
         crate::stack::Stack::deep(|| ParseCheck::expression_inner(e, ctx, out))
     }
 
-    fn expression_inner(e: &Expr, ctx: Ctx, out: &mut Vec<Diagnostic>) {
-        let mut sub = |x: &Expr| ParseCheck::expression(x, ctx, out);
+    fn expression_inner(e: &SyntaxExpression, ctx: ParseCheckContext, out: &mut Vec<Diagnostic>) {
+        let mut sub = |x: &SyntaxExpression| ParseCheck::expression(x, ctx, out);
         match &e.kind {
-            ExprKind::Lit(_) | ExprKind::Path(_) | ExprKind::Continue | ExprKind::Error => {}
-            ExprKind::Unary { expr: x, .. }
-            | ExprKind::Cast { expr: x, .. }
-            | ExprKind::Field { expr: x, .. }
-            | ExprKind::Paren(x)
-            | ExprKind::Try(x)
-            | ExprKind::Let { expr: x, .. } => sub(x),
-            ExprKind::Binary { lhs, rhs, .. } | ExprKind::Assign { lhs, rhs, .. } => {
+            SyntaxExpressionKind::Literal(_) | SyntaxExpressionKind::Path(_) | SyntaxExpressionKind::Continue | SyntaxExpressionKind::Error => {}
+            SyntaxExpressionKind::Unary { expression: x, .. }
+            | SyntaxExpressionKind::Cast { expression: x, .. }
+            | SyntaxExpressionKind::Field { expression: x, .. }
+            | SyntaxExpressionKind::Parenthesized(x)
+            | SyntaxExpressionKind::Try(x)
+            | SyntaxExpressionKind::Let { expression: x, .. } => sub(x),
+            SyntaxExpressionKind::Binary { left: lhs, right: rhs, .. } | SyntaxExpressionKind::Assign { left: lhs, right: rhs, .. } => {
                 sub(lhs);
                 sub(rhs);
             }
-            ExprKind::Index { expr: a, index: b } => {
+            SyntaxExpressionKind::Index { expression: a, index: b } => {
                 sub(a);
                 sub(b);
             }
-            ExprKind::ArrayRepeat { elem, len } => {
+            SyntaxExpressionKind::ArrayRepeat { element: elem, len } => {
                 sub(elem);
                 sub(len);
             }
-            ExprKind::Range { lo, hi, .. } => {
+            SyntaxExpressionKind::Range { low: lo, high: hi, .. } => {
                 lo.iter().chain(hi.iter()).for_each(|x| sub(x));
             }
-            ExprKind::Tuple(v) | ExprKind::Array(v) => v.iter().for_each(sub),
-            ExprKind::Struct { fields, .. } => {
+            SyntaxExpressionKind::Tuple(v) | SyntaxExpressionKind::Array(v) => v.iter().for_each(sub),
+            SyntaxExpressionKind::Struct { fields, .. } => {
                 fields.iter().for_each(|f| sub(&f.value));
             }
-            ExprKind::Break(v) | ExprKind::Return(v) => v.iter().for_each(|x| sub(x)),
-            ExprKind::Call { callee, args, params } => {
+            SyntaxExpressionKind::Break(v) | SyntaxExpressionKind::Return(v) => v.iter().for_each(|x| sub(x)),
+            SyntaxExpressionKind::Call { callee, arguments: args, params } => {
                 ParseCheck::argument_order(args, out);
-                let mut sub = |x: &Expr| ParseCheck::expression(x, ctx, out);
+                let mut sub = |x: &SyntaxExpression| ParseCheck::expression(x, ctx, out);
                 sub(callee);
                 args.iter().for_each(|a| sub(&a.value));
                 params.iter().flatten().for_each(|f| sub(&f.value));
             }
-            ExprKind::MethodCall { recv, args, .. } => {
+            SyntaxExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => {
                 ParseCheck::argument_order(args, out);
-                let mut sub = |x: &Expr| ParseCheck::expression(x, ctx, out);
+                let mut sub = |x: &SyntaxExpression| ParseCheck::expression(x, ctx, out);
                 sub(recv);
                 args.iter().for_each(|a| sub(&a.value));
             }
-            ExprKind::Block(b) | ExprKind::Loop { body: b } => ParseCheck::block(b, ctx, out),
-            ExprKind::If { cond, then, else_ } => {
+            SyntaxExpressionKind::Block(b) | SyntaxExpressionKind::Loop { body: b } => ParseCheck::block(b, ctx, out),
+            SyntaxExpressionKind::If { condition: cond, then, else_ } => {
                 sub(cond);
                 ParseCheck::block(then, ctx, out);
                 if let Some(x) = else_ {
                     ParseCheck::expression(x, ctx, out);
                 }
             }
-            ExprKind::Match { scrutinee, arms } => {
+            SyntaxExpressionKind::Match { scrutinee, arms } => {
                 sub(scrutinee);
                 for a in arms {
                     if let Some(g) = &a.guard {
@@ -409,18 +409,18 @@ impl ParseCheck {
                     ParseCheck::expression(&a.body, ctx, out);
                 }
             }
-            ExprKind::While { cond, body } => {
+            SyntaxExpressionKind::While { condition: cond, body } => {
                 sub(cond);
                 ParseCheck::block(body, ctx, out);
             }
-            ExprKind::For { iter, body, .. } => {
+            SyntaxExpressionKind::For { iter, body, .. } => {
                 sub(iter);
                 ParseCheck::block(body, ctx, out);
             }
             // A closure is a function: inside a function body it stays part of
             // it; elsewhere it is a block of its own kind.
-            ExprKind::Closure { body, .. } => {
-                let inner = if ctx == Ctx::Fn { Ctx::Fn } else { Ctx::Closure };
+            SyntaxExpressionKind::Closure { body, .. } => {
+                let inner = if ctx == ParseCheckContext::Fn { ParseCheckContext::Fn } else { ParseCheckContext::Closure };
                 ParseCheck::expression(body, inner, out);
             }
         }

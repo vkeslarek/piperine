@@ -622,7 +622,7 @@ Proof: run modules | test a_where_that_is_not_bool_is_e0318 ... ok
 Proof: run modules | test ports_and_signals_are_nodes_and_gnd_fits_any ... ok
 
 **C17** - IF the `= value` of a node is not an `f64` THEN the system SHALL reject the model with `E0210`. (TYP-03, AC 5; T6)
-Proof: run modules | test a_node_init_that_is_not_f64_is_e0210 ... ok
+Proof: run entry | test modules::a_node_initial_value_that_is_not_f64_is_e0210 ... ok
 
 **C18** - WHEN a module is placed THEN the system SHALL check that each node argument is a node of the nature of its port, that the argument count equals the port count (`E0312`), and that each entry of the param block names a param of the module once (`E0320`) with a value of the param's type. (TYP-03, AC 6; T6)
 Proof: run modules | test a_placement_checks_nodes_count_and_params ... ok

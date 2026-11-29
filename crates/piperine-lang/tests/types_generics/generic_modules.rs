@@ -187,8 +187,8 @@ const RESOLVED_LINE: &str = "nature Line { value: Driven }\n\
 #[test]
 fn a_nature_parameter_bound_by_resolve_is_a_resolved_carrier_in_the_body() {
     // §22.3, §4 rule 8: `W: Nature + Resolve<Driven>` makes `w` a resolved discrete carrier of the body: it is defined
-    // with a `Driven` (the drive type `X`), read as its value `V` (`X` when the bound is written once) and `others()`
-    // gives `V`; a drive of another type is `E0180` naming `Driven`
+    // with a `Driven` (the drive type `X`), read as its value `StandardValue` (`X` when the bound is written once) and `others()`
+    // gives `StandardValue`; a drive of another type is `E0180` naming `Driven`
     let clean = "module Drive<W: Nature + Resolve<Driven>>(w: W, in d: Bit) { w = if d { Driven::strong(true) } else { Driven::Z }; }\n\
                  module Join<W: Nature + Resolve<Driven>>(a: W, b: W) { b = a.others(); }\n\
                  module Both<W: Nature + Resolve<Driven, Driven>>(w: W) { w = Driven::pull(true); }\n";

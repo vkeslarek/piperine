@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{Addend, BinaryOp, Branch, BranchKind, BodyId, BodyNode, BodySpec, TypeConstant, ValueEnvironment, Expression, ExpressionId, InstanceId, InstanceSpec, IrBuilder, ValueMethod, NatureId, NodeId, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType};
 
 use crate::msl::Diagnostic;
-use crate::pom::{DeclId, DeclKind};
+use crate::pom::{DeclarationId, DeclarationKind};
 
 /// A param of the body `HostSource`, in the order of the body's params.
 ///
@@ -27,35 +27,35 @@ pub enum HostSourceParam {
     /// The AC stimulus phase in radians (§14.3.1).
     Phase,
     /// The time the segment starts.
-    T0,
+    Time0,
     /// The potential at `t0`.
-    V0,
+    Potential0,
     /// The time the segment ends.
-    T1,
+    Time1,
     /// The potential at `t1`.
-    V1,
+    Potential1,
 }
 
 impl HostSourceParam {
     /// Every param, in the order of the body's params.
-    pub const ALL: [HostSourceParam; 6] = [HostSourceParam::Magnitude, HostSourceParam::Phase, HostSourceParam::T0, HostSourceParam::V0, HostSourceParam::T1, HostSourceParam::V1];
+    pub const ALL: [HostSourceParam; 6] = [HostSourceParam::Magnitude, HostSourceParam::Phase, HostSourceParam::Time0, HostSourceParam::Potential0, HostSourceParam::Time1, HostSourceParam::Potential1];
 
     /// The param's name in the body: the last segment of its path (`Top.vin.source.v0`).
     pub fn name(self) -> &'static str {
         match self {
             HostSourceParam::Magnitude => "mag",
             HostSourceParam::Phase => "phase",
-            HostSourceParam::T0 => "t0",
-            HostSourceParam::V0 => "v0",
-            HostSourceParam::T1 => "t1",
-            HostSourceParam::V1 => "v1",
+            HostSourceParam::Time0 => "t0",
+            HostSourceParam::Potential0 => "v0",
+            HostSourceParam::Time1 => "t1",
+            HostSourceParam::Potential1 => "v1",
         }
     }
 
     /// The value of the param before the host sets it: a source at 0 V with no stimulus.
     pub fn default_value(self) -> f64 {
         match self {
-            HostSourceParam::T1 => 1.0,
+            HostSourceParam::Time1 => 1.0,
             _ => 0.0,
         }
     }
@@ -106,7 +106,7 @@ impl HostSourceExpressions<'_> {
     /// `(t - t0) / (t1 - t0)` clamped to `[0, 1]`: how far along the segment the time is.
     fn fraction(&mut self) -> ExpressionId {
         let time = self.emit(Expression::Environment(ValueEnvironment::Time));
-        let (t0, t1) = (self.param(HostSourceParam::T0), self.param(HostSourceParam::T1));
+        let (t0, t1) = (self.param(HostSourceParam::Time0), self.param(HostSourceParam::Time1));
         let elapsed = self.binary(BinaryOp::Sub, time, t0);
         let length = self.binary(BinaryOp::Sub, t1, t0);
         let ratio = self.binary(BinaryOp::Div, elapsed, length);
@@ -116,7 +116,7 @@ impl HostSourceExpressions<'_> {
 
     /// The potential the source holds: the segment's value plus the AC stimulus (site 0).
     fn potential(&mut self) -> ExpressionId {
-        let (v0, v1) = (self.param(HostSourceParam::V0), self.param(HostSourceParam::V1));
+        let (v0, v1) = (self.param(HostSourceParam::Potential0), self.param(HostSourceParam::Potential1));
         let fraction = self.fraction();
         let rise = self.binary(BinaryOp::Sub, v1, v0);
         let travelled = self.binary(BinaryOp::Mul, rise, fraction);
@@ -185,12 +185,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// `E0811` for each value input of `top`, and `true` when there is one (§8.1.14, §23.1 rule
     /// 1): the host drives a top's node ports and discrete `in` ports, and a value input has no
     /// source to hold it.
-    pub(in crate::elab) fn refuse_value_inputs(&mut self, top: DeclId) -> bool {
-        let data = self.state.design.decl_data(top);
+    pub(in crate::elab) fn refuse_value_inputs(&mut self, top: DeclarationId) -> bool {
+        let data = self.state.design.declaration_data(top);
         let module = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let inputs: Vec<DeclId> = data.children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Port(_)) && self.is_value_input(*c)).collect();
+        let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_value_input(*c)).collect();
         for input in &inputs {
-            let port = self.state.design.decl_data(*input);
+            let port = self.state.design.declaration_data(*input);
             let name = port.name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let (file, span) = (port.file, port.name.as_ref().map_or(port.span, |n| n.span));
             let message = format!("top module `{module}` has the value input `{name}`, which the host cannot drive");

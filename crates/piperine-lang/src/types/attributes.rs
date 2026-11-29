@@ -3,7 +3,7 @@
 //! attributes are not an extension point).
 
 use crate::msl::Span;
-use crate::pom::{AttrNode, DeclId, DeclKind, Design, FileId, StmtId};
+use crate::pom::{AttributeNode, DeclarationId, DeclarationKind, Design, FileId, BodyStatementId};
 
 /// The kind of item an attribute of A.1's table may sit on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,13 +22,13 @@ enum AttributeSite {
 
 impl AttributeSite {
     /// Whether `decl` is an item of this kind.
-    fn holds(self, design: &Design, decl: DeclId) -> bool {
-        let kind = &design.decl_data(decl).kind;
+    fn holds(self, design: &Design, decl: DeclarationId) -> bool {
+        let kind = &design.declaration_data(decl).kind;
         match self {
-            AttributeSite::Type => matches!(kind, DeclKind::Struct(_) | DeclKind::Enum(_)),
-            AttributeSite::Enum => matches!(kind, DeclKind::Enum(_)),
-            AttributeSite::ExternFunction => matches!(kind, DeclKind::Fn(f) if f.abi.is_some()),
-            AttributeSite::ExternModule => matches!(kind, DeclKind::Module(m) if m.abi.is_some()),
+            AttributeSite::Type => matches!(kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)),
+            AttributeSite::Enum => matches!(kind, DeclarationKind::Enum(_)),
+            AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
+            AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
             AttributeSite::Any => true,
         }
     }
@@ -80,15 +80,15 @@ impl AttributeCatalogue {
     /// list, or one on the wrong kind of item, is `E0904` naming both.
     pub(super) fn misplaced(design: &Design) -> Vec<MisplacedAttribute> {
         let mut misplaced = Vec::new();
-        for index in 0..design.decl_count() {
-            let decl = DeclId(index as u32);
-            for attr in &design.decl_data(decl).meta.attrs {
+        for index in 0..design.declaration_count() {
+            let decl = DeclarationId(index as u32);
+            for attr in &design.declaration_data(decl).meta.attributes {
                 misplaced.extend(Self::fault_of(design, decl, attr, true));
             }
         }
-        for index in 0..design.stmt_count() {
-            let node = design.stmt_node(StmtId(index as u32));
-            for attr in &node.meta.attrs {
+        for index in 0..design.statement_count() {
+            let node = design.statement_node(BodyStatementId(index as u32));
+            for attr in &node.meta.attributes {
                 misplaced.extend(Self::fault_of(design, node.owner, attr, false));
             }
         }
@@ -96,11 +96,11 @@ impl AttributeCatalogue {
     }
 
     /// What is wrong with one attribute of `owner` (or of a statement in it, when `on_item` is false), when something is.
-    fn fault_of(design: &Design, owner: DeclId, attr: &AttrNode, on_item: bool) -> Option<MisplacedAttribute> {
+    fn fault_of(design: &Design, owner: DeclarationId, attr: &AttributeNode, on_item: bool) -> Option<MisplacedAttribute> {
         let path = design.path_node(attr.path);
         let name = path.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::");
-        let file = design.decl_data(owner).file;
-        let owner_name = design.decl_data(owner).name.as_ref().map_or_else(|| "an item".to_string(), |n| format!("`{}`", n.text));
+        let file = design.declaration_data(owner).file;
+        let owner_name = design.declaration_data(owner).name.as_ref().map_or_else(|| "an item".to_string(), |n| format!("`{}`", n.text));
         let message = match Self::site(&name) {
             None => format!("the attribute `#[{name}]` is not one A.1 lists: attributes are not an extension point"),
             Some(site) if on_item && !site.holds(design, owner) => format!("the attribute `#[{name}]` sits on {owner_name}, but A.1 allows it only on {}", site.describe()),

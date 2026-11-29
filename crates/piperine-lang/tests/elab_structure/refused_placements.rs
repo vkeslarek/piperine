@@ -9,19 +9,19 @@ use piperine_lang_fixtures::elaboration::SourceElaboration;
 /// One negative source: the form's name as the message must say it, and the text the span covers.
 struct Row {
     form: &'static str,
-    src: &'static str,
+    source: &'static str,
     names: &'static str,
     at: &'static str,
 }
 
 impl Row {
     fn check(&self) {
-        let err = SourceElaboration::run(self.src, "Top").expect_err(self.form);
+        let err = SourceElaboration::run(self.source, "Top").expect_err(self.form);
         assert_eq!(SourceElaboration::codes(&err), ["P0001"], "{}: {:?}", self.form, err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         let message = &err[0].diagnostic.message;
         assert!(message.contains(self.names), "{}: `{message}` does not name `{}`", self.form, self.names);
         let span = err[0].diagnostic.primary.0;
-        assert_eq!(&self.src[span.start..span.end], self.at, "{}", self.form);
+        assert_eq!(&self.source[span.start..span.end], self.at, "{}", self.form);
     }
 }
 
@@ -75,7 +75,7 @@ impl DdtSource {
 }
 
 #[test]
-fn m_or_dtemp_at_a_placement_is_e0320() {
+fn multiplicity_or_dtemp_at_a_placement_is_e0320() {
     // ELAB-06 AC 3: `m` and `dtemp` in a placement are `E0320` at the field.
     for field in ["m: 2.0", "dtemp: 5.0"] {
         let src = format!("module R(p: Electrical, n: Electrical) {{ r: f64 = 1.0; }}\nmodule Top() {{ signal s: Electrical; let r = R {{ r: 1.0, {field} }}(s, gnd); }}");
@@ -88,7 +88,7 @@ fn m_or_dtemp_at_a_placement_is_e0320() {
     for row in [
         Row {
             form: "extern module",
-            src: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal s: Electrical; let x = X(s); }",
+            source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal s: Electrical; let x = X(s); }",
             names: "`extern` module",
             // The type checker (`types/`) reports it, at the declaration of the module, not at the
             // placement; ELAB-06 AC 3 asks for the placement (reported as a spec gap).

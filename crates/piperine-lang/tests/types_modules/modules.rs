@@ -4,8 +4,8 @@
 //! source declares its own natures: the support design has an empty standard library.
 
 
-use piperine_lang::pom::{DeclId, DesignDiagnostic, Reflect};
-use piperine_lang::types::{Callee, Ty, Types};
+use piperine_lang::pom::{DeclarationId, DesignDiagnostic, Reflect};
+use piperine_lang::types::{Callee, CheckedType, Types};
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -31,8 +31,8 @@ fn params_are_f64_or_bool() {
     let src = format!("{NATURES}module Top() {{ a: f64 = 1.0; b: bool = true; }}");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("f64 and bool params are in the subset");
-    assert_eq!(types.ty(CheckedSource::expression_of(&design, &src, "1.0")), Some(&Ty::F64));
-    assert_eq!(types.ty(CheckedSource::expression_of(&design, &src, "true")), Some(&Ty::Bool));
+    assert_eq!(types.value_type(CheckedSource::expression_of(&design, &src, "1.0")), Some(&CheckedType::F64));
+    assert_eq!(types.value_type(CheckedSource::expression_of(&design, &src, "true")), Some(&CheckedType::Bool));
 
     // An integer, enum or `Option` param is accepted since params-and-io T30
     // (`integer_enum_and_option_params_type_check`); a function or `str` param is outside the subset.
@@ -73,9 +73,9 @@ fn ports_and_signals_are_nodes_and_gnd_fits_any() {
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("ports, signals and gnd are nodes");
     let nature = design.find("E").expect("nature E").id();
-    assert_eq!(types.ty(CheckedSource::expression_of(&design, &src, "a")), Some(&Ty::Node(nature)));
-    assert_eq!(types.ty(CheckedSource::expression_of(&design, &src, "s")), Some(&Ty::Node(nature)));
-    assert_eq!(types.ty(CheckedSource::expression_of(&design, &src, "gnd")), Some(&Ty::AnyNode));
+    assert_eq!(types.value_type(CheckedSource::expression_of(&design, &src, "a")), Some(&CheckedType::Node(nature)));
+    assert_eq!(types.value_type(CheckedSource::expression_of(&design, &src, "s")), Some(&CheckedType::Node(nature)));
+    assert_eq!(types.value_type(CheckedSource::expression_of(&design, &src, "gnd")), Some(&CheckedType::AnyNode));
     // `gnd` fits a node of the other nature as well.
     let src = format!("{NATURES}module Top(b: T) {{ let r1 = Resistor {{ r: 1.0 }}(gnd, gnd); }}");
     let design = CheckedSource::design_of(&src);
@@ -91,7 +91,7 @@ fn ports_and_signals_are_nodes_and_gnd_fits_any() {
 }
 
 #[test]
-fn a_node_init_that_is_not_f64_is_e0210() {
+fn a_node_initial_value_that_is_not_f64_is_e0210() {
     let (src, d) = NatureSource::diagnostics("module Top() { signal s: E = true; }");
     assert_eq!(CheckedSource::codes(&d), ["E0210"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
@@ -107,9 +107,9 @@ fn a_placement_checks_nodes_count_and_params() {
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a well-formed placement");
     let placement = CheckedSource::expression_of(&design, &src, "Resistor { r: 1k }(a, b)");
-    let resistor: DeclId = design.module("Resistor").expect("Resistor").decl().id();
+    let resistor: DeclarationId = design.module("Resistor").expect("Resistor").declaration().id();
     assert_eq!(types.callee(placement), Some(Callee::Module(resistor)));
-    assert_eq!(types.ty(placement), Some(&Ty::module(resistor)));
+    assert_eq!(types.value_type(placement), Some(&CheckedType::module(resistor)));
     assert!(types.reached().contains(&resistor));
 
     // A param of the wrong type: at the value.
@@ -271,8 +271,8 @@ fn a_module_typed_param_takes_a_template() {
     let src = format!("{NATURES}{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x); }}\nmodule Parent(y: E) {{ let t = Top {{ cell: Cell {{ cs: 10.0 }} }}(y); }}");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a param of module type, placed through");
-    let cell = types.ty(CheckedSource::expression_of(&design, &src, "Cell { cs: 30.0 }")).cloned();
-    assert!(matches!(cell, Some(Ty::Module(_))), "the template is typed as its module: {cell:?}");
+    let cell = types.value_type(CheckedSource::expression_of(&design, &src, "Cell { cs: 30.0 }")).cloned();
+    assert!(matches!(cell, Some(CheckedType::Module(_))), "the template is typed as its module: {cell:?}");
     // a wrong connection through the param is a port error, as for `Cell(..)`
     let (_, d) = NatureSource::diagnostics(&format!("{CELLS}module Top(x: E, y: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x, y); }}"));
     assert_eq!(CheckedSource::codes(&d), ["E0312"], "the count of connections is the module's");

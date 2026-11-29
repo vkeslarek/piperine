@@ -2,15 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::Lit;
+use super::body::Literal;
 use super::decl::Name;
-use super::ids::{ExprId, FileId, PathId};
+use super::ids::{BodyExpressionId, FileId, PathId};
 use crate::msl::Span;
 
 /// A doc comment: the text after the marker, or between the markers of a
 /// block comment, verbatim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Doc {
+pub struct PomDoc {
     pub text: String,
     pub block: bool,
     /// Written as `//!` or `/*! */`: it documents the namespace around it,
@@ -23,32 +23,32 @@ pub struct Doc {
 
 /// What precedes an item, field, port, variant or match arm, in order.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct Meta {
-    pub docs: Vec<Doc>,
-    pub attrs: Vec<AttrNode>,
+pub struct PomMetadata {
+    pub docs: Vec<PomDoc>,
+    pub attributes: Vec<AttributeNode>,
 }
 
 /// `#[path]`, `#[path(args)]` or `#[path = expr]`. The path is stored as
 /// written and is not resolved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AttrNode {
+pub struct AttributeNode {
     pub path: PathId,
-    pub input: AttrInputNode,
+    pub input: AttributeInputNode,
     pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum AttrInputNode {
+pub enum AttributeInputNode {
     None,
     /// `#[doc = "text"]`
-    Eq(ExprId),
+    Eq(BodyExpressionId),
     /// `#[derive(Repr, Clone)]`, `#[link("x.osdi", model = "bsim4")]`
-    List(Vec<AttrArgNode>),
+    List(Vec<AttributeArgumentNode>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum AttrArgNode {
+pub enum AttributeArgumentNode {
     Path(PathId),
-    Lit(Lit),
-    NameValue(Name, Lit),
+    Literal(Literal),
+    NameValue(Name, Literal),
 }

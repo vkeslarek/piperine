@@ -5,7 +5,7 @@
 
 use piperine_ir::{TypeConstant, Expression, IrReal, ValueType};
 use piperine_lang::elab::{Bindings, ConstEval, ConstFault};
-use piperine_lang::pom::{Design, ExprId, Reflect};
+use piperine_lang::pom::{Design, BodyExpressionId, Reflect};
 use piperine_lang::types::Types;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -37,7 +37,7 @@ impl Case {
     }
 
     /// The default of the param `name` of `Top`.
-    fn default_of(&self, name: &str) -> ExprId {
+    fn default_of(&self, name: &str) -> BodyExpressionId {
         let param = self.design.module("Top").expect("Top").param(name).expect("a param of that name");
         param.default().expect("a default").id()
     }
@@ -80,7 +80,7 @@ fn functions_methods_and_logic_fold() {
 }
 
 #[test]
-fn division_by_zero_is_inf_not_an_error() {
+fn division_by_zero_is_infinity_not_an_error() {
     let case = Case::new();
     let types = Types::check(&case.design, "Top").expect("the source is in the subset");
     let mut eval = ConstEval::new(&case.design, &types);
@@ -94,7 +94,7 @@ fn a_param_read_with_no_binding_is_not_constant() {
     let types = Types::check(&design, "Top").expect("the source is in the subset");
     let mut eval = ConstEval::new(&design, &types);
     let top = design.module("Top").expect("Top");
-    let param = |name: &str| top.param(name).expect("the param").decl().id();
+    let param = |name: &str| top.param(name).expect("the param").declaration().id();
     let default = |name: &str| top.param(name).expect("the param").default().expect("a default").id();
 
     // Nothing bound: the read of `a` is reported to the caller, naming the param.
@@ -250,7 +250,7 @@ fn an_integer_param_is_bound_and_read() {
 }
 
 #[test]
-fn n_as_f64_reaches_the_contribution() {
+fn count_as_f64_reaches_the_contribution() {
     // PI-01 AC 3: `n as f64` in `analog` is a conversion of the param read, in the body of every instance.
     let ir = SourceElaboration::ir(&Placed::child_with("n: u8 = 4;", "i(o) +> n as f64;", "{ n: 7 }"), "Top");
     assert!(ir.expressions().any(|e| matches!(e, Expression::Cast { to: ValueType::F64, .. })), "the conversion is lowered");

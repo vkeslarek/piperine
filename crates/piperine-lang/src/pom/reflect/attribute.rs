@@ -1,24 +1,24 @@
 //! The handle over an attribute of a declaration.
 
-use super::{Decl, Expr, Path, Reflect};
+use super::{Declaration, ReflectedExpression, ReflectedPath, Reflect};
 use crate::msl::Span;
-use crate::pom::body::Lit;
-use crate::pom::meta::{AttrArgNode, AttrInputNode, AttrNode};
+use crate::pom::body::Literal;
+use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode};
 
 /// An attribute: `#[path]`, `#[path(args)]` or `#[path = expr]`.
 #[derive(Clone, Copy)]
-pub struct Attr<'d> {
-    owner: Decl<'d>,
-    node: &'d AttrNode,
+pub struct ReflectedAttribute<'d> {
+    owner: Declaration<'d>,
+    node: &'d AttributeNode,
 }
 
-impl<'d> Attr<'d> {
+impl<'d> ReflectedAttribute<'d> {
     /// The attribute `node` written on `owner`.
-    pub(super) fn new(owner: Decl<'d>, node: &'d AttrNode) -> Self {
-        Attr { owner, node }
+    pub(super) fn new(owner: Declaration<'d>, node: &'d AttributeNode) -> Self {
+        ReflectedAttribute { owner, node }
     }
 
-    pub fn node(self) -> &'d AttrNode {
+    pub fn node(self) -> &'d AttributeNode {
         self.node
     }
 
@@ -29,7 +29,7 @@ impl<'d> Attr<'d> {
     }
 
     /// The attribute's path node; its resolution stays `Unresolved`.
-    pub fn path(self) -> Path<'d> {
+    pub fn path(self) -> ReflectedPath<'d> {
         self.owner.design().path(self.node.path)
     }
 
@@ -42,25 +42,25 @@ impl<'d> Attr<'d> {
         self.owner.file().text().get(self.node.span.range()).unwrap_or("")
     }
 
-    pub fn input(self) -> &'d AttrInputNode {
+    pub fn input(self) -> &'d AttributeInputNode {
         &self.node.input
     }
 
     /// The `= expr` value of `#[path = expr]`.
-    pub fn value(self) -> Option<Expr<'d>> {
+    pub fn value(self) -> Option<ReflectedExpression<'d>> {
         match &self.node.input {
-            AttrInputNode::Eq(e) => Some(self.owner.design().expr(*e)),
-            AttrInputNode::None | AttrInputNode::List(_) => None,
+            AttributeInputNode::Eq(e) => Some(self.owner.design().expression(*e)),
+            AttributeInputNode::None | AttributeInputNode::List(_) => None,
         }
     }
 
     /// The literal arguments written without a name, in order.
-    pub fn positional(self) -> Vec<&'d Lit> {
+    pub fn positional(self) -> Vec<&'d Literal> {
         match &self.node.input {
-            AttrInputNode::List(args) => args
+            AttributeInputNode::List(args) => args
                 .iter()
                 .filter_map(|a| match a {
-                    AttrArgNode::Lit(l) => Some(l),
+                    AttributeArgumentNode::Literal(l) => Some(l),
                     _ => None,
                 })
                 .collect(),
@@ -69,12 +69,12 @@ impl<'d> Attr<'d> {
     }
 
     /// The path arguments, as in `#[derive(Repr, Clone)]`, in order.
-    pub fn paths(self) -> Vec<Path<'d>> {
+    pub fn paths(self) -> Vec<ReflectedPath<'d>> {
         match &self.node.input {
-            AttrInputNode::List(args) => args
+            AttributeInputNode::List(args) => args
                 .iter()
                 .filter_map(|a| match a {
-                    AttrArgNode::Path(p) => Some(self.owner.design().path(*p)),
+                    AttributeArgumentNode::Path(p) => Some(self.owner.design().path(*p)),
                     _ => None,
                 })
                 .collect(),
@@ -83,10 +83,10 @@ impl<'d> Attr<'d> {
     }
 
     /// The value of the argument `name = lit`.
-    pub fn named(self, name: &str) -> Option<&'d Lit> {
+    pub fn named(self, name: &str) -> Option<&'d Literal> {
         match &self.node.input {
-            AttrInputNode::List(args) => args.iter().find_map(|a| match a {
-                AttrArgNode::NameValue(n, l) if n.text == name => Some(l),
+            AttributeInputNode::List(args) => args.iter().find_map(|a| match a {
+                AttributeArgumentNode::NameValue(n, l) if n.text == name => Some(l),
                 _ => None,
             }),
             _ => None,
@@ -94,7 +94,7 @@ impl<'d> Attr<'d> {
     }
 }
 
-impl std::fmt::Debug for Attr<'_> {
+impl std::fmt::Debug for ReflectedAttribute<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Attr({})", self.name())
     }

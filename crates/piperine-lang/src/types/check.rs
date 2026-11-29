@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{Decl, DeclId, DeclKind, Design, DesignDiagnostic, ExprId, FileId, LanguageItem, Reflect};
+use crate::pom::{Declaration, DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, FileId, LanguageItem, Reflect};
 
 use super::attributes::AttributeCatalogue;
 use super::generics::tables::GenericsTables;
@@ -20,11 +20,11 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
-use super::{Ty, Types};
+use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Context {
+pub(super) enum TypeCheckContext {
     /// A module body.
     Module,
     /// An `analog` block.
@@ -76,12 +76,12 @@ pub(super) struct CheckState<'d> {
 #[derive(Default)]
 struct DeclarationWorklist {
     /// The declarations already put on the queue.
-    queued: BTreeSet<DeclId>,
+    queued: BTreeSet<DeclarationId>,
     /// The declarations already checked, so one reached ahead of the queue (`check_ahead`) is not
     /// checked twice.
-    checked: BTreeSet<DeclId>,
+    checked: BTreeSet<DeclarationId>,
     /// The declarations reached and waiting to be checked.
-    queue: VecDeque<DeclId>,
+    queue: VecDeque<DeclarationId>,
 }
 
 /// The diagnostics a check reports, one per construct.
@@ -157,7 +157,7 @@ impl<'d> Checker<'d> {
     }
 
     /// Check `top` and everything it reaches: the table, or the diagnostics in source order.
-    pub(super) fn run(mut self, top: DeclId) -> Result<Types<'d>, Vec<DesignDiagnostic>> {
+    pub(super) fn run(mut self, top: DeclarationId) -> Result<Types<'d>, Vec<DesignDiagnostic>> {
         for misplaced in AttributeCatalogue::misplaced(self.state.design) {
             self.coded(misplaced.file, "E0904", misplaced.span, misplaced.message, "an attribute A.1 does not allow here");
         }
@@ -168,11 +168,11 @@ impl<'d> Checker<'d> {
         if !self.state.diagnostics.list.is_empty() {
             return Err(self.sorted_diagnostics());
         }
-        let typed: Vec<ExprId> = (0..self.state.result.exprs.len()).map(|i| ExprId(i as u32)).filter(|e| self.state.result.exprs[e.index()].is_some()).collect();
+        let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         for expr in typed {
             self.analog().continuous(expr);
         }
-        let continuous: BTreeSet<ExprId> = self.state.analog.continuous_set().collect();
+        let continuous: BTreeSet<BodyExpressionId> = self.state.analog.continuous_set().collect();
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
         result.continuous = continuous;
@@ -183,7 +183,7 @@ impl<'d> Checker<'d> {
 
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in
     /// source order: the whole-model check (`whole_model.rs`), which builds no table.
-    pub(super) fn run_model(mut self, items: &[DeclId]) -> Vec<DesignDiagnostic> {
+    pub(super) fn run_model(mut self, items: &[DeclarationId]) -> Vec<DesignDiagnostic> {
         for item in items {
             self.reach(*item);
         }
@@ -207,7 +207,7 @@ impl<'d> Checker<'d> {
     }
 
     /// Run `body` with `context` as the place being checked, then restore the one outside.
-    pub(super) fn within<R>(&mut self, context: Context, body: impl FnOnce(&mut Self) -> R) -> R {
+    pub(super) fn within<R>(&mut self, context: TypeCheckContext, body: impl FnOnce(&mut Self) -> R) -> R {
         let outer = self.state.values.replace_context(context);
         let result = body(self);
         self.state.values.set_context(outer);
@@ -215,13 +215,13 @@ impl<'d> Checker<'d> {
     }
 
     /// Put a declaration on the worklist the first time it is reached.
-    pub(super) fn reach(&mut self, decl: DeclId) {
+    pub(super) fn reach(&mut self, decl: DeclarationId) {
         if self.worklist.queued.insert(decl) {
             self.state.result.reached.push(decl);
             self.worklist.queue.push_back(decl);
             // a function of an `impl` brings its `impl` along: the declaration rules of the block and the types it writes
             // (the arguments of its trait) are judged once, wherever a function of it is first reached
-            if let Some(owner) = self.state.design.decl_data(decl).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_))) {
+            if let Some(owner) = self.state.design.declaration_data(decl).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_))) {
                 self.reach(owner);
             }
         }
@@ -230,7 +230,7 @@ impl<'d> Checker<'d> {
     /// Check `module` now, out of queue order, when it is not checked yet: a read of a child's
     /// `let` needs the type of its value (`reach/fields.rs`). The state of the declaration being checked
     /// is set aside and restored; a module already checked (or being checked) is left alone.
-    pub(super) fn check_ahead(&mut self, module: DeclId) {
+    pub(super) fn check_ahead(&mut self, module: DeclarationId) {
         if self.worklist.checked.contains(&module) {
             return;
         }
@@ -244,36 +244,36 @@ impl<'d> Checker<'d> {
     }
 
     /// Check one declaration of the worklist, once: a module, a function, a constant or an `impl`; anything else is refused.
-    fn declaration(&mut self, decl: DeclId) {
+    fn declaration(&mut self, decl: DeclarationId) {
         if !self.worklist.checked.insert(decl) {
             return;
         }
         self.state.values.begin_declaration(decl);
-        match &self.state.design.decl_data(decl).kind {
-            DeclKind::Module(_) => self.modules().module(decl),
-            DeclKind::Fn(_) => self.expressions().function(decl),
-            DeclKind::Const(_) => self.expressions().constant(decl),
-            DeclKind::Impl(_) => self.trait_typing().coherence(decl),
+        match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Module(_) => self.modules().module(decl),
+            DeclarationKind::Fn(_) => self.expressions().function(decl),
+            DeclarationKind::Const(_) => self.expressions().constant(decl),
+            DeclarationKind::Impl(_) => self.trait_typing().coherence(decl),
             other => self.refuse_declaration(decl, RefusedForm::item(other)),
         }
         self.expressions().report_uncalled_closures();
     }
 
     /// `P0001` at the declaration `decl`, naming `form`.
-    fn refuse_declaration(&mut self, decl: DeclId, form: RefusedForm) {
-        let data = self.state.design.decl_data(decl);
+    fn refuse_declaration(&mut self, decl: DeclarationId, form: RefusedForm) {
+        let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         self.refuse(file, span, form);
     }
 
     /// Whether `decl` is written in the standard library.
-    pub(super) fn is_std(&self, decl: DeclId) -> bool {
-        Decl::new(self.state.design, decl).krate().is_std()
+    pub(super) fn is_std(&self, decl: DeclarationId) -> bool {
+        Declaration::new(self.state.design, decl).owning_crate().is_std()
     }
 
     /// The file the expression `expr` is written in.
-    pub(super) fn file_of_expr(&self, expr: ExprId) -> FileId {
-        self.state.design.decl_data(self.state.design.expr_node(expr).owner).file
+    pub(super) fn file_of_expression(&self, expr: BodyExpressionId) -> FileId {
+        self.state.design.declaration_data(self.state.design.expression_node(expr).owner).file
     }
 
     /// One diagnostic per construct: [`Diagnostics::report`], asked of the checker by every concern.
@@ -304,7 +304,7 @@ impl<'d> Checker<'d> {
     }
 
     /// `E0180`: a plain type mismatch at `span`, naming both types.
-    pub(super) fn mismatch(&mut self, file: FileId, span: Span, expected: &Ty, found: &Ty) {
+    pub(super) fn mismatch(&mut self, file: FileId, span: Span, expected: &CheckedType, found: &CheckedType) {
         let (expected, found) = (expected.name(self.state.design), found.name(self.state.design));
         self.mismatch_text(file, span, &expected, &found);
     }

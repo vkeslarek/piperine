@@ -118,7 +118,7 @@ module Top() { let d = D { }(gnd, gnd); }";
 }
 
 #[test]
-fn a_site_under_an_if_is_refused_not_mis_lowered() {
+fn a_site_under_an_if_is_refused_not_incorrectly_lowered() {
     // analog-structure T21 lifted this refusal (AS-06 AC 1): a `limit` under an `if` is lowered with
     // the `enabled` of its condition, never as an unconditional site. Kept under its name; it
     // asserts the lowering.
@@ -350,7 +350,7 @@ fn two_analog_blocks_keep_their_locals_apart() {
 }
 
 #[test]
-fn freq_analysis_and_bound_step_lower() {
+fn frequency_analysis_and_bound_step_lower() {
     // FIX-09 to FIX-11 (§14.4, §14.10): `freq()` is the environment read `freq()` in the analog
     // block and the constant 0.0 in a reaction (§14.4.4); each kind of `analysis` is its own read;
     // each `bound_step(dt);` of the block's top level is a numbered statement.

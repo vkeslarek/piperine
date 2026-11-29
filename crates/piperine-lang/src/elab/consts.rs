@@ -32,4 +32,4 @@ mod faults;
 
 pub use bindings::Bindings;
 pub use evaluator::{CompositeKind, ConstEval, ConstTree};
-pub use faults::{ConstFault, Exit};
+pub use faults::{ConstFault, FaultExit};

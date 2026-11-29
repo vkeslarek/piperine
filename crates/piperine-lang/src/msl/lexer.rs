@@ -4,9 +4,9 @@
 //! and [`NumberLiteral`] classify them: keywords against [`KEYWORDS`], number
 //! literals against Appendix A.2, doc comments against A.4. Contextual
 //! keywords (`analog`, `digital`, `potential`, `flow`, `value`, `resolve`)
-//! stay [`Token::Ident`]; the parser decides by position.
+//! stay [`Token::Identifier`]; the parser decides by position.
 //!
-//! `>` is always a single [`Punct::Gt`] token (so `Vec<Vec<T>>` needs no
+//! `>` is always a single [`Punctuation::GreaterThan`] token (so `Vec<Vec<T>>` needs no
 //! splitting); the parser joins `>>`, `>=` and `>>=` from adjacent spans.
 
 use logos::Logos;
@@ -16,42 +16,42 @@ use super::span::Span;
 
 /// Reserved words, spelled as in the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kw {
+pub enum Keyword {
     // Rust 2024 strict keywords.
     As, Break, Const, Continue, Crate, Else, Enum, Extern, False, Fn, For, If, Impl,
     In, Let, Loop, Match, Mod, Move, Mut, Pub, Ref, Return, SelfLower, SelfUpper,
     Static, Struct, Super, Trait, True, Type, Unsafe, Use, Where, While, Async, Await,
     Dyn,
     // Rust 2024 reserved for future use.
-    Abstract, Become, Box, Do, Final, Macro, Override, Priv, Typeof, Unsized, Virtual,
-    Yield, Try, Gen,
+    Abstract, Become, Box, Do, Final, Macro, Override, Private, TypeOf, Unsized, Virtual,
+    Yield, Try, Generation,
     // Added by MSL (Appendix A.1).
     Module, Nature, Signal, On, Out, Flip, After,
 }
 
 /// Every reserved word and its spelling: the one place the two meet.
-pub const KEYWORDS: &[(&str, Kw)] = &[
-    ("as", Kw::As), ("break", Kw::Break), ("const", Kw::Const), ("continue", Kw::Continue),
-    ("crate", Kw::Crate), ("else", Kw::Else), ("enum", Kw::Enum), ("extern", Kw::Extern),
-    ("false", Kw::False), ("fn", Kw::Fn), ("for", Kw::For), ("if", Kw::If),
-    ("impl", Kw::Impl), ("in", Kw::In), ("let", Kw::Let), ("loop", Kw::Loop),
-    ("match", Kw::Match), ("mod", Kw::Mod), ("move", Kw::Move), ("mut", Kw::Mut),
-    ("pub", Kw::Pub), ("ref", Kw::Ref), ("return", Kw::Return), ("self", Kw::SelfLower),
-    ("Self", Kw::SelfUpper), ("static", Kw::Static), ("struct", Kw::Struct),
-    ("super", Kw::Super), ("trait", Kw::Trait), ("true", Kw::True), ("type", Kw::Type),
-    ("unsafe", Kw::Unsafe), ("use", Kw::Use), ("where", Kw::Where), ("while", Kw::While),
-    ("async", Kw::Async), ("await", Kw::Await), ("dyn", Kw::Dyn),
-    ("abstract", Kw::Abstract), ("become", Kw::Become), ("box", Kw::Box), ("do", Kw::Do),
-    ("final", Kw::Final), ("macro", Kw::Macro), ("override", Kw::Override),
-    ("priv", Kw::Priv), ("typeof", Kw::Typeof), ("unsized", Kw::Unsized),
-    ("virtual", Kw::Virtual), ("yield", Kw::Yield), ("try", Kw::Try), ("gen", Kw::Gen),
-    ("module", Kw::Module), ("nature", Kw::Nature), ("signal", Kw::Signal),
-    ("on", Kw::On), ("out", Kw::Out), ("flip", Kw::Flip), ("after", Kw::After),
+pub const KEYWORDS: &[(&str, Keyword)] = &[
+    ("as", Keyword::As), ("break", Keyword::Break), ("const", Keyword::Const), ("continue", Keyword::Continue),
+    ("crate", Keyword::Crate), ("else", Keyword::Else), ("enum", Keyword::Enum), ("extern", Keyword::Extern),
+    ("false", Keyword::False), ("fn", Keyword::Fn), ("for", Keyword::For), ("if", Keyword::If),
+    ("impl", Keyword::Impl), ("in", Keyword::In), ("let", Keyword::Let), ("loop", Keyword::Loop),
+    ("match", Keyword::Match), ("mod", Keyword::Mod), ("move", Keyword::Move), ("mut", Keyword::Mut),
+    ("pub", Keyword::Pub), ("ref", Keyword::Ref), ("return", Keyword::Return), ("self", Keyword::SelfLower),
+    ("Self", Keyword::SelfUpper), ("static", Keyword::Static), ("struct", Keyword::Struct),
+    ("super", Keyword::Super), ("trait", Keyword::Trait), ("true", Keyword::True), ("type", Keyword::Type),
+    ("unsafe", Keyword::Unsafe), ("use", Keyword::Use), ("where", Keyword::Where), ("while", Keyword::While),
+    ("async", Keyword::Async), ("await", Keyword::Await), ("dyn", Keyword::Dyn),
+    ("abstract", Keyword::Abstract), ("become", Keyword::Become), ("box", Keyword::Box), ("do", Keyword::Do),
+    ("final", Keyword::Final), ("macro", Keyword::Macro), ("override", Keyword::Override),
+    ("priv", Keyword::Private), ("typeof", Keyword::TypeOf), ("unsized", Keyword::Unsized),
+    ("virtual", Keyword::Virtual), ("yield", Keyword::Yield), ("try", Keyword::Try), ("gen", Keyword::Generation),
+    ("module", Keyword::Module), ("nature", Keyword::Nature), ("signal", Keyword::Signal),
+    ("on", Keyword::On), ("out", Keyword::Out), ("flip", Keyword::Flip), ("after", Keyword::After),
 ];
 
-impl Kw {
+impl Keyword {
     /// The keyword spelled `s`, if it is one.
-    pub fn from_str(s: &str) -> Option<Kw> {
+    pub fn from_str(s: &str) -> Option<Keyword> {
         KEYWORDS.iter().find(|(w, _)| *w == s).map(|(_, k)| *k)
     }
 
@@ -61,33 +61,33 @@ impl Kw {
     }
 }
 
-/// Punctuation and operators. `+>` ([`Punct::PlusGt`]) and `<-`
-/// ([`Punct::LtMinus`]) are Appendix A.5's two operators.
+/// Punctuation and operators. `+>` ([`Punctuation::PlusGreaterThan`]) and `<-`
+/// ([`Punctuation::LessThanMinus`]) are Appendix A.5's two operators.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Punct {
+pub enum Punctuation {
     Plus, Minus, Star, Slash, Percent, Caret, Not, And, Or, AndAnd, OrOr, Shl,
     PlusEq, MinusEq, StarEq, SlashEq, PercentEq, CaretEq, AndEq, OrEq, ShlEq,
-    Eq, EqEq, Ne, Gt, Lt, Le, At, Underscore, Dot, DotDot, DotDotDot, DotDotEq,
+    Eq, EqEq, Ne, GreaterThan, LessThan, LessEqual, At, Underscore, Dot, DotDot, DotDotDot, DotDotEq,
     Comma, Semi, Colon, ColonColon, Arrow, FatArrow, Pound, Dollar, Question, Tilde,
-    LParen, RParen, LBracket, RBracket, LBrace, RBrace,
-    PlusGt, LtMinus,
+    LeftParenthesis, RightParenthesis, LeftBracket, RightBracket, LeftBrace, RightBrace,
+    PlusGreaterThan, LessThanMinus,
 }
 
-impl Punct {
+impl Punctuation {
     /// The punctuation's spelling.
     pub fn as_str(self) -> &'static str {
-        use Punct::*;
+        use Punctuation::*;
         match self {
             Plus => "+", Minus => "-", Star => "*", Slash => "/", Percent => "%",
             Caret => "^", Not => "!", And => "&", Or => "|", AndAnd => "&&", OrOr => "||",
             Shl => "<<", PlusEq => "+=", MinusEq => "-=", StarEq => "*=", SlashEq => "/=",
             PercentEq => "%=", CaretEq => "^=", AndEq => "&=", OrEq => "|=", ShlEq => "<<=",
-            Eq => "=", EqEq => "==", Ne => "!=", Gt => ">", Lt => "<", Le => "<=", At => "@",
+            Eq => "=", EqEq => "==", Ne => "!=", GreaterThan => ">", LessThan => "<", LessEqual => "<=", At => "@",
             Underscore => "_", Dot => ".", DotDot => "..", DotDotDot => "...",
             DotDotEq => "..=", Comma => ",", Semi => ";", Colon => ":", ColonColon => "::",
             Arrow => "->", FatArrow => "=>", Pound => "#", Dollar => "$", Question => "?",
-            Tilde => "~", LParen => "(", RParen => ")", LBracket => "[", RBracket => "]",
-            LBrace => "{", RBrace => "}", PlusGt => "+>", LtMinus => "<-",
+            Tilde => "~", LeftParenthesis => "(", RightParenthesis => ")", LeftBracket => "[", RightBracket => "]",
+            LeftBrace => "{", RightBrace => "}", PlusGreaterThan => "+>", LessThanMinus => "<-",
         }
     }
 }
@@ -96,18 +96,18 @@ impl Punct {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     /// An identifier, contextual keywords included.
-    Ident(String),
+    Identifier(String),
     /// `r#word` for one of the seven added keywords: the word, no prefix.
-    RawIdent(String),
-    Kw(Kw),
+    RawIdentifier(String),
+    Keyword(Keyword),
     /// An integer literal; the text, type suffix included, is kept.
-    Int(String),
+    Integer(String),
     /// A float literal: the value (SI suffix applied) and the original text.
     Float { value: f64, raw: String },
     /// A string literal: the text between the quotes, escapes unprocessed. A
     /// raw string (`r#"..."#`) holds its body with backslash and quote escaped,
     /// so the text reads back as the same value, and the number of its `#`.
-    Str { text: String, raw_hashes: Option<u8> },
+    Str { text: String, raw_hash_count: Option<u8> },
     /// `///` doc comment: the text after the marker, verbatim.
     DocOuter(String),
     /// `//!` doc comment: the text after the marker, verbatim.
@@ -116,7 +116,7 @@ pub enum Token {
     DocOuterBlock(String),
     /// `/*! .. */` doc comment: the text between the markers, verbatim.
     DocInnerBlock(String),
-    Punct(Punct),
+    Punctuation(Punctuation),
     /// Stands for a malformed token already reported by a diagnostic.
     Error,
 }
@@ -124,16 +124,16 @@ pub enum Token {
 impl std::fmt::Display for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Token::Ident(s) => write!(f, "identifier `{s}`"),
-            Token::RawIdent(s) => write!(f, "identifier `r#{s}`"),
-            Token::Kw(k) => write!(f, "`{}`", k.as_str()),
-            Token::Int(s) => write!(f, "`{s}`"),
+            Token::Identifier(s) => write!(f, "identifier `{s}`"),
+            Token::RawIdentifier(s) => write!(f, "identifier `r#{s}`"),
+            Token::Keyword(k) => write!(f, "`{}`", k.as_str()),
+            Token::Integer(s) => write!(f, "`{s}`"),
             Token::Float { raw, .. } => write!(f, "`{raw}`"),
             Token::Str { .. } => f.write_str("string literal"),
             Token::DocOuter(_) | Token::DocInner(_) | Token::DocOuterBlock(_) | Token::DocInnerBlock(_) => {
                 f.write_str("doc comment")
             },
-            Token::Punct(p) => write!(f, "`{}`", p.as_str()),
+            Token::Punctuation(p) => write!(f, "`{}`", p.as_str()),
             Token::Error => f.write_str("invalid token"),
         }
     }
@@ -159,10 +159,10 @@ enum Raw {
     Lifetime,
     // Rust's identifiers: `XID_Start` or `_`, then `XID_Continue`.
     #[regex(r"[\p{XID_Start}_][\p{XID_Continue}]*")]
-    Ident,
+    Identifier,
     // `r#word`: a raw identifier (only the seven added keywords are accepted).
     #[regex(r"r#[\p{XID_Start}_][\p{XID_Continue}]*")]
-    RawIdent,
+    RawIdentifier,
     // `r"..."`, `r#"..."#`: the callback finds the closing quote and hashes.
     #[regex(r##"r#*""##, Raw::raw_string)]
     RawStr,
@@ -173,32 +173,32 @@ enum Raw {
     #[regex(r"[0-9][0-9_]*(\.[0-9][0-9_]*)?([eE][+-]?[0-9][0-9_]*)?")]
     Number,
 
-    #[token("+", |_| Punct::Plus)] #[token("-", |_| Punct::Minus)]
-    #[token("*", |_| Punct::Star)] #[token("/", |_| Punct::Slash)]
-    #[token("%", |_| Punct::Percent)] #[token("^", |_| Punct::Caret)]
-    #[token("!", |_| Punct::Not)] #[token("&", |_| Punct::And)]
-    #[token("|", |_| Punct::Or)] #[token("&&", |_| Punct::AndAnd)]
-    #[token("||", |_| Punct::OrOr)] #[token("<<", |_| Punct::Shl)]
-    #[token("+=", |_| Punct::PlusEq)] #[token("-=", |_| Punct::MinusEq)]
-    #[token("*=", |_| Punct::StarEq)] #[token("/=", |_| Punct::SlashEq)]
-    #[token("%=", |_| Punct::PercentEq)] #[token("^=", |_| Punct::CaretEq)]
-    #[token("&=", |_| Punct::AndEq)] #[token("|=", |_| Punct::OrEq)]
-    #[token("<<=", |_| Punct::ShlEq)] #[token("=", |_| Punct::Eq)]
-    #[token("==", |_| Punct::EqEq)] #[token("!=", |_| Punct::Ne)]
-    #[token(">", |_| Punct::Gt)] #[token("<", |_| Punct::Lt)]
-    #[token("<=", |_| Punct::Le)] #[token("@", |_| Punct::At)]
-    #[token(".", |_| Punct::Dot)] #[token("..", |_| Punct::DotDot)]
-    #[token("...", |_| Punct::DotDotDot)] #[token("..=", |_| Punct::DotDotEq)]
-    #[token(",", |_| Punct::Comma)] #[token(";", |_| Punct::Semi)]
-    #[token(":", |_| Punct::Colon)] #[token("::", |_| Punct::ColonColon)]
-    #[token("->", |_| Punct::Arrow)] #[token("=>", |_| Punct::FatArrow)]
-    #[token("#", |_| Punct::Pound)] #[token("$", |_| Punct::Dollar)]
-    #[token("?", |_| Punct::Question)] #[token("~", |_| Punct::Tilde)]
-    #[token("(", |_| Punct::LParen)] #[token(")", |_| Punct::RParen)]
-    #[token("[", |_| Punct::LBracket)] #[token("]", |_| Punct::RBracket)]
-    #[token("{", |_| Punct::LBrace)] #[token("}", |_| Punct::RBrace)]
-    #[token("+>", |_| Punct::PlusGt)] #[token("<-", |_| Punct::LtMinus)]
-    Punct(Punct),
+    #[token("+", |_| Punctuation::Plus)] #[token("-", |_| Punctuation::Minus)]
+    #[token("*", |_| Punctuation::Star)] #[token("/", |_| Punctuation::Slash)]
+    #[token("%", |_| Punctuation::Percent)] #[token("^", |_| Punctuation::Caret)]
+    #[token("!", |_| Punctuation::Not)] #[token("&", |_| Punctuation::And)]
+    #[token("|", |_| Punctuation::Or)] #[token("&&", |_| Punctuation::AndAnd)]
+    #[token("||", |_| Punctuation::OrOr)] #[token("<<", |_| Punctuation::Shl)]
+    #[token("+=", |_| Punctuation::PlusEq)] #[token("-=", |_| Punctuation::MinusEq)]
+    #[token("*=", |_| Punctuation::StarEq)] #[token("/=", |_| Punctuation::SlashEq)]
+    #[token("%=", |_| Punctuation::PercentEq)] #[token("^=", |_| Punctuation::CaretEq)]
+    #[token("&=", |_| Punctuation::AndEq)] #[token("|=", |_| Punctuation::OrEq)]
+    #[token("<<=", |_| Punctuation::ShlEq)] #[token("=", |_| Punctuation::Eq)]
+    #[token("==", |_| Punctuation::EqEq)] #[token("!=", |_| Punctuation::Ne)]
+    #[token(">", |_| Punctuation::GreaterThan)] #[token("<", |_| Punctuation::LessThan)]
+    #[token("<=", |_| Punctuation::LessEqual)] #[token("@", |_| Punctuation::At)]
+    #[token(".", |_| Punctuation::Dot)] #[token("..", |_| Punctuation::DotDot)]
+    #[token("...", |_| Punctuation::DotDotDot)] #[token("..=", |_| Punctuation::DotDotEq)]
+    #[token(",", |_| Punctuation::Comma)] #[token(";", |_| Punctuation::Semi)]
+    #[token(":", |_| Punctuation::Colon)] #[token("::", |_| Punctuation::ColonColon)]
+    #[token("->", |_| Punctuation::Arrow)] #[token("=>", |_| Punctuation::FatArrow)]
+    #[token("#", |_| Punctuation::Pound)] #[token("$", |_| Punctuation::Dollar)]
+    #[token("?", |_| Punctuation::Question)] #[token("~", |_| Punctuation::Tilde)]
+    #[token("(", |_| Punctuation::LeftParenthesis)] #[token(")", |_| Punctuation::RightParenthesis)]
+    #[token("[", |_| Punctuation::LeftBracket)] #[token("]", |_| Punctuation::RightBracket)]
+    #[token("{", |_| Punctuation::LeftBrace)] #[token("}", |_| Punctuation::RightBrace)]
+    #[token("+>", |_| Punctuation::PlusGreaterThan)] #[token("<-", |_| Punctuation::LessThanMinus)]
+    Punctuation(Punctuation),
 }
 impl Raw {
     /// Consume the rest of a line comment, up to but excluding the newline.
@@ -285,23 +285,23 @@ pub struct Lexer<'source> {
 impl<'source> Lexer<'source> {
     /// Lex `source`. Malformed tokens yield a diagnostic and, where a value was
     /// expected, a [`Token::Error`] placeholder; lexing always runs to the end.
-    pub fn lex(source: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>) {
-        let (tokens, diagnostics, _) = Lexer::lex_with_comments(source);
+    pub fn tokenize(source: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>) {
+        let (tokens, diagnostics, _) = Lexer::tokenize_with_comments(source);
         (tokens, diagnostics)
     }
 
     /// [`Lexer::lex`], plus the span of every plain comment (a `//` or `/* */` that is
     /// no doc comment), in source order: the tokens and diagnostics are `lex`'s.
-    pub(crate) fn lex_with_comments(source: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>, Vec<Span>) {
+    pub(crate) fn tokenize_with_comments(source: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>, Vec<Span>) {
         let mut lexer = Lexer { source, tokens: Vec::new(), diagnostics: Vec::new(), comments: Vec::new() };
         lexer.run();
         (lexer.tokens, lexer.diagnostics, lexer.comments)
     }
 
     /// Lex raw bytes: invalid UTF-8 is one diagnostic and no tokens.
-    pub fn lex_bytes(bytes: &[u8]) -> (Vec<(Token, Span)>, Vec<Diagnostic>) {
+    pub fn tokenize_bytes(bytes: &[u8]) -> (Vec<(Token, Span)>, Vec<Diagnostic>) {
         match std::str::from_utf8(bytes) {
-            Ok(source) => Lexer::lex(source),
+            Ok(source) => Lexer::tokenize(source),
             Err(error) => {
                 let at = error.valid_up_to();
                 let end = error.error_len().map_or(bytes.len(), |length| at + length);
@@ -327,10 +327,10 @@ impl<'source> Lexer<'source> {
             let span = Span::new(range.start + offset, range.end + offset);
             let text = automaton.slice();
             match result {
-                Ok(Raw::Punct(Punct::Dot)) if self.closes_float(span) => self.float_closed_by_dot(span),
-                Ok(Raw::Punct(punct)) => self.tokens.push((Token::Punct(punct), span)),
-                Ok(Raw::Ident) => self.tokens.push((Lexer::classify_identifier(text), span)),
-                Ok(Raw::RawIdent) => self.raw_identifier(&text[2..], span),
+                Ok(Raw::Punctuation(Punctuation::Dot)) if self.closes_float(span) => self.float_closed_by_dot(span),
+                Ok(Raw::Punctuation(punct)) => self.tokens.push((Token::Punctuation(punct), span)),
+                Ok(Raw::Identifier) => self.tokens.push((Lexer::classify_identifier(text), span)),
+                Ok(Raw::RawIdentifier) => self.raw_identifier(&text[2..], span),
                 Ok(Raw::Number) => self.number(text, span),
                 Ok(Raw::RawStr) => self.raw_string(text, span),
                 Ok(Raw::RawByteStr) => self.dropped("b\"", span),
@@ -351,9 +351,9 @@ impl<'source> Lexer<'source> {
     /// plain decimal integer (not a tuple index, `x.0.`) and is followed by no
     /// `.`, `_` or identifier start (`1..2`, `1.max(2)` keep their dot).
     fn closes_float(&self, span: Span) -> bool {
-        let Some((Token::Int(digits), integer_span)) = self.tokens.last() else { return false };
+        let Some((Token::Integer(digits), integer_span)) = self.tokens.last() else { return false };
         let index = self.tokens.len() >= 2
-            && matches!(&self.tokens[self.tokens.len() - 2], (Token::Punct(Punct::Dot), s) if s.end == integer_span.start);
+            && matches!(&self.tokens[self.tokens.len() - 2], (Token::Punctuation(Punctuation::Dot), s) if s.end == integer_span.start);
         integer_span.end == span.start
             && !index
             && digits.bytes().all(|byte| byte.is_ascii_digit() || byte == b'_')
@@ -362,7 +362,7 @@ impl<'source> Lexer<'source> {
 
     /// `1.`: the integer just lexed and the dot at `span` are one float literal, as in Rust.
     fn float_closed_by_dot(&mut self, span: Span) {
-        let Some((Token::Int(digits), integer_span)) = self.tokens.pop() else { return };
+        let Some((Token::Integer(digits), integer_span)) = self.tokens.pop() else { return };
         let token = Token::Float { value: NumberLiteral::parse_float(&digits, 0), raw: format!("{digits}.") };
         let whole = Span::new(integer_span.start, span.end);
         self.diagnostics.extend(NumberLiteral::range_diagnostic(&token, whole));
@@ -372,11 +372,11 @@ impl<'source> Lexer<'source> {
     /// A keyword, the lone `_`, or an identifier.
     fn classify_identifier(text: &str) -> Token {
         if text == "_" {
-            Token::Punct(Punct::Underscore)
-        } else if let Some(keyword) = Kw::from_str(text) {
-            Token::Kw(keyword)
+            Token::Punctuation(Punctuation::Underscore)
+        } else if let Some(keyword) = Keyword::from_str(text) {
+            Token::Keyword(keyword)
         } else {
-            Token::Ident(text.to_string())
+            Token::Identifier(text.to_string())
         }
     }
 
@@ -386,7 +386,7 @@ impl<'source> Lexer<'source> {
     /// `r#word`: an identifier for an added keyword, `E0900` for any other word.
     fn raw_identifier(&mut self, word: &str, span: Span) {
         if Lexer::ADDED_KEYWORDS.contains(&word) {
-            self.tokens.push((Token::RawIdent(word.to_string()), span));
+            self.tokens.push((Token::RawIdentifier(word.to_string()), span));
             return;
         }
         let list = Lexer::ADDED_KEYWORDS.map(|word| format!("`{word}`")).join(", ");
@@ -422,7 +422,7 @@ impl<'source> Lexer<'source> {
         let hashes = open - 2;
         let body = &text[open..text.len() - 1 - hashes];
         let raw_hashes = Some(u8::try_from(hashes).unwrap_or(u8::MAX));
-        self.tokens.push((Token::Str { text: Lexer::cook(body), raw_hashes }, span));
+        self.tokens.push((Token::Str { text: Lexer::cook(body), raw_hash_count: raw_hashes }, span));
     }
 
     /// The cooked spelling of a raw string's body: backslash and quote escaped,
@@ -446,7 +446,7 @@ impl<'source> Lexer<'source> {
                 .with_help("the escapes are `\\n \\r \\t \\\\ \\0 \\' \\\"`, `\\xHH` up to `\\x7F` and `\\u{..}`"),
             );
         }
-        self.tokens.push((Token::Str { text: body.to_string(), raw_hashes: None }, span));
+        self.tokens.push((Token::Str { text: body.to_string(), raw_hash_count: None }, span));
     }
 
     /// A `//` comment: an outer or inner doc comment is a token, any other is a plain comment.
@@ -478,7 +478,7 @@ impl<'source> Lexer<'source> {
     /// one `E0905` and leave no token, any other is an error token. The number of
     /// bytes of `rest` to skip: a loop label's colon, otherwise zero.
     fn lifetime(&mut self, text: &str, span: Span, rest: &str) -> usize {
-        if self.tokens.last().is_some_and(|(token, _)| *token == Token::Punct(Punct::And)) {
+        if self.tokens.last().is_some_and(|(token, _)| *token == Token::Punctuation(Punctuation::And)) {
             // The lifetime of a reference (`&'a T`, `&'static str`): it is part of the removed
             // reference form, so one E0905 and no token; the reference reports itself.
             self.diagnostics.push(Lexer::dropped_class(text, span));
@@ -502,7 +502,7 @@ impl<'source> Lexer<'source> {
     /// `'a: for`, `'a: {`). The number of bytes of `rest` to skip: the label's
     /// colon, or zero.
     fn loop_label(&self, rest: &str) -> Option<usize> {
-        if matches!(self.tokens.last(), Some((Token::Kw(Kw::Break | Kw::Continue), _))) {
+        if matches!(self.tokens.last(), Some((Token::Keyword(Keyword::Break | Keyword::Continue), _))) {
             return Some(0);
         }
         let after_space = rest.trim_start();
@@ -694,7 +694,7 @@ impl<'text> NumberLiteral<'text> {
     /// The value of an integer literal: `None` past its suffix type's range
     /// (`iN` admits `2^(N-1)`, the magnitude of its minimum: the minus sign is an
     /// operator, A.2 rule 7) or, unsuffixed, past `u128::MAX`.
-    pub fn int_value(&self) -> Option<u128> {
+    pub fn integer_value(&self) -> Option<u128> {
         let (radix, digits, suffix) = self.integer_parts();
         let max = match NumberLiteral::integer_type(suffix) {
             Some((false, width)) => u128::MAX >> (128 - width),
@@ -709,7 +709,7 @@ impl<'text> NumberLiteral<'text> {
     }
 
     /// The type suffix of an integer literal's text, empty when there is none.
-    pub fn int_suffix_text(&self) -> &'text str {
+    pub fn integer_suffix_text(&self) -> &'text str {
         self.integer_parts().2
     }
 
@@ -778,12 +778,12 @@ impl<'text> NumberLiteral<'text> {
             Token::Float { value, raw } if value.is_infinite() && !NumberLiteral::new(raw).float_suffix().is_empty() => {
                 (raw, "a float literal beyond the range of `f64`".to_string())
             }
-            Token::Int(text) => {
+            Token::Integer(text) => {
                 let literal = NumberLiteral::new(text);
-                if literal.int_value().is_some() {
+                if literal.integer_value().is_some() {
                     return None;
                 }
-                (text, format!("an integer literal beyond the range of `{}`", match literal.int_suffix_text() {
+                (text, format!("an integer literal beyond the range of `{}`", match literal.integer_suffix_text() {
                     "" => "u128",
                     suffix => suffix,
                 }))
@@ -816,7 +816,7 @@ impl<'text> NumberLiteral<'text> {
         if digits_end == 0 {
             Err(self.unknown_suffix(span))
         } else if suffix.is_empty() || NumberLiteral::integer_type(suffix).is_some() {
-            Ok(Token::Int(self.text.to_string()))
+            Ok(Token::Integer(self.text.to_string()))
         } else if suffix.starts_with(NumberLiteral::is_si_letter) {
             Err(self.malformed_si("a non-decimal literal takes no SI suffix", span))
         } else {
@@ -855,7 +855,7 @@ impl<'text> NumberLiteral<'text> {
         let suffix = &self.text[end..];
         let float = || Token::Float { value: NumberLiteral::parse_float(number, 0), raw: self.text.to_string() };
         if suffix.is_empty() {
-            return Ok(if has_fraction || has_exponent { float() } else { Token::Int(self.text.to_string()) });
+            return Ok(if has_fraction || has_exponent { float() } else { Token::Integer(self.text.to_string()) });
         }
         if suffix == "f32" || suffix == "f64" {
             return Ok(float());
@@ -864,7 +864,7 @@ impl<'text> NumberLiteral<'text> {
             return if has_fraction || has_exponent {
                 Err(self.unknown_suffix(span))
             } else {
-                Ok(Token::Int(self.text.to_string()))
+                Ok(Token::Integer(self.text.to_string()))
             };
         }
         self.classify_si(number, suffix, has_exponent, span)

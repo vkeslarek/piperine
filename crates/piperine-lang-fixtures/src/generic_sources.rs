@@ -2,7 +2,7 @@
 //! target itself): MSL sources over the natures every one of them places in the open, checked by
 //! `Types::check` from a `Top` or by the whole-model check, and what the check says read back.
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, DesignDiagnostic};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 use piperine_lang::types::Types;
 
 use crate::pom::PomSource;
@@ -15,10 +15,10 @@ impl GenericSources {
     pub const HEAD: &'static str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
 
     /// The binding (a `let`) named `name` of `design`.
-    pub fn binding(design: &Design, name: &str) -> DeclId {
-        (0..design.decl_count())
-            .map(|i| DeclId(i as u32))
-            .find(|decl| matches!(design.decl_data(*decl).kind, DeclKind::Binding(_)) && design.decl_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
+    pub fn binding(design: &Design, name: &str) -> DeclarationId {
+        (0..design.declaration_count())
+            .map(|i| DeclarationId(i as u32))
+            .find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Binding(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
             .unwrap_or_else(|| panic!("no binding `{name}`"))
     }
 

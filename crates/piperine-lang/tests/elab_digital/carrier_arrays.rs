@@ -5,7 +5,7 @@
 
 
 use piperine_ir::{TypeConstant, Ir, ValueType};
-use piperine_lang::pom::{DeclKind, Reflect};
+use piperine_lang::pom::{DeclarationKind, Reflect};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::refusals::ElaborationRefusals;
 
@@ -34,7 +34,7 @@ impl Read<'_> {
 }
 
 #[test]
-fn arrays_of_carriers_and_nodes_declare_one_carrier_and_k_nodes() {
+fn arrays_of_carriers_and_nodes_declare_one_carrier_and_count_nodes() {
     // CV-23 AC 1, CV-27 AC 1: `signal x: [N; K]` of a discrete nature is one carrier of `K` elements (no carrier per
     // element), `[x; K]` its initial value for every element, `[a, b, c]` one for each; an array of nodes is `K` nodes
     // named `bl[0]` to `bl[K-1]` and one `NodeArray`
@@ -66,9 +66,9 @@ fn an_array_of_nodes_is_one_node_per_element() {
     // `bl[3]` in the IR, while the POM keeps the one declaration `bl` as written
     let src = "module Top() { signal bl: [Electrical; 4]; }";
     let design = SourceElaboration::design(src);
-    let declared: Vec<_> = design.decls().into_iter().filter(|d| d.name() == Some("bl")).collect();
+    let declared: Vec<_> = design.declarations().into_iter().filter(|d| d.name() == Some("bl")).collect();
     assert_eq!(declared.len(), 1, "one declaration in the POM, not one per element");
-    assert!(declared.iter().all(|d| matches!(d.kind(), DeclKind::Signal(_))));
+    assert!(declared.iter().all(|d| matches!(d.kind(), DeclarationKind::Signal(_))));
     let ir = SourceElaboration::ir(src, "Top");
     let (nodes, arrays) = Read { ir: &ir }.nodes("Top");
     assert_eq!(nodes, ["bl[0]", "bl[1]", "bl[2]", "bl[3]"], "four nodes in the IR");

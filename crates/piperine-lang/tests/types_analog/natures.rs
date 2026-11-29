@@ -4,8 +4,8 @@
 //! one-driver carrier (`E0224`, §5.2.7), and signal-flow nodes (`E0413`, `E0206`). Sources are
 //! written over the embedded standard library; every expected code comes from the rule it cites.
 
-use piperine_lang::pom::{DeclKind, Design, DesignDiagnostic, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::pom::{DeclarationKind, Design, DesignDiagnostic, Reflect};
+use piperine_lang::types::{CheckedType, Types};
 
 /// One MSL source under test and the checker's answer for its module `Top`.
 struct Source {
@@ -44,9 +44,9 @@ impl Source {
     }
 
     /// The type of the carrier port or signal named `name`.
-    fn carrier(&self, name: &str) -> Ty {
+    fn carrier(&self, name: &str) -> CheckedType {
         let types = self.checked();
-        let decl = self.design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Port(_) | DeclKind::Signal(_))).unwrap_or_else(|| panic!("no port or signal `{name}`"));
+        let decl = self.design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Port(_) | DeclarationKind::Signal(_))).unwrap_or_else(|| panic!("no port or signal `{name}`"));
         types.carrier(decl.id()).cloned().unwrap_or_else(|| panic!("`{name}` is no carrier"))
     }
 }
@@ -96,11 +96,11 @@ fn a_generic_project_nature_takes_its_argument_or_its_default() {
     // §4 rule 12: `Cell<T: Repr = u8>` written bare holds the default `u8`; `Cell<u16>` holds `u16`.
     let source = Source::new("nature Cell<T: Repr = u8> { value: T }\nmodule Top(in a: Cell, in b: Cell<u16>) { }");
     let nature = |name: &str| match source.carrier(name) {
-        Ty::Carrier { value, .. } => *value,
+        CheckedType::Carrier { value, .. } => *value,
         other => panic!("not a carrier: {other:?}"),
     };
-    assert_eq!(nature("a"), Ty::UInt(8));
-    assert_eq!(nature("b"), Ty::UInt(16));
+    assert_eq!(nature("a"), CheckedType::UnsignedInteger(8));
+    assert_eq!(nature("b"), CheckedType::UnsignedInteger(16));
 }
 
 #[test]
@@ -152,8 +152,8 @@ fn an_impl_resolve_makes_a_discrete_nature_resolved() {
     // and its carrier holds the nature's `value`.
     let source = Source::new(&format!("{TOTAL}module Top(a: Total) {{ signal s: Total; }}"));
     assert_eq!(source.carrier("a"), source.carrier("s"));
-    assert!(matches!(source.carrier("s"), Ty::Carrier { value, .. } if *value == Ty::F64));
-    // a one-argument `impl Resolve<V>` has `X = V`
+    assert!(matches!(source.carrier("s"), CheckedType::Carrier { value, .. } if *value == CheckedType::F64));
+    // a one-argument `impl Resolve<StandardValue>` has `X = StandardValue`
     let single = "nature Level { value: bool }\nimpl Resolve<bool> for Level { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
     Source::new(&format!("{single}module Top(a: Level) {{ }}")).checked();
 }
@@ -169,16 +169,16 @@ fn resolve_may_call_a_library_or_project_function() {
 
 #[test]
 fn an_impl_resolve_of_another_shape_is_e0203() {
-    // §4 rule 8: `N` discrete, `V` its `value`, `resolve` with one `N: usize` and one `[X; N]` that
-    // gives `V`; every other shape is `E0203` naming the nature, at the `impl`, with no carrier of it.
+    // §4 rule 8: `N` discrete, `StandardValue` its `value`, `resolve` with one `N: usize` and one `[X; N]` that
+    // gives `StandardValue`; every other shape is `E0203` naming the nature, at the `impl`, with no carrier of it.
     let wrong = [
-        // `V` is not the nature's value
+        // `StandardValue` is not the nature's value
         "nature Total { value: f64 }\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
         // a continuous nature
         "impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // the parameter is not `[X; N]`
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
-        // the result is not `V`
+        // the result is not `StandardValue`
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { true } }\nmodule Top() { }",
         // no const parameter
         "nature Total { value: f64 }\nimpl Resolve<f64> for Total { fn resolve(d: [f64; 2]) -> f64 { 0.0 } }\nmodule Top() { }",
@@ -239,7 +239,7 @@ fn a_direction_on_a_resolved_port_is_e0310() {
 #[test]
 fn others_of_a_resolved_carrier_has_the_value_type() {
     // §5.2.7: `s.others()` reads the drives of a resolved carrier but the module's own; it has the
-    // nature's `value` type `V`, in a definition, in a reaction and in `analog`.
+    // nature's `value` type `StandardValue`, in a definition, in a reaction and in `analog`.
     let text = format!("{TOTAL}module Top(a: Total, in clk: Bit) {{ signal t: Bit<f64>; t = a.others() + 1.0; }}\ndigital for Top {{ on clk.rise() {{ let x: f64 = a.others(); }} }}");
     Source::new(&text).checked();
     let wrong = format!("{TOTAL}module Top(a: Total, in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ let x: bool = a.others(); }} }}");
@@ -281,11 +281,11 @@ const TWO_IMPLS: &str = "nature Counted { value: u8 }\nimpl Resolve<bool, u8> fo
 
 #[test]
 fn a_drive_picks_the_impl_of_its_type() {
-    // §5.2.15: the type of a definition or a commit picks the `impl Resolve<X, V>` whose `X` it is.
+    // §5.2.15: the type of a definition or a commit picks the `impl Resolve<X, StandardValue>` whose `X` it is.
     let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: bool; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
     let source = Source::new(&text);
     let types = source.checked();
-    let picks = (0..source.design.expr_count()).filter(|index| types.drive_impl(piperine_lang::pom::ExprId(*index as u32)).is_some()).count();
+    let picks = (0..source.design.expression_count()).filter(|index| types.drive_impl(piperine_lang::pom::BodyExpressionId(*index as u32)).is_some()).count();
     assert_eq!(picks, 2, "the initial value and the commit each picked an `impl`");
     let text = format!("{TWO_IMPLS}module Top(c: Counted) {{ c = 7u8; }}");
     Source::new(&text).checked();

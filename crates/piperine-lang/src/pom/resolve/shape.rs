@@ -4,11 +4,11 @@
 //! rules of a bundle (`E0260`, `E0261`, `E0262`, `E0264`, §7). Runs after classification: a value input is
 //! a port the classifier made one.
 
-use super::super::body::{GenericArgNode, GenericArgsNode, TypeKind};
-use super::super::decl::{DeclKind, Dir, FieldData, FieldsForm};
+use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
+use super::super::decl::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
 use super::super::design::Design;
-use super::super::ids::{DeclId, FileId, TypeId};
-use super::super::resolution::{NatureKind, PortKind, Resolution};
+use super::super::ids::{DeclarationId, FileId, BodyTypeId};
+use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -27,16 +27,16 @@ impl<'design> DeclarationShapeCheck<'design> {
         let design = self.design;
         let mut out = Vec::new();
         let bundles = BundleShape::new(design);
-        for i in 0..design.decl_count() {
-            let id = DeclId(i as u32);
-            let data = design.decl_data(id);
+        for i in 0..design.declaration_count() {
+            let id = DeclarationId(i as u32);
+            let data = design.declaration_data(id);
             bundles.check(id, &mut out);
             match &data.kind {
-                DeclKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
-                DeclKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
-                DeclKind::Struct(s) if s.abi.is_some() => self.extern_struct(id, &mut out),
-                DeclKind::Fn(f) => {
-                    let in_trait = data.parent.is_some_and(|p| matches!(design.decl_data(p).kind, DeclKind::Trait(_)));
+                DeclarationKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
+                DeclarationKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
+                DeclarationKind::Struct(s) if s.abi.is_some() => self.extern_struct(id, &mut out),
+                DeclarationKind::Fn(f) => {
+                    let in_trait = data.parent.is_some_and(|p| matches!(design.declaration_data(p).kind, DeclarationKind::Trait(_)));
                     let intrinsic_outside_std = f.is_intrinsic() && !self.in_std(id);
                     let message = match (f.abi.is_some(), f.body.is_some()) {
                         (true, true) => Some("an `extern` function cannot have a body"),
@@ -52,7 +52,7 @@ impl<'design> DeclarationShapeCheck<'design> {
                         out.push((data.file, diagnostic));
                     }
                 }
-                DeclKind::Nature(n) if n.kind == NatureKind::Invalid => {
+                DeclarationKind::Nature(n) if n.kind == NatureKind::Invalid => {
                     if let Some(name) = &data.name {
                         let message = format!("nature `{}` repeats a field, mixes discrete and continuous fields, or has neither `value` nor `potential`", name.text);
                         out.push((data.file, Diagnostic::new("E0201", message, name.span, "invalid nature")));
@@ -65,13 +65,13 @@ impl<'design> DeclarationShapeCheck<'design> {
     }
 
     /// Whether the declaration `declaration` is written in the crate `std`.
-    fn in_std(&self, declaration: DeclId) -> bool {
+    fn in_std(&self, declaration: DeclarationId) -> bool {
         self.design.is_declared_in_std(declaration)
     }
 
     /// The `E0125` of an `extern "intrinsic"` item written outside the crate `std` (§3 rule 10).
-    fn intrinsic_outside_std(&self, declaration: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(declaration);
+    fn intrinsic_outside_std(&self, declaration: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(declaration);
         let Some(name) = &data.name else { return };
         let message = "`extern \"intrinsic\"` is accepted only in the standard library".to_string();
         let diagnostic = Diagnostic::new("E0125", message, name.span, "here").with_help("only the standard library declares intrinsic items");
@@ -80,22 +80,22 @@ impl<'design> DeclarationShapeCheck<'design> {
 
     /// §8.5.8: an `extern "intrinsic"` module is a core module, declared in `std` only (`E0125`); its ports and result are its
     /// signature and its body is empty (`E0370`), the simulator providing it.
-    fn intrinsic_module(&self, module: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
+    fn intrinsic_module(&self, module: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         if !self.in_std(module) {
             self.intrinsic_outside_std(module, out);
             return;
         }
         let design = self.design;
-        let data = design.decl_data(module);
-        let DeclKind::Module(m) = &data.kind else { return };
+        let data = design.declaration_data(module);
+        let DeclarationKind::Module(m) = &data.kind else { return };
         let mut report = |span, message: String, label: &str| out.push((data.file, Diagnostic::new("E0370", message, span, label.to_string())));
         if let Some(result) = m.result {
-            report(design.expr_node(result).span, "an `extern \"intrinsic\"` module has no body: the simulator provides its result".to_string(), "result");
+            report(design.expression_node(result).span, "an `extern \"intrinsic\"` module has no body: the simulator provides its result".to_string(), "result");
         }
         for child in &data.children {
-            let item = design.decl_data(*child);
+            let item = design.declaration_data(*child);
             match &item.kind {
-                DeclKind::GenericParam(_) | DeclKind::Port(_) | DeclKind::Error => {}
+                DeclarationKind::GenericParam(_) | DeclarationKind::Port(_) | DeclarationKind::Error => {}
                 other => report(item.span, format!("an `extern \"intrinsic\"` module has an empty body, not a `{}`", other.label()), "not a port"),
             }
         }
@@ -103,16 +103,16 @@ impl<'design> DeclarationShapeCheck<'design> {
 
     /// §3 rule 10: a struct takes the ABI `"intrinsic"` alone, in `std` alone, and is written `;` with no field, the core
     /// providing its layout (`E0125`).
-    fn extern_struct(&self, structure: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(structure);
-        let (DeclKind::Struct(s), Some(name)) = (&data.kind, &data.name) else { return };
+    fn extern_struct(&self, structure: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(structure);
+        let (DeclarationKind::Struct(s), Some(name)) = (&data.kind, &data.name) else { return };
         if s.is_intrinsic() && !self.in_std(structure) {
             self.intrinsic_outside_std(structure, out);
             return;
         }
         let message = if !s.is_intrinsic() {
             "a struct accepts the ABI string `\"intrinsic\"` alone"
-        } else if s.form != FieldsForm::Unit {
+        } else if s.form != DeclaredFieldsForm::Unit {
             "an `extern \"intrinsic\"` struct has no fields: the core provides its layout"
         } else {
             return;
@@ -121,20 +121,20 @@ impl<'design> DeclarationShapeCheck<'design> {
     }
 
     /// §8.5.7: an extern module lists params only, has no result and no value input.
-    fn extern_module(&self, module: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
+    fn extern_module(&self, module: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let design = self.design;
-        let data = design.decl_data(module);
-        let DeclKind::Module(m) = &data.kind else { return };
+        let data = design.declaration_data(module);
+        let DeclarationKind::Module(m) = &data.kind else { return };
         let mut report = |span, message: String, label: &str| out.push((data.file, Diagnostic::new("E0370", message, span, label.to_string())));
-        if let Some(ret) = m.ret {
+        if let Some(ret) = m.return_type {
             report(design.type_node(ret).span, "an `extern` module has no result".to_string(), "result type");
         }
         for child in &data.children {
-            let item = design.decl_data(*child);
+            let item = design.declaration_data(*child);
             match &item.kind {
-                DeclKind::GenericParam(_) | DeclKind::Param(_) | DeclKind::Error => {}
-                DeclKind::Port(p) if p.kind == PortKind::ValueInput => report(item.span, "an `extern` module has no value input".to_string(), "value input"),
-                DeclKind::Port(_) => {}
+                DeclarationKind::GenericParam(_) | DeclarationKind::Param(_) | DeclarationKind::Error => {}
+                DeclarationKind::Port(p) if p.kind == PortKind::ValueInput => report(item.span, "an `extern` module has no value input".to_string(), "value input"),
+                DeclarationKind::Port(_) => {}
                 other => report(item.span, format!("an `extern` module lists params only, not a `{}`", other.label()), "not a param"),
             }
         }
@@ -169,21 +169,21 @@ impl<'design> BundleShape<'design> {
     }
 
     /// Every bundle rule that applies to the declaration `decl`.
-    fn check(&self, decl: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(decl);
-        if matches!(data.kind, DeclKind::Struct(_)) {
+    fn check(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(decl);
+        if matches!(data.kind, DeclarationKind::Struct(_)) {
             self.check_field_defaults(decl, out);
         }
-        if let DeclKind::Struct(s) = &data.kind
+        if let DeclarationKind::Struct(s) = &data.kind
             && s.bundle == Some(true)
         {
             self.check_fields_are_carriers(decl, out);
             self.check_field_directions(decl, out);
             self.check_nested_directions(decl, out);
         }
-        if let DeclKind::Port(port) = &data.kind
+        if let DeclarationKind::Port(port) = &data.kind
             && port.kind == PortKind::Bundle
-            && port.dir == Some(Dir::Out)
+            && port.direction == Some(Direction::Out)
         {
             self.report_port_out(decl, out);
         }
@@ -195,24 +195,24 @@ impl<'design> BundleShape<'design> {
     }
 
     /// What `ty` is made of.
-    fn shape_of(&self, ty: TypeId) -> TypeShape {
+    fn shape_of(&self, ty: BodyTypeId) -> TypeShape {
         if self.design.is_carrier_type(ty) {
             return TypeShape::Carrier;
         }
         match self.design.type_resolution(ty) {
-            Resolution::Decl(d) if matches!(&self.design.decl_data(d).kind, DeclKind::Struct(s) if s.bundle == Some(true)) => TypeShape::Bundle,
-            Resolution::Decl(d) if self.design.has_unresolved_bound(d) => TypeShape::Unknown,
-            Resolution::Decl(_) | Resolution::Builtin(_) => TypeShape::Value,
-            Resolution::Unresolved | Resolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
-                TypeKind::Tuple(_) => TypeShape::Value,
+            PomResolution::Declaration(d) if matches!(&self.design.declaration_data(d).kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) => TypeShape::Bundle,
+            PomResolution::Declaration(d) if self.design.has_unresolved_bound(d) => TypeShape::Unknown,
+            PomResolution::Declaration(_) | PomResolution::Builtin(_) => TypeShape::Value,
+            PomResolution::Unresolved | PomResolution::Deferred(_) => match &self.design.type_node(self.design.peel_type(ty)).kind {
+                BodyTypeKind::Tuple(_) => TypeShape::Value,
                 _ => TypeShape::Unknown,
             },
         }
     }
 
     /// The name and the name's span of a field (a tuple field has none: its whole span).
-    fn field_name(&self, field: DeclId) -> (String, Span) {
-        let data = self.design.decl_data(field);
+    fn field_name(&self, field: DeclarationId) -> (String, Span) {
+        let data = self.design.declaration_data(field);
         match &data.name {
             Some(name) => (name.text.clone(), name.span),
             None => ("(unnamed)".to_string(), data.span),
@@ -221,12 +221,12 @@ impl<'design> BundleShape<'design> {
 
     /// §7 rule 1: a bundle holds carriers, arrays of carriers and bundles only. A field of a value
     /// type is `E0260`, naming it and a field that is a carrier.
-    fn check_fields_are_carriers(&self, bundle: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(bundle);
-        let typed: Vec<(DeclId, TypeShape)> = data
+    fn check_fields_are_carriers(&self, bundle: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(bundle);
+        let typed: Vec<(DeclarationId, TypeShape)> = data
             .children
             .iter()
-            .filter(|c| matches!(self.design.decl_data(**c).kind, DeclKind::Field(_)))
+            .filter(|c| matches!(self.design.declaration_data(**c).kind, DeclarationKind::Field(_)))
             .filter_map(|c| self.design.declared_type(*c).map(|ty| (*c, self.shape_of(ty))))
             .collect();
         let Some(carrier) = typed.iter().find(|(_, shape)| matches!(shape, TypeShape::Carrier | TypeShape::Bundle)) else { return };
@@ -240,9 +240,9 @@ impl<'design> BundleShape<'design> {
     }
 
     /// The fields of a bundle struct: the field declaration and its data.
-    fn fields_of(&self, bundle: DeclId) -> impl Iterator<Item = (DeclId, &'design FieldData)> + use<'design, '_> {
-        self.design.decl_data(bundle).children.iter().filter_map(|c| match &self.design.decl_data(*c).kind {
-            DeclKind::Field(f) => Some((*c, f)),
+    fn fields_of(&self, bundle: DeclarationId) -> impl Iterator<Item = (DeclarationId, &'design FieldData)> + use<'design, '_> {
+        self.design.declaration_data(bundle).children.iter().filter_map(|c| match &self.design.declaration_data(*c).kind {
+            DeclarationKind::Field(f) => Some((*c, f)),
             _ => None,
         })
     }
@@ -250,17 +250,17 @@ impl<'design> BundleShape<'design> {
     /// §7 rule 2: a field of a one-driver nature (a discrete nature with no `impl Resolve`) has `in` or
     /// `out`; a field of any other nature has none. A field of a generic or an invalid nature is
     /// not judged, and the directions of a nested bundle are `E0262`'s concern.
-    fn check_field_directions(&self, bundle: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let file = self.design.decl_data(bundle).file;
+    fn check_field_directions(&self, bundle: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let file = self.design.declaration_data(bundle).file;
         for (field, data) in self.fields_of(bundle) {
-            if self.shape_of(data.ty) != TypeShape::Carrier {
+            if self.shape_of(data.value_type) != TypeShape::Carrier {
                 continue;
             }
-            let Some(nature) = self.design.nature_of(data.ty) else { continue };
-            let DeclKind::Nature(nature_data) = &self.design.decl_data(nature).kind else { continue };
+            let Some(nature) = self.design.nature_of(data.value_type) else { continue };
+            let DeclarationKind::Nature(nature_data) = &self.design.declaration_data(nature).kind else { continue };
             let (name, span) = self.field_name(field);
             let resolved = self.design.is_resolved_nature(nature);
-            let message = match (nature_data.kind, data.dir) {
+            let message = match (nature_data.kind, data.direction) {
                 (NatureKind::Discrete, None) if !resolved => format!("the field `{name}` is of a one-driver nature and needs `in` or `out` (§7 rule 2)"),
                 (NatureKind::Discrete, Some(_)) if resolved => {
                     format!("the field `{name}` is of a resolved nature and takes no direction (§7 rule 2)")
@@ -278,11 +278,11 @@ impl<'design> BundleShape<'design> {
     /// bundle is the declaration of the carrier it becomes on the side that drives it (the producer for `out`, the `flip` consumer
     /// for `in`). So `= value` belongs to an `in` or `out` carrier field of a bundle; on any other field (a field of a value
     /// `struct`, a nested bundle, a field with no direction) it is `E0261`.
-    fn check_field_defaults(&self, decl: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(decl);
-        let bundle = matches!(&data.kind, DeclKind::Struct(s) if s.bundle == Some(true));
+    fn check_field_defaults(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(decl);
+        let bundle = matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true));
         for (field, written) in self.fields_of(decl) {
-            if written.init.is_none() || (bundle && written.dir.is_some() && self.shape_of(written.ty) == TypeShape::Carrier) {
+            if written.initial_value.is_none() || (bundle && written.direction.is_some() && self.shape_of(written.value_type) == TypeShape::Carrier) {
                 continue;
             }
             let (name, span) = self.field_name(field);
@@ -292,10 +292,10 @@ impl<'design> BundleShape<'design> {
     }
 
     /// §7 rule 5: a field whose type is a bundle takes `flip` to reverse it and no `in` or `out`.
-    fn check_nested_directions(&self, bundle: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let file = self.design.decl_data(bundle).file;
+    fn check_nested_directions(&self, bundle: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let file = self.design.declaration_data(bundle).file;
         for (field, data) in self.fields_of(bundle) {
-            if data.dir.is_some() && self.shape_of(data.ty) == TypeShape::Bundle {
+            if data.direction.is_some() && self.shape_of(data.value_type) == TypeShape::Bundle {
                 let (name, span) = self.field_name(field);
                 let message = format!("the field `{name}` is a bundle and takes no `in` or `out`; write `flip` to reverse it (§7 rule 5)");
                 out.push((file, Diagnostic::new("E0262", message, span, "a direction on a nested bundle")));
@@ -304,8 +304,8 @@ impl<'design> BundleShape<'design> {
     }
 
     /// §7 rule 6: `out` on a bundle port is an error; the observer view is `in`, the producer none.
-    fn report_port_out(&self, port: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(port);
+    fn report_port_out(&self, port: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(port);
         let span = data.name.as_ref().map_or(data.span, |n| n.span);
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
         let message = format!("the bundle port `{name}` takes no `out`: the producer view has no direction and `in` is the observer view (§7 rule 6)");
@@ -314,11 +314,11 @@ impl<'design> BundleShape<'design> {
 
     /// §7 rule 6: `flip` applies to a bundle type only. A type under arrays that is flipped and is
     /// neither a bundle nor unknown is `E0262` at the `flip` type.
-    fn check_flip(&self, file: FileId, mut ty: TypeId, out: &mut Vec<(FileId, Diagnostic)>) {
-        while let TypeKind::Array { elem, .. } = &self.design.type_node(ty).kind {
+    fn check_flip(&self, file: FileId, mut ty: BodyTypeId, out: &mut Vec<(FileId, Diagnostic)>) {
+        while let BodyTypeKind::Array { element: elem, .. } = &self.design.type_node(ty).kind {
             ty = *elem;
         }
-        let TypeKind::Flip(inner) = &self.design.type_node(ty).kind else { return };
+        let BodyTypeKind::Flip(inner) = &self.design.type_node(ty).kind else { return };
         if matches!(self.shape_of(*inner), TypeShape::Bundle | TypeShape::Unknown) {
             return;
         }
@@ -328,23 +328,23 @@ impl<'design> BundleShape<'design> {
 
     /// §7 rule 9 and rule 10: a bundle is not a value, so it is no param type, no function result
     /// and has no initial value as a signal or a port.
-    fn check_value_position(&self, decl: DeclId, out: &mut Vec<(FileId, Diagnostic)>) {
-        let data = self.design.decl_data(decl);
+    fn check_value_position(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(decl);
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
         let (span, message) = match &data.kind {
-            DeclKind::Param(p) if self.shape_of(p.ty) == TypeShape::Bundle => {
+            DeclarationKind::Param(p) if self.shape_of(p.value_type) == TypeShape::Bundle => {
                 (data.name.as_ref().map_or(data.span, |n| n.span), format!("the param `{name}` is a bundle, which is not a value (§7 rule 9)"))
             }
-            DeclKind::Fn(f) if f.ret.is_some_and(|ret| self.shape_of(ret) == TypeShape::Bundle) => {
-                let ret = f.ret.map_or(data.span, |ret| self.design.type_node(ret).span);
+            DeclarationKind::Fn(f) if f.return_type.is_some_and(|ret| self.shape_of(ret) == TypeShape::Bundle) => {
+                let ret = f.return_type.map_or(data.span, |ret| self.design.type_node(ret).span);
                 (ret, format!("the function `{name}` returns a bundle, which is not a value (§7 rule 9)"))
             }
-            DeclKind::Signal(s) if s.init.is_some() && self.shape_of(s.ty) == TypeShape::Bundle => {
-                let init = s.init.map_or(data.span, |init| self.design.expr_node(init).span);
+            DeclarationKind::Signal(s) if s.initial_value.is_some() && self.shape_of(s.value_type) == TypeShape::Bundle => {
+                let init = s.initial_value.map_or(data.span, |init| self.design.expression_node(init).span);
                 (init, format!("the bundle signal `{name}` has no initial value; a field's comes from its driver (§7 rule 10)"))
             }
-            DeclKind::Port(p) if p.kind == PortKind::Bundle && p.default.is_some() => {
-                let default = p.default.map_or(data.span, |default| self.design.expr_node(default).span);
+            DeclarationKind::Port(p) if p.kind == PortKind::Bundle && p.default.is_some() => {
+                let default = p.default.map_or(data.span, |default| self.design.expression_node(default).span);
                 (default, format!("the bundle port `{name}` has no initial value; a field's comes from its driver (§7 rule 10)"))
             }
             _ => return,
@@ -354,17 +354,17 @@ impl<'design> BundleShape<'design> {
 
     /// §7 rule 9: a bundle is no type argument of a nature (`Bit<Stream>`), at any depth of the
     /// declared type.
-    fn check_nature_argument(&self, file: FileId, ty: TypeId, out: &mut Vec<(FileId, Diagnostic)>) {
+    fn check_nature_argument(&self, file: FileId, ty: BodyTypeId, out: &mut Vec<(FileId, Diagnostic)>) {
         let node = self.design.type_node(ty);
         match &node.kind {
-            TypeKind::Array { elem, .. } | TypeKind::Flip(elem) => self.check_nature_argument(file, *elem, out),
-            TypeKind::Tuple(items) => items.iter().for_each(|item| self.check_nature_argument(file, *item, out)),
-            TypeKind::Path(path) => {
+            BodyTypeKind::Array { element: elem, .. } | BodyTypeKind::Flip(elem) => self.check_nature_argument(file, *elem, out),
+            BodyTypeKind::Tuple(items) => items.iter().for_each(|item| self.check_nature_argument(file, *item, out)),
+            BodyTypeKind::Path(path) => {
                 let Some(last) = self.design.path_node(*path).segments.last() else { return };
-                let Some(GenericArgsNode::Angle { args, .. }) = &last.args else { return };
-                let of_nature = matches!(last.res, Resolution::Decl(d) if matches!(self.design.decl_data(d).kind, DeclKind::Nature(_)));
+                let Some(GenericArgumentsNode::Angle { arguments: args, .. }) = &last.arguments else { return };
+                let of_nature = matches!(last.resolution, PomResolution::Declaration(d) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Nature(_)));
                 for arg in args {
-                    let GenericArgNode::Type(arg) = arg else { continue };
+                    let GenericArgumentNode::Type(arg) = arg else { continue };
                     if of_nature && self.shape_of(*arg) == TypeShape::Bundle {
                         let message = "a bundle is not a value, so it is no type argument of a nature (§7 rule 9)";
                         out.push((file, Diagnostic::new("E0264", message, self.design.type_node(*arg).span, "a bundle used as a value")));
@@ -372,7 +372,7 @@ impl<'design> BundleShape<'design> {
                     self.check_nature_argument(file, *arg, out);
                 }
             }
-            TypeKind::FnPtr { .. } | TypeKind::Infer => {}
+            BodyTypeKind::FnPointer { .. } | BodyTypeKind::Infer => {}
         }
     }
 }

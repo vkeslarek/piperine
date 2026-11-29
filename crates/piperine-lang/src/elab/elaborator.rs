@@ -13,7 +13,7 @@ mod scope;
 mod state;
 mod typing;
 
-pub(super) use scope::Scope;
+pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 
 use crate::elab::analog::AnalogLowering;
@@ -27,10 +27,10 @@ use piperine_ir::{BodyId, Ir, IrBuilder};
 use super::consts::{Bindings};
 use super::digital::loops::DriveLoops;
 use super::analog::signal_flow::SignalFlowCheck;
-use super::structure::structural::{BodyKey, BodyVariants, Overrides};
+use super::structure::structural::{BodyKey, BodyVariants, StructuralOverrides};
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic};
-use crate::pom::{DeclId, DeclKind, Design, DesignDiagnostic};
+use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 use crate::types::{Types};
 
 /// The entry point: `Elaborator::new(&design).run("Top")`.
@@ -51,17 +51,17 @@ impl<'d> Elaborator<'d> {
     /// top is a net the host drives (§5.2.3), and a node port is driven by the host source the IR
     /// gains for it (§8.1.14, `host_sources.rs`).
     pub fn run(self, top: &str) -> Result<Ir, Vec<DesignDiagnostic>> {
-        self.run_with(top, &Overrides::none())
+        self.run_with(top, &StructuralOverrides::none())
     }
 
     /// [`run`](Self::run) with the params a host bound before the run: a binding of a key param
     /// selects the variant of its value at that instance (`Overrides`); any other is ignored.
-    pub fn run_with(self, top: &str, overrides: &Overrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+    pub fn run_with(self, top: &str, overrides: &StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
         self.run_with_statistics(top, overrides).0
     }
 
     /// [`run_with`](Self::run_with), and what the run cost ([`RunStatistics`]).
-    pub fn run_with_statistics(self, top: &str, overrides: &Overrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
+    pub fn run_with_statistics(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
         let mut statistics = RunStatistics::default();
         let types = match Types::check(self.design, top) {
             Ok(types) => types,
@@ -126,7 +126,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// A run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads through a child
     /// of a child the runs before it found (`demands`).
-    fn new(design: &'d Design, types: &'t Types<'d>, overrides: Overrides, demands: Vec<super::structure::reach::demands::NestedDemand>) -> Self {
+    fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: Vec<super::structure::reach::demands::NestedDemand>) -> Self {
         Elaboration { state: ElaborationState::new(design, types, overrides, demands) }
     }
 
@@ -134,30 +134,30 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// `Constant::Wide` and `Expr::Wide` the elaboration emitted names the entry it was made as
     /// (`consts/numbers.rs`).
     fn sync_wides(&mut self) {
-        for data in self.state.consts.take_new_wides() {
+        for data in self.state.constants.take_new_wides() {
             self.state.builder.wide(data);
         }
     }
 
     /// The run, and the demands it found that its tables did not hold (`reach/demands.rs`): when there are any, the
     /// result is not the run's and the caller runs again with them.
-    fn run(mut self, top: DeclId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
+    fn run(mut self, top: DeclarationId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
         let result = self.elaborate(top);
         (result, self.state.structure.nested_demands.into_wanted())
     }
 
     /// The passes of one run.
-    fn elaborate(&mut self, top: DeclId) -> Result<Ir, Vec<DesignDiagnostic>> {
+    fn elaborate(&mut self, top: DeclarationId) -> Result<Ir, Vec<DesignDiagnostic>> {
         if self.analog().refuse_value_inputs(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
         // A module with a result or a value input gets no body: it is hoisted into each body that
         // places it. Its natures are still the IR's before any body.
-        let reached: Vec<DeclId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.decl_data(*d).kind, DeclKind::Module(_))).collect();
-        let modules: Vec<DeclId> = reached.iter().copied().filter(|d| !self.is_hoisted(*d)).collect();
+        let reached: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
+        let modules: Vec<DeclarationId> = reached.iter().copied().filter(|d| !self.is_hoisted(*d)).collect();
         // a generic module has no body of its own: each instance a placement makes is one (`generic_bodies.rs`)
         let with_generic = modules.clone();
-        let modules: Vec<DeclId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
+        let modules: Vec<DeclarationId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
         self.values().read_included_files();
         self.values().build_type_arena();
         self.structure().plan_params(&modules);
@@ -166,7 +166,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.structure().classify_key_params(&modules);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
-        let unkeyed: Vec<DeclId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
+        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
         self.state.structure.body_ids = unkeyed.iter().enumerate().map(|(k, m)| (*m, BodyId(k as u32))).collect();
         self.state.structure.body_variants = BodyVariants::starting_at(unkeyed.len() as u32);
         self.analog().lower_natures(&reached);
@@ -186,7 +186,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.values().set_hand_written_reprs(reprs);
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
-            let (file, span) = (self.state.design.decl_data(top).file, self.state.design.decl_data(top).span);
+            let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
             self.refuse_silent_failure(file, span, ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic);
         }
         match top_instance {
@@ -207,12 +207,12 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The `Ir` itself when `check()` finds nothing; else one `P0004` internal-error diagnostic
     /// per broken invariant, at the top module, and no `Ir`. Never checked in debug builds only:
     /// a lowering gap must not reach a backend as an `Ok`.
-    pub(super) fn well_formed(design: &Design, top: DeclId, ir: Ir) -> Result<Ir, Vec<DesignDiagnostic>> {
+    pub(super) fn well_formed(design: &Design, top: DeclarationId, ir: Ir) -> Result<Ir, Vec<DesignDiagnostic>> {
         let broken = ir.check();
         if broken.is_empty() {
             return Ok(ir);
         }
-        let data = design.decl_data(top);
+        let data = design.declaration_data(top);
         let span = data.name.as_ref().map_or(data.span, |n| n.span);
         Err(broken
             .iter()
@@ -225,8 +225,8 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// `E0242` for each signal-flow node of `ir` that does not have exactly one potential driver
     /// (§6 rule 2), reported at the top module and naming the node and each driver.
-    fn signal_flow_diagnostics(design: &Design, top: DeclId, ir: &Ir) -> Vec<DesignDiagnostic> {
-        let data = design.decl_data(top);
+    fn signal_flow_diagnostics(design: &Design, top: DeclarationId, ir: &Ir) -> Vec<DesignDiagnostic> {
+        let data = design.declaration_data(top);
         let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
         SignalFlowCheck::run(ir)
             .into_iter()
@@ -240,8 +240,8 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// `E0339` for each loop of undelayed drives of `ir` that the placed tree closes through a one-driver net
     /// (§8.2.3), reported at the top module and naming the drives.
-    fn loop_diagnostics(design: &Design, top: DeclId, ir: &Ir) -> Vec<DesignDiagnostic> {
-        let data = design.decl_data(top);
+    fn loop_diagnostics(design: &Design, top: DeclarationId, ir: &Ir) -> Vec<DesignDiagnostic> {
+        let data = design.declaration_data(top);
         let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
         DriveLoops::run(ir)
             .into_iter()
@@ -259,7 +259,7 @@ mod tests {
     use piperine_ir::{InstanceId, IrBuilder, ValueType};
 
     use super::*;
-    use crate::elab::digital::carriers::Frame;
+    use crate::elab::digital::carriers::CarrierFrame;
 
     #[test]
     fn an_ill_formed_ir_becomes_an_internal_error_and_no_ir() {
@@ -279,14 +279,14 @@ mod tests {
         let design = Design::builder().source("top.msl", "module Top() { }").build();
         let types = Types::check(&design, "Top").expect("a clean model");
         let top = types.reached()[0];
-        let mut elaboration = Elaboration::new(&design, &types, Overrides::default(), Vec::new());
-        elaboration.state.structure.frames = vec![Frame::root(top)];
+        let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), Vec::new());
+        elaboration.state.structure.frames = vec![CarrierFrame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
         let origin = piperine_ir::IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 };
-        elaboration.values().constant_expr(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
+        elaboration.values().constant_expression(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
         let codes: Vec<&str> = elaboration.state.diagnostics.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);
         let found = &elaboration.state.diagnostics[0];
-        assert!(found.diagnostic.message.starts_with("internal error: the composite constant") && found.file == design.decl_data(top).file, "{found:?}");
+        assert!(found.diagnostic.message.starts_with("internal error: the composite constant") && found.file == design.declaration_data(top).file, "{found:?}");
     }
 }

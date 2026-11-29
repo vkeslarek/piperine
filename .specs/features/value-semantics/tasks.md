@@ -527,7 +527,7 @@ Proof: run srcvs | test the_reporting_functions_emit_the_same_records ... ok
 Proof: run stdlib | test std_holds_no_removed_form ... ok
 
 **C26** - `std` builds with no diagnostic and every Part VII fence is an excerpt of it. (VS-08, AC 2; T6)
-Proof: run excerpts | test every_part_vii_fence_is_in_its_file ... ok
+Proof: run excerpts | test excerpts::every_part_seven_fence_is_in_its_file ... ok
 
 **C27** - §22 no longer says `std` is in the earlier spelling. (VS-08, AC 3; T6) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -545,7 +545,7 @@ Proof: run buckcli | test startup_prints_the_whole_start_on_its_grid ... ok
 Proof: run print | test the_printer_and_the_object_model_hold_no_removed_form ... ok
 
 **C32** - No test lists a specification row or code as ahead of the implementation. (VS-10, AC 1; T9, T10, T13)
-Proof: run resolve | test builtin_table_matches_appendix_h ... ok
+Proof: run resolve | test resolve::builtin_table_matches_appendix_methods ... ok
 
 **C33** - `GAPS.md` has no S7 and G.71 names no implementation gap. (VS-10, AC 2; T15) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

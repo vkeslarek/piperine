@@ -4,8 +4,8 @@
 //! the embedded standard library.
 
 
-use piperine_lang::pom::{Design, ExprId, ExprKind};
-use piperine_lang::types::{Builtin, Ty, Types, WrittenStream};
+use piperine_lang::pom::{Design, BodyExpressionId, BodyExpressionKind};
+use piperine_lang::types::{Builtin, CheckedType, Types, WrittenStream};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -56,9 +56,9 @@ fn event_expressions_are_typed() {
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
-        assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&Ty::Event), "{name}");
+        assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&CheckedType::Event), "{name}");
     }
-    let builtins_of = |name: &str| -> Vec<Option<Builtin>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == name)).map(|e| types.builtin(e)).collect() };
+    let builtins_of = |name: &str| -> Vec<Option<Builtin>> { (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == name)).map(|e| types.builtin(e)).collect() };
     // the two written here and the one in each of the bodies of `rise` and `fall`
     assert_eq!(builtins_of("changed").iter().filter(|b| **b == Some(Builtin::Changed)).count(), 4);
     // `rise` and `fall` are `std` methods, compiled from their bodies: no built-in stands for them (S14).
@@ -72,7 +72,7 @@ fn event_expressions_are_typed() {
     let types = CheckedSource::checked(&design, &src);
     for head in ["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"] {
         let found = CheckedSource::expressions_reading(&design, &types, &src, head);
-        assert!(!found.is_empty() && found.iter().all(|e| types.ty(*e) == Some(&Ty::Event)), "{head}: {found:?}");
+        assert!(!found.is_empty() && found.iter().all(|e| types.value_type(*e) == Some(&CheckedType::Event)), "{head}: {found:?}");
     }
 
     // `rise` and `fall` are the edges of a `Bit` of `bool` (`impl Bit` of `std`): another `Bit` is a receiver of the wrong type; a node has no `changed`.
@@ -102,14 +102,14 @@ fn settle_is_an_event_in_every_event_position() {
     let types = CheckedSource::checked(&design, &src);
     for head in heads {
         let found = CheckedSource::expressions_reading(&design, &types, &src, head);
-        assert!(!found.is_empty() && found.iter().all(|e| types.ty(*e) == Some(&Ty::Event)), "{head}: {found:?}");
+        assert!(!found.is_empty() && found.iter().all(|e| types.value_type(*e) == Some(&CheckedType::Event)), "{head}: {found:?}");
     }
     // a body `let` is an event position, and the name it binds stands in a head
     let src = "module Top(in clk: Bit, in en: Bit) { let s = settle(); let t = s || clk.fall(); }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for name in ["s", "t"] {
-        assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&Ty::Event), "{name}");
+        assert_eq!(types.local(CheckedSource::binding(&design, name)), Some(&CheckedType::Event), "{name}");
     }
 }
 
@@ -242,8 +242,8 @@ fn a_reaction_body_is_typed() {
     let pid = format!("{}\n{}", BuckReactions::buck_module("control.msl", "Pid"), "module Top() { }");
     let design = CheckedSource::standard_design_of(&pid);
     let types = Types::check(&design, "Pid").unwrap_or_else(|d| panic!("Pid: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let got: Vec<Option<&Ty>> = ["e", "p", "u", "windup", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n))).collect();
-    assert_eq!(got, [Some(&Ty::Int(16)), Some(&Ty::Int(32)), Some(&Ty::Int(32)), Some(&Ty::Bool), Some(&Ty::Int(32))]);
+    let got: Vec<Option<&CheckedType>> = ["e", "p", "u", "windup", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n))).collect();
+    assert_eq!(got, [Some(&CheckedType::Integer(16)), Some(&CheckedType::Integer(32)), Some(&CheckedType::Integer(32)), Some(&CheckedType::Bool), Some(&CheckedType::Integer(32))]);
     let ramp = format!("{}\n{}", BuckReactions::buck_module("control.msl", "RefRamp"), "module Top() { }");
     CheckedSource::assert_standard_top_clean(&ramp, "RefRamp");
     CheckedSource::assert_standard_top_clean(&BuckReactions::buck_module("control.msl", "SetpointReg"), "SetpointReg");
@@ -257,9 +257,9 @@ digital for Top {\n    on clk.rise() && cnt > 3 {\n        let next = cnt + 1;\n
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     let cnts = CheckedSource::expressions_reading(&design, &types, src, "cnt");
-    assert!(cnts.len() >= 3 && cnts.iter().all(|e| types.ty(*e) == Some(&Ty::UInt(9)) || matches!(types.ty(*e), Some(Ty::UInt(9)))), "{cnts:?}");
-    assert_eq!(types.local(CheckedSource::binding(&design, "next")), Some(&Ty::UInt(9)));
-    assert_eq!(types.local(CheckedSource::binding(&design, "level")), Some(&Ty::F64));
+    assert!(cnts.len() >= 3 && cnts.iter().all(|e| types.value_type(*e) == Some(&CheckedType::UnsignedInteger(9)) || matches!(types.value_type(*e), Some(CheckedType::UnsignedInteger(9)))), "{cnts:?}");
+    assert_eq!(types.local(CheckedSource::binding(&design, "next")), Some(&CheckedType::UnsignedInteger(9)));
+    assert_eq!(types.local(CheckedSource::binding(&design, "level")), Some(&CheckedType::F64));
 }
 
 #[test]
@@ -374,8 +374,8 @@ fn emit_is_typed_in_a_reaction() {
     let src = "module Top(in clk: Bit, in d: Bit<u10>) { }\ndigital for Top {\n    on clk.rise() {\n        let q = d;\n        emit(\"conv\", code: q, ok: true);\n        log(Severity::Warning, \"top: fault\");\n        require(\"in_range\", q < 1000);\n    }\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "emit(\"conv\", code: q, ok: true)")[0]), Some(&Ty::Unit));
-    assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "\"top: fault\"")[0]), Some(&Ty::Str));
+    assert_eq!(types.value_type(CheckedSource::expressions_reading(&design, &types, src, "emit(\"conv\", code: q, ok: true)")[0]), Some(&CheckedType::Unit));
+    assert_eq!(types.value_type(CheckedSource::expressions_reading(&design, &types, src, "\"top: fault\"")[0]), Some(&CheckedType::Str));
     let (log, require) = (CheckedSource::standard_function(&design, "log"), CheckedSource::standard_function(&design, "require"));
     assert_eq!(types.emits(log).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("log".to_string())]));
     assert_eq!(types.emits(require).map(|s| s.iter().cloned().collect::<Vec<_>>()), Some(vec![WrittenStream::Named("checks".to_string())]));
@@ -507,9 +507,9 @@ fn cross_takes_ttol_and_etol_by_position_and_by_name() {
         let src = ReactionSource::with_heads(&[head]);
         let design = CheckedSource::standard_design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        let call = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| &src[design.expr_node(*e).span.range()] == head).unwrap_or_else(|| panic!("no `{head}`"));
-        assert_eq!(types.ty(call), Some(&Ty::Event), "{head}");
-        let bound: Vec<Option<&str>> = types.binding(call).unwrap_or_else(|| panic!("no binding for `{head}`")).iter().map(|s| s.map(|e| &src[design.expr_node(e).span.range()])).collect();
+        let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| &src[design.expression_node(*e).span.range()] == head).unwrap_or_else(|| panic!("no `{head}`"));
+        assert_eq!(types.value_type(call), Some(&CheckedType::Event), "{head}");
+        let bound: Vec<Option<&str>> = types.binding(call).unwrap_or_else(|| panic!("no binding for `{head}`")).iter().map(|s| s.map(|e| &src[design.expression_node(e).span.range()])).collect();
         assert_eq!(bound, wanted, "{head}");
     }
     // A name that is no parameter, one bound twice, `e` by name, and a count the declaration cannot take (the plain
@@ -542,15 +542,15 @@ fn an_event_reads_as_a_bool_in_a_reaction_body() {
         let src = ReactionSource::with_body("clk.changed()", body);
         let design = CheckedSource::standard_design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        let reads: Vec<ExprId> = (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && types.event_read(*e)).collect();
+        let reads: Vec<BodyExpressionId> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && types.event_read(*e)).collect();
         assert!(!reads.is_empty(), "{body}: an event read is recorded");
-        assert!(reads.iter().all(|e| types.ty(*e) == Some(&Ty::Bool)), "{body}: a read is typed bool: {reads:?}");
+        assert!(reads.iter().all(|e| types.value_type(*e) == Some(&CheckedType::Bool)), "{body}: a read is typed bool: {reads:?}");
     }
     let src = ReactionSource::with_body("clk.changed()", "let up = clk.rise(); if up { q <- true; }");
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let reads = CheckedSource::expressions_reading(&design, &types, &src, "clk.rise()");
-    assert!(reads.iter().all(|e| types.event_read(*e) && types.ty(*e) == Some(&Ty::Bool)), "the value of a body `let` is read as a bool: {reads:?}");
+    assert!(reads.iter().all(|e| types.event_read(*e) && types.value_type(*e) == Some(&CheckedType::Bool)), "the value of a body `let` is read as a bool: {reads:?}");
 }
 
 #[test]
@@ -560,9 +560,9 @@ fn an_event_committed_onto_a_bool_carrier_reads_as_a_bool() {
     let src = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let up = clk.rise(); let dn = clk.fall(); }\ndigital for Top { on up || dn { q <- up; } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let committed: Vec<ExprId> = CheckedSource::expressions_reading(&design, &types, src, "up").into_iter().filter(|e| types.event_read(*e)).collect();
+    let committed: Vec<BodyExpressionId> = CheckedSource::expressions_reading(&design, &types, src, "up").into_iter().filter(|e| types.event_read(*e)).collect();
     assert_eq!(committed.len(), 1, "the commit's value is the one event read");
-    assert_eq!(types.ty(committed[0]), Some(&Ty::Bool));
+    assert_eq!(types.value_type(committed[0]), Some(&CheckedType::Bool));
 }
 
 #[test]
@@ -588,13 +588,13 @@ fn a_guard_reads_an_event_as_a_bool() {
     let negated = CheckedSource::expressions_reading(&design, &types, src, "en.changed()");
     assert_eq!(negated.len(), 1);
     assert!(types.event_read(negated[0]), "`en.changed()` under `!` in a guard is an event read");
-    assert_eq!(types.ty(negated[0]), Some(&Ty::Bool));
+    assert_eq!(types.value_type(negated[0]), Some(&CheckedType::Bool));
     // A guard that is itself an event expression (`ev && bool`) reads as a `bool` as a whole.
     let src = "module Top(in d: Bit, in en: Bit) { }\ndigital for Top { on d.changed() && (en.rise() && en) { } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     let guard = CheckedSource::expressions_reading(&design, &types, src, "en.rise() && en");
-    assert!(guard.iter().all(|e| types.event_read(*e) && types.ty(*e) == Some(&Ty::Bool)), "{guard:?}");
+    assert!(guard.iter().all(|e| types.event_read(*e) && types.value_type(*e) == Some(&CheckedType::Bool)), "{guard:?}");
     // The event of the head is no read: the head stays an `Event`.
     let head = CheckedSource::expressions_reading(&design, &types, src, "d.changed()");
     assert!(head.iter().all(|e| !types.event_read(*e)), "{head:?}");
@@ -648,7 +648,7 @@ fn a_function_returning_event_is_accepted_in_every_event_position() {
         let design = CheckedSource::standard_design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{what}: {:?}\n{src}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
         let calls = CheckedSource::expressions_reading(&design, &types, &src, "handshake(req, ack)");
-        assert!(calls.iter().any(|call| types.ty(*call) == Some(&Ty::Event)), "{what}: the call is an `Event`");
+        assert!(calls.iter().any(|call| types.value_type(*call) == Some(&CheckedType::Event)), "{what}: the call is an `Event`");
     }
 }
 
@@ -660,7 +660,7 @@ fn a_function_returning_event_is_the_result_of_a_module() {
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let calls = CheckedSource::expressions_reading(&design, &types, &src, "handshake(req, ack)");
-    assert!(!calls.is_empty() && calls.iter().all(|call| types.ty(*call) == Some(&Ty::Event)), "the module's result is an `Event`: {calls:?}");
+    assert!(!calls.is_empty() && calls.iter().all(|call| types.value_type(*call) == Some(&CheckedType::Event)), "the module's result is an `Event`: {calls:?}");
 }
 
 #[test]
@@ -671,7 +671,7 @@ fn a_generic_function_returning_event_is_an_event_at_each_nature() {
     let types = CheckedSource::checked(&design, src);
     for call in ["crossed(a)", "crossed(t)"] {
         let reads = CheckedSource::expressions_reading(&design, &types, src, call);
-        assert!(!reads.is_empty() && reads.iter().all(|read| types.ty(*read) == Some(&Ty::Event)), "{call} is an `Event`: {reads:?}");
+        assert!(!reads.is_empty() && reads.iter().all(|read| types.value_type(*read) == Some(&CheckedType::Event)), "{call} is an `Event`: {reads:?}");
     }
 }
 
@@ -692,7 +692,7 @@ fn a_function_returning_event_outside_an_event_position_is_e0441() {
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let reads = CheckedSource::expressions_reading(&design, &types, &src, "handshake(req, ack)");
-    assert!(reads.iter().all(|call| types.event_read(*call) && types.ty(*call) == Some(&Ty::Bool)), "read as a `bool` in a body and a guard: {reads:?}");
+    assert!(reads.iter().all(|call| types.event_read(*call) && types.value_type(*call) == Some(&CheckedType::Bool)), "read as a `bool` in a body and a guard: {reads:?}");
 }
 
 #[test]

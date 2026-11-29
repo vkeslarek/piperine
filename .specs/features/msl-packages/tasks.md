@@ -937,7 +937,7 @@ Proof: run crates | test super_at_a_crate_root_is_e0161 ... ok
 Proof: run crates | test a_glob_of_a_dependency_brings_only_pub_items ... ok
 
 **C50** - `util` has `pub use base::Res;`: `util::Res` resolves from the root crate to `base`'s `Res` (PKG-05, AC 16)
-Proof: run crates | test a_pub_use_re_exports_across_crates ... ok
+Proof: run crates | test crates::a_pub_use_reexports_across_crates ... ok
 
 **C51** - a design of an empty source has zero diagnostics and `std`'s root holds `pub mod prelude` (PKG-06, AC 1)
 Proof: run crates | test embedded_std_builds_clean_and_has_a_prelude ... ok

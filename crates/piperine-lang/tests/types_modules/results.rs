@@ -6,7 +6,7 @@
 //! stdlib's own.
 
 use piperine_lang::pom::Reflect;
-use piperine_lang::types::{Callee, Ty, Types};
+use piperine_lang::types::{Callee, CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
 const TWICE: &str = "module twice(x: f64) -> f64 { 2.0 * x }\n";
@@ -19,7 +19,7 @@ fn a_module_with_a_result_is_typed() {
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     // A read of a value input has its type.
-    assert!(CheckedSource::expressions_reading(&design, &types, &src, "x").iter().all(|e| types.ty(*e) == Some(&Ty::F64)) || CheckedSource::expressions_reading(&design, &types, &src, "x").is_empty());
+    assert!(CheckedSource::expressions_reading(&design, &types, &src, "x").iter().all(|e| types.value_type(*e) == Some(&CheckedType::F64)) || CheckedSource::expressions_reading(&design, &types, &src, "x").is_empty());
     for (module, at) in [
         ("module bad(x: f64) -> f64 { true }", "true"),
         ("module bad(x: f64) -> bool { x }", "x"),
@@ -43,8 +43,8 @@ fn a_module_with_a_result_is_typed() {
     let src = "module Top(in g: Bit, p: Electrical, out d: Bit) {\n    let gate = transition(if g { 1.0 } else { 0.0 }, 0.0, 5n, 5n);\n    let up = above(v(p) - 0.5);\n    let start = init();\n    let cmp = A2D(p, d) { vth: 0.74, hyst: 20m };\n}\nanalog for Top { v(p) +> gate; }\ndigital for Top { on up { } on start { } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert_eq!([types.local(CheckedSource::root_binding(&design, "gate")), types.local(CheckedSource::root_binding(&design, "up")), types.local(CheckedSource::root_binding(&design, "start"))], [Some(&Ty::F64), Some(&Ty::Event), Some(&Ty::Event)]);
-    let transition = design.module("transition").expect("std transition").decl().id();
+    assert_eq!([types.local(CheckedSource::root_binding(&design, "gate")), types.local(CheckedSource::root_binding(&design, "up")), types.local(CheckedSource::root_binding(&design, "start"))], [Some(&CheckedType::F64), Some(&CheckedType::Event), Some(&CheckedType::Event)]);
+    let transition = design.module("transition").expect("std transition").declaration().id();
     assert!(types.reached().contains(&transition));
 }
 
@@ -55,14 +55,14 @@ fn a_placement_has_its_result_type() {
     let src = format!("{TWICE}module ev(x: f64) -> Event {{ cross(x) }}\nmodule Plain(a: Electrical) {{ }}\nmodule Top(p: Electrical) {{\n    let a = twice(1.0);\n    let nested = twice(twice(2.0));\n    let inst = Plain(p);\n}}\nanalog for Top {{ let b = twice(v(p)); }}\ndigital for Top {{ on ev(v(p)) {{ }} }}");
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    assert_eq!([types.local(CheckedSource::root_binding(&design, "a")), types.local(CheckedSource::root_binding(&design, "nested")), types.local(CheckedSource::root_binding(&design, "b"))], [Some(&Ty::F64), Some(&Ty::F64), Some(&Ty::F64)]);
-    let plain = design.module("Plain").expect("Plain").decl().id();
-    assert_eq!(types.local(CheckedSource::root_binding(&design, "inst")), Some(&Ty::module(plain)));
+    assert_eq!([types.local(CheckedSource::root_binding(&design, "a")), types.local(CheckedSource::root_binding(&design, "nested")), types.local(CheckedSource::root_binding(&design, "b"))], [Some(&CheckedType::F64), Some(&CheckedType::F64), Some(&CheckedType::F64)]);
+    let plain = design.module("Plain").expect("Plain").declaration().id();
+    assert_eq!(types.local(CheckedSource::root_binding(&design, "inst")), Some(&CheckedType::module(plain)));
     let head = CheckedSource::expressions_reading(&design, &types, &src, "ev(v(p))");
-    assert_eq!(head.iter().map(|e| types.ty(*e)).collect::<Vec<_>>(), [Some(&Ty::Event)]);
+    assert_eq!(head.iter().map(|e| types.value_type(*e)).collect::<Vec<_>>(), [Some(&CheckedType::Event)]);
     let inner = CheckedSource::expressions_reading(&design, &types, &src, "twice(2.0)");
-    let twice = design.module("twice").expect("twice").decl().id();
-    assert_eq!((types.ty(inner[0]), types.callee(inner[0])), (Some(&Ty::F64), Some(Callee::Module(twice))));
+    let twice = design.module("twice").expect("twice").declaration().id();
+    assert_eq!((types.value_type(inner[0]), types.callee(inner[0])), (Some(&CheckedType::F64), Some(Callee::Module(twice))));
     // A result placed in an event position outside one is `E0354` (§8.3.10), proved by
     // `an_event_result_outside_an_event_position_is_e0354`; it was `E0441`.
     let src = format!("module ev(x: f64) -> Event {{ cross(x) }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ let e = ev(v(p)); }}");
@@ -129,8 +129,8 @@ fn now_and_analysis_static_are_typed() {
     let src = "module Top(in clk: Bit, p: Electrical, out t: Bit<f64> = 0.0) {\n    let a = now();\n    let b = is_static();\n}\nanalog for Top { let c = now(); let d = is_static(); }\ndigital for Top { on clk.rise() { let e = now(); let f = is_static(); t <- e; } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let got: Vec<Option<&Ty>> = ["a", "b", "c", "d", "e", "f"].iter().map(|n| types.local(CheckedSource::root_binding(&design, n))).collect();
-    assert_eq!(got, [Some(&Ty::F64), Some(&Ty::Bool), Some(&Ty::F64), Some(&Ty::Bool), Some(&Ty::F64), Some(&Ty::Bool)]);
+    let got: Vec<Option<&CheckedType>> = ["a", "b", "c", "d", "e", "f"].iter().map(|n| types.local(CheckedSource::root_binding(&design, n))).collect();
+    assert_eq!(got, [Some(&CheckedType::F64), Some(&CheckedType::Bool), Some(&CheckedType::F64), Some(&CheckedType::Bool), Some(&CheckedType::F64), Some(&CheckedType::Bool)]);
     for (default, at) in [("d: f64 = now();", "now()"), ("d: bool = is_static();", "is_static()")] {
         let src = format!("module Top() {{ {default} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
@@ -141,7 +141,7 @@ fn now_and_analysis_static_are_typed() {
         let src = format!("module Top() {{ let a = analysis(Analysis::{kind}); }}");
         let design = CheckedSource::standard_design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        assert_eq!(types.local(CheckedSource::root_binding(&design, "a")), Some(&Ty::Bool), "{kind}");
+        assert_eq!(types.local(CheckedSource::root_binding(&design, "a")), Some(&CheckedType::Bool), "{kind}");
         let src = format!("module Top() {{ d: bool = analysis(Analysis::{kind}); }}");
         assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), ["E0323"], "{kind} in a param default");
     }

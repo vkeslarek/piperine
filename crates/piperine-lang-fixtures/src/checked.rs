@@ -1,8 +1,8 @@
 //! What the type-checker targets share (the `types_*` targets of `piperine-lang`): a source text built into a
 //! design of `Top`, checked by `Types::check`, and what the check says read back.
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, DesignDiagnostic, ExprId, ExprKind, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, Reflect};
+use piperine_lang::types::{CheckedType, Types};
 
 use crate::pom::PomSource;
 
@@ -48,8 +48,8 @@ impl CheckedSource {
     }
 
     /// The function `name` of the standard library, by declaration.
-    pub fn standard_function(design: &Design, name: &str) -> DeclId {
-        design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Fn(_)) && d.krate().is_std()).unwrap_or_else(|| panic!("no std fn `{name}`")).id()
+    pub fn standard_function(design: &Design, name: &str) -> DeclarationId {
+        design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Fn(_)) && d.owning_crate().is_std()).unwrap_or_else(|| panic!("no std fn `{name}`")).id()
     }
 
     /// The diagnostics of checking `Top`, whole.
@@ -108,27 +108,27 @@ impl CheckedSource {
     }
 
     /// The binding named `name`.
-    pub fn binding(design: &Design, name: &str) -> DeclId {
-        Self::declaration(design, name, |k| matches!(k, DeclKind::Binding(_)))
+    pub fn binding(design: &Design, name: &str) -> DeclarationId {
+        Self::declaration(design, name, |k| matches!(k, DeclarationKind::Binding(_)))
     }
 
     /// The binding named `name` of the root crate, whatever the standard library binds under the same name.
-    pub fn root_binding(design: &Design, name: &str) -> DeclId {
-        design.decls().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclKind::Binding(_)) && d.krate().is_root()).unwrap_or_else(|| panic!("no binding `{name}`")).id()
+    pub fn root_binding(design: &Design, name: &str) -> DeclarationId {
+        design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Binding(_)) && d.owning_crate().is_root()).unwrap_or_else(|| panic!("no binding `{name}`")).id()
     }
 
     /// The type of each of the locals `names` of the clean check of the source of `items` and `body` (see [`CheckedSource::source`]).
-    pub fn local_types(items: &str, body: &str, names: &[&str]) -> Vec<Ty> {
+    pub fn local_types(items: &str, body: &str, names: &[&str]) -> Vec<CheckedType> {
         Self::local_types_of(&Self::source(items, body), names)
     }
 
     /// The type of each of the locals `names` of the clean check of `src`.
-    pub fn local_types_of(src: &str, names: &[&str]) -> Vec<Ty> {
+    pub fn local_types_of(src: &str, names: &[&str]) -> Vec<CheckedType> {
         Self::types_of_locals(&Self::design_of(src), src, names)
     }
 
     /// The same over the embedded standard library.
-    pub fn standard_local_types(items: &str, body: &str, names: &[&str]) -> Vec<Ty> {
+    pub fn standard_local_types(items: &str, body: &str, names: &[&str]) -> Vec<CheckedType> {
         let src = Self::source(items, body);
         Self::types_of_locals(&Self::standard_design_of(&src), &src, names)
     }
@@ -141,24 +141,24 @@ impl CheckedSource {
     }
 
     /// The type of each of the locals `names` in the clean check of `design`, built from `src`.
-    fn types_of_locals(design: &Design, src: &str, names: &[&str]) -> Vec<Ty> {
+    fn types_of_locals(design: &Design, src: &str, names: &[&str]) -> Vec<CheckedType> {
         let types = Types::check(design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{src}", Self::messages(&d)));
         names.iter().map(|n| types.local(Self::binding(design, n)).unwrap_or_else(|| panic!("no type for `{n}`")).clone()).collect()
     }
 
     /// The expression whose source text is exactly `text` (the first one).
-    pub fn expression_of(design: &Design, src: &str, text: &str) -> ExprId {
-        (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| &src[design.expr_node(*e).span.range()] == text).unwrap_or_else(|| panic!("no expression `{text}`"))
+    pub fn expression_of(design: &Design, src: &str, text: &str) -> BodyExpressionId {
+        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| &src[design.expression_node(*e).span.range()] == text).unwrap_or_else(|| panic!("no expression `{text}`"))
     }
 
     /// Whether `expr` is written in `top.msl`, the source under test, and not in the standard library.
-    pub fn in_top(design: &Design, expr: ExprId) -> bool {
-        design.files()[design.decl_data(design.expr_node(expr).owner).file.0 as usize].name() == "top.msl"
+    pub fn in_top(design: &Design, expr: BodyExpressionId) -> bool {
+        design.files()[design.declaration_data(design.expression_node(expr).owner).file.0 as usize].name() == "top.msl"
     }
 
     /// The reached expressions of `top.msl` that read as `text`, in source order.
-    pub fn expressions_reading(design: &Design, types: &Types, src: &str, text: &str) -> Vec<ExprId> {
-        (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && Self::in_top(design, *e) && src[design.expr_node(*e).span.range()] == *text).collect()
+    pub fn expressions_reading(design: &Design, types: &Types, src: &str, text: &str) -> Vec<BodyExpressionId> {
+        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && Self::in_top(design, *e) && src[design.expression_node(*e).span.range()] == *text).collect()
     }
 
     /// The source checks clean.
@@ -188,22 +188,22 @@ impl CheckedSource {
     }
 
     /// The declaration of kind `kind` named `name`.
-    pub fn declaration(design: &Design, name: &str, kind: fn(&DeclKind) -> bool) -> DeclId {
-        design.decls().into_iter().find(|d| d.name() == Some(name) && kind(&d.kind())).unwrap_or_else(|| panic!("no declaration `{name}`")).id()
+    pub fn declaration(design: &Design, name: &str, kind: fn(&DeclarationKind) -> bool) -> DeclarationId {
+        design.declarations().into_iter().find(|d| d.name() == Some(name) && kind(&d.kind())).unwrap_or_else(|| panic!("no declaration `{name}`")).id()
     }
 
     /// The type of the binding `name` in the checked source.
-    pub fn local_type(src: &str, name: &str) -> Ty {
-        Self::type_of_declaration(src, name, |k| matches!(k, DeclKind::Binding(_)))
+    pub fn local_type(src: &str, name: &str) -> CheckedType {
+        Self::type_of_declaration(src, name, |k| matches!(k, DeclarationKind::Binding(_)))
     }
 
     /// The type of the binding or function parameter `name` in the checked source.
-    pub fn binding_or_parameter_type(src: &str, name: &str) -> Ty {
-        Self::type_of_declaration(src, name, |k| matches!(k, DeclKind::Binding(_) | DeclKind::FnParam(_)))
+    pub fn binding_or_parameter_type(src: &str, name: &str) -> CheckedType {
+        Self::type_of_declaration(src, name, |k| matches!(k, DeclarationKind::Binding(_) | DeclarationKind::FnParam(_)))
     }
 
     /// The type of the first declaration of kind `kind` named `name` in the checked source.
-    fn type_of_declaration(src: &str, name: &str, kind: fn(&DeclKind) -> bool) -> Ty {
+    fn type_of_declaration(src: &str, name: &str, kind: fn(&DeclarationKind) -> bool) -> CheckedType {
         let design = Self::design_of(src);
         let types = Self::checked(&design, src);
         let decl = Self::declaration(&design, name, kind);
@@ -211,21 +211,21 @@ impl CheckedSource {
     }
 
     /// The struct or enum declaration named `name`.
-    pub fn type_declaration(src: &str, name: &str) -> DeclId {
-        Self::declaration(&Self::design_of(src), name, |k| matches!(k, DeclKind::Struct(_) | DeclKind::Enum(_)))
+    pub fn type_declaration(src: &str, name: &str) -> DeclarationId {
+        Self::declaration(&Self::design_of(src), name, |k| matches!(k, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)))
     }
 
     /// The level counts the `T::WIDTH` paths of the checked source read, in source order.
     pub fn widths(src: &str) -> Vec<u32> {
         let design = Self::design_of(src);
         let types = Self::checked(&design, src);
-        (0..design.expr_count()).filter_map(|i| types.width(ExprId(i as u32))).collect()
+        (0..design.expression_count()).filter_map(|i| types.width(BodyExpressionId(i as u32))).collect()
     }
 
     /// The type the checker gave every expression of the design of kind `Assign`.
-    pub fn assignment_types(src: &str) -> Vec<Option<Ty>> {
+    pub fn assignment_types(src: &str) -> Vec<Option<CheckedType>> {
         let design = Self::design_of(src);
         let types = Self::checked(&design, src);
-        (0..design.expr_count()).map(|e| ExprId(e as u32)).filter(|e| matches!(design.expr_node(*e).kind, ExprKind::Assign { .. })).map(|e| types.ty(e).cloned()).collect()
+        (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::Assign { .. })).map(|e| types.value_type(e).cloned()).collect()
     }
 }

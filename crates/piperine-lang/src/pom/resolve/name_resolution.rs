@@ -7,7 +7,7 @@ use super::leaves::LeafResolution;
 use super::members::MemberResolution;
 use super::names::Names;
 use super::shape::DeclarationShapeCheck;
-use super::{Ctx, Output};
+use super::{ResolveContext, Output};
 
 /// Name resolution over one freshly lowered design.
 pub(in super::super) struct NameResolution<'design> {
@@ -25,7 +25,7 @@ impl<'design> NameResolution<'design> {
         let design = &mut *self.design;
         design.fill_parents();
         let out = {
-            let mut ctx = Ctx::new(design);
+            let mut ctx = ResolveContext::new(design);
             let mut out = Output::default();
             out.diagnostics.extend(ctx.scopes.diagnostics(design));
             ctx.resolve_imports(&mut out);
@@ -36,10 +36,10 @@ impl<'design> NameResolution<'design> {
             out
         };
         for (path, index, res) in out.segments {
-            design.set_segment_res(path, index, res);
+            design.set_segment_resolution(path, index, res);
         }
-        for (pat, res) in out.pats {
-            design.set_pat_res(pat, res);
+        for (pat, res) in out.patterns {
+            design.set_pattern_resolution(pat, res);
         }
         for (behavior, module) in out.links {
             design.bind_behavior(behavior, module);
@@ -55,16 +55,16 @@ impl<'design> NameResolution<'design> {
             design.set_bundle(decl, bundle);
         }
         for facts in classified.structs {
-            design.set_struct(facts.expr, facts.class, &facts.fields);
+            design.set_struct(facts.expression, facts.class, &facts.fields);
         }
         for (pat, index, res) in classified.pattern_fields {
             design.set_pattern_field(pat, index, res);
         }
         for facts in classified.calls {
-            design.set_call(facts.expr, facts.class, &facts.args, &facts.params);
+            design.set_call(facts.expression, facts.class, &facts.arguments, &facts.params);
         }
         for (path, index, res) in classified.segments {
-            design.set_segment_res(path, index, res);
+            design.set_segment_resolution(path, index, res);
         }
         for (module, expr) in classified.instances {
             design.push_instance(module, expr);
@@ -75,14 +75,14 @@ impl<'design> NameResolution<'design> {
         LeafResolution::new(design).run();
         // A fresh context over the resolved design: stage 7 asks it which traits are in scope.
         let members = {
-            let ctx = Ctx::new(design);
+            let ctx = ResolveContext::new(design);
             MemberResolution::new(design, &|from, tr| ctx.trait_in_scope(from, tr)).resolve()
         };
-        for (expr, res) in members.res {
+        for (expr, res) in members.resolution {
             design.set_member(expr, res);
         }
         for (path, index, res) in members.segments {
-            design.set_segment_res(path, index, res);
+            design.set_segment_resolution(path, index, res);
         }
         for (file, diagnostic) in members.diagnostics {
             design.push_diagnostic(file, diagnostic);

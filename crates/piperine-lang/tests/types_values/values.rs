@@ -4,8 +4,8 @@
 //! `Top` whose `analog` block holds the expressions under test.
 
 
-use piperine_lang::pom::{Design, ExprId, ExprKind, Reflect};
-use piperine_lang::types::{Callee, Method, Ty, Types};
+use piperine_lang::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
+use piperine_lang::types::{Callee, CalleeMethod, CheckedType, Types};
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -15,13 +15,13 @@ struct OptionalCall;
 impl OptionalCall {
     /// The binding of the call `call` as the source text of each slot's argument (`None` for a slot
     /// left out), and the call's type.
-    fn binding_of(call: &str) -> (Vec<Option<String>>, Option<Ty>) {
+    fn binding_of(call: &str) -> (Vec<Option<String>>, Option<CheckedType>) {
         let src = CheckedSource::source(OPTIONALS, &format!("let r = {call};"));
         let design = CheckedSource::design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{src}", CheckedSource::codes(&d)));
         let expr = CheckedSource::expression_of(&design, &src, call);
-        let slots = types.binding(expr).unwrap_or_else(|| panic!("no binding for `{call}`")).iter().map(|s| s.map(|e| src[design.expr_node(e).span.range()].to_string())).collect();
-        (slots, types.ty(expr).cloned())
+        let slots = types.binding(expr).unwrap_or_else(|| panic!("no binding for `{call}`")).iter().map(|s| s.map(|e| src[design.expression_node(e).span.range()].to_string())).collect();
+        (slots, types.value_type(expr).cloned())
     }
 
     fn some(text: &str) -> Option<String> {
@@ -32,7 +32,7 @@ impl OptionalCall {
 #[test]
 fn literals_are_f64_or_bool() {
     let t = CheckedSource::local_types("", "let a = 1.0; let b = 1.0_f64; let c = 2k; let d = 1e-14; let e = true; let f = false;", &["a", "b", "c", "d", "e", "f"]);
-    assert_eq!(t, [Ty::F64, Ty::F64, Ty::F64, Ty::F64, Ty::Bool, Ty::Bool]);
+    assert_eq!(t, [CheckedType::F64, CheckedType::F64, CheckedType::F64, CheckedType::F64, CheckedType::Bool, CheckedType::Bool]);
 
     // An unsuffixed integer literal where `f64` is required is a type error, not a coercion.
     let (src, d) = CheckedSource::body_diagnostics("", "let x: f64 = 100;");
@@ -49,8 +49,8 @@ fn operators_type_as_rust_types_them() {
          let l = true && false; let m = true || false; let n = !true;",
         &["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"],
     );
-    assert!(t[..5].iter().all(|t| *t == Ty::F64));
-    assert!(t[5..].iter().all(|t| *t == Ty::Bool));
+    assert!(t[..5].iter().all(|t| *t == CheckedType::F64));
+    assert!(t[5..].iter().all(|t| *t == CheckedType::Bool));
 
     // Each operator refuses the other type.
     for body in ["let x = 1.0 + true;", "let x = true && 1.0;", "let x = !1.0;", "let x = -true;", "let x = 1.0 < true;"] {
@@ -62,7 +62,7 @@ fn operators_type_as_rust_types_them() {
 #[test]
 fn if_and_block_take_their_value_type() {
     let t = CheckedSource::local_types("", "let a = if true { 1.0 } else { 2.0 }; let b = { 1.0 }; let c = { let z = 1.0; }; let d = if 1.0 > 0.0 { true } else if false { false } else { true };", &["a", "b", "c", "d"]);
-    assert_eq!(t, [Ty::F64, Ty::F64, Ty::Unit, Ty::Bool]);
+    assert_eq!(t, [CheckedType::F64, CheckedType::F64, CheckedType::Unit, CheckedType::Bool]);
 
     // The arms of an `if` have one type.
     let (src, d) = CheckedSource::body_diagnostics("", "let x = if true { 1.0 } else { false };");
@@ -73,7 +73,7 @@ fn if_and_block_take_their_value_type() {
 #[test]
 fn a_let_takes_its_initializer_type() {
     let t = CheckedSource::local_types("", "let a = true; let b = a; let c: f64 = 1.0; let d = c * 2.0;", &["a", "b", "c", "d"]);
-    assert_eq!(t, [Ty::Bool, Ty::Bool, Ty::F64, Ty::F64]);
+    assert_eq!(t, [CheckedType::Bool, CheckedType::Bool, CheckedType::F64, CheckedType::F64]);
 }
 
 #[test]
@@ -130,18 +130,18 @@ const FUNCTIONS: &str = "fn half(a: f64) -> f64 { a / 2.0 }\nfn positive(a: f64)
 #[test]
 fn a_call_takes_its_declared_result() {
     let t = CheckedSource::local_types(FUNCTIONS, "let a = half(1.0); let b = positive(a);", &["a", "b"]);
-    assert_eq!(t, [Ty::F64, Ty::Bool]);
+    assert_eq!(t, [CheckedType::F64, CheckedType::Bool]);
 
     // The callee is recorded and the function is reached.
     let src = CheckedSource::source(FUNCTIONS, "let a = half(1.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
-    let half = design.function("half").expect("half").decl().id();
-    let call = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::Call { .. }) && src[design.expr_node(*e).span.range()].starts_with("half(")).expect("a call");
+    let half = design.function("half").expect("half").declaration().id();
+    let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::Call { .. }) && src[design.expression_node(*e).span.range()].starts_with("half(")).expect("a call");
     assert_eq!(types.callee(call), Some(Callee::Function(half)));
     assert!(types.reached().contains(&half));
     // The `apply` body is not reached: nothing calls it.
-    assert!(!types.reached().contains(&design.function("apply").unwrap().decl().id()));
+    assert!(!types.reached().contains(&design.function("apply").unwrap().declaration().id()));
 
     // Each argument is checked against its parameter, and the count is checked.
     let (src, d) = CheckedSource::body_diagnostics(FUNCTIONS, "let a = half(true);");
@@ -161,7 +161,7 @@ fn a_call_takes_its_declared_result() {
 #[test]
 fn a_closure_takes_its_types_from_the_parameter() {
     let t = CheckedSource::local_types(FUNCTIONS, "let r = apply(|a, b| a + b, 2.0); let s = apply(|a: f64, b: f64| a * b, 2.0);", &["r", "s"]);
-    assert_eq!(t, [Ty::F64, Ty::F64]);
+    assert_eq!(t, [CheckedType::F64, CheckedType::F64]);
 
     // The body is checked against the declared result.
     let (src, d) = CheckedSource::body_diagnostics(FUNCTIONS, "let r = apply(|a, b| a > b, 2.0);");
@@ -179,11 +179,11 @@ fn a_closure_takes_its_types_from_the_parameter() {
 #[test]
 fn a_recursive_function_is_typed_from_its_signature() {
     let t = CheckedSource::local_types(FUNCTIONS, "let r = fact(5.0);", &["r"]);
-    assert_eq!(t, [Ty::F64]);
+    assert_eq!(t, [CheckedType::F64]);
     let src = CheckedSource::source(FUNCTIONS, "let r = fact(5.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
-    let fact = design.function("fact").unwrap().decl().id();
+    let fact = design.function("fact").unwrap().declaration().id();
     assert_eq!(types.reached().iter().filter(|d| **d == fact).count(), 1);
 }
 
@@ -207,9 +207,9 @@ fn a_deferred_method_is_resolved() {
     let src = CheckedSource::source(items, "let i = shockley(0.5, 0.026);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
-    let call = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. })).expect("a method call");
-    assert_eq!(types.method(call), Some(Method::Exp));
-    assert_eq!(types.ty(call), Some(&Ty::F64));
+    let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).expect("a method call");
+    assert_eq!(types.method(call), Some(CalleeMethod::Exp));
+    assert_eq!(types.value_type(call), Some(&CheckedType::F64));
 
     // A method outside Appendix H.2 is `E0161` by name (CAT-01 AC 6).
     let (src, d) = CheckedSource::body_diagnostics("fn p(a: f64) -> f64 { a.cbrt() }", "let x = p(1.0);");
@@ -222,7 +222,7 @@ fn a_deferred_method_is_resolved() {
 fn catalogue_methods_on_f64_are_f64() {
     let items = "fn all(a: f64) -> f64 { a.exp() + a.ln() + a.sqrt() + a.abs() + 2.0_f64.sqrt() }";
     let t = CheckedSource::local_types(items, "let r = all(1.0);", &["r"]);
-    assert_eq!(t, [Ty::F64]);
+    assert_eq!(t, [CheckedType::F64]);
 
     // A method takes no argument; a bool receiver has no `exp` row (`E0161`: H.3 is complete).
     // The count is `E0141` (§3.2.6), the code that replaces the plain mismatch for it (spec.md PI-06 AC 2).
@@ -237,7 +237,7 @@ fn the_std_pnjlim_checks_clean() {
     let design = Design::builder().source("top.msl", "use std::analog::pnjlim;\nmodule Top() { }\nanalog for Top { let r = pnjlim(0.7, 0.6, 0.026, 0.6); }").build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let pnjlim = design.function("pnjlim").expect("std pnjlim").decl().id();
+    let pnjlim = design.function("pnjlim").expect("std pnjlim").declaration().id();
     assert!(types.reached().contains(&pnjlim));
 }
 
@@ -274,7 +274,7 @@ fn comparing_an_enum_without_partial_ord_is_e0180() {
     }
     // FIX-07 AC 1: deriving `PartialOrd` types the comparison as `bool`.
     let got = CheckedSource::local_types("#[derive(Repr, PartialEq, PartialOrd)]\nenum Md { Lo, Hi }", "let a = Md::Lo < Md::Hi; let b = Md::Hi >= Md::Lo;", &["a", "b"]);
-    assert_eq!(got, [Ty::Bool, Ty::Bool]);
+    assert_eq!(got, [CheckedType::Bool, CheckedType::Bool]);
 }
 
 /// `f` of FIX-06: one required parameter and two optional ones.
@@ -284,18 +284,18 @@ const OPTIONALS: &str = "fn f(x: f64, y: Option<f64>, z: Option<f64>) -> f64 { x
 fn a_left_out_optional_argument_types() {
     // FIX-06 AC 1: trailing optional parameters left out; the call is the declared `f64` and the
     // binding leaves their slots empty.
-    assert_eq!(OptionalCall::binding_of("f(1.0)"), (vec![OptionalCall::some("1.0"), None, None], Some(Ty::F64)));
-    assert_eq!(OptionalCall::binding_of("f(1.0, 2.0)"), (vec![OptionalCall::some("1.0"), OptionalCall::some("2.0"), None], Some(Ty::F64)));
+    assert_eq!(OptionalCall::binding_of("f(1.0)"), (vec![OptionalCall::some("1.0"), None, None], Some(CheckedType::F64)));
+    assert_eq!(OptionalCall::binding_of("f(1.0, 2.0)"), (vec![OptionalCall::some("1.0"), OptionalCall::some("2.0"), None], Some(CheckedType::F64)));
     // AC 4: `None` and `Some(v)` pass as they are.
-    assert_eq!(OptionalCall::binding_of("f(1.0, None, Some(3.0))"), (vec![OptionalCall::some("1.0"), OptionalCall::some("None"), OptionalCall::some("Some(3.0)")], Some(Ty::F64)));
+    assert_eq!(OptionalCall::binding_of("f(1.0, None, Some(3.0))"), (vec![OptionalCall::some("1.0"), OptionalCall::some("None"), OptionalCall::some("Some(3.0)")], Some(CheckedType::F64)));
 }
 
 #[test]
 fn a_named_optional_argument_types() {
     // FIX-06 AC 2: `z: 3.0` binds the last parameter and leaves `y` out; named arguments bind in
     // any order (`f(1.0, z: 3.0, y: 2.0)`); a plain value for an `Option<f64>` is `Some` of it (AC 3).
-    assert_eq!(OptionalCall::binding_of("f(1.0, z: 3.0)"), (vec![OptionalCall::some("1.0"), None, OptionalCall::some("3.0")], Some(Ty::F64)));
-    assert_eq!(OptionalCall::binding_of("f(1.0, z: 3.0, y: 2.0)"), (vec![OptionalCall::some("1.0"), OptionalCall::some("2.0"), OptionalCall::some("3.0")], Some(Ty::F64)));
+    assert_eq!(OptionalCall::binding_of("f(1.0, z: 3.0)"), (vec![OptionalCall::some("1.0"), None, OptionalCall::some("3.0")], Some(CheckedType::F64)));
+    assert_eq!(OptionalCall::binding_of("f(1.0, z: 3.0, y: 2.0)"), (vec![OptionalCall::some("1.0"), OptionalCall::some("2.0"), OptionalCall::some("3.0")], Some(CheckedType::F64)));
     let src = CheckedSource::source(OPTIONALS, "let r = f(1.0, 2.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a plain value for an Option");
@@ -350,43 +350,43 @@ fn an_option_before_a_required_parameter_is_positional_only() {
 }
 
 #[test]
-fn every_h2_row_types_with_its_signature() {
+fn every_value_method_row_types_with_its_signature() {
     // CAT-01 AC 1 (Appendix H.2): 32 rows; `powi` takes an `i32`; `is_nan`, `is_finite` and
     // `is_infinite` give `bool`; every other row gives `f64`.
-    use Method::*;
-    let rows: [(&str, Method, Ty); 32] = [
-        ("x.abs()", Abs, Ty::F64),
-        ("x.sqrt()", Sqrt, Ty::F64),
-        ("x.powf(y)", Powf, Ty::F64),
-        ("x.powi(2)", Powi, Ty::F64),
-        ("x.exp()", Exp, Ty::F64),
-        ("x.ln()", Ln, Ty::F64),
-        ("x.log10()", Log10, Ty::F64),
-        ("x.log2()", Log2, Ty::F64),
-        ("x.sin()", Sin, Ty::F64),
-        ("x.cos()", Cos, Ty::F64),
-        ("x.tan()", Tan, Ty::F64),
-        ("x.asin()", Asin, Ty::F64),
-        ("x.acos()", Acos, Ty::F64),
-        ("x.atan()", Atan, Ty::F64),
-        ("x.atan2(y)", Atan2, Ty::F64),
-        ("x.sinh()", Sinh, Ty::F64),
-        ("x.cosh()", Cosh, Ty::F64),
-        ("x.tanh()", Tanh, Ty::F64),
-        ("x.floor()", Floor, Ty::F64),
-        ("x.ceil()", Ceil, Ty::F64),
-        ("x.round()", Round, Ty::F64),
-        ("x.trunc()", Trunc, Ty::F64),
-        ("x.fract()", Fract, Ty::F64),
-        ("x.min(y)", Min, Ty::F64),
-        ("x.max(y)", Max, Ty::F64),
-        ("x.clamp(y, 3.0)", Clamp, Ty::F64),
-        ("x.signum()", Signum, Ty::F64),
-        ("x.rem_euclid(y)", RemEuclid, Ty::F64),
-        ("x.hypot(y)", Hypot, Ty::F64),
-        ("x.is_nan()", IsNan, Ty::Bool),
-        ("x.is_finite()", IsFinite, Ty::Bool),
-        ("x.is_infinite()", IsInfinite, Ty::Bool),
+    use CalleeMethod::*;
+    let rows: [(&str, CalleeMethod, CheckedType); 32] = [
+        ("x.abs()", Abs, CheckedType::F64),
+        ("x.sqrt()", Sqrt, CheckedType::F64),
+        ("x.powf(y)", Powf, CheckedType::F64),
+        ("x.powi(2)", Powi, CheckedType::F64),
+        ("x.exp()", Exp, CheckedType::F64),
+        ("x.ln()", Ln, CheckedType::F64),
+        ("x.log10()", Log10, CheckedType::F64),
+        ("x.log2()", Log2, CheckedType::F64),
+        ("x.sin()", Sin, CheckedType::F64),
+        ("x.cos()", Cos, CheckedType::F64),
+        ("x.tan()", Tan, CheckedType::F64),
+        ("x.asin()", Asin, CheckedType::F64),
+        ("x.acos()", Acos, CheckedType::F64),
+        ("x.atan()", Atan, CheckedType::F64),
+        ("x.atan2(y)", Atan2, CheckedType::F64),
+        ("x.sinh()", Sinh, CheckedType::F64),
+        ("x.cosh()", Cosh, CheckedType::F64),
+        ("x.tanh()", Tanh, CheckedType::F64),
+        ("x.floor()", Floor, CheckedType::F64),
+        ("x.ceil()", Ceil, CheckedType::F64),
+        ("x.round()", Round, CheckedType::F64),
+        ("x.trunc()", Trunc, CheckedType::F64),
+        ("x.fract()", Fract, CheckedType::F64),
+        ("x.min(y)", Min, CheckedType::F64),
+        ("x.max(y)", Max, CheckedType::F64),
+        ("x.clamp(y, 3.0)", Clamp, CheckedType::F64),
+        ("x.signum()", Signum, CheckedType::F64),
+        ("x.rem_euclid(y)", RemEuclid, CheckedType::F64),
+        ("x.hypot(y)", Hypot, CheckedType::F64),
+        ("x.is_nan()", IsNan, CheckedType::Bool),
+        ("x.is_finite()", IsFinite, CheckedType::Bool),
+        ("x.is_infinite()", IsInfinite, CheckedType::Bool),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let x = 0.5; let y = 2.0; {lets}"));
@@ -394,7 +394,7 @@ fn every_h2_row_types_with_its_signature() {
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}\n{src}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     for (i, (call, method, ty)) in rows.iter().enumerate() {
         assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(ty), "{call}");
-        let at = (0..design.expr_count()).map(|e| ExprId(e as u32)).find(|e| matches!(design.expr_node(*e).kind, ExprKind::MethodCall { .. }) && src[design.expr_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
+        let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
         assert_eq!(types.method(at), Some(*method), "{call}");
     }
     // `powi` takes an `i32`: an `f64` exponent is a mismatch.
@@ -404,7 +404,7 @@ fn every_h2_row_types_with_its_signature() {
 }
 
 #[test]
-fn a_method_outside_h2_on_f64_is_e0161() {
+fn a_method_outside_value_method_on_f64_is_e0161() {
     // CAT-01 AC 6: `cbrt` is not a row of Appendix H.2; the closed catalogue refuses it naming
     // the method and `f64` (Appendix H rule 1).
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let y = x.cbrt();");

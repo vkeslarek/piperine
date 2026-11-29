@@ -32,7 +32,7 @@ pub struct PackageGraph {
 /// A package the walk located.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPackage {
-    pub crate_name: CrateId,
+    pub crate_id: CrateId,
     /// The package directory, canonical.
     pub directory: PathBuf,
     pub manifest: ProjectManifest,
@@ -76,7 +76,7 @@ impl ResolverWalk {
         let name = manifest.package.name.clone();
         let id = self.graph.add_crate(&name, Resolver::crate_root(dir)).map_err(|e| vec![Resolver::graph_fault(dir, Span::new(0, 0), &e)])?;
         self.ids.insert(identity.clone(), id);
-        self.packages.push(ResolvedPackage { crate_name: id, directory: dir.to_path_buf(), manifest: manifest.clone(), commit });
+        self.packages.push(ResolvedPackage { crate_id: id, directory: dir.to_path_buf(), manifest: manifest.clone(), commit });
         self.stack.push((identity, name));
         for dependency in &manifest.dependencies {
             let child = self.dependency(dir, dependency)?;

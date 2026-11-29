@@ -1,71 +1,71 @@
 //! Handles over value items: `Const` here; functions, structs, enums, traits,
 //! impls and imports as the item tasks add them.
 
-use super::body::{Block, Expr, Path, SourceFile, Type};
-use super::{Decl, Reflect};
-use crate::pom::body::{Lit, LitKind};
-use crate::pom::decl::{NamespaceData, NamespaceOrigin, ConstData, DeclKind, Dir, FieldData, FieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, VariantData};
+use super::body::{ReflectedBlock, ReflectedExpression, ReflectedPath, SourceFile, ReflectedType};
+use super::{Declaration, Reflect};
+use crate::pom::body::{Literal, LiteralKind};
+use crate::pom::decl::{NamespaceData, NamespaceOrigin, ConstData, DeclarationKind, Direction, FieldData, DeclaredFieldsForm, FnData, FnParamData, GenericParamData, ImplData, StructData, TraitData, UseData, UseTreeNode, DeclaredVariantData};
 
 /// `const NAME: ty = value;`
 #[derive(Clone, Copy)]
 pub struct Const<'d> {
-    decl: Decl<'d>,
+    declaration: Declaration<'d>,
 }
 
 impl<'d> Const<'d> {
     fn data(self) -> &'d ConstData {
-        match self.decl.kind() {
-            DeclKind::Const(c) => c,
-            // `Decl::as_const` only builds this handle over a constant.
+        match self.declaration.kind() {
+            DeclarationKind::Const(c) => c,
+            // `Declaration::as_const` only builds this handle over a constant.
             _ => unreachable!("Const handle over a non-constant declaration"),
         }
     }
 
-    pub fn ty(self) -> Type<'d> {
-        self.decl.design().ty(self.data().ty)
+    pub fn value_type(self) -> ReflectedType<'d> {
+        self.declaration.design().value_type(self.data().value_type)
     }
 
     /// The value expression; none for a trait's constant declaration.
-    pub fn value(self) -> Option<Expr<'d>> {
-        self.data().value.map(|v| self.decl.design().expr(v))
+    pub fn value(self) -> Option<ReflectedExpression<'d>> {
+        self.data().value.map(|v| self.declaration.design().expression(v))
     }
 }
 
 impl<'d> Reflect<'d> for Const<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
 impl PartialEq for Const<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
 impl std::fmt::Debug for Const<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Const({:?})", self.decl.id())
+        write!(f, "Const({:?})", self.declaration.id())
     }
 }
 
-impl<'d> Decl<'d> {
+impl<'d> Declaration<'d> {
     pub fn as_const(self) -> Option<Const<'d>> {
-        matches!(self.kind(), DeclKind::Const(_)).then_some(Const { decl: self })
+        matches!(self.kind(), DeclarationKind::Const(_)).then_some(Const { declaration: self })
     }
 }
 
 /// `fn name<..>(params) -> ret where cond { body }`
 #[derive(Clone, Copy)]
-pub struct Function<'d> {
-    decl: Decl<'d>,
+pub struct ReflectedFunction<'d> {
+    declaration: Declaration<'d>,
 }
 
-impl<'d> Function<'d> {
+impl<'d> ReflectedFunction<'d> {
     fn data(self) -> &'d FnData {
-        match self.decl.kind() {
-            DeclKind::Fn(f) => f,
-            // `Decl::as_function` only builds this handle over a function.
+        match self.declaration.kind() {
+            DeclarationKind::Fn(f) => f,
+            // `Declaration::as_function` only builds this handle over a function.
             _ => unreachable!("Function handle over a non-function declaration"),
         }
     }
@@ -78,7 +78,7 @@ impl<'d> Function<'d> {
     pub fn abi(self) -> Option<&'d str> {
         match &self.data().abi {
             Some(l) => match &l.kind {
-                LitKind::Str { text, .. } => Some(text.as_str()),
+                LiteralKind::Str { text, .. } => Some(text.as_str()),
                 _ => None,
             },
             None => None,
@@ -87,44 +87,44 @@ impl<'d> Function<'d> {
 
     /// Is this an `extern "intrinsic" fn`: an item the engine implements, declared only in the crate `std`?
     pub fn is_intrinsic(self) -> bool {
-        self.data().abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.data().abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 
-    pub fn generics(self) -> Vec<GenericParam<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
+    pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
     /// The parameters in source order; a method's `self` comes first.
-    pub fn params(self) -> Vec<FnParam<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_fn_param()).collect()
+    pub fn params(self) -> Vec<ReflectedFnParam<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_fn_param()).collect()
     }
 
-    pub fn ret(self) -> Option<Type<'d>> {
-        self.data().ret.map(|t| self.decl.design().ty(t))
+    pub fn return_type(self) -> Option<ReflectedType<'d>> {
+        self.data().return_type.map(|t| self.declaration.design().value_type(t))
     }
 
     /// The `where` condition.
-    pub fn where_clause(self) -> Option<Expr<'d>> {
-        self.data().where_.map(|e| self.decl.design().expr(e))
+    pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
+        self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
     /// The body block; none for a declaration ending in `;`. The raw block is
     /// [`Block::node`].
-    pub fn body(self) -> Option<Block<'d>> {
-        self.data().body.as_ref().map(|b| Block::new(self.decl.design(), b))
+    pub fn body(self) -> Option<ReflectedBlock<'d>> {
+        self.data().body.as_ref().map(|b| ReflectedBlock::new(self.declaration.design(), b))
     }
 }
 
 /// One parameter of a function.
 #[derive(Clone, Copy)]
-pub struct FnParam<'d> {
-    decl: Decl<'d>,
+pub struct ReflectedFnParam<'d> {
+    declaration: Declaration<'d>,
 }
 
-impl<'d> FnParam<'d> {
+impl<'d> ReflectedFnParam<'d> {
     fn data(self) -> &'d FnParamData {
-        match self.decl.kind() {
-            DeclKind::FnParam(p) => p,
+        match self.declaration.kind() {
+            DeclarationKind::FnParam(p) => p,
             _ => unreachable!("FnParam handle over a non-parameter declaration"),
         }
     }
@@ -134,9 +134,9 @@ impl<'d> FnParam<'d> {
     }
 
     /// The declared type; none for `self` and for a malformed parameter.
-    pub fn ty(self) -> Option<Type<'d>> {
+    pub fn value_type(self) -> Option<ReflectedType<'d>> {
         match self.data() {
-            FnParamData::Named { ty } | FnParamData::Variadic { ty } => Some(self.decl.design().ty(*ty)),
+            FnParamData::Named { value_type: ty } | FnParamData::Variadic { value_type: ty } => Some(self.declaration.design().value_type(*ty)),
             FnParamData::SelfValue | FnParamData::Error => None,
         }
     }
@@ -144,14 +144,14 @@ impl<'d> FnParam<'d> {
 
 /// `<T: Bound = Default>` or `<const N: u32 = 4>`.
 #[derive(Clone, Copy)]
-pub struct GenericParam<'d> {
-    decl: Decl<'d>,
+pub struct ReflectedGenericParam<'d> {
+    declaration: Declaration<'d>,
 }
 
-impl<'d> GenericParam<'d> {
+impl<'d> ReflectedGenericParam<'d> {
     fn data(self) -> &'d GenericParamData {
-        match self.decl.kind() {
-            DeclKind::GenericParam(g) => g,
+        match self.declaration.kind() {
+            DeclarationKind::GenericParam(g) => g,
             _ => unreachable!("GenericParam handle over a non-generic declaration"),
         }
     }
@@ -161,114 +161,114 @@ impl<'d> GenericParam<'d> {
     }
 
     /// The bounds of a type parameter, in source order.
-    pub fn bounds(self) -> Vec<Path<'d>> {
+    pub fn bounds(self) -> Vec<ReflectedPath<'d>> {
         match self.data() {
-            GenericParamData::Type { bounds, .. } => bounds.iter().map(|b| self.decl.design().path(*b)).collect(),
+            GenericParamData::Type { bounds, .. } => bounds.iter().map(|b| self.declaration.design().path(*b)).collect(),
             GenericParamData::Const { .. } => Vec::new(),
         }
     }
 
     /// The type of a const parameter.
-    pub fn const_type(self) -> Option<Type<'d>> {
+    pub fn const_type(self) -> Option<ReflectedType<'d>> {
         match self.data() {
-            GenericParamData::Const { ty, .. } => Some(self.decl.design().ty(*ty)),
+            GenericParamData::Const { value_type: ty, .. } => Some(self.declaration.design().value_type(*ty)),
             GenericParamData::Type { .. } => None,
         }
     }
 
     /// The default of a const parameter.
-    pub fn default_value(self) -> Option<Expr<'d>> {
+    pub fn default_value(self) -> Option<ReflectedExpression<'d>> {
         match self.data() {
-            GenericParamData::Const { default, .. } => default.map(|e| self.decl.design().expr(e)),
+            GenericParamData::Const { default, .. } => default.map(|e| self.declaration.design().expression(e)),
             GenericParamData::Type { .. } => None,
         }
     }
 }
 
-impl<'d> Reflect<'d> for Function<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+impl<'d> Reflect<'d> for ReflectedFunction<'d> {
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
-impl<'d> Reflect<'d> for FnParam<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+impl<'d> Reflect<'d> for ReflectedFnParam<'d> {
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
-impl<'d> Reflect<'d> for GenericParam<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+impl<'d> Reflect<'d> for ReflectedGenericParam<'d> {
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
-impl PartialEq for Function<'_> {
+impl PartialEq for ReflectedFunction<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
-impl PartialEq for FnParam<'_> {
+impl PartialEq for ReflectedFnParam<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
-impl PartialEq for GenericParam<'_> {
+impl PartialEq for ReflectedGenericParam<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
-impl std::fmt::Debug for Function<'_> {
+impl std::fmt::Debug for ReflectedFunction<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Function({:?})", self.decl.id())
+        write!(f, "Function({:?})", self.declaration.id())
     }
 }
 
-impl std::fmt::Debug for FnParam<'_> {
+impl std::fmt::Debug for ReflectedFnParam<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "FnParam({:?})", self.decl.id())
+        write!(f, "ReflectedFnParam({:?})", self.declaration.id())
     }
 }
 
-impl std::fmt::Debug for GenericParam<'_> {
+impl std::fmt::Debug for ReflectedGenericParam<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "GenericParam({:?})", self.decl.id())
+        write!(f, "GenericParam({:?})", self.declaration.id())
     }
 }
 
-impl<'d> Decl<'d> {
-    pub fn as_function(self) -> Option<Function<'d>> {
-        matches!(self.kind(), DeclKind::Fn(_)).then_some(Function { decl: self })
+impl<'d> Declaration<'d> {
+    pub fn as_function(self) -> Option<ReflectedFunction<'d>> {
+        matches!(self.kind(), DeclarationKind::Fn(_)).then_some(ReflectedFunction { declaration: self })
     }
 
-    pub fn as_fn_param(self) -> Option<FnParam<'d>> {
-        matches!(self.kind(), DeclKind::FnParam(_)).then_some(FnParam { decl: self })
+    pub fn as_fn_param(self) -> Option<ReflectedFnParam<'d>> {
+        matches!(self.kind(), DeclarationKind::FnParam(_)).then_some(ReflectedFnParam { declaration: self })
     }
 
-    pub fn as_generic_param(self) -> Option<GenericParam<'d>> {
-        matches!(self.kind(), DeclKind::GenericParam(_)).then_some(GenericParam { decl: self })
+    pub fn as_generic_param(self) -> Option<ReflectedGenericParam<'d>> {
+        matches!(self.kind(), DeclarationKind::GenericParam(_)).then_some(ReflectedGenericParam { declaration: self })
     }
 }
 
 /// `struct S<..> { fields }`
 #[derive(Clone, Copy)]
 pub struct Struct<'d> {
-    decl: Decl<'d>,
+    declaration: Declaration<'d>,
 }
 
 impl<'d> Struct<'d> {
     fn data(self) -> &'d StructData {
-        match self.decl.kind() {
-            DeclKind::Struct(s) => s,
+        match self.declaration.kind() {
+            DeclarationKind::Struct(s) => s,
             _ => unreachable!("Struct handle over a non-struct declaration"),
         }
     }
 
     /// Named, tuple or unit, as written.
-    pub fn form(self) -> FieldsForm {
+    pub fn form(self) -> DeclaredFieldsForm {
         self.data().form
     }
 
@@ -287,340 +287,340 @@ impl<'d> Struct<'d> {
         self.data().bundle == Some(true)
     }
 
-    pub fn generics(self) -> Vec<GenericParam<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
+    pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
-    pub fn fields(self) -> Vec<Field<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_field()).collect()
+    pub fn fields(self) -> Vec<ReflectedField<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_field()).collect()
     }
 
     /// The `impl` blocks written for this struct, inherent and trait impls,
     /// in source order.
     pub fn impls(self) -> Vec<Impl<'d>> {
-        self.decl.impl_blocks()
+        self.declaration.impl_blocks()
     }
 
     /// The function called `name` in one of [`Struct::impls`].
-    pub fn method(self, name: &str) -> Option<Function<'d>> {
+    pub fn method(self, name: &str) -> Option<ReflectedFunction<'d>> {
         Impl::method_named(self.impls(), name)
     }
 }
 
 /// A field of a struct or of a variant.
 #[derive(Clone, Copy)]
-pub struct Field<'d> {
-    decl: Decl<'d>,
+pub struct ReflectedField<'d> {
+    declaration: Declaration<'d>,
 }
 
-impl<'d> Field<'d> {
+impl<'d> ReflectedField<'d> {
     fn data(self) -> &'d FieldData {
-        match self.decl.kind() {
-            DeclKind::Field(f) => f,
+        match self.declaration.kind() {
+            DeclarationKind::Field(f) => f,
             _ => unreachable!("Field handle over a non-field declaration"),
         }
     }
 
-    pub fn dir(self) -> Option<Dir> {
-        self.data().dir
+    pub fn direction(self) -> Option<Direction> {
+        self.data().direction
     }
 
-    pub fn ty(self) -> Type<'d> {
-        self.decl.design().ty(self.data().ty)
+    pub fn value_type(self) -> ReflectedType<'d> {
+        self.declaration.design().value_type(self.data().value_type)
     }
 
     /// The initial value written after the field, `= value`.
-    pub fn init(self) -> Option<Expr<'d>> {
-        self.data().init.map(|init| self.decl.design().expr(init))
+    pub fn initial_value(self) -> Option<ReflectedExpression<'d>> {
+        self.data().initial_value.map(|init| self.declaration.design().expression(init))
     }
 }
 
 /// `enum E<..> { variants }`
 #[derive(Clone, Copy)]
 pub struct Enum<'d> {
-    decl: Decl<'d>,
+    declaration: Declaration<'d>,
 }
 
 impl<'d> Enum<'d> {
     /// The `impl` blocks written for this enum, inherent and trait impls,
     /// in source order.
     pub fn impls(self) -> Vec<Impl<'d>> {
-        self.decl.impl_blocks()
+        self.declaration.impl_blocks()
     }
 
     /// The function called `name` in one of [`Enum::impls`].
-    pub fn method(self, name: &str) -> Option<Function<'d>> {
+    pub fn method(self, name: &str) -> Option<ReflectedFunction<'d>> {
         Impl::method_named(self.impls(), name)
     }
 
-    pub fn generics(self) -> Vec<GenericParam<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
+    pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
-    pub fn variants(self) -> Vec<Variant<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_variant()).collect()
+    pub fn variants(self) -> Vec<ReflectedVariant<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_variant()).collect()
     }
 }
 
 /// A variant of an enum.
 #[derive(Clone, Copy)]
-pub struct Variant<'d> {
-    decl: Decl<'d>,
+pub struct ReflectedVariant<'d> {
+    declaration: Declaration<'d>,
 }
 
-impl<'d> Variant<'d> {
-    fn data(self) -> &'d VariantData {
-        match self.decl.kind() {
-            DeclKind::Variant(v) => v,
+impl<'d> ReflectedVariant<'d> {
+    fn data(self) -> &'d DeclaredVariantData {
+        match self.declaration.kind() {
+            DeclarationKind::Variant(v) => v,
             _ => unreachable!("Variant handle over a non-variant declaration"),
         }
     }
 
-    pub fn form(self) -> FieldsForm {
+    pub fn form(self) -> DeclaredFieldsForm {
         self.data().form
     }
 
-    pub fn fields(self) -> Vec<Field<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_field()).collect()
+    pub fn fields(self) -> Vec<ReflectedField<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_field()).collect()
     }
 
     /// The `= value` after the variant.
-    pub fn discriminant(self) -> Option<Expr<'d>> {
-        self.data().discriminant.map(|e| self.decl.design().expr(e))
+    pub fn discriminant(self) -> Option<ReflectedExpression<'d>> {
+        self.data().discriminant.map(|e| self.declaration.design().expression(e))
     }
 }
 
 impl<'d> Reflect<'d> for Struct<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
-impl<'d> Reflect<'d> for Field<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+impl<'d> Reflect<'d> for ReflectedField<'d> {
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
 impl<'d> Reflect<'d> for Enum<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
-impl<'d> Reflect<'d> for Variant<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+impl<'d> Reflect<'d> for ReflectedVariant<'d> {
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
 impl PartialEq for Struct<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
-impl PartialEq for Field<'_> {
+impl PartialEq for ReflectedField<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
 impl PartialEq for Enum<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
-impl PartialEq for Variant<'_> {
+impl PartialEq for ReflectedVariant<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
 impl std::fmt::Debug for Struct<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Struct({:?})", self.decl.id())
+        write!(f, "Struct({:?})", self.declaration.id())
     }
 }
 
-impl std::fmt::Debug for Field<'_> {
+impl std::fmt::Debug for ReflectedField<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Field({:?})", self.decl.id())
+        write!(f, "Field({:?})", self.declaration.id())
     }
 }
 
 impl std::fmt::Debug for Enum<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Enum({:?})", self.decl.id())
+        write!(f, "Enum({:?})", self.declaration.id())
     }
 }
 
-impl std::fmt::Debug for Variant<'_> {
+impl std::fmt::Debug for ReflectedVariant<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Variant({:?})", self.decl.id())
+        write!(f, "Variant({:?})", self.declaration.id())
     }
 }
 
-impl<'d> Decl<'d> {
+impl<'d> Declaration<'d> {
     pub fn as_struct(self) -> Option<Struct<'d>> {
-        matches!(self.kind(), DeclKind::Struct(_)).then_some(Struct { decl: self })
+        matches!(self.kind(), DeclarationKind::Struct(_)).then_some(Struct { declaration: self })
     }
 
-    pub fn as_field(self) -> Option<Field<'d>> {
-        matches!(self.kind(), DeclKind::Field(_)).then_some(Field { decl: self })
+    pub fn as_field(self) -> Option<ReflectedField<'d>> {
+        matches!(self.kind(), DeclarationKind::Field(_)).then_some(ReflectedField { declaration: self })
     }
 
     pub fn as_enum(self) -> Option<Enum<'d>> {
-        matches!(self.kind(), DeclKind::Enum(_)).then_some(Enum { decl: self })
+        matches!(self.kind(), DeclarationKind::Enum(_)).then_some(Enum { declaration: self })
     }
 
-    pub fn as_variant(self) -> Option<Variant<'d>> {
-        matches!(self.kind(), DeclKind::Variant(_)).then_some(Variant { decl: self })
+    pub fn as_variant(self) -> Option<ReflectedVariant<'d>> {
+        matches!(self.kind(), DeclarationKind::Variant(_)).then_some(ReflectedVariant { declaration: self })
     }
 }
 
 /// `trait Name<..>: Super { items }`
 #[derive(Clone, Copy)]
-pub struct Trait<'d> {
-    decl: Decl<'d>,
+pub struct ReflectedTrait<'d> {
+    declaration: Declaration<'d>,
 }
 
-impl<'d> Trait<'d> {
+impl<'d> ReflectedTrait<'d> {
     /// The `impl Trait for Type` blocks of this trait, in source order.
     pub fn impls(self) -> Vec<Impl<'d>> {
-        let design = self.decl.design();
+        let design = self.declaration.design();
         design
             .impls_in_order()
             .into_iter()
-            .filter_map(|i| Decl::new(design, i).as_impl())
-            .filter(|i| i.trait_path().is_some_and(|p| p.resolution() == crate::pom::resolution::Resolution::Decl(self.decl.id())))
+            .filter_map(|i| Declaration::new(design, i).as_impl())
+            .filter(|i| i.trait_path().is_some_and(|p| p.resolution() == crate::pom::resolution::PomResolution::Declaration(self.declaration.id())))
             .collect()
     }
 
     fn data(self) -> &'d TraitData {
-        match self.decl.kind() {
-            DeclKind::Trait(t) => t,
+        match self.declaration.kind() {
+            DeclarationKind::Trait(t) => t,
             _ => unreachable!("Trait handle over a non-trait declaration"),
         }
     }
 
-    pub fn generics(self) -> Vec<GenericParam<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
+    pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
-    pub fn supertraits(self) -> Vec<Path<'d>> {
-        self.data().supertraits.iter().map(|p| self.decl.design().path(*p)).collect()
+    pub fn supertraits(self) -> Vec<ReflectedPath<'d>> {
+        self.data().supertraits.iter().map(|p| self.declaration.design().path(*p)).collect()
     }
 
     /// The functions and constants, in source order.
-    pub fn items(self) -> Vec<Decl<'d>> {
-        self.decl.children().into_iter().filter(|c| !matches!(c.kind(), DeclKind::GenericParam(_))).collect()
+    pub fn items(self) -> Vec<Declaration<'d>> {
+        self.declaration.children().into_iter().filter(|c| !matches!(c.kind(), DeclarationKind::GenericParam(_))).collect()
     }
 }
 
 /// `impl<..> Trait for Type { items }`
 #[derive(Clone, Copy)]
 pub struct Impl<'d> {
-    decl: Decl<'d>,
+    declaration: Declaration<'d>,
 }
 
 impl<'d> Impl<'d> {
     /// The function called `name` in any of `impls`, in source order.
-    pub(super) fn method_named(impls: Vec<Impl<'d>>, name: &str) -> Option<Function<'d>> {
-        impls.into_iter().flat_map(|i| i.items()).filter_map(Decl::as_function).find(|f| f.name() == Some(name))
+    pub(super) fn method_named(impls: Vec<Impl<'d>>, name: &str) -> Option<ReflectedFunction<'d>> {
+        impls.into_iter().flat_map(|i| i.items()).filter_map(Declaration::as_function).find(|f| f.name() == Some(name))
     }
 
     fn data(self) -> &'d ImplData {
-        match self.decl.kind() {
-            DeclKind::Impl(i) => i,
+        match self.declaration.kind() {
+            DeclarationKind::Impl(i) => i,
             _ => unreachable!("Impl handle over a non-impl declaration"),
         }
     }
 
-    pub fn generics(self) -> Vec<GenericParam<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
+    pub fn generics(self) -> Vec<ReflectedGenericParam<'d>> {
+        self.declaration.children().into_iter().filter_map(|c| c.as_generic_param()).collect()
     }
 
     /// The trait of `impl Trait for Type`; none for an inherent impl.
-    pub fn trait_path(self) -> Option<Path<'d>> {
-        self.data().trait_.map(|p| self.decl.design().path(p))
+    pub fn trait_path(self) -> Option<ReflectedPath<'d>> {
+        self.data().trait_.map(|p| self.declaration.design().path(p))
     }
 
-    pub fn self_ty(self) -> Type<'d> {
-        self.decl.design().ty(self.data().self_ty)
+    pub fn self_value_type(self) -> ReflectedType<'d> {
+        self.declaration.design().value_type(self.data().self_value_type)
     }
 
     /// The functions and constants, in source order.
-    pub fn items(self) -> Vec<Decl<'d>> {
-        self.decl.children().into_iter().filter(|c| !matches!(c.kind(), DeclKind::GenericParam(_))).collect()
+    pub fn items(self) -> Vec<Declaration<'d>> {
+        self.declaration.children().into_iter().filter(|c| !matches!(c.kind(), DeclarationKind::GenericParam(_))).collect()
     }
 }
 
-impl<'d> Reflect<'d> for Trait<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+impl<'d> Reflect<'d> for ReflectedTrait<'d> {
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
 impl<'d> Reflect<'d> for Impl<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
-impl PartialEq for Trait<'_> {
+impl PartialEq for ReflectedTrait<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
 impl PartialEq for Impl<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
-impl std::fmt::Debug for Trait<'_> {
+impl std::fmt::Debug for ReflectedTrait<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Trait({:?})", self.decl.id())
+        write!(f, "Trait({:?})", self.declaration.id())
     }
 }
 
 impl std::fmt::Debug for Impl<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Impl({:?})", self.decl.id())
+        write!(f, "Impl({:?})", self.declaration.id())
     }
 }
 
-impl<'d> Decl<'d> {
-    pub fn as_trait(self) -> Option<Trait<'d>> {
-        matches!(self.kind(), DeclKind::Trait(_)).then_some(Trait { decl: self })
+impl<'d> Declaration<'d> {
+    pub fn as_trait(self) -> Option<ReflectedTrait<'d>> {
+        matches!(self.kind(), DeclarationKind::Trait(_)).then_some(ReflectedTrait { declaration: self })
     }
 
     pub fn as_impl(self) -> Option<Impl<'d>> {
-        matches!(self.kind(), DeclKind::Impl(_)).then_some(Impl { decl: self })
+        matches!(self.kind(), DeclarationKind::Impl(_)).then_some(Impl { declaration: self })
     }
 }
 
 /// `use a::{b, c as d};`
 #[derive(Clone, Copy)]
 pub struct Use<'d> {
-    decl: Decl<'d>,
+    declaration: Declaration<'d>,
 }
 
 /// One flattened leaf of a `use` tree.
 #[derive(Clone, Copy, Debug)]
 pub struct ImportRef<'d> {
-    pub path: Path<'d>,
+    pub path: ReflectedPath<'d>,
     pub alias: Option<&'d str>,
     pub glob: bool,
 }
 
 impl<'d> Use<'d> {
     fn data(self) -> &'d UseData {
-        match self.decl.kind() {
-            DeclKind::Use(u) => u,
+        match self.declaration.kind() {
+            DeclarationKind::Use(u) => u,
             _ => unreachable!("Use handle over a non-use declaration"),
         }
     }
@@ -636,7 +636,7 @@ impl<'d> Use<'d> {
             .imports
             .iter()
             .map(|i| ImportRef {
-                path: self.decl.design().path(i.path),
+                path: self.declaration.design().path(i.path),
                 alias: i.alias.as_ref().map(|a| a.text.as_str()),
                 glob: i.glob,
             })
@@ -645,39 +645,39 @@ impl<'d> Use<'d> {
 }
 
 impl<'d> Reflect<'d> for Use<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
 impl PartialEq for Use<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
 impl std::fmt::Debug for Use<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Use({:?})", self.decl.id())
+        write!(f, "Use({:?})", self.declaration.id())
     }
 }
 
-impl<'d> Decl<'d> {
+impl<'d> Declaration<'d> {
     pub fn as_use(self) -> Option<Use<'d>> {
-        matches!(self.kind(), DeclKind::Use(_)).then_some(Use { decl: self })
+        matches!(self.kind(), DeclarationKind::Use(_)).then_some(Use { declaration: self })
     }
 }
 
 /// A namespace: a file's top, `mod a { }` or `mod a;`.
 #[derive(Clone, Copy)]
 pub struct Namespace<'d> {
-    decl: Decl<'d>,
+    declaration: Declaration<'d>,
 }
 
 impl<'d> Namespace<'d> {
     fn data(self) -> &'d NamespaceData {
-        match self.decl.kind() {
-            DeclKind::Namespace(n) => n,
+        match self.declaration.kind() {
+            DeclarationKind::Namespace(n) => n,
             _ => unreachable!("Namespace handle over a non-namespace declaration"),
         }
     }
@@ -687,13 +687,13 @@ impl<'d> Namespace<'d> {
     }
 
     /// Every declaration directly inside, in source order.
-    pub fn items(self) -> Vec<Decl<'d>> {
-        self.decl.children()
+    pub fn items(self) -> Vec<Declaration<'d>> {
+        self.declaration.children()
     }
 
     /// The namespaces directly inside, in source order.
     pub fn submodules(self) -> Vec<Namespace<'d>> {
-        self.decl.children().into_iter().filter_map(|c| c.as_namespace()).collect()
+        self.declaration.children().into_iter().filter_map(|c| c.as_namespace()).collect()
     }
 
     /// The file this namespace is the top of: a file's root namespace, or the
@@ -702,32 +702,32 @@ impl<'d> Namespace<'d> {
     pub fn source_file(self) -> Option<SourceFile<'d>> {
         match self.origin() {
             NamespaceOrigin::Root => Some(self.file()),
-            NamespaceOrigin::External { file } => file.map(|f| SourceFile::new(self.decl.design(), f)),
+            NamespaceOrigin::External { file } => file.map(|f| SourceFile::new(self.declaration.design(), f)),
             NamespaceOrigin::Inline => None,
         }
     }
 }
 
 impl<'d> Reflect<'d> for Namespace<'d> {
-    fn decl(self) -> Decl<'d> {
-        self.decl
+    fn declaration(self) -> Declaration<'d> {
+        self.declaration
     }
 }
 
 impl PartialEq for Namespace<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.decl == other.decl
+        self.declaration == other.declaration
     }
 }
 
 impl std::fmt::Debug for Namespace<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Namespace({:?})", self.decl.id())
+        write!(f, "Namespace({:?})", self.declaration.id())
     }
 }
 
-impl<'d> Decl<'d> {
+impl<'d> Declaration<'d> {
     pub fn as_namespace(self) -> Option<Namespace<'d>> {
-        matches!(self.kind(), DeclKind::Namespace(_)).then_some(Namespace { decl: self })
+        matches!(self.kind(), DeclarationKind::Namespace(_)).then_some(Namespace { declaration: self })
     }
 }

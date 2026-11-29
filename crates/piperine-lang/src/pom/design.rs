@@ -6,16 +6,16 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{Arg, ExprKind, ExprNode, Lit, LitKind, PatNode, PathNode, PathSegment, StmtNode, TypeNode};
-use super::decl::{DeclData, DeclKind, FnParamData, NamespaceData, NamespaceOrigin};
+use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, LiteralKind, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
+use super::decl::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
-use super::ids::{CrateId, DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
+use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
-use super::resolution::Resolution;
+use super::resolution::PomResolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
 use crate::msl::Span;
-use super::meta::Meta;
+use super::meta::PomMetadata;
 use crate::msl::{self, Diagnostic, ast};
 
 /// A source file as the design stores it: its text and the retained syntax
@@ -29,11 +29,11 @@ pub struct SourceFileData {
     /// The path it was read from (virtual or on disk).
     pub path: Option<PathBuf>,
     /// The crate the file belongs to.
-    pub krate: CrateId,
+    pub crate_id: CrateId,
     pub text: String,
     pub ast: ast::File,
     /// The file's `Namespace` declaration.
-    pub root: DeclId,
+    pub root: DeclarationId,
 }
 
 /// The serialized shape of a [`SourceFileData`]: every field but the tree.
@@ -41,21 +41,21 @@ pub struct SourceFileData {
 pub struct SourceFileRepr {
     pub name: String,
     pub path: Option<PathBuf>,
-    pub krate: CrateId,
+    pub crate_id: CrateId,
     pub text: String,
-    pub root: DeclId,
+    pub root: DeclarationId,
 }
 
 impl From<SourceFileRepr> for SourceFileData {
     fn from(r: SourceFileRepr) -> Self {
         let ast = msl::parser::SourceParser::parse(&r.text).file;
-        SourceFileData { name: r.name, path: r.path, krate: r.krate, text: r.text, ast, root: r.root }
+        SourceFileData { name: r.name, path: r.path, crate_id: r.crate_id, text: r.text, ast, root: r.root }
     }
 }
 
 impl From<SourceFileData> for SourceFileRepr {
     fn from(d: SourceFileData) -> Self {
-        SourceFileRepr { name: d.name, path: d.path, krate: d.krate, text: d.text, root: d.root }
+        SourceFileRepr { name: d.name, path: d.path, crate_id: d.crate_id, text: d.text, root: d.root }
     }
 }
 
@@ -75,19 +75,19 @@ pub struct Design {
     pub(super) crates: Vec<CrateData>,
     pub(super) root_crate: CrateId,
     pub(super) std_crate: CrateId,
-    pub(super) decls: Vec<DeclData>,
-    pub(super) exprs: Vec<ExprNode>,
-    pub(super) stmts: Vec<StmtNode>,
-    pub(super) pats: Vec<PatNode>,
+    pub(super) declarations: Vec<DeclarationData>,
+    pub(super) expressions: Vec<ExpressionNode>,
+    pub(super) statements: Vec<StatementNode>,
+    pub(super) patterns: Vec<PatternNode>,
     pub(super) types: Vec<TypeNode>,
     pub(super) paths: Vec<PathNode>,
     diagnostics: Vec<DesignDiagnostic>,
-    pub(super) index: super::index::Index,
-    /// The expression that contains each expression (see `Expr::parent`), by `ExprId`; filled once
+    pub(super) index: super::index::PomIndex,
+    /// The expression that contains each expression (see `ReflectedExpression::parent`), by `BodyExpressionId`; filled once
     /// after lowering.
-    pub(super) expr_parent: Vec<Option<ExprId>>,
-    /// The statement that holds each expression directly, by `ExprId`; filled with `expr_parent`.
-    pub(super) expr_stmt: Vec<Option<StmtId>>,
+    pub(super) expression_parent: Vec<Option<BodyExpressionId>>,
+    /// The statement that holds each expression directly, by `BodyExpressionId`; filled with `expr_parent`.
+    pub(super) expression_statement: Vec<Option<BodyStatementId>>,
     /// The declaration each field of a bundle port or signal becomes (`pom/bundles.rs`): a side table, the authored
     /// `children` stay as written.
     #[serde(default)]
@@ -110,10 +110,10 @@ struct NameTables(OnceLock<Tables>);
 /// Declaration ids in arena (source) order under each key.
 pub(super) struct Tables {
     /// Every named declaration, by its name.
-    pub by_name: BTreeMap<String, Vec<DeclId>>,
+    pub by_name: BTreeMap<String, Vec<DeclarationId>>,
     /// Ports, params and signals, by the module they belong to (through
     /// generation) and their name.
-    pub members: BTreeMap<(DeclId, String), Vec<DeclId>>,
+    pub members: BTreeMap<(DeclarationId, String), Vec<DeclarationId>>,
 }
 
 /// The [`LanguageItems`] of a design, found once: not part of the serialized form or of equality, as they follow
@@ -153,16 +153,16 @@ impl PartialEq for NameTables {
 
 impl Design {
     /// The path literal of `expr` when it is a call of `std`'s `include_str` (§20): `include_str("path")`.
-    pub fn included_path(&self, expr: ExprId) -> Option<&Lit> {
-        let ExprKind::Call { callee, args, .. } = &self.expr_node(expr).kind else { return None };
-        let ExprKind::Path(path) = &self.expr_node(*callee).kind else { return None };
-        let Some(Resolution::Decl(function)) = self.path_node(*path).segments.last().map(|segment| segment.res) else { return None };
+    pub fn included_path(&self, expr: BodyExpressionId) -> Option<&Literal> {
+        let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.expression_node(expr).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        let Some(PomResolution::Declaration(function)) = self.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         if self.language_items().item(function) != Some(LanguageItem::IncludeStr) {
             return None;
         }
         match args.as_slice() {
-            [Arg { name: None, forward: false, value, .. }] => match &self.expr_node(*value).kind {
-                ExprKind::Lit(literal) if matches!(literal.kind, LitKind::Str { .. }) => Some(literal),
+            [BodyArgument { name: None, forward: false, value, .. }] => match &self.expression_node(*value).kind {
+                BodyExpressionKind::Literal(literal) if matches!(literal.kind, LiteralKind::Str { .. }) => Some(literal),
                 _ => None,
             },
             _ => None,
@@ -175,15 +175,15 @@ impl Design {
     }
 
     /// Whether `declaration` is written in the crate `std`.
-    pub fn is_declared_in_std(&self, declaration: DeclId) -> bool {
-        self.file_data(self.decl_data(declaration).file).krate == self.std_crate
+    pub fn is_declared_in_std(&self, declaration: DeclarationId) -> bool {
+        self.file_data(self.declaration_data(declaration).file).crate_id == self.std_crate
     }
 
     /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
     /// `None` when it is neither.
-    pub fn core_function_class(&self, declaration: DeclId) -> Option<CoreFunctionClass> {
+    pub fn core_function_class(&self, declaration: DeclarationId) -> Option<CoreFunctionClass> {
         self.language_items().item(declaration).filter(|item| item.is_core_function() || item.is_core_module())?;
-        let namespace = self.decl_data(declaration).parent.and_then(|parent| self.language_items().item(parent));
+        let namespace = self.declaration_data(declaration).parent.and_then(|parent| self.language_items().item(parent));
         Some(match namespace {
             Some(LanguageItem::CoreSolve) => CoreFunctionClass::Solve,
             Some(LanguageItem::CoreAnalog) => CoreFunctionClass::Analog,
@@ -193,22 +193,22 @@ impl Design {
     }
 
     /// Whether the declaration `declaration` is `outer` or is declared inside it, at any depth.
-    pub fn is_declared_within(&self, declaration: DeclId, outer: DeclId) -> bool {
-        std::iter::successors(Some(declaration), |at| self.decl_data(*at).parent).any(|at| at == outer)
+    pub fn is_declared_within(&self, declaration: DeclarationId, outer: DeclarationId) -> bool {
+        std::iter::successors(Some(declaration), |at| self.declaration_data(*at).parent).any(|at| at == outer)
     }
 
     /// Whether `name` is the name of the declaration of the language item `item` (a method call `x.encode()` names
     /// `Repr::encode` so, the receiver's type deciding which `impl` it calls).
     pub fn is_library_name(&self, name: &str, item: LanguageItem) -> bool {
-        self.language_items().declaration(item).and_then(|declaration| self.decl_data(declaration).name.as_ref()).is_some_and(|declared| declared.text == name)
+        self.language_items().declaration(item).and_then(|declaration| self.declaration_data(declaration).name.as_ref()).is_some_and(|declared| declared.text == name)
     }
 
     /// Whether the path segment `member` names the member `item` of a library trait (`Repr::WIDTH`): it resolved to
     /// the item's declaration, or - after a built-in type, whose members are left for inference (`u8::WIDTH`) - it
     /// is written with the name that declaration has.
     pub fn is_library_member(&self, member: &PathSegment, item: LanguageItem) -> bool {
-        match member.res {
-            Resolution::Deferred(_) => self.is_library_name(&member.name.text, item),
+        match member.resolution {
+            PomResolution::Deferred(_) => self.is_library_name(&member.name.text, item),
             resolution => self.language_items().names(resolution, item),
         }
     }
@@ -216,18 +216,18 @@ impl Design {
     /// The by-name tables, built on first use.
     pub(super) fn tables(&self) -> &Tables {
         self.names.0.get_or_init(|| {
-            let mut by_name: BTreeMap<String, Vec<DeclId>> = BTreeMap::new();
-            let mut members: BTreeMap<(DeclId, String), Vec<DeclId>> = BTreeMap::new();
-            for (i, d) in self.decls.iter().enumerate() {
-                let id = DeclId(i as u32);
+            let mut by_name: BTreeMap<String, Vec<DeclarationId>> = BTreeMap::new();
+            let mut members: BTreeMap<(DeclarationId, String), Vec<DeclarationId>> = BTreeMap::new();
+            for (i, d) in self.declarations.iter().enumerate() {
+                let id = DeclarationId(i as u32);
                 let Some(name) = &d.name else { continue };
                 by_name.entry(name.text.clone()).or_default().push(id);
-                if matches!(d.kind, DeclKind::Port(_) | DeclKind::Param(_) | DeclKind::Signal(_)) {
+                if matches!(d.kind, DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_)) {
                     let mut owner = d.parent;
-                    while let Some(p) = owner.filter(|p| matches!(self.decls[p.index()].kind, DeclKind::Generation(_))) {
-                        owner = self.decls[p.index()].parent;
+                    while let Some(p) = owner.filter(|p| matches!(self.declarations[p.index()].kind, DeclarationKind::Generation(_))) {
+                        owner = self.declarations[p.index()].parent;
                     }
-                    if let Some(m) = owner.filter(|m| matches!(self.decls[m.index()].kind, DeclKind::Module(_))) {
+                    if let Some(m) = owner.filter(|m| matches!(self.declarations[m.index()].kind, DeclarationKind::Module(_))) {
                         members.entry((m, name.text.clone())).or_default().push(id);
                     }
                 }
@@ -274,7 +274,7 @@ impl Design {
     }
 
     /// The `Namespace` declaration of a file.
-    pub(crate) fn file_root(&self, id: FileId) -> DeclId {
+    pub(crate) fn file_root(&self, id: FileId) -> DeclarationId {
         self.files[id.0 as usize].root
     }
 
@@ -287,30 +287,30 @@ impl Design {
         self.diagnostics.push(DesignDiagnostic { file, diagnostic });
     }
 
-    pub(crate) fn push_decl(&mut self, data: DeclData) -> DeclId {
-        let id = DeclId(self.decls.len() as u32);
-        self.decls.push(data);
+    pub(crate) fn push_declaration(&mut self, data: DeclarationData) -> DeclarationId {
+        let id = DeclarationId(self.declarations.len() as u32);
+        self.declarations.push(data);
         id
     }
 
-    pub(crate) fn push_expr(&mut self, node: ExprNode) -> ExprId {
-        self.exprs.push(node);
-        ExprId(self.exprs.len() as u32 - 1)
+    pub(crate) fn push_expression(&mut self, node: ExpressionNode) -> BodyExpressionId {
+        self.expressions.push(node);
+        BodyExpressionId(self.expressions.len() as u32 - 1)
     }
 
-    pub(crate) fn push_stmt(&mut self, node: StmtNode) -> StmtId {
-        self.stmts.push(node);
-        StmtId(self.stmts.len() as u32 - 1)
+    pub(crate) fn push_statement(&mut self, node: StatementNode) -> BodyStatementId {
+        self.statements.push(node);
+        BodyStatementId(self.statements.len() as u32 - 1)
     }
 
-    pub(crate) fn push_pat(&mut self, node: PatNode) -> PatId {
-        self.pats.push(node);
-        PatId(self.pats.len() as u32 - 1)
+    pub(crate) fn push_pattern(&mut self, node: PatternNode) -> PatternId {
+        self.patterns.push(node);
+        PatternId(self.patterns.len() as u32 - 1)
     }
 
-    pub(crate) fn push_type(&mut self, node: TypeNode) -> TypeId {
+    pub(crate) fn push_type(&mut self, node: TypeNode) -> BodyTypeId {
         self.types.push(node);
-        TypeId(self.types.len() as u32 - 1)
+        BodyTypeId(self.types.len() as u32 - 1)
     }
 
     pub(crate) fn push_path(&mut self, node: PathNode) -> PathId {
@@ -319,19 +319,19 @@ impl Design {
     }
 
     /// The expression with this id. Ids come from this design.
-    pub fn expr_node(&self, id: ExprId) -> &ExprNode {
-        &self.exprs[id.index()]
+    pub fn expression_node(&self, id: BodyExpressionId) -> &ExpressionNode {
+        &self.expressions[id.index()]
     }
 
-    pub fn stmt_node(&self, id: StmtId) -> &StmtNode {
-        &self.stmts[id.index()]
+    pub fn statement_node(&self, id: BodyStatementId) -> &StatementNode {
+        &self.statements[id.index()]
     }
 
-    pub fn pat_node(&self, id: PatId) -> &PatNode {
-        &self.pats[id.index()]
+    pub fn pattern_node(&self, id: PatternId) -> &PatternNode {
+        &self.patterns[id.index()]
     }
 
-    pub fn type_node(&self, id: TypeId) -> &TypeNode {
+    pub fn type_node(&self, id: BodyTypeId) -> &TypeNode {
         &self.types[id.index()]
     }
 
@@ -339,16 +339,16 @@ impl Design {
         &self.paths[id.index()]
     }
 
-    pub fn expr_count(&self) -> usize {
-        self.exprs.len()
+    pub fn expression_count(&self) -> usize {
+        self.expressions.len()
     }
 
-    pub fn stmt_count(&self) -> usize {
-        self.stmts.len()
+    pub fn statement_count(&self) -> usize {
+        self.statements.len()
     }
 
-    pub fn pat_count(&self) -> usize {
-        self.pats.len()
+    pub fn pattern_count(&self) -> usize {
+        self.patterns.len()
     }
 
     pub fn type_count(&self) -> usize {
@@ -368,136 +368,136 @@ impl Design {
     /// Fill the parent and statement tables from the nodes: the one child
     /// enumeration, inverted.
     pub(super) fn fill_parents(&mut self) {
-        let n = self.exprs.len();
+        let n = self.expressions.len();
         let mut parent = vec![None; n];
         let mut stmt = vec![None; n];
-        for (i, node) in self.exprs.iter().enumerate() {
+        for (i, node) in self.expressions.iter().enumerate() {
             for c in crate::pom::BodyWalk::new(self).expression_children(&node.kind) {
-                parent[c.index()] = Some(ExprId(i as u32));
+                parent[c.index()] = Some(BodyExpressionId(i as u32));
             }
         }
-        for i in 0..self.stmts.len() {
-            let id = StmtId(i as u32);
+        for i in 0..self.statements.len() {
+            let id = BodyStatementId(i as u32);
             for e in crate::pom::BodyWalk::new(self).statement_own_expressions(id) {
                 stmt[e.index()] = Some(id);
             }
         }
-        self.expr_parent = parent;
-        self.expr_stmt = stmt;
+        self.expression_parent = parent;
+        self.expression_statement = stmt;
     }
 
     /// Bind a behavior block to its module, both ways.
-    pub(super) fn bind_behavior(&mut self, behavior: DeclId, module: DeclId) {
-        if let DeclKind::Behavior(b) = &mut self.decls[behavior.index()].kind {
+    pub(super) fn bind_behavior(&mut self, behavior: DeclarationId, module: DeclarationId) {
+        if let DeclarationKind::Behavior(b) = &mut self.declarations[behavior.index()].kind {
             b.module = Some(module);
         }
-        if let DeclKind::Module(m) = &mut self.decls[module.index()].kind {
+        if let DeclarationKind::Module(m) = &mut self.declarations[module.index()].kind {
             m.behaviors.push(behavior);
         }
     }
 
     /// Store the kind of a port.
-    pub(super) fn set_port_kind(&mut self, port: DeclId, kind: super::resolution::PortKind) {
-        if let DeclKind::Port(p) = &mut self.decls[port.index()].kind {
+    pub(super) fn set_port_kind(&mut self, port: DeclarationId, kind: super::resolution::PortKind) {
+        if let DeclarationKind::Port(p) = &mut self.declarations[port.index()].kind {
             p.kind = kind;
         }
     }
 
     /// Store the bundle flag of a struct.
-    pub(super) fn set_bundle(&mut self, decl: DeclId, bundle: bool) {
-        if let DeclKind::Struct(s) = &mut self.decls[decl.index()].kind {
+    pub(super) fn set_bundle(&mut self, decl: DeclarationId, bundle: bool) {
+        if let DeclarationKind::Struct(s) = &mut self.declarations[decl.index()].kind {
             s.bundle = Some(bundle);
         }
     }
 
     /// Store the class of a call expression and what each of its named
     /// arguments and param bindings names.
-    pub(super) fn set_call(&mut self, expr: ExprId, class_: super::resolution::CallClass, args: &[(usize, super::resolution::Resolution)], params: &[(usize, super::resolution::Resolution)]) {
-        if let super::body::ExprKind::Call { class, args: written, params: block, .. } = &mut self.exprs[expr.index()].kind {
+    pub(super) fn set_call(&mut self, expr: BodyExpressionId, class_: super::resolution::CallClass, args: &[(usize, super::resolution::PomResolution)], params: &[(usize, super::resolution::PomResolution)]) {
+        if let super::body::BodyExpressionKind::Call { class, arguments: written, params: block, .. } = &mut self.expressions[expr.index()].kind {
             *class = class_;
             for (i, res) in args {
                 if let Some(a) = written.get_mut(*i) {
-                    a.res = *res;
+                    a.resolution = *res;
                 }
             }
             for (i, res) in params {
                 if let Some(f) = block.as_mut().and_then(|b| b.get_mut(*i)) {
-                    f.res = *res;
+                    f.resolution = *res;
                 }
             }
         }
     }
 
     /// Store the class of a `Name { .. }` expression and what each field names.
-    pub(super) fn set_struct(&mut self, expr: ExprId, class_: super::resolution::StructClass, names: &[(usize, super::resolution::Resolution)]) {
-        if let super::body::ExprKind::Struct { class, fields, .. } = &mut self.exprs[expr.index()].kind {
+    pub(super) fn set_struct(&mut self, expr: BodyExpressionId, class_: super::resolution::StructClass, names: &[(usize, super::resolution::PomResolution)]) {
+        if let super::body::BodyExpressionKind::Struct { class, fields, .. } = &mut self.expressions[expr.index()].kind {
             *class = class_;
             for (i, res) in names {
                 if let Some(f) = fields.get_mut(*i) {
-                    f.res = *res;
+                    f.resolution = *res;
                 }
             }
         }
     }
 
     /// Store what the member of a field access or a method call names.
-    pub(super) fn set_member(&mut self, expr: ExprId, res_: super::resolution::Resolution) {
-        match &mut self.exprs[expr.index()].kind {
-            super::body::ExprKind::Field { res, .. } | super::body::ExprKind::MethodCall { res, .. } => *res = res_,
+    pub(super) fn set_member(&mut self, expr: BodyExpressionId, res_: super::resolution::PomResolution) {
+        match &mut self.expressions[expr.index()].kind {
+            super::body::BodyExpressionKind::Field { resolution: res, .. } | super::body::BodyExpressionKind::MethodCall { resolution: res, .. } => *res = res_,
             _ => {}
         }
     }
 
     /// Record an instance in the index of its module.
-    pub(super) fn push_instance(&mut self, module: DeclId, expr: ExprId) {
-        if let DeclKind::Module(m) = &mut self.decls[module.index()].kind {
+    pub(super) fn push_instance(&mut self, module: DeclarationId, expr: BodyExpressionId) {
+        if let DeclarationKind::Module(m) = &mut self.declarations[module.index()].kind {
             m.instances.push(expr);
         }
     }
 
     /// Store what segment `index` of `path` names.
-    pub(super) fn set_segment_res(&mut self, path: PathId, index: usize, res: super::resolution::Resolution) {
+    pub(super) fn set_segment_resolution(&mut self, path: PathId, index: usize, res: super::resolution::PomResolution) {
         if let Some(segment) = self.paths[path.index()].segments.get_mut(index) {
-            segment.res = res;
+            segment.resolution = res;
         }
     }
 
     /// Store what an identifier pattern names (it is a path, not a binder).
     /// Store the field a struct pattern's `index`th field names.
-    pub(super) fn set_pattern_field(&mut self, pat: PatId, index: usize, res_: super::resolution::Resolution) {
-        if let super::body::PatKind::Struct { fields, .. } = &mut self.pats[pat.index()].kind {
+    pub(super) fn set_pattern_field(&mut self, pat: PatternId, index: usize, res_: super::resolution::PomResolution) {
+        if let super::body::BodyPatternKind::Struct { fields, .. } = &mut self.patterns[pat.index()].kind {
             if let Some(f) = fields.get_mut(index) {
-                f.res = res_;
+                f.resolution = res_;
             }
         }
     }
 
-    pub(super) fn set_pat_res(&mut self, pat: PatId, res: super::resolution::Resolution) {
-        if let super::body::PatKind::Ident { res: slot, .. } = &mut self.pats[pat.index()].kind {
+    pub(super) fn set_pattern_resolution(&mut self, pat: PatternId, res: super::resolution::PomResolution) {
+        if let super::body::BodyPatternKind::Identifier { resolution: slot, .. } = &mut self.patterns[pat.index()].kind {
             *slot = res;
         }
     }
 
-    pub(crate) fn decl_mut(&mut self, id: DeclId) -> &mut DeclData {
-        &mut self.decls[id.index()]
+    pub(crate) fn declaration_mut(&mut self, id: DeclarationId) -> &mut DeclarationData {
+        &mut self.declarations[id.index()]
     }
 
     /// The declaration with this id. Ids come from this design.
-    pub fn decl_data(&self, id: DeclId) -> &DeclData {
-        &self.decls[id.index()]
+    pub fn declaration_data(&self, id: DeclarationId) -> &DeclarationData {
+        &self.declarations[id.index()]
     }
 
     /// The named variadic parameter `function` declares (§3.2.11), `None` for a function that declares none.
-    pub fn named_variadic(&self, function: DeclId) -> Option<DeclId> {
-        self.decl_data(function).children.iter().copied().find(|child| matches!(self.decl_data(*child).kind, DeclKind::FnParam(FnParamData::Variadic { .. })))
+    pub fn named_variadic(&self, function: DeclarationId) -> Option<DeclarationId> {
+        self.declaration_data(function).children.iter().copied().find(|child| matches!(self.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::Variadic { .. })))
     }
 
-    pub fn decl_count(&self) -> usize {
-        self.decls.len()
+    pub fn declaration_count(&self) -> usize {
+        self.declarations.len()
     }
 
     /// The root crate's root namespace declaration.
-    pub(crate) fn root_id(&self) -> DeclId {
+    pub(crate) fn root_id(&self) -> DeclarationId {
         self.crates[self.root_crate.index()].root
     }
 
@@ -509,16 +509,16 @@ impl Design {
     /// (two spaces per level), kind, name (`-` when none), `start..end`.
     pub fn dump(&self) -> String {
         let mut out = String::new();
-        for (i, d) in self.decls.iter().enumerate() {
+        for (i, d) in self.declarations.iter().enumerate() {
             if d.parent.is_none() {
-                self.dump_decl(DeclId(i as u32), 0, &mut out);
+                self.dump_declaration(DeclarationId(i as u32), 0, &mut out);
             }
         }
         out
     }
 
-    fn dump_decl(&self, id: DeclId, depth: usize, out: &mut String) {
-        let d = self.decl_data(id);
+    fn dump_declaration(&self, id: DeclarationId, depth: usize, out: &mut String) {
+        let d = self.declaration_data(id);
         let name = d.name.as_ref().map_or("-", |n| n.text.as_str());
         out.push_str(&format!(
             "{}{} {} {}..{}\n",
@@ -529,7 +529,7 @@ impl Design {
             d.span.end
         ));
         for c in &d.children {
-            self.dump_decl(*c, depth + 1, out);
+            self.dump_declaration(*c, depth + 1, out);
         }
     }
 
@@ -587,16 +587,16 @@ impl DesignBuilder {
             crates: Vec::new(),
             root_crate: CrateId(0),
             std_crate: CrateId(0),
-            decls: Vec::new(),
-            exprs: Vec::new(),
-            stmts: Vec::new(),
-            pats: Vec::new(),
+            declarations: Vec::new(),
+            expressions: Vec::new(),
+            statements: Vec::new(),
+            patterns: Vec::new(),
             types: Vec::new(),
             paths: Vec::new(),
             diagnostics: Vec::new(),
             index: Default::default(),
-            expr_parent: Vec::new(),
-            expr_stmt: Vec::new(),
+            expression_parent: Vec::new(),
+            expression_statement: Vec::new(),
             bundle_leaves: Default::default(),
             names: NameTables::default(),
             language_items: LanguageItemCell::default(),
@@ -677,14 +677,14 @@ impl Design {
         id
     }
 
-    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], krate: CrateId, provider: &dyn SourceProvider) -> FileId {
+    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider) -> FileId {
         let id = FileId(self.files.len() as u32);
         let parsed = msl::parser::SourceParser::parse_bytes(bytes);
         for diagnostic in parsed.diagnostics {
             self.diagnostics.push(DesignDiagnostic { file: id, diagnostic });
         }
-        let root = self.push_decl(DeclData {
-            kind: DeclKind::Namespace(NamespaceData { origin: NamespaceOrigin::Root }),
+        let root = self.push_declaration(DeclarationData {
+            kind: DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::Root }),
             name: None,
             parent: None,
             children: Vec::new(),
@@ -692,12 +692,12 @@ impl Design {
             span: parsed.file.span.0,
             generics_span: None,
             public: true,
-            meta: Meta::default(),
+            meta: PomMetadata::default(),
         });
         self.files.push(SourceFileData {
             name: name.to_string(),
             path: Some(path.clone()),
-            krate,
+            crate_id,
             text: String::from_utf8_lossy(bytes).into_owned(),
             ast: parsed.file.clone(),
             root,

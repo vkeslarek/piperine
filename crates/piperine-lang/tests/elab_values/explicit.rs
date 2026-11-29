@@ -16,7 +16,7 @@ use piperine_lang_fixtures::elaboration::SourceElaboration;
 struct Expect(TypeConstant);
 
 impl Expect {
-    fn int(v: i128) -> Expect {
+    fn integer(v: i128) -> Expect {
         Expect(TypeConstant::Integer(v))
     }
 
@@ -58,7 +58,7 @@ impl Table {
     /// What `const R{i}` folds to: `Ok` a known value, `Err` the fault.
     fn fold(&self, types: &Types<'_>, i: usize) -> Result<TypeConstant, ConstFault> {
         let name = format!("R{i}");
-        let decl = self.design.decls().into_iter().find(|d| d.name() == Some(name.as_str())).expect("a const of that name");
+        let decl = self.design.declarations().into_iter().find(|d| d.name() == Some(name.as_str())).expect("a const of that name");
         ConstEval::new(&self.design, types).constant(decl.id())
     }
 
@@ -79,33 +79,33 @@ impl Table {
 fn known_values_fold_by_the_level_rules() {
     Table::check(&[
         // §3.3.2: arithmetic and comparison over known operands
-        ("u8", "1u8 + 2u8", Expect::int(3)),
+        ("u8", "1u8 + 2u8", Expect::integer(3)),
         ("bool", "3u8 == 3u8", Expect::boolean(true)),
-        ("u8", "5u8 & 3u8", Expect::int(1)),
-        ("u8", "5u8 | 2u8", Expect::int(7)),
-        ("u8", "1u8 << 3u32", Expect::int(8)),
+        ("u8", "5u8 & 3u8", Expect::integer(1)),
+        ("u8", "5u8 | 2u8", Expect::integer(7)),
+        ("u8", "1u8 << 3u32", Expect::integer(8)),
         // §3.3.12: `&&` and `||` over known operands
         ("bool", "true && false", Expect::boolean(false)),
         ("bool", "false || true", Expect::boolean(true)),
         // §3.3.3: an `if` on a known condition takes one arm
-        ("u8", "if true { 5u8 } else { 6u8 }", Expect::int(5)),
+        ("u8", "if true { 5u8 } else { 6u8 }", Expect::integer(5)),
         // a method of the catalogue over a known value folds
-        ("u8", "4u8.max(3u8)", Expect::int(4)),
+        ("u8", "4u8.max(3u8)", Expect::integer(4)),
     ]);
 }
 
 #[test]
 fn width_is_the_level_count_of_each_repr_type() {
-    // §2: 1 for `bool`, `N` for `uN` and `iN`, 64 for `f64`, the tag width `ceil(log2 V)` of an
-    // enum of `V` unit variants (rule 5); a const `u32`
+    // §2: 1 for `bool`, `N` for `uN` and `iN`, 64 for `f64`, the tag width `ceil(log2 StandardValue)` of an
+    // enum of `StandardValue` unit variants (rule 5); a const `u32`
     Table::check(&[
-        ("u32", "bool::WIDTH", Expect::int(1)),
-        ("u32", "u12::WIDTH", Expect::int(12)),
-        ("u32", "i7::WIDTH", Expect::int(7)),
-        ("u32", "u64::WIDTH", Expect::int(64)),
-        ("u32", "f64::WIDTH", Expect::int(64)),
-        ("u32", "Mode::WIDTH", Expect::int(2)),
-        ("u32", "u8::WIDTH + 1u32", Expect::int(9)),
+        ("u32", "bool::WIDTH", Expect::integer(1)),
+        ("u32", "u12::WIDTH", Expect::integer(12)),
+        ("u32", "i7::WIDTH", Expect::integer(7)),
+        ("u32", "u64::WIDTH", Expect::integer(64)),
+        ("u32", "f64::WIDTH", Expect::integer(64)),
+        ("u32", "Mode::WIDTH", Expect::integer(2)),
+        ("u32", "u8::WIDTH + 1u32", Expect::integer(9)),
     ]);
 }
 

@@ -5,16 +5,16 @@
 use serde::{Deserialize, Serialize};
 
 use super::builtin::BuiltinId;
-use super::ids::DeclId;
+use super::ids::DeclarationId;
 
 /// What a name refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum Resolution {
+pub enum PomResolution {
     /// Not looked at yet, or nothing has that name (then `E0161`).
     #[default]
     Unresolved,
     /// A declaration of this design.
-    Decl(DeclId),
+    Declaration(DeclarationId),
     /// An entry of the built-in table.
     Builtin(BuiltinId),
     /// Needs type inference; no diagnostic.
@@ -37,7 +37,7 @@ pub enum CallClass {
     Function,
     /// A module instantiation; `via` is the template it was written through. `module` is `None` when the placement names no
     /// module of the design: a core module (`extern "intrinsic"`, whose body the simulator provides) or a template value.
-    Instance { module: Option<DeclId>, via: Option<DeclId> },
+    Instance { module: Option<DeclarationId>, via: Option<DeclarationId> },
     /// A call whose callee is a nature quantity (`v(p, n)`) or the built-in
     /// `potential` / `flow`.
     Probe,
@@ -50,7 +50,7 @@ pub enum StructClass {
     Unclassified,
     StructLiteral,
     BundleLiteral,
-    Template(DeclId),
+    Template(DeclarationId),
 }
 
 /// The kind of a module port, from its declared type.

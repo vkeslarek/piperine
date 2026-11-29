@@ -1,24 +1,24 @@
 //! What the run records of each IR node it adds: its type, its continuity and its origin.
 
 use piperine_ir::{ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
-use crate::pom::{ExprId};
+use crate::pom::{BodyExpressionId};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// Add an expression to the IR, remembering its type (the builder does not hand it back) and
     /// whether it is continuous (`events.rs`).
     pub(in crate::elab) fn emit(&mut self, kind: Expression, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
-        self.state.values.expr_types.push(ty.clone());
+        self.state.values.expression_types.push(ty.clone());
         let continuous = self.continuous_kind(&kind);
-        self.state.values.expr_continuous.push(continuous);
-        self.state.values.expr_origins.push(origin.clone());
+        self.state.values.expression_continuous.push(continuous);
+        self.state.values.expression_origins.push(origin.clone());
         self.state.builder.expression(kind, ty, origin)
     }
 
     /// Add a statement to the IR, remembering whether it reads a continuous value.
-    pub(in crate::elab) fn stmt(&mut self, stmt: Statement) -> LoweredStmt {
+    pub(in crate::elab) fn statement(&mut self, stmt: Statement) -> LoweredStmt {
         let continuous = stmt.operands().iter().any(|e| self.continuous(*e));
-        self.state.values.stmt_continuous.push(continuous);
+        self.state.values.statement_continuous.push(continuous);
         let id = self.state.builder.statement(stmt.clone());
         self.state.values.divergences.note_statement(id, &stmt);
         id
@@ -26,18 +26,18 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The type of an expression already added.
     pub(in crate::elab) fn type_of(&self, expr: LoweredExpr) -> ValueType {
-        self.state.values.expr_types[expr.index()].clone()
+        self.state.values.expression_types[expr.index()].clone()
     }
 
     /// The origin of an expression: where its construct starts.
-    pub(in crate::elab) fn expr_origin(&self, expr: ExprId) -> IrOrigin {
-        let node = self.state.design.expr_node(expr);
-        self.state.locator.origin(self.state.design.decl_data(node.owner).file, node.span)
+    pub(in crate::elab) fn expression_origin(&self, expr: BodyExpressionId) -> IrOrigin {
+        let node = self.state.design.expression_node(expr);
+        self.state.locator.origin(self.state.design.declaration_data(node.owner).file, node.span)
     }
 
     /// Whether the lowered expression `expr` is continuous.
     pub(in crate::elab) fn continuous(&self, expr: LoweredExpr) -> bool {
-        self.state.values.expr_continuous.get(expr.index()).copied().unwrap_or(false)
+        self.state.values.expression_continuous.get(expr.index()).copied().unwrap_or(false)
     }
 
     /// Whether an expression of kind `kind`, whose operands are lowered already, is continuous.
@@ -53,7 +53,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             Expression::Same { first: a, second: b } => any(&[*a, *b]),
             Expression::LevelCast { expression: expr, .. } => self.continuous(*expr),
             Expression::If { condition: cond, then, otherwise } => any(&[*cond, *then, *otherwise]),
-            Expression::Block { statements: stmts, value } => stmts.iter().any(|s| self.state.values.stmt_continuous.get(s.index()).copied().unwrap_or(false)) || value.is_some_and(|v| self.continuous(v)),
+            Expression::Block { statements: stmts, value } => stmts.iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false)) || value.is_some_and(|v| self.continuous(v)),
             Expression::Call { function, arguments: args } => self.state.functions.variants.continuous(*function) || any(args),
             Expression::Math { arguments: args, .. } => any(args),
             Expression::Method { receiver, arguments: args, .. } => self.continuous(*receiver) || any(args),
@@ -61,7 +61,7 @@ impl<'d, 't> Elaboration<'d, 't> {
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => any(&[*x, *f]) || seed.is_some_and(|s| self.continuous(s)),
             Expression::Stimulus { magnitude: mag, phase, .. } => self.continuous(*mag) || phase.is_some_and(|p| self.continuous(p)),
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => {
-                any(&kind.operands()) || kind.statements().iter().any(|s| self.state.values.stmt_continuous.get(s.index()).copied().unwrap_or(false))
+                any(&kind.operands()) || kind.statements().iter().any(|s| self.state.values.statement_continuous.get(s.index()).copied().unwrap_or(false))
             }
         }
     }

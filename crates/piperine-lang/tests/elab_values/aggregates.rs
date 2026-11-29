@@ -79,10 +79,10 @@ fn aggregates_fold_in_const_contexts() {
     #[derive(Clone, Copy, PartialEq)]
     struct Pair {
         a: f64,
-        n: u8,
+        count: u8,
     }
     let array = [1.0f64, 2.0, 3.0];
-    let pair = Pair { a: 0.5, n: 4 };
+    let pair = Pair { a: 0.5, count: 4 };
     let tuple = (1.5f64, 2u8);
     let total = |xs: [f64; 3]| {
         let mut s = 0.0;
@@ -119,7 +119,7 @@ fn aggregates_fold_in_const_contexts() {
             real(array[1] + pair.a + tuple.0),
             real(total(array)),
             real(doubled(array)[2]),
-            real(f64::from(pair.n + tuple.1)),
+            real(f64::from(pair.count + tuple.1)),
             real(f64::from(tuple.1)),
             real(40.0),
             real(array.iter().map(|x| x * 2.0).fold(0.0, |acc, x| acc + x)),
@@ -150,7 +150,7 @@ fn an_index_out_of_range_in_a_const_is_e0104() {
 }
 
 #[test]
-fn the_stdlib_polynomial_helpers_fold() {
+fn the_standard_library_polynomial_helpers_fold() {
     // CV-36 AC 1, C96 (§22.2): `conjugate_closed`, `poly_q` and `den_q` of `std/analog.msl`, their bodies as
     // written there (tuples in arrays, `let (a, b) = ..`, `(1..=n + 1).rev()`, `iter().all(..)`, element
     // assignment) at a fixed length, fold in `const` items to the values Rust gives for the same algorithm.

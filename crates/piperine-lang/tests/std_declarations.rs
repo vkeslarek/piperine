@@ -59,7 +59,7 @@ fn an_extern_intrinsic_method_is_found_by_the_ordinary_lookup_and_lowers_by_its_
     assert_eq!(StdElaboration::codes(&declared), Vec::<String>::new());
     let design = declared.design();
     let sqrt = design.language_items().declaration(LanguageItem::FloatSqrt).expect("`std::numbers::Float::sqrt` is a language item");
-    assert!(design.decl(sqrt).as_function().is_some_and(|function| function.is_intrinsic()));
+    assert!(design.declaration(sqrt).as_function().is_some_and(|function| function.is_intrinsic()));
     // a name the `impl`s do not declare is no method of the type, and `abs` is no method of an unsigned integer
     let absent = StdCrate::declaring("", &format!("{TOP}analog for Top {{ let x = 4.0.root(); let y = 3u8.abs(); }}")).with_traits();
     assert_eq!(absent.codes(), ["E0161", "E0161"]);
@@ -348,7 +348,7 @@ fn option_range_and_iterator_are_std_declarations() {
     let design = Design::builder().source("top.msl", TOP).build();
     for (item, name) in [(LanguageItem::Range, "Range"), (LanguageItem::Iterator, "Iterator")] {
         let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`std::sequences::{name}` is declared"));
-        let found = design.decl(declaration);
+        let found = design.declaration(declaration);
         assert_eq!(found.name(), Some(name));
         assert!(found.as_struct().is_some_and(|structure| structure.is_intrinsic()), "`{name}` is an `extern \"intrinsic\"` struct");
         assert_eq!(design.std_crate().find(&format!("sequences::{name}")).map(|found| found.id()), Some(declaration));
@@ -376,10 +376,10 @@ fn option_range_and_iterator_are_std_declarations() {
     // T111 (S6): `Option` is the enum of `std/option.msl`, its variants re-exported by the prelude; reflection lists it as
     // a `std` item, and `Some`, `None`, `?`, a left-out trailing parameter and the implicit `Some` name that declaration
     let option = design.language_items().declaration(LanguageItem::Option).expect("`std::option::Option` is declared");
-    let found = design.decl(option);
-    assert!(found.krate().is_std() && found.as_enum().is_some(), "`Option` is an enum of std");
+    let found = design.declaration(option);
+    assert!(found.owning_crate().is_std() && found.as_enum().is_some(), "`Option` is an enum of std");
     assert_eq!(design.std_crate().find("option::Option").map(|found| found.id()), Some(option));
-    let variants: Vec<_> = found.as_enum().expect("an enum").variants().into_iter().map(|variant| variant.decl().id()).collect();
+    let variants: Vec<_> = found.as_enum().expect("an enum").variants().into_iter().map(|variant| variant.declaration().id()).collect();
     assert_eq!(variants, [LanguageItem::OptionNone, LanguageItem::OptionSome].map(|item| design.language_items().declaration(item).expect("a variant")));
     let optional = "fn first(x: Option<f64>, y: Option<f64>) -> Option<f64> { let a = x?; Some(a + y.unwrap_or(0.0)) }";
     let written = "let a = first(1.0); let b = first(Some(1.0), None); let c = first(Option::Some(1.0), Option::None);";
@@ -637,11 +637,11 @@ impl CatalogueRows {
 
     /// The `section::method` of every method of an `impl` in `std` over a receiver of Appendix H.
     fn declared(design: &Design) -> Vec<String> {
-        let Some(standard) = design.krate("std") else { return Vec::new() };
+        let Some(standard) = design.crate_named("std") else { return Vec::new() };
         let mut declared = Vec::new();
-        for declaration in standard.decls() {
+        for declaration in standard.declarations() {
             let Some(implementation) = declaration.as_impl() else { continue };
-            let receiver = implementation.self_ty().text().trim();
+            let receiver = implementation.self_value_type().text().trim();
             for section in Self::RECEIVERS.iter().filter(|candidate| candidate.spellings.contains(&Self::head(receiver))) {
                 for item in implementation.items() {
                     if let Some(name) = item.as_function().and_then(|function| function.name()) {

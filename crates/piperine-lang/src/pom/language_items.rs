@@ -8,10 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use super::decl::DeclKind;
+use super::decl::DeclarationKind;
 use super::design::Design;
-use super::ids::DeclId;
-use super::resolution::Resolution;
+use super::ids::DeclarationId;
+use super::resolution::PomResolution;
 use super::QuantityRole;
 
 /// A `std` item the compiler gives meaning to.
@@ -614,7 +614,7 @@ impl LanguageItem {
 
     /// Whether a declaration of kind `kind` can be this item: it has the shape of the item's row of
     /// [`LanguageItem::PATHS`].
-    fn is_declared_by(self, kind: &DeclKind) -> bool {
+    fn is_declared_by(self, kind: &DeclarationKind) -> bool {
         self.shape().describes(kind)
     }
 }
@@ -645,17 +645,17 @@ pub enum ItemShape {
 
 impl ItemShape {
     /// Whether a declaration of kind `kind` has this shape.
-    pub fn describes(self, kind: &DeclKind) -> bool {
+    pub fn describes(self, kind: &DeclarationKind) -> bool {
         match self {
-            ItemShape::Function => matches!(kind, DeclKind::Fn(_)),
-            ItemShape::Module => matches!(kind, DeclKind::Module(_)),
-            ItemShape::Struct => matches!(kind, DeclKind::Struct(_)),
-            ItemShape::Const => matches!(kind, DeclKind::Const(_)),
-            ItemShape::Trait => matches!(kind, DeclKind::Trait(_)),
-            ItemShape::Enum => matches!(kind, DeclKind::Enum(_)),
-            ItemShape::Variant => matches!(kind, DeclKind::Variant(_)),
-            ItemShape::Namespace => matches!(kind, DeclKind::Namespace(_)),
-            ItemShape::Method => matches!(kind, DeclKind::Fn(_)),
+            ItemShape::Function => matches!(kind, DeclarationKind::Fn(_)),
+            ItemShape::Module => matches!(kind, DeclarationKind::Module(_)),
+            ItemShape::Struct => matches!(kind, DeclarationKind::Struct(_)),
+            ItemShape::Const => matches!(kind, DeclarationKind::Const(_)),
+            ItemShape::Trait => matches!(kind, DeclarationKind::Trait(_)),
+            ItemShape::Enum => matches!(kind, DeclarationKind::Enum(_)),
+            ItemShape::Variant => matches!(kind, DeclarationKind::Variant(_)),
+            ItemShape::Namespace => matches!(kind, DeclarationKind::Namespace(_)),
+            ItemShape::Method => matches!(kind, DeclarationKind::Fn(_)),
         }
     }
 }
@@ -682,9 +682,9 @@ pub enum CoreFunctionClass {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LanguageItems {
     /// The declaration of each item `std` declares.
-    by_item: BTreeMap<LanguageItem, DeclId>,
+    by_item: BTreeMap<LanguageItem, DeclarationId>,
     /// The item each of those declarations is.
-    by_declaration: BTreeMap<DeclId, LanguageItem>,
+    by_declaration: BTreeMap<DeclarationId, LanguageItem>,
 }
 
 impl LanguageItems {
@@ -701,40 +701,40 @@ impl LanguageItems {
     }
 
     /// The declaration of `item`, `None` when `std` does not declare it.
-    pub fn declaration(&self, item: LanguageItem) -> Option<DeclId> {
+    pub fn declaration(&self, item: LanguageItem) -> Option<DeclarationId> {
         self.by_item.get(&item).copied()
     }
 
     /// The language item `declaration` is, `None` for any other declaration (a model's own among them).
-    pub fn item(&self, declaration: DeclId) -> Option<LanguageItem> {
+    pub fn item(&self, declaration: DeclarationId) -> Option<LanguageItem> {
         self.by_declaration.get(&declaration).copied()
     }
 
     /// The language item a name resolved to, `None` when it names no declaration or one that is no item.
-    pub fn resolved(&self, resolution: Resolution) -> Option<LanguageItem> {
+    pub fn resolved(&self, resolution: PomResolution) -> Option<LanguageItem> {
         match resolution {
-            Resolution::Decl(declaration) => self.item(declaration),
+            PomResolution::Declaration(declaration) => self.item(declaration),
             _ => None,
         }
     }
 
     /// The core function a name resolved to (§14), `None` when it names anything else.
-    pub fn core_function(&self, resolution: Resolution) -> Option<LanguageItem> {
+    pub fn core_function(&self, resolution: PomResolution) -> Option<LanguageItem> {
         self.resolved(resolution).filter(|item| item.is_core_function())
     }
 
     /// The core module a name resolved to (§14), `None` when it names anything else.
-    pub fn core_module(&self, resolution: Resolution) -> Option<LanguageItem> {
+    pub fn core_module(&self, resolution: PomResolution) -> Option<LanguageItem> {
         self.resolved(resolution).filter(|item| item.is_core_module())
     }
 
     /// Whether a name resolved to `potential` or `flow` (§14.1).
-    pub fn names_probe_function(&self, resolution: Resolution) -> bool {
+    pub fn names_probe_function(&self, resolution: PomResolution) -> bool {
         self.resolved(resolution).is_some_and(LanguageItem::is_probe_function)
     }
 
     /// The quantity a call of `potential` or `flow` reads (§14.1), `None` when the name resolved to anything else.
-    pub fn probe_role(&self, resolution: Resolution) -> Option<QuantityRole> {
+    pub fn probe_role(&self, resolution: PomResolution) -> Option<QuantityRole> {
         match self.resolved(resolution) {
             Some(LanguageItem::Potential) => Some(QuantityRole::Potential),
             Some(LanguageItem::Flow) => Some(QuantityRole::Flow),
@@ -743,7 +743,7 @@ impl LanguageItems {
     }
 
     /// Whether a name resolved to the declaration of `item`.
-    pub fn names(&self, resolution: Resolution, item: LanguageItem) -> bool {
+    pub fn names(&self, resolution: PomResolution, item: LanguageItem) -> bool {
         self.resolved(resolution) == Some(item)
     }
 }

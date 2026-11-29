@@ -3,10 +3,10 @@
 //! that does not is `E0360` naming the first port that differs.
 
 use crate::msl::Span;
-use crate::pom::{BundleView, DeclId, DeclKind, FileId, TypeId};
+use crate::pom::{BundleView, DeclarationId, DeclarationKind, FileId, BodyTypeId};
 
 use super::GenericsSolver;
-use crate::types::{Nominal, Substitution, Ty};
+use crate::types::{Nominal, Substitution, CheckedType};
 
 /// The first port at which a module differs from the inputs of an `Fn(P)` bound.
 pub(super) struct PortDifference {
@@ -18,17 +18,17 @@ impl GenericsSolver<'_, '_> {
     /// The first port of `module` that differs from the inputs `inputs` of an `Fn(P)` bound (§8.4.5): a port of another type,
     /// a bound input with no port, or a port the bound has no input for. `None` when the module fits. The ports of a generic
     /// module are read under the arguments its template names (`S<Electrical>`, §8.4.3).
-    pub(super) fn first_differing_port(&mut self, template: &Nominal, inputs: &[TypeId]) -> Option<PortDifference> {
-        let module = template.decl;
-        let wanted: Vec<Option<Ty>> = inputs.iter().map(|input| self.bound_input_type(*input)).collect();
+    pub(super) fn first_differing_port(&mut self, template: &Nominal, inputs: &[BodyTypeId]) -> Option<PortDifference> {
+        let module = template.declaration;
+        let wanted: Vec<Option<CheckedType>> = inputs.iter().map(|input| self.bound_input_type(*input)).collect();
         let mut arguments = Substitution::new();
         for (parameter, argument) in self.generic_signature(module).parameters().iter().zip(&template.arguments) {
-            arguments.bind(parameter.decl, argument.clone());
+            arguments.bind(parameter.declaration, argument.clone());
         }
-        let found: Vec<Ty> = self.module_port_types(module)?.iter().map(|port| arguments.apply(port)).collect();
-        let ports: Vec<DeclId> = self.state.design.decl_data(module).children.iter().copied().filter(|child| matches!(self.state.design.decl_data(*child).kind, DeclKind::Port(_))).collect();
-        let names: Vec<String> = self.state.design.decl_data(module).children.iter().filter_map(|child| match &self.state.design.decl_data(*child).kind {
-            DeclKind::Port(_) => Some(self.state.design.decl_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone())),
+        let found: Vec<CheckedType> = self.module_port_types(module)?.iter().map(|port| arguments.apply(port)).collect();
+        let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::Port(_))).collect();
+        let names: Vec<String> = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+            DeclarationKind::Port(_) => Some(self.state.design.declaration_data(*child).name.as_ref().map_or_else(String::new, |name| name.text.clone())),
             _ => None,
         }).collect();
         for (position, (name, have)) in names.iter().zip(&found).enumerate() {
@@ -52,19 +52,19 @@ impl GenericsSolver<'_, '_> {
     /// The difference between the view the bundle port `port` of a module takes its bundle in and the view the bound input `input`
     /// writes (`Fn(Pipe)` a producer, `Fn(flip Pipe)` a consumer): placing the module through the bound would otherwise drive an input
     /// or leave an output with no driver. `None` for a port that is no bundle, or that has the bound's view.
-    fn view_difference(&self, port: DeclId, name: &str, input: TypeId) -> Option<PortDifference> {
+    fn view_difference(&self, port: DeclarationId, name: &str, input: BodyTypeId) -> Option<PortDifference> {
         if !self.state.design.is_bundle_owner(port) {
             return None;
         }
-        let DeclKind::Port(data) = &self.state.design.decl_data(port).kind else { return None };
-        let (have, want) = (BundleView::of_port(self.state.design, data.dir, data.ty), BundleView::of_port(self.state.design, None, input));
+        let DeclarationKind::Port(data) = &self.state.design.declaration_data(port).kind else { return None };
+        let (have, want) = (BundleView::of_port(self.state.design, data.direction, data.value_type), BundleView::of_port(self.state.design, None, input));
         (have != want).then(|| PortDifference { what: format!("its port `{name}` takes the bundle as {}, and `Fn` wants it as {} (§7 rules 3 to 5)", have.article(), want.article()) })
     }
 
     /// `E0360` for the template's module against the bound `Fn(inputs)` of `parameter`, `false` after it. A module that fits is `true`.
-    pub(super) fn module_fits_callable(&mut self, template: &Nominal, parameter: &str, inputs: &[TypeId], file: FileId, span: Span) -> bool {
+    pub(super) fn module_fits_callable(&mut self, template: &Nominal, parameter: &str, inputs: &[BodyTypeId], file: FileId, span: Span) -> bool {
         let Some(difference) = self.first_differing_port(template, inputs) else { return true };
-        let name = self.state.design.decl_data(template.decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let name = self.state.design.declaration_data(template.declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let message = format!("module `{name}` does not satisfy the bound `Fn` of `{parameter}`: {} (§8.4.5)", difference.what);
         self.coded(file, "E0360", span, message, "a module whose ports differ from the bound");
         false

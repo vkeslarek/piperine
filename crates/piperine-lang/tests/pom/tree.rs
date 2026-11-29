@@ -4,7 +4,7 @@
 
 
 use piperine_lang::msl::parser::SourceParser;
-use piperine_lang::pom::{DeclKind, NamespaceOrigin, Reflect};
+use piperine_lang::pom::{DeclarationKind, NamespaceOrigin, Reflect};
 use piperine_lang_fixtures::lowering::LoweringCodes;
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -57,7 +57,7 @@ analog for R { }
 fn inline_mod_is_a_namespace() {
     let design = PomSource::build("mod a { module M() {} }");
     let a = design.find("a").expect("namespace a");
-    assert!(matches!(a.kind(), DeclKind::Namespace(n) if n.origin == NamespaceOrigin::Inline));
+    assert!(matches!(a.kind(), DeclarationKind::Namespace(n) if n.origin == NamespaceOrigin::Inline));
     let m = design.find("a::M").expect("module M in a");
     assert_eq!(m.kind().label(), "Module");
     assert_eq!(m.declared_in(), Some(a));
@@ -67,23 +67,23 @@ fn inline_mod_is_a_namespace() {
 
 #[test]
 fn const_type_and_value() {
-    use piperine_lang::pom::{ExprKind, LitKind, TypeKind};
+    use piperine_lang::pom::{BodyExpressionKind, LiteralKind, BodyTypeKind};
     let design = PomSource::build("const N: u32 = 8;\nfn f() {}");
     assert!(design.diagnostics().is_empty());
     let n = design.find("N").and_then(|d| d.as_const()).expect("constant N");
     assert_eq!(n.name(), Some("N"));
-    assert_eq!(n.ty().text(), "u32");
-    assert!(matches!(n.ty().kind(), TypeKind::Path(_)));
+    assert_eq!(n.value_type().text(), "u32");
+    assert!(matches!(n.value_type().kind(), BodyTypeKind::Path(_)));
     let value = n.value().expect("a value expression");
     assert_eq!(value.text(), "8");
-    assert!(matches!(value.kind(), ExprKind::Lit(l) if l.kind == LitKind::Int("8".into())));
-    assert_eq!(value.enclosing(), n.decl());
+    assert!(matches!(value.kind(), BodyExpressionKind::Literal(l) if l.kind == LiteralKind::Integer("8".into())));
+    assert_eq!(value.enclosing(), n.declaration());
     assert!(design.find("f").unwrap().as_const().is_none());
 }
 
 #[test]
-fn fn_abi_params_ret_body() {
-    use piperine_lang::pom::{Reflect, TypeKind};
+fn fn_abi_params_return_type_body() {
+    use piperine_lang::pom::{Reflect, BodyTypeKind};
     let text = "\
 #[derivative(f_dx)] extern \"C\" fn f(x: f64) -> f64;
 const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a }
@@ -97,9 +97,9 @@ const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a 
     let params = f.params();
     assert_eq!(params.len(), 1);
     assert_eq!(params[0].name(), Some("x"));
-    assert_eq!(params[0].ty().map(|t| t.text()), Some("f64"));
+    assert_eq!(params[0].value_type().map(|t| t.text()), Some("f64"));
     assert!(!params[0].is_self());
-    assert_eq!(f.ret().map(|t| t.text()), Some("f64"));
+    assert_eq!(f.return_type().map(|t| t.text()), Some("f64"));
     assert!(f.body().is_none());
     assert!(f.where_clause().is_none());
     assert!(f.generics().is_empty());
@@ -109,11 +109,11 @@ const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a 
     assert_eq!(g.abi(), None);
     let params = g.params();
     assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("self"), Some("a"), Some("b")]);
-    assert!(params[0].is_self() && params[0].ty().is_none());
-    assert!(matches!(params[1].ty().map(|t| t.kind()), Some(TypeKind::Path(_))));
+    assert!(params[0].is_self() && params[0].value_type().is_none());
+    assert!(matches!(params[1].value_type().map(|t| t.kind()), Some(BodyTypeKind::Path(_))));
     assert_eq!(g.where_clause().map(|e| e.text()), Some("N >= 1"));
     let body = g.body().expect("a body");
-    assert_eq!(body.stmts().len(), 1);
+    assert_eq!(body.statements().len(), 1);
 
     let generics = g.generics();
     assert_eq!(generics.len(), 2);
@@ -123,7 +123,7 @@ const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a 
     assert_eq!(generics[1].const_type().map(|t| t.text()), Some("u32"));
     assert_eq!(generics[1].default_value().map(|e| e.text()), Some("4"));
     // Children of the function: generics, then params, in source order.
-    let labels: Vec<_> = g.decl().children().iter().map(|c| c.kind().label()).collect();
+    let labels: Vec<_> = g.declaration().children().iter().map(|c| c.kind().label()).collect();
     assert_eq!(labels, ["GenericParam", "GenericParam", "FnParam", "FnParam", "FnParam"]);
 }
 
@@ -181,7 +181,7 @@ module Md(
 ";
     let design = PomSource::build(text);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
-    let texts = |d: piperine_lang::pom::Decl<'_>| d.docs().iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+    let texts = |d: piperine_lang::pom::Declaration<'_>| d.docs().iter().map(|x| x.text.clone()).collect::<Vec<_>>();
     assert_eq!(texts(design.root()), [" File line 1", " File line 2"]);
     let a = design.find("a").unwrap();
     assert_eq!(texts(a), [" Module doc", " block doc "]);
@@ -194,24 +194,24 @@ module Md(
     assert_eq!(&text[doc.span.range()], "/// fn doc");
     // Fields and variants carry their own docs.
     let s = design.find("S").and_then(|d| d.as_struct()).unwrap();
-    assert_eq!(texts(s.fields()[0].decl()), [" field doc"]);
+    assert_eq!(texts(s.fields()[0].declaration()), [" field doc"]);
     assert!(s.fields()[1].docs().is_empty());
     let e = design.find("E").and_then(|d| d.as_enum()).unwrap();
-    assert_eq!(texts(e.variants()[0].decl()), [" variant doc"]);
+    assert_eq!(texts(e.variants()[0].declaration()), [" variant doc"]);
     assert!(e.variants()[1].docs().is_empty());
     // Modules, ports, params and signals carry their own docs.
     let md = design.module("Md").unwrap();
-    assert_eq!(texts(md.decl()), [" module doc"]);
-    assert_eq!(texts(md.ports()[0].decl()), [" port doc"]);
+    assert_eq!(texts(md.declaration()), [" module doc"]);
+    assert_eq!(texts(md.ports()[0].declaration()), [" port doc"]);
     assert!(md.ports()[1].docs().is_empty());
-    assert_eq!(texts(md.param("r").unwrap().decl()), [" param doc"]);
+    assert_eq!(texts(md.param("r").unwrap().declaration()), [" param doc"]);
     assert!(md.param("t").unwrap().docs().is_empty());
-    assert_eq!(texts(md.signal("s").unwrap().decl()), [" signal doc"]);
+    assert_eq!(texts(md.signal("s").unwrap().declaration()), [" signal doc"]);
 }
 
 #[test]
 fn attribute_arguments_are_exposed() {
-    use piperine_lang::pom::LitKind;
+    use piperine_lang::pom::LiteralKind;
     let text = "\
 #[link(\"bsim4.osdi\", model = \"bsim4\")]
 #[derive(Repr, Clone)]
@@ -222,31 +222,31 @@ const M: u32 = 2;
     let design = PomSource::build(text);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let n = design.find("N").unwrap();
-    assert_eq!(n.attrs().len(), 3);
+    assert_eq!(n.attributes().len(), 3);
 
-    let link = n.attr("link").expect("attribute link");
+    let link = n.attribute("link").expect("attribute link");
     assert_eq!(link.name(), "link");
     let positional = link.positional();
     assert_eq!(positional.len(), 1);
-    assert_eq!(positional[0].kind, LitKind::Str { text: "bsim4.osdi".into(), raw_hashes: None });
-    assert_eq!(link.named("model").map(|l| &l.kind), Some(&LitKind::Str { text: "bsim4".into(), raw_hashes: None }));
+    assert_eq!(positional[0].kind, LiteralKind::Str { text: "bsim4.osdi".into(), raw_hash_count: None });
+    assert_eq!(link.named("model").map(|l| &l.kind), Some(&LiteralKind::Str { text: "bsim4".into(), raw_hash_count: None }));
     assert!(link.named("other").is_none());
     assert_eq!(link.text(), "#[link(\"bsim4.osdi\", model = \"bsim4\")]");
 
-    let derive = n.attr("derive").unwrap();
+    let derive = n.attribute("derive").unwrap();
     assert_eq!(derive.paths().iter().map(|p| p.text()).collect::<Vec<_>>(), ["Repr", "Clone"]);
-    let doc = n.attr("doc").unwrap();
+    let doc = n.attribute("doc").unwrap();
     assert_eq!(doc.value().map(|e| e.text()), Some("\"hello\""));
 
     // The path is stored as written, never resolved.
-    assert_eq!(link.path().segments()[0].res, piperine_lang::pom::Resolution::Unresolved);
-    assert!(n.attr("missing").is_none());
-    assert!(design.find("M").unwrap().attrs().is_empty());
+    assert_eq!(link.path().segments()[0].resolution, piperine_lang::pom::PomResolution::Unresolved);
+    assert!(n.attribute("missing").is_none());
+    assert!(design.find("M").unwrap().attributes().is_empty());
 }
 
 #[test]
 fn struct_fields_and_enum_variants() {
-    use piperine_lang::pom::{Dir, FieldsForm};
+    use piperine_lang::pom::{Direction, DeclaredFieldsForm};
     let text = "\
 struct S<T> { pub in a: u32, out valid: Bit, c: T }
 struct P(u8, u16);
@@ -257,37 +257,37 @@ enum E { A, Data(u8) = 3, Named { x: u8, y: u16 } }
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
 
     let s = design.find("S").and_then(|d| d.as_struct()).expect("struct S");
-    assert_eq!(s.form(), FieldsForm::Named);
+    assert_eq!(s.form(), DeclaredFieldsForm::Named);
     assert_eq!(s.generics().len(), 1);
     assert_eq!(s.bundle(), Some(false), "a classified non-bundle struct carries Some(false)");
     let fields = s.fields();
     assert_eq!(fields.iter().map(|f| f.name()).collect::<Vec<_>>(), [Some("a"), Some("valid"), Some("c")]);
-    assert_eq!(fields.iter().map(|f| f.dir()).collect::<Vec<_>>(), [Some(Dir::In), Some(Dir::Out), None]);
+    assert_eq!(fields.iter().map(|f| f.direction()).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None]);
     assert_eq!(fields.iter().map(|f| f.is_pub()).collect::<Vec<_>>(), [true, false, false]);
-    assert_eq!(fields.iter().map(|f| f.ty().text()).collect::<Vec<_>>(), ["u32", "Bit", "T"]);
-    assert_eq!(fields[1].declared_in(), Some(s.decl()));
+    assert_eq!(fields.iter().map(|f| f.value_type().text()).collect::<Vec<_>>(), ["u32", "Bit", "T"]);
+    assert_eq!(fields[1].declared_in(), Some(s.declaration()));
     assert_eq!(fields[1].text(), "out valid: Bit");
 
     let p = design.find("P").and_then(|d| d.as_struct()).expect("tuple struct P");
-    assert_eq!(p.form(), FieldsForm::Tuple);
+    assert_eq!(p.form(), DeclaredFieldsForm::Tuple);
     let pf = p.fields();
     assert_eq!(pf.iter().map(|f| f.name()).collect::<Vec<_>>(), [None, None]);
-    assert_eq!(pf.iter().map(|f| f.ty().text()).collect::<Vec<_>>(), ["u8", "u16"]);
+    assert_eq!(pf.iter().map(|f| f.value_type().text()).collect::<Vec<_>>(), ["u8", "u16"]);
 
     let u = design.find("U").and_then(|d| d.as_struct()).expect("unit struct U");
-    assert_eq!(u.form(), FieldsForm::Unit);
+    assert_eq!(u.form(), DeclaredFieldsForm::Unit);
     assert!(u.fields().is_empty());
 
     let e = design.find("E").and_then(|d| d.as_enum()).expect("enum E");
     let variants = e.variants();
     assert_eq!(variants.iter().map(|v| v.name()).collect::<Vec<_>>(), [Some("A"), Some("Data"), Some("Named")]);
-    assert_eq!(variants.iter().map(|v| v.form()).collect::<Vec<_>>(), [FieldsForm::Unit, FieldsForm::Tuple, FieldsForm::Named]);
+    assert_eq!(variants.iter().map(|v| v.form()).collect::<Vec<_>>(), [DeclaredFieldsForm::Unit, DeclaredFieldsForm::Tuple, DeclaredFieldsForm::Named]);
     assert!(variants[0].discriminant().is_none());
     assert_eq!(variants[1].discriminant().map(|d| d.text()), Some("3"));
-    assert_eq!(variants[1].fields().iter().map(|f| f.ty().text()).collect::<Vec<_>>(), ["u8"]);
+    assert_eq!(variants[1].fields().iter().map(|f| f.value_type().text()).collect::<Vec<_>>(), ["u8"]);
     assert_eq!(variants[2].fields().iter().map(|f| f.name()).collect::<Vec<_>>(), [Some("x"), Some("y")]);
-    assert_eq!(variants[2].declared_in(), Some(e.decl()));
-    assert_eq!(variants[2].fields()[0].declared_in(), Some(variants[2].decl()));
+    assert_eq!(variants[2].declared_in(), Some(e.declaration()));
+    assert_eq!(variants[2].fields()[0].declared_in(), Some(variants[2].declaration()));
     assert!(design.find("S").unwrap().as_enum().is_none());
     assert!(design.check().is_empty());
 }
@@ -309,16 +309,16 @@ trait Tr: Base + Other { const C: u32; fn f(self); }
     let inherent = items[1].as_impl().expect("impl block");
     assert_eq!(inherent.name(), None);
     assert_eq!(inherent.generics().len(), 1);
-    assert_eq!(inherent.self_ty().text(), "Stream<T>");
+    assert_eq!(inherent.self_value_type().text(), "Stream<T>");
     assert!(inherent.trait_path().is_none());
     let inner = inherent.items();
     assert_eq!(inner.iter().map(|d| (d.kind().label(), d.name())).collect::<Vec<_>>(), [("Const", Some("K")), ("Fn", Some("get"))]);
-    assert_eq!(inner[0].declared_in(), Some(inherent.decl()));
+    assert_eq!(inner[0].declared_in(), Some(inherent.declaration()));
     assert!(inner[1].as_function().unwrap().params()[0].is_self());
 
     let of_trait = items[2].as_impl().expect("trait impl");
     assert_eq!(of_trait.trait_path().map(|p| p.text()), Some("Tr"));
-    assert_eq!(of_trait.self_ty().text(), "S");
+    assert_eq!(of_trait.self_value_type().text(), "S");
     assert_eq!(of_trait.items().len(), 1);
     assert!(of_trait.items()[0].as_function().unwrap().body().is_none());
 
@@ -341,7 +341,7 @@ fn use_tree_flattens_to_imports() {
     assert_eq!(uses.len(), 3);
     assert!(uses.iter().all(|u| u.name().is_none() && u.kind().label() == "Use"));
 
-    let segs = |p: piperine_lang::pom::Path<'_>| p.segments().iter().map(|s| s.name.text.clone()).collect::<Vec<_>>();
+    let segs = |p: piperine_lang::pom::ReflectedPath<'_>| p.segments().iter().map(|s| s.name.text.clone()).collect::<Vec<_>>();
     let imports = uses[0].as_use().expect("use item").imports();
     assert_eq!(imports.len(), 3);
     assert_eq!(segs(imports[0].path), ["a", "b"]);
@@ -367,7 +367,7 @@ fn use_tree_flattens_to_imports() {
 
 #[test]
 fn nature_quantities_and_kind() {
-    use piperine_lang::msl::ast::Quantity as Role;
+    use piperine_lang::msl::ast::SyntaxQuantity as Role;
     use piperine_lang::pom::NatureKind;
     let text = "\
 nature Electrical {
@@ -405,9 +405,9 @@ nature Empty { flow: F { access: f } }
     assert!(qs[1].units().is_none() && qs[1].abstol().is_none());
     assert_eq!(e.potential(), Some(qs[0]));
     assert_eq!(e.flow(), Some(qs[1]));
-    assert_eq!(qs[0].declared_in(), Some(e.decl()));
+    assert_eq!(qs[0].declared_in(), Some(e.declaration()));
     // The quantities are the nature's children, nothing is hoisted.
-    assert_eq!(e.decl().children().len(), 2);
+    assert_eq!(e.declaration().children().len(), 2);
     // A repeated field stays in the list as written.
     assert_eq!(design.nature("Twice").unwrap().quantities().len(), 2);
     let res = design.nature("Res").unwrap();
@@ -416,19 +416,19 @@ nature Empty { flow: F { access: f } }
 
 #[test]
 fn ports_in_order_with_direction_type_default() {
-    use piperine_lang::pom::Dir;
+    use piperine_lang::pom::Direction;
     let design = PomSource::build("module M(in a: Bit, out b: Bit<u8>, c: Electrical, d: f64 = 2.0) {}");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("M").expect("module M");
     let ports = m.ports();
     assert_eq!(ports.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("a"), Some("b"), Some("c"), Some("d")]);
     assert_eq!(ports.iter().map(|p| p.index()).collect::<Vec<_>>(), [0, 1, 2, 3]);
-    assert_eq!(ports.iter().map(|p| p.direction()).collect::<Vec<_>>(), [Some(Dir::In), Some(Dir::Out), None, None]);
-    assert_eq!(ports.iter().map(|p| p.ty().text()).collect::<Vec<_>>(), ["Bit", "Bit<u8>", "Electrical", "f64"]);
+    assert_eq!(ports.iter().map(|p| p.direction()).collect::<Vec<_>>(), [Some(Direction::In), Some(Direction::Out), None, None]);
+    assert_eq!(ports.iter().map(|p| p.value_type().text()).collect::<Vec<_>>(), ["Bit", "Bit<u8>", "Electrical", "f64"]);
     assert_eq!(ports.iter().map(|p| p.default().map(|e| e.text())).collect::<Vec<_>>(), [None, None, None, Some("2.0")]);
     assert_eq!(m.port("c"), Some(ports[2]));
     assert!(m.port("zz").is_none());
-    assert_eq!(ports[0].declared_in(), Some(m.decl()));
+    assert_eq!(ports[0].declared_in(), Some(m.declaration()));
 }
 
 #[test]
@@ -443,7 +443,7 @@ module Plain() {}
     let b = design.module("Bsim4").unwrap();
     assert!(b.is_extern());
     assert_eq!(b.abi(), Some("osdi"));
-    assert_eq!(b.attr("link").map(|a| a.named("model").is_some()), Some(true));
+    assert_eq!(b.attribute("link").map(|a| a.named("model").is_some()), Some(true));
     let p = design.module("Plain").unwrap();
     assert!(!p.is_extern());
     assert_eq!(p.abi(), None);
@@ -473,7 +473,7 @@ fn module_generics_and_where() {
     assert_eq!(generics[1].const_type().map(|t| t.text()), Some("u32"));
     assert_eq!(g.where_clause().map(|e| e.text()), Some("A >= 1"));
     // Children: generics first, then ports.
-    let labels: Vec<_> = g.decl().children().iter().map(|c| c.kind().label()).collect();
+    let labels: Vec<_> = g.declaration().children().iter().map(|c| c.kind().label()).collect();
     assert_eq!(labels, ["GenericParam", "GenericParam", "Port"]);
 }
 
@@ -483,7 +483,7 @@ fn signal_is_declared_in_its_module_only() {
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let abc = design.module("abc").unwrap();
     let w = abc.signal("w").expect("signal w");
-    assert_eq!(w.declared_in(), Some(abc.decl()));
+    assert_eq!(w.declared_in(), Some(abc.declaration()));
     assert_eq!(w.module(), Some(abc));
     assert_eq!(abc.signals().iter().map(|s| s.name()).collect::<Vec<_>>(), [Some("w")]);
     let other = design.module("other").unwrap();
@@ -500,7 +500,7 @@ fn params_type_default_where_required() {
     let params = m.params();
     assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("r"), Some("tc1"), Some("o")]);
     let r = m.param("r").unwrap();
-    assert_eq!(r.ty().text(), "f64");
+    assert_eq!(r.value_type().text(), "f64");
     assert!(r.default().is_none());
     assert_eq!(r.where_clause().map(|e| e.text()), Some("r > 0.0"));
     assert!(r.is_required());
@@ -514,16 +514,16 @@ fn params_type_default_where_required() {
 }
 
 #[test]
-fn signal_pub_type_init() {
+fn signal_pub_type_initial_value() {
     let design = PomSource::build("module S() { pub signal sn: Electrical = 0.0; signal hid: Bit; }");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
     let m = design.module("S").unwrap();
     let sn = m.signal("sn").unwrap();
     assert!(sn.is_pub());
-    assert_eq!(sn.ty().text(), "Electrical");
-    assert_eq!(sn.init().map(|e| e.text()), Some("0.0"));
+    assert_eq!(sn.value_type().text(), "Electrical");
+    assert_eq!(sn.initial_value().map(|e| e.text()), Some("0.0"));
     let hid = m.signal("hid").unwrap();
-    assert!(!hid.is_pub() && hid.init().is_none());
+    assert!(!hid.is_pub() && hid.initial_value().is_none());
 }
 
 #[test]
@@ -571,17 +571,17 @@ fn generation_for_holds_its_signal_once() {
     let s = signals[0];
     assert_eq!(s.name(), Some("s"));
     let g = s.generation().expect("parent is a generation");
-    assert_eq!(s.declared_in(), Some(g.decl()));
-    assert_eq!(g.declared_in(), Some(m.decl()));
+    assert_eq!(s.declared_in(), Some(g.declaration()));
+    assert_eq!(g.declared_in(), Some(m.declaration()));
     assert_eq!(s.module(), Some(m));
     assert!(g.is_for());
     assert_eq!(g.iter().map(|e| e.text()), Some("0..4"));
     assert_eq!(g.pattern().map(|p| p.text()), Some("k"));
     // The pattern's binding is a GenFor child before the items.
-    let kids: Vec<_> = g.decl().children().iter().map(|c| c.kind().label()).collect();
+    let kids: Vec<_> = g.declaration().children().iter().map(|c| c.kind().label()).collect();
     assert_eq!(kids, ["Binding", "Signal"]);
-    let binding = g.decl().children()[0].as_binding().unwrap();
-    assert_eq!(binding.origin(), BindingOrigin::GenFor);
+    let binding = g.declaration().children()[0].as_binding().unwrap();
+    assert_eq!(binding.origin(), BindingOrigin::GenerationFor);
     assert_eq!(m.generations(), vec![g]);
     assert_eq!(m.signal("s"), Some(s));
     // The module's own children hold the generation, not the signal.
@@ -638,11 +638,11 @@ analog for R {
     let b = design.root().children()[1].as_behavior().unwrap();
     let cs = b.contributions();
     assert_eq!(cs.len(), 3);
-    assert_eq!(cs[0].lhs().text(), "v(p, n) / r");
-    assert_eq!(cs[0].rhs().text(), "i(p, n)");
-    assert_eq!(cs[1].lhs().text(), "0.0");
-    assert_eq!(cs[2].lhs().text(), "v(p)");
-    assert_eq!(cs[2].rhs().text(), "i(n)");
+    assert_eq!(cs[0].left().text(), "v(p, n) / r");
+    assert_eq!(cs[0].right().text(), "i(p, n)");
+    assert_eq!(cs[1].left().text(), "0.0");
+    assert_eq!(cs[2].left().text(), "v(p)");
+    assert_eq!(cs[2].right().text(), "i(n)");
     assert_eq!(b.statements().len(), 2);
 }
 
@@ -673,7 +673,7 @@ digital for Q {
     assert_eq!(rs.len(), 2);
     assert_eq!(rs[0].event().text(), "clk.rise()");
     assert_eq!(rs[1].event().text(), "rst");
-    assert_eq!(rs[0].body().stmts().len(), 2);
+    assert_eq!(rs[0].body().statements().len(), 2);
     let commits = rs[0].commits();
     assert_eq!(commits.len(), 2);
     assert_eq!((commits[0].place().text(), commits[0].value().text()), ("a", "true"));
@@ -681,7 +681,7 @@ digital for Q {
     assert_eq!((commits[1].place().text(), commits[1].value().text()), ("b", "false"));
     assert_eq!(commits[1].after().map(|e| e.text()), Some("1n"));
     assert_eq!(rs[1].commits().len(), 1);
-    assert_eq!(rs[0].declared_in(), Some(b.decl()));
+    assert_eq!(rs[0].declared_in(), Some(b.declaration()));
     assert_eq!(b.kind(), piperine_lang::pom::BehaviorKind::Digital);
 }
 
@@ -701,9 +701,9 @@ digital for Q {
     assert_eq!(rs.iter().map(|r| r.event().text()).collect::<Vec<_>>(), ["a", "clk"], "deep, in source order");
     let gens = b.generations();
     assert_eq!(gens.len(), 1);
-    assert_eq!(rs[1].declared_in(), Some(gens[0].decl()));
-    assert_eq!(gens[0].declared_in(), Some(b.decl()));
-    assert_eq!(rs[0].declared_in(), Some(b.decl()));
+    assert_eq!(rs[1].declared_in(), Some(gens[0].declaration()));
+    assert_eq!(gens[0].declared_in(), Some(b.declaration()));
+    assert_eq!(rs[0].declared_in(), Some(b.declaration()));
     assert_eq!(rs[1].commits().len(), 1);
 }
 
@@ -725,7 +725,7 @@ fn analog_block_is_file_item_linked_to_module() {
     assert_eq!(m.behaviors(), [blocks[0], blocks[2]]);
     assert_eq!(design.module("N").unwrap().behaviors(), [blocks[1]]);
     // A declaration inside a block reaches its module through the block.
-    assert_eq!(blocks[1].decl().module(), design.module("N"));
+    assert_eq!(blocks[1].declaration().module(), design.module("N"));
 }
 
 #[test]
@@ -743,8 +743,8 @@ analog for M { 0.0 +> i(p); }
     assert_eq!(all.iter().map(|b| b.text().split(" for").next().unwrap()).collect::<Vec<_>>(), ["analog", "digital", "analog"]);
     let analog = m.analog_blocks();
     assert_eq!(analog.len(), 2);
-    assert_eq!(analog[0].contributions()[0].lhs().text(), "v(p, n)");
-    assert_eq!(analog[1].contributions()[0].lhs().text(), "0.0");
+    assert_eq!(analog[0].contributions()[0].left().text(), "v(p, n)");
+    assert_eq!(analog[1].contributions()[0].left().text(), "0.0");
     let digital = m.digital_blocks();
     assert_eq!(digital.len(), 1);
     assert_eq!(digital[0].reactions().len(), 1);
@@ -783,7 +783,7 @@ fn f() -> f64 {
 }
 ";
     let design = PomSource::build(text);
-    let docs = |d: &[piperine_lang::pom::Doc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
+    let docs = |d: &[piperine_lang::pom::PomDoc]| d.iter().map(|x| x.text.clone()).collect::<Vec<_>>();
     let volt = design.nature("Volt").unwrap();
     let quantities = volt.quantities();
     assert_eq!(docs(quantities[0].docs()), [" the potential"]);
@@ -796,7 +796,7 @@ fn f() -> f64 {
     let reactions = m.behaviors()[0].reactions();
     assert_eq!(docs(reactions[0].docs()), [" the reaction"]);
     assert!(reactions[1].docs().is_empty());
-    let stmts = design.function("f").unwrap().body().unwrap().stmts();
+    let stmts = design.function("f").unwrap().body().unwrap().statements();
     assert_eq!(docs(stmts[0].docs()), [" the let"]);
     assert_eq!(docs(stmts[1].docs()), [" the expression"]);
     assert!(stmts[2].docs().is_empty());
@@ -806,7 +806,7 @@ fn f() -> f64 {
 struct DeclarationNames;
 
 impl DeclarationNames {
-    fn names<'a>(v: Vec<piperine_lang::pom::Decl<'a>>) -> Vec<Option<&'a str>> {
+    fn names<'a>(v: Vec<piperine_lang::pom::Declaration<'a>>) -> Vec<Option<&'a str>> {
         v.iter().map(|d| d.name()).collect()
     }
 }

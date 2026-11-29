@@ -3,7 +3,7 @@
 //! anything else in a function keeps `E0450`.
 
 
-use piperine_lang::pom::{DeclId, DeclKind, Design, ExprId};
+use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId};
 use piperine_lang::types::{GenericValue, Types};
 use piperine_lang_fixtures::generic_sources::GenericSources;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -21,7 +21,7 @@ fn a_handle_is_read_probed_passed_on_and_has_carrier_methods_in_the_checker() {
     assert_eq!(CheckedSource::standard_findings(method), []);
     let design = Design::builder().source("top.msl", probed).build();
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{found:?}"));
-    let parameter = (0..design.decl_count()).map(|index| DeclId(index as u32)).find(|decl| matches!(design.decl_data(*decl).kind, DeclKind::FnParam(_)) && design.decl_data(*decl).name.as_ref().is_some_and(|name| name.text == "a")).expect("a parameter `a`");
+    let parameter = (0..design.declaration_count()).map(|index| DeclarationId(index as u32)).find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::FnParam(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|name| name.text == "a")).expect("a parameter `a`");
     assert!(types.handle(parameter), "a nature-typed parameter is a handle");
 }
 
@@ -150,7 +150,7 @@ fn a_nature_generic_handle_function_type_checks_and_records_its_nature() {
         let design = Design::builder().source("top.msl", src.clone()).build();
         assert_eq!(CheckedSource::standard_findings(&src), [], "{src}");
         let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{found:?}"));
-        let call = (0..design.expr_count()).map(|index| ExprId(index as u32)).find(|expr| types.instantiation(*expr).is_some()).expect("a generic call");
+        let call = (0..design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|expr| types.instantiation(*expr).is_some()).expect("a generic call");
         let instantiation = types.instantiation(call).expect("its instantiation");
         let GenericValue::Type(argument) = &instantiation.arguments[0] else { panic!("a type argument: {instantiation:?}") };
         assert_eq!(argument.name(&design), format!("node of nature {nature}"), "{src}");

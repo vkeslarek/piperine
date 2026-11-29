@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::ids::{CrateId, DeclId, FileId};
+use super::ids::{CrateId, DeclarationId, FileId};
 use crate::msl::lexer::{Lexer, Token};
 
 /// One crate of a graph: its name, its root file and its named dependencies.
@@ -24,7 +24,7 @@ pub struct CrateData {
     /// The file the crate is read from.
     pub root_file: FileId,
     /// The root `Namespace` declaration: the root file's.
-    pub root: DeclId,
+    pub root: DeclarationId,
     /// As declared; `std` is implicit and not listed.
     pub dependencies: Vec<DependencyData>,
 }
@@ -33,7 +33,7 @@ pub struct CrateData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DependencyData {
     pub name: String,
-    pub krate: CrateId,
+    pub crate_id: CrateId,
 }
 
 /// Why a crate or a dependency was refused. A refused call leaves the graph unchanged.
@@ -42,7 +42,7 @@ pub enum GraphError {
     /// Not an identifier, a keyword, or `std`.
     InvalidName { name: String },
     /// The crate already has a dependency of this name.
-    DuplicateDependency { krate: String, name: String },
+    DuplicateDependency { crate_name: String, name: String },
     /// The id does not belong to the graph.
     UnknownCrate { id: CrateId },
     /// The edge would close a cycle; `names` is the cycle, first crate repeated last.
@@ -76,14 +76,14 @@ impl CrateGraph {
         }
         Self::check_name(name)?;
         if self.crates[from.index()].dependencies.iter().any(|d| d.name == name) {
-            return Err(GraphError::DuplicateDependency { krate: self.crates[from.index()].name.clone(), name: name.to_string() });
+            return Err(GraphError::DuplicateDependency { crate_name: self.crates[from.index()].name.clone(), name: name.to_string() });
         }
         if let Some(path) = self.path(to, from) {
             let mut names: Vec<String> = path.iter().map(|id| self.crates[id.index()].name.clone()).collect();
             names.push(self.crates[to.index()].name.clone());
             return Err(GraphError::Cycle { names });
         }
-        self.crates[from.index()].dependencies.push(DependencyData { name: name.to_string(), krate: to });
+        self.crates[from.index()].dependencies.push(DependencyData { name: name.to_string(), crate_id: to });
         Ok(())
     }
 
@@ -108,10 +108,10 @@ impl CrateGraph {
                 return Some(path);
             }
             for dep in &self.crates[at.index()].dependencies {
-                if !seen[dep.krate.index()] {
-                    seen[dep.krate.index()] = true;
-                    came_from[dep.krate.index()] = Some(at);
-                    queue.push_back(dep.krate);
+                if !seen[dep.crate_id.index()] {
+                    seen[dep.crate_id.index()] = true;
+                    came_from[dep.crate_id.index()] = Some(at);
+                    queue.push_back(dep.crate_id);
                 }
             }
         }
@@ -123,8 +123,8 @@ impl CrateGraph {
         if name == "std" {
             return false;
         }
-        let (tokens, diagnostics) = Lexer::lex(name);
-        diagnostics.is_empty() && matches!(tokens.as_slice(), [(Token::Ident(text), _)] if text == name)
+        let (tokens, diagnostics) = Lexer::tokenize(name);
+        diagnostics.is_empty() && matches!(tokens.as_slice(), [(Token::Identifier(text), _)] if text == name)
     }
 
     /// The name of the crate whose root file is `path`: the file stem, with every character that is

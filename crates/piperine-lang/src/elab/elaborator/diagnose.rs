@@ -13,9 +13,9 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// one §3.9.2 makes `E0188`: a `const` initializer that reads a run value, a `const` that
     /// depends on itself, or a `const` without a value outside a trait.
     fn const_item_fault(&self, fault: &ConstFault) -> Option<(String, String)> {
-        let named = |decl: crate::pom::DeclId| self.state.design.decl_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let named = |decl: crate::pom::DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         match fault {
-            ConstFault::NoValue { decl } if !self.state.consts.is_trait_item(*decl) => Some((named(*decl), "it has no value".to_string())),
+            ConstFault::NoValue { declaration: decl } if !self.state.constants.is_trait_item(*decl) => Some((named(*decl), "it has no value".to_string())),
             ConstFault::Cyclic { constant, .. } => Some((named(*constant), "it depends on itself".to_string())),
             ConstFault::NotConstant { constant, what, .. } => Some((named(*constant), format!("it reads {what}"))),
             _ => None,
@@ -33,14 +33,14 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// a `const` that depends on itself. A param default keeps `E0321`.
     pub(in crate::elab) fn const_fault(&mut self, fault: &ConstFault, position: &str) {
         let (file, span) = match fault {
-            ConstFault::NoValue { decl } => {
-                let data = self.state.design.decl_data(*decl);
+            ConstFault::NoValue { declaration: decl } => {
+                let data = self.state.design.declaration_data(*decl);
                 (data.file, data.span)
             }
             other => {
-                let expr = other.expr().map(|e| self.state.design.expr_node(e));
+                let expr = other.expression().map(|e| self.state.design.expression_node(e));
                 let span = expr.map_or_else(Default::default, |e| e.span);
-                let file = expr.map_or(crate::pom::FileId(0), |e| self.state.design.decl_data(e.owner).file);
+                let file = expr.map_or(crate::pom::FileId(0), |e| self.state.design.declaration_data(e.owner).file);
                 (file, span)
             }
         };
@@ -100,7 +100,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let module = self.state.structure.frames.first().map(|frame| frame.module).or_else(|| self.state.structure.lowering.as_ref().map(|key| key.module));
         let (file, span) = match module {
             Some(module) => {
-                let data = self.state.design.decl_data(module);
+                let data = self.state.design.declaration_data(module);
                 (data.file, data.name.as_ref().map_or(data.span, |n| n.span))
             }
             None => (FileId(0), Span::default()),

@@ -1,6 +1,6 @@
 //! The state of generic items: the item being typed and the substitutions in force.
 
-use crate::pom::DeclId;
+use crate::pom::DeclarationId;
 
 use crate::types::Substitution;
 
@@ -9,7 +9,7 @@ use crate::types::Substitution;
 pub(in crate::types) struct GenericsTables {
     /// The generic function whose definition is being checked or whose signature is being typed:
     /// what a definition defers is recorded under it.
-    pub(super) generic_item: Option<DeclId>,
+    pub(super) generic_item: Option<DeclarationId>,
     /// The arguments of the generic module whose placement is being connected: the ports are typed under it (GN-13).
     pub(super) placement_substitution: Option<Substitution>,
     /// The arguments a bound writes for its trait, set for the call through it being typed (`bounds.rs`).
@@ -18,12 +18,12 @@ pub(in crate::types) struct GenericsTables {
 
 impl GenericsTables {
     /// The generic item being checked.
-    pub(in crate::types) fn generic_item(&self) -> Option<DeclId> {
+    pub(in crate::types) fn generic_item(&self) -> Option<DeclarationId> {
         self.generic_item
     }
 
     /// Set the generic item being checked, and give the one it replaces.
-    pub(in crate::types) fn replace_generic_item(&mut self, item: Option<DeclId>) -> Option<DeclId> {
+    pub(in crate::types) fn replace_generic_item(&mut self, item: Option<DeclarationId>) -> Option<DeclarationId> {
         std::mem::replace(&mut self.generic_item, item)
     }
 

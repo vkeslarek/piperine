@@ -3,16 +3,16 @@
 //! the default `i32` (§1.4.2) and stays *open* until a use decides it: a use that requires an
 //! integer type fixes it to that type, any read that requires none closes it at `i32`.
 
-use crate::pom::{DeclId, ExprId, ExprKind, Resolution};
+use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::msl::lexer::NumberLiteral;
 
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
     /// Opens `binding` when its initializer is a bare integer literal that fits `i32`, so a later
     /// use may still give it another integer type.
-    pub(super) fn wait_for_use(&mut self, binding: DeclId, init: ExprId) {
+    pub(super) fn wait_for_use(&mut self, binding: DeclarationId, init: BodyExpressionId) {
         let fits = self.integer_literal_waits(init) && self.integer_literal_value(init).is_some_and(|v| v <= i32::MAX as u128);
         if fits {
             self.state.values.open_literals.insert(binding, init);
@@ -20,11 +20,11 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The value of the bare integer literal `expr`, through parentheses.
-    fn integer_literal_value(&self, expr: ExprId) -> Option<u128> {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.integer_literal_value(*inner),
-            ExprKind::Lit(lit) => match &lit.kind {
-                crate::pom::LitKind::Int(text) => NumberLiteral::new(text).int_value(),
+    fn integer_literal_value(&self, expr: BodyExpressionId) -> Option<u128> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.integer_literal_value(*inner),
+            BodyExpressionKind::Literal(lit) => match &lit.kind {
+                crate::pom::LiteralKind::Integer(text) => NumberLiteral::new(text).integer_value(),
                 _ => None,
             },
             _ => None,
@@ -32,11 +32,11 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The open local `expr` names, through parentheses.
-    pub(super) fn open_literal_local(&self, expr: ExprId) -> Option<DeclId> {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::Paren(inner) => self.open_literal_local(*inner),
-            ExprKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                Some(Resolution::Decl(decl)) if self.state.values.open_literals.contains_key(&decl) => Some(decl),
+    pub(super) fn open_literal_local(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.open_literal_local(*inner),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(decl)) if self.state.values.open_literals.contains_key(&decl) => Some(decl),
                 _ => None,
             },
             _ => None,
@@ -47,19 +47,19 @@ impl ExpressionTyping<'_, '_> {
     /// its literal to it (the literal is range-checked against the new type); any other type
     /// leaves the local open for the plain read, which closes it and reports the mismatch.
     /// Whether `expr` was such a use.
-    pub(super) fn fix_open_literal(&mut self, expr: ExprId, expected: &Ty) -> bool {
+    pub(super) fn fix_open_literal(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
         let Some(local) = self.open_literal_local(expr) else { return false };
         if !expected.is_integer() {
             return false;
         }
         let Some(literal) = self.state.values.open_literals.remove(&local) else { return false };
-        if *expected != Ty::Int(32) {
-            let file = self.file_of_expr(literal);
-            let span = self.state.design.expr_node(literal).span;
+        if *expected != CheckedType::Integer(32) {
+            let file = self.file_of_expression(literal);
+            let span = self.state.design.expression_node(literal).span;
             if let Some(text) = self.integer_literal_text(literal) {
                 self.integer_literal(file, span, &text, Some(expected), false);
             }
-            self.state.result.exprs[literal.index()] = Some(expected.clone());
+            self.state.result.expressions[literal.index()] = Some(expected.clone());
             self.state.result.locals.insert(local, expected.clone());
         }
         true

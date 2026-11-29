@@ -8,78 +8,78 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{CallClass, CoreFunctionClass, DeclId, DeclKind, Design, ExprId, ExprKind, PatId, PatKind, Resolution, StmtKind};
+use crate::pom::{CallClass, CoreFunctionClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementKind};
 
 use super::AnalogTyping;
 use crate::types::Builtin;
 
 /// What the checker knows of continuity, filled as it goes.
 #[derive(Debug, Default)]
-pub(super) struct Continuity {
-    expressions: BTreeMap<ExprId, bool>,
-    functions: BTreeMap<DeclId, bool>,
+pub(super) struct AnalogContinuity {
+    expressions: BTreeMap<BodyExpressionId, bool>,
+    functions: BTreeMap<DeclarationId, bool>,
     /// The expression each binding stands for: a `let`, a pattern of an `if let`, a `match` arm.
-    inits: BTreeMap<DeclId, ExprId>,
+    initializers: BTreeMap<DeclarationId, BodyExpressionId>,
     /// What is being decided, so a cycle does not recurse for ever.
-    open: Vec<ExprId>,
+    open: Vec<BodyExpressionId>,
 }
 
-impl Continuity {
+impl AnalogContinuity {
     pub(in crate::types) fn new(design: &Design) -> Self {
         let mut inits = BTreeMap::new();
-        for i in 0..design.decl_count() {
-            if let DeclKind::Let(l) = &design.decl_data(DeclId(i as u32)).kind {
-                bind_pattern(design, l.pat, l.value, &mut inits);
+        for i in 0..design.declaration_count() {
+            if let DeclarationKind::Let(l) = &design.declaration_data(DeclarationId(i as u32)).kind {
+                bind_pattern(design, l.pattern, l.value, &mut inits);
             }
         }
-        for i in 0..design.stmt_count() {
-            if let StmtKind::Let { pat, init: Some(init), .. } = &design.stmt_node(crate::pom::StmtId(i as u32)).kind {
+        for i in 0..design.statement_count() {
+            if let BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } = &design.statement_node(crate::pom::BodyStatementId(i as u32)).kind {
                 bind_pattern(design, *pat, *init, &mut inits);
             }
         }
-        for i in 0..design.expr_count() {
-            match &design.expr_node(ExprId(i as u32)).kind {
-                ExprKind::Let { pat, expr } => bind_pattern(design, *pat, *expr, &mut inits),
-                ExprKind::Match { scrutinee, arms } => arms.iter().for_each(|a| bind_pattern(design, a.pat, *scrutinee, &mut inits)),
+        for i in 0..design.expression_count() {
+            match &design.expression_node(BodyExpressionId(i as u32)).kind {
+                BodyExpressionKind::Let { pattern: pat, expression: expr } => bind_pattern(design, *pat, *expr, &mut inits),
+                BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|a| bind_pattern(design, a.pattern, *scrutinee, &mut inits)),
                 _ => {}
             }
         }
-        Continuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), inits, open: Vec::new() }
+        AnalogContinuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), initializers: inits, open: Vec::new() }
     }
 
     /// Every expression decided continuous so far.
-    pub(super) fn continuous_set(&self) -> impl Iterator<Item = ExprId> + '_ {
+    pub(super) fn continuous_set(&self) -> impl Iterator<Item = BodyExpressionId> + '_ {
         self.expressions.iter().filter(|(_, c)| **c).map(|(e, _)| *e)
     }
 }
 
 /// Every binding of `pat` stands for `init`; the components of a tuple pattern for the matching
 /// components of a tuple expression.
-fn bind_pattern(design: &Design, pat: PatId, init: ExprId, out: &mut BTreeMap<DeclId, ExprId>) {
-    match &design.pat_node(pat).kind {
-        PatKind::Ident { binding, sub, .. } => {
+fn bind_pattern(design: &Design, pat: PatternId, init: BodyExpressionId, out: &mut BTreeMap<DeclarationId, BodyExpressionId>) {
+    match &design.pattern_node(pat).kind {
+        BodyPatternKind::Identifier { binding, sub, .. } => {
             out.insert(*binding, init);
             if let Some(sub) = sub {
                 bind_pattern(design, *sub, init, out);
             }
         }
-        PatKind::Tuple(items) => match &design.expr_node(init).kind {
-            ExprKind::Tuple(values) if values.len() == items.len() => items.iter().zip(values).for_each(|(p, v)| bind_pattern(design, *p, *v, out)),
+        BodyPatternKind::Tuple(items) => match &design.expression_node(init).kind {
+            BodyExpressionKind::Tuple(values) if values.len() == items.len() => items.iter().zip(values).for_each(|(p, v)| bind_pattern(design, *p, *v, out)),
             _ => items.iter().for_each(|p| bind_pattern(design, *p, init, out)),
         },
-        PatKind::TupleStruct { pats: items, .. } | PatKind::Or(items) | PatKind::Array(items) => items.iter().for_each(|p| bind_pattern(design, *p, init, out)),
-        PatKind::Wild | PatKind::Rest | PatKind::Lit(_) | PatKind::Path(_) | PatKind::Struct { .. } | PatKind::Range { .. } => {}
+        BodyPatternKind::TupleStruct { patterns: items, .. } | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => items.iter().for_each(|p| bind_pattern(design, *p, init, out)),
+        BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Struct { .. } | BodyPatternKind::Range { .. } => {}
     }
 }
 
 impl AnalogTyping<'_, '_> {
     /// The expression a `let` or a pattern binding stands for.
-    pub(in crate::types) fn binding_init(&self, binding: DeclId) -> Option<ExprId> {
-        self.state.analog.continuity.inits.get(&binding).copied()
+    pub(in crate::types) fn binding_initial_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        self.state.analog.continuity.initializers.get(&binding).copied()
     }
 
     /// Whether `expr` is a continuous expression.
-    pub(in crate::types) fn continuous(&mut self, expr: ExprId) -> bool {
+    pub(in crate::types) fn continuous(&mut self, expr: BodyExpressionId) -> bool {
         if let Some(known) = self.state.analog.continuity.expressions.get(&expr) {
             return *known;
         }
@@ -93,32 +93,32 @@ impl AnalogTyping<'_, '_> {
         result
     }
 
-    fn continuous_now(&mut self, expr: ExprId) -> bool {
-        let node = self.state.design.expr_node(expr).clone();
+    fn continuous_now(&mut self, expr: BodyExpressionId) -> bool {
+        let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
-            ExprKind::Call { class: CallClass::Probe, .. } => return true,
+            BodyExpressionKind::Call { class: CallClass::Probe, .. } => return true,
             // `p.inflow()` is a probe of the ammeter branch (§6 rule 5).
-            ExprKind::MethodCall { res: Resolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
-            ExprKind::Path(path) => {
-                return match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-                    Some(Resolution::Decl(d)) => match self.state.analog.continuity.inits.get(&d).copied() {
+            BodyExpressionKind::MethodCall { resolution: PomResolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
+            BodyExpressionKind::Path(path) => {
+                return match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                    Some(PomResolution::Declaration(d)) => match self.state.analog.continuity.initializers.get(&d).copied() {
                         Some(init) => self.continuous(init),
                         None => false,
                     },
                     _ => false,
                 };
             }
-            ExprKind::Call { callee, class, .. } => {
-                if let ExprKind::Path(path) = &self.state.design.expr_node(*callee).kind {
-                    match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
+            BodyExpressionKind::Call { callee, class, .. } => {
+                if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind {
+                    match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                         // a core function of `std::core::solve` reads the solve (§14.4.2); `analysis(Analysis::Dc)` and the
                         // other kinds are constant during an analysis (§14.4.1)
-                        Some(Resolution::Decl(f)) if self.state.design.core_function_class(f).is_some() => {
+                        Some(PomResolution::Declaration(f)) if self.state.design.core_function_class(f).is_some() => {
                             if self.state.design.core_function_class(f) == Some(CoreFunctionClass::Solve) {
                                 return true;
                             }
                         }
-                        Some(Resolution::Decl(f)) if matches!(self.state.design.decl_data(f).kind, DeclKind::Fn(_)) && self.function_continuous(f) => return true,
+                        Some(PomResolution::Declaration(f)) if matches!(self.state.design.declaration_data(f).kind, DeclarationKind::Fn(_)) && self.function_continuous(f) => return true,
                         _ => {}
                     }
                 }
@@ -134,12 +134,12 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// Whether a function reads a continuous value in its own body.
-    fn function_continuous(&mut self, function: DeclId) -> bool {
+    fn function_continuous(&mut self, function: DeclarationId) -> bool {
         if let Some(known) = self.state.analog.continuity.functions.get(&function) {
             return *known;
         }
         self.state.analog.continuity.functions.insert(function, false);
-        let DeclKind::Fn(f) = &self.state.design.decl_data(function).kind else { return false };
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return false };
         let Some(body) = f.body.clone() else { return false };
         let result = crate::pom::BodyWalk::new(self.state.design).block_expressions(&body).into_iter().any(|e| self.continuous(e));
         self.state.analog.continuity.functions.insert(function, result);
@@ -147,8 +147,8 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// Whether the result of a module reads a continuous value (`transition` reads `now()`).
-    fn result_continuous(&mut self, module: DeclId) -> bool {
-        let DeclKind::Module(m) = &self.state.design.decl_data(module).kind else { return false };
+    fn result_continuous(&mut self, module: DeclarationId) -> bool {
+        let DeclarationKind::Module(m) = &self.state.design.declaration_data(module).kind else { return false };
         match m.result {
             Some(result) => self.continuous(result),
             None => false,

@@ -2,7 +2,7 @@
 //! of a `Dc` solve of each twin, on each selected backend, agree with the values ngspice prints for
 //! its `.cir`, under `DC_VOLTAGE`. One test per fixture, named after it; ngspice runs once per twin.
 
-use piperine_lang::elab::Overrides;
+use piperine_lang::elab::StructuralOverrides;
 use piperine_parity::backend::BackendSelection;
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -56,7 +56,7 @@ fn diode_series_resistance_with_series_resistance_zero_merges_and_matches_resist
     let reference = Ngspice::from_environment().run("rdiode");
     for backend in BackendSelection::compiled() {
         let series = Bench::load_on("diode_rs", backend);
-        let mut merged = Bench::load_file_with_on("diode_rs", Bench::twin_path("diode_rs"), backend, &Overrides::new(&[("d1.rs".to_string(), 0.0)]));
+        let mut merged = Bench::load_file_with_on("diode_rs", Bench::twin_path("diode_rs"), backend, &StructuralOverrides::new(&[("d1.rs".to_string(), 0.0)]));
         assert_eq!(merged.ir().nodes().count() + 1, series.ir().nodes().count(), "{}: rs = 0 merges a and ai", backend.name());
         let a = merged.node("a");
         let solved = merged.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("rs = 0 does not solve on {}: {error}", backend.name()));

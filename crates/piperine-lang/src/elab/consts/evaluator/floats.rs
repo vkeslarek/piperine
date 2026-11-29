@@ -9,7 +9,7 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
 
-use crate::types::Method;
+use crate::types::CalleeMethod;
 
 /// An IEEE 754 binary float the evaluator folds: `f32`, `f16` or `f128`.
 pub(in crate::elab) trait Ieee754: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Neg<Output = Self> + PartialOrd {
@@ -18,9 +18,9 @@ pub(in crate::elab) trait Ieee754: Copy + Add<Output = Self> + Sub<Output = Self
     /// The bit pattern.
     fn pattern(self) -> u128;
     /// A row of H.2 with no argument that gives a float; `None` for any other row.
-    fn unary(self, method: Method) -> Option<Self>;
+    fn unary(self, method: CalleeMethod) -> Option<Self>;
     /// A row of H.2 with one argument of the type that gives a float; `None` for any other row.
-    fn binary(self, method: Method, other: Self) -> Option<Self>;
+    fn binary(self, method: CalleeMethod, other: Self) -> Option<Self>;
     /// `self.powi(exponent)`.
     fn power_integer(self, exponent: i32) -> Self;
     /// `self.clamp(lowest, highest)`; `None` for crossed or NaN bounds (a panic, §1 rule 11).
@@ -40,40 +40,40 @@ impl Ieee754 for f32 {
     fn pattern(self) -> u128 {
         u128::from(self.to_bits())
     }
-    fn unary(self, method: Method) -> Option<f32> {
+    fn unary(self, method: CalleeMethod) -> Option<f32> {
         Some(match method {
-            Method::Abs => self.abs(),
-            Method::Sqrt => self.sqrt(),
-            Method::Exp => self.exp(),
-            Method::Ln => self.ln(),
-            Method::Log10 => self.log10(),
-            Method::Log2 => self.log2(),
-            Method::Sin => self.sin(),
-            Method::Cos => self.cos(),
-            Method::Tan => self.tan(),
-            Method::Asin => self.asin(),
-            Method::Acos => self.acos(),
-            Method::Atan => self.atan(),
-            Method::Sinh => self.sinh(),
-            Method::Cosh => self.cosh(),
-            Method::Tanh => self.tanh(),
-            Method::Floor => self.floor(),
-            Method::Ceil => self.ceil(),
-            Method::Round => self.round(),
-            Method::Trunc => self.trunc(),
-            Method::Fract => self.fract(),
-            Method::Signum => self.signum(),
+            CalleeMethod::Abs => self.abs(),
+            CalleeMethod::Sqrt => self.sqrt(),
+            CalleeMethod::Exp => self.exp(),
+            CalleeMethod::Ln => self.ln(),
+            CalleeMethod::Log10 => self.log10(),
+            CalleeMethod::Log2 => self.log2(),
+            CalleeMethod::Sin => self.sin(),
+            CalleeMethod::Cos => self.cos(),
+            CalleeMethod::Tan => self.tan(),
+            CalleeMethod::Asin => self.asin(),
+            CalleeMethod::Acos => self.acos(),
+            CalleeMethod::Atan => self.atan(),
+            CalleeMethod::Sinh => self.sinh(),
+            CalleeMethod::Cosh => self.cosh(),
+            CalleeMethod::Tanh => self.tanh(),
+            CalleeMethod::Floor => self.floor(),
+            CalleeMethod::Ceil => self.ceil(),
+            CalleeMethod::Round => self.round(),
+            CalleeMethod::Trunc => self.trunc(),
+            CalleeMethod::Fract => self.fract(),
+            CalleeMethod::Signum => self.signum(),
             _ => return None,
         })
     }
-    fn binary(self, method: Method, other: f32) -> Option<f32> {
+    fn binary(self, method: CalleeMethod, other: f32) -> Option<f32> {
         Some(match method {
-            Method::Powf => self.powf(other),
-            Method::Atan2 => self.atan2(other),
-            Method::Min => self.min(other),
-            Method::Max => self.max(other),
-            Method::RemEuclid => self.rem_euclid(other),
-            Method::Hypot => self.hypot(other),
+            CalleeMethod::Powf => self.powf(other),
+            CalleeMethod::Atan2 => self.atan2(other),
+            CalleeMethod::Min => self.min(other),
+            CalleeMethod::Max => self.max(other),
+            CalleeMethod::RemEuclid => self.rem_euclid(other),
+            CalleeMethod::Hypot => self.hypot(other),
             _ => return None,
         })
     }
@@ -101,40 +101,40 @@ impl Ieee754 for Float16 {
     fn pattern(self) -> u128 {
         u128::from(self.to_bits())
     }
-    fn unary(self, method: Method) -> Option<Float16> {
+    fn unary(self, method: CalleeMethod) -> Option<Float16> {
         Some(match method {
-            Method::Abs => self.abs(),
-            Method::Sqrt => self.sqrt(),
-            Method::Exp => self.exp(),
-            Method::Ln => self.ln(),
-            Method::Log10 => self.log10(),
-            Method::Log2 => self.log2(),
-            Method::Sin => self.sin(),
-            Method::Cos => self.cos(),
-            Method::Tan => self.tan(),
-            Method::Asin => self.asin(),
-            Method::Acos => self.acos(),
-            Method::Atan => self.atan(),
-            Method::Sinh => self.sinh(),
-            Method::Cosh => self.cosh(),
-            Method::Tanh => self.tanh(),
-            Method::Floor => self.floor(),
-            Method::Ceil => self.ceil(),
-            Method::Round => self.round(),
-            Method::Trunc => self.trunc(),
-            Method::Fract => self.fract(),
-            Method::Signum => self.signum(),
+            CalleeMethod::Abs => self.abs(),
+            CalleeMethod::Sqrt => self.sqrt(),
+            CalleeMethod::Exp => self.exp(),
+            CalleeMethod::Ln => self.ln(),
+            CalleeMethod::Log10 => self.log10(),
+            CalleeMethod::Log2 => self.log2(),
+            CalleeMethod::Sin => self.sin(),
+            CalleeMethod::Cos => self.cos(),
+            CalleeMethod::Tan => self.tan(),
+            CalleeMethod::Asin => self.asin(),
+            CalleeMethod::Acos => self.acos(),
+            CalleeMethod::Atan => self.atan(),
+            CalleeMethod::Sinh => self.sinh(),
+            CalleeMethod::Cosh => self.cosh(),
+            CalleeMethod::Tanh => self.tanh(),
+            CalleeMethod::Floor => self.floor(),
+            CalleeMethod::Ceil => self.ceil(),
+            CalleeMethod::Round => self.round(),
+            CalleeMethod::Trunc => self.trunc(),
+            CalleeMethod::Fract => self.fract(),
+            CalleeMethod::Signum => self.signum(),
             _ => return None,
         })
     }
-    fn binary(self, method: Method, other: Float16) -> Option<Float16> {
+    fn binary(self, method: CalleeMethod, other: Float16) -> Option<Float16> {
         Some(match method {
-            Method::Powf => self.powf(other),
-            Method::Atan2 => self.atan2(other),
-            Method::Min => self.min(other),
-            Method::Max => self.max(other),
-            Method::RemEuclid => self.rem_euclid(other),
-            Method::Hypot => self.hypot(other),
+            CalleeMethod::Powf => self.powf(other),
+            CalleeMethod::Atan2 => self.atan2(other),
+            CalleeMethod::Min => self.min(other),
+            CalleeMethod::Max => self.max(other),
+            CalleeMethod::RemEuclid => self.rem_euclid(other),
+            CalleeMethod::Hypot => self.hypot(other),
             _ => return None,
         })
     }
@@ -162,40 +162,40 @@ impl Ieee754 for Float128 {
     fn pattern(self) -> u128 {
         self.to_bits()
     }
-    fn unary(self, method: Method) -> Option<Float128> {
+    fn unary(self, method: CalleeMethod) -> Option<Float128> {
         Some(match method {
-            Method::Abs => self.abs(),
-            Method::Sqrt => self.sqrt(),
-            Method::Exp => self.exp(),
-            Method::Ln => self.ln(),
-            Method::Log10 => self.log10(),
-            Method::Log2 => self.log2(),
-            Method::Sin => self.sin(),
-            Method::Cos => self.cos(),
-            Method::Tan => self.tan(),
-            Method::Asin => self.asin(),
-            Method::Acos => self.acos(),
-            Method::Atan => self.atan(),
-            Method::Sinh => self.sinh(),
-            Method::Cosh => self.cosh(),
-            Method::Tanh => self.tanh(),
-            Method::Floor => self.floor(),
-            Method::Ceil => self.ceil(),
-            Method::Round => self.round(),
-            Method::Trunc => self.trunc(),
-            Method::Fract => self.fract(),
-            Method::Signum => self.signum(),
+            CalleeMethod::Abs => self.abs(),
+            CalleeMethod::Sqrt => self.sqrt(),
+            CalleeMethod::Exp => self.exp(),
+            CalleeMethod::Ln => self.ln(),
+            CalleeMethod::Log10 => self.log10(),
+            CalleeMethod::Log2 => self.log2(),
+            CalleeMethod::Sin => self.sin(),
+            CalleeMethod::Cos => self.cos(),
+            CalleeMethod::Tan => self.tan(),
+            CalleeMethod::Asin => self.asin(),
+            CalleeMethod::Acos => self.acos(),
+            CalleeMethod::Atan => self.atan(),
+            CalleeMethod::Sinh => self.sinh(),
+            CalleeMethod::Cosh => self.cosh(),
+            CalleeMethod::Tanh => self.tanh(),
+            CalleeMethod::Floor => self.floor(),
+            CalleeMethod::Ceil => self.ceil(),
+            CalleeMethod::Round => self.round(),
+            CalleeMethod::Trunc => self.trunc(),
+            CalleeMethod::Fract => self.fract(),
+            CalleeMethod::Signum => self.signum(),
             _ => return None,
         })
     }
-    fn binary(self, method: Method, other: Float128) -> Option<Float128> {
+    fn binary(self, method: CalleeMethod, other: Float128) -> Option<Float128> {
         Some(match method {
-            Method::Powf => self.powf(other),
-            Method::Atan2 => self.atan2(other),
-            Method::Min => self.min(other),
-            Method::Max => self.max(other),
-            Method::RemEuclid => self.rem_euclid(other),
-            Method::Hypot => self.hypot(other),
+            CalleeMethod::Powf => self.powf(other),
+            CalleeMethod::Atan2 => self.atan2(other),
+            CalleeMethod::Min => self.min(other),
+            CalleeMethod::Max => self.max(other),
+            CalleeMethod::RemEuclid => self.rem_euclid(other),
+            CalleeMethod::Hypot => self.hypot(other),
             _ => return None,
         })
     }

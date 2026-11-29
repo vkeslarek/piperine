@@ -21,13 +21,13 @@ impl StdFiles {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    fn std_dir() -> PathBuf {
+    fn std_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std")
     }
 
     /// The `std` files of the checkout other than the root and the prelude, as (name, text).
     fn std_files() -> Vec<(String, String)> {
-        let mut names: Vec<String> = std::fs::read_dir(StdFiles::std_dir())
+        let mut names: Vec<String> = std::fs::read_dir(StdFiles::std_directory())
             .expect("the std directory exists")
             .map(|e| e.expect("directory entry").file_name().to_string_lossy().into_owned())
             .filter(|n| n.ends_with(".msl") && n != "lib.msl" && n != "prelude.msl")
@@ -36,7 +36,7 @@ impl StdFiles {
         names
             .into_iter()
             .map(|n| {
-                let text = std::fs::read_to_string(StdFiles::std_dir().join(&n)).expect("a std file is UTF-8");
+                let text = std::fs::read_to_string(StdFiles::std_directory().join(&n)).expect("a std file is UTF-8");
                 (n, text)
             })
             .collect()
@@ -149,13 +149,13 @@ impl SpecFences {
         SpecFences::sources(part_vii)
             .into_iter()
             .filter_map(|(section, file)| {
-                let text = std::fs::read_to_string(StdFiles::std_dir().join(file)).ok()?;
+                let text = std::fs::read_to_string(StdFiles::std_directory().join(file)).ok()?;
                 Some((section, text))
             })
             .collect()
     }
 
-    fn part_vii() -> String {
+    fn part_seven() -> String {
         std::fs::read_to_string(StdFiles::root().join("docs/spec/part_vii_stdlib.md")).expect("part VII exists")
     }
 
@@ -214,7 +214,7 @@ impl StdItems {
                     .docs
                     .iter()
                     .map(|d| d.span.0.start)
-                    .chain(item.meta.attrs.iter().map(|a| a.span.0.start))
+                    .chain(item.meta.attributes.iter().map(|a| a.span.0.start))
                     .chain([item.span.0.start])
                     .min()
                     .expect("an item has a span");
@@ -305,7 +305,7 @@ const BEHIND_SPEC: [(&str, usize, &str); 0] = [];
 #[test]
 fn the_ahead_lists_hold_only_what_still_differs() {
     // A stale entry would hide a divergence the day it is fixed: each entry must still fail.
-    let part = SpecFences::part_vii();
+    let part = SpecFences::part_seven();
     let fences = SpecFences::fence_failures(&part, &SpecFences::live_sources(&part));
     for line in AHEAD_OF_STD {
         assert!(fences.iter().any(|f| f.first_unmatched == line), "AHEAD_OF_STD entry no longer differs from std, remove it: {line}");
@@ -318,8 +318,8 @@ fn the_ahead_lists_hold_only_what_still_differs() {
 }
 
 #[test]
-fn every_part_vii_fence_is_in_its_file() {
-    let part = SpecFences::part_vii();
+fn every_part_seven_fence_is_in_its_file() {
+    let part = SpecFences::part_seven();
     let failures: Vec<FenceFailure> = SpecFences::fence_failures(&part, &SpecFences::live_sources(&part)).into_iter().filter(|f| !AHEAD_OF_STD.contains(&f.first_unmatched.as_str())).collect();
     assert!(failures.is_empty(), "fences of Part VII not in their std file: {failures:#?}");
 }
@@ -402,7 +402,7 @@ fn a_missing_item_is_named() {
 }
 
 #[test]
-fn prelude_items_outside_part_vii_are_shown_pub() {
+fn prelude_items_outside_part_seven_are_shown_pub() {
     let mut wanted: Vec<(&str, &str, &str)> = ["Q", "K_B", "EPS0", "PI", "E", "inf"].iter().map(|n| ("part_i_values.md", "const", *n)).collect();
     wanted.extend(["Bit", "Electrical", "Thermal", "VSignal"].iter().map(|n| ("part_ii_carriers.md", "nature", *n)));
     wanted.push(("part_iv_behavior.md", "module", "Short"));
@@ -418,10 +418,10 @@ fn prelude_items_outside_part_vii_are_shown_pub() {
 }
 
 #[test]
-fn part_vii_examples_are_fragments() {
+fn part_seven_examples_are_fragments() {
     // A fence that names a module of a model (`Pi`, `MeasuredDiode`) or a file a run never ships
     // (`boot.hex`) is a piece of a model, not a file of `std` or a file that builds alone.
-    let part = SpecFences::part_vii();
+    let part = SpecFences::part_seven();
     let marked = ["module Pi", "MeasuredDiode", "boot.hex"];
     let blocks: Vec<SpecBlock> = SpecCorpus::extract("part_vii_stdlib.md", &part).into_iter().filter(|b| marked.iter().any(|m| b.text.contains(m))).collect();
     assert!(!blocks.is_empty(), "Part VII has a fence that names `boot.hex`");
@@ -430,8 +430,8 @@ fn part_vii_examples_are_fragments() {
 }
 
 #[test]
-fn the_forward_guard_covers_part_vii() {
-    let part = SpecFences::part_vii();
+fn the_forward_guard_covers_part_seven() {
+    let part = SpecFences::part_seven();
     let checked = SpecFences::fences_checked(&part, &SpecFences::live_sources(&part));
     assert_eq!(CoverageFloor::under_floor("fences", checked, 45), None);
     // The control: a guard that checked 44 fences fails the floor, one that checked 45 does not.

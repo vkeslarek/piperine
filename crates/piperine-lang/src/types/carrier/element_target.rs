@@ -6,11 +6,11 @@
 //! commits of another (`E0221` only when they share an element).
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclId, DeclKind, ExprId, ExprKind, Resolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
 use crate::types::ty::Length;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The element of a carrier a drive reaches, for the rule that a carrier has one drive (§5.2.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -79,9 +79,9 @@ pub(super) enum DriveKind {
 #[derive(Clone, Debug)]
 pub(in crate::types) struct DriveTarget {
     /// The port or signal that is the root of the place.
-    pub(in crate::types) carrier: DeclId,
+    pub(in crate::types) carrier: DeclarationId,
     /// The type of the levels the place names: what the written value has.
-    pub(in crate::types) held: Ty,
+    pub(in crate::types) held: CheckedType,
     /// The element the place names.
     pub(in crate::types) element: Element,
     /// Whether the place is a `pub` resolved signal of a child (`inst.name`), which this module holds a drive of; the
@@ -92,37 +92,37 @@ pub(in crate::types) struct DriveTarget {
 impl CarrierTyping<'_, '_> {
     /// The target of an element or field place `place` (`what`: "commit" or "definition"); `None` after reporting a
     /// target that is no carrier of this module's.
-    pub(super) fn projected_target(&mut self, place: ExprId, what: &str) -> Option<DriveTarget> {
-        let file = self.file_of_expr(place);
-        let span = self.state.design.expr_node(place).span;
+    pub(super) fn projected_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
+        let file = self.file_of_expression(place);
+        let span = self.state.design.expression_node(place).span;
         let (root, steps) = self.place_steps(place);
         let Some(decl) = self.carrier_root(root) else {
             self.coded(file, "E0222", span, format!("the target of a {what} is not a discrete carrier of this module (§8.2.10)"), "not a carrier");
             self.expressions().infer(place);
             return None;
         };
-        let (port_ty, direction) = match &self.state.design.decl_data(decl).kind {
-            DeclKind::Port(p) => (p.ty, p.dir),
-            DeclKind::Signal(s) => (s.ty, None),
+        let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(p) => (p.value_type, p.direction),
+            DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };
         // a carrier declared inside generation is the array of its elements to a place outside its loops (§8.2.23)
         let declared = self.port_type(port_ty).map(|declared| self.modules().generated_read(root, decl, declared))?;
-        if !matches!(declared.innermost(), Ty::Carrier { .. }) {
+        if !matches!(declared.innermost(), CheckedType::Carrier { .. }) {
             self.coded(file, "E0222", span, format!("the target of a {what} is a node, not a discrete carrier (§8.2.10)"), "a node, not a carrier");
             return None;
         }
-        if direction == Some(crate::msl::ast::Dir::In) {
+        if direction == Some(crate::msl::ast::Direction::In) {
             self.coded(file, "E0222", span, format!("the target of a {what} is an `in` port: a module never writes its own input (§5.2.5)"), "an `in` port");
             return None;
         }
         // one index for each level of the array of carriers names the element
         let (mut levels, mut at) = (Vec::new(), &declared);
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             levels.push(length.clone());
             at = element;
         }
-        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, Step::Index(_))) {
+        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, ElementTargetStep::Index(_))) {
             self.refuse_with(file, span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
             self.state.carriers.book.refused.insert(decl);
             self.expressions().infer(place);
@@ -134,24 +134,24 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The steps from the root of `place` to it, outermost last, and the root expression.
-    fn place_steps(&self, place: ExprId) -> (ExprId, Vec<Step>) {
+    fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementTargetStep>) {
         let mut steps = Vec::new();
         let mut at = place;
         loop {
-            match &self.state.design.expr_node(at).kind {
-                ExprKind::Paren(inner) => at = *inner,
-                ExprKind::Index { expr, index } => {
-                    steps.push(Step::Index(*index));
+            match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => at = *inner,
+                BodyExpressionKind::Index { expression: expr, index } => {
+                    steps.push(ElementTargetStep::Index(*index));
                     at = *expr;
                 }
                 // a field of a bundle port or signal is the carrier its leaf stands for: the root of the place (`pom/bundles.rs`),
                 // and the element of an array of bundles it is in names the first levels of that leaf (`rx[k].valid`)
-                ExprKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.decl).is_some()) => {
-                    steps.extend(place.elements.iter().rev().map(|index| Step::Index(*index)));
+                BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(at).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => {
+                    steps.extend(place.elements.iter().rev().map(|index| ElementTargetStep::Index(*index)));
                     break;
                 }
-                ExprKind::Field { expr, .. } => {
-                    steps.push(Step::Field);
+                BodyExpressionKind::Field { expression: expr, .. } => {
+                    steps.push(ElementTargetStep::Field);
                     at = *expr;
                 }
                 _ => break,
@@ -162,25 +162,25 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The port or signal a place is rooted at: a name, or the leaf a field of a bundle stands for.
-    fn carrier_root(&self, root: ExprId) -> Option<DeclId> {
+    fn carrier_root(&self, root: BodyExpressionId) -> Option<DeclarationId> {
         if let Some(leaf) = self.state.design.bundle_field(root) {
             return Some(leaf);
         }
-        let ExprKind::Path(path) = &self.state.design.expr_node(root).kind else { return None };
-        match self.state.design.path_node(*path).segments.last().map(|s| s.res) {
-            Some(Resolution::Decl(decl)) if matches!(self.state.design.decl_data(decl).kind, DeclKind::Port(_) | DeclKind::Signal(_)) => Some(decl),
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
+        match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+            Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => Some(decl),
             _ => None,
         }
     }
 
     /// The elements the carrier argument `expr` (`x`, `x[k]`, `x[r]` of a nested array, `rx[k].valid`) hands to a port or reads:
     /// a constant element, a run for a sub-array, any element for an index that does not fold, else the whole carrier.
-    pub(in crate::types) fn element_named_by(&mut self, expr: ExprId) -> Element {
+    pub(in crate::types) fn element_named_by(&mut self, expr: BodyExpressionId) -> Element {
         let (root, steps) = self.place_steps(expr);
         let Some(decl) = self.carrier_root(root).filter(|_| !steps.is_empty()) else { return Element::Whole };
-        let port_ty = match &self.state.design.decl_data(decl).kind {
-            DeclKind::Port(p) => p.ty,
-            DeclKind::Signal(s) => s.ty,
+        let port_ty = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(p) => p.value_type,
+            DeclarationKind::Signal(s) => s.value_type,
             _ => return Element::Whole,
         };
         let Some(declared) = self.port_type(port_ty).map(|declared| self.modules().generated_read(root, decl, declared)) else { return Element::Whole };
@@ -189,26 +189,26 @@ impl CarrierTyping<'_, '_> {
 
     /// The elements of the leaf `decl` the element indexes `indexes` of an array of bundles name (`lanes[k]` given to a bundle
     /// port reaches the element `k` of each of its leaves, struct of arrays): the whole leaf when there is none.
-    pub(in crate::types) fn element_of_indexes(&mut self, decl: DeclId, indexes: &[ExprId]) -> Element {
+    pub(in crate::types) fn element_of_indexes(&mut self, decl: DeclarationId, indexes: &[BodyExpressionId]) -> Element {
         if indexes.is_empty() {
             return Element::Whole;
         }
-        let port_ty = match &self.state.design.decl_data(decl).kind {
-            DeclKind::Port(p) => p.ty,
-            DeclKind::Signal(s) => s.ty,
+        let port_ty = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(p) => p.value_type,
+            DeclarationKind::Signal(s) => s.value_type,
             _ => return Element::Whole,
         };
         let Some(declared) = self.port_type(port_ty) else { return Element::Whole };
-        let steps: Vec<Step> = indexes.iter().map(|index| Step::Index(*index)).collect();
+        let steps: Vec<ElementTargetStep> = indexes.iter().map(|index| ElementTargetStep::Index(*index)).collect();
         self.element_reached(declared, &steps)
     }
 
     /// The elements the index `steps` reach of a carrier declared `declared`: a constant element, a run for a sub-array, any
     /// element for an index that does not fold, else the whole carrier.
-    fn element_reached(&mut self, declared: Ty, steps: &[Step]) -> Element {
+    fn element_reached(&mut self, declared: CheckedType, steps: &[ElementTargetStep]) -> Element {
         let mut at = declared;
         let mut levels = Vec::new();
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             levels.push(length);
             at = *element;
         }
@@ -230,17 +230,17 @@ impl CarrierTyping<'_, '_> {
     /// The element a drive written at `place` reaches of the carrier `carrier`, `written` as its place names it: a drive
     /// written inside generation, or of a carrier declared there, is [`Element::Unfolded`], since which iterations and
     /// arms elaborate it, and so which elements it reaches, is known per instance only (§8.2.23, §8.2.24).
-    pub(in crate::types) fn judged_element(&mut self, place: ExprId, carrier: DeclId, written: Element) -> Element {
-        let owner = self.state.design.expr_node(place).owner;
+    pub(in crate::types) fn judged_element(&mut self, place: BodyExpressionId, carrier: DeclarationId, written: Element) -> Element {
+        let owner = self.state.design.expression_node(place).owner;
         let generated = self.modules().inside_generation(owner) || self.modules().inside_generation(carrier);
         if generated && written != Element::Any { Element::Unfolded } else { written }
     }
 
     /// The element the first `indexes` name in an array of `levels`: a constant when every index folds, else any.
-    fn element_of(&mut self, indexes: &[Step], levels: &[Length]) -> Element {
+    fn element_of(&mut self, indexes: &[ElementTargetStep], levels: &[Length]) -> Element {
         let mut flat = 0u64;
         for (level, (step, length)) in indexes.iter().zip(levels).enumerate() {
-            let Step::Index(index) = step else { return Element::Any };
+            let ElementTargetStep::Index(index) = step else { return Element::Any };
             // the length of the outermost level scales nothing, so a generic one still names the element by its index
             let count = match length {
                 Length::Fixed(count) => Some(*count),
@@ -258,9 +258,9 @@ impl CarrierTyping<'_, '_> {
 
 /// One step of a place from its root.
 #[derive(Clone, Copy, Debug)]
-enum Step {
+enum ElementTargetStep {
     /// `[index]`.
-    Index(ExprId),
+    Index(BodyExpressionId),
     /// `.name` or `.0`.
     Field,
 }

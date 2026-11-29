@@ -102,7 +102,7 @@ fn a_bench_is_the_root_crate_over_the_package_and_its_dependencies() {
     let deps: Vec<(&str, &str)> = root.dependencies().into_iter().map(|(n, c)| (n, c.name())).collect();
     assert_eq!(deps, [("rc", "rc"), ("parts", "parts")]);
     // the package keeps its own edge to `parts`
-    let rc_crate = design.krate("rc").expect("the package crate");
+    let rc_crate = design.crate_named("rc").expect("the package crate");
     assert_eq!(rc_crate.dependency("parts").map(|c| c.name()), Some("parts"));
 }
 

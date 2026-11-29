@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_lang::pom::{BUILTINS, BuiltinKind, Design, ExprKind, Reference, Reflect, Resolution};
+use piperine_lang::pom::{BUILTINS, BuiltinKind, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::spec_tables::SpecTables;
 
@@ -27,7 +27,7 @@ impl StdDesign {
         design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect()
     }
 
-    fn std_dir() -> PathBuf {
+    fn std_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std")
     }
 
@@ -57,17 +57,17 @@ impl StdDesign {
 
     /// The name the engine table gives the item `decl`: `impl <type>` for a method of an inherent `impl` (one row for all
     /// the intrinsic methods of the `impl`, §22.12), the item's own name for any other.
-    fn engine_name(decl: piperine_lang::pom::Decl<'_>) -> Option<String> {
+    fn engine_name(decl: piperine_lang::pom::Declaration<'_>) -> Option<String> {
         match decl.declared_in().and_then(|owner| owner.as_impl()) {
-            Some(implementation) => Some(format!("impl {}", implementation.self_ty().text())),
+            Some(implementation) => Some(format!("impl {}", implementation.self_value_type().text())),
             None => decl.name().map(str::to_string),
         }
     }
 
     /// The declarations of `std` named `name` that are written in the file of `namespace`.
-    fn declared_in_file<'d>(design: &'d Design, namespace: &str, name: &str) -> Vec<piperine_lang::pom::Decl<'d>> {
+    fn declared_in_file<'d>(design: &'d Design, namespace: &str, name: &str) -> Vec<piperine_lang::pom::Declaration<'d>> {
         let file = format!("{namespace}.msl");
-        design.std_crate().decls().into_iter().filter(|d| d.name() == Some(name) && d.file().name().ends_with(&file)).collect()
+        design.std_crate().declarations().into_iter().filter(|d| d.name() == Some(name) && d.file().name().ends_with(&file)).collect()
     }
 }
 
@@ -76,30 +76,30 @@ struct StdDeclarations;
 
 impl StdDeclarations {
     /// The declaration the method call `text` of the model `top.msl` resolves to.
-    fn called_decl<'d>(design: &'d Design, text: &str) -> piperine_lang::pom::Decl<'d> {
+    fn called_declaration<'d>(design: &'d Design, text: &str) -> piperine_lang::pom::Declaration<'d> {
         let call = design
             .root_crate()
-            .decls()
+            .declarations()
             .into_iter()
-            .flat_map(|d| d.exprs())
-            .find(|e| e.text() == text && matches!(e.kind(), ExprKind::MethodCall { .. }))
+            .flat_map(|d| d.expressions())
+            .find(|e| e.text() == text && matches!(e.kind(), BodyExpressionKind::MethodCall { .. }))
             .unwrap_or_else(|| panic!("the model calls `{text}`"));
         match call.resolution() {
-            Resolution::Decl(id) => design.decl(id),
+            PomResolution::Declaration(id) => design.declaration(id),
             other => panic!("`{text}` resolves to {other:?}, not to a declaration"),
         }
     }
 
     /// The expressions of a declaration, with the design they belong to.
-    fn calls_named<'d>(design: &'d Design, decl: piperine_lang::pom::Decl<'d>, name: &str) -> Vec<piperine_lang::pom::Expr<'d>> {
-        decl.exprs()
+    fn calls_named<'d>(design: &'d Design, decl: piperine_lang::pom::Declaration<'d>, name: &str) -> Vec<piperine_lang::pom::ReflectedExpression<'d>> {
+        decl.expressions()
             .into_iter()
-            .filter(|e| matches!(e.kind(), ExprKind::Call { callee, .. } if design.expr(*callee).text().split("::<").next() == Some(name)))
+            .filter(|e| matches!(e.kind(), BodyExpressionKind::Call { callee, .. } if design.expression(*callee).text().split("::<").next() == Some(name)))
             .collect()
     }
 
     /// The modules of `std::analog` whose name starts with `prefix`, with their names.
-    fn analog_modules<'d>(design: &'d Design, prefix: &str) -> Vec<(String, piperine_lang::pom::Module<'d>)> {
+    fn analog_modules<'d>(design: &'d Design, prefix: &str) -> Vec<(String, piperine_lang::pom::ReflectedModule<'d>)> {
         design
             .std_crate()
             .modules()
@@ -112,19 +112,19 @@ impl StdDeclarations {
     }
 
     /// The declaration the expression of the root crate with text `text` resolves to, if it does.
-    fn resolved_decl<'d>(design: &'d Design, text: &str) -> Option<piperine_lang::pom::Decl<'d>> {
-        let expr = design.root_crate().decls().into_iter().flat_map(|d| d.exprs()).find(|e| e.text() == text)?;
+    fn resolved_declaration<'d>(design: &'d Design, text: &str) -> Option<piperine_lang::pom::Declaration<'d>> {
+        let expr = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == text)?;
         match expr.resolution() {
-            Resolution::Decl(id) => Some(design.decl(id)),
+            PomResolution::Declaration(id) => Some(design.declaration(id)),
             _ => None,
         }
     }
 
     /// The module of `std` that the placement `name(...)` of the root crate resolves to.
-    fn placed_module<'d>(design: &'d Design, name: &str) -> piperine_lang::pom::Decl<'d> {
-        let decl = StdDeclarations::resolved_decl(design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
+    fn placed_module<'d>(design: &'d Design, name: &str) -> piperine_lang::pom::Declaration<'d> {
+        let decl = StdDeclarations::resolved_declaration(design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
         assert!(decl.as_module().is_some(), "`{name}` is a module");
-        assert!(decl.krate().is_std(), "`{name}` is a module of std");
+        assert!(decl.owning_crate().is_std(), "`{name}` is a module of std");
         decl
     }
 }
@@ -133,13 +133,13 @@ impl StdDeclarations {
 struct StdSpecIndex;
 
 impl StdSpecIndex {
-    fn part_vii() -> String {
+    fn part_seven() -> String {
         std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/part_vii_stdlib.md")).expect("part VII exists")
     }
 
     /// Every backtick name of the first column of the §22 Index, with the namespace of its entry.
     fn index_names() -> Vec<IndexName> {
-        let part = StdSpecIndex::part_vii();
+        let part = StdSpecIndex::part_seven();
         let mut names = Vec::new();
         for row in SpecTables::table_rows(&SpecTables::section(&part, "### Index")) {
             let namespace = IndexName::namespace_of_entry(&row[2]);
@@ -176,7 +176,7 @@ impl StdSpecIndex {
 
     /// The rows of the table "Implemented by the engine" of §22.
     fn engine_rows() -> Vec<Vec<String>> {
-        let part = StdSpecIndex::part_vii();
+        let part = StdSpecIndex::part_seven();
         let s22 = SpecTables::section(&part, "## 22.");
         let at = s22.find("**Implemented by the engine.**").expect("§22 has the engine table");
         let table = &s22[at..];
@@ -194,7 +194,7 @@ fn every_std_file_is_embedded() {
         .iter()
         .map(|f| f.name().rsplit('/').next().unwrap().to_string())
         .collect();
-    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_dir())
+    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_directory())
         .expect("the std directory exists")
         .map(|e| e.expect("directory entry").file_name().to_string_lossy().into_owned())
         .filter(|n| n.ends_with(".msl"))
@@ -206,7 +206,7 @@ fn every_std_file_is_embedded() {
 }
 
 #[test]
-fn constants_have_the_values_of_s1() {
+fn constants_have_the_values_of_the_standard() {
     let design = StdDesign::embedded();
     let value = |name: &str| -> f64 { StdDesign::const_text(&design, &format!("constants::{name}")).parse().unwrap_or_else(|e| panic!("{name}: {e}")) };
     assert_eq!(value("Q"), 1.602176634e-19);
@@ -226,10 +226,10 @@ fn a_std_item_resolves_by_its_single_name() {
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     for path in ["carriers::Electrical", "carriers::Bit", "constants::K_B"] {
         let item = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
-        assert!(item.krate().is_std());
+        assert!(item.owning_crate().is_std());
         let single = path.rsplit("::").next().unwrap();
         let uses = item.references();
-        assert!(uses.iter().any(|r| matches!(r, Reference::Path(p) if p.text() == single)), "`{path}` is referenced by its single name `{single}`: {} uses", uses.len());
+        assert!(uses.iter().any(|r| matches!(r, ReflectedReference::Path(p) if p.text() == single)), "`{path}` is referenced by its single name `{single}`: {} uses", uses.len());
     }
 }
 
@@ -277,9 +277,9 @@ const UNRESOLVED_METHODS_OF_A_CARRIED_VALUE: [&str; 4] = [
 fn std_has_no_unresolved_member() {
     let design = StdDesign::embedded();
     let mut unresolved = Vec::new();
-    for decl in design.std_crate().decls() {
-        for expr in decl.exprs() {
-            if matches!(expr.kind(), ExprKind::Field { .. } | ExprKind::MethodCall { .. }) && expr.resolution() == Resolution::Unresolved {
+    for decl in design.std_crate().declarations() {
+        for expr in decl.expressions() {
+            if matches!(expr.kind(), BodyExpressionKind::Field { .. } | BodyExpressionKind::MethodCall { .. }) && expr.resolution() == PomResolution::Unresolved {
                 unresolved.push(format!("{}: `{}`", decl.qualified_name(), expr.text()));
             }
         }
@@ -327,9 +327,9 @@ fn a_std_file_sees_another_namespace_through_the_prelude() {
 fn bit_rise_resolves_into_std_values() {
     let design = Design::builder().source("top.msl", "module M(in clk: Bit) { let e = clk.rise(); }\n").build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
-    let rise = StdDeclarations::called_decl(&design, "clk.rise()");
+    let rise = StdDeclarations::called_declaration(&design, "clk.rise()");
     assert_eq!(rise.name(), Some("rise"));
-    assert!(rise.krate().is_std());
+    assert!(rise.owning_crate().is_std());
     assert_eq!(rise.file().name(), "values.msl");
     assert!(rise.declared_in().and_then(|d| d.as_impl()).is_some(), "rise is a function of an `impl`");
 }
@@ -343,16 +343,16 @@ fn noise_table_is_noise_of_table_model() {
     let noise = StdDeclarations::calls_named(&design, table, "noise");
     assert_eq!(noise.len(), 1, "one placement of noise");
     assert_eq!(module.result(), Some(noise[0]), "the result is the noise call");
-    let ExprKind::Call { callee, .. } = noise[0].kind() else { unreachable!() };
-    let Resolution::Decl(placed) = design.expr(*callee).resolution() else { panic!("noise resolves to its declaration") };
-    assert!(design.decl(placed).as_module().is_some_and(|m| m.is_intrinsic()));
+    let BodyExpressionKind::Call { callee, .. } = noise[0].kind() else { unreachable!() };
+    let PomResolution::Declaration(placed) = design.expression(*callee).resolution() else { panic!("noise resolves to its declaration") };
+    assert!(design.declaration(placed).as_module().is_some_and(|m| m.is_intrinsic()));
     assert_eq!(design.language_items().item(placed), Some(piperine_lang::pom::LanguageItem::Noise));
     // Its first argument calls `table_model`, the intrinsic function of std.
     let model = StdDeclarations::calls_named(&design, table, "table_model");
     assert_eq!(model.len(), 1, "one call of table_model");
-    let ExprKind::Call { callee, .. } = model[0].kind() else { unreachable!() };
-    let Resolution::Decl(id) = design.expr(*callee).resolution() else { panic!("table_model resolves to a declaration") };
-    assert!(design.decl(id).as_function().is_some_and(|f| f.is_intrinsic()));
+    let BodyExpressionKind::Call { callee, .. } = model[0].kind() else { unreachable!() };
+    let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("table_model resolves to a declaration") };
+    assert!(design.declaration(id).as_function().is_some_and(|f| f.is_intrinsic()));
 }
 
 #[test]
@@ -362,8 +362,8 @@ fn pure_bodies_name_no_primitive() {
     for name in ["values::same", "analog::deltalim", "analog::pnjlim", "analog::fetlim", "analog::limvds", "analog::db10", "analog::db20", "analog::normal"] {
         let item = design.std_crate().find(name).unwrap_or_else(|| panic!("std declares {name}"));
         assert!(item.as_function().is_some_and(|f| f.body().is_some()), "{name} has a body");
-        for expr in item.exprs() {
-            if let Resolution::Builtin(id) = expr.resolution() {
+        for expr in item.expressions() {
+            if let PomResolution::Builtin(id) = expr.resolution() {
                 let info = id.info();
                 let primitive = matches!(info.kind, BuiltinKind::Method | BuiltinKind::Node);
                 if primitive && info.name != "level" {
@@ -394,12 +394,12 @@ fn root_forms_place_their_coefficient_form() {
         let modules = StdDeclarations::analog_modules(&design, prefix);
         for form in forms {
             let (_, module) = modules.iter().find(|(n, _)| n == form).unwrap_or_else(|| panic!("std::analog declares {form}"));
-            let calls = StdDeclarations::calls_named(&design, module.decl(), placed);
+            let calls = StdDeclarations::calls_named(&design, module.declaration(), placed);
             assert_eq!(calls.len(), 1, "{form} places exactly one {placed}");
-            let ExprKind::Call { callee, .. } = calls[0].kind() else { unreachable!() };
-            let Resolution::Decl(id) = design.expr(*callee).resolution() else { panic!("{placed} resolves in {form}") };
-            assert_eq!(design.decl(id).name(), Some(placed));
-            assert!(design.decl(id).krate().is_std());
+            let BodyExpressionKind::Call { callee, .. } = calls[0].kind() else { unreachable!() };
+            let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("{placed} resolves in {form}") };
+            assert_eq!(design.declaration(id).name(), Some(placed));
+            assert!(design.declaration(id).owning_crate().is_std());
         }
     }
 }
@@ -423,7 +423,7 @@ fn root_params_carry_a_where() {
 fn laplace_nd_has_state_signals_and_an_analog_block() {
     let design = StdDesign::embedded();
     let module = design.std_crate().find("analog::laplace_nd").and_then(|d| d.as_module()).expect("std declares laplace_nd");
-    assert!(module.signals().iter().any(|s| s.ty().text().starts_with("[State;")), "a signal that is an array of State");
+    assert!(module.signals().iter().any(|s| s.value_type().text().starts_with("[State;")), "a signal that is an array of State");
     assert_eq!(module.analog_blocks().len(), 1, "one analog block");
 }
 
@@ -446,82 +446,82 @@ mod f64_eval {
     use std::collections::BTreeMap;
 
     #[derive(Clone, Copy)]
-    pub enum V {
-        F(f64),
-        B(bool),
+    pub enum StandardValue {
+        Float(f64),
+        Boolean(bool),
     }
 
     /// Evaluates a function body of the standard library over `f64` and `bool` values.
     pub struct BodyEvaluator;
 
     impl BodyEvaluator {
-        fn num(v: V) -> f64 {
+        fn number(v: StandardValue) -> f64 {
             match v {
-                V::F(x) => x,
-                V::B(_) => panic!("a number was expected"),
+                StandardValue::Float(x) => x,
+                StandardValue::Boolean(_) => panic!("a number was expected"),
             }
         }
 
-        fn truth(v: V) -> bool {
+        fn truth(v: StandardValue) -> bool {
             match v {
-                V::B(b) => b,
-                V::F(_) => panic!("a bool was expected"),
+                StandardValue::Boolean(b) => b,
+                StandardValue::Float(_) => panic!("a bool was expected"),
             }
         }
 
-        pub fn block(b: &Block, env: &mut BTreeMap<String, V>) -> V {
-            let mut last = V::F(f64::NAN);
-            for stmt in &b.stmts {
+        pub fn block(b: &SyntaxBlock, env: &mut BTreeMap<String, StandardValue>) -> StandardValue {
+            let mut last = StandardValue::Float(f64::NAN);
+            for stmt in &b.statements {
                 match &stmt.kind {
-                    StmtKind::Let { pat, init: Some(init), .. } => {
-                        let PatKind::Ident { name, .. } = &pat.kind else { panic!("a plain `let` name") };
-                        let v = BodyEvaluator::expr(init, env);
+                    SyntaxStatementKind::Let { pattern: pat, initial_value: Some(init), .. } => {
+                        let SyntaxPatternKind::Identifier { name, .. } = &pat.kind else { panic!("a plain `let` name") };
+                        let v = BodyEvaluator::expression(init, env);
                         env.insert(name.name.clone(), v);
                     }
-                    StmtKind::Expr { expr: e, semi: false } => last = BodyEvaluator::expr(e, env),
+                    SyntaxStatementKind::Expression { expression: e, semi: false } => last = BodyEvaluator::expression(e, env),
                     other => panic!("unsupported statement {other:?}"),
                 }
             }
             last
         }
 
-        pub fn expr(e: &Expr, env: &mut BTreeMap<String, V>) -> V {
+        pub fn expression(e: &SyntaxExpression, env: &mut BTreeMap<String, StandardValue>) -> StandardValue {
             match &e.kind {
-                ExprKind::Lit(Lit { kind: LitKind::Float { value, .. }, .. }) => V::F(*value),
-                ExprKind::Lit(Lit { kind: LitKind::Int(t), .. }) => V::F(t.parse().expect("an integer literal")),
-                ExprKind::Path(p) if p.segments.len() == 1 => *env.get(&p.segments[0].ident.name).unwrap_or_else(|| panic!("unbound `{}`", p.segments[0].ident.name)),
-                ExprKind::Paren(inner) => BodyEvaluator::expr(inner, env),
-                ExprKind::Block(b) => BodyEvaluator::block(b, env),
-                ExprKind::Unary { op: UnOp::Not, expr: inner } => V::B(!BodyEvaluator::truth(BodyEvaluator::expr(inner, env))),
-                ExprKind::Unary { op: UnOp::Neg, expr: inner } => V::F(-BodyEvaluator::num(BodyEvaluator::expr(inner, env))),
-                ExprKind::MethodCall { recv, method, args, .. } if args.is_empty() => {
-                    let x = BodyEvaluator::num(BodyEvaluator::expr(recv, env));
-                    V::F(match method.name.as_str() {
+                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Float { value, .. }, .. }) => StandardValue::Float(*value),
+                SyntaxExpressionKind::Literal(Literal { kind: LiteralKind::Integer(t), .. }) => StandardValue::Float(t.parse().expect("an integer literal")),
+                SyntaxExpressionKind::Path(p) if p.segments.len() == 1 => *env.get(&p.segments[0].identifier.name).unwrap_or_else(|| panic!("unbound `{}`", p.segments[0].identifier.name)),
+                SyntaxExpressionKind::Parenthesized(inner) => BodyEvaluator::expression(inner, env),
+                SyntaxExpressionKind::Block(b) => BodyEvaluator::block(b, env),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: inner } => StandardValue::Boolean(!BodyEvaluator::truth(BodyEvaluator::expression(inner, env))),
+                SyntaxExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => StandardValue::Float(-BodyEvaluator::number(BodyEvaluator::expression(inner, env))),
+                SyntaxExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } if args.is_empty() => {
+                    let x = BodyEvaluator::number(BodyEvaluator::expression(recv, env));
+                    StandardValue::Float(match method.name.as_str() {
                         "abs" => x.abs(),
                         "ln" => x.ln(),
                         other => panic!("unsupported method {other}"),
                     })
                 }
-                ExprKind::If { cond, then, else_ } => {
-                    if BodyEvaluator::truth(BodyEvaluator::expr(cond, env)) {
+                SyntaxExpressionKind::If { condition: cond, then, else_ } => {
+                    if BodyEvaluator::truth(BodyEvaluator::expression(cond, env)) {
                         BodyEvaluator::block(then, env)
                     } else {
-                        BodyEvaluator::expr(else_.as_deref().expect("an `else`"), env)
+                        BodyEvaluator::expression(else_.as_deref().expect("an `else`"), env)
                     }
                 }
-                ExprKind::Binary { op, lhs, rhs } => {
-                    let (l, r) = (BodyEvaluator::expr(lhs, env), BodyEvaluator::expr(rhs, env));
+                SyntaxExpressionKind::Binary { op, left: lhs, right: rhs } => {
+                    let (l, r) = (BodyEvaluator::expression(lhs, env), BodyEvaluator::expression(rhs, env));
                     match op {
-                        BinOp::And => V::B(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
-                        BinOp::Or => V::B(BodyEvaluator::truth(l) || BodyEvaluator::truth(r)),
-                        BinOp::Add => V::F(BodyEvaluator::num(l) + BodyEvaluator::num(r)),
-                        BinOp::Sub => V::F(BodyEvaluator::num(l) - BodyEvaluator::num(r)),
-                        BinOp::Mul => V::F(BodyEvaluator::num(l) * BodyEvaluator::num(r)),
-                        BinOp::Div => V::F(BodyEvaluator::num(l) / BodyEvaluator::num(r)),
-                        BinOp::Lt => V::B(BodyEvaluator::num(l) < BodyEvaluator::num(r)),
-                        BinOp::Le => V::B(BodyEvaluator::num(l) <= BodyEvaluator::num(r)),
-                        BinOp::Gt => V::B(BodyEvaluator::num(l) > BodyEvaluator::num(r)),
-                        BinOp::Ge => V::B(BodyEvaluator::num(l) >= BodyEvaluator::num(r)),
+                        BinaryOperator::And => StandardValue::Boolean(BodyEvaluator::truth(l) && BodyEvaluator::truth(r)),
+                        BinaryOperator::Or => StandardValue::Boolean(BodyEvaluator::truth(l) || BodyEvaluator::truth(r)),
+                        BinaryOperator::Add => StandardValue::Float(BodyEvaluator::number(l) + BodyEvaluator::number(r)),
+                        BinaryOperator::Sub => StandardValue::Float(BodyEvaluator::number(l) - BodyEvaluator::number(r)),
+                        BinaryOperator::Mul => StandardValue::Float(BodyEvaluator::number(l) * BodyEvaluator::number(r)),
+                        BinaryOperator::Div => StandardValue::Float(BodyEvaluator::number(l) / BodyEvaluator::number(r)),
+                        BinaryOperator::LessThan => StandardValue::Boolean(BodyEvaluator::number(l) < BodyEvaluator::number(r)),
+                        BinaryOperator::LessEqual => StandardValue::Boolean(BodyEvaluator::number(l) <= BodyEvaluator::number(r)),
+                        BinaryOperator::GreaterThan => StandardValue::Boolean(BodyEvaluator::number(l) > BodyEvaluator::number(r)),
+                        BinaryOperator::GreaterEqual => StandardValue::Boolean(BodyEvaluator::number(l) >= BodyEvaluator::number(r)),
                         other => panic!("unsupported operator {other:?}"),
                     }
                 }
@@ -533,11 +533,11 @@ mod f64_eval {
 }
 
 #[test]
-fn pnjlim_follows_ngspice_devpnjlim_branch_by_branch() {
+fn pnjlim_follows_ngspice_device_pnjlim_branch_by_branch() {
     // F4: every branch of the ngspice `DEVpnjlim` as ngspice devsup.c has it, evaluated on
     // the body of `std::analog::pnjlim` as shipped.
     use std::collections::BTreeMap;
-    let file = piperine_lang::msl::parser::SourceParser::parse(&std::fs::read_to_string(StdDesign::std_dir().join("analog.msl")).expect("analog.msl")).file;
+    let file = piperine_lang::msl::parser::SourceParser::parse(&std::fs::read_to_string(StdDesign::std_directory().join("analog.msl")).expect("analog.msl")).file;
     let body = file
         .items
         .iter()
@@ -547,10 +547,10 @@ fn pnjlim_follows_ngspice_devpnjlim_branch_by_branch() {
         })
         .expect("analog.msl declares pnjlim with a body");
     let run = |new: f64, old: f64| -> f64 {
-        let mut env = BTreeMap::from([("new".to_string(), f64_eval::V::F(new)), ("old".to_string(), f64_eval::V::F(old)), ("nvt".to_string(), f64_eval::V::F(0.025)), ("vcrit".to_string(), f64_eval::V::F(0.6))]);
+        let mut env = BTreeMap::from([("new".to_string(), f64_eval::StandardValue::Float(new)), ("old".to_string(), f64_eval::StandardValue::Float(old)), ("nvt".to_string(), f64_eval::StandardValue::Float(0.025)), ("vcrit".to_string(), f64_eval::StandardValue::Float(0.6))]);
         match f64_eval::BodyEvaluator::block(&body, &mut env) {
-            f64_eval::V::F(x) => x,
-            f64_eval::V::B(_) => panic!("pnjlim returns a number"),
+            f64_eval::StandardValue::Float(x) => x,
+            f64_eval::StandardValue::Boolean(_) => panic!("pnjlim returns a number"),
         }
     };
     let (vt, vcrit) = (0.025_f64, 0.6_f64);
@@ -584,9 +584,9 @@ fn tgate_places_two_tran() {
     let calls = StdDeclarations::calls_named(&design, tgate, "Tran");
     assert_eq!(calls.len(), 2, "Tgate places two Tran");
     for call in calls {
-        let ExprKind::Call { callee, .. } = call.kind() else { unreachable!() };
-        let Resolution::Decl(id) = design.expr(*callee).resolution() else { panic!("Tran resolves to a declaration") };
-        assert_eq!(design.decl(id).qualified_name(), tran.qualified_name());
+        let BodyExpressionKind::Call { callee, .. } = call.kind() else { unreachable!() };
+        let PomResolution::Declaration(id) = design.expression(*callee).resolution() else { panic!("Tran resolves to a declaration") };
+        assert_eq!(design.declaration(id).qualified_name(), tran.qualified_name());
     }
 }
 
@@ -595,7 +595,7 @@ fn a_std_path_names_the_same_declaration() {
     let design = Design::builder().source("top.msl", "fn f(a: std::nets::Strength, b: Strength) { }\n").build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     let wire = design.std_crate().find("nets::Strength").expect("std declares Strength in nets");
-    let uses: Vec<String> = wire.references().iter().filter_map(|r| if let Reference::Path(p) = r { Some(p.text().to_string()) } else { None }).collect();
+    let uses: Vec<String> = wire.references().iter().filter_map(|r| if let ReflectedReference::Path(p) = r { Some(p.text().to_string()) } else { None }).collect();
     assert!(uses.iter().any(|t| t == "std::nets::Strength"), "the long path resolves to Strength: {uses:?}");
     assert!(uses.iter().any(|t| t == "Strength"), "the single name resolves to Strength: {uses:?}");
 }
@@ -606,11 +606,11 @@ fn transient_is_the_kind_and_tran_the_module() {
         .source("top.msl", "nature Line { value: Driven }\nimpl Resolve<Driven> for Line { fn resolve<const N: usize>(d: [Driven; N]) -> Driven { Driven::strongest(d) } }\nmodule M(a: Line, b: Line, in en: Bit) { let k = analysis(Analysis::Transient); let g = Tran(a, b, en); }\n")
         .build();
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
-    let tran = StdDeclarations::resolved_decl(&design, "Tran").expect("Tran resolves to a declaration");
-    assert!(tran.as_module().is_some() && tran.krate().is_std());
+    let tran = StdDeclarations::resolved_declaration(&design, "Tran").expect("Tran resolves to a declaration");
+    assert!(tran.as_module().is_some() && tran.owning_crate().is_std());
     assert_eq!(tran.file().name(), "nets.msl");
-    let kind = design.root_crate().decls().into_iter().flat_map(|d| d.exprs()).find(|e| e.text() == "Analysis::Transient").expect("the model writes Analysis::Transient");
-    assert!(matches!(kind.resolution(), Resolution::Decl(_)), "{:?}", kind.resolution());
+    let kind = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text() == "Analysis::Transient").expect("the model writes Analysis::Transient");
+    assert!(matches!(kind.resolution(), PomResolution::Declaration(_)), "{:?}", kind.resolution());
 }
 
 #[test]
@@ -746,7 +746,7 @@ fn embedded_list_names_every_file_once() {
     let design = StdDesign::embedded();
     let names: Vec<String> = design.std_crate().files().iter().map(|f| f.name().rsplit('/').next().unwrap().to_string()).collect();
     assert_eq!(names[0], "lib.msl", "the root is first");
-    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_dir()).expect("the std directory exists").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".msl")).collect();
+    let mut on_disk: Vec<String> = std::fs::read_dir(StdDesign::std_directory()).expect("the std directory exists").map(|e| e.expect("entry").file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".msl")).collect();
     on_disk.sort();
     let mut sorted = names.clone();
     sorted.sort();
@@ -772,7 +772,7 @@ fn every_item_but_the_intrinsics_has_a_body() {
     let design = StdDesign::embedded();
     let engine = StdSpecIndex::engine_table();
     let mut bodiless = Vec::new();
-    for decl in design.std_crate().decls() {
+    for decl in design.std_crate().declarations() {
         if let Some(f) = decl.as_function() {
             let name = StdDesign::engine_name(decl).unwrap_or_else(|| "?".to_string());
             // a function of a trait without a body is an item every `impl` defines (§3.7.4)
@@ -797,8 +797,8 @@ fn intrinsics_are_exactly_the_engine_table() {
     // the intrinsic functions, modules (the core modules, code-clarity T107), structs (`Range`, `Iterator`, T110) and the
     // `impl`s whose methods are intrinsic (the numbers and `bool`, T112; `Option`, arrays, ranges and iterators, T113), one
     // row each
-    let intrinsic = |d: &piperine_lang::pom::Decl<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
-    let intrinsics: BTreeSet<String> = design.std_crate().decls().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
+    let intrinsic = |d: &piperine_lang::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
+    let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
     assert_eq!(intrinsics.len(), 39);
 }
@@ -809,12 +809,12 @@ fn every_intrinsic_reads_a_str() {
     let design = StdDesign::embedded();
     let reading = StdSpecIndex::engine_items_reading_a_str();
     let mut without = Vec::new();
-    for decl in design.std_crate().decls() {
+    for decl in design.std_crate().declarations() {
         let Some(f) = decl.as_function().filter(|f| f.is_intrinsic()) else { continue };
         if !decl.name().is_some_and(|name| reading.contains(name)) {
             continue;
         }
-        if !f.params().iter().any(|p| p.ty().is_some_and(|t| t.text().contains("str"))) {
+        if !f.params().iter().any(|p| p.value_type().is_some_and(|t| t.text().contains("str"))) {
             without.push(decl.qualified_name());
         }
     }
@@ -930,7 +930,7 @@ fn no_pom_test_was_removed() {
 fn std_holds_no_removed_form() {
     // VS-08 AC 1 (§1.2.6, §1.4.6, §1.5.12): the files of `std` write no `&` borrow, no `*x` dereference, no `mut`,
     // no `Clone` or `Copy` and no lifetime; the drives of a resolved net are an array under a const parameter.
-    for entry in std::fs::read_dir(StdDesign::std_dir()).expect("the std directory") {
+    for entry in std::fs::read_dir(StdDesign::std_directory()).expect("the std directory") {
         let path = entry.expect("an entry").path();
         let text = std::fs::read_to_string(&path).expect("a std file");
         for (number, line) in text.lines().enumerate() {
@@ -940,7 +940,7 @@ fn std_holds_no_removed_form() {
             }
         }
     }
-    let nets = std::fs::read_to_string(StdDesign::std_dir().join("nets.msl")).expect("nets.msl");
+    let nets = std::fs::read_to_string(StdDesign::std_directory().join("nets.msl")).expect("nets.msl");
     for item in ["pub fn strongest<const N: usize>(d: [Driven; N]) -> Driven", "pub fn sum<const N: usize>(d: [f64; N]) -> f64"] {
         assert!(nets.contains(item), "nets.msl holds `{item}`");
     }
@@ -1019,10 +1019,10 @@ struct GroupItems;
 
 impl GroupItems {
     /// The declaration the callee `name` (with or without a turbofish) of the root crate resolves to.
-    fn resolved<'d>(design: &'d Design, name: &str) -> Option<piperine_lang::pom::Decl<'d>> {
-        let expr = design.root_crate().decls().into_iter().flat_map(|d| d.exprs()).find(|e| e.text().split("::<").next() == Some(name) && matches!(e.resolution(), Resolution::Decl(_)))?;
+    fn resolved<'d>(design: &'d Design, name: &str) -> Option<piperine_lang::pom::Declaration<'d>> {
+        let expr = design.root_crate().declarations().into_iter().flat_map(|d| d.expressions()).find(|e| e.text().split("::<").next() == Some(name) && matches!(e.resolution(), PomResolution::Declaration(_)))?;
         match expr.resolution() {
-            Resolution::Decl(id) => Some(design.decl(id)),
+            PomResolution::Declaration(id) => Some(design.declaration(id)),
             _ => None,
         }
     }
@@ -1036,7 +1036,7 @@ fn each_generics_group_item_resolves_to_its_std_declaration() {
     assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
     for (name, file) in GENERICS_GROUP {
         let decl = GroupItems::resolved(&design, name).unwrap_or_else(|| panic!("`{name}` resolves to a declaration"));
-        assert!(decl.krate().is_std(), "`{name}` is declared in std");
+        assert!(decl.owning_crate().is_std(), "`{name}` is declared in std");
         assert_eq!(decl.file().name().rsplit('/').next(), Some(file), "`{name}` is declared in {file}");
         assert!(decl.as_module().is_some() || decl.as_function().is_some_and(|f| !f.is_intrinsic()), "`{name}` has a source body");
     }

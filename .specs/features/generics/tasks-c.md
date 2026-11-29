@@ -938,7 +938,7 @@ Proof: run typesmodel | test an_unreached_generic_module_with_an_error_fails_the
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 
 **C78** - The forms of phases D and E stay `P0001` naming the form. (GN-29, AC 2; T81)
-Proof: run typesgen | test phase_d_and_e_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C79** - The 7 ngspice twins print the bytes they printed before. (GN-30, AC 1; every batch)
 Proof: run twins | test every_twin_prints_the_bytes_it_printed_before_the_move ... ok
@@ -960,7 +960,7 @@ Proof: run bookcheatsheet | test the_body_items_card_runs_with_its_generation ..
 Proof: run bookcorestd | test the_register_with_a_setup_check_runs ... ok
 Proof: run bookmodules | test the_lowpass_module_runs_over_the_generic_integrator ... ok
 Proof: run bookmodules | test the_pi_controller_runs_with_its_generic_idt ... ok
-Proof: run galleries | test the_fences_generics_phase_c_lifted_are_checked ... ok
+Proof: run galleries | test galleries::the_generic_module_fences_are_checked ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C83** - A chain of growing module arguments is `E0341` naming the module. (Edge case; T65)

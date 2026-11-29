@@ -3,8 +3,8 @@
 //! by a callee's definition (AS-08) and `inst.name` (AS-11). Every source is a few lines checked
 //! over the embedded standard library; every expectation is the rule cited at its assertion.
 
-use piperine_lang::pom::{Design, ExprId};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::pom::{Design, BodyExpressionId};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
 /// A module whose result reads only its own carrier, so it goes through an unknown (§8.3.5).
@@ -22,8 +22,8 @@ fn feedback_through_an_unknown_of_a_module_is_accepted() {
         let src = format!("{TWICE}{INTEG}module Top() {{ {body} }}");
         let design = CheckedSource::standard_design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{body}: {:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-        let reads: Vec<ExprId> = (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| types.ty(*e).is_some() && src[design.expr_node(*e).span.range()] == *"y").collect();
-        assert!(!reads.is_empty() && reads.iter().all(|e| types.ty(*e) == Some(&Ty::F64)), "{body}: `y` reads as the declared result type f64");
+        let reads: Vec<BodyExpressionId> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && src[design.expression_node(*e).span.range()] == *"y").collect();
+        assert!(!reads.is_empty() && reads.iter().all(|e| types.value_type(*e) == Some(&CheckedType::F64)), "{body}: `y` reads as the declared result type f64");
     }
 }
 
@@ -87,23 +87,23 @@ fn a_discrete_argument_read_by_a_callee_definition_is_accepted() {
 const CELL: &str = "module Cell(a: Electrical) {\n    pub signal mid: Electrical;\n    pub signal state: Bit<u8> = 0;\n    pub r: f64 = 2.0;\n    pub let e = r * 2.0;\n    hidden: f64 = 1.0;\n    signal inner: Electrical;\n}\n";
 
 #[test]
-fn inst_name_types_as_the_pub_item() {
+fn instance_name_types_as_the_pub_item() {
     // AS-11 AC 1 to 4 (§8.2.8): `c.mid` is the child's node (a probe takes it), `c.state` the child's
     // carrier of `Bit<u8>` (read by `known_or`, it is a `u8`), `c.r` the child's param (an `f64`) and
     // `c.e` the child's `let` (the type of its value, an `f64`): each types as the item itself.
     let src = format!("{CELL}module Top(a: Electrical) {{\n    let c = Cell(a);\n    let z = c.r;\n    let w = c.e;\n}}\nanalog for Top {{ v(a) +> v(c.mid) + (c.state as f64) + z + w; }}");
     let design = CheckedSource::standard_design_of(&src);
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-    let typed_as = |text: &str| -> Vec<Option<Ty>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| src.get(design.expr_node(*e).span.range()) == Some(text) && matches!(design.expr_node(*e).kind, piperine_lang::pom::ExprKind::Field { .. })).map(|e| types.ty(e).cloned()).collect() };
+    let typed_as = |text: &str| -> Vec<Option<CheckedType>> { (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| src.get(design.expression_node(*e).span.range()) == Some(text) && matches!(design.expression_node(*e).kind, piperine_lang::pom::BodyExpressionKind::Field { .. })).map(|e| types.value_type(e).cloned()).collect() };
     assert!(!typed_as("c.r").is_empty(), "the read of `c.r` is in the design");
-    assert!(typed_as("c.r").iter().all(|t| *t == Some(Ty::F64)), "the param `r` reads as f64");
-    assert!(typed_as("c.e").iter().all(|t| *t == Some(Ty::F64)), "the let `e` reads as f64");
-    assert!(typed_as("c.mid").iter().all(|t| matches!(t, Some(Ty::Node(_)))), "the node `mid` reads as a node");
-    assert!(typed_as("c.state").iter().all(|t| *t == Some(Ty::UInt(8))), "the carrier `state` reads as its value, a u8");
+    assert!(typed_as("c.r").iter().all(|t| *t == Some(CheckedType::F64)), "the param `r` reads as f64");
+    assert!(typed_as("c.e").iter().all(|t| *t == Some(CheckedType::F64)), "the let `e` reads as f64");
+    assert!(typed_as("c.mid").iter().all(|t| matches!(t, Some(CheckedType::Node(_)))), "the node `mid` reads as a node");
+    assert!(typed_as("c.state").iter().all(|t| *t == Some(CheckedType::UnsignedInteger(8))), "the carrier `state` reads as its value, a u8");
 }
 
 #[test]
-fn inst_name_of_an_item_that_is_not_pub_is_e0343() {
+fn instance_name_of_an_item_that_is_not_pub_is_e0343() {
     // AS-11 AC 5 (§8.2.8): `hidden` is a param and `inner` a node of `Cell`, neither `pub`: each read
     // is `E0343` naming the item, at the item's name.
     for item in ["hidden", "inner"] {
@@ -170,9 +170,9 @@ fn changed_and_prev_of_a_param_type_as_an_event_and_the_params_type() {
     let src = "module Top(a: Electrical) { r: f64 = 2.0; }\nanalog for Top { v(a) +> r.prev(); }\ndigital for Top { on r.changed() { emit(\"c\", p: r.prev()); } }";
     let design = CheckedSource::standard_design_of(src);
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-    let typed_as = |text: &str| -> Vec<Option<Ty>> { (0..design.expr_count()).map(|i| ExprId(i as u32)).filter(|e| src.get(design.expr_node(*e).span.range()) == Some(text) && types.ty(*e).is_some()).map(|e| types.ty(e).cloned()).collect() };
-    assert!(typed_as("r.changed()").iter().all(|t| *t == Some(Ty::Event)), "an event");
-    assert!(!typed_as("r.prev()").is_empty() && typed_as("r.prev()").iter().all(|t| *t == Some(Ty::F64)), "the param's type");
+    let typed_as = |text: &str| -> Vec<Option<CheckedType>> { (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| src.get(design.expression_node(*e).span.range()) == Some(text) && types.value_type(*e).is_some()).map(|e| types.value_type(e).cloned()).collect() };
+    assert!(typed_as("r.changed()").iter().all(|t| *t == Some(CheckedType::Event)), "an event");
+    assert!(!typed_as("r.prev()").is_empty() && typed_as("r.prev()").iter().all(|t| *t == Some(CheckedType::F64)), "the param's type");
 }
 
 #[test]

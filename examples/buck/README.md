@@ -148,5 +148,12 @@ cargo test -p piperine --test buck_scenarios --test book_buck
 ```
 
 They take about half an hour in a debug build (`buck_scenarios` alone 25 to 90 minutes; all of its 61 tests
-passed on the last on-demand run). To check that they still compile without running them, add
-`--no-run` to each line.
+passed on the last on-demand run). To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
+`test = false` target), run the same four lines with `--no-run`; the build gate of a task that renames or removes an item runs them:
+
+```sh
+cargo test -p piperine-parity --test buck_whole --test buck_dpwm --test buck_control --test buck_boundary --test buck_power --test buck_supervisor --test buck_closed_loop --no-run
+cargo test -p piperine-api --test buck_long --no-run
+cargo test -p piperine-cli --test buck --test book_buck --no-run
+cargo test -p piperine --test buck_scenarios --test book_buck --no-run
+```

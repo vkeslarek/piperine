@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 
 
-use piperine_lang::msl::lexer::{Kw, Lexer, Punct, Token};
+use piperine_lang::msl::lexer::{Keyword, Lexer, Punctuation, Token};
 use piperine_lang_fixtures::spec_corpus::{BlockClass, SpecCorpus};
 use piperine_lang_fixtures::spec_tables::SpecTables;
 
@@ -103,12 +103,12 @@ impl Specification {
         let (mut called, mut declared) = (BTreeMap::new(), BTreeSet::new());
         // A `compile_fail` fence shows what is rejected; it catalogues nothing.
         for block in SpecCorpus::corpus().into_iter().filter(|b| b.class != BlockClass::CompileFail) {
-            let (tokens, _) = Lexer::lex(&block.text);
+            let (tokens, _) = Lexer::tokenize(&block.text);
             for w in tokens.windows(3) {
-                if let (Token::Punct(Punct::Dot), Token::Ident(n), Token::Punct(Punct::LParen)) = (&w[0].0, &w[1].0, &w[2].0) {
+                if let (Token::Punctuation(Punctuation::Dot), Token::Identifier(n), Token::Punctuation(Punctuation::LeftParenthesis)) = (&w[0].0, &w[1].0, &w[2].0) {
                     called.entry(n.clone()).or_insert_with(|| format!("{}:{}", block.file, block.line));
                 }
-                if let (Token::Kw(Kw::Fn), Token::Ident(n)) = (&w[0].0, &w[1].0) {
+                if let (Token::Keyword(Keyword::Fn), Token::Identifier(n)) = (&w[0].0, &w[1].0) {
                     declared.insert(n.clone());
                 }
             }
@@ -152,7 +152,7 @@ fn every_error_code_is_defined_exactly_once() {
 const RETIRED_CODES: [&str; 8] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456"];
 
 #[test]
-fn b1_counts_58_constructs() {
+fn construct_counts_58_constructs() {
     // POL-08 AC 8, amended by explicit-unknowns (replaces `b1_still_counts_65_constructs`): the
     // literal `Unknown`, the contextual keyword `resolve` and the method `level` leave, so the
     // count and the rows agree at 62 (60 since generics phase D: `m` and `dtemp` left, 58 since code-clarity T123:
@@ -192,7 +192,7 @@ fn every_method_called_in_a_spec_fence_is_catalogued() {
 }
 
 #[test]
-fn appendix_h_is_in_the_file_map_and_nav() {
+fn appendix_methods_is_in_the_file_map_and_navigation() {
     // POL-02 AC 4.
     let map = SpecTables::section(&Specification::page("index.md"), "### 0.8");
     assert!(map.contains("appendix_h_library.md"), "§0.8 lists the file");
@@ -202,7 +202,7 @@ fn appendix_h_is_in_the_file_map_and_nav() {
 }
 
 #[test]
-fn b36_rows_carry_a_code_and_a_replacement() {
+fn error_code_rows_carry_a_code_and_a_replacement() {
     // POL-01 AC 3: the code sits in the second cell, the replacement in the
     // third, and no first cell is a code (the parse-phase fixture guard of
     // `msl_errors` scrapes first cells).

@@ -11,15 +11,15 @@ use super::AnalogLowering;
 use piperine_ir::{ValueEnvironment, Expression, ExpressionId as LoweredExpr, LevelPart, IrOrigin, SessionParameter, ValueType};
 
 use crate::elab::value::compound::Pair;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
-use crate::pom::ExprId;
+use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `simparam` call read as a value: the packed `Option<f64>` read; `None` after a diagnostic.
-    pub(super) fn lower_simparam(&mut self, scope: &mut Scope, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_simparam(&mut self, scope: &mut ElaboratorScope, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let [name] = args else { return None };
-        let span = self.state.design.expr_node(*name).span;
+        let span = self.state.design.expression_node(*name).span;
         let Some(text) = self.digital().text_of(scope, *name) else {
             self.refuse(scope.values.file, span, ValueForm::SimparamNameThatIsNotTextLiteral);
             return None;
@@ -35,14 +35,14 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The pair an `Option` operation reads of a `simparam` call: each half unpacked from the read.
-    pub(in crate::elab) fn lower_session_pair(&mut self, scope: &mut Scope, call: ExprId, origin: IrOrigin) -> Option<Pair> {
-        let crate::pom::ExprKind::Call { args, .. } = self.state.design.expr_node(call).kind.clone() else { return None };
-        let args: Vec<ExprId> = args.iter().map(|a| a.value).collect();
+    pub(in crate::elab) fn lower_session_pair(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, origin: IrOrigin) -> Option<Pair> {
+        let crate::pom::BodyExpressionKind::Call { arguments: args, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
+        let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
         let packed = self.lower_simparam(scope, &args, origin.clone())?;
         let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
         let packed = self.lower_simparam(scope, &args, origin.clone())?;
         let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, ValueType::F64, origin);
-        Some(Pair { is, val, literal: None })
+        Some(Pair { is, value: val, literal: None })
     }
 }
 
@@ -51,7 +51,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// (`temp`) and `None` otherwise (§8.5.2). It packs the two environment reads of `lower_temperature_pair`.
     pub(super) fn lower_temperature(&mut self, origin: IrOrigin) -> LoweredExpr {
         let pair = self.lower_temperature_pair(origin.clone());
-        self.emit(Expression::OptionPack { is: pair.is, value: pair.val }, ValueType::Option(Box::new(ValueType::F64)), origin)
+        self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, ValueType::Option(Box::new(ValueType::F64)), origin)
     }
 
     /// The two halves an `Option` operation reads of a `temperature()` call: whether the run set its temperature, and
@@ -59,6 +59,6 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elab) fn lower_temperature_pair(&mut self, origin: IrOrigin) -> Pair {
         let is = self.emit(Expression::Environment(ValueEnvironment::TemperatureGiven), ValueType::Bool, origin.clone());
         let val = self.emit(Expression::Environment(ValueEnvironment::Temperature), ValueType::F64, origin);
-        Pair { is, val, literal: None }
+        Pair { is, value: val, literal: None }
     }
 }

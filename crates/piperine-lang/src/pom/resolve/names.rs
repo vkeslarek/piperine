@@ -5,37 +5,37 @@
 //! Lookup order for a single-segment name: the scope stack (innermost first),
 //! then the items and imports of the enclosing namespace, the prelude
 //! sources and last the built-in table. A multi-segment path resolves segment
-//! by segment through `Ctx::walk`.
+//! by segment through `ResolveContext::walk`.
 
 use super::super::builtin::BuiltinKind;
 use std::collections::BTreeSet;
 
-use super::super::body::{BehaviorKind, BlockNode, ExprKind, GenericArgNode, GenericArgsNode, PatKind, StmtKind, TypeKind};
-use super::super::decl::{DeclKind, FieldsForm, FnParamData, GenerationData, GenericParamData, NatureFieldNode};
+use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
+use super::super::decl::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData, NatureFieldNode};
 use super::super::decl::BehaviorData;
-use super::super::ids::{DeclId, ExprId, PatId, PathId, StmtId, TypeId};
-use super::super::resolution::Resolution;
+use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::super::resolution::PomResolution;
 use super::behaviors::BehaviorBinding;
 use super::imports::{Prefer, Visit, WalkError};
-use super::{Ctx, Output};
+use super::{ResolveContext, Output};
 
 /// One level of the scope stack.
 #[derive(Debug, Clone)]
-enum Frame {
+enum NameFrame {
     /// The generic parameters that are children of this declaration.
-    Generics(DeclId),
+    Generics(DeclarationId),
     /// What `Self` names here.
-    SelfTy(Resolution),
+    SelfType(PomResolution),
     /// The members of this module: its ports, params, signals and body `let`s.
-    Module(DeclId),
+    Module(DeclarationId),
     /// Names bound one after another (a block's `let`s, a binder's pattern,
     /// a function's parameters): the latest of a repeated name wins.
-    Locals(Vec<(String, DeclId)>),
+    Locals(Vec<(String, DeclarationId)>),
     /// The items written in one block: visible in the whole block.
-    Items(Vec<(String, DeclId)>),
+    Items(Vec<(String, DeclarationId)>),
     /// The names the `use` items of one block bring in: visible in the whole
     /// block like its other items. A glob keeps the declaration it names.
-    Imports { named: Vec<(String, Resolution)>, globs: Vec<DeclId>, errored: Vec<String> },
+    Imports { named: Vec<(String, PomResolution)>, globs: Vec<DeclarationId>, errored: Vec<String> },
     /// An item nested in a block does not see the locals and generics around
     /// it, only the items of the blocks it sits in.
     Barrier,
@@ -43,212 +43,212 @@ enum Frame {
 
 /// The walk that resolves the paths of one declaration tree.
 pub(super) struct Names<'c, 'a> {
-    ctx: &'c Ctx<'a>,
+    context: &'c ResolveContext<'a>,
     out: &'c mut Output,
-    frames: Vec<Frame>,
+    frames: Vec<NameFrame>,
     /// The namespace the walk is inside.
-    ns: DeclId,
+    namespace: DeclarationId,
     /// Inside this many behavior blocks bound to no module: a name read
     /// there that finds nothing is not reported (the block already is).
     quiet: u32,
     /// The identifier patterns that are paths (they bind nothing).
-    path_pats: BTreeSet<PatId>,
+    path_patterns: BTreeSet<PatternId>,
 }
 
 impl Names<'_, '_> {
     /// Resolve every path of every declaration.
-    pub(super) fn resolve_all(ctx: &Ctx, out: &mut Output) {
-        for i in 0..ctx.design.decl_count() {
-            let id = DeclId(i as u32);
-            let data = ctx.design.decl_data(id);
+    pub(super) fn resolve_all(ctx: &ResolveContext, out: &mut Output) {
+        for i in 0..ctx.design.declaration_count() {
+            let id = DeclarationId(i as u32);
+            let data = ctx.design.declaration_data(id);
             if data.parent.is_none() {
-                let mut names = Names { ctx, out: &mut *out, frames: Vec::new(), ns: id, quiet: 0, path_pats: BTreeSet::new() };
-                names.decl(id);
+                let mut names = Names { context: ctx, out: &mut *out, frames: Vec::new(), namespace: id, quiet: 0, path_patterns: BTreeSet::new() };
+                names.declaration(id);
             }
         }
     }
 
-    fn decl(&mut self, id: DeclId) {
-        let design = self.ctx.design;
-        let data = design.decl_data(id);
-        self.frames.push(Frame::Generics(id));
+    fn declaration(&mut self, id: DeclarationId) {
+        let design = self.context.design;
+        let data = design.declaration_data(id);
+        self.frames.push(NameFrame::Generics(id));
         self.derives(&data.meta, data.file);
         match &data.kind {
-            DeclKind::Namespace(_) => {
-                let saved = std::mem::replace(&mut self.ns, id);
+            DeclarationKind::Namespace(_) => {
+                let saved = std::mem::replace(&mut self.namespace, id);
                 self.children(id);
-                self.ns = saved;
+                self.namespace = saved;
             }
-            DeclKind::Const(c) => {
-                self.ty(c.ty);
+            DeclarationKind::Const(c) => {
+                self.value_type(c.value_type);
                 if let Some(v) = c.value {
-                    self.expr(v);
+                    self.expression(v);
                 }
             }
-            DeclKind::Fn(f) => {
+            DeclarationKind::Fn(f) => {
                 let mut params = Vec::new();
                 for child in &data.children {
-                    let d = design.decl_data(*child);
-                    if matches!(d.kind, DeclKind::GenericParam(_) | DeclKind::FnParam(_)) {
-                        self.decl(*child);
+                    let d = design.declaration_data(*child);
+                    if matches!(d.kind, DeclarationKind::GenericParam(_) | DeclarationKind::FnParam(_)) {
+                        self.declaration(*child);
                     }
-                    if let (DeclKind::FnParam(_), Some(name)) = (&d.kind, &d.name) {
+                    if let (DeclarationKind::FnParam(_), Some(name)) = (&d.kind, &d.name) {
                         params.push((name.text.clone(), *child));
                     }
                 }
-                if let Some(ret) = f.ret {
-                    self.ty(ret);
+                if let Some(ret) = f.return_type {
+                    self.value_type(ret);
                 }
-                self.frames.push(Frame::Locals(params));
+                self.frames.push(NameFrame::Locals(params));
                 if let Some(w) = f.where_ {
-                    self.expr(w);
+                    self.expression(w);
                 }
                 if let Some(body) = &f.body {
                     self.block(body);
                 }
                 self.frames.pop();
             }
-            DeclKind::FnParam(FnParamData::Named { ty } | FnParamData::Variadic { ty }) => self.ty(*ty),
-            DeclKind::Field(f) => self.ty(f.ty),
-            DeclKind::Trait(t) => {
+            DeclarationKind::FnParam(FnParamData::Named { value_type: ty } | FnParamData::Variadic { value_type: ty }) => self.value_type(*ty),
+            DeclarationKind::Field(f) => self.value_type(f.value_type),
+            DeclarationKind::Trait(t) => {
                 for p in &t.supertraits {
                     self.path(*p, Prefer::Types);
                 }
-                self.frames.push(Frame::SelfTy(Resolution::Decl(id)));
+                self.frames.push(NameFrame::SelfType(PomResolution::Declaration(id)));
                 self.children(id);
                 self.frames.pop();
             }
-            DeclKind::Impl(i) => {
+            DeclarationKind::Impl(i) => {
                 if let Some(t) = i.trait_ {
                     self.path(t, Prefer::Types);
                 }
-                let self_res = match &design.type_node(i.self_ty).kind {
-                    TypeKind::Path(p) => self.path(*p, Prefer::Types),
+                let self_res = match &design.type_node(i.self_value_type).kind {
+                    BodyTypeKind::Path(p) => self.path(*p, Prefer::Types),
                     _ => {
-                        self.ty(i.self_ty);
-                        Resolution::Unresolved
+                        self.value_type(i.self_value_type);
+                        PomResolution::Unresolved
                     }
                 };
-                self.frames.push(Frame::SelfTy(self_res));
+                self.frames.push(NameFrame::SelfType(self_res));
                 self.children(id);
                 self.frames.pop();
             }
-            DeclKind::GenericParam(GenericParamData::Type { bounds, default }) => {
+            DeclarationKind::GenericParam(GenericParamData::Type { bounds, default }) => {
                 for b in bounds {
                     self.path(*b, Prefer::Types);
                 }
                 if let Some(d) = default {
-                    self.ty(*d);
+                    self.value_type(*d);
                 }
             }
-            DeclKind::GenericParam(GenericParamData::Const { ty, default }) => {
-                self.ty(*ty);
+            DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, default }) => {
+                self.value_type(*ty);
                 if let Some(d) = default {
-                    self.expr(*d);
+                    self.expression(*d);
                 }
             }
-            DeclKind::Nature(n) => {
+            DeclarationKind::Nature(n) => {
                 self.children(id);
                 for field in &n.fields {
                     match field {
-                        NatureFieldNode::Value { ty, .. } => self.ty(*ty),
+                        NatureFieldNode::Value { value_type: ty, .. } => self.value_type(*ty),
                         NatureFieldNode::Quantity(_) => {}
                     }
                 }
             }
-            DeclKind::Quantity(q) => {
+            DeclarationKind::Quantity(q) => {
                 // `access: v` introduces the accessor name: its path names the
                 // quantity, and is not a reference to look up.
-                for attr in &q.attrs {
+                for attr in &q.attributes {
                     if attr.name.text != "access" {
-                        self.expr(attr.value);
-                    } else if let ExprKind::Path(p) = &self.ctx.design.expr_node(attr.value).kind {
-                        self.out.segments.push((*p, 0, Resolution::Decl(id)));
+                        self.expression(attr.value);
+                    } else if let BodyExpressionKind::Path(p) = &self.context.design.expression_node(attr.value).kind {
+                        self.out.segments.push((*p, 0, PomResolution::Declaration(id)));
                     }
                 }
             }
-            DeclKind::Variant(v) => {
+            DeclarationKind::Variant(v) => {
                 self.children(id);
                 if let Some(d) = v.discriminant {
-                    self.expr(d);
+                    self.expression(d);
                 }
             }
-            DeclKind::Module(m) => {
-                self.frames.push(Frame::Module(id));
+            DeclarationKind::Module(m) => {
+                self.frames.push(NameFrame::Module(id));
                 self.children(id);
-                if let Some(ret) = m.ret {
-                    self.ty(ret);
+                if let Some(ret) = m.return_type {
+                    self.value_type(ret);
                 }
-                self.opt_expr(m.where_);
-                self.opt_expr(m.result);
+                self.optional_expression(m.where_);
+                self.optional_expression(m.result);
                 self.frames.pop();
             }
-            DeclKind::Port(p) => {
-                self.ty(p.ty);
-                self.opt_expr(p.default);
+            DeclarationKind::Port(p) => {
+                self.value_type(p.value_type);
+                self.optional_expression(p.default);
             }
-            DeclKind::Param(p) => {
-                self.ty(p.ty);
-                self.opt_expr(p.default);
-                self.opt_expr(p.where_);
+            DeclarationKind::Param(p) => {
+                self.value_type(p.value_type);
+                self.optional_expression(p.default);
+                self.optional_expression(p.where_);
             }
-            DeclKind::Signal(s) => {
-                self.ty(s.ty);
-                self.opt_expr(s.init);
+            DeclarationKind::Signal(s) => {
+                self.value_type(s.value_type);
+                self.optional_expression(s.initial_value);
             }
-            DeclKind::Let(l) => {
-                self.pat(l.pat);
-                self.expr(l.value);
+            DeclarationKind::Let(l) => {
+                self.pattern(l.pattern);
+                self.expression(l.value);
             }
-            DeclKind::Definition(d) => {
-                self.expr(d.place);
-                self.expr(d.value);
-                self.opt_expr(d.after);
+            DeclarationKind::Definition(d) => {
+                self.expression(d.place);
+                self.expression(d.value);
+                self.optional_expression(d.after);
             }
-            DeclKind::Generation(GenerationData::For { pat, iter, .. }) => {
-                self.expr(*iter);
-                self.pat(*pat);
+            DeclarationKind::Generation(GenerationData::For { pattern: pat, iter, .. }) => {
+                self.expression(*iter);
+                self.pattern(*pat);
                 let mut names = Vec::new();
                 self.bindings(*pat, &mut names);
-                self.frames.push(Frame::Locals(names));
+                self.frames.push(NameFrame::Locals(names));
                 self.children(id);
                 self.frames.pop();
             }
-            DeclKind::Generation(GenerationData::If { cond, .. }) => {
-                self.expr(*cond);
+            DeclarationKind::Generation(GenerationData::If { condition: cond, .. }) => {
+                self.expression(*cond);
                 self.children(id);
             }
-            DeclKind::Behavior(b) => self.behavior(id, b),
-            DeclKind::Reaction(r) => {
-                self.expr(r.event);
+            DeclarationKind::Behavior(b) => self.behavior(id, b),
+            DeclarationKind::Reaction(r) => {
+                self.expression(r.event);
                 self.block(&r.body);
             }
-            DeclKind::Struct(_) | DeclKind::Enum(_) => self.children(id),
-            DeclKind::Use(_)
-            | DeclKind::FnParam(_)
-            | DeclKind::Binding(_)
-            | DeclKind::Error => {}
+            DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.children(id),
+            DeclarationKind::Use(_)
+            | DeclarationKind::FnParam(_)
+            | DeclarationKind::Binding(_)
+            | DeclarationKind::Error => {}
         }
         self.frames.pop();
     }
 
     /// The names of `#[derive(..)]` resolve like a bound (App. H): to a
     /// built-in or a user trait; any other name is `E0161` at the name.
-    fn derives(&mut self, meta: &crate::pom::meta::Meta, file: crate::pom::FileId) {
-        use crate::pom::meta::{AttrArgNode, AttrInputNode};
-        let design = self.ctx.design;
-        for attr in &meta.attrs {
-            let AttrInputNode::List(args) = &attr.input else { continue };
+    fn derives(&mut self, meta: &crate::pom::meta::PomMetadata, file: crate::pom::FileId) {
+        use crate::pom::meta::{AttributeArgumentNode, AttributeInputNode};
+        let design = self.context.design;
+        for attr in &meta.attributes {
+            let AttributeInputNode::List(args) = &attr.input else { continue };
             if !matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == "derive") {
                 continue;
             }
             for arg in args {
-                let AttrArgNode::Path(p) = arg else { continue };
+                let AttributeArgumentNode::Path(p) = arg else { continue };
                 let node = design.path_node(*p);
                 let found = self.path(*p, Prefer::Types);
                 let is_trait = match found {
-                    Resolution::Builtin(b) => b.info().kind == BuiltinKind::Trait,
-                    Resolution::Decl(d) => matches!(design.decl_data(d).kind, DeclKind::Trait(_)),
+                    PomResolution::Builtin(b) => b.info().kind == BuiltinKind::Trait,
+                    PomResolution::Declaration(d) => matches!(design.declaration_data(d).kind, DeclarationKind::Trait(_)),
                     _ => continue,
                 };
                 if !is_trait {
@@ -263,158 +263,158 @@ impl Names<'_, '_> {
         }
     }
 
-    fn children(&mut self, id: DeclId) {
-        for child in &self.ctx.design.decl_data(id).children {
-            self.decl(*child);
+    fn children(&mut self, id: DeclarationId) {
+        for child in &self.context.design.declaration_data(id).children {
+            self.declaration(*child);
         }
     }
 
-    fn ty(&mut self, id: TypeId) {
-        match &self.ctx.design.type_node(id).kind {
-            TypeKind::Path(p) => {
+    fn value_type(&mut self, id: BodyTypeId) {
+        match &self.context.design.type_node(id).kind {
+            BodyTypeKind::Path(p) => {
                 self.path(*p, Prefer::Types);
             }
-            TypeKind::Array { elem, len } => {
-                self.ty(*elem);
-                self.expr(*len);
+            BodyTypeKind::Array { element: elem, len } => {
+                self.value_type(*elem);
+                self.expression(*len);
             }
-            TypeKind::Flip(inner) => self.ty(*inner),
-            TypeKind::Tuple(items) => {
+            BodyTypeKind::Flip(inner) => self.value_type(*inner),
+            BodyTypeKind::Tuple(items) => {
                 for t in items {
-                    self.ty(*t);
+                    self.value_type(*t);
                 }
             }
-            TypeKind::FnPtr { params, ret } => {
+            BodyTypeKind::FnPointer { params, return_type: ret } => {
                 for t in params.iter().chain(ret) {
-                    self.ty(*t);
+                    self.value_type(*t);
                 }
             }
-            TypeKind::Infer => {}
+            BodyTypeKind::Infer => {}
         }
     }
 
-    fn generic_args(&mut self, args: &GenericArgsNode) {
+    fn generic_arguments(&mut self, args: &GenericArgumentsNode) {
         match args {
-            GenericArgsNode::Angle { args, .. } => {
+            GenericArgumentsNode::Angle { arguments: args, .. } => {
                 for a in args {
                     match a {
-                        GenericArgNode::Type(t) => self.ty(*t),
-                        GenericArgNode::Const(e) => self.expr(*e),
+                        GenericArgumentNode::Type(t) => self.value_type(*t),
+                        GenericArgumentNode::Const(e) => self.expression(*e),
                     }
                 }
             }
-            GenericArgsNode::Paren { inputs, output, .. } => {
+            GenericArgumentsNode::Parenthesized { inputs, output, .. } => {
                 for t in inputs.iter().chain(output) {
-                    self.ty(*t);
+                    self.value_type(*t);
                 }
             }
         }
     }
 
     /// Can `res` start a longer path (`prefer` is `Head`: only a type-namespace item can)?
-    fn in_head(&self, prefer: Prefer, res: Resolution) -> bool {
+    fn in_head(&self, prefer: Prefer, res: PomResolution) -> bool {
         match res {
-            Resolution::Decl(d) if prefer == Prefer::Head => self.ctx.design.decl_data(d).kind.occupies().0,
+            PomResolution::Declaration(d) if prefer == Prefer::Head => self.context.design.declaration_data(d).kind.occupies().0,
             _ => true,
         }
     }
 
     /// A single name seen from here.
-    fn lookup(&self, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<Resolution> {
+    fn lookup(&self, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
         let mut hidden = false;
         for frame in self.frames.iter().rev() {
             match frame {
-                Frame::Barrier => hidden = true,
-                Frame::Items(items) => {
-                    if let Some((_, d)) = items.iter().find(|(n, d)| n == name && (prefer != Prefer::Head || self.ctx.design.decl_data(*d).kind.occupies().0)) {
-                        return Some(Resolution::Decl(*d));
+                NameFrame::Barrier => hidden = true,
+                NameFrame::Items(items) => {
+                    if let Some((_, d)) = items.iter().find(|(n, d)| n == name && (prefer != Prefer::Head || self.context.design.declaration_data(*d).kind.occupies().0)) {
+                        return Some(PomResolution::Declaration(*d));
                     }
                 }
-                Frame::Imports { named, globs, .. } => {
-                    if let Some((_, res)) = named.iter().find(|(n, res)| n == name && *res != Resolution::Unresolved && self.in_head(prefer, *res)) {
+                NameFrame::Imports { named, globs, .. } => {
+                    if let Some((_, res)) = named.iter().find(|(n, res)| n == name && *res != PomResolution::Unresolved && self.in_head(prefer, *res)) {
                         return Some(*res);
                     }
                     let mut found = None;
                     for target in globs {
-                        match (self.ctx.glob_member(*target, name, prefer, self.ns, visiting), found) {
+                        match (self.context.glob_member(*target, name, prefer, self.namespace, visiting), found) {
                             (Some(hit), None) => found = Some(hit),
                             (Some(hit), Some(first)) if hit != first => {
-                                self.ctx.ambiguous.set(true);
+                                self.context.ambiguous.set(true);
                                 return None;
                             }
                             _ => {}
                         }
                     }
                     if let Some(found) = found {
-                        return Some(Resolution::Decl(found));
+                        return Some(PomResolution::Declaration(found));
                     }
                 }
                 _ if hidden => {}
                 // A local is a value, but for a generic parameter: only a generic starts a longer path.
-                Frame::Locals(names) => {
-                    let head_ok = |d: &DeclId| prefer != Prefer::Head || matches!(self.ctx.design.decl_data(*d).kind, DeclKind::GenericParam(_));
+                NameFrame::Locals(names) => {
+                    let head_ok = |d: &DeclarationId| prefer != Prefer::Head || matches!(self.context.design.declaration_data(*d).kind, DeclarationKind::GenericParam(_));
                     if let Some((_, d)) = names.iter().rev().find(|(n, d)| n == name && head_ok(d)) {
-                        return Some(Resolution::Decl(*d));
+                        return Some(PomResolution::Declaration(*d));
                     }
                 }
-                Frame::Module(module) => {
-                    let members = self.ctx.scopes.members.get(module);
-                    if let Some(d) = members.and_then(|m| m.get(name)).filter(|d| prefer != Prefer::Head || self.ctx.design.decl_data(*d).kind.occupies().0) {
-                        return Some(Resolution::Decl(d));
+                NameFrame::Module(module) => {
+                    let members = self.context.scopes.members.get(module);
+                    if let Some(d) = members.and_then(|m| m.get(name)).filter(|d| prefer != Prefer::Head || self.context.design.declaration_data(*d).kind.occupies().0) {
+                        return Some(PomResolution::Declaration(d));
                     }
                 }
-                Frame::Generics(owner) => {
-                    if let Some(c) = self.ctx.scopes.generics.get(owner).and_then(|g| g.get(name)) {
-                        return Some(Resolution::Decl(c));
+                NameFrame::Generics(owner) => {
+                    if let Some(c) = self.context.scopes.generics.get(owner).and_then(|g| g.get(name)) {
+                        return Some(PomResolution::Declaration(c));
                     }
                 }
-                Frame::SelfTy(res) if name == "Self" => {
-                    return (*res != Resolution::Unresolved).then_some(*res);
+                NameFrame::SelfType(res) if name == "Self" => {
+                    return (*res != PomResolution::Unresolved).then_some(*res);
                 }
-                Frame::SelfTy(_) => {}
+                NameFrame::SelfType(_) => {}
             }
         }
         if name == "Self" {
             return None;
         }
-        self.ctx.scope_lookup(self.ns, name, prefer, visiting)
+        self.context.scope_lookup(self.namespace, name, prefer, visiting)
     }
 
     /// Is `name` bound here by a `use` that reported `E0163`: in a block, or in the namespace?
     fn names_errored_import(&self, name: &str) -> bool {
-        self.frames.iter().any(|f| matches!(f, Frame::Imports { errored, .. } if errored.iter().any(|n| n == name))) || self.ctx.errored_import(self.ns, name)
+        self.frames.iter().any(|f| matches!(f, NameFrame::Imports { errored, .. } if errored.iter().any(|n| n == name))) || self.context.errored_import(self.namespace, name)
     }
 
     /// Resolve one path: record each segment, report the first problem. The
     /// answer is the last segment's.
-    fn path(&mut self, id: PathId, prefer: Prefer) -> Resolution {
-        let ctx = self.ctx;
+    fn path(&mut self, id: PathId, prefer: Prefer) -> PomResolution {
+        let ctx = self.context;
         let node = ctx.design.path_node(id);
         let walked = {
             let this = &*self;
-            ctx.walk(&node.segments, this.ns, prefer, &mut Vec::new(), &mut |_, name, prefer, visiting| this.lookup(name, prefer, visiting))
+            ctx.walk(&node.segments, this.namespace, prefer, &mut Vec::new(), &mut |_, name, prefer, visiting| this.lookup(name, prefer, visiting))
         };
-        for (i, res) in walked.res.iter().enumerate() {
+        for (i, res) in walked.resolution.iter().enumerate() {
             self.out.segments.push((id, i, *res));
         }
         if let (Some(error), 0) = (walked.error, self.quiet) {
             if matches!(error, WalkError::Missing { at: 0 }) && self.names_errored_import(&node.segments[0].name.text) {
                 for segment in &node.segments {
-                    if let Some(args) = &segment.args {
-                        self.generic_args(args);
+                    if let Some(args) = &segment.arguments {
+                        self.generic_arguments(args);
                     }
                 }
-                return Resolution::Unresolved;
+                return PomResolution::Unresolved;
             }
-            let file = ctx.design.decl_data(node.owner).file;
-            self.out.diagnostics.push((file, error.diagnostic(self.ctx.design, &node.segments, node.span)));
+            let file = ctx.design.declaration_data(node.owner).file;
+            self.out.diagnostics.push((file, error.diagnostic(self.context.design, &node.segments, node.span)));
         }
         for segment in &node.segments {
-            if let Some(args) = &segment.args {
-                self.generic_args(args);
+            if let Some(args) = &segment.arguments {
+                self.generic_arguments(args);
             }
         }
-        walked.res.last().copied().unwrap_or(Resolution::Unresolved)
+        walked.resolution.last().copied().unwrap_or(PomResolution::Unresolved)
     }
 }
 
@@ -422,9 +422,9 @@ impl Names<'_, '_> {
 
 impl Names<'_, '_> {
     /// Add names to the innermost `Locals` frame.
-    fn declare(&mut self, names: Vec<(String, DeclId)>) {
-        let frame = self.frames.iter_mut().rev().take_while(|f| !matches!(f, Frame::Barrier)).find_map(|f| match f {
-            Frame::Locals(v) => Some(v),
+    fn declare(&mut self, names: Vec<(String, DeclarationId)>) {
+        let frame = self.frames.iter_mut().rev().take_while(|f| !matches!(f, NameFrame::Barrier)).find_map(|f| match f {
+            NameFrame::Locals(v) => Some(v),
             _ => None,
         });
         if let Some(v) = frame {
@@ -433,32 +433,32 @@ impl Names<'_, '_> {
     }
 
     /// The names a pattern binds.
-    fn bindings(&self, id: PatId, out: &mut Vec<(String, DeclId)>) {
-        match &self.ctx.design.pat_node(id).kind {
-            PatKind::Ident { name, sub, binding, .. } => {
-                if !self.path_pats.contains(&id) {
+    fn bindings(&self, id: PatternId, out: &mut Vec<(String, DeclarationId)>) {
+        match &self.context.design.pattern_node(id).kind {
+            BodyPatternKind::Identifier { name, sub, binding, .. } => {
+                if !self.path_patterns.contains(&id) {
                     out.push((name.text.clone(), *binding));
                 }
                 if let Some(s) = sub {
                     self.bindings(*s, out);
                 }
             }
-            PatKind::Tuple(items) | PatKind::Or(items) | PatKind::Array(items) | PatKind::TupleStruct { pats: items, .. } => {
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => {
                 for p in items {
                     self.bindings(*p, out);
                 }
             }
-            PatKind::Struct { fields, .. } => {
+            BodyPatternKind::Struct { fields, .. } => {
                 for f in fields {
                     if let Some(b) = f.binding {
                         out.push((f.name.text.clone(), b));
                     }
-                    if let Some(p) = f.pat {
+                    if let Some(p) = f.pattern {
                         self.bindings(p, out);
                     }
                 }
             }
-            PatKind::Wild | PatKind::Rest | PatKind::Lit(_) | PatKind::Path(_) | PatKind::Range { .. } => {}
+            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
         }
     }
 
@@ -467,15 +467,15 @@ impl Names<'_, '_> {
     /// but `Some`: it is then a path, not a binder (§1). A name that resolves
     /// to nothing, to a local, to a function or to a variant with fields is a
     /// binder.
-    fn constant_named(&self, id: PatId) -> Option<Resolution> {
-        let design = self.ctx.design;
-        let PatKind::Ident { name, sub: None, .. } = &design.pat_node(id).kind else { return None };
+    fn constant_named(&self, id: PatternId) -> Option<PomResolution> {
+        let design = self.context.design;
+        let BodyPatternKind::Identifier { name, sub: None, .. } = &design.pattern_node(id).kind else { return None };
         let res = self.lookup(&name.text, Prefer::Values, &mut Vec::new())?;
         let names_one = match res {
-            Resolution::Decl(d) => match &design.decl_data(d).kind {
-                DeclKind::Const(_) => true,
-                DeclKind::Variant(v) => v.form == FieldsForm::Unit,
-                DeclKind::Struct(s) => s.form == FieldsForm::Unit,
+            PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
+                DeclarationKind::Const(_) => true,
+                DeclarationKind::Variant(v) => v.form == DeclaredFieldsForm::Unit,
+                DeclarationKind::Struct(s) => s.form == DeclaredFieldsForm::Unit,
                 _ => false,
             },
             _ => false,
@@ -485,44 +485,44 @@ impl Names<'_, '_> {
 
     /// Resolve the paths a pattern mentions (constants, variants, struct
     /// names) and the names of plain identifier patterns that are paths.
-    fn pat(&mut self, id: PatId) {
-        match &self.ctx.design.pat_node(id).kind {
-            PatKind::Wild | PatKind::Rest => {}
-            PatKind::Ident { sub, .. } => {
+    fn pattern(&mut self, id: PatternId) {
+        match &self.context.design.pattern_node(id).kind {
+            BodyPatternKind::Wild | BodyPatternKind::Rest => {}
+            BodyPatternKind::Identifier { sub, .. } => {
                 if let Some(res) = self.constant_named(id) {
-                    self.path_pats.insert(id);
-                    self.out.pats.push((id, res));
+                    self.path_patterns.insert(id);
+                    self.out.patterns.push((id, res));
                 }
                 if let Some(s) = sub {
-                    self.pat(*s);
+                    self.pattern(*s);
                 }
             }
-            PatKind::Lit(e) => self.expr(*e),
-            PatKind::Path(p) => {
+            BodyPatternKind::Literal(e) => self.expression(*e),
+            BodyPatternKind::Path(p) => {
                 self.path(*p, Prefer::Values);
             }
-            PatKind::Tuple(items) | PatKind::Or(items) | PatKind::Array(items) => {
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => {
                 for p in items {
-                    self.pat(*p);
+                    self.pattern(*p);
                 }
             }
-            PatKind::TupleStruct { path, pats } => {
+            BodyPatternKind::TupleStruct { path, patterns: pats } => {
                 self.path(*path, Prefer::Values);
                 for p in pats {
-                    self.pat(*p);
+                    self.pattern(*p);
                 }
             }
-            PatKind::Struct { path, fields, .. } => {
+            BodyPatternKind::Struct { path, fields, .. } => {
                 self.path(*path, Prefer::Values);
                 for f in fields {
-                    if let Some(p) = f.pat {
-                        self.pat(p);
+                    if let Some(p) = f.pattern {
+                        self.pattern(p);
                     }
                 }
             }
-            PatKind::Range { lo, hi, .. } => {
+            BodyPatternKind::Range { low: lo, high: hi, .. } => {
                 for e in lo.iter().chain(hi) {
-                    self.expr(*e);
+                    self.expression(*e);
                 }
             }
         }
@@ -530,8 +530,8 @@ impl Names<'_, '_> {
 
     /// A binder: its pattern's paths, then its names enter the innermost
     /// `Locals` frame.
-    fn binder(&mut self, id: PatId) {
-        self.pat(id);
+    fn binder(&mut self, id: PatternId) {
+        self.pattern(id);
         let mut names = Vec::new();
         self.bindings(id, &mut names);
         self.declare(names);
@@ -540,86 +540,86 @@ impl Names<'_, '_> {
     /// `{ stmts }`: a scope of its own, names bound one after another, the
     /// items it holds visible throughout.
     fn block(&mut self, block: &BlockNode) {
-        self.stmt_list(&block.stmts);
+        self.statement_list(&block.statements);
     }
 
     /// `E0162` at each item of a block that repeats a name of its table (D5): the
     /// block holds items as a namespace does.
-    fn block_duplicates(&mut self, items: &[(String, DeclId)]) {
+    fn block_duplicates(&mut self, items: &[(String, DeclarationId)]) {
         if self.quiet > 0 {
             return;
         }
-        let design = self.ctx.design;
-        let span_of = |d: DeclId| {
-            let data = design.decl_data(d);
+        let design = self.context.design;
+        let span_of = |d: DeclarationId| {
+            let data = design.declaration_data(d);
             data.name.as_ref().map_or(data.span, |n| n.span)
         };
         for (i, (name, decl)) in items.iter().enumerate() {
-            let (types, values) = design.decl_data(*decl).kind.occupies();
+            let (types, values) = design.declaration_data(*decl).kind.occupies();
             let first = items[..i].iter().find(|(n, d)| {
-                let (t, v) = design.decl_data(*d).kind.occupies();
+                let (t, v) = design.declaration_data(*d).kind.occupies();
                 n == name && ((t && types) || (v && values))
             });
             if let Some((_, first)) = first {
                 let message = format!("`{name}` is defined more than once in this block");
                 let diagnostic = crate::msl::Diagnostic::new("E0162", message, span_of(*decl), "defined again here").with_label(span_of(*first), "first defined here");
-                self.out.diagnostics.push((design.decl_data(*decl).file, diagnostic));
+                self.out.diagnostics.push((design.declaration_data(*decl).file, diagnostic));
             }
         }
     }
 
     /// Statements as one scope.
-    fn stmt_list(&mut self, stmts: &[StmtId]) {
-        let design = self.ctx.design;
+    fn statement_list(&mut self, stmts: &[BodyStatementId]) {
+        let design = self.context.design;
         let items = stmts
             .iter()
-            .filter_map(|s| match &design.stmt_node(*s).kind {
-                StmtKind::Item(d) => design.decl_data(*d).name.as_ref().map(|n| (n.text.clone(), *d)),
+            .filter_map(|s| match &design.statement_node(*s).kind {
+                BodyStatementKind::Item(d) => design.declaration_data(*d).name.as_ref().map(|n| (n.text.clone(), *d)),
                 _ => None,
             })
-            .collect::<Vec<(String, DeclId)>>();
+            .collect::<Vec<(String, DeclarationId)>>();
         self.block_duplicates(&items);
-        self.frames.push(Frame::Items(items));
+        self.frames.push(NameFrame::Items(items));
         let imports_at = self.frames.len();
-        self.frames.push(Frame::Imports { named: Vec::new(), globs: Vec::new(), errored: Vec::new() });
+        self.frames.push(NameFrame::Imports { named: Vec::new(), globs: Vec::new(), errored: Vec::new() });
         self.block_uses(stmts, imports_at);
-        self.frames.push(Frame::Locals(Vec::new()));
+        self.frames.push(NameFrame::Locals(Vec::new()));
         for s in stmts {
-            match &design.stmt_node(*s).kind {
-                StmtKind::Let { pat, ty, init, else_ } => {
+            match &design.statement_node(*s).kind {
+                BodyStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ } => {
                     if let Some(t) = ty {
-                        self.ty(*t);
+                        self.value_type(*t);
                     }
                     if let Some(e) = init {
-                        self.expr(*e);
+                        self.expression(*e);
                     }
                     if let Some(b) = else_ {
                         self.block(b);
                     }
                     self.binder(*pat);
                 }
-                StmtKind::Expr { expr, .. } => self.expr(*expr),
-                StmtKind::Item(d) => {
-                    self.frames.push(Frame::Barrier);
-                    self.decl(*d);
+                BodyStatementKind::Expression { expression: expr, .. } => self.expression(*expr),
+                BodyStatementKind::Item(d) => {
+                    self.frames.push(NameFrame::Barrier);
+                    self.declaration(*d);
                     self.frames.pop();
                 }
-                StmtKind::Contribution { lhs, rhs } => {
-                    self.expr(*lhs);
-                    self.expr(*rhs);
+                BodyStatementKind::Contribution { left: lhs, right: rhs } => {
+                    self.expression(*lhs);
+                    self.expression(*rhs);
                 }
-                StmtKind::Commit { place, value, after } => {
-                    self.expr(*place);
-                    self.expr(*value);
+                BodyStatementKind::Commit { place, value, after } => {
+                    self.expression(*place);
+                    self.expression(*value);
                     if let Some(a) = after {
-                        self.expr(*a);
+                        self.expression(*a);
                     }
                 }
                 // A `signal` statement is only ever misplaced (the parser reported it):
                 // the declaration stays in the tree, but its name is in no scope.
-                StmtKind::Signal(d) => self.decl(*d),
-                StmtKind::Reaction(d) => self.decl(*d),
-                StmtKind::Empty => {}
+                BodyStatementKind::Signal(d) => self.declaration(*d),
+                BodyStatementKind::Reaction(d) => self.declaration(*d),
+                BodyStatementKind::Empty => {}
             }
         }
         self.frames.pop();
@@ -632,46 +632,46 @@ impl Names<'_, '_> {
     fn block_clash(&self, segments: &[crate::pom::PathSegment]) -> bool {
         let Some(head) = segments.first() else { return false };
         let name = head.name.text.as_str();
-        if matches!(name, "crate" | "self" | "super") || !self.ctx.is_dependency_name(self.ns, name) {
+        if matches!(name, "crate" | "self" | "super") || !self.context.is_dependency_name(self.namespace, name) {
             return false;
         }
         let in_block = self.frames.iter().any(|f| match f {
-            Frame::Items(items) => items.iter().any(|(n, d)| n == name && self.ctx.design.decl_data(*d).kind.occupies().0),
-            Frame::Imports { named, .. } => named.iter().any(|(n, res)| n == name && self.in_head(Prefer::Head, *res)),
+            NameFrame::Items(items) => items.iter().any(|(n, d)| n == name && self.context.design.declaration_data(*d).kind.occupies().0),
+            NameFrame::Imports { named, .. } => named.iter().any(|(n, res)| n == name && self.in_head(Prefer::Head, *res)),
             _ => false,
         });
-        in_block || self.ctx.has_ns_item(self.ns, name)
+        in_block || self.context.has_namespace_item(self.namespace, name)
     }
 
     /// The `use` items of one block, in source order: each path resolves
     /// from the namespace and the block items (never the locals), and its
     /// name joins the `Imports` frame at `at`, so a later `use` can build on
     /// an earlier one and every read in the block sees them all.
-    fn block_uses(&mut self, stmts: &[StmtId], at: usize) {
-        let design = self.ctx.design;
+    fn block_uses(&mut self, stmts: &[BodyStatementId], at: usize) {
+        let design = self.context.design;
         for s in stmts {
-            let StmtKind::Item(d) = &design.stmt_node(*s).kind else { continue };
-            let DeclKind::Use(u) = &design.decl_data(*d).kind else { continue };
+            let BodyStatementKind::Item(d) = &design.statement_node(*s).kind else { continue };
+            let DeclarationKind::Use(u) = &design.declaration_data(*d).kind else { continue };
             for import in &u.imports {
                 let node = design.path_node(import.path);
                 if self.block_clash(&node.segments) {
-                    let file = design.decl_data(node.owner).file;
-                    self.out.diagnostics.push((file, WalkError::CrateClash { at: 0 }.diagnostic(self.ctx.design, &node.segments, node.span)));
+                    let file = design.declaration_data(node.owner).file;
+                    self.out.diagnostics.push((file, WalkError::CrateClash { at: 0 }.diagnostic(self.context.design, &node.segments, node.span)));
                     if !import.glob {
                         let last = node.segments.last().map(|seg| seg.name.text.clone()).unwrap_or_default();
                         let bound = import.alias.as_ref().map_or(last, |a| a.text.clone());
-                        if let Frame::Imports { errored, .. } = &mut self.frames[at] {
+                        if let NameFrame::Imports { errored, .. } = &mut self.frames[at] {
                             errored.push(bound);
                         }
                     }
                     continue;
                 }
-                self.frames.push(Frame::Barrier);
+                self.frames.push(NameFrame::Barrier);
                 let res = self.path(import.path, Prefer::of_import(import.glob));
                 self.frames.pop();
-                let Frame::Imports { named, globs, .. } = &mut self.frames[at] else { continue };
+                let NameFrame::Imports { named, globs, .. } = &mut self.frames[at] else { continue };
                 match (import.glob, res) {
-                    (true, Resolution::Decl(target)) => globs.push(target),
+                    (true, PomResolution::Declaration(target)) => globs.push(target),
                     (true, _) => {}
                     (false, res) => {
                         let last = design.path_node(import.path).segments.last().map(|seg| seg.name.text.clone()).unwrap_or_default();
@@ -682,128 +682,128 @@ impl Names<'_, '_> {
         }
     }
 
-    fn opt_expr(&mut self, e: Option<ExprId>) {
+    fn optional_expression(&mut self, e: Option<BodyExpressionId>) {
         if let Some(e) = e {
-            self.expr(e);
+            self.expression(e);
         }
     }
 
-    fn expr(&mut self, id: ExprId) {
-        crate::stack::Stack::deep(|| self.expr_inner(id))
+    fn expression(&mut self, id: BodyExpressionId) {
+        crate::stack::Stack::deep(|| self.expression_inner(id))
     }
 
-    fn expr_inner(&mut self, id: ExprId) {
-        let design = self.ctx.design;
-        match &design.expr_node(id).kind {
-            ExprKind::Lit(_) | ExprKind::Continue | ExprKind::Error => {}
-            ExprKind::Path(p) => {
+    fn expression_inner(&mut self, id: BodyExpressionId) {
+        let design = self.context.design;
+        match &design.expression_node(id).kind {
+            BodyExpressionKind::Literal(_) | BodyExpressionKind::Continue | BodyExpressionKind::Error => {}
+            BodyExpressionKind::Path(p) => {
                 self.path(*p, Prefer::Values);
             }
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Try(expr) | ExprKind::Field { expr, .. } => {
-                self.expr(*expr)
+            BodyExpressionKind::Unary { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) | BodyExpressionKind::Try(expr) | BodyExpressionKind::Field { expression: expr, .. } => {
+                self.expression(*expr)
             }
-            ExprKind::Binary { lhs, rhs, .. } | ExprKind::Assign { lhs, rhs, .. } => {
-                self.expr(*lhs);
-                self.expr(*rhs);
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } | BodyExpressionKind::Assign { left: lhs, right: rhs, .. } => {
+                self.expression(*lhs);
+                self.expression(*rhs);
             }
-            ExprKind::Cast { expr, ty } => {
-                self.expr(*expr);
-                self.ty(*ty);
+            BodyExpressionKind::Cast { expression: expr, value_type: ty } => {
+                self.expression(*expr);
+                self.value_type(*ty);
             }
-            ExprKind::Call { callee, args, params, .. } => {
+            BodyExpressionKind::Call { callee, arguments: args, params, .. } => {
                 // The access name of a nature is no declaration; classification links it.
-                let alias = matches!(&design.expr_node(*callee).kind, ExprKind::Path(p)
-                    if matches!(design.path_node(*p).segments.as_slice(), [one] if one.args.is_none() && self.ctx.access.contains_key(&one.name.text)));
+                let alias = matches!(&design.expression_node(*callee).kind, BodyExpressionKind::Path(p)
+                    if matches!(design.path_node(*p).segments.as_slice(), [one] if one.arguments.is_none() && self.context.access.contains_key(&one.name.text)));
                 self.quiet += u32::from(alias);
-                self.expr(*callee);
+                self.expression(*callee);
                 self.quiet -= u32::from(alias);
                 for a in args {
-                    self.expr(a.value);
+                    self.expression(a.value);
                 }
                 for f in params.iter().flatten() {
-                    self.expr(f.value);
+                    self.expression(f.value);
                 }
             }
-            ExprKind::MethodCall { recv, generics, args, .. } => {
-                self.expr(*recv);
+            BodyExpressionKind::MethodCall { receiver: recv, generics, arguments: args, .. } => {
+                self.expression(*recv);
                 if let Some(g) = generics {
-                    self.generic_args(g);
+                    self.generic_arguments(g);
                 }
                 for a in args {
-                    self.expr(a.value);
+                    self.expression(a.value);
                 }
             }
-            ExprKind::Index { expr, index } => {
-                self.expr(*expr);
-                self.expr(*index);
+            BodyExpressionKind::Index { expression: expr, index } => {
+                self.expression(*expr);
+                self.expression(*index);
             }
-            ExprKind::Range { lo, hi, .. } => {
-                self.opt_expr(*lo);
-                self.opt_expr(*hi);
+            BodyExpressionKind::Range { low: lo, high: hi, .. } => {
+                self.optional_expression(*lo);
+                self.optional_expression(*hi);
             }
-            ExprKind::Tuple(items) | ExprKind::Array(items) => {
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => {
                 for e in items {
-                    self.expr(*e);
+                    self.expression(*e);
                 }
             }
-            ExprKind::ArrayRepeat { elem, len } => {
-                self.expr(*elem);
-                self.expr(*len);
+            BodyExpressionKind::ArrayRepeat { element: elem, len } => {
+                self.expression(*elem);
+                self.expression(*len);
             }
-            ExprKind::Struct { path, fields, .. } => {
+            BodyExpressionKind::Struct { path, fields, .. } => {
                 self.path(*path, Prefer::Values);
                 for f in fields {
-                    self.expr(f.value);
+                    self.expression(f.value);
                 }
             }
-            ExprKind::Block(b) | ExprKind::Loop { body: b } => self.block(b),
-            ExprKind::If { cond, then, else_ } => {
-                self.frames.push(Frame::Locals(Vec::new()));
-                self.expr(*cond);
+            BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } => self.block(b),
+            BodyExpressionKind::If { condition: cond, then, else_ } => {
+                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.expression(*cond);
                 self.block(then);
                 self.frames.pop();
-                self.opt_expr(*else_);
+                self.optional_expression(*else_);
             }
-            ExprKind::Let { pat, expr } => {
-                self.expr(*expr);
+            BodyExpressionKind::Let { pattern: pat, expression: expr } => {
+                self.expression(*expr);
                 self.binder(*pat);
             }
-            ExprKind::Match { scrutinee, arms } => {
-                self.expr(*scrutinee);
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                self.expression(*scrutinee);
                 for arm in arms {
-                    self.frames.push(Frame::Locals(Vec::new()));
-                    self.binder(arm.pat);
-                    self.opt_expr(arm.guard);
-                    self.expr(arm.body);
+                    self.frames.push(NameFrame::Locals(Vec::new()));
+                    self.binder(arm.pattern);
+                    self.optional_expression(arm.guard);
+                    self.expression(arm.body);
                     self.frames.pop();
                 }
             }
-            ExprKind::While { cond, body } => {
-                self.frames.push(Frame::Locals(Vec::new()));
-                self.expr(*cond);
+            BodyExpressionKind::While { condition: cond, body } => {
+                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.expression(*cond);
                 self.block(body);
                 self.frames.pop();
             }
-            ExprKind::For { pat, iter, body } => {
-                self.expr(*iter);
-                self.frames.push(Frame::Locals(Vec::new()));
+            BodyExpressionKind::For { pattern: pat, iter, body } => {
+                self.expression(*iter);
+                self.frames.push(NameFrame::Locals(Vec::new()));
                 self.binder(*pat);
                 self.block(body);
                 self.frames.pop();
             }
-            ExprKind::Break(v) | ExprKind::Return(v) => self.opt_expr(*v),
-            ExprKind::Closure { params, ret, body, .. } => {
-                self.frames.push(Frame::Locals(Vec::new()));
+            BodyExpressionKind::Break(v) | BodyExpressionKind::Return(v) => self.optional_expression(*v),
+            BodyExpressionKind::Closure { params, return_type: ret, body, .. } => {
+                self.frames.push(NameFrame::Locals(Vec::new()));
                 for p in params {
-                    self.binder(p.pat);
-                    if let Some(t) = p.ty {
-                        self.ty(t);
+                    self.binder(p.pattern);
+                    if let Some(t) = p.value_type {
+                        self.value_type(t);
                     }
                 }
                 if let Some(t) = ret {
-                    self.ty(*t);
+                    self.value_type(*t);
                 }
-                self.expr(*body);
+                self.expression(*body);
                 self.frames.pop();
             }
         }
@@ -816,45 +816,45 @@ impl Names<'_, '_> {
     /// A block reads the members of its module; the generic names it lists
     /// stand for the module's generics of the same name. A block bound to no
     /// module, or with the wrong names, reports no name error: it has one.
-    fn behavior(&mut self, id: DeclId, block: &BehaviorData) {
-        let design = self.ctx.design;
-        let module = self.ctx.links.get(&id).copied();
+    fn behavior(&mut self, id: DeclarationId, block: &BehaviorData) {
+        let design = self.context.design;
+        let module = self.context.links.get(&id).copied();
         let mut pushed = 0;
         if let Some(m) = module {
-            self.frames.push(Frame::Module(m));
+            self.frames.push(NameFrame::Module(m));
             // Each name stands for the module's generic of that name, never the one
             // at its position; a name the module has no generic of stays unresolved.
             let names = block
                 .names
                 .iter()
                 .filter_map(|n| {
-                    let generic = design.decl_data(m).children.iter().copied().find(|c| {
-                        let d = design.decl_data(*c);
-                        matches!(d.kind, DeclKind::GenericParam(_)) && d.name.as_ref().is_some_and(|g| g.text == n.text)
+                    let generic = design.declaration_data(m).children.iter().copied().find(|c| {
+                        let d = design.declaration_data(*c);
+                        matches!(d.kind, DeclarationKind::GenericParam(_)) && d.name.as_ref().is_some_and(|g| g.text == n.text)
                     });
                     generic.map(|g| (n.text.clone(), g))
                 })
                 .collect();
-            self.frames.push(Frame::Locals(names));
+            self.frames.push(NameFrame::Locals(names));
             pushed = 2;
         }
         // A block with no module, or with names that are not the module's, has its error already.
-        let quiet = module.is_none_or(|m| !BehaviorBinding::new(self.ctx).names_match(block, m));
+        let quiet = module.is_none_or(|m| !BehaviorBinding::new(self.context).names_match(block, m));
         if quiet {
             self.quiet += 1;
         }
         // The target is resolved by stage 4; its generic arguments are types of this scope.
         for segment in &design.path_node(block.target).segments {
-            if let Some(args) = &segment.args {
-                self.generic_args(args);
+            if let Some(args) = &segment.arguments {
+                self.generic_arguments(args);
             }
         }
         if block.kind == BehaviorKind::Analog {
-            self.stmt_list(&block.body);
+            self.statement_list(&block.body);
         } else {
-            for child in &design.decl_data(id).children {
-                if matches!(design.decl_data(*child).kind, DeclKind::Reaction(_) | DeclKind::Generation(_)) {
-                    self.decl(*child);
+            for child in &design.declaration_data(id).children {
+                if matches!(design.declaration_data(*child).kind, DeclarationKind::Reaction(_) | DeclarationKind::Generation(_)) {
+                    self.declaration(*child);
                 }
             }
         }

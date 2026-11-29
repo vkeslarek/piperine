@@ -1204,7 +1204,7 @@ Proof: run sfix | test two_disjuncts_of_one_microstep_run_the_body_once ... ok
 Proof: run frozen | test the_interpreter_refuses_each_new_form_by_name ... ok
 
 **C52** - Each H.2 row types with its signature. (CAT-01, AC 1; T15)
-Proof: run tvalues | test every_h2_row_types_with_its_signature ... ok
+Proof: run tint | test values::every_value_method_row_types_with_its_signature ... ok
 
 **C53** - Each H.2 row gives Rust's value bit for bit, in analog and in a reaction. (CAT-01, AC 2; T21)
 Proof: run scat | test f64_rows_equal_rusts_bit_for_bit_in_analog_and_in_a_reaction ... ok
@@ -1219,10 +1219,10 @@ Proof: run tlib | test rt::real::tests::the_piecewise_rows_have_derivative_zero_
 Proof: run scat | test a_row_over_an_unknown_value_is_unknown ... ok
 
 **C57** - `x.cbrt()` is `E0161` naming the method and `f64`. (CAT-01, AC 6; T15)
-Proof: run tvalues | test a_method_outside_h2_on_f64_is_e0161 ... ok
+Proof: run tint | test values::a_method_outside_value_method_on_f64_is_e0161 ... ok
 
 **C58** - Each H.1 row types with its signature. (CAT-02, AC 1; T16)
-Proof: run tint | test every_h1_row_types_with_its_signature ... ok
+Proof: run tint | test integers::every_integer_method_row_types_with_its_signature ... ok
 
 **C59** - `2u8.pow(9)` is 0. (CAT-02, AC 2; T21)
 Proof: run scat | test pow_wraps ... ok
@@ -1267,7 +1267,7 @@ Proof: run scat | test then_and_then_some_follow_the_bool ... ok
 Proof: run evalues | test values::expect_with_a_message_elaboration_cannot_read_is_p0001 ... ok
 
 **C73** - A method outside H.3/H.4 on `bool` or `Option` is `E0161`. (CAT-03, AC 9; T17)
-Proof: run tcomp | test a_method_outside_h3_h4_is_e0161 ... ok
+Proof: run tcomp | test compound::a_method_missing_from_bool_and_option_is_e0161 ... ok
 
 **C74** - `db10(100.0)` and `db20(-10.0)` give 20.0. (CAT-04, AC 1; T21)
 Proof: run scat | test db10_and_db20_run ... ok

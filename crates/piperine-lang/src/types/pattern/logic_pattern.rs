@@ -11,9 +11,9 @@ enum PatternLevel {
     /// `1`.
     One,
     /// `x`: the state X in `logic`, any state in `matches_bits`.
-    X,
+    Unknown,
     /// `z`.
-    Z,
+    HighImpedance,
 }
 
 /// A parsed pattern: its levels, highest first.
@@ -52,8 +52,8 @@ impl LogicPattern {
             .map(|character| match character {
                 '0' => Ok(PatternLevel::Zero),
                 '1' => Ok(PatternLevel::One),
-                'x' => Ok(PatternLevel::X),
-                'z' => Ok(PatternLevel::Z),
+                'x' => Ok(PatternLevel::Unknown),
+                'z' => Ok(PatternLevel::HighImpedance),
                 other => Err(other),
             })
             .collect::<Result<Vec<_>, char>>()?;
@@ -78,8 +78,8 @@ impl LogicPattern {
             let (binary, value) = match level {
                 PatternLevel::Zero => (true, false),
                 PatternLevel::One => (true, true),
-                PatternLevel::Z => (false, true),
-                PatternLevel::X => (false, false),
+                PatternLevel::HighImpedance => (false, true),
+                PatternLevel::Unknown => (false, false),
             };
             let (byte, bit) = (position / 8, position % 8);
             bytes[byte] |= u8::from(binary) << bit;
@@ -106,8 +106,8 @@ impl LogicPattern {
             let (b, v) = match level {
                 PatternLevel::Zero => (1, 0),
                 PatternLevel::One => (1, 1),
-                PatternLevel::X => (0, 0),
-                PatternLevel::Z => (0, 1),
+                PatternLevel::Unknown => (0, 0),
+                PatternLevel::HighImpedance => (0, 1),
             };
             binary |= b << k;
             value |= v << k;
@@ -122,8 +122,8 @@ impl LogicPattern {
             let Some((b, v)) = (match level {
                 PatternLevel::Zero => Some((1u128, 0u128)),
                 PatternLevel::One => Some((1, 1)),
-                PatternLevel::Z => Some((0, 1)),
-                PatternLevel::X => None,
+                PatternLevel::HighImpedance => Some((0, 1)),
+                PatternLevel::Unknown => None,
             }) else {
                 continue;
             };

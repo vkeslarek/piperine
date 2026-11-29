@@ -4,12 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BlockNode, BehaviorKind, FieldInit, Lit, QuantityRole};
+use super::body::{BlockNode, BehaviorKind, BodyFieldInitializer, Literal, QuantityRole};
 use super::resolution::{NatureKind, PortKind};
-use super::meta::Meta;
-use super::ids::{DeclId, ExprId, FileId, PatId, PathId, StmtId, TypeId};
+use super::meta::PomMetadata;
+use super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use crate::msl::Span;
-pub use crate::msl::ast::Dir;
+pub use crate::msl::ast::Direction;
 
 /// An identifier as written, with its range.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,23 +24,23 @@ pub struct Name {
 /// One declaration. `children` is in source order and complete: every
 /// declaration lexically inside this one, at the first level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DeclData {
-    pub kind: DeclKind,
+pub struct DeclarationData {
+    pub kind: DeclarationKind,
     pub name: Option<Name>,
-    pub parent: Option<DeclId>,
-    pub children: Vec<DeclId>,
+    pub parent: Option<DeclarationId>,
+    pub children: Vec<DeclarationId>,
     pub file: FileId,
     pub span: Span,
     /// The range of the `<..>` list when the declaration wrote one (even an
     /// empty one); its parameters are `GenericParam` children.
     pub generics_span: Option<Span>,
     pub public: bool,
-    pub meta: Meta,
+    pub meta: PomMetadata,
 }
 
 /// What a declaration is, with its payload.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum DeclKind {
+pub enum DeclarationKind {
     Namespace(NamespaceData),
     Use(UseData),
     Const(ConstData),
@@ -49,11 +49,11 @@ pub enum DeclKind {
     Struct(StructData),
     Field(FieldData),
     Enum(EnumData),
-    Variant(VariantData),
+    Variant(DeclaredVariantData),
     Trait(TraitData),
     Impl(ImplData),
     GenericParam(GenericParamData),
-    Nature(NatureData),
+    Nature(DeclaredNatureData),
     Quantity(QuantityData),
     Module(ModuleData),
     Port(PortData),
@@ -69,13 +69,13 @@ pub enum DeclKind {
     Error,
 }
 
-impl DeclKind {
+impl DeclarationKind {
     /// The tables an imported declaration of this kind occupies: types, values.
     pub(crate) fn occupies(&self) -> (bool, bool) {
         match self {
-            DeclKind::Fn(_) | DeclKind::Const(_) | DeclKind::Variant(_) => (false, true),
-            DeclKind::Module(_) => (true, true),
-            DeclKind::Struct(s) => (true, s.form == FieldsForm::Unit),
+            DeclarationKind::Fn(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => (false, true),
+            DeclarationKind::Module(_) => (true, true),
+            DeclarationKind::Struct(s) => (true, s.form == DeclaredFieldsForm::Unit),
             _ => (true, false),
         }
     }
@@ -83,31 +83,31 @@ impl DeclKind {
     /// The variant's name, as `dump()` prints it.
     pub fn label(&self) -> &'static str {
         match self {
-            DeclKind::Namespace(_) => "Namespace",
-            DeclKind::Use(_) => "Use",
-            DeclKind::Const(_) => "Const",
-            DeclKind::Fn(_) => "Fn",
-            DeclKind::FnParam(_) => "FnParam",
-            DeclKind::Struct(_) => "Struct",
-            DeclKind::Field(_) => "Field",
-            DeclKind::Enum(_) => "Enum",
-            DeclKind::Variant(_) => "Variant",
-            DeclKind::Trait(_) => "Trait",
-            DeclKind::Impl(_) => "Impl",
-            DeclKind::GenericParam(_) => "GenericParam",
-            DeclKind::Nature(_) => "Nature",
-            DeclKind::Quantity(_) => "Quantity",
-            DeclKind::Module(_) => "Module",
-            DeclKind::Port(_) => "Port",
-            DeclKind::Param(_) => "Param",
-            DeclKind::Signal(_) => "Signal",
-            DeclKind::Let(_) => "Let",
-            DeclKind::Binding(_) => "Binding",
-            DeclKind::Definition(_) => "Definition",
-            DeclKind::Generation(_) => "Generation",
-            DeclKind::Behavior(_) => "Behavior",
-            DeclKind::Reaction(_) => "Reaction",
-            DeclKind::Error => "Error",
+            DeclarationKind::Namespace(_) => "Namespace",
+            DeclarationKind::Use(_) => "Use",
+            DeclarationKind::Const(_) => "Const",
+            DeclarationKind::Fn(_) => "Fn",
+            DeclarationKind::FnParam(_) => "FnParam",
+            DeclarationKind::Struct(_) => "Struct",
+            DeclarationKind::Field(_) => "Field",
+            DeclarationKind::Enum(_) => "Enum",
+            DeclarationKind::Variant(_) => "Variant",
+            DeclarationKind::Trait(_) => "Trait",
+            DeclarationKind::Impl(_) => "Impl",
+            DeclarationKind::GenericParam(_) => "GenericParam",
+            DeclarationKind::Nature(_) => "Nature",
+            DeclarationKind::Quantity(_) => "Quantity",
+            DeclarationKind::Module(_) => "Module",
+            DeclarationKind::Port(_) => "Port",
+            DeclarationKind::Param(_) => "Param",
+            DeclarationKind::Signal(_) => "Signal",
+            DeclarationKind::Let(_) => "Let",
+            DeclarationKind::Binding(_) => "Binding",
+            DeclarationKind::Definition(_) => "Definition",
+            DeclarationKind::Generation(_) => "Generation",
+            DeclarationKind::Behavior(_) => "Behavior",
+            DeclarationKind::Reaction(_) => "Reaction",
+            DeclarationKind::Error => "Error",
         }
     }
 }
@@ -165,8 +165,8 @@ pub struct Import {
 /// `const NAME: ty = value;`; the value is absent in a trait.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConstData {
-    pub ty: TypeId,
-    pub value: Option<ExprId>,
+    pub value_type: BodyTypeId,
+    pub value: Option<BodyExpressionId>,
 }
 
 /// `fn name<..>(params) -> ret where cond { body }`.
@@ -174,9 +174,9 @@ pub struct ConstData {
 pub struct FnData {
     pub is_const: bool,
     /// `extern "C" fn`: the ABI string.
-    pub abi: Option<Lit>,
-    pub ret: Option<TypeId>,
-    pub where_: Option<ExprId>,
+    pub abi: Option<Literal>,
+    pub return_type: Option<BodyTypeId>,
+    pub where_: Option<BodyExpressionId>,
     /// None for a declaration ending in `;`.
     pub body: Option<BlockNode>,
 }
@@ -184,7 +184,7 @@ pub struct FnData {
 impl FnData {
     /// Whether the function is `extern "intrinsic"`: a function whose body the simulator provides (§3 rule 10).
     pub fn is_intrinsic(&self) -> bool {
-        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 }
 
@@ -193,16 +193,16 @@ impl FnData {
 pub enum FnParamData {
     /// `self`
     SelfValue,
-    Named { ty: TypeId },
+    Named { value_type: BodyTypeId },
     /// `..name: F`: the named variadic (§3.2.11).
-    Variadic { ty: TypeId },
+    Variadic { value_type: BodyTypeId },
     /// A malformed parameter already reported by a diagnostic.
     Error,
 }
 
 /// How a struct or a variant lists its fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FieldsForm {
+pub enum DeclaredFieldsForm {
     /// `{ a: T }`
     Named,
     /// `(T, U)`
@@ -214,9 +214,9 @@ pub enum FieldsForm {
 /// `struct S<..> { fields }`; the fields are children after the generics.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StructData {
-    pub form: FieldsForm,
+    pub form: DeclaredFieldsForm,
     /// `extern "intrinsic" struct`: the ABI string (§3 rule 10).
-    pub abi: Option<Lit>,
+    pub abi: Option<Literal>,
     /// Classification slot: none until the classification pass sets it.
     pub bundle: Option<bool>,
 }
@@ -225,17 +225,17 @@ impl StructData {
     /// Whether the struct is `extern "intrinsic"`: a type of `std` whose layout the core provides and that no struct
     /// expression makes (§3 rule 10).
     pub fn is_intrinsic(&self) -> bool {
-        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 }
 
 /// `dir name: ty`; the name is absent in a tuple field.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FieldData {
-    pub dir: Option<Dir>,
-    pub ty: TypeId,
+    pub direction: Option<Direction>,
+    pub value_type: BodyTypeId,
     /// `= value` of an `in` or `out` field of a bundle: the initial value of the carrier the field becomes on the side that drives it.
-    pub init: Option<ExprId>,
+    pub initial_value: Option<BodyExpressionId>,
 }
 
 /// `enum E<..> { variants }`; the variants are children after the generics.
@@ -245,9 +245,9 @@ pub struct EnumData {}
 /// `Name`, `Name(T)`, `Name { f: T }`, with an optional `= discriminant`;
 /// the fields are children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct VariantData {
-    pub form: FieldsForm,
-    pub discriminant: Option<ExprId>,
+pub struct DeclaredVariantData {
+    pub form: DeclaredFieldsForm,
+    pub discriminant: Option<BodyExpressionId>,
 }
 
 /// `trait Name<..>: Super { items }`; generics and items are children.
@@ -260,20 +260,20 @@ pub struct TraitData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImplData {
     pub trait_: Option<PathId>,
-    pub self_ty: TypeId,
+    pub self_value_type: BodyTypeId,
 }
 
 /// `<T: Bound = Default>` or `<const N: u32 = 4>`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GenericParamData {
-    Type { bounds: Vec<PathId>, default: Option<TypeId> },
-    Const { ty: TypeId, default: Option<ExprId> },
+    Type { bounds: Vec<PathId>, default: Option<BodyTypeId> },
+    Const { value_type: BodyTypeId, default: Option<BodyExpressionId> },
 }
 
 /// `nature Name<..> { potential: Voltage { .. }, flow: Current { .. }, value: T }`;
 /// generics and quantities are children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct NatureData {
+pub struct DeclaredNatureData {
     /// The fields in source order, repeated and mixed ones included.
     pub fields: Vec<NatureFieldNode>,
     /// Computed from the declared fields.
@@ -284,9 +284,9 @@ pub struct NatureData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NatureFieldNode {
     /// `potential: Voltage { .. }` or `flow: ..`: the `Quantity` declaration.
-    Quantity(DeclId),
+    Quantity(DeclarationId),
     /// `value: T`; `span` covers the whole field.
-    Value { meta: Meta, ty: TypeId, span: Span },
+    Value { meta: PomMetadata, value_type: BodyTypeId, span: Span },
 }
 
 /// `potential: Voltage { access: v, units: "V" }`: the attribute list as
@@ -294,40 +294,40 @@ pub enum NatureFieldNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuantityData {
     pub role: QuantityRole,
-    pub attrs: Vec<FieldInit>,
+    pub attributes: Vec<BodyFieldInitializer>,
 }
 
 /// `[extern "abi"] module Name<..>(ports) -> ret where cond { items result }`;
 /// generics, ports and body items are children, in that order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleData {
-    pub abi: Option<Lit>,
-    pub ret: Option<TypeId>,
-    pub where_: Option<ExprId>,
+    pub abi: Option<Literal>,
+    pub return_type: Option<BodyTypeId>,
+    pub where_: Option<BodyExpressionId>,
     /// The trailing expression: the module's result.
-    pub result: Option<ExprId>,
+    pub result: Option<BodyExpressionId>,
     /// The behavior blocks bound to this module, in source order; filled by
     /// name resolution.
-    pub behaviors: Vec<DeclId>,
+    pub behaviors: Vec<DeclarationId>,
     /// Every call of this module's body and blocks classified as an
     /// instance, in source order; filled by classification. An instance is a
     /// view over the call, not a node.
-    pub instances: Vec<ExprId>,
+    pub instances: Vec<BodyExpressionId>,
 }
 
 impl ModuleData {
     /// Whether the module is `extern "intrinsic"`: a core module whose body the simulator provides (§14, §8.5.8).
     pub fn is_intrinsic(&self) -> bool {
-        self.abi.as_ref().is_some_and(Lit::is_intrinsic_abi)
+        self.abi.as_ref().is_some_and(Literal::is_intrinsic_abi)
     }
 }
 
 /// `dir name: ty = default`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortData {
-    pub dir: Option<Dir>,
-    pub ty: TypeId,
-    pub default: Option<ExprId>,
+    pub direction: Option<Direction>,
+    pub value_type: BodyTypeId,
+    pub default: Option<BodyExpressionId>,
     /// Classification slot: unknown until the classification pass sets it.
     pub kind: PortKind,
 }
@@ -335,24 +335,24 @@ pub struct PortData {
 /// `name: ty = default where cond;`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ParamData {
-    pub ty: TypeId,
-    pub default: Option<ExprId>,
-    pub where_: Option<ExprId>,
+    pub value_type: BodyTypeId,
+    pub default: Option<BodyExpressionId>,
+    pub where_: Option<BodyExpressionId>,
 }
 
 /// `signal name: ty = init;`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SignalData {
-    pub ty: TypeId,
-    pub init: Option<ExprId>,
+    pub value_type: BodyTypeId,
+    pub initial_value: Option<BodyExpressionId>,
 }
 
 /// `let pat = value;` in a module body; the bindings of the pattern are
 /// children.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LetData {
-    pub pat: PatId,
-    pub value: ExprId,
+    pub pattern: PatternId,
+    pub value: BodyExpressionId,
 }
 
 /// One identifier a pattern introduces.
@@ -360,7 +360,7 @@ pub struct LetData {
 pub struct BindingData {
     /// The pattern that introduces it (the whole struct pattern for the
     /// shorthand `S { x }`).
-    pub pat: PatId,
+    pub pattern: PatternId,
     pub origin: BindingOrigin,
 }
 
@@ -377,15 +377,15 @@ pub enum BindingOrigin {
     /// `if let` / `while let`.
     IfLet,
     /// The pattern of a generation `for`.
-    GenFor,
+    GenerationFor,
 }
 
 /// `place = value after delay;`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DefinitionData {
-    pub place: ExprId,
-    pub value: ExprId,
-    pub after: Option<ExprId>,
+    pub place: BodyExpressionId,
+    pub value: BodyExpressionId,
+    pub after: Option<BodyExpressionId>,
 }
 
 /// `for pat in iter { items }` or `if cond { items } else ..` over module or
@@ -394,16 +394,16 @@ pub struct DefinitionData {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GenerationData {
     /// The bindings of `pat` are children before the items.
-    For { pat: PatId, iter: ExprId, body: Vec<DeclId> },
-    If { cond: ExprId, then: Vec<DeclId>, else_: Option<GenElseNode> },
+    For { pattern: PatternId, iter: BodyExpressionId, body: Vec<DeclarationId> },
+    If { condition: BodyExpressionId, then: Vec<DeclarationId>, else_: Option<GenerationElseNode> },
 }
 
 /// What follows `else` in a generation `if`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum GenElseNode {
-    Block(Vec<DeclId>),
+pub enum GenerationElseNode {
+    Block(Vec<DeclarationId>),
     /// `else if ..`: the nested `Generation`, a child of this one.
-    If(DeclId),
+    If(DeclarationId),
 }
 
 /// `analog<N> for Target { .. }` or `digital for Target { .. }`; an analog
@@ -415,15 +415,15 @@ pub struct BehaviorData {
     pub names: Vec<Name>,
     pub target: PathId,
     /// The statements of an `analog` block; empty for `digital`.
-    pub body: Vec<StmtId>,
+    pub body: Vec<BodyStatementId>,
     /// The module of the same file the target names; filled by name
     /// resolution, none when the target names no usable module.
-    pub module: Option<DeclId>,
+    pub module: Option<DeclarationId>,
 }
 
 /// `on event { ... }`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReactionData {
-    pub event: ExprId,
+    pub event: BodyExpressionId,
     pub body: BlockNode,
 }

@@ -7,11 +7,11 @@
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{AttrArgNode, AttrInputNode, DeclId, DeclKind, FieldsForm, FileId};
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, DeclaredFieldsForm, FileId};
 
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The tag of a declared enum (§2 rule 5, §1.3.7): its width in levels and the discriminant of each
 /// variant, in declaration order.
@@ -24,16 +24,16 @@ pub struct EnumTag {
 }
 
 impl ExpressionTyping<'_, '_> {
-    /// The type of the enum `decl` named at `span` of `file`: [`Ty::Enum`] when its variants and
+    /// The type of the enum `decl` named at `span` of `file`: [`CheckedType::Enum`] when its variants and
     /// their fields are typed, else a diagnostic and `None` (a generic enum is outside the subset; a
     /// carrier needs `#[derive(Repr)]`, checked where a carrier takes it; a duplicate variant or field and a self-containing
     /// type are `E0186`; a discriminant that does not fit or repeats is `E0111`).
-    pub(in crate::types) fn enum_type(&mut self, decl: DeclId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn enum_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         if self.state.values.broken.contains(&decl) {
             return None;
         }
         if self.state.values.declared.contains(&decl) {
-            return Some(Ty::enumeration(decl));
+            return Some(CheckedType::enumeration(decl));
         }
         if self.state.values.declaring.contains(&decl) {
             return self.cyclic_type(decl, file, span);
@@ -43,7 +43,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.declaring.remove(&decl);
         if declared {
             self.state.values.declared.insert(decl);
-            Some(Ty::enumeration(decl))
+            Some(CheckedType::enumeration(decl))
         } else {
             self.state.values.broken.insert(decl);
             None
@@ -51,24 +51,24 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The variants of the enum `decl`, in declaration order.
-    pub(in crate::types) fn variants_of(&self, decl: DeclId) -> Vec<DeclId> {
-        self.state.design.decl_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Variant(_))).collect()
+    pub(in crate::types) fn variants_of(&self, decl: DeclarationId) -> Vec<DeclarationId> {
+        self.state.design.declaration_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Variant(_))).collect()
     }
 
     /// Whether some variant of the enum `decl` has fields: a payload enum.
-    pub(super) fn has_payload(&self, decl: DeclId) -> bool {
-        self.variants_of(decl).into_iter().any(|v| matches!(&self.state.design.decl_data(v).kind, DeclKind::Variant(vd) if vd.form != FieldsForm::Unit))
+    pub(super) fn has_payload(&self, decl: DeclarationId) -> bool {
+        self.variants_of(decl).into_iter().any(|v| matches!(&self.state.design.declaration_data(v).kind, DeclarationKind::Variant(vd) if vd.form != DeclaredFieldsForm::Unit))
     }
 
     /// Types every variant, then judges the tag: duplicate names (§1.3.2), the discriminants and
     /// `#[repr(uN)]` (§1.3.7, §2 rule 5).
-    fn declare_enum(&mut self, decl: DeclId, file: FileId, span: Span) -> bool {
+    fn declare_enum(&mut self, decl: DeclarationId, file: FileId, span: Span) -> bool {
         let variants = self.variants_of(decl);
         let mut ok = true;
         let mut names: Vec<String> = Vec::new();
         let mut typed_fields: Vec<FieldType> = Vec::new();
         for variant in &variants {
-            let data = self.state.design.decl_data(*variant).clone();
+            let data = self.state.design.declaration_data(*variant).clone();
             let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
             if names.contains(&name) {
                 self.coded(data.file, "E0186", data.span, format!("the variant `{name}` is declared twice (§1.3.2)"), "declared twice");
@@ -86,16 +86,16 @@ impl ExpressionTyping<'_, '_> {
     /// The tag of the enum `decl` (§2 rule 5): `#[repr(uN)]` gives `N` levels, else
     /// `ceil(log2(V))`. A discriminant on an enum with a field is `E0186`, one that does not fit
     /// the levels or repeats is `E0111`.
-    fn judge_tag(&mut self, decl: DeclId, variants: &[DeclId], file: FileId, span: Span) -> bool {
+    fn judge_tag(&mut self, decl: DeclarationId, variants: &[DeclarationId], file: FileId, span: Span) -> bool {
         let payload = self.has_payload(decl);
         let Some(levels) = self.tag_levels(decl, variants.len(), file, span) else { return false };
         let mut ok = true;
         let mut taken: Vec<(u128, String)> = Vec::new();
         let mut next: u128 = 0;
         for variant in variants {
-            let data = self.state.design.decl_data(*variant).clone();
+            let data = self.state.design.declaration_data(*variant).clone();
             let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            let DeclKind::Variant(vd) = &data.kind else { continue };
+            let DeclarationKind::Variant(vd) = &data.kind else { continue };
             let value = match vd.discriminant {
                 Some(_) if payload => {
                     self.coded(data.file, "E0186", data.span, format!("the variant `{name}` has a discriminant, and an enum with a variant that has fields has none (§1.3.7)"), "discriminant on an enum with fields");
@@ -130,7 +130,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The levels of the tag of the enum `decl` with `count` variants.
-    fn tag_levels(&mut self, decl: DeclId, count: usize, file: FileId, span: Span) -> Option<u32> {
+    fn tag_levels(&mut self, decl: DeclarationId, count: usize, file: FileId, span: Span) -> Option<u32> {
         match self.repr_width(decl) {
             None => Some(usize::BITS - count.saturating_sub(1).leading_zeros()),
             Some(Some(width)) => Some(width),
@@ -143,10 +143,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// The `N` of `#[repr(uN)]` on `decl`: `None` without the attribute, `Some(None)` for another
     /// argument.
-    pub(in crate::types) fn repr_width(&self, decl: DeclId) -> Option<Option<u32>> {
-        let attr = self.state.design.decl_data(decl).meta.attrs.iter().find(|a| matches!(self.state.design.path_node(a.path).segments.as_slice(), [only] if only.name.text == "repr"))?;
-        let AttrInputNode::List(args) = &attr.input else { return Some(None) };
-        let [AttrArgNode::Path(path)] = args.as_slice() else { return Some(None) };
+    pub(in crate::types) fn repr_width(&self, decl: DeclarationId) -> Option<Option<u32>> {
+        let attr = self.state.design.declaration_data(decl).meta.attributes.iter().find(|a| matches!(self.state.design.path_node(a.path).segments.as_slice(), [only] if only.name.text == "repr"))?;
+        let AttributeInputNode::List(args) = &attr.input else { return Some(None) };
+        let [AttributeArgumentNode::Path(path)] = args.as_slice() else { return Some(None) };
         let word = self.state.design.path_node(*path).segments.last().map(|s| s.name.text.clone()).unwrap_or_default();
         let width = word.strip_prefix('u').and_then(|digits| digits.parse::<u32>().ok()).filter(|w| (1..=64).contains(w));
         Some(width)

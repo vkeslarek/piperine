@@ -8,18 +8,18 @@ use crate::elab::consts::Bindings;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::msl::Span;
-use crate::pom::{DeclId, DeclKind, ExprKind, FileId, QuantityRole};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionKind, FileId, QuantityRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The natures of `modules`' ports and signals, added to the IR before any body.
-    pub(in crate::elab) fn lower_natures(&mut self, modules: &[DeclId]) {
+    pub(in crate::elab) fn lower_natures(&mut self, modules: &[DeclarationId]) {
         for module in modules {
-            for child in self.state.design.decl_data(*module).children.clone() {
-                let ty = match &self.state.design.decl_data(child).kind {
+            for child in self.state.design.declaration_data(*module).children.clone() {
+                let ty = match &self.state.design.declaration_data(child).kind {
                     // A discrete carrier's nature (`Bit`) has no quantity: it is no IR nature.
                     _ if self.state.types.carrier(child).is_some() => continue,
-                    DeclKind::Port(p) => p.ty,
-                    DeclKind::Signal(s) => s.ty,
+                    DeclarationKind::Port(p) => p.value_type,
+                    DeclarationKind::Signal(s) => s.value_type,
                     _ => continue,
                 };
                 if let Some(nature) = self.state.design.nature_of(ty) {
@@ -30,11 +30,11 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The IR nature of a `nature` declaration, added the first time it is asked for.
-    pub(in crate::elab) fn nature(&mut self, nature: DeclId) -> Option<NatureId> {
+    pub(in crate::elab) fn nature(&mut self, nature: DeclarationId) -> Option<NatureId> {
         if let Some(id) = self.state.analog.natures.get(&nature) {
             return Some(*id);
         }
-        let data = self.state.design.decl_data(nature);
+        let data = self.state.design.declaration_data(nature);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (file, span) = (data.file, data.span);
         let potential = self.quantity(nature, QuantityRole::Potential);
@@ -50,22 +50,22 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The first quantity declaration of `role` a nature has.
-    fn quantity_declaration(&self, nature: DeclId, role: QuantityRole) -> Option<DeclId> {
-        let children = self.state.design.decl_data(nature).children.clone();
-        children.into_iter().find(|c| matches!(&self.state.design.decl_data(*c).kind, DeclKind::Quantity(q) if q.role == role))
+    fn quantity_declaration(&self, nature: DeclarationId, role: QuantityRole) -> Option<DeclarationId> {
+        let children = self.state.design.declaration_data(nature).children.clone();
+        children.into_iter().find(|c| matches!(&self.state.design.declaration_data(*c).kind, DeclarationKind::Quantity(q) if q.role == role))
     }
 
     /// `E0205` (Part II §4 rule 10): the two `access` names of one nature are equal. Reported at the
     /// flow quantity's name, naming the access function and the nature.
-    fn check_access_names(&mut self, nature: DeclId, potential: &IrQuantity, flow: Option<&IrQuantity>) {
+    fn check_access_names(&mut self, nature: DeclarationId, potential: &IrQuantity, flow: Option<&IrQuantity>) {
         let Some(flow) = flow else { return };
         if potential.access.is_empty() || potential.access != flow.access {
             return;
         }
         let Some(declaration) = self.quantity_declaration(nature, QuantityRole::Flow) else { return };
-        let data = self.state.design.decl_data(declaration);
+        let data = self.state.design.declaration_data(declaration);
         let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |name| name.span));
-        let nature_name = self.state.design.decl_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let nature_name = self.state.design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let message = format!("the `potential` and the `flow` of nature `{nature_name}` share the access name `{}`", flow.access);
         self.report(file, Diagnostic::new("E0205", message, span, "the access names of a nature must differ"));
     }
@@ -79,27 +79,27 @@ impl AnalogLowering<'_, '_, '_> {
     /// The first quantity of `role` a nature declares: its name, access function, units and
     /// absolute tolerance. An attribute outside `access`, `units`, `abstol`, one of the wrong type
     /// and an `abstol` that is not positive are `E0204` (Part II §4 rule 9).
-    fn quantity(&mut self, nature: DeclId, role: QuantityRole) -> Option<IrQuantity> {
+    fn quantity(&mut self, nature: DeclarationId, role: QuantityRole) -> Option<IrQuantity> {
         let quantity = self.quantity_declaration(nature, role)?;
-        let data = self.state.design.decl_data(quantity).clone();
-        let DeclKind::Quantity(q) = &data.kind else { return None };
+        let data = self.state.design.declaration_data(quantity).clone();
+        let DeclarationKind::Quantity(q) = &data.kind else { return None };
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut access = String::new();
         let mut units = String::new();
         let mut abstol = IrReal::new(0.0);
-        for attr in &q.attrs {
+        for attr in &q.attributes {
             let attribute = attr.name.text.as_str();
-            let value_span = self.state.design.expr_node(attr.value).span;
+            let value_span = self.state.design.expression_node(attr.value).span;
             match attribute {
-                "access" => match &self.state.design.expr_node(attr.value).kind {
-                    ExprKind::Path(path) => access = self.state.design.path_node(*path).segments.last().map_or_else(String::new, |s| s.name.text.clone()),
+                "access" => match &self.state.design.expression_node(attr.value).kind {
+                    BodyExpressionKind::Path(path) => access = self.state.design.path_node(*path).segments.last().map_or_else(String::new, |s| s.name.text.clone()),
                     _ => self.quantity_attribute_fault(data.file, value_span, attribute, "must be an identifier"),
                 },
-                "units" => match &self.state.design.expr_node(attr.value).kind {
-                    ExprKind::Lit(lit) if lit.str_value().is_some() => units = lit.str_value().unwrap_or_default(),
+                "units" => match &self.state.design.expression_node(attr.value).kind {
+                    BodyExpressionKind::Literal(lit) if lit.str_value().is_some() => units = lit.str_value().unwrap_or_default(),
                     _ => self.quantity_attribute_fault(data.file, value_span, attribute, "must be a string literal"),
                 },
-                "abstol" => match self.state.consts.value(attr.value, &Bindings::new()) {
+                "abstol" => match self.state.constants.value(attr.value, &Bindings::new()) {
                     Ok(TypeConstant::Real(value)) if value.get() > 0.0 => abstol = value,
                     Ok(TypeConstant::Real(_)) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be greater than zero"),
                     Ok(_) => self.quantity_attribute_fault(data.file, value_span, attribute, "must be a const `f64`"),

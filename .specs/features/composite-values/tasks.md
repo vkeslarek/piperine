@@ -1712,7 +1712,7 @@ Proof: run srcagg | test aggregates::every_row_of_the_methods_appendix_sections_
 Proof: run srcagg | test for_visits_elements_in_rusts_order ... ok
 
 **C67** - A method outside Appendix H on an array, slice, range or iterator is `E0161`. (CV-15, AC 3; T45)
-Proof: run typesagg | test a_method_outside_appendix_h_is_e0161 ... ok
+Proof: run typesagg | test aggregates::a_method_outside_appendix_methods_is_e0161 ... ok
 
 **C68** - An empty array has `len()` 0 and `first()` `None`. (Edge case; T53)
 Proof: run srcagg | test an_empty_array_has_length_zero_and_no_first ... ok

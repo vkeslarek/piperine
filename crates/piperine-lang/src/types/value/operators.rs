@@ -5,11 +5,11 @@
 //! built-in operand types keep the §1.5 rules and never reach this module.
 
 use crate::msl::Span;
-use crate::pom::{Arg, BinOp, DeclId, DeclKind, ExprId, FileId, LanguageItem, Resolution};
+use crate::pom::{BodyArgument, BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, FileId, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// An operator whose meaning on a library type is a trait function (H.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,15 +34,15 @@ pub(super) enum OperatorTrait {
 
 impl OperatorTrait {
     /// The trait of a binary operator, `None` for an operator no trait names (§1.5, H.10 rule 5).
-    pub(super) fn of_binary(op: BinOp) -> Option<OperatorTrait> {
+    pub(super) fn of_binary(op: BinaryOperator) -> Option<OperatorTrait> {
         match op {
-            BinOp::BitAnd => Some(Self::BitAnd),
-            BinOp::BitOr => Some(Self::BitOr),
-            BinOp::BitXor => Some(Self::BitXor),
-            BinOp::Shl => Some(Self::Shl),
-            BinOp::Shr => Some(Self::Shr),
-            BinOp::Eq => Some(Self::Eq),
-            BinOp::Ne => Some(Self::Ne),
+            BinaryOperator::BitAnd => Some(Self::BitAnd),
+            BinaryOperator::BitOr => Some(Self::BitOr),
+            BinaryOperator::BitXor => Some(Self::BitXor),
+            BinaryOperator::Shl => Some(Self::Shl),
+            BinaryOperator::Shr => Some(Self::Shr),
+            BinaryOperator::Eq => Some(Self::Eq),
+            BinaryOperator::Ne => Some(Self::Ne),
             _ => None,
         }
     }
@@ -91,12 +91,12 @@ impl OperatorTrait {
 
 impl ExpressionTyping<'_, '_> {
     /// Whether an operator on a value of `ty` is a trait function: `ty` is a struct or an enum.
-    pub(super) fn takes_operator_traits(ty: &Ty) -> bool {
-        matches!(ty, Ty::Struct(_) | Ty::Enum(_))
+    pub(super) fn takes_operator_traits(ty: &CheckedType) -> bool {
+        matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_))
     }
 
     /// Whether a project's own `impl` of the trait of `operator` is written for `ty`.
-    pub(super) fn has_operator_impl(&self, operator: OperatorTrait, ty: &Ty) -> bool {
+    pub(super) fn has_operator_impl(&self, operator: OperatorTrait, ty: &CheckedType) -> bool {
         !self.state.traits.library_functions(operator.function_item(), ty).is_empty()
     }
 
@@ -104,9 +104,9 @@ impl ExpressionTyping<'_, '_> {
     /// `lhs_ty`: the result of the one `impl` function of the trait for `lhs_ty` and the type of `rhs`,
     /// recorded as the call `whole` makes. `E0180` when no `impl` serves the two operand types; `None`
     /// after a diagnostic.
-    pub(super) fn operator_call(&mut self, whole: ExprId, operator: OperatorTrait, lhs: ExprId, lhs_ty: &Ty, rhs: Option<ExprId>) -> Option<Ty> {
-        let file = self.file_of_expr(whole);
-        let span = self.state.design.expr_node(whole).span;
+    pub(super) fn operator_call(&mut self, whole: BodyExpressionId, operator: OperatorTrait, lhs: BodyExpressionId, lhs_ty: &CheckedType, rhs: Option<BodyExpressionId>) -> Option<CheckedType> {
+        let file = self.file_of_expression(whole);
+        let span = self.state.design.expression_node(whole).span;
         let table = std::rc::Rc::clone(&self.state.traits);
         let candidates = table.library_functions(operator.function_item(), lhs_ty);
         let chosen = match (candidates.as_slice(), rhs) {
@@ -122,16 +122,16 @@ impl ExpressionTyping<'_, '_> {
             self.operator_refused(file, span, operator, lhs_ty, rhs, candidates.is_empty());
             return None;
         };
-        let args: Vec<Arg> = rhs.map(|value| Arg { name: None, forward: false, value, res: Resolution::Unresolved, span: self.state.design.expr_node(value).span }).into_iter().collect();
+        let args: Vec<BodyArgument> = rhs.map(|value| BodyArgument { name: None, forward: false, value, resolution: PomResolution::Unresolved, span: self.state.design.expression_node(value).span }).into_iter().collect();
         self.method_call_of(whole, lhs, lhs_ty, function, &args)
     }
 
     /// Whether the second parameter of the `impl` function `function` takes a value of type `rhs_ty` once the
     /// `impl`'s parameters are read from `lhs_ty` and `rhs_ty`.
-    fn accepts_operand(&mut self, function: DeclId, lhs_ty: &Ty, rhs_ty: &Ty) -> bool {
+    fn accepts_operand(&mut self, function: DeclarationId, lhs_ty: &CheckedType, rhs_ty: &CheckedType) -> bool {
         let Some((params, _)) = self.declared_signature(function) else { return false };
         let [own, wanted, ..] = params.as_slice() else { return false };
-        let generic_owner = self.state.design.decl_data(function).parent.filter(|owner| matches!(self.state.design.decl_data(*owner).kind, DeclKind::Impl(_)) && self.state.design.decl_data(*owner).generics_span.is_some());
+        let generic_owner = self.state.design.declaration_data(function).parent.filter(|owner| matches!(self.state.design.declaration_data(*owner).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(*owner).generics_span.is_some());
         let Some(owner) = generic_owner else { return rhs_ty.fits(wanted) };
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
@@ -142,9 +142,9 @@ impl ExpressionTyping<'_, '_> {
 
     /// `E0180`: no `impl` of the operator's trait serves the operands. `missing` is true when the left type has
     /// no `impl` of the trait at all, false when it has some for other right operands.
-    fn operator_refused(&mut self, file: FileId, span: Span, operator: OperatorTrait, lhs_ty: &Ty, rhs: Option<ExprId>, missing: bool) {
+    fn operator_refused(&mut self, file: FileId, span: Span, operator: OperatorTrait, lhs_ty: &CheckedType, rhs: Option<BodyExpressionId>, missing: bool) {
         let name = lhs_ty.source_name(self.state.design);
-        let trait_name = self.state.design.language_items().declaration(operator.trait_item()).and_then(|decl| self.state.design.decl_data(decl).name.as_ref()).map_or_else(|| format!("{:?}", operator.trait_item()), |name| name.text.clone());
+        let trait_name = self.state.design.language_items().declaration(operator.trait_item()).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{:?}", operator.trait_item()), |name| name.text.clone());
         let message = if missing {
             format!("mismatched types: `{name}` has no `{trait_name}`, so `{}` does not apply to it (Appendix H.10 rule 1)", operator.symbol())
         } else {

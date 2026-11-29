@@ -22,17 +22,17 @@ use piperine_ir::TypeConstant;
 use crate::refusal::forms::ValueForm;
 use crate::elab::consts::Bindings;
 use crate::elab::structure::generation::Iteration;
-use crate::elab::elaborator::Scope;
-use crate::pom::{DeclId, DeclKind, ExprId, ExprKind};
+use crate::elab::elaborator::ElaboratorScope;
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind};
 
 /// One hop of a read through children of children: the body of `module` reaches the item at the end of `path` below its child
 /// `child`, a `let` that places a module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::elab) struct NestedDemand {
     /// The module whose body holds the child.
-    pub(in crate::elab) module: DeclId,
+    pub(in crate::elab) module: DeclarationId,
     /// The `let` binding of the placement in the module's body.
-    pub(in crate::elab) child: DeclId,
+    pub(in crate::elab) child: DeclarationId,
     /// The names below the child: the children of the child it passes through, then the item.
     pub(in crate::elab) path: Vec<String>,
 }
@@ -53,7 +53,7 @@ impl NestedDemands {
     }
 
     /// The demands of `module`, in the order they were found.
-    fn of(&self, module: DeclId) -> Vec<NestedDemand> {
+    fn of(&self, module: DeclarationId) -> Vec<NestedDemand> {
         self.known.iter().filter(|demand| demand.module == module).cloned().collect()
     }
 
@@ -92,31 +92,31 @@ pub(in crate::elab) struct DemandEntry {
     /// The reach frame of the module that declares the item.
     pub(in crate::elab) frame: usize,
     /// The item.
-    pub(in crate::elab) item: DeclId,
+    pub(in crate::elab) item: DeclarationId,
 }
 
 impl StructureLowering<'_, '_, '_> {
     /// Whether the `let` binding `binding` of a module's body is a placement.
-    pub(in crate::elab) fn is_placement_binding(&self, binding: DeclId) -> bool {
+    pub(in crate::elab) fn is_placement_binding(&self, binding: DeclarationId) -> bool {
         let Some(value) = self.body_let_value(binding) else { return false };
-        matches!(&self.state.design.expr_node(self.peel_parens(value)).kind, ExprKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
+        matches!(&self.state.design.expression_node(self.peel_parentheses(value)).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. })
     }
 
     /// The item named `name` of `module` (a port, a signal, a param or a `let` name, entering generation).
-    pub(in crate::elab) fn item_named(&self, module: DeclId, name: &str) -> Option<DeclId> {
+    pub(in crate::elab) fn item_named(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
         let mut pending = vec![module];
         while let Some(at) = pending.pop() {
-            for child in &self.state.design.decl_data(at).children {
-                let data = self.state.design.decl_data(*child);
+            for child in &self.state.design.declaration_data(at).children {
+                let data = self.state.design.declaration_data(*child);
                 let named = data.name.as_ref().is_some_and(|n| n.text == name);
                 match &data.kind {
-                    DeclKind::Port(_) | DeclKind::Param(_) | DeclKind::Signal(_) if named => return Some(*child),
-                    DeclKind::Let(_) => {
-                        if let Some(binding) = data.children.iter().find(|b| self.state.design.decl_data(**b).name.as_ref().is_some_and(|n| n.text == name)) {
+                    DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) if named => return Some(*child),
+                    DeclarationKind::Let(_) => {
+                        if let Some(binding) = data.children.iter().find(|b| self.state.design.declaration_data(**b).name.as_ref().is_some_and(|n| n.text == name)) {
                             return Some(*binding);
                         }
                     }
-                    DeclKind::Generation(_) => pending.push(*child),
+                    DeclarationKind::Generation(_) => pending.push(*child),
                     _ => {}
                 }
             }
@@ -125,18 +125,18 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Whether the code of a parent may name `item` of a child: a port always, any other item when it is `pub` (§8.2.8).
-    fn is_visible_item(&self, item: DeclId) -> bool {
-        let data = self.state.design.decl_data(item);
+    fn is_visible_item(&self, item: DeclarationId) -> bool {
+        let data = self.state.design.declaration_data(item);
         match &data.kind {
-            DeclKind::Port(_) => true,
-            DeclKind::Binding(_) => data.parent.is_some_and(|p| self.state.design.decl_data(p).public),
+            DeclarationKind::Port(_) => true,
+            DeclarationKind::Binding(_) => data.parent.is_some_and(|p| self.state.design.declaration_data(p).public),
             _ => data.public,
         }
     }
 
     /// The item `item` of `concrete` as a parent may read it: `E0343` after the diagnostic of an item that is missing or not `pub`.
-    pub(in crate::elab) fn visible_item_of(&mut self, scope: &Scope, concrete: DeclId, item: &str, span: crate::msl::Span) -> Option<DeclId> {
-        let module_name = self.state.design.decl_data(concrete).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+    pub(in crate::elab) fn visible_item_of(&mut self, scope: &ElaboratorScope, concrete: DeclarationId, item: &str, span: crate::msl::Span) -> Option<DeclarationId> {
+        let module_name = self.state.design.declaration_data(concrete).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let Some(decl) = self.item_named(concrete, item) else {
             self.report(scope.values.file, crate::msl::Diagnostic::new("E0343", format!("no item `{item}` in module `{module_name}`"), span, "no such item"));
             return None;
@@ -149,8 +149,8 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// What the item `item` of a module is when a parent reaches it: a node, a carrier, or neither (a param, a `let`, an array).
-    fn reached_kind(&self, item: DeclId) -> Option<ReachedKind> {
-        if !matches!(self.state.design.decl_data(item).kind, DeclKind::Port(_) | DeclKind::Signal(_)) || self.state.design.is_bundle_owner(item) || self.state.types.node_array(item).is_some() {
+    fn reached_kind(&self, item: DeclarationId) -> Option<ReachedKind> {
+        if !matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || self.state.design.is_bundle_owner(item) || self.state.types.node_array(item).is_some() {
             return None;
         }
         Some(if self.state.types.carrier(item).is_some() { ReachedKind::Carrier } else { ReachedKind::Node })
@@ -160,21 +160,21 @@ impl StructureLowering<'_, '_, '_> {
     /// an instance of the module): every demand it meets, once for each iteration of the placement it names, and below it one for
     /// each slot the child's own module lowers for the rest of the path. The generation of `module` is expanded now
     /// (`self.generated`).
-    pub(in crate::elab) fn demand_entries(&mut self, frame: usize, module: DeclId) -> Vec<DemandEntry> {
+    pub(in crate::elab) fn demand_entries(&mut self, frame: usize, module: DeclarationId) -> Vec<DemandEntry> {
         let mut entries = Vec::new();
         for demand in self.state.structure.nested_demands.of(module) {
             let Some(value) = self.body_let_value(demand.child) else { continue };
-            let call = self.peel_parens(value);
+            let call = self.peel_parentheses(value);
             let keys = self.frame_bindings(frame);
             if self.placed_module(call, &keys).is_none() || self.hoisted_callee(call).is_some() {
                 continue;
             }
-            let owner = self.state.design.expr_node(call).owner;
+            let owner = self.state.design.expression_node(call).owner;
             let iterations: Vec<Option<Iteration>> = match self.state.structure.generated.of(owner) {
                 Some(iterations) => iterations.iter().cloned().map(Some).collect(),
                 None => vec![None],
             };
-            let span = self.state.design.expr_node(call).span;
+            let span = self.state.design.expression_node(call).span;
             for iteration in iterations {
                 let ordinals = iteration.as_ref().map_or_else(Vec::new, |iteration| self.iteration_ordinals(owner, iteration));
                 let Some(child) = self.frame_of_iteration(frame, demand.child, iteration.as_ref(), span) else { continue };
@@ -209,16 +209,16 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The entries the body of `module` lowers in the variant of `frame`: its generation expanded under the frame's keys and
     /// generic arguments.
-    fn entries_under(&mut self, frame: usize, module: DeclId) -> Vec<DemandEntry> {
+    fn entries_under(&mut self, frame: usize, module: DeclarationId) -> Vec<DemandEntry> {
         self.with_generation_of(frame, module, |this, _| this.demand_entries(frame, module))
     }
 
     /// The reach frame of the placement bound by `binding` in the module of `parent`, for the iteration `iteration` of its generation
     /// (`None` outside generation).
-    pub(in crate::elab) fn frame_of_iteration(&mut self, parent: usize, binding: DeclId, iteration: Option<&Iteration>, span: crate::msl::Span) -> Option<usize> {
-        let call = self.peel_parens(self.body_let_value(binding)?);
-        let file = self.state.design.decl_data(self.state.design.expr_node(call).owner).file;
-        let mut within = Scope::new(file);
+    pub(in crate::elab) fn frame_of_iteration(&mut self, parent: usize, binding: DeclarationId, iteration: Option<&Iteration>, span: crate::msl::Span) -> Option<usize> {
+        let call = self.peel_parentheses(self.body_let_value(binding)?);
+        let file = self.state.design.declaration_data(self.state.design.expression_node(call).owner).file;
+        let mut within = ElaboratorScope::new(file);
         within.values.frame = parent;
         within.values.keys = self.frame_bindings(parent);
         if let Some(iteration) = iteration {
@@ -232,24 +232,24 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Gives the body of `module`, being lowered, the reached node of every demand its variant meets, right after its own nodes.
-    pub(in crate::elab) fn lower_nested_demands(&mut self, scope: &Scope, module: DeclId) {
+    pub(in crate::elab) fn lower_nested_demands(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
         for entry in self.demand_entries(0, module).into_iter().filter(|entry| entry.kind == ReachedKind::Node) {
             let slot = self.state.digital.structure.nodes.len() as u32;
             let made = self.frame_node(entry.frame, entry.item);
             if made != Some(piperine_ir::Terminal::Node(slot)) {
-                let span = self.state.design.decl_data(entry.item).span;
+                let span = self.state.design.declaration_data(entry.item).span;
                 self.refuse(scope.values.file, span, ValueForm::NodeOfChildReadByItsParent);
             }
         }
     }
 
     /// Gives the body of `module`, being lowered, the reached carrier of every demand its variant meets, right after its own carriers.
-    pub(in crate::elab) fn lower_nested_carrier_demands(&mut self, scope: &Scope, module: DeclId) {
+    pub(in crate::elab) fn lower_nested_carrier_demands(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
         for entry in self.demand_entries(0, module).into_iter().filter(|entry| entry.kind == ReachedKind::Carrier) {
             let slot = self.state.digital.structure.carriers.len() as u32;
             let made = self.frame_carrier(entry.frame, entry.item);
             if made != Some(slot) {
-                let span = self.state.design.decl_data(entry.item).span;
+                let span = self.state.design.declaration_data(entry.item).span;
                 self.refuse(scope.values.file, span, ValueForm::CarrierOfChildReadByItsParent);
             }
         }
@@ -258,7 +258,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The reach frame at the root of the chain `frame` hangs from (the frame of a child of the body, which has a body of its own), and
     /// the placements the chain passes through below it, outermost first, each with the ordinals of its iteration. `None` for a frame
     /// that is no reach frame.
-    fn reach_chain(&self, frame: usize) -> Option<(usize, Vec<(DeclId, Vec<u64>)>)> {
+    fn reach_chain(&self, frame: usize) -> Option<(usize, Vec<(DeclarationId, Vec<u64>)>)> {
         let mut steps = Vec::new();
         let mut at = frame;
         while self.state.structure.frames[at].child.is_none() {
@@ -273,12 +273,12 @@ impl StructureLowering<'_, '_, '_> {
     /// and that child's index among the body's children: the slots of its own, plus the entries of its module that precede it. The
     /// demand is asked for when the run does not know it. `None` for a frame of a child of the body, whose item is the child's own,
     /// and for a slot the child's module does not lower.
-    pub(in crate::elab) fn nested_slot(&mut self, frame: usize, item: DeclId, kind: ReachedKind) -> Option<(u32, u32)> {
+    pub(in crate::elab) fn nested_slot(&mut self, frame: usize, item: DeclarationId, kind: ReachedKind) -> Option<(u32, u32)> {
         let (root, steps) = self.reach_chain(frame)?;
         let ((first, _), rest) = steps.split_first()?;
         let module = self.state.structure.frames[root].module;
-        let mut path: Vec<String> = rest.iter().map(|(binding, _)| self.state.design.decl_data(*binding).name.as_ref().map_or_else(String::new, |n| n.text.clone())).collect();
-        path.push(self.state.design.decl_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone()));
+        let mut path: Vec<String> = rest.iter().map(|(binding, _)| self.state.design.declaration_data(*binding).name.as_ref().map_or_else(String::new, |n| n.text.clone())).collect();
+        path.push(self.state.design.declaration_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone()));
         let ordinals: Vec<u64> = steps.iter().flat_map(|(_, ordinals)| ordinals.iter().copied()).collect();
         let demand = NestedDemand { module, child: *first, path };
         self.state.structure.nested_demands.require(demand.clone());
@@ -293,25 +293,25 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The iterations of the generation around the placement owned by `owner` in the module of `frame`, expanded under the frame's
     /// keys and generic arguments.
-    pub(in crate::elab) fn iterations_under(&mut self, frame: usize, owner: DeclId) -> Vec<Iteration> {
+    pub(in crate::elab) fn iterations_under(&mut self, frame: usize, owner: DeclarationId) -> Vec<Iteration> {
         let module = self.state.structure.frames[frame].module;
         self.with_generation_of(frame, module, |this, _| this.state.structure.generated.of(owner).cloned().unwrap_or_default())
     }
 
     /// The ordinals of `iteration` in the generation `for`s around the placement owned by `owner`, outermost first.
-    pub(in crate::elab) fn iteration_ordinals(&self, owner: DeclId, iteration: &Iteration) -> Vec<u64> {
+    pub(in crate::elab) fn iteration_ordinals(&self, owner: DeclarationId, iteration: &Iteration) -> Vec<u64> {
         self.generation_loops(owner).iter().filter_map(|generation| iteration.ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
     /// The ordinals the index expressions `indexes` fold to in the scope: `None` after a diagnostic.
-    pub(in crate::elab) fn fold_ordinals(&mut self, scope: &Scope, indexes: &[ExprId]) -> Option<Vec<u64>> {
+    pub(in crate::elab) fn fold_ordinals(&mut self, scope: &ElaboratorScope, indexes: &[BodyExpressionId]) -> Option<Vec<u64>> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut ordinals = Vec::new();
         for index in indexes {
-            match self.state.consts.value(*index, &bindings) {
+            match self.state.constants.value(*index, &bindings) {
                 Ok(TypeConstant::Integer(ordinal)) if ordinal >= 0 => ordinals.push(ordinal as u64),
                 _ => {
-                    let span = self.state.design.expr_node(*index).span;
+                    let span = self.state.design.expression_node(*index).span;
                     self.digital().not_folded(scope, span, "the index of a generated instance");
                     return None;
                 }
@@ -336,16 +336,16 @@ impl StructureLowering<'_, '_, '_> {
 
     /// `read` of the generation of `module` expanded under the keys and generic arguments of `frame`, the state of the body being
     /// lowered put back after.
-    fn with_generation_of<T>(&mut self, frame: usize, module: DeclId, read: impl FnOnce(&mut Self, &Bindings) -> T) -> T {
+    fn with_generation_of<T>(&mut self, frame: usize, module: DeclarationId, read: impl FnOnce(&mut Self, &Bindings) -> T) -> T {
         let keys = self.frame_bindings(frame);
         let outer_generated = std::mem::take(&mut self.state.structure.generated);
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
-        let outer_params = self.state.consts.set_frame_params(keys.clone());
-        let outer_substitution = self.elaboration.state.consts.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let outer_params = self.state.constants.set_frame_params(keys.clone());
+        let outer_substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
         self.expand_generation(module);
         let found = read(self, &keys);
-        self.state.consts.set_substitution(outer_substitution);
-        self.state.consts.set_frame_params(outer_params);
+        self.state.constants.set_substitution(outer_substitution);
+        self.state.constants.set_frame_params(outer_params);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.generated = outer_generated;
         found

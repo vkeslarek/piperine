@@ -1204,7 +1204,7 @@ Proof: run sourceparams | test an_integer_param_runs_with_its_value ... ok
 Proof: run elabparams | test an_integer_param_is_bound_and_read ... ok
 
 **C3** - `analog` reading `n as f64` contributes 7.0 for that instance. (PI-01, AC 3; T31)
-Proof: run elabparams | test n_as_f64_reaches_the_contribution ... ok
+Proof: run elabentry | test params::count_as_f64_reaches_the_contribution ... ok
 
 **C4** - A host value that is not an integer literal of the type, or out of its range, is `E0802` naming the param and the value. (PI-01, AC 4; T33)
 Proof: run apisession | test a_param_flag_is_read_by_the_params_type_before_the_run ... ok
@@ -1438,7 +1438,7 @@ Proof: run elabfiles | test one_file_named_twice_is_read_once ... ok
 Proof: run elabfiles | test an_infinite_row_value_is_e0706 ... ok
 
 **C81** - A one-row table under `D` is `E0704`. (edge case; T39)
-Proof: run elabfiles | test a_one_row_table_under_d_is_e0704 ... ok
+Proof: run elabfiles | test files::a_one_row_table_under_discrete_control_is_e0704 ... ok
 
 **C82** - A cyclic `const` is `E0188`. (PI-06, AC 7; T7)
 Proof: run elabvalues | test a_const_that_depends_on_itself_is_e0188 ... ok
@@ -1483,7 +1483,7 @@ Proof: run apisession | test a_module_typed_param_is_not_set_by_text ... ok
 Proof: run typesvalues | test include_str_in_a_const_is_a_str ... ok
 
 **C96** - Every stdlib file is a fixed point of the formatter. (PI-11, AC 1; T25)
-Proof: run msformat | test every_stdlib_file_is_in_the_formatters_form ... ok
+Proof: run msformat | test format::every_standard_library_file_is_in_the_formatters_form ... ok
 
 **C97** - `GAPS.md` no longer lists X5, L20, L39 and H12 after B4. (PI-14, AC 1; T28) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -1504,7 +1504,7 @@ Proof: run bookcorestd | test the_watchdog_builds_with_its_u16_param ... ok
 Proof: run bookinventory | test every_block_of_the_book_has_one_row ... ok
 
 **C103** - `x` and `z` hex digits are `E0706` (integers hold no unknown level). (PI-09, AC 2; T38)
-Proof: run elabfiles | test x_and_z_digits_are_e0706_integers_hold_no_unknown ... ok
+Proof: run elabfiles | test files::unknown_and_high_impedance_digits_are_e0706_integers_hold_no_unknown ... ok
 
 **C104** - An address the hex text does not write is `E0614`. (PI-09, AC 3; T38)
 Proof: run elabfiles | test an_address_the_text_does_not_write_is_e0614 ... ok

@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use piperine_lang::pom::{
-    BindingOrigin, DeclId, DeclKind, Design, ExprId, ExprKind, FnParamData, PatId, PatKind, PathId, Reflect, StmtId,
-    StmtKind, TypeId, TypeKind,
+    BindingOrigin, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FnParamData, PatternId, BodyPatternKind, PathId, Reflect, BodyStatementId,
+    BodyStatementKind, BodyTypeId, BodyTypeKind,
 };
 use piperine_lang_fixtures::lowering::LoweringCodes;
 use piperine_lang_fixtures::pom::PomSource;
@@ -16,82 +16,82 @@ use piperine_lang_fixtures::pom::PomSource;
 struct KindNames;
 
 impl KindNames {
-    fn expr_kind_name(k: &ExprKind) -> &'static str {
+    fn expression_kind_name(k: &BodyExpressionKind) -> &'static str {
         match k {
-            ExprKind::Lit(_) => "Lit",
-            ExprKind::Path(_) => "Path",
-            ExprKind::Unary { .. } => "Unary",
-            ExprKind::Binary { .. } => "Binary",
-            ExprKind::Assign { .. } => "Assign",
-            ExprKind::Cast { .. } => "Cast",
-            ExprKind::Call { .. } => "Call",
-            ExprKind::MethodCall { .. } => "MethodCall",
-            ExprKind::Field { .. } => "Field",
-            ExprKind::Index { .. } => "Index",
-            ExprKind::Range { .. } => "Range",
-            ExprKind::Paren(_) => "Paren",
-            ExprKind::Tuple(_) => "Tuple",
-            ExprKind::Array(_) => "Array",
-            ExprKind::ArrayRepeat { .. } => "ArrayRepeat",
-            ExprKind::Struct { .. } => "Struct",
-            ExprKind::Block(_) => "Block",
-            ExprKind::If { .. } => "If",
-            ExprKind::Let { .. } => "Let",
-            ExprKind::Match { .. } => "Match",
-            ExprKind::While { .. } => "While",
-            ExprKind::Loop { .. } => "Loop",
-            ExprKind::For { .. } => "For",
-            ExprKind::Break(_) => "Break",
-            ExprKind::Continue => "Continue",
-            ExprKind::Return(_) => "Return",
-            ExprKind::Closure { .. } => "Closure",
-            ExprKind::Try(_) => "Try",
-            ExprKind::Error => "Error",
+            BodyExpressionKind::Literal(_) => "Lit",
+            BodyExpressionKind::Path(_) => "Path",
+            BodyExpressionKind::Unary { .. } => "Unary",
+            BodyExpressionKind::Binary { .. } => "Binary",
+            BodyExpressionKind::Assign { .. } => "Assign",
+            BodyExpressionKind::Cast { .. } => "Cast",
+            BodyExpressionKind::Call { .. } => "Call",
+            BodyExpressionKind::MethodCall { .. } => "MethodCall",
+            BodyExpressionKind::Field { .. } => "Field",
+            BodyExpressionKind::Index { .. } => "Index",
+            BodyExpressionKind::Range { .. } => "Range",
+            BodyExpressionKind::Parenthesized(_) => "Paren",
+            BodyExpressionKind::Tuple(_) => "Tuple",
+            BodyExpressionKind::Array(_) => "Array",
+            BodyExpressionKind::ArrayRepeat { .. } => "ArrayRepeat",
+            BodyExpressionKind::Struct { .. } => "Struct",
+            BodyExpressionKind::Block(_) => "Block",
+            BodyExpressionKind::If { .. } => "If",
+            BodyExpressionKind::Let { .. } => "Let",
+            BodyExpressionKind::Match { .. } => "Match",
+            BodyExpressionKind::While { .. } => "While",
+            BodyExpressionKind::Loop { .. } => "Loop",
+            BodyExpressionKind::For { .. } => "For",
+            BodyExpressionKind::Break(_) => "Break",
+            BodyExpressionKind::Continue => "Continue",
+            BodyExpressionKind::Return(_) => "Return",
+            BodyExpressionKind::Closure { .. } => "Closure",
+            BodyExpressionKind::Try(_) => "Try",
+            BodyExpressionKind::Error => "Error",
         }
     }
 
-    fn pat_kind_name(k: &PatKind) -> &'static str {
+    fn pattern_kind_name(k: &BodyPatternKind) -> &'static str {
         match k {
-            PatKind::Wild => "Wild",
-            PatKind::Rest => "Rest",
-            PatKind::Ident { .. } => "Ident",
-            PatKind::Lit(_) => "Lit",
-            PatKind::Path(_) => "Path",
-            PatKind::Tuple(_) => "Tuple",
-            PatKind::TupleStruct { .. } => "TupleStruct",
-            PatKind::Struct { .. } => "Struct",
-            PatKind::Or(_) => "Or",
-            PatKind::Range { .. } => "Range",
-            PatKind::Array(_) => "Array",
+            BodyPatternKind::Wild => "Wild",
+            BodyPatternKind::Rest => "Rest",
+            BodyPatternKind::Identifier { .. } => "Ident",
+            BodyPatternKind::Literal(_) => "Lit",
+            BodyPatternKind::Path(_) => "Path",
+            BodyPatternKind::Tuple(_) => "Tuple",
+            BodyPatternKind::TupleStruct { .. } => "TupleStruct",
+            BodyPatternKind::Struct { .. } => "Struct",
+            BodyPatternKind::Or(_) => "Or",
+            BodyPatternKind::Range { .. } => "Range",
+            BodyPatternKind::Array(_) => "Array",
         }
     }
 
-    fn type_kind_name(k: &TypeKind) -> &'static str {
+    fn type_kind_name(k: &BodyTypeKind) -> &'static str {
         match k {
-            TypeKind::Path(_) => "Path",
-            TypeKind::Array { .. } => "Array",
-            TypeKind::Tuple(_) => "Tuple",
-            TypeKind::Flip(_) => "Flip",
-            TypeKind::FnPtr { .. } => "FnPtr",
-            TypeKind::Infer => "Infer",
+            BodyTypeKind::Path(_) => "Path",
+            BodyTypeKind::Array { .. } => "Array",
+            BodyTypeKind::Tuple(_) => "Tuple",
+            BodyTypeKind::Flip(_) => "Flip",
+            BodyTypeKind::FnPointer { .. } => "FnPtr",
+            BodyTypeKind::Infer => "Infer",
         }
     }
 
-    fn stmt_kind_name(k: &StmtKind) -> &'static str {
+    fn statement_kind_name(k: &BodyStatementKind) -> &'static str {
         match k {
-            StmtKind::Let { .. } => "Let",
-            StmtKind::Expr { .. } => "Expr",
-            StmtKind::Item(_) => "Item",
-            StmtKind::Contribution { .. } => "Contribution",
-            StmtKind::Commit { .. } => "Commit",
-            StmtKind::Empty => "Empty",
-            StmtKind::Signal(_) => "Signal",
-            StmtKind::Reaction(_) => "Reaction",
+            BodyStatementKind::Let { .. } => "Let",
+            BodyStatementKind::Expression { .. } => "Expr",
+            BodyStatementKind::Item(_) => "Item",
+            BodyStatementKind::Contribution { .. } => "Contribution",
+            BodyStatementKind::Commit { .. } => "Commit",
+            BodyStatementKind::Empty => "Empty",
+            BodyStatementKind::Signal(_) => "Signal",
+            BodyStatementKind::Reaction(_) => "Reaction",
         }
     }
 
-    fn expr_kinds(d: &Design) -> BTreeSet<&'static str> {
-        (0..d.expr_count()).map(|i| KindNames::expr_kind_name(&d.expr_node(ExprId(i as u32)).kind)).collect()
+    fn expression_kinds(d: &Design) -> BTreeSet<&'static str> {
+        (0..d.expression_count()).map(|i| KindNames::expression_kind_name(&d.expression_node(BodyExpressionId(i as u32)).kind)).collect()
     }
 }
 
@@ -146,7 +146,7 @@ fn every_expression_form_has_its_kind() {
     for (expected, snippet) in forms {
         let design = PomSource::build(&format!("const X: u32 = {snippet};"));
         assert!(LoweringCodes::of(&design).is_empty(), "`{snippet}` must parse cleanly: {:?}", design.diagnostics());
-        let kinds = KindNames::expr_kinds(&design);
+        let kinds = KindNames::expression_kinds(&design);
         assert!(kinds.contains(expected), "`{snippet}` yields no {expected} node, only {kinds:?}");
         assert!(!kinds.contains("Error"), "`{snippet}` must not yield an Error node");
         seen.insert(expected);
@@ -155,7 +155,7 @@ fn every_expression_form_has_its_kind() {
     // The outermost node of a whole-value form is the form itself.
     let design = PomSource::build("const X: u32 = a + b;");
     let value = design.find("X").and_then(|d| d.as_const()).and_then(|c| c.value()).unwrap();
-    assert_eq!(KindNames::expr_kind_name(value.kind()), "Binary");
+    assert_eq!(KindNames::expression_kind_name(value.kind()), "Binary");
     assert_eq!(value.text(), "a + b");
 }
 
@@ -163,7 +163,7 @@ fn every_expression_form_has_its_kind() {
 fn error_expressions_become_error_nodes() {
     let design = PomSource::build("const X: u32 = emit!(1);");
     assert!(!design.diagnostics().is_empty());
-    assert!(KindNames::expr_kinds(&design).contains("Error"));
+    assert!(KindNames::expression_kinds(&design).contains("Error"));
 }
 
 #[test]
@@ -195,18 +195,18 @@ const X: u32 = {
 };";
     let design = PomSource::build(src);
     let stmts: BTreeSet<_> =
-        (0..design.stmt_count()).map(|i| KindNames::stmt_kind_name(&design.stmt_node(StmtId(i as u32)).kind)).collect();
+        (0..design.statement_count()).map(|i| KindNames::statement_kind_name(&design.statement_node(BodyStatementId(i as u32)).kind)).collect();
     assert_eq!(
         stmts.into_iter().collect::<Vec<_>>(),
         ["Commit", "Contribution", "Empty", "Expr", "Item", "Let", "Reaction", "Signal"]
     );
-    let pats: BTreeSet<_> = (0..design.pat_count()).map(|i| KindNames::pat_kind_name(&design.pat_node(PatId(i as u32)).kind)).collect();
+    let pats: BTreeSet<_> = (0..design.pattern_count()).map(|i| KindNames::pattern_kind_name(&design.pattern_node(PatternId(i as u32)).kind)).collect();
     assert_eq!(
         pats.into_iter().collect::<Vec<_>>(),
         ["Array", "Ident", "Lit", "Or", "Path", "Range", "Rest", "Struct", "Tuple", "TupleStruct", "Wild"]
     );
     let types: BTreeSet<_> =
-        (0..design.type_count()).map(|i| KindNames::type_kind_name(&design.type_node(TypeId(i as u32)).kind)).collect();
+        (0..design.type_count()).map(|i| KindNames::type_kind_name(&design.type_node(BodyTypeId(i as u32)).kind)).collect();
     assert_eq!(types.into_iter().collect::<Vec<_>>(), ["Array", "Flip", "Infer", "Path", "Tuple"]);
 
     // One Binding per bound identifier, owned by the const, in source order.
@@ -215,7 +215,7 @@ const X: u32 = {
     let bound: Vec<_> = kids
         .iter()
         .filter_map(|k| match k.kind() {
-            DeclKind::Binding(b) => Some((k.name().unwrap(), b.origin)),
+            DeclarationKind::Binding(b) => Some((k.name().unwrap(), b.origin)),
             _ => None,
         })
         .collect();
@@ -251,7 +251,7 @@ digital for M {
 ";
 
 #[test]
-fn node_text_is_authored_text_and_enclosing_is_nearest_decl() {
+fn node_text_is_authored_text_and_enclosing_is_nearest_declaration() {
     // Specific, independently written expectations.
     let design = PomSource::build("const X: u32 = { let a = 1; a + 1 };");
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
@@ -259,62 +259,62 @@ fn node_text_is_authored_text_and_enclosing_is_nearest_decl() {
     let value = x.as_const().and_then(|c| c.value()).unwrap();
     assert_eq!(value.text(), "{ let a = 1; a + 1 }");
     assert_eq!(value.enclosing(), x);
-    let texts: BTreeSet<&str> = (0..design.expr_count()).map(|i| design.expr(ExprId(i as u32)).text()).collect();
+    let texts: BTreeSet<&str> = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32)).text()).collect();
     for want in ["1", "a + 1", "a"] {
         assert!(texts.contains(want), "no expression with text {want:?} in {texts:?}");
     }
-    let pat_texts: Vec<&str> = (0..design.pat_count()).map(|i| design.pat(PatId(i as u32)).text()).collect();
+    let pat_texts: Vec<&str> = (0..design.pattern_count()).map(|i| design.pattern(PatternId(i as u32)).text()).collect();
     assert_eq!(pat_texts, ["a"]);
-    let ty_texts: Vec<&str> = (0..design.type_count()).map(|i| design.ty(TypeId(i as u32)).text()).collect();
+    let ty_texts: Vec<&str> = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32)).text()).collect();
     assert_eq!(ty_texts, ["u32"]);
 
     // A body inside a function is enclosed by the function, not the file.
     let design = PomSource::build("fn f(x: u32) -> u32 { x + 1 }");
     let f = design.find("f").unwrap();
-    let body_expr = (0..design.expr_count()).map(|i| design.expr(ExprId(i as u32))).find(|e| e.text() == "x + 1").unwrap();
+    let body_expr = (0..design.expression_count()).map(|i| design.expression(BodyExpressionId(i as u32))).find(|e| e.text() == "x + 1").unwrap();
     assert_eq!(body_expr.enclosing(), f);
     // A parameter's type is enclosed by the parameter.
     let param = f.children().into_iter().find(|c| c.name() == Some("x")).unwrap();
-    let ty = (0..design.type_count()).map(|i| design.ty(TypeId(i as u32))).find(|t| t.text() == "u32" && t.enclosing() == param);
+    let ty = (0..design.type_count()).map(|i| design.value_type(BodyTypeId(i as u32))).find(|t| t.text() == "u32" && t.enclosing() == param);
     assert!(ty.is_some(), "the parameter type is enclosed by the parameter");
 
     // The audit: every node of every arena, nearest declaration that contains it.
     let design = PomSource::build(AUDIT_SRC);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
-    let text = design.files().into_iter().filter(|f| !f.krate().is_std()).last().unwrap().text();
-    let decls: Vec<_> = (0..design.decl_count()).map(|i| (DeclId(i as u32), design.decl_data(DeclId(i as u32)))).filter(|(id, _)| !design.decl(*id).file().krate().is_std()).collect();
-    let nearest = |span: piperine_lang::msl::Span, owner: DeclId| {
+    let text = design.files().into_iter().filter(|f| !f.owning_crate().is_std()).last().unwrap().text();
+    let decls: Vec<_> = (0..design.declaration_count()).map(|i| (DeclarationId(i as u32), design.declaration_data(DeclarationId(i as u32)))).filter(|(id, _)| !design.declaration(*id).file().owning_crate().is_std()).collect();
+    let nearest = |span: piperine_lang::msl::Span, owner: DeclarationId| {
         // The innermost non-binding declaration whose span holds `span`.
         let best = decls
             .iter()
-            .filter(|(_, d)| !matches!(d.kind, DeclKind::Binding(_)))
+            .filter(|(_, d)| !matches!(d.kind, DeclarationKind::Binding(_)))
             .filter(|(_, d)| d.span.start <= span.start && span.end <= d.span.end && d.parent.is_some())
             .min_by_key(|(_, d)| d.span.len())
             .map(|(id, _)| *id);
         assert_eq!(best, Some(owner), "span {span:?} ({:?}) is enclosed by the wrong declaration", &text[span.range()]);
     };
     let mut audited = 0;
-    for i in 0..design.expr_count() {
-        let e = design.expr(ExprId(i as u32));
+    for i in 0..design.expression_count() {
+        let e = design.expression(BodyExpressionId(i as u32));
         assert!(!e.span().is_empty(), "expression {i} has an empty span");
         assert_eq!(e.text(), &text[e.span().range()]);
         nearest(e.span(), e.enclosing().id());
         audited += 1;
     }
-    for i in 0..design.stmt_count() {
-        let s = design.stmt(StmtId(i as u32));
+    for i in 0..design.statement_count() {
+        let s = design.statement(BodyStatementId(i as u32));
         assert_eq!(s.text(), &text[s.span().range()]);
         nearest(s.span(), s.enclosing().id());
         audited += 1;
     }
-    for i in 0..design.pat_count() {
-        let p = design.pat(PatId(i as u32));
+    for i in 0..design.pattern_count() {
+        let p = design.pattern(PatternId(i as u32));
         assert_eq!(p.text(), &text[p.span().range()]);
         nearest(p.span(), p.enclosing().id());
         audited += 1;
     }
     for i in 0..design.type_count() {
-        let t = design.ty(TypeId(i as u32));
+        let t = design.value_type(BodyTypeId(i as u32));
         assert_eq!(t.text(), &text[t.span().range()]);
         nearest(t.span(), t.enclosing().id());
         audited += 1;
@@ -335,7 +335,7 @@ fn error_nodes_are_kept() {
     let design = PomSource::build(src);
     assert!(!design.diagnostics().is_empty());
     let kids = design.root().children();
-    let err = kids.iter().find(|k| matches!(k.kind(), DeclKind::Error)).expect("an Error item");
+    let err = kids.iter().find(|k| matches!(k.kind(), DeclarationKind::Error)).expect("an Error item");
     assert_eq!(err.text(), src);
 
     // Module item.
@@ -343,7 +343,7 @@ fn error_nodes_are_kept() {
     let design = PomSource::build(src);
     assert!(PomSource::codes(&design).contains(&"E0303".to_string()));
     let m = design.find("M").unwrap();
-    let err = m.children().into_iter().find(|k| matches!(k.kind(), DeclKind::Error)).expect("an Error module item");
+    let err = m.children().into_iter().find(|k| matches!(k.kind(), DeclarationKind::Error)).expect("an Error module item");
     assert_eq!(err.text(), "module N() {}");
     assert_eq!(err.declared_in(), Some(m));
 
@@ -351,8 +351,8 @@ fn error_nodes_are_kept() {
     let src = "digital for M { q <- 1; }";
     let design = PomSource::build(src);
     assert!(PomSource::codes(&design).contains(&"E0434".to_string()));
-    let beh = design.root().children().into_iter().find(|k| matches!(k.kind(), DeclKind::Behavior(_))).expect("behavior");
-    let err = beh.children().into_iter().find(|k| matches!(k.kind(), DeclKind::Error)).expect("an Error digital item");
+    let beh = design.root().children().into_iter().find(|k| matches!(k.kind(), DeclarationKind::Behavior(_))).expect("behavior");
+    let err = beh.children().into_iter().find(|k| matches!(k.kind(), DeclarationKind::Error)).expect("an Error digital item");
     assert_eq!(err.text(), "q <- 1;");
 
     // Function parameter.
@@ -363,15 +363,15 @@ fn error_nodes_are_kept() {
     let err = f
         .children()
         .into_iter()
-        .find(|k| matches!(k.kind(), DeclKind::FnParam(FnParamData::Error)))
+        .find(|k| matches!(k.kind(), DeclarationKind::FnParam(FnParamData::Error)))
         .expect("an Error fn param");
     assert_eq!(err.text(), "...");
 
     // Expression.
     let design = PomSource::build("const X: u32 = emit!(1);");
-    let e = (0..design.expr_count())
-        .map(|i| design.expr(ExprId(i as u32)))
-        .find(|e| matches!(e.kind(), ExprKind::Error))
+    let e = (0..design.expression_count())
+        .map(|i| design.expression(BodyExpressionId(i as u32)))
+        .find(|e| matches!(e.kind(), BodyExpressionKind::Error))
         .expect("an Error expression");
     assert_eq!(e.text(), "emit!(1)");
     assert!(design.check().is_empty(), "{:?}", design.check());
@@ -385,7 +385,7 @@ fn depth_256_builds_on_default_stack() {
         let (open, close) = open_close;
         let src = format!("const X: u32 = {}1{};", open.repeat(256), close.repeat(256));
         let design = PomSource::build(&src);
-        assert!(design.expr_count() >= 256, "`{open}` x256: {} expression nodes", design.expr_count());
+        assert!(design.expression_count() >= 256, "`{open}` x256: {} expression nodes", design.expression_count());
         assert!(design.check().is_empty(), "{:?}", design.check());
     }
     // One past the limit is reported, not a crash.
@@ -452,7 +452,7 @@ const X: u32 = {
 }
 
 #[test]
-fn fns_consts_metas_and_generics_round_trip() {
+fn functions_constants_metas_and_generics_round_trip() {
     for src in [
         "const A: u32 = 1;",
         "pub const A: u32 = 1;",
@@ -484,8 +484,8 @@ fn function_pointer_type_round_trips() {
     let design = PomSource::build(src);
     assert!(PomSource::codes(&design).is_empty(), "{:?}", PomSource::codes(&design));
     let ptrs: Vec<_> = (0..design.type_count())
-        .filter_map(|i| match &design.type_node(TypeId(i as u32)).kind {
-            TypeKind::FnPtr { params, ret } => Some((params.len(), ret.is_some())),
+        .filter_map(|i| match &design.type_node(BodyTypeId(i as u32)).kind {
+            BodyTypeKind::FnPointer { params, return_type: ret } => Some((params.len(), ret.is_some())),
             _ => None,
         })
         .collect();
@@ -510,13 +510,13 @@ const WALK_SOURCES: [&str; 12] = [
 ];
 
 #[test]
-fn expr_children_and_parent_are_inverse() {
+fn expression_children_and_parent_are_inverse() {
     let mut with_children = 0;
     for src in WALK_SOURCES {
         let design = PomSource::build(src);
         let mut parented = 0;
-        for i in 0..design.expr_count() {
-            let e = design.expr(ExprId(i as u32));
+        for i in 0..design.expression_count() {
+            let e = design.expression(BodyExpressionId(i as u32));
             for c in e.children() {
                 assert_eq!(c.parent(), Some(e), "`{}` must report `{}` as its parent in {src}", c.text(), e.text());
             }
@@ -546,7 +546,7 @@ fn expr_children_and_parent_are_inverse() {
 
     // A block form lists the expressions of its statements; the condition comes first, `else` last.
     let design = PomSource::build("fn f(a: f64) -> f64 { if a > 0.0 { a; 1.0 } else { 2.0 } }");
-    let body = design.function("f").unwrap().exprs();
+    let body = design.function("f").unwrap().expressions();
     let iff = body[0];
     assert_eq!(iff.children().iter().map(|c| c.text()).collect::<Vec<_>>(), ["a > 0.0", "a", "1.0", "{ 2.0 }"]);
     assert_eq!(iff.children()[1].parent(), Some(iff));
@@ -554,7 +554,7 @@ fn expr_children_and_parent_are_inverse() {
 }
 
 #[test]
-fn decl_exprs_is_preorder_over_the_body() {
+fn declaration_expressions_is_preorder_over_the_body() {
     let src = "\
 fn f(x: f64) -> f64 {
     let y = g(1.0);
@@ -563,15 +563,15 @@ fn f(x: f64) -> f64 {
 }
 ";
     let design = PomSource::build(src);
-    let texts = |d: &Design, name: &str| d.function(name).unwrap().exprs().iter().map(|e| e.text().to_string()).collect::<Vec<_>>();
+    let texts = |d: &Design, name: &str| d.function(name).unwrap().expressions().iter().map(|e| e.text().to_string()).collect::<Vec<_>>();
     assert_eq!(
         texts(&design, "f"),
         ["g(1.0)", "g", "1.0", "if y > 0.0 { h(y) } else { 0.0 }", "y > 0.0", "y", "0.0", "h(y)", "h", "y", "{ 0.0 }", "0.0"],
     );
-    let inner = design.decls().into_iter().find(|d| d.name() == Some("inner")).unwrap();
-    assert_eq!(inner.exprs().iter().map(|e| e.text()).collect::<Vec<_>>(), ["k(2.0)", "k", "2.0"]);
+    let inner = design.declarations().into_iter().find(|d| d.name() == Some("inner")).unwrap();
+    assert_eq!(inner.expressions().iter().map(|e| e.text()).collect::<Vec<_>>(), ["k(2.0)", "k", "2.0"]);
     // Pre-order: a node comes before its children and after its previous sibling's subtree.
-    let all = design.function("f").unwrap().exprs();
+    let all = design.function("f").unwrap().expressions();
     for (at, e) in all.iter().enumerate() {
         for c in e.children() {
             assert!(all.iter().position(|x| *x == c).unwrap() > at);
@@ -581,12 +581,12 @@ fn f(x: f64) -> f64 {
     // A module, a behavior block and a reaction list their own expressions.
     let design = PomSource::build("module M(a: Bit) { let k = 1.0 + 2.0; s = a; signal s: Bit = 4.0; }\nanalog for M { let z = 5.0; }\n");
     let m = design.module("M").unwrap();
-    assert_eq!(m.exprs().iter().map(|e| e.text()).collect::<Vec<_>>(), ["1.0 + 2.0", "1.0", "2.0", "s", "a", "4.0"]);
+    assert_eq!(m.expressions().iter().map(|e| e.text()).collect::<Vec<_>>(), ["1.0 + 2.0", "1.0", "2.0", "s", "a", "4.0"]);
     let block = m.behaviors()[0];
-    assert_eq!(block.exprs().iter().map(|e| e.text()).collect::<Vec<_>>(), ["5.0"]);
+    assert_eq!(block.expressions().iter().map(|e| e.text()).collect::<Vec<_>>(), ["5.0"]);
     let design = PomSource::build("module M(a: Bit) {}\ndigital for M { on a.rise() { let q = 1.0 + 2.0; } }\n");
     let reaction = design.module("M").unwrap().behaviors()[0].reactions()[0];
-    assert_eq!(reaction.exprs().iter().map(|e| e.text()).collect::<Vec<_>>(), ["a.rise()", "a", "1.0 + 2.0", "1.0", "2.0"]);
+    assert_eq!(reaction.expressions().iter().map(|e| e.text()).collect::<Vec<_>>(), ["a.rise()", "a", "1.0 + 2.0", "1.0", "2.0"]);
 }
 
 #[test]
@@ -594,8 +594,8 @@ fn check_reports_a_broken_parent_table() {
     let design = PomSource::build("const X: f64 = a + b;");
     assert!(design.check().is_empty());
     let mut json: serde_json::Value = serde_json::to_value(&design).unwrap();
-    let table = json["expr_parent"].as_array_mut().expect("the parent table serializes with the design");
-    assert_eq!(table.len(), design.expr_count());
+    let table = json["expression_parent"].as_array_mut().expect("the parent table serializes with the design");
+    assert_eq!(table.len(), design.expression_count());
     // `a` (index 1) is a child of the sum; claim it is nobody's child.
     let at = table.iter().position(|p| !p.is_null()).unwrap();
     table[at] = serde_json::Value::Null;
@@ -604,52 +604,52 @@ fn check_reports_a_broken_parent_table() {
 }
 
 #[test]
-fn block_and_stmt_handles_walk_a_body() {
+fn block_and_statement_handles_walk_a_body() {
     let src = "fn f(a: f64) -> f64 { let b = g(a); if a > 0.0 { h(b); } b + 1.0 }\nfn e() { 1.0; }\nfn n() {}\nfn g(x: f64) -> f64 { x }\nfn h(x: f64) {}";
     let design = PomSource::build(src);
     assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
     // POL-20 AC 6: the handle is `pom::Block`; its storage type is `BlockNode`.
-    let body: piperine_lang::pom::Block<'_> = design.function("f").unwrap().body().unwrap();
+    let body: piperine_lang::pom::ReflectedBlock<'_> = design.function("f").unwrap().body().unwrap();
     let _raw: &piperine_lang::pom::BlockNode = body.node();
     assert_eq!(body.span().range(), 20..src.find("\nfn e").unwrap());
-    let stmts = body.stmts();
+    let stmts = body.statements();
     assert_eq!(stmts.len(), 3);
     assert_eq!(stmts.iter().map(|s| s.text()).collect::<Vec<_>>(), ["let b = g(a);", "if a > 0.0 { h(b); }", "b + 1.0"]);
     assert_eq!(body.value().unwrap().text(), "b + 1.0");
-    assert_eq!(body.node().stmts.len(), 3, "the raw block stays reachable as node()");
+    assert_eq!(body.node().statements.len(), 3, "the raw block stays reachable as node()");
     assert!(design.function("e").unwrap().body().unwrap().value().is_none(), "a trailing `;` makes no value");
-    assert!(design.function("n").unwrap().body().unwrap().stmts().is_empty());
+    assert!(design.function("n").unwrap().body().unwrap().statements().is_empty());
 
     // A statement lists its direct expressions; a nested statement belongs to its own block.
     assert_eq!(stmts[0].children().iter().map(|e| e.text()).collect::<Vec<_>>(), ["g(a)"]);
     assert_eq!(stmts[2].children().iter().map(|e| e.text()).collect::<Vec<_>>(), ["b + 1.0"]);
     let call_g = stmts[0].children()[0];
-    assert_eq!(call_g.stmt(), Some(stmts[0]));
+    assert_eq!(call_g.statement(), Some(stmts[0]));
     let a_in_g = call_g.children()[1];
     assert_eq!(a_in_g.text(), "a");
-    assert_eq!(a_in_g.stmt(), Some(stmts[0]), "the nearest enclosing statement of a nested expression");
-    let h_call = design.function("f").unwrap().exprs().into_iter().find(|e| e.text() == "h(b)").unwrap();
-    let inner = h_call.stmt().unwrap();
+    assert_eq!(a_in_g.statement(), Some(stmts[0]), "the nearest enclosing statement of a nested expression");
+    let h_call = design.function("f").unwrap().expressions().into_iter().find(|e| e.text() == "h(b)").unwrap();
+    let inner = h_call.statement().unwrap();
     assert_eq!(inner.text(), "h(b);");
     assert_ne!(Some(inner), stmts.get(1).copied(), "the `if` statement is not the nearest statement of what its block holds");
     let b_in_h = h_call.children()[1];
-    assert_eq!(b_in_h.stmt(), Some(inner));
+    assert_eq!(b_in_h.statement(), Some(inner));
     // Round trip: every statement child names its statement.
     for s in &stmts {
         for c in s.children() {
-            assert_eq!(c.stmt(), Some(*s));
+            assert_eq!(c.statement(), Some(*s));
         }
     }
     // A condition that is no statement's expression still finds the statement above it.
     let cond = stmts[1].children()[0].children()[0];
     assert_eq!(cond.text(), "a > 0.0");
-    assert_eq!(cond.stmt(), Some(stmts[1]));
+    assert_eq!(cond.statement(), Some(stmts[1]));
 
     // A reaction's body is a handle too.
     let design = PomSource::build("module M(a: Bit) {}\ndigital for M { on a.rise() { a <- 1.0 after 2.0; } }");
     let reaction = design.module("M").unwrap().behaviors()[0].reactions()[0];
-    let stmts = reaction.body().stmts();
+    let stmts = reaction.body().statements();
     assert_eq!(stmts.len(), 1);
     assert_eq!(stmts[0].children().iter().map(|e| e.text()).collect::<Vec<_>>(), ["a", "1.0", "2.0"]);
-    assert_eq!(reaction.body().node().stmts.len(), 1);
+    assert_eq!(reaction.body().node().statements.len(), 1);
 }

@@ -3,7 +3,7 @@
 use piperine_ir::IrOrigin;
 
 use crate::msl::Span;
-use crate::pom::{DeclId, Design, FileId};
+use crate::pom::{DeclarationId, Design, FileId};
 
 /// Turns the byte offsets of the design's spans into the text origins the IR holds.
 #[derive(Clone, Copy)]
@@ -28,8 +28,8 @@ impl<'d> Locator<'d> {
     }
 
     /// The origin of a declaration: the start of its span.
-    pub(in crate::elab) fn decl(&self, decl: DeclId) -> IrOrigin {
-        let data = self.design.decl_data(decl);
+    pub(in crate::elab) fn declaration(&self, decl: DeclarationId) -> IrOrigin {
+        let data = self.design.declaration_data(decl);
         self.origin(data.file, data.span)
     }
 }

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{DeclId, ExprId};
+use crate::pom::{DeclarationId, BodyExpressionId};
 
 use super::record::Records;
 
@@ -12,26 +12,26 @@ use super::record::Records;
 pub(in crate::types) struct ModuleTables {
     /// The bindings of the module-body `let`s whose values are being typed, each with its value (a
     /// read of one is a feedback, `ModuleTyping::self_read`).
-    pub(super) lets_open: BTreeMap<DeclId, ExprId>,
+    pub(super) lets_open: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The `let`s of module bodies already typed: a `let` is typed where it is first read, whatever its place in the body
     /// (§8.2: the items of a body appear in any order), and once.
-    pub(super) lets_typed: BTreeSet<DeclId>,
+    pub(super) lets_typed: BTreeSet<DeclarationId>,
     /// The placements whose arguments are being typed, innermost last: the module, or `None` for
     /// a core module.
-    pub(super) placing: Vec<Option<DeclId>>,
+    pub(super) placing: Vec<Option<DeclarationId>>,
     /// The reads of an item of a child only a folded template names (`reach/fields.rs`), typed as a node until a context wants a value
     /// of them (`template_items.rs`).
-    pub(super) template_reads: BTreeSet<ExprId>,
+    pub(super) template_reads: BTreeSet<BodyExpressionId>,
     /// The reads through a template made through an instance whose `let` was being typed, to that `let`: a node connection, and
     /// a read of the `let` itself when a context wants a value of it (§8.2.16).
-    pub(super) open_template_reads: BTreeMap<ExprId, DeclId>,
+    pub(super) open_template_reads: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The `let`s with no type bound to a read through a template, by binding: the first use that wants a value types them.
-    pub(super) template_locals: BTreeMap<DeclId, ExprId>,
+    pub(super) template_locals: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The `if`s, `match`es and blocks refused for choosing a node (`E0133`, `handles.rs`): an operand that is one is no second
     /// diagnostic.
-    pub(super) chosen_nodes: BTreeSet<ExprId>,
+    pub(super) chosen_nodes: BTreeSet<BodyExpressionId>,
     /// The `if`s and `match`es whose result is a node, judged once the whole design is typed (`judge_node_choices`).
-    pub(super) node_choices: Vec<ExprId>,
+    pub(super) node_choices: Vec<BodyExpressionId>,
     /// Whether a bundle `struct` is being named as the type of a handle (`bundle_handles.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
     /// The `emit` sites seen so far.
@@ -42,24 +42,24 @@ pub(in crate::types) struct ModuleTables {
 /// queue and put back after.
 pub(in crate::types) struct SavedModules {
     /// The `let`s whose values were being typed.
-    lets_open: BTreeMap<DeclId, ExprId>,
+    lets_open: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The placements whose arguments were being typed.
-    placing: Vec<Option<DeclId>>,
+    placing: Vec<Option<DeclarationId>>,
 }
 
 impl ModuleTables {
     /// Whether the value of the module-body `let` named `binding` is being typed.
-    pub(in crate::types) fn is_open_let(&self, binding: DeclId) -> bool {
+    pub(in crate::types) fn is_open_let(&self, binding: DeclarationId) -> bool {
         self.lets_open.contains_key(&binding)
     }
 
     /// The module placed by the innermost placement whose arguments are being typed; `None` when there is none or it is a core module.
-    pub(in crate::types) fn innermost_placement(&self) -> Option<DeclId> {
+    pub(in crate::types) fn innermost_placement(&self) -> Option<DeclarationId> {
         self.placing.last().copied().flatten()
     }
 
     /// A placement of a core module (`None`) or of `module` has its arguments typed.
-    pub(in crate::types) fn begin_placement(&mut self, module: Option<DeclId>) {
+    pub(in crate::types) fn begin_placement(&mut self, module: Option<DeclarationId>) {
         self.placing.push(module);
     }
 
@@ -79,7 +79,7 @@ impl ModuleTables {
     }
 
     /// The streams of every function that writes one.
-    pub(in crate::types) fn emitting(&self) -> BTreeMap<DeclId, BTreeSet<super::record::WrittenStream>> {
+    pub(in crate::types) fn emitting(&self) -> BTreeMap<DeclarationId, BTreeSet<super::record::WrittenStream>> {
         self.records.emitting()
     }
 

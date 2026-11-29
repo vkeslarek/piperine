@@ -191,7 +191,7 @@ impl Fixture {
 
 impl Removed {
     const fn removed(row: &'static str, src: &'static str, code: &'static str, message: &'static str, help: &'static str) -> Removed {
-        Removed { row, src, code, message, help }
+        Removed { row, source: src, code, message, help }
     }
 }
 
@@ -210,7 +210,7 @@ fn nesting_without_delimiters_is_also_bounded() {
                     "{kind}: no E0910 at 20000: {:?}",
                     deep.diagnostics.iter().map(|d| &*d.code).collect::<Vec<_>>()
                 );
-                let _ = piperine_lang::msl::Printer::print(&deep.file);
+                let _ = piperine_lang::msl::SyntaxPrinter::print(&deep.file);
                 let ok = SourceParser::parse(&ChainSource::chain_source(kind, 100));
                 assert!(ok.diagnostics.is_empty(), "{kind} at 100: {:?}", ok.diagnostics);
             }
@@ -220,7 +220,7 @@ fn nesting_without_delimiters_is_also_bounded() {
 }
 
 #[test]
-fn plus_gt_and_commit_inside_an_expression_report_e0907() {
+fn plus_greater_than_and_commit_inside_an_expression_report_e0907() {
     // Appendix A.5 rule 6 / A.6: neither token is an expression operator.
     for (src, at) in [("let x = a +> b;", 10), ("f(a <- b)", 4), ("c = (a +> b);", 7)] {
         let wrapped = format!("{{ {src} }}");
@@ -512,7 +512,7 @@ fn multiple_errors_in_source_order_with_partial_ast() {
     assert!(r.diagnostics.iter().all(|d| d.code == "E0900"), "{:?}", r.diagnostics);
     assert!(spans.windows(2).all(|w| w[0].start < w[1].start), "source order");
 
-    use piperine_lang::msl::ast::{ExprKind, ItemKind, StmtKind};
+    use piperine_lang::msl::ast::{SyntaxExpressionKind, ItemKind, SyntaxStatementKind};
     let fns: Vec<&str> = r
         .file
         .items
@@ -530,8 +530,8 @@ fn multiple_errors_in_source_order_with_partial_ast() {
         unreachable!()
     };
     let body = b.body.as_ref().unwrap();
-    assert!(matches!(&body.stmts[0].kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Error)));
-    assert!(matches!(body.stmts[1].kind, StmtKind::Let { .. }));
+    assert!(matches!(&body.statements[0].kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)));
+    assert!(matches!(body.statements[1].kind, SyntaxStatementKind::Let { .. }));
 
     // Errors inside one block are each reported, and the function stays.
     let r = SourceParser::parse("fn f() { let = 1; x +; let ok = 3; }");
@@ -898,9 +898,9 @@ fn commit_target_must_be_a_place() {
         let piperine_lang::msl::ast::BehaviorBody::Digital(items) = &b.body else { panic!() };
         let piperine_lang::msl::ast::DigitalItemKind::Reaction(r) = &items[0].kind else { panic!("{items:?}") };
         assert!(
-            matches!(&r.body.stmts[0].kind, piperine_lang::msl::ast::StmtKind::Commit { place, .. } if place.span.0.end - place.span.0.start == lhs.len()),
+            matches!(&r.body.statements[0].kind, piperine_lang::msl::ast::SyntaxStatementKind::Commit { place, .. } if place.span.0.end - place.span.0.start == lhs.len()),
             "{lhs}: {:?}",
-            r.body.stmts
+            r.body.statements
         );
     }
     for lhs in ["q", "q[0]", "st.n", "a.b[2].c"] {
@@ -1000,7 +1000,7 @@ fn forms_outside_the_grammar_are_parse_errors() {
 /// and a phrase its help holds (it names what to write instead).
 struct Removed {
     row: &'static str,
-    src: &'static str,
+    source: &'static str,
     code: &'static str,
     message: &'static str,
     help: &'static str,
@@ -1064,12 +1064,12 @@ fn removed_rust_forms_report_targeted_messages() {
     // POL-09 AC 5: one diagnostic per use, the code of its row, a message that
     // names the form and a help that names what to write instead.
     for r in REMOVED {
-        let parsed = SourceParser::parse(r.src);
-        assert_eq!(parsed.diagnostics.len(), 1, "{}: {:?}", r.src, parsed.diagnostics);
+        let parsed = SourceParser::parse(r.source);
+        assert_eq!(parsed.diagnostics.len(), 1, "{}: {:?}", r.source, parsed.diagnostics);
         let d = &parsed.diagnostics[0];
-        assert_eq!(d.code, r.code, "{}", r.src);
-        assert!(d.message.contains(r.message), "{}: message {:?} lacks {:?}", r.src, d.message, r.message);
-        assert!(d.help.as_deref().is_some_and(|h| h.contains(r.help)), "{}: help {:?} lacks {:?}", r.src, d.help, r.help);
+        assert_eq!(d.code, r.code, "{}", r.source);
+        assert!(d.message.contains(r.message), "{}: message {:?} lacks {:?}", r.source, d.message, r.message);
+        assert!(d.help.as_deref().is_some_and(|h| h.contains(r.help)), "{}: help {:?} lacks {:?}", r.source, d.help, r.help);
     }
     // The existing spans of `type` and `static` hold: the keyword.
     assert_eq!(ParsedFaults::codes("type A = u8;"), [("E0903", Span::new(0, 4))]);
@@ -1094,7 +1094,7 @@ fn removed_rust_forms_report_targeted_messages() {
 }
 
 #[test]
-fn every_b36_row_has_a_fixture() {
+fn every_error_code_row_has_a_fixture() {
     // POL-09 AC 6: one fixture at least per row of B.3.6, matched by the first cell.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/appendix_b_grammar.md");
     let text = std::fs::read_to_string(path).expect("appendix B is UTF-8");
@@ -1209,7 +1209,7 @@ fn flat_chains_up_to_4096_links_are_not_nesting() {
                 let src = ChainSource::flat_source(kind, 4096);
                 let r = SourceParser::parse(&src);
                 assert!(r.diagnostics.is_empty(), "{kind}: {:?}", r.diagnostics.iter().take(2).collect::<Vec<_>>());
-                let printed = piperine_lang::msl::Printer::print(&r.file);
+                let printed = piperine_lang::msl::SyntaxPrinter::print(&r.file);
                 assert!(printed.len() > 4096, "{kind}");
                 let design = piperine_lang::pom::Design::builder().source("f.msl", src.as_str()).build();
                 for file in design.files() {
@@ -1235,7 +1235,7 @@ fn flat_chain_past_4096_links_is_e0910() {
                 assert_eq!(e.len(), 1, "{n} terms: {:?}", r.diagnostics);
                 assert!(e[0].message.contains("4096"), "{}", e[0].message);
                 assert_eq!(r.diagnostics.len(), 1, "{n} terms: {:?}", r.diagnostics);
-                let _ = piperine_lang::msl::Printer::print(&r.file);
+                let _ = piperine_lang::msl::SyntaxPrinter::print(&r.file);
             }
             let nested = format!("fn f() -> f64 {{ {}1{}{} }}", "(".repeat(10), "+1".repeat(4097), ")".repeat(10));
             let r = SourceParser::parse(&nested);
@@ -1275,7 +1275,7 @@ fn bad_where_list_is_one_diagnostic() {
 fn statement_errors_recover_inside_the_block() {
     // POL-16 AC 2: a bad statement is skipped to its `;`; the block, its
     // item and the statements after it survive.
-    use piperine_lang::msl::ast::{ExprKind, ItemKind, StmtKind};
+    use piperine_lang::msl::ast::{SyntaxExpressionKind, ItemKind, SyntaxStatementKind};
     let src = "fn f() { let a = ; foo(; let c = 3; }";
     let r = SourceParser::parse(src);
     let first_semi = src.find(';').unwrap();
@@ -1293,16 +1293,16 @@ fn statement_errors_recover_inside_the_block() {
     assert_eq!(r.file.items.len(), 1, "{:?}", r.file.items);
     let ItemKind::Fn(f) = &r.file.items[0].kind else { panic!("{:?}", r.file.items[0].kind) };
     let body = f.body.as_ref().expect("the function keeps its body");
-    let lets: Vec<_> = body.stmts.iter().filter(|s| matches!(s.kind, StmtKind::Let { init: Some(_), .. })).collect();
-    assert_eq!(lets.len(), 1, "{:?}", body.stmts);
+    let lets: Vec<_> = body.statements.iter().filter(|s| matches!(s.kind, SyntaxStatementKind::Let { initial_value: Some(_), .. })).collect();
+    assert_eq!(lets.len(), 1, "{:?}", body.statements);
     assert_eq!(lets[0].span.0, Span::new(let_c, let_c + "let c = 3;".len()));
     // The statements that failed are error nodes, in place.
     let errors = body
-        .stmts
+        .statements
         .iter()
-        .filter(|s| matches!(&s.kind, StmtKind::Expr { expr, .. } if matches!(expr.kind, ExprKind::Error)))
+        .filter(|s| matches!(&s.kind, SyntaxStatementKind::Expression { expression: expr, .. } if matches!(expr.kind, SyntaxExpressionKind::Error)))
         .count();
-    assert!(errors >= 1, "{:?}", body.stmts);
+    assert!(errors >= 1, "{:?}", body.statements);
 }
 
 #[test]
@@ -1366,7 +1366,7 @@ fn flat_chains_survive_a_default_2_mib_thread() {
                 let src = ChainSource::flat_source(kind, 4096);
                 let r = SourceParser::parse(&src);
                 assert!(r.diagnostics.is_empty(), "{kind}: {:?}", r.diagnostics.iter().take(2).collect::<Vec<_>>());
-                let printed = piperine_lang::msl::Printer::print(&r.file);
+                let printed = piperine_lang::msl::SyntaxPrinter::print(&r.file);
                 assert!(printed.len() > 4096, "{kind}");
                 let design = piperine_lang::pom::Design::builder().source("f.msl", src.as_str()).build();
                 for file in design.files() {

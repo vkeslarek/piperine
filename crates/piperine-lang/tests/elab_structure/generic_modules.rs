@@ -7,9 +7,9 @@ use piperine_lang::elab::Elaborator;
 use piperine_lang::pom::{Design, DesignDiagnostic};
 
 /// A design over the real standard library, elaborated, generic modules among them.
-struct ModuleElab;
+struct ModuleElaboration;
 
-impl ModuleElab {
+impl ModuleElaboration {
     /// The elaboration of `top` of `src`.
     fn run(src: &str, top: &str) -> Result<Ir, Vec<DesignDiagnostic>> {
         let design = Design::builder().source("top.msl", src).build();
@@ -33,7 +33,7 @@ fn one_body_per_distinct_module_instance_and_the_pom_as_written() {
     let src = "module Tap<const N: usize>(a: Electrical, b: Electrical) where N >= 1 { k: f64 = 1.0; }\n\
                module Top() { signal x: Electrical; signal y: Electrical;\n\
                let p = Tap::<2>(x, y); let q = Tap::<2>(y, x); let r = Tap::<3>(x, y); }\n";
-    let ir = ModuleElab::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let mut names: Vec<String> = ir.bodies().map(|body| body.name().to_string()).collect();
     names.sort();
@@ -51,7 +51,7 @@ fn a_false_module_where_is_e0304_naming_the_instance() {
     // GN-13 AC 4: the `where` of a module is discharged for each instance; a false one is E0304 naming `Tap::<0>`
     let src = "module Tap<const N: usize>(a: Electrical, b: Electrical) where N >= 1 { }\n\
                module Top() { signal x: Electrical; signal y: Electrical; let p = Tap::<0>(x, y); }\n";
-    let found = ModuleElab::refused(src, "Top");
+    let found = ModuleElaboration::refused(src, "Top");
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0304"], "{found:?}");
     assert!(found[0].1.contains("`Tap::<0>`"), "{}", found[0].1);
 }
@@ -61,7 +61,7 @@ fn a_chain_of_growing_module_arguments_is_e0341() {
     // D7: a module that places itself at a growing argument never ends; the chain is cut at depth 1 024 naming the module
     let src = "module Grow<const N: usize>(a: Electrical) { let next = Grow::<{ N + 1 }>(a); }\n\
                module Top() { signal x: Electrical; let g = Grow::<1>(x); }\n";
-    let found = ModuleElab::refused(src, "Top");
+    let found = ModuleElaboration::refused(src, "Top");
     assert!(found.iter().any(|(code, message)| code == "E0341" && message.contains("Grow")), "{found:?}");
 }
 
@@ -71,7 +71,7 @@ fn a_param_read_by_a_generic_argument_or_a_length_is_structural() {
     // array: each fixes structure, so each param is `structural` in the body that holds it and the body is lowered per value
     let src = "module Taps<const N: usize>(a: Electrical) { signal rails: [Electrical; N]; }\n\
                module Top() { count: usize = 2; n: usize = 3; signal x: Electrical; signal sized: [Electrical; n]; let t = Taps::<{ count }>(x); }\n";
-    let ir = ModuleElab::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
     let structural: Vec<&str> = top.params().iter().filter(|param| param.structural).map(|param| param.name.as_str()).collect();
@@ -86,7 +86,7 @@ fn a_resolved_nature_parameter_lowers_to_a_resolved_carrier_of_the_instance_natu
     let src = "nature Line { value: Driven }\n\
                impl Resolve<Driven> for Line { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
                module Top() { signal n: Line; let a = Tribuf(n, true, true); let b = Pullup(n); }\n";
-    let ir = ModuleElab::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let names: Vec<String> = ir.bodies().map(|body| body.name().to_string()).collect();
     assert!(names.iter().any(|name| name == "Tribuf::<Line>") && names.iter().any(|name| name == "Pullup::<Line>"), "{names:?}");
@@ -105,7 +105,7 @@ fn a_generic_module_passing_its_resolved_nature_on_lowers_its_inner_instances_at
     let src = "nature Line { value: Driven }\n\
                impl Resolve<Driven> for Line { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
                module Top() { signal a: Line; signal y: Line; let g = Tgate(a, y, true, false); }\n";
-    let ir = ModuleElab::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let names: Vec<String> = ir.bodies().map(|body| body.name().to_string()).collect();
     assert!(names.iter().any(|name| name == "Tran::<Line>") && names.iter().all(|name| !name.contains("::<W>")), "{names:?}");

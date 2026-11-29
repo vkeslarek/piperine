@@ -51,7 +51,7 @@ impl FormattedSource {
 struct RepositoryRoot;
 
 impl RepositoryRoot {
-    fn repo() -> PathBuf {
+    fn repository() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 }
@@ -88,7 +88,7 @@ struct BookBlocks;
 impl BookBlocks {
     /// The `msl` blocks of the Book, decoded, read with the string functions of `tests/book.rs`.
     fn book_blocks() -> Vec<String> {
-        let html = std::fs::read_to_string(RepositoryRoot::repo().join("docs/book/content.html")).expect("docs/book/content.html exists");
+        let html = std::fs::read_to_string(RepositoryRoot::repository().join("docs/book/content.html")).expect("docs/book/content.html exists");
         let decode = |t: &str| t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
         let mut out = Vec::new();
         let mut rest = html.as_str();
@@ -115,7 +115,7 @@ impl FormatCorpus {
     /// fixtures of the other crates that parse (some are broken on purpose), the
     /// specification's blocks and the Book's `msl` blocks wrapped as fragments.
     fn sources() -> Vec<(String, String)> {
-        let repo = RepositoryRoot::repo();
+        let repo = RepositoryRoot::repository();
         let mut out = Vec::new();
         for dir in ["crates/piperine-lang/std", "crates/piperine-lang/tests/fixtures/gallery", "examples/buck", "examples/rc", "tests/e2e/twins"] {
             let files = MslFiles::msl_files(&repo.join(dir));
@@ -628,14 +628,14 @@ struct Tree;
 impl Tree {
     /// The text of the printed tree of `src`: what `piperine_lang::msl::print` writes for its parse.
     fn printed(src: &str) -> String {
-        piperine_lang::msl::print::Printer::print(&SourceParser::parse(src).file)
+        piperine_lang::msl::print::SyntaxPrinter::print(&SourceParser::parse(src).file)
     }
 }
 
 /// PI-11 AC 1: every file of `crates/piperine-lang/std/` is the formatter's output for itself.
 #[test]
-fn every_stdlib_file_is_in_the_formatters_form() {
-    let files = MslFiles::msl_files(&RepositoryRoot::repo().join("crates/piperine-lang/std"));
+fn every_standard_library_file_is_in_the_formatters_form() {
+    let files = MslFiles::msl_files(&RepositoryRoot::repository().join("crates/piperine-lang/std"));
     assert!(!files.is_empty(), "the standard library holds MSL files");
     for path in files {
         let text = std::fs::read_to_string(&path).expect("an MSL file is UTF-8");
@@ -650,11 +650,11 @@ fn every_stdlib_file_is_in_the_formatters_form() {
 /// it), so the formatter has something to change; the output is the file as shipped.
 #[test]
 fn formatting_keeps_the_printed_tree_of_every_shipped_source() {
-    let before = RepositoryRoot::repo().join("crates/piperine-lang/tests/fixtures/preformat");
+    let before = RepositoryRoot::repository().join("crates/piperine-lang/tests/fixtures/preformat");
     let mut changed = 0;
     for fixture in MslFiles::msl_files_with(&before, "pre") {
         let relative = fixture.strip_prefix(&before).expect("under the fixtures").with_extension("");
-        let shipped = RepositoryRoot::repo().join(&relative);
+        let shipped = RepositoryRoot::repository().join(&relative);
         let text = std::fs::read_to_string(&fixture).expect("a fixture is UTF-8");
         let formatted = Formatter::format(&text).unwrap_or_else(|d| panic!("{}: {d:?}", fixture.display()));
         assert_eq!(Tree::printed(&formatted), Tree::printed(&text), "{}: formatting changed the printed tree", relative.display());

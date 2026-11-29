@@ -29,7 +29,7 @@ impl Placed {
 }
 
 #[test]
-fn templates_fold_from_consts_functions_and_two_levels_of_params() {
+fn templates_fold_from_constants_functions_and_two_levels_of_params() {
     // §8.4.1 (GN-21 AC 1) and §8.4.6 (GN-22 AC 3): a template from a `const`, from a function's result, and through two
     // template-typed params, places what the innermost binding names
     let from_const = format!("{CELL}const C1: Cell = Cell {{ cs: 30.0 }};\nmodule Top() {{ cell: Cell = C1; signal x: Electrical; let c1 = cell(x); }}");
@@ -113,7 +113,7 @@ analog for Dram { i(a, gnd) +> v(a, gnd); i(sn, gnd) +> v(sn, gnd) - cs; }\n\
 module Bank<C: Fn(Electrical)>(a: Electrical) { cell: C; pub let c0 = cell(a); }\n";
 
 #[test]
-fn inst_name_through_a_template_param_reads_the_concrete_module() {
+fn instance_name_through_a_template_param_reads_the_concrete_module() {
     // §8.4.8 (GN-23 AC 3): `bank.c0.sn` is a node of the `Dram` the bank's template names, so a probe of it reads the
     // cell's own storage node and the design elaborates
     let source = format!(
@@ -212,7 +212,7 @@ impl TemplateSources {
 }
 
 #[test]
-fn inst_name_in_the_module_that_places_the_template_reads_the_concrete_module() {
+fn instance_name_in_the_module_that_places_the_template_reads_the_concrete_module() {
     // §8.4.8: `v(c0.sn)` in the bank's own analog block names the storage node of the `Dram` the template places
     let ir = SourceElaboration::ir(&TemplateSources::own_bank("", "i(a, gnd) +> v(c0.sn);"), "Top");
     let bank = ir.instance_at("Top.bank").expect("the bank");

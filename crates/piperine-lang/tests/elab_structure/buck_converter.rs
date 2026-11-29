@@ -34,7 +34,7 @@ impl FixtureComparison {
 
     /// The first difference listed in `tasks.md` T37 (ruling 2, A7): the fixtures guard a `rise` with
     /// a read of `c`; the source gives the stdlib's form over the previous value (`!c.prev() && c`, D9).
-    fn stdlib_rise_guard(carrier: &str) -> (String, String) {
+    fn standard_library_rise_guard(carrier: &str) -> (String, String) {
         (format!("guard {carrier}"), format!("guard ((!{carrier}.prev()) && {carrier})"))
     }
 
@@ -79,13 +79,13 @@ fn six_slice_bodies_equal_their_hand_built_fixtures() {
     // (SetpointReg `wr`, RefRamp `tick`, Adc `sample`, Pid `tick`) and Pid also by the fold.
     let ir = BuckElaboration::buck_ir();
     let print = ir.print_structural();
-    let pid = vec![FixtureComparison::stdlib_rise_guard("tick"), FixtureComparison::pair(PID_FOLD)];
+    let pid = vec![FixtureComparison::standard_library_rise_guard("tick"), FixtureComparison::pair(PID_FOLD)];
     let cases: [(&str, &str, Vec<(String, String)>); 6] = [
         ("osc", "Osc", vec![]),
         ("gate_driver", "GateDriver", GATE_DRIVER_INITIAL_VALUES.map(FixtureComparison::pair).to_vec()),
-        ("setpoint_reg", "SetpointReg", vec![FixtureComparison::stdlib_rise_guard("wr")]),
-        ("ref_ramp", "RefRamp", vec![FixtureComparison::stdlib_rise_guard("tick")]),
-        ("adc", "Adc", vec![FixtureComparison::stdlib_rise_guard("sample")]),
+        ("setpoint_reg", "SetpointReg", vec![FixtureComparison::standard_library_rise_guard("wr")]),
+        ("ref_ramp", "RefRamp", vec![FixtureComparison::standard_library_rise_guard("tick")]),
+        ("adc", "Adc", vec![FixtureComparison::standard_library_rise_guard("sample")]),
         ("pid", "Pid", pid),
     ];
     for (file, body, differences) in cases {
@@ -102,7 +102,7 @@ fn six_slice_bodies_equal_their_hand_built_fixtures() {
 struct Extra(&'static str);
 
 #[test]
-fn dpwm_and_a2d_differ_only_as_listed() {
+fn dpwm_and_analog_to_digital_differ_only_as_listed() {
     // DIG-14 AC 2, C129.
     let ir = BuckElaboration::buck_ir();
     let print = ir.print_structural();
@@ -115,7 +115,7 @@ fn dpwm_and_a2d_differ_only_as_listed() {
         Extra("  drive no_shoot_through.bad = (hs & ls)"),
     ];
     let elaborated = FixtureComparison::item(&print, "body Dpwm");
-    let expected = FixtureComparison::replace_once(&FixtureComparison::item(&BuckSource::golden("dpwm"), "body Dpwm"), &FixtureComparison::stdlib_rise_guard("clk"));
+    let expected = FixtureComparison::replace_once(&FixtureComparison::item(&BuckSource::golden("dpwm"), "body Dpwm"), &FixtureComparison::standard_library_rise_guard("clk"));
     FixtureComparison::assert_same("Dpwm", &expected, &FixtureComparison::without(&elaborated, &dpwm_extras));
     // Its two functions are the fixture's.
     FixtureComparison::assert_same("dithered_width", &FixtureComparison::item(&BuckSource::golden("dpwm"), "fn dithered_width"), &FixtureComparison::item(&print, "fn dithered_width"));

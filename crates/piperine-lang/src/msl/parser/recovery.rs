@@ -12,7 +12,7 @@ impl Recovery {
     /// whose own diagnostic says all there is to say.
     pub(crate) fn skip_to_end<'a, I: In<'a>>() -> impl Parser<'a, I, (), Extra<'a>> + Clone {
         any()
-            .filter(|t: &Token| !matches!(t, Token::Punct(Punct::Semi | Punct::LBrace | Punct::RBrace)))
+            .filter(|t: &Token| !matches!(t, Token::Punctuation(Punctuation::Semi | Punctuation::LeftBrace | Punctuation::RightBrace)))
             .repeated()
             .ignored()
     }
@@ -21,8 +21,8 @@ impl Recovery {
     /// parenthesis or brace group inside it is skipped whole.
     pub(crate) fn skip_head_rest<'a, I: In<'a>>() -> P<'a, I, ()> {
         choice((
-            any().filter(|t: &Token| matches!(t, Token::Punct(Punct::LParen | Punct::LBracket))).rewind().ignore_then(Recovery::skip_group()),
-            any().filter(|t: &Token| !TokenInput::is_closer(t) && !matches!(t, Token::Punct(Punct::Semi | Punct::LBrace))).ignored(),
+            any().filter(|t: &Token| matches!(t, Token::Punctuation(Punctuation::LeftParenthesis | Punctuation::LeftBracket))).rewind().ignore_then(Recovery::skip_group()),
+            any().filter(|t: &Token| !TokenInput::is_closer(t) && !matches!(t, Token::Punctuation(Punctuation::Semi | Punctuation::LeftBrace))).ignored(),
         ))
         .repeated()
         .ignored()
@@ -39,13 +39,13 @@ impl Recovery {
             ))
             .repeated()
             .boxed();
-            let group = |open: Punct, close: Punct| {
-                just(Token::Punct(open)).ignore_then(inner.clone()).then_ignore(just(Token::Punct(close))).ignored()
+            let group = |open: Punctuation, close: Punctuation| {
+                just(Token::Punctuation(open)).ignore_then(inner.clone()).then_ignore(just(Token::Punctuation(close))).ignored()
             };
             choice((
-                group(Punct::LParen, Punct::RParen),
-                group(Punct::LBracket, Punct::RBracket),
-                group(Punct::LBrace, Punct::RBrace),
+                group(Punctuation::LeftParenthesis, Punctuation::RightParenthesis),
+                group(Punctuation::LeftBracket, Punctuation::RightBracket),
+                group(Punctuation::LeftBrace, Punctuation::RightBrace),
             ))
         })
         .boxed()
@@ -55,10 +55,10 @@ impl Recovery {
     pub(crate) fn starts_item(t: &Token) -> bool {
         matches!(
             t,
-            Token::Kw(
-                Kw::Fn | Kw::Struct | Kw::Enum | Kw::Impl | Kw::Trait | Kw::Const | Kw::Use | Kw::Mod
-                    | Kw::Module | Kw::Nature | Kw::Pub | Kw::Extern
-            ) | Token::Punct(Punct::Pound)
+            Token::Keyword(
+                Keyword::Fn | Keyword::Struct | Keyword::Enum | Keyword::Impl | Keyword::Trait | Keyword::Const | Keyword::Use | Keyword::Mod
+                    | Keyword::Module | Keyword::Nature | Keyword::Pub | Keyword::Extern
+            ) | Token::Punctuation(Punctuation::Pound)
                 | Token::DocOuter(_)
                 | Token::DocOuterBlock(_)
         )
@@ -67,38 +67,38 @@ impl Recovery {
     /// Skip the rest of a failed item: stop after its `{ .. }` body or `;`, or
     /// before the next item keyword or a closing delimiter that is not ours.
     pub(crate) fn skip_rest_of_item<'a, I: In<'a>>() -> P<'a, I, ()> {
-        let behavior_start = select! { Token::Ident(s) if s == "analog" || s == "digital" => () }
-            .then(any().filter(|t: &Token| matches!(t, Token::Kw(Kw::For) | Token::Punct(Punct::Lt))))
+        let behavior_start = select! { Token::Identifier(s) if s == "analog" || s == "digital" => () }
+            .then(any().filter(|t: &Token| matches!(t, Token::Keyword(Keyword::For) | Token::Punctuation(Punctuation::LessThan))))
             .rewind()
             .ignored();
         // `Name<..>`: a generic list is skipped to its `>`, item keywords inside
         // it (`const N: u32`) are no place to resume.
-        let angle_list = select! { Token::Ident(_) => () }
-            .then(just(Token::Punct(Punct::Lt)))
+        let angle_list = select! { Token::Identifier(_) => () }
+            .then(just(Token::Punctuation(Punctuation::LessThan)))
             .ignore_then(
                 any()
-                    .filter(|t: &Token| !TokenInput::is_closer(t) && !matches!(t, Token::Punct(Punct::Gt | Punct::Semi | Punct::LBrace)))
+                    .filter(|t: &Token| !TokenInput::is_closer(t) && !matches!(t, Token::Punctuation(Punctuation::GreaterThan | Punctuation::Semi | Punctuation::LeftBrace)))
                     .repeated(),
             )
-            .then_ignore(just(Token::Punct(Punct::Gt)).or_not())
+            .then_ignore(just(Token::Punctuation(Punctuation::GreaterThan)).or_not())
             .ignored();
         let more = choice((
             angle_list,
             // A bracket or parenthesis group is skipped whole.
             any()
-                .filter(|t: &Token| matches!(t, Token::Punct(Punct::LParen | Punct::LBracket)))
+                .filter(|t: &Token| matches!(t, Token::Punctuation(Punctuation::LeftParenthesis | Punctuation::LeftBracket)))
                 .rewind()
                 .ignore_then(Recovery::skip_group()),
             any()
                 .filter(|t: &Token| {
-                    !TokenInput::is_closer(t) && !Recovery::starts_item(t) && !matches!(t, Token::Punct(Punct::Semi | Punct::LBrace))
+                    !TokenInput::is_closer(t) && !Recovery::starts_item(t) && !matches!(t, Token::Punctuation(Punctuation::Semi | Punctuation::LeftBrace))
                 })
                 .ignored(),
         ))
         .and_is(behavior_start.not());
         let done = choice((
             any().filter(TokenInput::is_left_brace).rewind().ignore_then(Recovery::skip_group()),
-            just(Token::Punct(Punct::Semi)).ignored(),
+            just(Token::Punctuation(Punctuation::Semi)).ignored(),
         ));
         more.repeated().ignore_then(done.or_not()).ignored().boxed()
     }
@@ -111,10 +111,10 @@ impl Recovery {
         let more = choice((
             any().filter(TokenInput::is_opener).rewind().ignore_then(Recovery::skip_group()),
             any()
-                .filter(|t: &Token| !matches!(t, Token::Punct(Punct::Semi | Punct::RBrace)))
+                .filter(|t: &Token| !matches!(t, Token::Punctuation(Punctuation::Semi | Punctuation::RightBrace)))
                 .ignored(),
         ));
-        more.repeated().ignore_then(just(Token::Punct(Punct::Semi)).ignored().or_not()).ignored().boxed()
+        more.repeated().ignore_then(just(Token::Punctuation(Punctuation::Semi)).ignored().or_not()).ignored().boxed()
     }
 
     /// `p`, or on failure an error node covering what was skipped. `item_like`

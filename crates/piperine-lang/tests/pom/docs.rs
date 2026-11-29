@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 struct PomSourceTree;
 
 impl PomSourceTree {
-    fn repo() -> PathBuf {
+    fn repository() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
@@ -41,7 +41,7 @@ impl PomSourceTree {
     /// `pub fn` of an `impl X` block, and every `fn` of `pub trait X`.
     fn reflect_methods() -> Vec<(String, String)> {
         let mut out = Vec::new();
-        for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom/reflect")) {
+        for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom/reflect")) {
             let text = std::fs::read_to_string(&file).unwrap();
             let mut owner: Option<(String, bool)> = None; // (type, inside a trait)
             for line in text.lines() {
@@ -73,8 +73,8 @@ impl PomSourceTree {
     /// `src/msl/ast.rs` (the literal and operator types the POM re-exports).
     fn pom_public_names() -> std::collections::BTreeSet<String> {
         let mut names = std::collections::BTreeSet::new();
-        let mut files = PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom"));
-        files.push(PomSourceTree::repo().join("crates/piperine-lang/src/msl/ast.rs"));
+        let mut files = PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom"));
+        files.push(PomSourceTree::repository().join("crates/piperine-lang/src/msl/ast.rs"));
         for file in files {
             for line in std::fs::read_to_string(file).unwrap().lines() {
                 if let Some(t) = PomSourceTree::public_type_name(line) {
@@ -95,7 +95,7 @@ struct PomDocs;
 impl PomDocs {
     /// Every `docs/pom/*.md` as (file name, text), sorted by name.
     fn pom_docs() -> Vec<(String, String)> {
-        let dir = PomSourceTree::repo().join("docs/pom");
+        let dir = PomSourceTree::repository().join("docs/pom");
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .unwrap_or_else(|e| panic!("{} cannot be read: {e}", dir.display()))
             .map(|e| e.unwrap().path())
@@ -136,7 +136,7 @@ impl PomDocs {
     /// code is the first cell of a row), as in `3.4` for `### 3.4 Files and imports`.
     fn spec_definitions() -> std::collections::BTreeMap<String, String> {
         let mut out = std::collections::BTreeMap::new();
-        let dir = PomSourceTree::repo().join("docs/spec");
+        let dir = PomSourceTree::repository().join("docs/spec");
         for entry in std::fs::read_dir(dir).unwrap() {
             let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
             let mut section = String::new();
@@ -163,8 +163,8 @@ struct SpecAppendix;
 
 impl SpecAppendix {
     /// The names of the productions of Appendix B.3.2: the `name ::=` lines of its code block.
-    fn b32_productions() -> Vec<String> {
-        let text = std::fs::read_to_string(PomSourceTree::repo().join("docs/spec/appendix_b_grammar.md")).unwrap();
+    fn grammar_productions() -> Vec<String> {
+        let text = std::fs::read_to_string(PomSourceTree::repository().join("docs/spec/appendix_b_grammar.md")).unwrap();
         let start = text.find("### B.3.2").expect("B.3.2 heading");
         let end = text[start..].find("### B.3.3").map_or(text.len(), |i| start + i);
         text[start..end]
@@ -177,8 +177,8 @@ impl SpecAppendix {
     }
 
     /// The rows `(number, construct)` of Appendix B.1.2: the lines `| N | construct | ..` of its table.
-    fn b12_constructs() -> Vec<(usize, String)> {
-        let text = std::fs::read_to_string(PomSourceTree::repo().join("docs/spec/appendix_b_grammar.md")).unwrap();
+    fn grammar_constructs() -> Vec<(usize, String)> {
+        let text = std::fs::read_to_string(PomSourceTree::repository().join("docs/spec/appendix_b_grammar.md")).unwrap();
         let start = text.find("### B.1.2").expect("B.1.2 heading");
         let end = text[start + 1..].find("\n##").map_or(text.len(), |i| start + 1 + i);
         text[start..end]
@@ -193,7 +193,7 @@ impl SpecAppendix {
 
     /// The `(name, kind)` of every `row(..)` of `BUILTINS` in `src/pom/builtin.rs`.
     fn builtin_rows() -> Vec<(String, String)> {
-        let text = std::fs::read_to_string(PomSourceTree::repo().join("crates/piperine-lang/src/pom/builtin.rs")).unwrap();
+        let text = std::fs::read_to_string(PomSourceTree::repository().join("crates/piperine-lang/src/pom/builtin.rs")).unwrap();
         text.lines()
             .filter_map(|l| {
                 let rest = l.trim_start().strip_prefix("row(\"")?;
@@ -211,7 +211,7 @@ fn every_public_pom_type_has_a_heading() {
     let headings: Vec<&str> = docs.iter().flat_map(|(_, t)| t.lines()).filter(|l| l.starts_with("### `")).collect();
     let mut checked = 0;
     let mut missing = Vec::new();
-    for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom")) {
+    for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom")) {
         let text = std::fs::read_to_string(&file).unwrap();
         for name in text.lines().filter_map(PomSourceTree::public_type_name) {
             checked += 1;
@@ -240,8 +240,8 @@ fn every_reflection_method_is_documented() {
 }
 
 #[test]
-fn every_b3_production_is_mapped() {
-    let productions = SpecAppendix::b32_productions();
+fn every_production_is_mapped() {
+    let productions = SpecAppendix::grammar_productions();
     assert!(productions.len() >= 30, "the scrape found only {productions:?}");
     for known in ["nature_decl", "module_decl", "instance", "reaction", "gen<X>", "attr_link"] {
         assert!(productions.iter().any(|p| p == known), "{known} is read from B.3.2: {productions:?}");
@@ -249,7 +249,7 @@ fn every_b3_production_is_mapped() {
     let docs = PomDocs::pom_docs();
     let page = &docs.iter().find(|(n, _)| n == "mapping.md").expect("docs/pom/mapping.md").1;
     let mut types = Vec::new();
-    for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom")) {
+    for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom")) {
         let text = std::fs::read_to_string(file).unwrap();
         types.extend(text.lines().filter_map(PomSourceTree::public_type_name).map(str::to_string));
     }
@@ -273,8 +273,8 @@ fn every_b3_production_is_mapped() {
 }
 
 #[test]
-fn every_b1_construct_is_mapped() {
-    let constructs = SpecAppendix::b12_constructs();
+fn every_construct_is_mapped() {
+    let constructs = SpecAppendix::grammar_constructs();
     assert_eq!(constructs.len(), 58, "B.1.2 lists 58 constructs (the functions `emit` and `include_str` are no constructs; explicit-unknowns removed `resolve`, `Unknown` and `level`; generics phase D removed `m` and `dtemp`): {constructs:?}");
     assert_eq!(constructs.iter().map(|(n, _)| *n).collect::<Vec<_>>(), (1..=58).collect::<Vec<_>>());
     let docs = PomDocs::pom_docs();
@@ -314,7 +314,7 @@ fn place_has_no_parenthesized_form_in_the_docs() {
 #[test]
 fn every_code_the_pom_reports_is_documented() {
     let mut codes = std::collections::BTreeSet::new();
-    for file in PomSourceTree::rust_files(&PomSourceTree::repo().join("crates/piperine-lang/src/pom")) {
+    for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src/pom")) {
         let text = std::fs::read_to_string(file).unwrap();
         let bytes = text.as_bytes();
         // Every string literal `"E` followed by four digits and a closing quote: a code, whether it is
@@ -390,8 +390,8 @@ fn msl_fences_parse_clean() {
 }
 
 #[test]
-fn mkdocs_nav_lists_every_pom_page() {
-    let yml = std::fs::read_to_string(PomSourceTree::repo().join("mkdocs.yml")).unwrap();
+fn mkdocs_navigation_lists_every_pom_page() {
+    let yml = std::fs::read_to_string(PomSourceTree::repository().join("mkdocs.yml")).unwrap();
     let nav = &yml[yml.find("\nnav:").expect("mkdocs.yml has a nav") + 1..];
     assert!(nav.contains("Object model"), "the nav has an `Object model` section");
     let pages = PomDocs::pom_docs();
@@ -428,7 +428,7 @@ fn mapping_has_a_crate_row() {
     // PKG-09 AC 2: a row maps a crate to `CrateData`, `Crate` and the lookups that reach it.
     let mapping = PomDocs::page_of("mapping.md");
     let row = mapping.lines().find(|l| l.starts_with("| `crate` |")).expect("a `crate` row in mapping.md");
-    for needed in ["`CrateData`", "`Crate`", "design.krate(", "design.crates()", "Crate::dependency"] {
+    for needed in ["`CrateData`", "`Crate`", "design.crate_named(", "design.crates()", "Crate::dependency"] {
         assert!(row.contains(needed), "the `crate` row lacks {needed}: {row}");
     }
 }
@@ -503,7 +503,7 @@ impl DocAheadOfTheCode {
         if !PomDocs::page_of(self.page).contains(self.statement) {
             found.push(format!("docs/pom/{} no longer says {}: drop the entry (owner {})", self.page, self.statement, self.owner));
         }
-        let source = std::fs::read_to_string(PomSourceTree::repo().join(self.source)).unwrap_or_else(|e| panic!("{}: {e}", self.source));
+        let source = std::fs::read_to_string(PomSourceTree::repository().join(self.source)).unwrap_or_else(|e| panic!("{}: {e}", self.source));
         if !source.contains(self.form) {
             found.push(format!("{} no longer has `{}`: rewrite docs/pom/{} and drop the entry (owner {})", self.source, self.form, self.page, self.owner));
         }
@@ -520,4 +520,154 @@ fn the_pom_docs_that_wait_for_the_code_stay_honest() {
     assert!(found.is_empty(), "{found:#?}");
     let note = PomDocs::page_of("mapping.md");
     assert!(note.contains("`resolved-nets` T16"), "the mapping note names the owners of the forms it keeps");
+}
+
+/// What `piperine-lang`'s sources declare: each type with its fields, methods, constants and variants, and every
+/// method or function name. A backticked Rust-looking name of `docs/pom` is judged against it.
+struct DeclaredNames {
+    /// Type name to the member names (fields, methods, associated constants, variants) declared for it anywhere.
+    members: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// Every variant name of every enum.
+    variants: std::collections::BTreeSet<String>,
+    /// Every method, associated function and free function name.
+    functions: std::collections::BTreeSet<String>,
+}
+
+impl DeclaredNames {
+    /// Names the docs spell for MSL grammar productions (Appendix B) and MSL keywords or `std` names that no Rust item declares.
+    const MSL_NAMES: &'static [&'static str] = &[
+        "nature_decl", "nature_field", "struct_field", "impl_block", "impl_item", "fn_decl", "fn_param", "method_call", "module_decl", "module_item", "signal_decl",
+        "behavior_block", "digital_item", "attr_derivative", "attr_derive", "attr_link", "sigtype", "gen", "every_construct_is_mapped", "UInt", "Int", "Float",
+        "Front", "Electrical", "Bit", "Dc", "Analysis", "Repr", "Mode", "Known", "is_static", "fn", "Data", "Transient",
+    ];
+
+    /// Names of Rust's standard library, `serde` and `piperine-ir`, which the docs use but `piperine-lang` does not declare.
+    const OTHER_CRATES: &'static [&'static str] = &["Vec", "String", "PathBuf", "Copy", "Clone", "Deserialize", "Self", "QuantityRole"];
+
+    /// Reads every source file under `crates/piperine-lang/src`.
+    fn of_sources() -> DeclaredNames {
+        let mut names = DeclaredNames { members: Default::default(), variants: Default::default(), functions: Default::default() };
+        for file in PomSourceTree::rust_files(&PomSourceTree::repository().join("crates/piperine-lang/src")) {
+            let parsed = syn::parse_file(&std::fs::read_to_string(&file).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            syn::visit::Visit::visit_file(&mut names, &parsed);
+        }
+        names
+    }
+
+    /// The offences of the backticked name `token`, if it looks like a Rust type, `Type::member` or `method()`.
+    fn offence(&self, token: &str) -> Option<String> {
+        let is_word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let is_code = |s: &str| s.len() == 5 && s.is_ascii() && s[1..].bytes().all(|b| b.is_ascii_digit()) && s.starts_with(|c: char| c.is_ascii_uppercase());
+        let bare = token.strip_suffix("()").unwrap_or(token);
+        let bare = bare.strip_prefix('.').unwrap_or(bare);
+        if Self::MSL_NAMES.contains(&bare) || Self::OTHER_CRATES.contains(&bare) || is_code(bare) {
+            return None;
+        }
+        if let Some((owner, member)) = bare.split_once("::") {
+            if !(is_word(owner) && is_word(member)) || owner.starts_with(|c: char| c.is_lowercase()) || owner == "Self" || owner.len() == 1 || Self::MSL_NAMES.contains(&owner) || Self::OTHER_CRATES.contains(&owner) {
+                return None;
+            }
+            return match self.members.get(owner) {
+                None => Some(format!("`{token}`: no type `{owner}` is declared")),
+                Some(members) if !members.contains(member) => Some(format!("`{token}`: `{owner}` declares no `{member}`")),
+                Some(_) => None,
+            };
+        }
+        if !is_word(bare) {
+            return None;
+        }
+        if token.ends_with("()") {
+            return (!self.functions.contains(bare)).then(|| format!("`{token}`: no method or function `{bare}` is declared"));
+        }
+        let camel = bare.starts_with(|c: char| c.is_ascii_uppercase()) && bare.chars().any(|c| c.is_ascii_lowercase());
+        (camel && !self.members.contains_key(bare) && !self.variants.contains(bare)).then(|| format!("`{token}`: no type or variant `{bare}` is declared"))
+    }
+
+    /// The offences of one page: every backticked span outside a code fence.
+    fn offences_of_page(&self, page: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut in_fence = false;
+        for (index, line) in page.lines().enumerate() {
+            if line.starts_with("```") {
+                in_fence = !in_fence;
+            } else if !in_fence {
+                found.extend(line.split('`').skip(1).step_by(2).filter_map(|token| self.offence(token)).map(|f| format!("line {}: {f}", index + 1)));
+            }
+        }
+        found
+    }
+
+    fn record_member(&mut self, owner: &str, member: String) {
+        self.members.entry(owner.to_string()).or_default().insert(member);
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for DeclaredNames {
+    fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
+        let owner = item.ident.to_string();
+        self.members.entry(owner.clone()).or_default();
+        for field in item.fields.iter().filter_map(|f| f.ident.as_ref()) {
+            self.record_member(&owner, field.to_string());
+        }
+        syn::visit::visit_item_struct(self, item);
+    }
+
+    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+        let owner = item.ident.to_string();
+        self.members.entry(owner.clone()).or_default();
+        for variant in &item.variants {
+            self.record_member(&owner, variant.ident.to_string());
+            self.variants.insert(variant.ident.to_string());
+            for field in variant.fields.iter().filter_map(|f| f.ident.as_ref()) {
+                self.record_member(&owner, field.to_string());
+            }
+        }
+        syn::visit::visit_item_enum(self, item);
+    }
+
+    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        let owner = item.ident.to_string();
+        self.members.entry(owner.clone()).or_default();
+        for member in &item.items {
+            if let syn::TraitItem::Fn(function) = member {
+                self.record_member(&owner, function.sig.ident.to_string());
+                self.functions.insert(function.sig.ident.to_string());
+            }
+        }
+        syn::visit::visit_item_trait(self, item);
+    }
+
+    fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
+        self.members.entry(item.ident.to_string()).or_default();
+        syn::visit::visit_item_type(self, item);
+    }
+
+    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+        if let syn::Type::Path(path) = &*item.self_ty {
+            if let Some(owner) = path.path.segments.last().map(|s| s.ident.to_string()) {
+                for member in &item.items {
+                    match member {
+                        syn::ImplItem::Fn(function) => self.record_member(&owner, function.sig.ident.to_string()),
+                        syn::ImplItem::Const(constant) => self.record_member(&owner, constant.ident.to_string()),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        syn::visit::visit_item_impl(self, item);
+    }
+
+    fn visit_signature(&mut self, signature: &'ast syn::Signature) {
+        self.functions.insert(signature.ident.to_string());
+        syn::visit::visit_signature(self, signature);
+    }
+}
+
+#[test]
+fn every_rust_looking_name_of_the_docs_is_declared() {
+    let names = DeclaredNames::of_sources();
+    let planted = names.offences_of_page("A `Reflect::decl()` and a `TypeId` and `ReflectedPort::ty` are stale; `ReflectedPort::value_type` is not.\n```\n`FnPtr` in a fence\n```\n");
+    assert_eq!(planted.len(), 3, "the stale names are found and the current one and the fence are not: {planted:?}");
+    let found: Vec<String> = PomDocs::pom_docs().iter().flat_map(|(page, text)| names.offences_of_page(text).into_iter().map(move |f| format!("docs/pom/{page}: {f}"))).collect();
+    assert!(found.is_empty(), "docs/pom names items piperine-lang does not declare:\n{}", found.join("\n"));
 }

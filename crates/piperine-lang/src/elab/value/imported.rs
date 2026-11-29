@@ -9,15 +9,15 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 
 use super::ValueLowering;
 use crate::elab::consts::{Bindings, CompositeKind, ConstFault, ConstTree};
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::{ConstantForm, StructureForm};
-use crate::pom::ExprId;
+use crate::pom::BodyExpressionId;
 
 impl ValueLowering<'_, '_, '_> {
     /// The constant a composite-typed const expression `expr` folds to over `bindings`, added to
     /// the IR's composite constants.
-    pub(in crate::elab) fn composite_constant(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let tree = self.state.consts.tree(expr, bindings)?;
+    pub(in crate::elab) fn composite_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let tree = self.state.constants.tree(expr, bindings)?;
         let Some(ty) = self.typed(expr).and_then(|t| self.values().stored_type(&t)) else {
             return Err(ConstFault::refused(expr, StructureForm::CompositeValueOfTypeThatHasNo));
         };
@@ -27,24 +27,24 @@ impl ValueLowering<'_, '_, '_> {
     /// A read of the composite `const` `decl` in value code: its tree written out as the expression
     /// that builds the value (a tuple, an array, a struct or a variant of constants). `None` after
     /// a diagnostic.
-    pub(in crate::elab) fn lower_composite_constant(&mut self, scope: &Scope, decl: crate::pom::DeclId, expr: ExprId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let tree = match self.state.consts.constant_tree(decl) {
+    pub(in crate::elab) fn lower_composite_constant(&mut self, scope: &ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let tree = match self.state.constants.constant_tree(decl) {
             Ok(tree) => tree,
             Err(fault) => {
                 self.const_fault(&fault, "a `const`");
                 return None;
             }
         };
-        let lowered = self.tree_expr(&tree, &ty, &origin);
+        let lowered = self.tree_expression(&tree, &ty, &origin);
         if lowered.is_none() {
-            self.elaboration.refuse(scope.values.file, self.state.design.expr_node(expr).span, ConstantForm::ConstCompositeOfTypeWithNoConstant);
+            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ConstantForm::ConstCompositeOfTypeWithNoConstant);
         }
         lowered
     }
 
     /// `tree` as the expression of type `ty` that builds it. `None` for a range or a type with no
     /// constant form.
-    pub(in crate::elab) fn tree_expr(&mut self, tree: &ConstTree, ty: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elab) fn tree_expression(&mut self, tree: &ConstTree, ty: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         match (tree, ty) {
             (ConstTree::Scalar(TypeConstant::Integer(position)), ValueType::Enum(id)) => Some(self.emit(Expression::VariantOf { value_type: *id, variant: *position as u32, fields: Vec::new() }, ty.clone(), origin.clone())),
             (ConstTree::Scalar(TypeConstant::Real(value)), _) => Some(self.emit(Expression::Real(IrReal::new(value.get())), ValueType::F64, origin.clone())),
@@ -56,7 +56,7 @@ impl ValueLowering<'_, '_, '_> {
             // an `Option` is its two halves packed: `Some(p)` is `(true, p)`, `None` is `(false, zero)` (`compound.rs`)
             (ConstTree::Composite { kind: CompositeKind::Option, parts }, ValueType::Option(payload)) => {
                 let (is, value) = match parts.first() {
-                    Some(held) => (self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()), self.tree_expr(held, payload, origin)?),
+                    Some(held) => (self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()), self.tree_expression(held, payload, origin)?),
                     None => (self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()), self.values().zero(payload, origin.clone())?),
                 };
                 Some(self.emit(Expression::OptionPack { is, value }, ty.clone(), origin.clone()))
@@ -71,7 +71,7 @@ impl ValueLowering<'_, '_, '_> {
                 };
                 let mut lowered = Vec::with_capacity(parts.len());
                 for (part, part_ty) in parts.iter().zip(&wanted) {
-                    lowered.push(self.tree_expr(part, part_ty, origin)?);
+                    lowered.push(self.tree_expression(part, part_ty, origin)?);
                 }
                 let built = match (kind, ty) {
                     (CompositeKind::Tuple, _) => Expression::Tuple(lowered),
@@ -86,8 +86,8 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The constant of `expr`, a value of type `T` bound to a param of type `Option<T>`: `Some` of it (§3.2.3, PI-03 AC 2).
-    pub(in crate::elab) fn implicit_some_constant(&mut self, expr: ExprId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let payload = self.state.consts.tree(expr, bindings)?;
+    pub(in crate::elab) fn implicit_some_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let payload = self.state.constants.tree(expr, bindings)?;
         let Some(held) = self.typed(expr).and_then(|ty| self.values().stored_type(&ty)) else {
             return Err(ConstFault::refused(expr, ConstantForm::ImplicitSomeOfValueWithNoValue));
         };
@@ -95,7 +95,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `tree` as a constant of type `ty`.
-    pub(in crate::elab) fn import_tree(&mut self, expr: ExprId, tree: &ConstTree, ty: &ValueType) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elab) fn import_tree(&mut self, expr: BodyExpressionId, tree: &ConstTree, ty: &ValueType) -> Result<TypeConstant, ConstFault> {
         match (tree, ty) {
             // a unit variant of an enum with no field: its tag is the position of the variant
             (ConstTree::Scalar(TypeConstant::Integer(position)), ValueType::Enum(_)) => Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty.clone(), variant: Some(*position as u32), parts: Vec::new() }))),

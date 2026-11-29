@@ -9,7 +9,7 @@ use super::DigitalLowering;
 use piperine_ir::{CarrierWindow, Projection};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclId, FileId};
+use crate::pom::{DeclarationId, FileId};
 
 /// The elements of an array carrier (or the one value of a scalar carrier) a drive reaches, flat and row-major.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +102,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `E0335`, `E0221` and `E0220` for the carriers of the body whose drives the checker left to each instance, as the
     /// instance `instance` elaborates them: each drive is judged against the drives before it, in the order lowered.
     pub(in crate::elab) fn judge_drive_overlaps(&mut self, instance: &str) {
-        let mut deferred: Vec<(u32, DeclId)> = Vec::new();
+        let mut deferred: Vec<(u32, DeclarationId)> = Vec::new();
         for frame in &self.state.structure.frames {
             for (decl, carrier) in &frame.carriers {
                 if self.state.types.defers_drive_overlaps(*decl) && !deferred.iter().any(|(held, _)| held == carrier) {
@@ -134,7 +134,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The diagnostic `code` at `site`, a drive of the carrier `decl` that shares an element with an earlier one.
-    fn report_overlap(&mut self, decl: DeclId, site: &DriveSite, code: &'static str, instance: &str) {
+    fn report_overlap(&mut self, decl: DeclarationId, site: &DriveSite, code: &'static str, instance: &str) {
         let name = self.shared_element_name(decl, site.reach);
         let (message, label) = match code {
             "E0335" => (format!("two definitions of `{name}` in `{instance}` share an element (§8.2.20)"), "defined twice"),
@@ -145,11 +145,11 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The carrier `decl` as the element `reach` names when it is one element of an array (`g[1][1]`), else its name.
-    pub(super) fn shared_element_name(&mut self, decl: DeclId, reach: ElementReach) -> String {
+    pub(super) fn shared_element_name(&mut self, decl: DeclarationId, reach: ElementReach) -> String {
         // a field of an array of bundles names its element before the field (`lanes[1].a`, `pom/bundles.rs`)
         let naming = self.state.design.element_naming(decl);
         let ElementReach::Run(first, end) = reach else { return naming.name("") };
-        let shape = self.state.consts.typed_carrier_array(decl).and_then(|array| self.shape_in(&array, 0));
+        let shape = self.state.constants.typed_carrier_array(decl).and_then(|array| self.shape_in(&array, 0));
         match shape {
             Some(shape) if end == first + 1 => naming.name(&shape.subscripts(first)),
             _ => naming.name(""),

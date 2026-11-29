@@ -18,10 +18,10 @@
 
 use piperine_ir::{AggregateId, TypeConstant};
 
-use super::control::{Argument};
+use super::control::{ControlArgument};
 use super::{Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
-use crate::pom::{DeclId, ExprId};
+use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// What a composite value is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,21 +87,21 @@ impl ConstEval<'_, '_> {
 
     /// The levels word the function `encode` of a hand-written `Repr` gives for the value `init` folds to: level `k`
     /// is bit `k` (GN-05). The word is what a carrier of such a type is initialized with.
-    pub(in crate::elab) fn encoded_word(&mut self, init: ExprId, encode: DeclId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elab) fn encoded_word(&mut self, init: BodyExpressionId, encode: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = self.fold(init, bindings)?;
         self.levels_word(init, encode, value)
     }
 
     /// [`ConstEval::encoded_word`] for a value given as a `tree` (the `Default` of a type, which no expression writes);
     /// `at` is the expression a fault is reported at.
-    pub(in crate::elab) fn encoded_tree_word(&mut self, at: ExprId, encode: DeclId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elab) fn encoded_tree_word(&mut self, at: BodyExpressionId, encode: DeclarationId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         let value = self.adopt(tree);
         self.levels_word(at, encode, value)
     }
 
     /// The levels word the function `encode` gives for `value`, `at` the expression a fault names.
-    pub(super) fn levels_word(&mut self, init: ExprId, encode: DeclId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
-        let levels = self.apply_function(init, encode, vec![Argument { value: Some(value), function: None }])?;
+    pub(super) fn levels_word(&mut self, init: BodyExpressionId, encode: DeclarationId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
+        let levels = self.apply_function(init, encode, vec![ControlArgument { value: Some(value), function: None }])?;
         let (_, parts) = self.parts_of(init, levels, "the levels of an `encode`")?;
         let mut word: i128 = 0;
         for (level, part) in parts.iter().enumerate() {
@@ -112,7 +112,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The composite `value` names and its parts copied out, or a fault naming `expr`.
-    pub(super) fn parts_of(&self, expr: ExprId, value: TypeConstant, what: &str) -> Result<(CompositeKind, Vec<TypeConstant>), ConstFault> {
+    pub(super) fn parts_of(&self, expr: BodyExpressionId, value: TypeConstant, what: &str) -> Result<(CompositeKind, Vec<TypeConstant>), ConstFault> {
         match self.composite_of(value) {
             Some(composite) => Ok((composite.kind, composite.parts.clone())),
             None => Err(ConstFault::refused_with(expr, ConstantForm::ThatIsNotCompositeValue, [what.to_string()])),
@@ -139,19 +139,19 @@ impl ConstEval<'_, '_> {
     }
 
     /// The tree of the value of `expr` over `bindings`.
-    pub fn tree(&mut self, expr: ExprId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
+    pub fn tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let value = self.fold(expr, bindings)?;
         Ok(self.export(value))
     }
 
     /// The tree of the value of the `const` item `decl`.
-    pub fn constant_tree(&mut self, decl: DeclId) -> Result<ConstTree, ConstFault> {
+    pub fn constant_tree(&mut self, decl: DeclarationId) -> Result<ConstTree, ConstFault> {
         let value = self.fold_constant(decl)?;
         Ok(self.export(value))
     }
 
     /// Whether the `const` item `decl` folds to a composite value.
-    pub fn is_composite_constant(&mut self, decl: DeclId) -> bool {
+    pub fn is_composite_constant(&mut self, decl: DeclarationId) -> bool {
         self.fold_constant(decl).is_ok_and(|value| self.composite_of(value).is_some())
     }
 

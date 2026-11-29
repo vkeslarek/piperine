@@ -5,27 +5,27 @@
 use super::StructureLowering;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
-use crate::elab::digital::carriers::{Frame, Structure};
+use crate::elab::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elab::consts::{Bindings, ConstFault};
-use crate::elab::functions::instances::Instance;
+use crate::elab::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
-use crate::pom::{DeclId, DeclKind, ExprId};
-use crate::types::Ty;
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
+use crate::types::CheckedType;
 
 /// A param of a module, as placement needs it.
 #[derive(Clone)]
 pub(super) struct ParamPlan {
-    pub(in crate::elab) decl: DeclId,
+    pub(in crate::elab) declaration: DeclarationId,
     pub(in crate::elab) name: String,
     pub(in crate::elab) default: Option<TypeConstant>,
     /// A default that reads earlier params (`g: f64 = 1.0 / r`, §8.1.16): folded at each placement over the values the
     /// params before it take there, so `default` is `None`. Every param it reads is structural (`structural.rs`).
-    pub(super) default_over_params: Option<ExprId>,
+    pub(super) default_over_params: Option<BodyExpressionId>,
     /// The `where` condition as written, evaluated at each placement over the bound values.
-    pub(super) where_: Option<ExprId>,
+    pub(super) where_: Option<BodyExpressionId>,
 }
 
 /// A node of a module: a port or a signal.
@@ -34,7 +34,7 @@ pub(in crate::elab) struct NodePlan {
     pub(in crate::elab) name: String,
     pub(in crate::elab) role: NodeRole,
     pub(in crate::elab) nature: NatureId,
-    pub(in crate::elab) init: Option<IrReal>,
+    pub(in crate::elab) initial_value: Option<IrReal>,
     pub(in crate::elab) origin: IrOrigin,
 }
 
@@ -74,7 +74,7 @@ impl StructureLowering<'_, '_, '_> {
             .iter()
             .map(|(carrier, decl, nature)| crate::elab::digital::resolvers::ResolvedPlan {
                 carrier: *carrier,
-                decl: *decl,
+                declaration: *decl,
                 nature: *nature,
                 implementation: self.concrete_implementation(*decl, *nature),
                 drives: self.state.digital.structure.committed.contains(carrier) || self.state.digital.structure.drives.iter().any(|drive| drive.carrier == *carrier) || self.state.digital.structure.carriers[*carrier as usize].initial_value.is_some(),
@@ -85,7 +85,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The plan of every param of the modules in `modules`: its name, its folded default and its
     /// `where`, which placement reads. A default that does not fold is reported once, here.
-    pub(in crate::elab) fn plan_params(&mut self, modules: &[DeclId]) {
+    pub(in crate::elab) fn plan_params(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let plans = self.plan_module_params(*module);
             self.state.structure.param_plans.insert(*module, plans);
@@ -94,11 +94,11 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The plan of every param of `module`, its defaults folded under the substitution set now (an instance of a generic
     /// module sets its own, `generic_bodies.rs`).
-    pub(super) fn plan_module_params(&mut self, module: DeclId) -> Vec<ParamPlan> {
+    pub(super) fn plan_module_params(&mut self, module: DeclarationId) -> Vec<ParamPlan> {
         let mut plans = Vec::new();
-        for param in self.state.design.decl_data(module).children.clone() {
-            let data = self.state.design.decl_data(param).clone();
-            let DeclKind::Param(p) = &data.kind else { continue };
+        for param in self.state.design.declaration_data(module).children.clone() {
+            let data = self.state.design.declaration_data(param).clone();
+            let DeclarationKind::Param(p) = &data.kind else { continue };
             let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let (default, default_over_params) = match p.default {
                 Some(expr) => match self.fold_param_value(expr, &Bindings::new()) {
@@ -112,22 +112,22 @@ impl StructureLowering<'_, '_, '_> {
                 },
                 None => (self.absent_option(p), None),
             };
-            plans.push(ParamPlan { decl: param, name, default, default_over_params, where_: p.where_ });
+            plans.push(ParamPlan { declaration: param, name, default, default_over_params, where_: p.where_ });
         }
         plans
     }
 
     /// Whether the default `expr` of the param `param` of `module` reads only params declared before `param` (§8.1.16); a
     /// read of `param` itself or of a later param is `E0321`, reported here.
-    fn reads_earlier_params_only(&mut self, module: DeclId, param: DeclId, expr: ExprId) -> bool {
+    fn reads_earlier_params_only(&mut self, module: DeclarationId, param: DeclarationId, expr: BodyExpressionId) -> bool {
         let order = self.params_of(module);
         let own = order.iter().position(|p| *p == param);
         let mut read = Vec::new();
         self.collect_params(expr, &mut read);
         let Some(later) = read.into_iter().find(|p| order.iter().position(|q| q == p) >= own) else { return true };
-        let name = self.state.design.decl_data(later).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let file = self.state.design.decl_data(param).file;
-        let span = self.state.design.expr_node(expr).span;
+        let name = self.state.design.declaration_data(later).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let file = self.state.design.declaration_data(param).file;
+        let span = self.state.design.expression_node(expr).span;
         let message = format!("a param default is not an expression over params and constants declared before it: it reads `{name}`, which is not declared before this param (§8.1.16)");
         self.report(file, crate::msl::Diagnostic::new("E0321", message, span, "reads a param not declared before it"));
         false
@@ -143,7 +143,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The param plans of `module` as a placement of it sees them: those of its instance when it is generic.
-    pub(super) fn plans_of(&self, module: DeclId, instance: Option<&Instance>) -> Option<&Vec<ParamPlan>> {
+    pub(super) fn plans_of(&self, module: DeclarationId, instance: Option<&FunctionInstance>) -> Option<&Vec<ParamPlan>> {
         match instance {
             Some(instance) => self.state.structure.instance_param_plans.get(instance),
             None => self.state.structure.param_plans.get(&module),
@@ -154,7 +154,7 @@ impl StructureLowering<'_, '_, '_> {
     /// EU-06 AC 1), so an instance that binds nothing reads the absent case. A required param (§8.1.17, `ParamRequirement`, the
     /// rule the checker's templates follow) has no default to give (explicit-unknowns D4: no numeric, `bool` or enum `Default`).
     pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<TypeConstant> {
-        let written = self.typed_written(declared.ty)?;
+        let written = self.typed_written(declared.value_type)?;
         if crate::types::ParamRequirement::new(declared, Some(&written)).is_required() {
             return None;
         }
@@ -164,31 +164,31 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lower the body `key` of the module `module`, whose key params hold `keys`, and remember
     /// its plan. `expected` is the id the body was promised (`body_ids`, `BodyVariants`).
-    pub(in crate::elab) fn lower_body(&mut self, module: DeclId, keys: &Bindings, key: BodyKey, expected: BodyId) {
+    pub(in crate::elab) fn lower_body(&mut self, module: DeclarationId, keys: &Bindings, key: BodyKey, expected: BodyId) {
         // an instance of a generic module is lowered under its own arguments (`generic_bodies.rs`)
-        let outer = key.instance.as_ref().map(|instance| self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
+        let outer = key.instance.as_ref().map(|instance| self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
         let enclosing = std::mem::replace(&mut self.state.structure.lowering, Some(key.clone()));
         self.lower_body_under_substitution(module, keys, key, expected);
         self.state.structure.lowering = enclosing;
         if let Some(outer) = outer {
-            self.state.consts.set_substitution(outer);
+            self.state.constants.set_substitution(outer);
         }
     }
 
     /// [`Elaboration::lower_body`] with the substitution of the body's instance set.
-    fn lower_body_under_substitution(&mut self, module: DeclId, keys: &Bindings, key: BodyKey, expected: BodyId) {
-        let data = self.state.design.decl_data(module).clone();
+    fn lower_body_under_substitution(&mut self, module: DeclarationId, keys: &Bindings, key: BodyKey, expected: BodyId) {
+        let data = self.state.design.declaration_data(module).clone();
         let name = self.body_name(&key);
-        let mut scope = Scope::new(data.file);
+        let mut scope = ElaboratorScope::new(data.file);
         scope.values.keys = keys.clone();
         self.state.digital.structure = Structure::default();
-        self.state.structure.frames = vec![Frame::root(module)];
-        self.state.structure.frames[0].substitution = self.state.consts.substitution().clone();
+        self.state.structure.frames = vec![CarrierFrame::root(module)];
+        self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
-        self.state.consts.set_frame_params(keys.clone());
+        self.state.constants.set_frame_params(keys.clone());
         self.expand_generation(module);
         self.index_children(module);
-        let params: Vec<DeclId> = data.children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Param(_))).collect();
+        let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         for (index, param) in params.iter().enumerate() {
             scope.values.params.insert(*param, index as u32);
         }
@@ -229,12 +229,12 @@ impl StructureLowering<'_, '_, '_> {
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
-            origin: self.state.locator.decl(module),
+            origin: self.state.locator.declaration(module),
             params: param_specs,
             nodes: node_specs,
             branches: scope.analog.branches,
             limits: scope.analog.limits,
-            stimuli: scope.analog.stims,
+            stimuli: scope.analog.stimuli,
             locals: scope.values.locals,
             analog,
             children,
@@ -254,18 +254,18 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
     /// body's own params, and whether it fixes the body's structure.
-    fn lower_param(&mut self, scope: &mut Scope, module: DeclId, param: DeclId) -> Option<BodyParam> {
-        let data = self.state.design.decl_data(param).clone();
-        let DeclKind::Param(p) = &data.kind else { return None };
-        let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.decl == param)?.clone();
+    fn lower_param(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, param: DeclarationId) -> Option<BodyParam> {
+        let data = self.state.design.declaration_data(param).clone();
+        let DeclarationKind::Param(p) = &data.kind else { return None };
+        let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == param)?.clone();
         // A param of module type holds its template's number (`templates.rs`).
         let ty = if self.is_module_param(param) {
             ValueType::UnsignedInteger(32)
         } else if let Some(length) = self.template_array_length(param) {
             ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), length as u64)
-        } else { self.lower_param_type(data.file, p.ty)? };
+        } else { self.lower_param_type(data.file, p.value_type)? };
         let check = match p.where_ {
-            Some(cond) => Some(self.values().lower_expr(scope, cond)?),
+            Some(cond) => Some(self.values().lower_expression(scope, cond)?),
             None => None,
         };
         let structural = self.state.structure.keys.is_key(module, param);
@@ -277,12 +277,12 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(BodyParam { name: plan.name, value_type: ty, default, check, structural, origin: self.state.locator.decl(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, structural, origin: self.state.locator.declaration(param) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
     /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
-    fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::TypeId) -> Option<ValueType> {
+    fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
         let stored = self.typed_written(ty).and_then(|t| self.values().stored_type(&t));
         if stored.is_none() {
             let span = self.state.design.type_node(ty).span;
@@ -303,34 +303,34 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lowers code of `frame` from here on: `scope` reads its names and the types read its params. The state of the
     /// frame left comes back with `leave_frame`.
-    pub(in crate::elab) fn enter_frame(&mut self, scope: &mut Scope, frame: usize) -> FrameEntry {
+    pub(in crate::elab) fn enter_frame(&mut self, scope: &mut ElaboratorScope, frame: usize) -> FrameEntry {
         let params = self.frame_bindings(frame);
-        let substitution = self.elaboration.state.consts.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
         let outer = std::mem::replace(&mut scope.values.frame, frame);
         self.switch_generation(outer, frame);
-        FrameEntry { outer, params: self.state.consts.set_frame_params(params), substitution }
+        FrameEntry { outer, params: self.state.constants.set_frame_params(params), substitution }
     }
 
     /// Back to the frame `entry` left.
-    pub(in crate::elab) fn leave_frame(&mut self, scope: &mut Scope, entry: FrameEntry) {
+    pub(in crate::elab) fn leave_frame(&mut self, scope: &mut ElaboratorScope, entry: FrameEntry) {
         self.switch_generation(scope.values.frame, entry.outer);
         scope.values.frame = entry.outer;
-        self.state.consts.set_frame_params(entry.params);
-        self.state.consts.set_substitution(entry.substitution);
+        self.state.constants.set_frame_params(entry.params);
+        self.state.constants.set_substitution(entry.substitution);
     }
 
     /// The nodes of a module, ports first and then signals, each with its nature and initial value,
     /// added to the structure of the body and named in frame 0. A discrete carrier is not a node
     /// (`carriers.rs`).
-    fn lower_nodes(&mut self, module: DeclId) {
-        let mut children = self.state.design.decl_data(module).children.clone();
+    fn lower_nodes(&mut self, module: DeclarationId) {
+        let mut children = self.state.design.declaration_data(module).children.clone();
         // the nodes declared in generation are arrays, one element per iteration (`generation.rs`)
-        children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.decl_data(*item).kind, DeclKind::Signal(_))));
+        children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
         // a bundle port or signal stands for its fields: each leaf is a node or a carrier, the bundle itself neither (`bundles.rs`)
         let children = self.state.design.module_items(&children);
-        let node = |c: &DeclId| (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some()) && !self.state.design.is_bundle_owner(*c);
-        let ports = children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Port(_)) && node(c));
-        let signals = children.iter().copied().filter(|c| matches!(self.state.design.decl_data(*c).kind, DeclKind::Signal(_)) && node(c));
+        let node = |c: &DeclarationId| (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some()) && !self.state.design.is_bundle_owner(*c);
+        let ports = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && node(c));
+        let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && node(c));
         for (decl, role) in ports.map(|d| (d, NodeRole::Port)).chain(signals.map(|d| (d, NodeRole::Signal))).collect::<Vec<_>>() {
             if self.state.types.node_array(decl).is_some() {
                 self.generated_items_complete(decl);
@@ -346,48 +346,48 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The node `decl` as a node of the body being lowered, named `prefix` and its own name (`lag.y`
     /// for a signal of a hoisted frame): added to the structure; its terminal. `None` after a diagnostic.
-    pub(super) fn add_node(&mut self, decl: DeclId, role: NodeRole, prefix: &str, frame: usize) -> Option<Terminal> {
+    pub(super) fn add_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<Terminal> {
         let (spec, plan) = self.lower_node(decl, role, prefix, frame)?;
         self.state.digital.structure.nodes.push((spec, plan));
         Some(Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1))
     }
 
-    fn lower_node(&mut self, decl: DeclId, role: NodeRole, prefix: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
-        let data = self.state.design.decl_data(decl).clone();
+    fn lower_node(&mut self, decl: DeclarationId, role: NodeRole, prefix: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
+        let data = self.state.design.declaration_data(decl).clone();
         let name = format!("{prefix}{}", data.name.as_ref().map_or("", |n| n.text.as_str()));
         self.lower_node_named(decl, role, &name, frame)
     }
 
     /// The node `decl` named `name` in the body: one node, or one element of an array of nodes (`carrier_arrays.rs`).
-    pub(in crate::elab) fn lower_node_named(&mut self, decl: DeclId, role: NodeRole, name: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
-        let data = self.state.design.decl_data(decl).clone();
+    pub(in crate::elab) fn lower_node_named(&mut self, decl: DeclarationId, role: NodeRole, name: &str, frame: usize) -> Option<(BodyNode, NodePlan)> {
+        let data = self.state.design.declaration_data(decl).clone();
         let name = name.to_string();
         let (ty, init) = match &data.kind {
-            DeclKind::Port(p) => (p.ty, None),
-            DeclKind::Signal(s) => (s.ty, s.init),
+            DeclarationKind::Port(p) => (p.value_type, None),
+            DeclarationKind::Signal(s) => (s.value_type, s.initial_value),
             _ => return None,
         };
-        let nature = match self.state.consts.typed_node_array(decl).map(|t| t.innermost().clone()) {
-            Some(Ty::Node(nature)) => self.analog().nature(nature)?,
-            _ => self.nature_decl_of(ty).and_then(|n| self.analog().nature(n))?,
+        let nature = match self.state.constants.typed_node_array(decl).map(|t| t.innermost().clone()) {
+            Some(CheckedType::Node(nature)) => self.analog().nature(nature)?,
+            _ => self.nature_declaration_of(ty).and_then(|n| self.analog().nature(n))?,
         };
         let init = match (init, self.state.types.node_array(decl).is_some()) {
             (_, true) => None,
             (init, false) => init,
         };
         let init = match init {
-            Some(expr) => match self.elaboration.state.consts.value(expr, &self.frame_bindings(frame)) {
+            Some(expr) => match self.elaboration.state.constants.value(expr, &self.frame_bindings(frame)) {
                 Ok(TypeConstant::Real(value)) => Some(value),
                 Ok(TypeConstant::Bool(_)) => {
-                    self.elaboration.refuse(data.file, self.state.design.expr_node(expr).span, StructureForm::BoolInitialValue);
+                    self.elaboration.refuse(data.file, self.state.design.expression_node(expr).span, StructureForm::BoolInitialValue);
                     return None;
                 }
                 Ok(TypeConstant::Integer(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => {
-                    self.elaboration.refuse(data.file, self.state.design.expr_node(expr).span, StructureForm::IntegerOrNumberWidthInitialValue);
+                    self.elaboration.refuse(data.file, self.state.design.expression_node(expr).span, StructureForm::IntegerOrNumberWidthInitialValue);
                     return None;
                 }
                 Ok(TypeConstant::Aggregate(_)) => {
-                    self.elaboration.refuse(data.file, self.state.design.expr_node(expr).span, StructureForm::CompositeInitialValue);
+                    self.elaboration.refuse(data.file, self.state.design.expression_node(expr).span, StructureForm::CompositeInitialValue);
                     return None;
                 }
                 Err(fault) => {
@@ -397,9 +397,9 @@ impl StructureLowering<'_, '_, '_> {
             },
             None => None,
         };
-        let origin = self.state.locator.decl(decl);
+        let origin = self.state.locator.declaration(decl);
         let node = BodyNode { name: name.clone(), nature, role, initial_value: init, origin: origin.clone() };
-        Some((node, NodePlan { name, role, nature, init, origin }))
+        Some((node, NodePlan { name, role, nature, initial_value: init, origin }))
     }
 }
 

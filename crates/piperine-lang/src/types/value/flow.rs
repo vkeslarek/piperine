@@ -4,16 +4,16 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::DeclId;
+use crate::pom::DeclarationId;
 
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// Which locals declared without a value (`let x;`) are assigned at one point of a body.
 #[derive(Debug, Clone, Default)]
 pub(in crate::types) struct Assigned {
     /// The locals assigned on every path to the point; `None` once no path reaches it (after a
     /// `return`, `break` or `continue`), where every local counts as assigned.
-    definite: Option<BTreeSet<DeclId>>,
+    definite: Option<BTreeSet<DeclarationId>>,
 }
 
 impl Assigned {
@@ -23,12 +23,12 @@ impl Assigned {
     }
 
     /// Whether `local` is assigned on every path to the point.
-    pub(super) fn definitely(&self, local: DeclId) -> bool {
+    pub(super) fn definitely(&self, local: DeclarationId) -> bool {
         self.definite.as_ref().is_none_or(|set| set.contains(&local))
     }
 
     /// Records the assignment of `local` at the point.
-    pub(super) fn assign(&mut self, local: DeclId) {
+    pub(super) fn assign(&mut self, local: DeclarationId) {
         if let Some(set) = &mut self.definite {
             set.insert(local);
         }
@@ -62,11 +62,11 @@ impl Assigned {
 /// The control state of one body (a module's behavior, a function or a closure): what is saved
 /// and restored when the checker sets a body aside to check another.
 #[derive(Debug, Clone)]
-pub(super) struct Flow {
+pub(super) struct ValueFlow {
     /// Which deferred locals are assigned at the expression being checked.
     pub(super) assigned: Assigned,
     /// The loops the expression being checked is inside, innermost last (§1.8.10).
-    pub(super) loops: Vec<LoopFrame>,
+    pub(super) loops: Vec<FlowLoopFrame>,
     /// The function or closure whose result the next `return` gives (§1.8.11); `None` outside
     /// one.
     pub(super) exit: Option<ExitFrame>,
@@ -77,53 +77,53 @@ pub(super) struct Flow {
 pub(in crate::types) struct ExitFrame {
     /// The result type it declares; `None` when its signature had a diagnostic, or when a closure
     /// has none written and none expected (`inferred`).
-    pub(super) result: Option<Ty>,
+    pub(super) result: Option<CheckedType>,
     /// Whether the result is still to be found from the body: a closure with no written type.
     pub(super) inferred: bool,
     /// The type of the first `return value` met while the result is inferred.
-    pub(super) returned: Option<Ty>,
+    pub(super) returned: Option<CheckedType>,
 }
 
 impl ExitFrame {
     /// A function or closure with the declared `result`; with none, `inferred` says whether the
     /// body is to give it.
-    pub(in crate::types) fn new(result: Option<Ty>, inferred: bool) -> Self {
+    pub(in crate::types) fn new(result: Option<CheckedType>, inferred: bool) -> Self {
         ExitFrame { result, inferred, returned: None }
     }
 }
 
 /// One loop being checked: what a `break` or a `continue` in it may do.
 #[derive(Debug, Clone)]
-pub(super) struct LoopFrame {
+pub(super) struct FlowLoopFrame {
     /// Whether it is a `loop`, the one loop whose `break` carries a value (§1.8.10).
     pub(super) valued: bool,
     /// The type the loop's `break` values have: given by the position, else the first `break`'s.
-    pub(in crate::types) value: Option<Ty>,
+    pub(in crate::types) value: Option<CheckedType>,
     /// Whether a `break` was met.
     pub(super) broke: bool,
     /// The assignment state at each `break`.
     pub(super) exits: Vec<Assigned>,
 }
 
-impl LoopFrame {
+impl FlowLoopFrame {
     /// A loop whose `break` values are expected to have the type `value`, when it is known.
-    pub(in crate::types) fn new(valued: bool, value: Option<Ty>) -> Self {
-        LoopFrame { valued, value, broke: false, exits: Vec::new() }
+    pub(in crate::types) fn new(valued: bool, value: Option<CheckedType>) -> Self {
+        FlowLoopFrame { valued, value, broke: false, exits: Vec::new() }
     }
 }
 
-impl Flow {
+impl ValueFlow {
     /// The state a closure body starts from: what is assigned so far, no loop (`break` and
     /// `continue` do not cross it, §1.8.12) and its own result for `return`. Gives the state of
     /// the enclosing body to hand back to `leave_body`.
-    pub(super) fn enter_body(&mut self, exit: ExitFrame) -> Flow {
-        let inner = Flow { assigned: self.assigned.clone(), loops: Vec::new(), exit: Some(exit) };
+    pub(super) fn enter_body(&mut self, exit: ExitFrame) -> ValueFlow {
+        let inner = ValueFlow { assigned: self.assigned.clone(), loops: Vec::new(), exit: Some(exit) };
         std::mem::replace(self, inner)
     }
 
     /// Back to the enclosing body: what the nested one assigned is dropped. Gives the nested
     /// body's exit frame, with what its `return`s found.
-    pub(super) fn leave_body(&mut self, outer: Flow) -> Option<ExitFrame> {
+    pub(super) fn leave_body(&mut self, outer: ValueFlow) -> Option<ExitFrame> {
         std::mem::replace(self, outer).exit
     }
 
@@ -134,8 +134,8 @@ impl Flow {
     }
 }
 
-impl Default for Flow {
+impl Default for ValueFlow {
     fn default() -> Self {
-        Flow { assigned: Assigned::start(), loops: Vec::new(), exit: None }
+        ValueFlow { assigned: Assigned::start(), loops: Vec::new(), exit: None }
     }
 }

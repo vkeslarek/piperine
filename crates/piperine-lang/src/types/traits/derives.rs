@@ -8,11 +8,11 @@
 
 use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
-use crate::pom::{AttrArgNode, AttrInputNode, DeclId, DeclKind, Design, ExprId, ExprKind, FileId, LanguageItem, Resolution};
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, PomResolution};
 
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
-use crate::types::{GenericValue, Length, Nominal, Ty};
+use crate::types::{GenericValue, Length, Nominal, CheckedType};
 
 /// One trait of the table of H.8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,10 +70,10 @@ impl DerivedTrait {
 
     /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` resolves to the library trait `item` (`Repr`
     /// included): a model's own trait of the same name is another trait.
-    pub(in crate::types) fn is_listed(design: &Design, decl: DeclId, item: LanguageItem) -> bool {
-        design.decl_data(decl).meta.attrs.iter().any(|attr| {
+    pub(in crate::types) fn is_listed(design: &Design, decl: DeclarationId, item: LanguageItem) -> bool {
+        design.declaration_data(decl).meta.attributes.iter().any(|attr| {
             let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == "derive");
-            is_derive && matches!(&attr.input, AttrInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttrArgNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.res, item)))))
+            is_derive && matches!(&attr.input, AttributeInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttributeArgumentNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.resolution, item)))))
         })
     }
 
@@ -112,34 +112,34 @@ impl DerivedTrait {
 impl TraitTyping<'_, '_> {
     /// Whether `ty` implements `which` (H.8 rules 4 and 7 for the built-in types, a derive for a struct
     /// or an enum; the derive's own validity is judged where the type is declared).
-    pub(in crate::types) fn implements(&mut self, ty: &Ty, which: DerivedTrait) -> bool {
+    pub(in crate::types) fn implements(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
         match ty {
-            Ty::Unit => true,
-            Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } => which.of_integer(),
-            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::GenericFloat { .. } => which.of_float(),
-            Ty::Str => which.of_text(),
+            CheckedType::Unit => true,
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } => which.of_integer(),
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } => which.of_float(),
+            CheckedType::Str => which.of_text(),
             // H.8 rule 4: the default of an `Option` is `None`, whatever its payload.
-            Ty::Option(_) if which == DerivedTrait::Default => true,
-            Ty::Option(inner) | Ty::Array(inner, _) => self.implements(inner, which),
-            Ty::Tuple(items) => items.iter().all(|item| self.implements(item, which)),
+            CheckedType::Option(_) if which == DerivedTrait::Default => true,
+            CheckedType::Option(inner) | CheckedType::Array(inner, _) => self.implements(inner, which),
+            CheckedType::Tuple(items) => items.iter().all(|item| self.implements(item, which)),
             // H.8 rule 6: a generic type implements a trait when it derives it and its arguments do
-            Ty::Struct(nominal) | Ty::Enum(nominal) => {
-                (self.expressions().derives(nominal.decl, which.item()) || self.written_impl(ty, which))
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
+                (self.expressions().derives(nominal.declaration, which.item()) || self.written_impl(ty, which))
                     && nominal.arguments.iter().all(|argument| match argument {
                         GenericValue::Type(ty) => self.implements(ty, which),
                         _ => true,
                     })
             }
-            Ty::Fn(..) => which == DerivedTrait::Debug,
-            Ty::Node(_) | Ty::AnyNode | Ty::Module(_) | Ty::Carrier { .. } | Ty::Event | Ty::Never | Ty::Range { .. } | Ty::Iterator { .. } | Ty::Record(_) => false,
+            CheckedType::Fn(..) => which == DerivedTrait::Debug,
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Record(_) => false,
             // what a parameter implements is what its bounds give (§3 rule 9)
-            Ty::Param(param) => self.generics().param_implements(*param, which),
+            CheckedType::Param(param) => self.generics().param_implements(*param, which),
         }
     }
 
     /// Whether the project writes the `impl` that gives `ty` the trait `which` itself: `impl Default for T`, or the plain
     /// `impl PartialEq for T` whose `==` gives a `bool` (H.8). No other trait of H.8 is written by hand.
-    fn written_impl(&self, ty: &Ty, which: DerivedTrait) -> bool {
+    fn written_impl(&self, ty: &CheckedType, which: DerivedTrait) -> bool {
         match which {
             DerivedTrait::Default => self.state.traits.has_written_default(ty),
             DerivedTrait::PartialEq => self.state.traits.has_plain_partial_eq(ty),
@@ -151,9 +151,9 @@ impl TraitTyping<'_, '_> {
     /// 6): a required trait left out, a field without the trait and `Default` on an enum are
     /// `E0180` naming the trait, and a field without `Default` is `E0187` naming the field and its
     /// type. `false` when one is refused.
-    pub(in crate::types) fn judge_derives(&mut self, decl: DeclId, file: FileId, span: Span, fields: &[FieldType]) -> bool {
-        let is_enum = matches!(self.state.design.decl_data(decl).kind, DeclKind::Enum(_));
-        let name = if is_enum { Ty::enumeration(decl) } else { Ty::structure(decl) }.name(self.state.design);
+    pub(in crate::types) fn judge_derives(&mut self, decl: DeclarationId, file: FileId, span: Span, fields: &[FieldType]) -> bool {
+        let is_enum = matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_));
+        let name = if is_enum { CheckedType::enumeration(decl) } else { CheckedType::structure(decl) }.name(self.state.design);
         let mut clean = true;
         let derived: Vec<DerivedTrait> = DerivedTrait::ALL.into_iter().filter(|t| self.expressions().derives(decl, t.item())).collect();
         for which in derived {
@@ -166,9 +166,9 @@ impl TraitTyping<'_, '_> {
                 self.derive_refused(file, span, format!("`#[derive({trait_name})]` on {name} needs `#[derive({})]` too (H.8 rules 2 and 3)", missing.name()));
                 clean = false;
             }
-            if let Some(field) = fields.iter().find(|field| !field.ty.has_param() && !self.implements(&field.ty, which)) {
-                let type_name = field.ty.name(self.state.design);
-                if which == DerivedTrait::PartialEq && !self.state.traits.library_functions(LanguageItem::EqualFunction, &field.ty).is_empty() {
+            if let Some(field) = fields.iter().find(|field| !field.value_type.has_param() && !self.implements(&field.value_type, which)) {
+                let type_name = field.value_type.name(self.state.design);
+                if which == DerivedTrait::PartialEq && !self.state.traits.library_functions(LanguageItem::EqualFunction, &field.value_type).is_empty() {
                     let field_name = field.name.as_deref().unwrap_or("a positional field");
                     let message = format!("`#[derive(PartialEq)]` on {name}: the field `{field_name}` of type `{type_name}` compares with an `impl PartialEq` whose result is not a `bool`, so the derived `==` has no `bool` to give (H.10, §22.1.2 rule 5)");
                     self.coded(file, "E0187", span, message, "a field whose `==` is not a `bool`");
@@ -192,12 +192,12 @@ impl TraitTyping<'_, '_> {
 
     /// `==` or `!=` on a value of `ty` needs `PartialEq`; an ordering operator needs `PartialOrd`
     /// (§1.3.10). Reports `E0180` naming the trait when `ty` lacks it.
-    pub(in crate::types) fn require_trait(&mut self, file: FileId, span: Span, ty: &Ty, which: DerivedTrait) {
+    pub(in crate::types) fn require_trait(&mut self, file: FileId, span: Span, ty: &CheckedType, which: DerivedTrait) {
         if self.implements(ty, which) {
             return;
         }
         let found = ty.name(self.state.design);
-        if let Ty::Param(_) = ty {
+        if let CheckedType::Param(_) = ty {
             let message = format!("mismatched types: `{found}` has no `{}`: the bounds of `{found}` do not give it (§3 rule 9), add `{found}: {}`", which.name(), which.name());
             self.coded(file, "E0180", span, message, "an operation no bound gives");
         } else if which == DerivedTrait::Default {
@@ -209,16 +209,16 @@ impl TraitTyping<'_, '_> {
 
     /// `T::default()` (H.8 rule 4): the call has no argument and `T` must implement `Default`; the
     /// call's type is `T`, recorded for the elaborator. `None` when `callee` is not such a path.
-    pub(in crate::types) fn default_call(&mut self, expr: ExprId, callee: ExprId, argument_count: usize) -> Option<Option<Ty>> {
-        let ExprKind::Path(path) = &self.state.design.expr_node(callee).kind else { return None };
+    pub(in crate::types) fn default_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, argument_count: usize) -> Option<Option<CheckedType>> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let segments = self.state.design.path_node(*path).segments.clone();
         let [owner, member] = segments.as_slice() else { return None };
-        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.res, Resolution::Deferred(_) | Resolution::Builtin(_)) {
+        if !self.state.design.is_library_name(&member.name.text, crate::pom::LanguageItem::DefaultFunction) || !matches!(member.resolution, PomResolution::Deferred(_) | PomResolution::Builtin(_)) {
             return None;
         }
-        let span = self.state.design.expr_node(expr).span;
-        let file = self.file_of_expr(expr);
-        let owner_type = if self.state.design.language_items().names(owner.res, LanguageItem::Option) { self.option_owner_type(file, span, owner.args.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.res) };
+        let span = self.state.design.expression_node(expr).span;
+        let file = self.file_of_expression(expr);
+        let owner_type = if self.state.design.language_items().names(owner.resolution, LanguageItem::Option) { self.option_owner_type(file, span, owner.arguments.as_ref()) } else { self.carriers().path_owner_type(file, span, owner.resolution) };
         let Some(ty) = owner_type else { return Some(None) };
         if argument_count != 0 {
             self.report(file, crate::msl::Diagnostic::new("E0141", format!("`default` takes no argument, found {argument_count}"), span, "no argument expected"));
@@ -233,9 +233,9 @@ impl TraitTyping<'_, '_> {
 impl TraitTyping<'_, '_> {
     /// The type `Option::<T>` of the owner of `Option::<T>::default()` (H.8 rule 7): `Option` of the
     /// one type argument the turbofish gives. `None` after a diagnostic when it gives none.
-    fn option_owner_type(&mut self, file: FileId, span: Span, args: Option<&crate::pom::GenericArgsNode>) -> Option<Ty> {
+    fn option_owner_type(&mut self, file: FileId, span: Span, args: Option<&crate::pom::GenericArgumentsNode>) -> Option<CheckedType> {
         match args {
-            Some(crate::pom::GenericArgsNode::Angle { args, .. }) if let [crate::pom::GenericArgNode::Type(payload)] = args.as_slice() => Some(Ty::Option(Box::new(self.expressions().lower_type(*payload)?))),
+            Some(crate::pom::GenericArgumentsNode::Angle { arguments: args, .. }) if let [crate::pom::GenericArgumentNode::Type(payload)] = args.as_slice() => Some(CheckedType::Option(Box::new(self.expressions().lower_type(*payload)?))),
             _ => {
                 self.refuse(file, span, GenericsForm::OptionDefaultWithoutPayloadTypeWrittenAs);
                 None
@@ -248,31 +248,31 @@ impl TraitTyping<'_, '_> {
     /// The number of levels of `ty`'s `Repr` (§2 table): the built-in layouts, a tuple, an array and
     /// an `Option` over parts that have one, a struct or an enum that derives `Repr`. `None` for a
     /// type without `Repr`.
-    pub(in crate::types) fn repr_levels(&mut self, ty: &Ty) -> Option<u32> {
+    pub(in crate::types) fn repr_levels(&mut self, ty: &CheckedType) -> Option<u32> {
         match ty {
-            Ty::Bool | Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::UInt(_) | Ty::Int(_) => ty.levels(self.state.design),
-            Ty::Tuple(items) => self.repr_sum(items),
-            Ty::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
-            Ty::Option(inner) => self.repr_levels(inner)?.checked_add(1),
-            Ty::Struct(_) | Ty::Enum(_) if self.hand_written_levels(ty).is_some() => self.hand_written_levels(ty),
-            Ty::Struct(nominal) if self.expressions().derives(nominal.decl, LanguageItem::Repr) => {
+            CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(self.state.design),
+            CheckedType::Tuple(items) => self.repr_sum(items),
+            CheckedType::Array(element, Length::Fixed(length)) => u32::try_from(*length).ok()?.checked_mul(self.repr_levels(element)?),
+            CheckedType::Option(inner) => self.repr_levels(inner)?.checked_add(1),
+            CheckedType::Struct(_) | CheckedType::Enum(_) if self.hand_written_levels(ty).is_some() => self.hand_written_levels(ty),
+            CheckedType::Struct(nominal) if self.expressions().derives(nominal.declaration, LanguageItem::Repr) => {
                 let substitution = self.generics().nominal_substitution(nominal);
-                let fields: Vec<Ty> = self.expressions().fields_of(nominal.decl)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.ty)).collect();
+                let fields: Vec<CheckedType> = self.expressions().fields_of(nominal.declaration)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.value_type)).collect();
                 self.repr_sum(&fields)
             }
-            Ty::Enum(nominal) => self.enum_levels(nominal),
+            CheckedType::Enum(nominal) => self.enum_levels(nominal),
             _ => None,
         }
     }
 
     /// The levels of `parts` laid end to end (§2 rule 2); `None` when one has no `Repr`.
-    fn repr_sum(&mut self, parts: &[Ty]) -> Option<u32> {
+    fn repr_sum(&mut self, parts: &[CheckedType]) -> Option<u32> {
         parts.iter().try_fold(0u32, |total, part| total.checked_add(self.repr_levels(part)?))
     }
 
     /// The levels of a derived enum: the tag, then the widest payload (§2 rules 2, 5 and 6).
     fn enum_levels(&mut self, nominal: &Nominal) -> Option<u32> {
-        let decl = nominal.decl;
+        let decl = nominal.declaration;
         if !self.expressions().derives(decl, LanguageItem::Repr) {
             return None;
         }
@@ -285,7 +285,7 @@ impl TraitTyping<'_, '_> {
         };
         let mut widest = 0u32;
         for variant in variants {
-            let fields: Vec<Ty> = self.expressions().fields_of(variant)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.ty)).collect();
+            let fields: Vec<CheckedType> = self.expressions().fields_of(variant)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.value_type)).collect();
             widest = widest.max(self.repr_sum(&fields)?);
         }
         tag.checked_add(widest)
@@ -293,19 +293,19 @@ impl TraitTyping<'_, '_> {
 
     /// `#[derive(Repr)]` on `decl` whose fields are `fields` requires every field to have a `Repr`
     /// (§2 rule 3): a field without one is `E0110` naming it. `false` when one is refused.
-    pub(in crate::types) fn judge_repr(&mut self, decl: DeclId, file: FileId, fields: &[FieldType]) -> bool {
+    pub(in crate::types) fn judge_repr(&mut self, decl: DeclarationId, file: FileId, fields: &[FieldType]) -> bool {
         if !self.expressions().derives(decl, LanguageItem::Repr) {
             return true;
         }
         let mut clean = true;
         for (position, field) in fields.iter().enumerate() {
             // a field of a type parameter has a `Repr` where the instance has: each use checks its arguments
-            if field.ty.has_param() || self.repr_levels(&field.ty).is_some() {
+            if field.value_type.has_param() || self.repr_levels(&field.value_type).is_some() {
                 continue;
             }
-            let span = self.state.design.decl_data(field.decl).span;
+            let span = self.state.design.declaration_data(field.declaration).span;
             let name = field.name.clone().unwrap_or_else(|| position.to_string());
-            let ty = field.ty.name(self.state.design);
+            let ty = field.value_type.name(self.state.design);
             self.coded(file, "E0110", span, format!("the field `{name}` has type `{ty}`, which has no `Repr`: `#[derive(Repr)]` needs a field that does (§2 rule 3)"), "a field without `Repr`");
             clean = false;
         }

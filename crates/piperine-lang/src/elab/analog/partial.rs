@@ -13,14 +13,14 @@
 use super::AnalogLowering;
 use piperine_ir::{BodyId, Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, PartialDerivative, Terminal, ValueType, Variable};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{ExprId, ExprKind, QuantityRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, QuantityRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `ddx(e, probe)` read as a value: the derivative expression; `None` after a diagnostic.
-    pub(super) fn lower_ddx(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expr_node(call).span;
+    pub(super) fn lower_ddx(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
         let (unknown, reversed) = self.ddx_variable(scope, *probe)?;
         let mut standalone = Self::standalone_scope(scope);
@@ -28,7 +28,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         // a local the derivative would read is refused by the pass, naming it; the locals of the
         // closure a `limit` takes are never read, `limit` being transparent
-        let expr = self.values().lower_expr(&mut standalone, *value)?;
+        let expr = self.values().lower_expression(&mut standalone, *value)?;
         scope.adopt_standalone(&mut standalone);
         if self.reads_a_function(expr) {
             self.refuse(scope.values.file, span, AnalogForm::CallInsideDdxThatExpandsToNo);
@@ -48,7 +48,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
-        let probe_span = self.state.design.expr_node(*probe).span;
+        let probe_span = self.state.design.expression_node(*probe).span;
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
         self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
         Some(derivative)
@@ -58,9 +58,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe's nodes, or the flow of the branch between them (the type checker accepted a probe call only). A
     /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
-    fn ddx_variable(&mut self, scope: &mut Scope, probe: ExprId) -> Option<(Variable, bool)> {
-        let node = self.state.design.expr_node(probe).clone();
-        let ExprKind::Call { callee, args, .. } = &node.kind else { return None };
+    fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
+        let node = self.state.design.expression_node(probe).clone();
+        let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let mut terminals = Vec::new();
         for arg in args {
             terminals.push(self.lower_terminal(scope, arg.value)?);
@@ -123,13 +123,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// up with the builder: the type, the continuity and the origin of each, in id order, which
     /// `emit` keeps parallel to the builder's arena.
     pub(super) fn adopt_built_expressions(&mut self) {
-        for index in self.state.values.expr_types.len()..self.state.builder.expression_count() {
+        for index in self.state.values.expression_types.len()..self.state.builder.expression_count() {
             let id = piperine_ir::ExpressionId(index as u32);
             let (Some(kind), Some(ty), Some(origin)) = (self.state.builder.expression_kind(id).cloned(), self.state.builder.expression_type(id).cloned(), self.state.builder.expression_origin(id).cloned()) else { continue };
             let continuous = self.continuous_kind(&kind);
-            self.state.values.expr_types.push(ty);
-            self.state.values.expr_continuous.push(continuous);
-            self.state.values.expr_origins.push(origin);
+            self.state.values.expression_types.push(ty);
+            self.state.values.expression_continuous.push(continuous);
+            self.state.values.expression_origins.push(origin);
         }
     }
 }

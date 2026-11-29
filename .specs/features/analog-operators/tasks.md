@@ -1208,7 +1208,7 @@ Proof: run sdelay | test delay::a_varying_delay_reads_back_delay_and_max_while_d
 Proof: run tops | test operators::the_delay_terms_clamp_delay_to_max ... ok
 
 **C14** - `delay` without `max` whose `td` is not constant during an analysis after value inputs are substituted is `E0452` naming the placement. (AO-02, AC 5; T33)
-Proof: run elabops | test a_delay_without_max_whose_td_varies_is_e0452 ... ok
+Proof: run elabops | test operators::a_delay_without_max_whose_delay_varies_is_e0452 ... ok
 
 **C15** - A negative `td`, or a `max` that is not positive, fails the run with `E0453` naming the instance. (AO-02, AC 6; T28, T33)
 Proof: run sdelay | test delay::a_negative_delay_or_a_non_positive_max_fails_with_e0453 ... ok
@@ -1432,7 +1432,7 @@ Proof: run snoise | test a_let_reading_a_limit_is_a_density_input ... ok
 Proof: run sdelay | test a_let_reading_a_limit_is_a_delay_input ... ok
 
 **C76** - A definition or an `at` argument that reaches `freq()` through a `fn` is `E0336` or `E0442`, an error of the language (§8.2.5, §13 rule 11), so GAPS §4.7's row is no gap. (Edge case; closing round, GAPS §4.7)
-Proof: run elabops | test a_definition_or_an_at_argument_reaching_freq_through_a_fn_is_refused_by_the_checker ... ok
+Proof: run elabops | test operators::a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_the_checker ... ok
 
 **C77** - A `fn` the analog block calls, which reaches `emit!("newton", ..)`, writes the records of the `emit!` written in the block; a `log` or a `fn` that emits checks from `analog`. (AO-09, AC 8; closing round, GAPS L72)
 Proof: run straces | test a_trace_written_through_a_fn_is_the_trace_of_its_call ... ok

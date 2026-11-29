@@ -12,20 +12,20 @@ use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSp
 
 use super::body::{ModulePlan, ParamPlan};
 use crate::elab::consts::Bindings;
-use crate::elab::functions::instances::Instance;
+use crate::elab::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
 use crate::elab::analog::host_sources::{HostPort, HostSources};
 use crate::elab::digital::resolvers::{DeclaredNet, ResolvedUse};
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclId, DeclKind, ExprId, FileId};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
 use piperine_ir::NodeRole;
 
 /// One placement about to become an instance.
 struct Placing {
-    module: DeclId,
+    module: DeclarationId,
     /// The arguments of the instance of a generic module this placement makes.
-    instance: Option<Instance>,
+    instance: Option<FunctionInstance>,
     /// `Top.r1`: the path of the instance.
     path: String,
     name: String,
@@ -35,7 +35,7 @@ struct Placing {
     /// The net each carrier port of the module is bound to, in port order; empty for the top.
     carrier_ports: Vec<Option<IrNetId>>,
     /// The values the placement writes: (index in the module's params, value, the expression).
-    given: Vec<(u32, TypeConstant, ExprId)>,
+    given: Vec<(u32, TypeConstant, BodyExpressionId)>,
     /// Where diagnostics of the placement sit.
     file: FileId,
     span: Span,
@@ -63,11 +63,11 @@ struct Parent<'a> {
 
 impl StructureLowering<'_, '_, '_> {
     /// The top instance and, below it, the whole tree. `None` after a diagnostic.
-    pub(in crate::elab) fn place_top(&mut self, top: DeclId) -> Option<InstanceId> {
-        let data = self.state.design.decl_data(top).clone();
+    pub(in crate::elab) fn place_top(&mut self, top: DeclarationId) -> Option<InstanceId> {
+        let data = self.state.design.declaration_data(top).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let span = data.name.as_ref().map_or(data.span, |n| n.span);
-        let placing = Placing { module: top, instance: None, path: name.clone(), name, parent: None, ports: Vec::new(), carrier_ports: Vec::new(), given: Vec::new(), file: data.file, span, origin: self.state.locator.decl(top) };
+        let placing = Placing { module: top, instance: None, path: name.clone(), name, parent: None, ports: Vec::new(), carrier_ports: Vec::new(), given: Vec::new(), file: data.file, span, origin: self.state.locator.declaration(top) };
         let path = placing.path.clone();
         let placed = self.place(placing, &mut Vec::new())?;
         HostSources::new(&mut self.state.builder).place(placed.instance, &path, &placed.host_ports);
@@ -88,7 +88,7 @@ impl StructureLowering<'_, '_, '_> {
         // generation that the params bring to an end (§8.2.7), bounded by the depth of D7
         let key = self.body_key(placing.module, placing.instance.as_ref(), &bindings)?;
         if stack.contains(&key) {
-            let module = self.state.design.decl_data(placing.module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+            let module = self.state.design.declaration_data(placing.module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let message = format!("module `{module}` places itself (through `{}`)", placing.path);
             self.report(placing.file, Diagnostic::new("E0341", message, placing.span, "recursive placement"));
             return None;
@@ -105,20 +105,20 @@ impl StructureLowering<'_, '_, '_> {
                 NodeRole::Port => match ports.next() {
                     Some(bound) => nodes.push(bound),
                     None if placing.parent.is_none() => {
-                        let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.init, origin: node.origin.clone() });
+                        let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.initial_value, origin: node.origin.clone() });
                         host_ports.push(HostPort { name: node.name.clone(), node: id, nature: node.nature, origin: node.origin.clone() });
                         nodes.push(NodeRef::Node(id));
                     }
                     None => nodes.push(NodeRef::Ground),
                 },
                 NodeRole::Signal => {
-                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.init, origin: node.origin.clone() });
+                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.initial_value, origin: node.origin.clone() });
                     nodes.push(NodeRef::Node(id));
                 }
                 // The child's node as this body names it (`p.sn`): made before any child is placed, so a placement connects to
                 // it whatever the order of the two (§8.2), and made one node with the child's own once the child is placed.
                 NodeRole::Reached => {
-                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.init, origin: node.origin.clone() });
+                    let id = self.state.builder.node(NodeSpec { path: format!("{}.{}", placing.path, node.name), nature: node.nature, declared_by, initial_value: node.initial_value, origin: node.origin.clone() });
                     nodes.push(NodeRef::Node(id));
                 }
             }
@@ -263,8 +263,8 @@ impl StructureLowering<'_, '_, '_> {
     /// param value that reads the parent's params evaluated over the parent's bound values
     /// `bindings` (DIG-09 AC 11).
     fn place_child(&mut self, child: &super::children::ChildPlan, parent: &Parent, stack: &mut Vec<BodyKey>) -> Option<Placed> {
-        let node = self.state.design.expr_node(child.call).clone();
-        let file = self.state.design.decl_data(node.owner).file;
+        let node = self.state.design.expression_node(child.call).clone();
+        let file = self.state.design.declaration_data(node.owner).file;
         let ports = child
             .terminals
             .iter()
@@ -327,7 +327,7 @@ impl StructureLowering<'_, '_, '_> {
             };
             match chosen {
                 Some(value) => {
-                    self.bind_param(&mut bindings, param.decl, value);
+                    self.bind_param(&mut bindings, param.declaration, value);
                     values.push(value);
                 }
                 None => {
@@ -342,8 +342,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         for (index, param) in plans.iter().enumerate() {
             let Some(cond) = param.where_ else { continue };
-            let at = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| self.state.design.expr_node(*expr).span).unwrap_or(placing.span);
-            match self.state.consts.value(cond, &bindings) {
+            let at = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| self.state.design.expression_node(*expr).span).unwrap_or(placing.span);
+            match self.state.constants.value(cond, &bindings) {
                 Ok(TypeConstant::Bool(true)) => {}
                 Ok(TypeConstant::Bool(false)) => {
                     let message = format!("the `where` of the param `{}.{}` is false for the value {}", placing.path, param.name, values[index]);
@@ -362,12 +362,12 @@ impl StructureLowering<'_, '_, '_> {
         }
         // the `where` of an instance of a generic module is discharged when its body is asked for (`generic_bodies.rs`)
         if placing.instance.is_none()
-            && let DeclKind::Module(m) = &self.state.design.decl_data(placing.module).kind
+            && let DeclarationKind::Module(m) = &self.state.design.declaration_data(placing.module).kind
             && let Some(cond) = m.where_
         {
-            match self.state.consts.value(cond, &bindings) {
+            match self.state.constants.value(cond, &bindings) {
                 Ok(TypeConstant::Bool(false)) => {
-                    let message = format!("the `where` of module `{}` is false for the instance `{}`", self.state.design.decl_data(placing.module).name.as_ref().map_or("", |n| n.text.as_str()), placing.path);
+                    let message = format!("the `where` of module `{}` is false for the instance `{}`", self.state.design.declaration_data(placing.module).name.as_ref().map_or("", |n| n.text.as_str()), placing.path);
                     self.report(placing.file, Diagnostic::new("E0317", message, placing.span, "`where` is false"));
                     ok = false;
                 }
@@ -384,10 +384,10 @@ impl StructureLowering<'_, '_, '_> {
     /// The default of `param` at `placing`, folded over the values its earlier params take there (`bound`) under the arguments of
     /// the instance of a generic module it places. `Err` after the diagnostic of a default that does not fold.
     fn default_of_instance(&mut self, placing: &Placing, param: &ParamPlan, bound: &Bindings) -> Result<Option<TypeConstant>, ()> {
-        let outer = placing.instance.as_ref().map(|instance| self.elaboration.state.consts.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
+        let outer = placing.instance.as_ref().map(|instance| self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
         let folded = self.default_at(param, bound);
         if let Some(outer) = outer {
-            self.state.consts.set_substitution(outer);
+            self.state.constants.set_substitution(outer);
         }
         folded.map_err(|fault| self.const_fault(&fault, "a param default"))
     }

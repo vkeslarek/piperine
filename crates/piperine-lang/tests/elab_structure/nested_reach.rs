@@ -4,7 +4,7 @@
 
 
 use piperine_ir::Ir;
-use piperine_lang::elab::{Elaborator, Overrides};
+use piperine_lang::elab::{Elaborator, StructuralOverrides};
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 use piperine_lang_fixtures::nested_reach::{MIXED_LETS, MODELS, READS};
 
@@ -183,7 +183,7 @@ fn a_let_over_the_solve_three_and_four_levels_below_the_reader_is_elaborated_in_
     for (placement, reach, form) in READS.iter().filter(|(placement, _, _)| !placement.contains("::<_>")) {
         for item in ["vs", "vs2"] {
             let design = SourceElaboration::design(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> {reach}.{item};"))));
-            let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &Overrides::none());
+            let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
             let ir = result.unwrap_or_else(|d| panic!("{form}: {item}: {d:?}"));
             let reader = ir.instance_at("Top").expect("the top");
             assert!(reader.body().nodes().iter().any(|node| node.name == format!("{reach}.sn")), "{form}: {item}: `Top` reaches `{reach}.sn`");
@@ -202,7 +202,7 @@ fn every_read_whose_hops_the_text_names_is_elaborated_in_one_pass() {
     // for each level below the reader
     let elaborate = |src: &str| {
         let design = SourceElaboration::design(src);
-        let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &Overrides::none());
+        let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
         assert!(result.is_ok(), "{src}: {:?}", result.err());
         statistics.passes
     };
@@ -273,7 +273,7 @@ fn a_let_over_the_solve_and_a_param_reads_the_value_the_placement_gives_one_thre
     ] {
         for (item, lowered) in [("deep", format!("({k:?} * probe(")), ("gated", format!("if ({k:?} > 0.5) {{ probe(")), ("gi", format!("({g:?} * probe("))] {
             let design = SourceElaboration::design(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> {reach}.{item};"))));
-            let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &Overrides::none());
+            let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
             let printed = result.unwrap_or_else(|d| panic!("{reach}.{item}: {d:?}")).print_structural();
             let read = printed.lines().find(|line| line.contains("b1.potential +> direct")).unwrap_or_else(|| panic!("{reach}.{item}: the read of `o`: {printed}"));
             assert!(read.contains(&lowered) && read.contains(&format!("{reach}.sn")), "{reach}.{item} lowers `{lowered}` over the cell's node: {read}");
@@ -301,7 +301,7 @@ fn a_given_value_over_a_param_of_the_reader_is_read_in_place_one_and_three_level
         for (read, lowered) in [(format!("v({reach}.sn)"), "probe(".to_string()), (format!("{reach}.vs"), "probe(".to_string()), (format!("{reach}.deep"), format!("({k} * probe("))] {
             let src = format!("{models}module Top() {{ m: f64 = 1.5; signal a: Electrical; signal o: Electrical; {placement} }}\nanalog for Top {{ potential(a) +> 1.0; potential(o) +> {read}; }}\n");
             let design = SourceElaboration::design(&src);
-            let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &Overrides::none());
+            let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
             let printed = result.unwrap_or_else(|d| panic!("`{read}` under `{placement}`: {d:?}")).print_structural();
             let line = printed.lines().find(|line| line.contains("b1.potential +> direct")).unwrap_or_else(|| panic!("{read}: the read of `o`: {printed}"));
             assert!(line.contains(&lowered) && line.contains(&format!("{reach}.sn")), "`{read}` lowers `{lowered}` over the cell's node: {line}");

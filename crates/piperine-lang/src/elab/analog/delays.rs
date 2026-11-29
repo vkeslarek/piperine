@@ -12,26 +12,26 @@
 use super::AnalogLowering;
 use piperine_ir::{DelaySite, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
-use crate::pom::ExprId;
+use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `delay` call read as a value: `Expr::Delay(k)`. The site is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_delay(&mut self, scope: &mut Scope, call: ExprId, args: &[ExprId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&call).copied() {
             return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
         }
-        let span = self.state.design.expr_node(call).span;
+        let span = self.state.design.expression_node(call).span;
         let [input, time, rest @ ..] = args else { return None };
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
-        let input = self.values().lower_expr(&mut standalone, *input)?;
-        let time_span = self.state.design.expr_node(*time).span;
-        let time = self.values().lower_expr(&mut standalone, *time)?;
+        let input = self.values().lower_expression(&mut standalone, *input)?;
+        let time_span = self.state.design.expression_node(*time).span;
+        let time = self.values().lower_expression(&mut standalone, *time)?;
         let maximum = self.digital().optional_constant(&mut standalone, rest.first().copied(), "a `delay` max")?;
         scope.adopt_standalone(&mut standalone);
         if !standalone.values.locals.is_empty() {
@@ -39,7 +39,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         if maximum.is_none() && !self.constant_during_an_analysis(time) {
-            let module = self.state.design.decl_data(self.state.structure.frames[scope.values.frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+            let module = self.state.design.declaration_data(self.state.structure.frames[scope.values.frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
             let message = format!("`delay` in module `{module}` has no `max` and its `td` is not constant during an analysis (§14.6.2): give it a `max`, or write `td` over params and constants");
             self.report(scope.values.file, Diagnostic::new("E0452", message, time_span, "a `td` that varies, with no `max`"));
             return None;

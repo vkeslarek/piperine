@@ -15,10 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
 
-use super::instances::{ConcreteValue, Instance};
+use super::instances::{ConcreteValue, FunctionInstance};
 use crate::msl::Diagnostic;
-use crate::pom::{DeclId, DeclKind};
-use crate::types::Ty;
+use crate::pom::{DeclarationId, DeclarationKind};
+use crate::types::CheckedType;
 
 /// The most instantiations of generic functions that may be open at once: a chain deeper than this never ends (D7).
 const MOST_NESTED_INSTANTIATIONS: usize = 1024;
@@ -50,7 +50,7 @@ impl Half {
 /// The variants requested so far.
 #[derive(Default)]
 pub(in crate::elab) struct Variants {
-    ids: BTreeMap<(DeclId, Vec<ConcreteValue>, Half), FunctionId>,
+    ids: BTreeMap<(DeclarationId, Vec<ConcreteValue>, Half), FunctionId>,
     /// By id: the generic instance the variant is, `None` for a function as written.
     generic: Vec<Option<GenericInstance>>,
     /// By id: the result type once the variant is lowered; `None` while its body is being
@@ -102,7 +102,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// The variant of `function` for `half` and its result type, lowered the first time it is
     /// reached. `None` after a diagnostic: the variant failed to lower, or the call at `span`
     /// reaches a variant whose body is being lowered (the IR has no recursion).
-    pub(in crate::elab) fn request(&mut self, function: DeclId, half: Half) -> Option<(FunctionId, ValueType)> {
+    pub(in crate::elab) fn request(&mut self, function: DeclarationId, half: Half) -> Option<(FunctionId, ValueType)> {
         self.request_instance(function, Vec::new(), half)
     }
 
@@ -110,7 +110,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// for each distinct list (§3.8.10), named from the function and its arguments, with the substitution
     /// of the arguments set while its body is lowered. A chain of instantiations deeper than 1 024 is
     /// `E0341` (D7).
-    pub(in crate::elab) fn request_instance(&mut self, function: DeclId, arguments: Vec<ConcreteValue>, half: Half) -> Option<(FunctionId, ValueType)> {
+    pub(in crate::elab) fn request_instance(&mut self, function: DeclarationId, arguments: Vec<ConcreteValue>, half: Half) -> Option<(FunctionId, ValueType)> {
         let key = (function, arguments.clone(), half);
         if let Some(id) = self.state.functions.variants.ids.get(&key).copied() {
             return match self.state.functions.variants.results[id.index()].clone() {
@@ -124,14 +124,14 @@ impl FunctionLowering<'_, '_, '_> {
             };
         }
         if self.state.functions.variants.open.len() > MOST_NESTED_INSTANTIATIONS {
-            let data = self.state.design.decl_data(function);
+            let data = self.state.design.declaration_data(function);
             let (file, span, name) = (data.file, data.span, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
             self.report(file, Diagnostic::new("E0341", format!("instantiating `{name}` never ends: the chain of instantiations is deeper than {MOST_NESTED_INSTANTIATIONS} (D7)"), span, "an instantiation chain that does not end"));
             return None;
         }
         let id = FunctionId(self.state.functions.variants.results.len() as u32);
         let generic = (!arguments.is_empty()).then(|| {
-            let instance = Instance { item: function, arguments: arguments.clone() };
+            let instance = FunctionInstance { item: function, arguments: arguments.clone() };
             GenericInstance { item: self.impl_qualified_name(function), arguments: instance.argument_names(self) }
         });
         self.state.functions.variants.generic.push(generic);
@@ -153,14 +153,14 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The result of `function` as its signature declares it (the half's type for an `Option`):
     /// what a recursive call is first taken to give.
-    fn declared_result(&self, function: DeclId, half: Half) -> ValueType {
-        let declared = match &self.state.design.decl_data(function).kind {
-            DeclKind::Fn(f) => f.ret.and_then(|t| self.typed_written(t)),
+    fn declared_result(&self, function: DeclarationId, half: Half) -> ValueType {
+        let declared = match &self.state.design.declaration_data(function).kind {
+            DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
             _ => None,
         };
         match (declared, half) {
-            (Some(Ty::Option(_)), Half::Presence) => ValueType::Bool,
-            (Some(Ty::Option(payload)), _) => self.value_type(&payload).unwrap_or(ValueType::Unit),
+            (Some(CheckedType::Option(_)), Half::Presence) => ValueType::Bool,
+            (Some(CheckedType::Option(payload)), _) => self.value_type(&payload).unwrap_or(ValueType::Unit),
             (Some(ty), _) => self.value_type(&ty).unwrap_or(ValueType::Unit),
             (None, _) => ValueType::Unit,
         }
@@ -169,9 +169,9 @@ impl FunctionLowering<'_, '_, '_> {
     /// The body of the variant `id`, lowered again with the result it came out with while a
     /// recursive call took another: the fixed point of the body.
     /// Each lowering leaves the expressions of the one before unused.
-    fn lower_variant(&mut self, id: FunctionId, function: DeclId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
+    fn lower_variant(&mut self, id: FunctionId, function: DeclarationId, arguments: &[ConcreteValue], half: Half) -> Option<BuildFunctionSpec> {
         // the body of an instance reads the type table through its own arguments; the caller's come back after
-        let outer = self.elaboration.state.consts.set_substitution(self.instance_substitution(function, arguments));
+        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, arguments));
         let lowered = loop {
             let Some(spec) = self.lower_function(function, arguments, half) else { break None };
             if !self.state.functions.variants.recursive.contains(&id) || spec.return_type == self.state.functions.variants.assumed[id.index()] {
@@ -179,7 +179,7 @@ impl FunctionLowering<'_, '_, '_> {
             }
             self.state.functions.variants.assumed[id.index()] = spec.return_type.clone();
         };
-        self.state.consts.set_substitution(outer);
+        self.state.constants.set_substitution(outer);
         lowered
     }
 

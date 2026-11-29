@@ -125,7 +125,7 @@ fn one_commit_of_one_repository_is_one_crate() {
     let graph = ResolvedGraph::ok(&app);
     let crates = graph.graph.crates();
     assert_eq!(crates.len(), 2 + 1);
-    let util_of = |i: usize| crates[i].dependencies.iter().find(|d| d.name == "util").unwrap().krate;
+    let util_of = |i: usize| crates[i].dependencies.iter().find(|d| d.name == "util").unwrap().crate_id;
     assert_eq!(util_of(0), util_of(1));
     // The same commit through a `rev`: still one crate.
     PackageDirectory::package(&base.join("mid"), "mid", "1.0.0", &[&rev_line], "");

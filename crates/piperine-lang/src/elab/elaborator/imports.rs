@@ -7,7 +7,7 @@ use super::Elaboration;
 impl<'d, 't> Elaboration<'d, 't> {
     /// `value`, a param's constant, bound to `param` in `bindings`; a composite is also bound taken
     /// apart, for the evaluator that reads it (a `where`, a value over the param).
-    pub(in crate::elab) fn bind_param(&self, bindings: &mut Bindings, param: crate::pom::DeclId, value: TypeConstant) {
+    pub(in crate::elab) fn bind_param(&self, bindings: &mut Bindings, param: crate::pom::DeclarationId, value: TypeConstant) {
         match value {
             TypeConstant::Aggregate(_) => bindings.bind_composite(param, value, self.imported_tree(value)),
             other => bindings.bind(param, other),

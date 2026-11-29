@@ -16,9 +16,9 @@ enum Divergence {
     /// The exit itself: its `break`, `continue` or `return` node.
     Exit(Expression),
     /// A block whose last expression diverges; `stmts` are those before it.
-    Block { stmts: Vec<LoweredStmt>, tail: LoweredExpr },
+    Block { statements: Vec<LoweredStmt>, tail: LoweredExpr },
     /// An `if` whose two arms both diverge.
-    Branch { cond: LoweredExpr, then: LoweredExpr, otherwise: LoweredExpr },
+    Branch { condition: LoweredExpr, then: LoweredExpr, otherwise: LoweredExpr },
 }
 
 /// The diverging expressions lowered so far, by id, and the statements that are one.
@@ -62,9 +62,9 @@ impl ValueLowering<'_, '_, '_> {
     /// or it has none and its last statement is a diverging expression.
     pub(super) fn note_block(&mut self, block: LoweredExpr, stmts: &[LoweredStmt], value: Option<LoweredExpr>) {
         let form = match (value, stmts.split_last()) {
-            (Some(tail), _) if self.state.values.divergences.diverges(tail) => Divergence::Block { stmts: stmts.to_vec(), tail },
+            (Some(tail), _) if self.state.values.divergences.diverges(tail) => Divergence::Block { statements: stmts.to_vec(), tail },
             (None, Some((last, before))) => match self.state.values.divergences.statements.get(&last.index()) {
-                Some(tail) => Divergence::Block { stmts: before.to_vec(), tail: *tail },
+                Some(tail) => Divergence::Block { statements: before.to_vec(), tail: *tail },
                 None => return,
             },
             _ => return,
@@ -75,7 +75,7 @@ impl ValueLowering<'_, '_, '_> {
     /// Remembers the `if` `whole` when both its arms diverge.
     pub(super) fn note_branch(&mut self, whole: LoweredExpr, cond: LoweredExpr, then: LoweredExpr, otherwise: LoweredExpr) {
         if self.state.values.divergences.diverges(then) && self.state.values.divergences.diverges(otherwise) {
-            self.state.values.divergences.expressions.insert(whole.index(), Divergence::Branch { cond, then, otherwise });
+            self.state.values.divergences.expressions.insert(whole.index(), Divergence::Branch { condition: cond, then, otherwise });
         }
     }
 
@@ -86,14 +86,14 @@ impl ValueLowering<'_, '_, '_> {
             return expr;
         }
         let Some(form) = self.state.values.divergences.expressions.get(&expr.index()).cloned() else { return expr };
-        let origin = self.state.values.expr_origins[expr.index()].clone();
+        let origin = self.state.values.expression_origins[expr.index()].clone();
         match form {
             Divergence::Exit(exit) => self.emit(exit, ty.clone(), origin),
-            Divergence::Block { stmts, tail } => {
+            Divergence::Block { statements: stmts, tail } => {
                 let tail = self.fit_to(tail, ty);
                 self.emit(Expression::Block { statements: stmts, value: Some(tail) }, ty.clone(), origin)
             }
-            Divergence::Branch { cond, then, otherwise } => {
+            Divergence::Branch { condition: cond, then, otherwise } => {
                 let (then, otherwise) = (self.fit_to(then, ty), self.fit_to(otherwise, ty));
                 self.emit(Expression::If { condition: cond, then, otherwise }, ty.clone(), origin)
             }

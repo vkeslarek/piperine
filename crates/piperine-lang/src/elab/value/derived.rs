@@ -12,9 +12,9 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::Pair;
-use crate::elab::elaborator::Scope;
+use crate::elab::elaborator::ElaboratorScope;
 use crate::refusal::forms::GenericsForm;
-use crate::pom::{BinOp, ExprId};
+use crate::pom::{BinaryOperator, BodyExpressionId};
 
 /// Which operand of a comparison a read names.
 #[derive(Clone, Copy)]
@@ -49,21 +49,21 @@ struct OptionOperands {
 
 impl ValueLowering<'_, '_, '_> {
     /// `lhs op rhs` over two `Option`s with a comparison operator. `None` after a diagnostic.
-    pub(super) fn lower_option_comparison(&mut self, scope: &mut Scope, op: BinOp, lhs: ExprId, rhs: ExprId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_option_comparison(&mut self, scope: &mut ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let (left, right) = (self.lower_option(scope, lhs)?, self.lower_option(scope, rhs)?);
-        let span = self.state.design.expr_node(lhs).span;
+        let span = self.state.design.expression_node(lhs).span;
         let mut stmts = Vec::new();
         let operands = self.hold_operands(scope, &mut stmts, left, right, origin.clone());
         let result = match op {
-            BinOp::Eq => self.options_equal(&operands),
-            BinOp::Ne => {
+            BinaryOperator::Eq => self.options_equal(&operands),
+            BinaryOperator::Ne => {
                 let equal = self.options_equal(&operands);
                 self.negated(equal, &origin)
             }
-            BinOp::Lt => self.option_below(&operands, Side::Left),
-            BinOp::Gt => self.option_below(&operands, Side::Right),
-            BinOp::Le => self.option_not_above(&operands, Side::Left),
-            BinOp::Ge => self.option_not_above(&operands, Side::Right),
+            BinaryOperator::LessThan => self.option_below(&operands, Side::Left),
+            BinaryOperator::GreaterThan => self.option_below(&operands, Side::Right),
+            BinaryOperator::LessEqual => self.option_not_above(&operands, Side::Left),
+            BinaryOperator::GreaterEqual => self.option_not_above(&operands, Side::Right),
             _ => {
                 self.refuse(scope.values.file, span, GenericsForm::OperatorOtherThanComparisonOnOptions);
                 return None;
@@ -73,16 +73,16 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Binds the halves of both operands to locals, the binding statements added to `stmts`.
-    fn hold_operands(&mut self, scope: &mut Scope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: IrOrigin) -> OptionOperands {
-        let payload = self.type_of(left.val);
+    fn hold_operands(&mut self, scope: &mut ElaboratorScope, stmts: &mut Vec<LoweredStmt>, left: Pair, right: Pair, origin: IrOrigin) -> OptionOperands {
+        let payload = self.type_of(left.value);
         let mut hold = |this: &mut Self, value: LoweredExpr| {
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("option$cmp{local}"), value_type: this.type_of(value), mutable: false });
-            stmts.push(this.stmt(Statement::Let { local, initial_value: value }));
+            stmts.push(this.statement(Statement::Let { local, initial_value: value }));
             local
         };
-        let left = (hold(self, left.is), hold(self, left.val));
-        let right = (hold(self, right.is), hold(self, right.val));
+        let left = (hold(self, left.is), hold(self, left.value));
+        let right = (hold(self, right.is), hold(self, right.value));
         OptionOperands { left, right, payload, origin }
     }
 

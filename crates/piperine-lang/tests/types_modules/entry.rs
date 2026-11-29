@@ -3,8 +3,8 @@
 //! design twice, and for a `const` read by several expressions. The M1 corpus joins in T9.
 
 
-use piperine_lang::pom::{DeclKind, Design, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::pom::{DeclarationKind, Design, Reflect};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::pom::PomSource;
 
 #[test]
@@ -49,14 +49,14 @@ fn checking_twice_gives_equal_tables() {
 fn a_const_is_typed_once_by_its_declared_type() {
     let design = PomSource::with_traits(SHARED);
     let types = Types::check(&design, "Top").expect("the source is in the subset");
-    let top = design.module("Top").unwrap().decl().id();
+    let top = design.module("Top").unwrap().declaration().id();
     let konst = design.find("K").expect("the const").id();
     // Reached in first-reach order: the top, then what its body reads, each once.
     assert_eq!(types.reached().iter().filter(|d| **d == konst).count(), 1);
     assert_eq!(types.reached()[0], top);
     // Its initializer is typed by the declared type.
-    let DeclKind::Const(data) = &design.decl_data(konst).kind else { panic!("K is a const") };
-    assert_eq!(types.ty(data.value.expect("a value")), Some(&Ty::F64));
+    let DeclarationKind::Const(data) = &design.declaration_data(konst).kind else { panic!("K is a const") };
+    assert_eq!(types.value_type(data.value.expect("a value")), Some(&CheckedType::F64));
 
     // However many readers it has, a bad initializer is reported once.
     let design = PomSource::with_traits("const K: f64 = true;\nmodule Top() { }\nanalog for Top { let a = K; let b = K; }");
@@ -68,7 +68,7 @@ fn a_const_is_typed_once_by_its_declared_type() {
 
 use std::collections::BTreeSet;
 
-use piperine_lang::pom::{CallClass, DeclId, ExprId, ExprKind};
+use piperine_lang::pom::{CallClass, DeclarationId, BodyExpressionId, BodyExpressionKind};
 use piperine_lang_fixtures::twin::TwinSource;
 
 /// The six twins of `tests/e2e/twins/` and the module each places.
@@ -79,15 +79,15 @@ struct DeclarationTree;
 
 impl DeclarationTree {
     /// A declaration and everything under it, with the behavior blocks bound to a module.
-    fn with_descendants(design: &Design, decl: DeclId, out: &mut BTreeSet<DeclId>) {
+    fn with_descendants(design: &Design, decl: DeclarationId, out: &mut BTreeSet<DeclarationId>) {
         if !out.insert(decl) {
             return;
         }
-        let data = design.decl_data(decl);
+        let data = design.declaration_data(decl);
         for child in &data.children {
             DeclarationTree::with_descendants(design, *child, out);
         }
-        if let DeclKind::Module(m) = &data.kind {
+        if let DeclarationKind::Module(m) = &data.kind {
             for behavior in &m.behaviors {
                 DeclarationTree::with_descendants(design, *behavior, out);
             }
@@ -109,21 +109,21 @@ fn the_reachable_set_of_a_twin_is_typed() {
             DeclarationTree::with_descendants(&design, *decl, &mut owned);
         }
         let mut names = BTreeSet::new();
-        for i in 0..design.expr_count() {
-            if let ExprKind::Call { callee, class, .. } = &design.expr_node(ExprId(i as u32)).kind {
-                let by_name = matches!(class, CallClass::Probe | CallClass::Instance { module: None, .. }) || types.callee(ExprId(i as u32)).is_some_and(|c| matches!(c, piperine_lang::types::Callee::CoreModule(_) | piperine_lang::types::Callee::CoreFunction(_)));
+        for i in 0..design.expression_count() {
+            if let BodyExpressionKind::Call { callee, class, .. } = &design.expression_node(BodyExpressionId(i as u32)).kind {
+                let by_name = matches!(class, CallClass::Probe | CallClass::Instance { module: None, .. }) || types.callee(BodyExpressionId(i as u32)).is_some_and(|c| matches!(c, piperine_lang::types::Callee::CoreModule(_) | piperine_lang::types::Callee::CoreFunction(_)));
                 if by_name {
                     names.insert(*callee);
                 }
             }
         }
         let mut typed = 0;
-        for i in 0..design.expr_count() {
-            let expr = ExprId(i as u32);
-            if !owned.contains(&design.expr_node(expr).owner) || names.contains(&expr) {
+        for i in 0..design.expression_count() {
+            let expr = BodyExpressionId(i as u32);
+            if !owned.contains(&design.expression_node(expr).owner) || names.contains(&expr) {
                 continue;
             }
-            assert!(types.ty(expr).is_some(), "{file}: no type for the expression at {:?}: {:?}", design.expr_node(expr).span, design.expr_node(expr).kind);
+            assert!(types.value_type(expr).is_some(), "{file}: no type for the expression at {:?}: {:?}", design.expression_node(expr).span, design.expression_node(expr).kind);
             typed += 1;
         }
         assert!(typed > 0, "{file}: the reachable set holds expressions");
@@ -132,13 +132,13 @@ fn the_reachable_set_of_a_twin_is_typed() {
     // The diode's own expressions: the method call is resolved, the limiter closure is typed.
     let design = TwinSource::design("diode_iv");
     let types = Types::check(&design, "DiodeIv").expect("the diode twin");
-    let exp = (0..design.expr_count()).map(|i| ExprId(i as u32)).find(|e| matches!(&design.expr_node(*e).kind, ExprKind::MethodCall { method, .. } if method.text == "exp")).expect("`.exp()` of the diode");
-    assert_eq!(types.method(exp), Some(piperine_lang::types::Method::Exp));
-    assert_eq!(types.ty(exp), Some(&Ty::F64));
+    let exp = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == "exp")).expect("`.exp()` of the diode");
+    assert_eq!(types.method(exp), Some(piperine_lang::types::CalleeMethod::Exp));
+    assert_eq!(types.value_type(exp), Some(&CheckedType::F64));
 
     // For `DiodeIv` the reachable set is the three devices, the two library items they call and
     // the constants those read: nothing generic.
-    let names: Vec<&str> = types.reached().iter().filter_map(|d| design.decl_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
+    let names: Vec<&str> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
     assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "vt", "AMBIENT_TEMPERATURE", "pnjlim", "K_B", "Q"]);
 }
 

@@ -5,7 +5,7 @@
 
 
 use piperine_lang::pom::{Design, DesignDiagnostic};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -21,7 +21,7 @@ impl ElectricalSource {
         format!("{HEAD}{items}\nanalog for Top {{ {body} }}")
     }
 
-    fn local_types(items: &str, body: &str, names: &[&str]) -> Vec<Ty> {
+    fn local_types(items: &str, body: &str, names: &[&str]) -> Vec<CheckedType> {
         CheckedSource::local_types_of(&ElectricalSource::source(items, body), names)
     }
 
@@ -35,7 +35,7 @@ impl ElectricalSource {
 #[test]
 fn potential_probes_are_f64() {
     let t = ElectricalSource::local_types("", "let x = v(a); let y = v(a, b); let z = potential(a, b); let w = potential(t); let u = v(a, gnd) + v(gnd);", &["x", "y", "z", "w", "u"]);
-    assert!(t.iter().all(|t| *t == Ty::F64), "{t:?}");
+    assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
     // A flow probe is a contribution target; read as a value it is outside the subset.
     let (src, d) = ElectricalSource::diagnostics("", "let x = i(a, b);");
@@ -91,7 +91,7 @@ fn ddt_ac_stim_and_environment_are_f64() {
          let tk = temperature().unwrap_or(1.0); let g = gmin(); let sc = source_scale();",
         &["d", "d2", "s", "s2", "tk", "g", "sc"],
     );
-    assert!(t.iter().all(|t| *t == Ty::F64), "{t:?}");
+    assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
     let (src, d) = ElectricalSource::diagnostics("", "let x = ddt(true);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
@@ -113,7 +113,7 @@ fn ddt_ac_stim_and_environment_are_f64() {
 fn limit_checks_its_input_function_and_seed() {
     let items = "fn lim(new: f64, old: f64) -> f64 { new }\nfn lim3(new: f64, old: f64, k: f64) -> f64 { new }";
     let t = ElectricalSource::local_types(items, "let x = limit(v(a), |new, old| new); let y = limit(v(a), |new, old| lim(new, old), 0.6); let z = limit(v(a), lim); let w = limit(v(a), lim, 1.0);", &["x", "y", "z", "w"]);
-    assert!(t.iter().all(|t| *t == Ty::F64), "{t:?}");
+    assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
     // The input function has the type `fn(f64, f64) -> f64`.
     let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(v(a), |new| new);");
@@ -157,7 +157,7 @@ fn the_std_vt_checks_clean() {
     let design = Design::builder().source("top.msl", "use std::analog::vt;\nmodule Top() { }\nanalog for Top { let x = vt(300.15); }").build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-    let reached: Vec<&str> = types.reached().iter().filter_map(|d| design.decl_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
+    let reached: Vec<&str> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
     for name in ["vt", "K_B", "Q"] {
         assert!(reached.contains(&name), "`{name}` is reached: {reached:?}");
     }
@@ -179,12 +179,12 @@ fn bound_step_out_of_analog_is_refused_by_its_class_e0450() {
 }
 
 #[test]
-fn freq_analysis_kinds_and_bound_step_type() {
+fn frequency_analysis_kinds_and_bound_step_type() {
     // FIX-09 to FIX-11 (§14.4, §14.10): `freq()` is an `f64`, `analysis(kind)` a `bool` for each
     // of `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`, and `bound_step(dt)` a statement
     // of `analog` that takes one `f64`.
     let t = ElectricalSource::local_types("", "let f = freq(); let d = analysis(Analysis::Dc); let tr = analysis(Analysis::Transient); let ac = analysis(Analysis::Ac); let n = analysis(Analysis::Noise); bound_step(1.0e-9);", &["f", "d", "tr", "ac", "n"]);
-    assert_eq!(t, [Ty::F64, Ty::Bool, Ty::Bool, Ty::Bool, Ty::Bool]);
+    assert_eq!(t, [CheckedType::F64, CheckedType::Bool, CheckedType::Bool, CheckedType::Bool, CheckedType::Bool]);
 
     let (src, d) = ElectricalSource::diagnostics("", "bound_step(true);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
@@ -230,5 +230,5 @@ fn limexp_checks_with_its_closure_bindings() {
     let design = Design::builder().source("top.msl", src).build();
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-    assert_eq!(*types.local(CheckedSource::binding(&design, "x")).expect("x is typed"), Ty::F64);
+    assert_eq!(*types.local(CheckedSource::binding(&design, "x")).expect("x is typed"), CheckedType::F64);
 }

@@ -34,7 +34,7 @@ pub(super) const WIDTH: usize = 80;
 
 /// How a container separates its children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Shape {
+pub(crate) enum SyntaxShape {
     /// Items of a file or a `mod`: always one blank line between two.
     Items,
     /// One child per line inside braces: members, statements, arms, fields.
@@ -64,10 +64,10 @@ pub(crate) trait Hooks {
     fn verbatim(&self, extent: Span) -> Option<String>;
     /// The final text of the child at `extent`, from its laid out `text`
     /// (terminator included); `prev` is the previous sibling's extent.
-    fn around(&self, extent: Span, text: String, prev: Option<Span>, shape: Shape) -> String;
+    fn around(&self, extent: Span, text: String, prev: Option<Span>, shape: SyntaxShape) -> String;
     /// Lines to print before the closing delimiter of a container whose
     /// children have the extents `kids`.
-    fn inside(&self, close: Close, kids: &[Span], shape: Shape) -> Vec<String>;
+    fn inside(&self, close: Close, kids: &[Span], shape: SyntaxShape) -> Vec<String>;
 }
 
 /// The hooks of [`Printer::print`]: the canonical layout, nothing added.
@@ -78,35 +78,35 @@ impl Hooks for Canonical {
         None
     }
 
-    fn around(&self, _: Span, text: String, _: Option<Span>, _: Shape) -> String {
+    fn around(&self, _: Span, text: String, _: Option<Span>, _: SyntaxShape) -> String {
         text
     }
 
-    fn inside(&self, _: Close, _: &[Span], _: Shape) -> Vec<String> {
+    fn inside(&self, _: Close, _: &[Span], _: SyntaxShape) -> Vec<String> {
         Vec::new()
     }
 }
 
 /// One child of a container: its source range and its layout.
-struct Kid<'k> {
+struct SyntaxChild<'k> {
     extent: Span,
     lay: Box<dyn Fn() -> String + 'k>,
 }
 
-impl<'k> Kid<'k> {
-    fn new(extent: Span, lay: impl Fn() -> String + 'k) -> Kid<'k> {
-        Kid { extent, lay: Box::new(lay) }
+impl<'k> SyntaxChild<'k> {
+    fn new(extent: Span, lay: impl Fn() -> String + 'k) -> SyntaxChild<'k> {
+        SyntaxChild { extent, lay: Box::new(lay) }
     }
 }
 
 /// The canonical layout over a set of [`Hooks`].
-pub struct Printer<'h> {
+pub struct SyntaxPrinter<'h> {
     hooks: &'h dyn Hooks,
 }
 
-impl<'h> Printer<'h> {
-    pub(crate) fn new(hooks: &'h dyn Hooks) -> Printer<'h> {
-        Printer { hooks }
+impl<'h> SyntaxPrinter<'h> {
+    pub(crate) fn new(hooks: &'h dyn Hooks) -> SyntaxPrinter<'h> {
+        SyntaxPrinter { hooks }
     }
 
     /// `text` in the escaped form a hook hands back: its line breaks are printed as
@@ -146,7 +146,7 @@ impl<'h> Printer<'h> {
     }
 
     /// A doc comment in its own form; `kind` is `"/"` (outer) or `"!"` (inner).
-    fn documentation_comment(doc: &Doc, kind: &str) -> String {
+    fn documentation_comment(doc: &SyntaxDoc, kind: &str) -> String {
         let text = Self::escape(&doc.text);
         if doc.block {
             let star = if kind == "!" { "!" } else { "*" };
@@ -174,12 +174,12 @@ impl<'h> Printer<'h> {
     }
 
     /// The spelling of a binary operator.
-    pub(super) fn binary_operator(operator: BinOp) -> &'static str {
-        use BinOp::*;
+    pub(super) fn binary_operator(operator: BinaryOperator) -> &'static str {
+        use BinaryOperator::*;
         match operator {
             Add => "+", Sub => "-", Mul => "*", Div => "/", Rem => "%", BitXor => "^", BitAnd => "&",
             BitOr => "|", Shl => "<<", Shr => ">>", And => "&&", Or => "||", Eq => "==", Ne => "!=",
-            Lt => "<", Le => "<=", Gt => ">", Ge => ">=",
+            LessThan => "<", LessEqual => "<=", GreaterThan => ">", GreaterEqual => ">=",
         }
     }
 
@@ -189,32 +189,32 @@ impl<'h> Printer<'h> {
     }
 
     /// The direction keyword of a port, with its trailing space; nothing when it has none.
-    pub(super) fn direction(direction: &Option<Dir>) -> &'static str {
+    pub(super) fn direction(direction: &Option<Direction>) -> &'static str {
         match direction {
-            Some(Dir::In) => "in ",
-            Some(Dir::Out) => "out ",
+            Some(Direction::In) => "in ",
+            Some(Direction::Out) => "out ",
             None => "",
         }
     }
 
     /// Print a file in the canonical layout.
     pub fn print(file: &File) -> String {
-        Printer::new(&Canonical).file(file)
+        SyntaxPrinter::new(&Canonical).file(file)
     }
 
     /// The source range of a node with its documentation and attributes.
-    fn extent(meta: &Meta, span: Loc) -> Span {
+    fn extent(meta: &SyntaxMetadata, span: Location) -> Span {
         let start = meta
             .docs
             .iter()
             .map(|d| d.span.0.start)
-            .chain(meta.attrs.iter().map(|a| a.span.0.start))
+            .chain(meta.attributes.iter().map(|a| a.span.0.start))
             .fold(span.0.start, usize::min);
         Span::new(start, span.0.end)
     }
 
     /// The `}` a node's span ends with.
-    fn last_brace(span: Loc) -> Option<usize> {
+    fn last_brace(span: Location) -> Option<usize> {
         span.0.end.checked_sub(1)
     }
 
@@ -233,22 +233,22 @@ impl<'h> Printer<'h> {
         let mut out = String::new();
         let mut prev = None;
         for d in &file.inner_docs {
-            let text = self.hooks.around(d.span.0, Self::documentation_comment(d, "!"), prev, Shape::Lines);
+            let text = self.hooks.around(d.span.0, Self::documentation_comment(d, "!"), prev, SyntaxShape::Lines);
             out.push_str(&format!("{text}\n"));
             prev = Some(d.span.0);
         }
         if !file.inner_docs.is_empty() && !file.items.is_empty() {
             out.push('\n');
         }
-        let kids = file.items.iter().map(|i| Kid::new(Self::extent(&i.meta, i.span), move || self.item(i))).collect();
-        let (items, item_spans) = self.children(kids, "", Shape::Items);
+        let kids = file.items.iter().map(|i| SyntaxChild::new(Self::extent(&i.meta, i.span), move || self.item(i))).collect();
+        let (items, item_spans) = self.children(kids, "", SyntaxShape::Items);
         let spans: Vec<Span> = file.inner_docs.iter().map(|d| d.span.0).chain(item_spans).collect();
         let items: Vec<String> = items.into_iter().map(|(_, t)| t).collect();
         out.push_str(&items.join("\n\n"));
         if !items.is_empty() {
             out.push('\n');
         }
-        for line in self.hooks.inside(Close::End, &spans, Shape::Items) {
+        for line in self.hooks.inside(Close::End, &spans, SyntaxShape::Items) {
             out.push_str(&format!("{line}\n"));
         }
         Self::restore(&out)
@@ -256,7 +256,7 @@ impl<'h> Printer<'h> {
 
     /// The children of a container, each with its extent and final text (the
     /// terminator `term` added), and their extents.
-    fn children(&self, kids: Vec<Kid<'_>>, term: &str, shape: Shape) -> (Vec<(Span, String)>, Vec<Span>) {
+    fn children(&self, kids: Vec<SyntaxChild<'_>>, term: &str, shape: SyntaxShape) -> (Vec<(Span, String)>, Vec<Span>) {
         let spans: Vec<Span> = kids.iter().map(|k| k.extent).collect();
         let mut out = Vec::with_capacity(kids.len());
         let mut prev = None;
@@ -274,16 +274,16 @@ impl<'h> Printer<'h> {
 
     /// The lines of a braced container: its children, then what goes before
     /// its closing delimiter (`at`, when a span gives it).
-    fn lines(&self, kids: Vec<Kid<'_>>, term: &str, at: Option<usize>) -> Vec<String> {
-        let (out, spans) = self.children(kids, term, Shape::Lines);
+    fn lines(&self, kids: Vec<SyntaxChild<'_>>, term: &str, at: Option<usize>) -> Vec<String> {
+        let (out, spans) = self.children(kids, term, SyntaxShape::Lines);
         let mut lines: Vec<String> = out.into_iter().map(|(_, t)| t).collect();
-        lines.extend(self.hooks.inside(Self::close(at, &spans), &spans, Shape::Lines));
+        lines.extend(self.hooks.inside(Self::close(at, &spans), &spans, SyntaxShape::Lines));
         lines
     }
 
     /// `open items close`: on one line when it fits, one item per line
     /// otherwise (and whenever the hooks add to an item or before `close`).
-    fn list(&self, open: &str, kids: Vec<Kid<'_>>, close_: &str) -> String {
+    fn list(&self, open: &str, kids: Vec<SyntaxChild<'_>>, close_: &str) -> String {
         let spans: Vec<Span> = kids.iter().map(|k| k.extent).collect();
         let items: Vec<String> = kids.iter().map(|k| (k.lay)()).collect();
         let (lines, added) = self.list_lines(&items, &spans);
@@ -302,43 +302,43 @@ impl<'h> Printer<'h> {
         let mut prev = None;
         for (item, span) in items.iter().zip(spans) {
             let plain = format!("{item},");
-            let text = self.hooks.around(*span, plain.clone(), prev, Shape::List);
+            let text = self.hooks.around(*span, plain.clone(), prev, SyntaxShape::List);
             added |= text != plain;
             lines.push(Self::indent(&text));
             prev = Some(*span);
         }
-        let inside = self.hooks.inside(Self::close(None, spans), spans, Shape::List);
+        let inside = self.hooks.inside(Self::close(None, spans), spans, SyntaxShape::List);
         added |= !inside.is_empty();
         lines.extend(inside.iter().map(|l| Self::indent(l)));
         (lines, added)
     }
 
-    fn ident(&self, i: &Ident) -> String {
+    fn identifier(&self, i: &Identifier) -> String {
         i.spelled()
     }
 
-    fn meta(&self, m: &Meta) -> String {
+    fn meta(&self, m: &SyntaxMetadata) -> String {
         let mut out = String::new();
         for d in &m.docs {
             out.push_str(&format!("{}\n", Self::documentation_comment(d, "/")));
         }
-        for a in &m.attrs {
-            out.push_str(&format!("{}\n", self.attr(a)));
+        for a in &m.attributes {
+            out.push_str(&format!("{}\n", self.attribute(a)));
         }
         out
     }
 
-    fn attr(&self, a: &Attr) -> String {
+    fn attribute(&self, a: &SyntaxAttribute) -> String {
         let input = match &a.input {
-            AttrInput::None => String::new(),
-            AttrInput::Eq(e) => format!(" = {}", self.expr(e)),
-            AttrInput::List(args) => {
+            AttributeInput::None => String::new(),
+            AttributeInput::Eq(e) => format!(" = {}", self.expression(e)),
+            AttributeInput::List(args) => {
                 let items: Vec<String> = args
                     .iter()
                     .map(|a| match a {
-                        AttrArg::Path(p) => self.path(p),
-                        AttrArg::Lit(l) => self.lit(l),
-                        AttrArg::NameValue(n, l) => format!("{} = {}", n.spelled(), self.lit(l)),
+                        AttributeArgument::Path(p) => self.path(p),
+                        AttributeArgument::Literal(l) => self.literal(l),
+                        AttributeArgument::NameValue(n, l) => format!("{} = {}", n.spelled(), self.literal(l)),
                     })
                     .collect();
                 format!("({})", items.join(", "))
@@ -349,10 +349,10 @@ impl<'h> Printer<'h> {
 
     // ---- paths, generics, types ---------------------------------------------------------------
 
-    fn path(&self, p: &Path) -> String {
+    fn path(&self, p: &SyntaxPath) -> String {
         p.segments
             .iter()
-            .map(|s| format!("{}{}", s.ident.spelled(), s.args.as_ref().map_or(String::new(), |g| self.generic_args(g))))
+            .map(|s| format!("{}{}", s.identifier.spelled(), s.arguments.as_ref().map_or(String::new(), |g| self.generic_arguments(g))))
             .collect::<Vec<_>>()
             .join("::")
     }

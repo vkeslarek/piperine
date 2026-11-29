@@ -4,11 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{ExprKind, PatKind, StmtKind};
-use super::decl::DeclKind;
+use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind};
+use super::decl::DeclarationKind;
 use super::design::Design;
-use super::ids::{DeclId, ExprId, PatId, PathId, StmtId};
-use super::resolution::{CallClass, Resolution};
+use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId};
+use super::resolution::{CallClass, PomResolution};
 
 /// A node that names a declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,33 +16,33 @@ pub enum ReferenceId {
     /// A path with a segment that resolved to the declaration.
     Path(PathId),
     /// A `.name` or `.method()` expression that resolved to it.
-    Member(ExprId),
+    Member(BodyExpressionId),
     /// An identifier pattern that names it (a constant, a unit variant, a unit struct).
-    Pattern(PatId),
+    Pattern(PatternId),
 }
 
 /// A statement or item that writes a place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WriterId {
     /// `place = value;` in a module body.
-    Definition(DeclId),
+    Definition(DeclarationId),
     /// `place <- value;` in a reaction.
-    Commit(StmtId),
+    Commit(BodyStatementId),
 }
 
-/// The three tables, each indexed by `DeclId`.
+/// The three tables, each indexed by `DeclarationId`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Index {
+pub struct PomIndex {
     references: Vec<Vec<ReferenceId>>,
     writers: Vec<Vec<WriterId>>,
-    instantiated_by: Vec<Vec<ExprId>>,
+    instantiated_by: Vec<Vec<BodyExpressionId>>,
 }
 
-impl Index {
+impl PomIndex {
     /// Every id a table holds names a node of `design`; one message per id that does not.
     pub(crate) fn check(&self, design: &Design, problems: &mut Vec<String>) {
-        let (decls, exprs, stmts) = (design.decl_count(), design.expr_count(), design.stmt_count());
-        let (pats, paths) = (design.pat_count(), design.path_count());
+        let (decls, exprs, stmts) = (design.declaration_count(), design.expression_count(), design.statement_count());
+        let (pats, paths) = (design.pattern_count(), design.path_count());
         for (d, list) in self.references.iter().enumerate() {
             for r in list {
                 let (kind, id, len) = match r {
@@ -78,15 +78,15 @@ impl Index {
         }
     }
 
-    pub fn references(&self, decl: DeclId) -> &[ReferenceId] {
+    pub fn references(&self, decl: DeclarationId) -> &[ReferenceId] {
         self.references.get(decl.index()).map_or(&[], Vec::as_slice)
     }
 
-    pub fn writers(&self, decl: DeclId) -> &[WriterId] {
+    pub fn writers(&self, decl: DeclarationId) -> &[WriterId] {
         self.writers.get(decl.index()).map_or(&[], Vec::as_slice)
     }
 
-    pub fn instantiated_by(&self, decl: DeclId) -> &[ExprId] {
+    pub fn instantiated_by(&self, decl: DeclarationId) -> &[BodyExpressionId] {
         self.instantiated_by.get(decl.index()).map_or(&[], Vec::as_slice)
     }
 }
@@ -104,13 +104,13 @@ impl<'design> IndexBuilder<'design> {
 
     /// The declaration at the root of a place: `Field`, `Index` and `Paren` are
     /// stripped down to a path, whose last segment names it.
-    fn place_root(&self, mut at: ExprId) -> Option<DeclId> {
+    fn place_root(&self, mut at: BodyExpressionId) -> Option<DeclarationId> {
         loop {
-            match &self.design.expr_node(at).kind {
-                ExprKind::Field { expr, .. } | ExprKind::Index { expr, .. } | ExprKind::Paren(expr) => at = *expr,
-                ExprKind::Path(p) => {
-                    return match self.design.path_node(*p).segments.last()?.res {
-                        Resolution::Decl(d) => Some(d),
+            match &self.design.expression_node(at).kind {
+                BodyExpressionKind::Field { expression: expr, .. } | BodyExpressionKind::Index { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) => at = *expr,
+                BodyExpressionKind::Path(p) => {
+                    return match self.design.path_node(*p).segments.last()?.resolution {
+                        PomResolution::Declaration(d) => Some(d),
                         _ => None,
                     };
                 }
@@ -124,13 +124,13 @@ impl<'design> IndexBuilder<'design> {
     /// instance (`c.w`, `c.w[i]`) writes that member and not the instance's name; a
     /// bundle field (`bus.valid`) writes the field's carrier root as well as the
     /// field; anything else writes its root.
-    fn place_targets(&self, place: ExprId) -> Vec<DeclId> {
+    fn place_targets(&self, place: BodyExpressionId) -> Vec<DeclarationId> {
         let mut at = place;
         loop {
-            match &self.design.expr_node(at).kind {
-                ExprKind::Index { expr, .. } | ExprKind::Paren(expr) => at = *expr,
-                ExprKind::Field { expr, res: Resolution::Decl(member), .. } => {
-                    let item = matches!(self.design.decl_data(*member).kind, DeclKind::Port(_) | DeclKind::Signal(_) | DeclKind::Param(_) | DeclKind::Binding(_));
+            match &self.design.expression_node(at).kind {
+                BodyExpressionKind::Index { expression: expr, .. } | BodyExpressionKind::Parenthesized(expr) => at = *expr,
+                BodyExpressionKind::Field { expression: expr, resolution: PomResolution::Declaration(member), .. } => {
+                    let item = matches!(self.design.declaration_data(*member).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_) | DeclarationKind::Param(_) | DeclarationKind::Binding(_));
                     let mut targets = vec![*member];
                     if !item {
                         targets.extend(self.place_root(*expr));
@@ -144,19 +144,19 @@ impl<'design> IndexBuilder<'design> {
 
 
     /// Compute the tables of a resolved self.design.
-    pub(super) fn build(&self) -> Index {
-        let n = self.design.decl_count();
+    pub(super) fn build(&self) -> PomIndex {
+        let n = self.design.declaration_count();
         let mut references: Vec<Vec<(usize, usize, ReferenceId)>> = vec![Vec::new(); n];
         let mut writers: Vec<Vec<(usize, usize, WriterId)>> = vec![Vec::new(); n];
-        let mut instantiated_by: Vec<Vec<ExprId>> = vec![Vec::new(); n];
-        let file_of = |owner: DeclId| self.design.decl_data(owner).file.index();
+        let mut instantiated_by: Vec<Vec<BodyExpressionId>> = vec![Vec::new(); n];
+        let file_of = |owner: DeclarationId| self.design.declaration_data(owner).file.index();
 
         for i in 0..self.design.path_count() {
             let id = PathId(i as u32);
             let node = self.design.path_node(id);
-            let mut seen: Vec<DeclId> = Vec::new();
+            let mut seen: Vec<DeclarationId> = Vec::new();
             for segment in &node.segments {
-                if let Resolution::Decl(d) = segment.res {
+                if let PomResolution::Declaration(d) = segment.resolution {
                     if !seen.contains(&d) {
                         seen.push(d);
                         references[d.index()].push((file_of(node.owner), node.span.start, ReferenceId::Path(id)));
@@ -164,32 +164,32 @@ impl<'design> IndexBuilder<'design> {
                 }
             }
         }
-        for i in 0..self.design.expr_count() {
-            let id = ExprId(i as u32);
-            let node = self.design.expr_node(id);
-            if let ExprKind::Field { res: Resolution::Decl(d), .. } | ExprKind::MethodCall { res: Resolution::Decl(d), .. } = &node.kind {
+        for i in 0..self.design.expression_count() {
+            let id = BodyExpressionId(i as u32);
+            let node = self.design.expression_node(id);
+            if let BodyExpressionKind::Field { resolution: PomResolution::Declaration(d), .. } | BodyExpressionKind::MethodCall { resolution: PomResolution::Declaration(d), .. } = &node.kind {
                 references[d.index()].push((file_of(node.owner), node.span.start, ReferenceId::Member(id)));
             }
         }
-        for i in 0..self.design.pat_count() {
-            let id = PatId(i as u32);
-            let node = self.design.pat_node(id);
-            if let PatKind::Ident { res: Resolution::Decl(d), .. } = &node.kind {
+        for i in 0..self.design.pattern_count() {
+            let id = PatternId(i as u32);
+            let node = self.design.pattern_node(id);
+            if let BodyPatternKind::Identifier { resolution: PomResolution::Declaration(d), .. } = &node.kind {
                 references[d.index()].push((file_of(node.owner), node.span.start, ReferenceId::Pattern(id)));
             }
         }
         for i in 0..n {
-            let id = DeclId(i as u32);
-            let data = self.design.decl_data(id);
+            let id = DeclarationId(i as u32);
+            let data = self.design.declaration_data(id);
             match &data.kind {
-                DeclKind::Definition(def) => {
+                DeclarationKind::Definition(def) => {
                     for target in self.place_targets(def.place) {
                         writers[target.index()].push((data.file.index(), data.span.start, WriterId::Definition(id)));
                     }
                 }
-                DeclKind::Module(m) => {
+                DeclarationKind::Module(m) => {
                     for e in &m.instances {
-                        if let ExprKind::Call { class: CallClass::Instance { module: Some(target), .. }, .. } = &self.design.expr_node(*e).kind {
+                        if let BodyExpressionKind::Call { class: CallClass::Instance { module: Some(target), .. }, .. } = &self.design.expression_node(*e).kind {
                             instantiated_by[target.index()].push(*e);
                         }
                     }
@@ -197,17 +197,17 @@ impl<'design> IndexBuilder<'design> {
                 _ => {}
             }
         }
-        for i in 0..self.design.stmt_count() {
-            let id = StmtId(i as u32);
-            let node = self.design.stmt_node(id);
-            if let StmtKind::Commit { place, .. } = &node.kind {
+        for i in 0..self.design.statement_count() {
+            let id = BodyStatementId(i as u32);
+            let node = self.design.statement_node(id);
+            if let BodyStatementKind::Commit { place, .. } = &node.kind {
                 for target in self.place_targets(*place) {
                     writers[target.index()].push((file_of(node.owner), node.span.start, WriterId::Commit(id)));
                 }
             }
         }
 
-        Index {
+        PomIndex {
             references: references.into_iter().map(Self::ordered).collect(),
             writers: writers.into_iter().map(Self::ordered).collect(),
             instantiated_by,

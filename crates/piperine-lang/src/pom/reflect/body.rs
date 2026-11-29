@@ -3,12 +3,12 @@
 
 use std::path::Path as FsPath;
 
-use super::super::body::{Arg, ExprKind, FieldInit, ExprNode, PatKind, PatNode, PathNode, PathSegment, StmtKind, StmtNode, TypeKind, TypeNode};
+use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, ExpressionNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode};
 use super::super::design::Design;
-use super::super::ids::{ExprId, FileId, PatId, PathId, StmtId, TypeId};
-use super::super::resolution::Resolution;
-use super::Decl;
-use crate::pom::meta::Doc;
+use super::super::ids::{BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::super::resolution::PomResolution;
+use super::Declaration;
+use crate::pom::meta::PomDoc;
 use crate::msl::{Span, ast};
 
 /// A source file of a [`Design`]: its name, text and retained syntax tree.
@@ -51,8 +51,8 @@ impl<'d> SourceFile<'d> {
     }
 
     /// The crate the file belongs to.
-    pub fn krate(self) -> super::Crate<'d> {
-        super::Crate::new(self.design, self.design.file_data(self.id).krate)
+    pub fn owning_crate(self) -> super::Crate<'d> {
+        super::Crate::new(self.design, self.design.file_data(self.id).crate_id)
     }
 }
 
@@ -77,25 +77,25 @@ impl Design {
 
 /// An expression node.
 #[derive(Clone, Copy)]
-pub struct Expr<'d> {
+pub struct ReflectedExpression<'d> {
     design: &'d Design,
-    id: ExprId,
+    id: BodyExpressionId,
 }
 
-impl<'d> Expr<'d> {
-    pub(crate) fn new(design: &'d Design, id: ExprId) -> Self {
-        Expr { design, id }
+impl<'d> ReflectedExpression<'d> {
+    pub(crate) fn new(design: &'d Design, id: BodyExpressionId) -> Self {
+        ReflectedExpression { design, id }
     }
 
-    pub fn id(self) -> ExprId {
+    pub fn id(self) -> BodyExpressionId {
         self.id
     }
 
-    pub fn node(self) -> &'d ExprNode {
-        self.design.expr_node(self.id)
+    pub fn node(self) -> &'d ExpressionNode {
+        self.design.expression_node(self.id)
     }
 
-    pub fn kind(self) -> &'d ExprKind {
+    pub fn kind(self) -> &'d BodyExpressionKind {
         &self.node().kind
     }
 
@@ -104,8 +104,8 @@ impl<'d> Expr<'d> {
     }
 
     /// The nearest declaration that contains this expression.
-    pub fn enclosing(self) -> Decl<'d> {
-        Decl::new(self.design, self.node().owner)
+    pub fn enclosing(self) -> Declaration<'d> {
+        Declaration::new(self.design, self.node().owner)
     }
 
     /// The authored text of the expression.
@@ -116,25 +116,25 @@ impl<'d> Expr<'d> {
     /// The direct sub-expressions, in source order. A form that holds a block
     /// lists the expressions of the block's statements; types, patterns and
     /// generic arguments are not expressions.
-    pub fn children(self) -> Vec<Expr<'d>> {
-        crate::pom::BodyWalk::new(self.design).expression_children(self.kind()).into_iter().map(|c| Expr::new(self.design, c)).collect()
+    pub fn children(self) -> Vec<ReflectedExpression<'d>> {
+        crate::pom::BodyWalk::new(self.design).expression_children(self.kind()).into_iter().map(|c| ReflectedExpression::new(self.design, c)).collect()
     }
 
-    /// The expression that lists this one among its [`Expr::children`]; none
+    /// The expression that lists this one among its [`ReflectedExpression::children`]; none
     /// when no expression contains it (a statement's own expression, a
     /// declaration's value).
-    pub fn parent(self) -> Option<Expr<'d>> {
-        self.design.expr_parent.get(self.id.index()).copied().flatten().map(|p| Expr::new(self.design, p))
+    pub fn parent(self) -> Option<ReflectedExpression<'d>> {
+        self.design.expression_parent.get(self.id.index()).copied().flatten().map(|p| ReflectedExpression::new(self.design, p))
     }
 
     /// The nearest statement that holds this expression or an expression
     /// above it: its own statement when a statement lists it among its
-    /// [`Stmt::children`], else the one of its nearest ancestor that has one.
-    pub fn stmt(self) -> Option<Stmt<'d>> {
+    /// [`ReflectedStatement::children`], else the one of its nearest ancestor that has one.
+    pub fn statement(self) -> Option<ReflectedStatement<'d>> {
         let mut at = Some(self);
         while let Some(e) = at {
-            if let Some(s) = self.design.expr_stmt.get(e.id.index()).copied().flatten() {
-                return Some(Stmt::new(self.design, s));
+            if let Some(s) = self.design.expression_statement.get(e.id.index()).copied().flatten() {
+                return Some(ReflectedStatement::new(self.design, s));
             }
             at = e.parent();
         }
@@ -143,9 +143,9 @@ impl<'d> Expr<'d> {
 
     /// The call arguments of a call or a method call, in source order; empty
     /// for every other expression.
-    pub fn args(self) -> Vec<Argument<'d>> {
+    pub fn arguments(self) -> Vec<ReflectedArgument<'d>> {
         match self.kind() {
-            ExprKind::Call { args, .. } | ExprKind::MethodCall { args, .. } => args.iter().map(|node| Argument { design: self.design, node }).collect(),
+            BodyExpressionKind::Call { arguments: args, .. } | BodyExpressionKind::MethodCall { arguments: args, .. } => args.iter().map(|node| ReflectedArgument { design: self.design, node }).collect(),
             _ => Vec::new(),
         }
     }
@@ -155,16 +155,16 @@ impl<'d> Expr<'d> {
     /// empty for every other expression.
     pub fn fields(self) -> Vec<FieldBinding<'d>> {
         match self.kind() {
-            ExprKind::Struct { fields, .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
-            ExprKind::Call { params: Some(fields), .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
+            BodyExpressionKind::Struct { fields, .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
+            BodyExpressionKind::Call { params: Some(fields), .. } => fields.iter().map(|node| FieldBinding { design: self.design, node }).collect(),
             _ => Vec::new(),
         }
     }
 
     /// The path this expression is, when it is a path expression (`s`, `a::X`).
-    pub fn as_path(self) -> Option<Path<'d>> {
+    pub fn as_path(self) -> Option<ReflectedPath<'d>> {
         match self.kind() {
-            ExprKind::Path(p) => Some(Path::new(self.design, *p)),
+            BodyExpressionKind::Path(p) => Some(ReflectedPath::new(self.design, *p)),
             _ => None,
         }
     }
@@ -172,28 +172,28 @@ impl<'d> Expr<'d> {
     /// What this expression names: a path's last segment, a struct literal's
     /// path, a field access or method call's member, a call's callee. Every
     /// other expression names nothing and answers `Unresolved`.
-    pub fn resolution(self) -> Resolution {
+    pub fn resolution(self) -> PomResolution {
         match self.kind() {
-            ExprKind::Path(p) | ExprKind::Struct { path: p, .. } => Path::new(self.design, *p).resolution(),
-            ExprKind::Field { res, .. } | ExprKind::MethodCall { res, .. } => *res,
-            ExprKind::Call { callee, .. } => Expr::new(self.design, *callee).resolution(),
-            _ => Resolution::Unresolved,
+            BodyExpressionKind::Path(p) | BodyExpressionKind::Struct { path: p, .. } => ReflectedPath::new(self.design, *p).resolution(),
+            BodyExpressionKind::Field { resolution: res, .. } | BodyExpressionKind::MethodCall { resolution: res, .. } => *res,
+            BodyExpressionKind::Call { callee, .. } => ReflectedExpression::new(self.design, *callee).resolution(),
+            _ => PomResolution::Unresolved,
         }
     }
 
-    /// The declaration [`Expr::resolution`] names, as a handle; none for an
+    /// The declaration [`ReflectedExpression::resolution`] names, as a handle; none for an
     /// unresolved name, a built-in or a deferred one.
-    pub fn target(self) -> Option<Decl<'d>> {
+    pub fn target(self) -> Option<Declaration<'d>> {
         match self.resolution() {
-            Resolution::Decl(id) => Some(self.design.decl(id)),
+            PomResolution::Declaration(id) => Some(self.design.declaration(id)),
             _ => None,
         }
     }
 
     /// The instance this call is, when it is classified as one.
-    pub fn as_instance(self) -> Option<super::Instance<'d>> {
+    pub fn as_instance(self) -> Option<super::ReflectedInstance<'d>> {
         match self.kind() {
-            ExprKind::Call { class: crate::pom::resolution::CallClass::Instance { .. }, .. } => Some(super::Instance::new(self.design, self.id)),
+            BodyExpressionKind::Call { class: crate::pom::resolution::CallClass::Instance { .. }, .. } => Some(super::ReflectedInstance::new(self.design, self.id)),
             _ => None,
         }
     }
@@ -201,14 +201,14 @@ impl<'d> Expr<'d> {
 
 /// A call argument: positional, or `name: value`.
 #[derive(Clone, Copy)]
-pub struct Argument<'d> {
+pub struct ReflectedArgument<'d> {
     design: &'d Design,
-    node: &'d Arg,
+    node: &'d BodyArgument,
 }
 
-impl<'d> Argument<'d> {
+impl<'d> ReflectedArgument<'d> {
     /// The raw storage node.
-    pub fn node(self) -> &'d Arg {
+    pub fn node(self) -> &'d BodyArgument {
         self.node
     }
 
@@ -217,15 +217,15 @@ impl<'d> Argument<'d> {
         self.node.name.as_ref().map(|n| n.text.as_str())
     }
 
-    pub fn value(self) -> Expr<'d> {
-        self.design.expr(self.node.value)
+    pub fn value(self) -> ReflectedExpression<'d> {
+        self.design.expression(self.node.value)
     }
 
     /// The port, param or field the name links to, as classification set it;
     /// none for a positional argument and for a name nothing declares.
-    pub fn target(self) -> Option<Decl<'d>> {
-        match self.node.res {
-            Resolution::Decl(id) => Some(self.design.decl(id)),
+    pub fn target(self) -> Option<Declaration<'d>> {
+        match self.node.resolution {
+            PomResolution::Declaration(id) => Some(self.design.declaration(id)),
             _ => None,
         }
     }
@@ -240,12 +240,12 @@ impl<'d> Argument<'d> {
 #[derive(Clone, Copy)]
 pub struct FieldBinding<'d> {
     design: &'d Design,
-    node: &'d FieldInit,
+    node: &'d BodyFieldInitializer,
 }
 
 impl<'d> FieldBinding<'d> {
     /// The raw storage node.
-    pub fn node(self) -> &'d FieldInit {
+    pub fn node(self) -> &'d BodyFieldInitializer {
         self.node
     }
 
@@ -253,15 +253,15 @@ impl<'d> FieldBinding<'d> {
         self.node.name.text.as_str()
     }
 
-    pub fn value(self) -> Expr<'d> {
-        self.design.expr(self.node.value)
+    pub fn value(self) -> ReflectedExpression<'d> {
+        self.design.expression(self.node.value)
     }
 
     /// The param, field or port the name links to, as classification set it;
     /// none for a name nothing declares.
-    pub fn target(self) -> Option<Decl<'d>> {
-        match self.node.res {
-            Resolution::Decl(id) => Some(self.design.decl(id)),
+    pub fn target(self) -> Option<Declaration<'d>> {
+        match self.node.resolution {
+            PomResolution::Declaration(id) => Some(self.design.declaration(id)),
             _ => None,
         }
     }
@@ -276,13 +276,13 @@ impl<'d> FieldBinding<'d> {
     }
 }
 
-impl PartialEq for Argument<'_> {
+impl PartialEq for ReflectedArgument<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && std::ptr::eq(self.node, other.node)
     }
 }
 
-impl std::fmt::Debug for Argument<'_> {
+impl std::fmt::Debug for ReflectedArgument<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Argument({:?})", self.node.span)
     }
@@ -302,25 +302,25 @@ impl std::fmt::Debug for FieldBinding<'_> {
 
 /// A statement node.
 #[derive(Clone, Copy)]
-pub struct Stmt<'d> {
+pub struct ReflectedStatement<'d> {
     design: &'d Design,
-    id: StmtId,
+    id: BodyStatementId,
 }
 
-impl<'d> Stmt<'d> {
-    pub(crate) fn new(design: &'d Design, id: StmtId) -> Self {
-        Stmt { design, id }
+impl<'d> ReflectedStatement<'d> {
+    pub(crate) fn new(design: &'d Design, id: BodyStatementId) -> Self {
+        ReflectedStatement { design, id }
     }
 
-    pub fn id(self) -> StmtId {
+    pub fn id(self) -> BodyStatementId {
         self.id
     }
 
-    pub fn node(self) -> &'d StmtNode {
-        self.design.stmt_node(self.id)
+    pub fn node(self) -> &'d StatementNode {
+        self.design.statement_node(self.id)
     }
 
-    pub fn kind(self) -> &'d StmtKind {
+    pub fn kind(self) -> &'d BodyStatementKind {
         &self.node().kind
     }
 
@@ -328,8 +328,8 @@ impl<'d> Stmt<'d> {
         self.node().span
     }
 
-    pub fn enclosing(self) -> Decl<'d> {
-        Decl::new(self.design, self.node().owner)
+    pub fn enclosing(self) -> Declaration<'d> {
+        Declaration::new(self.design, self.node().owner)
     }
 
     pub fn text(self) -> &'d str {
@@ -337,7 +337,7 @@ impl<'d> Stmt<'d> {
     }
 
     /// The doc comments written before the statement, one per comment.
-    pub fn docs(self) -> &'d [Doc] {
+    pub fn docs(self) -> &'d [PomDoc] {
         &self.node().meta.docs
     }
 
@@ -347,21 +347,21 @@ impl<'d> Stmt<'d> {
     /// of a contribution, the place, value and delay of a commit. An item, a
     /// signal, a reaction and a lone `;` hold none; a nested block's
     /// statements are reached through the expression that owns the block.
-    pub fn children(self) -> Vec<Expr<'d>> {
-        crate::pom::BodyWalk::new(self.design).statement_children(self.id).into_iter().map(|e| Expr::new(self.design, e)).collect()
+    pub fn children(self) -> Vec<ReflectedExpression<'d>> {
+        crate::pom::BodyWalk::new(self.design).statement_children(self.id).into_iter().map(|e| ReflectedExpression::new(self.design, e)).collect()
     }
 }
 
 /// A block of statements: the body of a function or a reaction.
 #[derive(Clone, Copy)]
-pub struct Block<'d> {
+pub struct ReflectedBlock<'d> {
     design: &'d Design,
     node: &'d crate::pom::body::BlockNode,
 }
 
-impl<'d> Block<'d> {
+impl<'d> ReflectedBlock<'d> {
     pub(crate) fn new(design: &'d Design, node: &'d crate::pom::body::BlockNode) -> Self {
-        Block { design, node }
+        ReflectedBlock { design, node }
     }
 
     /// The raw storage block.
@@ -370,15 +370,15 @@ impl<'d> Block<'d> {
     }
 
     /// The statements in source order.
-    pub fn stmts(self) -> Vec<Stmt<'d>> {
-        self.node.stmts.iter().map(|s| Stmt::new(self.design, *s)).collect()
+    pub fn statements(self) -> Vec<ReflectedStatement<'d>> {
+        self.node.statements.iter().map(|s| ReflectedStatement::new(self.design, *s)).collect()
     }
 
     /// The block's value: the expression of a last statement written without
     /// a `;`.
-    pub fn value(self) -> Option<Expr<'d>> {
-        match self.node.stmts.last().map(|s| &self.design.stmt_node(*s).kind) {
-            Some(StmtKind::Expr { expr, semi: false }) => Some(Expr::new(self.design, *expr)),
+    pub fn value(self) -> Option<ReflectedExpression<'d>> {
+        match self.node.statements.last().map(|s| &self.design.statement_node(*s).kind) {
+            Some(BodyStatementKind::Expression { expression: expr, semi: false }) => Some(ReflectedExpression::new(self.design, *expr)),
             _ => None,
         }
     }
@@ -389,13 +389,13 @@ impl<'d> Block<'d> {
     }
 }
 
-impl PartialEq for Block<'_> {
+impl PartialEq for ReflectedBlock<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && std::ptr::eq(self.node, other.node)
     }
 }
 
-impl std::fmt::Debug for Block<'_> {
+impl std::fmt::Debug for ReflectedBlock<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Block({:?})", self.node.span)
     }
@@ -403,25 +403,25 @@ impl std::fmt::Debug for Block<'_> {
 
 /// A pattern node.
 #[derive(Clone, Copy)]
-pub struct Pat<'d> {
+pub struct ReflectedPattern<'d> {
     design: &'d Design,
-    id: PatId,
+    id: PatternId,
 }
 
-impl<'d> Pat<'d> {
-    pub(crate) fn new(design: &'d Design, id: PatId) -> Self {
-        Pat { design, id }
+impl<'d> ReflectedPattern<'d> {
+    pub(crate) fn new(design: &'d Design, id: PatternId) -> Self {
+        ReflectedPattern { design, id }
     }
 
-    pub fn id(self) -> PatId {
+    pub fn id(self) -> PatternId {
         self.id
     }
 
-    pub fn node(self) -> &'d PatNode {
-        self.design.pat_node(self.id)
+    pub fn node(self) -> &'d PatternNode {
+        self.design.pattern_node(self.id)
     }
 
-    pub fn kind(self) -> &'d PatKind {
+    pub fn kind(self) -> &'d BodyPatternKind {
         &self.node().kind
     }
 
@@ -429,8 +429,8 @@ impl<'d> Pat<'d> {
         self.node().span
     }
 
-    pub fn enclosing(self) -> Decl<'d> {
-        Decl::new(self.design, self.node().owner)
+    pub fn enclosing(self) -> Declaration<'d> {
+        Declaration::new(self.design, self.node().owner)
     }
 
     pub fn text(self) -> &'d str {
@@ -440,17 +440,17 @@ impl<'d> Pat<'d> {
 
 /// A type node.
 #[derive(Clone, Copy)]
-pub struct Type<'d> {
+pub struct ReflectedType<'d> {
     design: &'d Design,
-    id: TypeId,
+    id: BodyTypeId,
 }
 
-impl<'d> Type<'d> {
-    pub(crate) fn new(design: &'d Design, id: TypeId) -> Self {
-        Type { design, id }
+impl<'d> ReflectedType<'d> {
+    pub(crate) fn new(design: &'d Design, id: BodyTypeId) -> Self {
+        ReflectedType { design, id }
     }
 
-    pub fn id(self) -> TypeId {
+    pub fn id(self) -> BodyTypeId {
         self.id
     }
 
@@ -458,7 +458,7 @@ impl<'d> Type<'d> {
         self.design.type_node(self.id)
     }
 
-    pub fn kind(self) -> &'d TypeKind {
+    pub fn kind(self) -> &'d BodyTypeKind {
         &self.node().kind
     }
 
@@ -466,8 +466,8 @@ impl<'d> Type<'d> {
         self.node().span
     }
 
-    pub fn enclosing(self) -> Decl<'d> {
-        Decl::new(self.design, self.node().owner)
+    pub fn enclosing(self) -> Declaration<'d> {
+        Declaration::new(self.design, self.node().owner)
     }
 
     pub fn text(self) -> &'d str {
@@ -477,14 +477,14 @@ impl<'d> Type<'d> {
 
 /// A path node.
 #[derive(Clone, Copy)]
-pub struct Path<'d> {
+pub struct ReflectedPath<'d> {
     design: &'d Design,
     id: PathId,
 }
 
-impl<'d> Path<'d> {
+impl<'d> ReflectedPath<'d> {
     pub(crate) fn new(design: &'d Design, id: PathId) -> Self {
-        Path { design, id }
+        ReflectedPath { design, id }
     }
 
     pub fn id(self) -> PathId {
@@ -503,8 +503,8 @@ impl<'d> Path<'d> {
         self.node().span
     }
 
-    pub fn enclosing(self) -> Decl<'d> {
-        Decl::new(self.design, self.node().owner)
+    pub fn enclosing(self) -> Declaration<'d> {
+        Declaration::new(self.design, self.node().owner)
     }
 
     pub fn text(self) -> &'d str {
@@ -512,75 +512,75 @@ impl<'d> Path<'d> {
     }
 
     /// What the path names: the resolution of its last segment.
-    pub fn resolution(self) -> Resolution {
-        self.segments().last().map_or(Resolution::Unresolved, |s| s.res)
+    pub fn resolution(self) -> PomResolution {
+        self.segments().last().map_or(PomResolution::Unresolved, |s| s.resolution)
     }
 
     /// The declaration the path names, as a handle; none when the last
     /// segment is unresolved, a built-in or deferred.
-    pub fn target(self) -> Option<Decl<'d>> {
+    pub fn target(self) -> Option<Declaration<'d>> {
         match self.resolution() {
-            Resolution::Decl(id) => Some(self.design.decl(id)),
+            PomResolution::Declaration(id) => Some(self.design.declaration(id)),
             _ => None,
         }
     }
 }
 
-impl PartialEq for Expr<'_> {
+impl PartialEq for ReflectedExpression<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && self.id == other.id
     }
 }
 
-impl std::fmt::Debug for Expr<'_> {
+impl std::fmt::Debug for ReflectedExpression<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Expr({:?})", self.id)
     }
 }
 
-impl PartialEq for Stmt<'_> {
+impl PartialEq for ReflectedStatement<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && self.id == other.id
     }
 }
 
-impl std::fmt::Debug for Stmt<'_> {
+impl std::fmt::Debug for ReflectedStatement<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Stmt({:?})", self.id)
     }
 }
 
-impl PartialEq for Pat<'_> {
+impl PartialEq for ReflectedPattern<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && self.id == other.id
     }
 }
 
-impl std::fmt::Debug for Pat<'_> {
+impl std::fmt::Debug for ReflectedPattern<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Pat({:?})", self.id)
     }
 }
 
-impl PartialEq for Type<'_> {
+impl PartialEq for ReflectedType<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && self.id == other.id
     }
 }
 
-impl std::fmt::Debug for Type<'_> {
+impl std::fmt::Debug for ReflectedType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Type({:?})", self.id)
     }
 }
 
-impl PartialEq for Path<'_> {
+impl PartialEq for ReflectedPath<'_> {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::eq(self.design, other.design) && self.id == other.id
     }
 }
 
-impl std::fmt::Debug for Path<'_> {
+impl std::fmt::Debug for ReflectedPath<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Path({:?})", self.id)
     }
@@ -589,52 +589,52 @@ impl std::fmt::Debug for Path<'_> {
 
 impl Design {
     /// A handle on the expression with this id.
-    pub fn expr(&self, id: ExprId) -> Expr<'_> {
-        Expr::new(self, id)
+    pub fn expression(&self, id: BodyExpressionId) -> ReflectedExpression<'_> {
+        ReflectedExpression::new(self, id)
     }
 
-    pub fn stmt(&self, id: StmtId) -> Stmt<'_> {
-        Stmt::new(self, id)
+    pub fn statement(&self, id: BodyStatementId) -> ReflectedStatement<'_> {
+        ReflectedStatement::new(self, id)
     }
 
-    pub fn pat(&self, id: PatId) -> Pat<'_> {
-        Pat::new(self, id)
+    pub fn pattern(&self, id: PatternId) -> ReflectedPattern<'_> {
+        ReflectedPattern::new(self, id)
     }
 
-    pub fn ty(&self, id: TypeId) -> Type<'_> {
-        Type::new(self, id)
+    pub fn value_type(&self, id: BodyTypeId) -> ReflectedType<'_> {
+        ReflectedType::new(self, id)
     }
 
-    pub fn path(&self, id: PathId) -> Path<'_> {
-        Path::new(self, id)
+    pub fn path(&self, id: PathId) -> ReflectedPath<'_> {
+        ReflectedPath::new(self, id)
     }
 }
 
 /// `lhs +> rhs;`
 #[derive(Clone, Copy)]
-pub struct Contribution<'d> {
-    stmt: Stmt<'d>,
+pub struct ReflectedContribution<'d> {
+    statement: ReflectedStatement<'d>,
 }
 
-impl<'d> Contribution<'d> {
-    pub(crate) fn new(design: &'d Design, id: StmtId) -> Self {
-        Contribution { stmt: Stmt::new(design, id) }
+impl<'d> ReflectedContribution<'d> {
+    pub(crate) fn new(design: &'d Design, id: BodyStatementId) -> Self {
+        ReflectedContribution { statement: ReflectedStatement::new(design, id) }
     }
 
-    pub fn stmt(self) -> Stmt<'d> {
-        self.stmt
+    pub fn statement(self) -> ReflectedStatement<'d> {
+        self.statement
     }
 
-    pub fn lhs(self) -> Expr<'d> {
-        match self.stmt.kind() {
-            StmtKind::Contribution { lhs, .. } => self.stmt.design.expr(*lhs),
+    pub fn left(self) -> ReflectedExpression<'d> {
+        match self.statement.kind() {
+            BodyStatementKind::Contribution { left: lhs, .. } => self.statement.design.expression(*lhs),
             _ => unreachable!("Contribution handle over a non-contribution statement"),
         }
     }
 
-    pub fn rhs(self) -> Expr<'d> {
-        match self.stmt.kind() {
-            StmtKind::Contribution { rhs, .. } => self.stmt.design.expr(*rhs),
+    pub fn right(self) -> ReflectedExpression<'d> {
+        match self.statement.kind() {
+            BodyStatementKind::Contribution { right: rhs, .. } => self.statement.design.expression(*rhs),
             _ => unreachable!("Contribution handle over a non-contribution statement"),
         }
     }
@@ -642,61 +642,61 @@ impl<'d> Contribution<'d> {
 
 /// `place <- value [after delay];`
 #[derive(Clone, Copy)]
-pub struct Commit<'d> {
-    stmt: Stmt<'d>,
+pub struct ReflectedCommit<'d> {
+    statement: ReflectedStatement<'d>,
 }
 
-impl<'d> Commit<'d> {
-    pub(crate) fn new(design: &'d Design, id: StmtId) -> Self {
-        Commit { stmt: Stmt::new(design, id) }
+impl<'d> ReflectedCommit<'d> {
+    pub(crate) fn new(design: &'d Design, id: BodyStatementId) -> Self {
+        ReflectedCommit { statement: ReflectedStatement::new(design, id) }
     }
 
-    pub fn stmt(self) -> Stmt<'d> {
-        self.stmt
+    pub fn statement(self) -> ReflectedStatement<'d> {
+        self.statement
     }
 
-    pub fn place(self) -> Expr<'d> {
-        match self.stmt.kind() {
-            StmtKind::Commit { place, .. } => self.stmt.design.expr(*place),
+    pub fn place(self) -> ReflectedExpression<'d> {
+        match self.statement.kind() {
+            BodyStatementKind::Commit { place, .. } => self.statement.design.expression(*place),
             _ => unreachable!("Commit handle over a non-commit statement"),
         }
     }
 
-    pub fn value(self) -> Expr<'d> {
-        match self.stmt.kind() {
-            StmtKind::Commit { value, .. } => self.stmt.design.expr(*value),
+    pub fn value(self) -> ReflectedExpression<'d> {
+        match self.statement.kind() {
+            BodyStatementKind::Commit { value, .. } => self.statement.design.expression(*value),
             _ => unreachable!("Commit handle over a non-commit statement"),
         }
     }
 
-    pub fn after(self) -> Option<Expr<'d>> {
-        match self.stmt.kind() {
-            StmtKind::Commit { after, .. } => after.map(|e| self.stmt.design.expr(e)),
+    pub fn after(self) -> Option<ReflectedExpression<'d>> {
+        match self.statement.kind() {
+            BodyStatementKind::Commit { after, .. } => after.map(|e| self.statement.design.expression(e)),
             _ => unreachable!("Commit handle over a non-commit statement"),
         }
     }
 }
 
-impl PartialEq for Contribution<'_> {
+impl PartialEq for ReflectedContribution<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.stmt == other.stmt
+        self.statement == other.statement
     }
 }
 
-impl std::fmt::Debug for Contribution<'_> {
+impl std::fmt::Debug for ReflectedContribution<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Contribution({:?})", self.stmt.id())
+        write!(f, "Contribution({:?})", self.statement.id())
     }
 }
 
-impl PartialEq for Commit<'_> {
+impl PartialEq for ReflectedCommit<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.stmt == other.stmt
+        self.statement == other.statement
     }
 }
 
-impl std::fmt::Debug for Commit<'_> {
+impl std::fmt::Debug for ReflectedCommit<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Commit({:?})", self.stmt.id())
+        write!(f, "Commit({:?})", self.statement.id())
     }
 }

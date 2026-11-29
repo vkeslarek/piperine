@@ -2,7 +2,7 @@
 
 use super::super::design::Design;
 use super::super::ids::{CrateId, FileId};
-use super::{Decl, Impl, Module, Namespace, Reflect, SourceFile};
+use super::{Declaration, Impl, ReflectedModule, Namespace, Reflect, SourceFile};
 
 /// A crate of a [`Design`]: the root crate, a dependency, or `std`.
 #[derive(Clone, Copy)]
@@ -28,7 +28,7 @@ impl<'d> Crate<'d> {
 
     /// The root namespace: the namespace of the root file.
     pub fn root(self) -> Namespace<'d> {
-        let decl = super::Decl::new(self.design, self.design.crate_data(self.id).root);
+        let decl = super::Declaration::new(self.design, self.design.crate_data(self.id).root);
         decl.as_namespace().expect("a crate's root is a namespace")
     }
 
@@ -36,7 +36,7 @@ impl<'d> Crate<'d> {
     pub fn files(self) -> Vec<SourceFile<'d>> {
         (0..self.design.file_count())
             .map(|i| SourceFile::new(self.design, FileId(i as u32)))
-            .filter(|f| f.krate() == self)
+            .filter(|f| f.owning_crate() == self)
             .collect()
     }
 
@@ -44,7 +44,7 @@ impl<'d> Crate<'d> {
     /// gives it and the crate it names. `std` is implicit and not listed.
     pub fn dependencies(self) -> Vec<(&'d str, Crate<'d>)> {
         let design = self.design;
-        design.crate_data(self.id).dependencies.iter().map(|d| (d.name.as_str(), Crate::new(design, d.krate))).collect()
+        design.crate_data(self.id).dependencies.iter().map(|d| (d.name.as_str(), Crate::new(design, d.crate_id))).collect()
     }
 
     /// The crate this one reaches under the dependency name `name`.
@@ -53,31 +53,31 @@ impl<'d> Crate<'d> {
     }
 
     /// Every declaration of this crate, in source order.
-    pub fn decls(self) -> Vec<Decl<'d>> {
-        self.design.decls().into_iter().filter(|d| d.krate() == self).collect()
+    pub fn declarations(self) -> Vec<Declaration<'d>> {
+        self.design.declarations().into_iter().filter(|d| d.owning_crate() == self).collect()
     }
 
     /// Every module of this crate, in source order.
-    pub fn modules(self) -> Vec<Module<'d>> {
-        self.decls().into_iter().filter_map(Decl::as_module).collect()
+    pub fn modules(self) -> Vec<ReflectedModule<'d>> {
+        self.declarations().into_iter().filter_map(Declaration::as_module).collect()
     }
 
     /// The declaration at a `::` path from this crate's root, at a name [`Reflect::qualified_name`] prints for a
     /// declaration of this crate, or a method of an inherent `impl` at `namespace::Type::method`: the item `method` of an
     /// `impl` written in `namespace` for a type whose head is `Type` (`numbers::Float::sqrt` for the `sqrt` of
     /// `impl<const N: usize> Float<N>`).
-    pub fn find(self, path: &str) -> Option<Decl<'d>> {
-        let walked = path.split("::").try_fold(self.root().decl(), |at, segment| at.children().into_iter().find(|c| c.name() == Some(segment)));
-        walked.or_else(|| self.decls().into_iter().find(|d| d.qualified_name() == path)).or_else(|| self.inherent_method(path))
+    pub fn find(self, path: &str) -> Option<Declaration<'d>> {
+        let walked = path.split("::").try_fold(self.root().declaration(), |at, segment| at.children().into_iter().find(|c| c.name() == Some(segment)));
+        walked.or_else(|| self.declarations().into_iter().find(|d| d.qualified_name() == path)).or_else(|| self.inherent_method(path))
     }
 
     /// The method at `namespace::Type::method`, an item of an inherent `impl` (see [`Crate::find`]).
-    fn inherent_method(self, path: &str) -> Option<Decl<'d>> {
+    fn inherent_method(self, path: &str) -> Option<Declaration<'d>> {
         let (owner, method) = path.rsplit_once("::")?;
         let (namespace, receiver) = owner.rsplit_once("::")?;
         let namespace = self.find(namespace)?;
-        let inherent = namespace.children().into_iter().filter_map(Decl::as_impl).filter(|implementation| implementation.trait_path().is_none());
-        let written_for = inherent.filter(|implementation| implementation.self_ty().text().split('<').next().map(str::trim) == Some(receiver));
+        let inherent = namespace.children().into_iter().filter_map(Declaration::as_impl).filter(|implementation| implementation.trait_path().is_none());
+        let written_for = inherent.filter(|implementation| implementation.self_value_type().text().split('<').next().map(str::trim) == Some(receiver));
         written_for.flat_map(Impl::items).find(|item| item.name() == Some(method))
     }
 
@@ -111,7 +111,7 @@ impl Design {
     }
 
     /// The first crate of this name, in crate order.
-    pub fn krate(&self, name: &str) -> Option<Crate<'_>> {
+    pub fn crate_named(&self, name: &str) -> Option<Crate<'_>> {
         self.crates().into_iter().find(|c| c.name() == name)
     }
 

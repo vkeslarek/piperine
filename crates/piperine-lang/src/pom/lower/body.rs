@@ -4,66 +4,66 @@
 use super::Lowerer;
 use crate::msl::ast;
 use crate::pom::body::{
-    Arg, Arm, BlockNode, ClosureParam, ExprKind, ExprNode, FieldInit, FieldPatNode, GenericArgNode,
-    GenericArgsNode, PatKind, PatNode, PathNode, PathSegment, StmtKind, StmtNode, TypeKind, TypeNode,
+    BodyArgument, BodyArm, BlockNode, BodyClosureParam, BodyExpressionKind, ExpressionNode, BodyFieldInitializer, FieldPatternNode, GenericArgumentNode,
+    GenericArgumentsNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode,
 };
-use crate::pom::decl::{BindingData, BindingOrigin, DeclKind, Name, ReactionData, SignalData};
-use crate::pom::ids::{DeclId, ExprId, PatId, PathId, StmtId, TypeId};
-use crate::pom::resolution::{CallClass, Resolution, StructClass};
+use crate::pom::decl::{BindingData, BindingOrigin, DeclarationKind, Name, ReactionData, SignalData};
+use crate::pom::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use crate::pom::resolution::{CallClass, PomResolution, StructClass};
 
 impl Lowerer<'_> {
     /// The name an identifier gives its declaration.
-    pub(super) fn name(i: &ast::Ident) -> Name {
+    pub(super) fn name(i: &ast::Identifier) -> Name {
         Name { text: i.name.clone(), raw: i.raw, span: i.span.0 }
     }
 
     // ---- paths, generic arguments, types --------------------------------------------------
 
-    pub(crate) fn path(&mut self, p: &ast::Path) -> PathId {
+    pub(crate) fn path(&mut self, p: &ast::SyntaxPath) -> PathId {
         let segments = p
             .segments
             .iter()
             .map(|s| PathSegment {
-                name: Self::name(&s.ident),
-                args: s.args.as_ref().map(|a| self.generic_args(a)),
-                res: Resolution::Unresolved,
+                name: Self::name(&s.identifier),
+                arguments: s.arguments.as_ref().map(|a| self.generic_arguments(a)),
+                resolution: PomResolution::Unresolved,
             })
             .collect();
         self.design.push_path(PathNode { segments, span: p.span.0, owner: self.owner })
     }
 
-    pub(crate) fn generic_args(&mut self, g: &ast::GenericArgs) -> GenericArgsNode {
+    pub(crate) fn generic_arguments(&mut self, g: &ast::GenericArguments) -> GenericArgumentsNode {
         match g {
-            ast::GenericArgs::Angle { args, turbofish, span } => GenericArgsNode::Angle {
-                args: args
+            ast::GenericArguments::Angle { arguments: args, after_double_colon: turbofish, span } => GenericArgumentsNode::Angle {
+                arguments: args
                     .iter()
                     .map(|a| match a {
-                        ast::GenericArg::Type(t) => GenericArgNode::Type(self.ty(t)),
-                        ast::GenericArg::Const(e) => GenericArgNode::Const(self.expr(e)),
+                        ast::GenericArgument::Type(t) => GenericArgumentNode::Type(self.value_type(t)),
+                        ast::GenericArgument::Const(e) => GenericArgumentNode::Const(self.expression(e)),
                     })
                     .collect(),
-                turbofish: *turbofish,
+                after_double_colon: *turbofish,
                 span: span.0,
             },
-            ast::GenericArgs::Paren { inputs, output, span } => GenericArgsNode::Paren {
-                inputs: inputs.iter().map(|t| self.ty(t)).collect(),
-                output: output.as_ref().map(|t| self.ty(t)),
+            ast::GenericArguments::Parenthesized { inputs, output, span } => GenericArgumentsNode::Parenthesized {
+                inputs: inputs.iter().map(|t| self.value_type(t)).collect(),
+                output: output.as_ref().map(|t| self.value_type(t)),
                 span: span.0,
             },
         }
     }
 
-    pub(crate) fn ty(&mut self, t: &ast::Type) -> TypeId {
+    pub(crate) fn value_type(&mut self, t: &ast::SyntaxType) -> BodyTypeId {
         let kind = match &t.kind {
-            ast::TypeKind::Path(p) => TypeKind::Path(self.path(p)),
-            ast::TypeKind::Array { elem, len } => TypeKind::Array { elem: self.ty(elem), len: self.expr(len) },
-            ast::TypeKind::Tuple(items) => TypeKind::Tuple(items.iter().map(|i| self.ty(i)).collect()),
-            ast::TypeKind::FnPtr { params, ret } => TypeKind::FnPtr {
-                params: params.iter().map(|i| self.ty(i)).collect(),
-                ret: ret.as_ref().map(|r| self.ty(r)),
+            ast::SyntaxTypeKind::Path(p) => BodyTypeKind::Path(self.path(p)),
+            ast::SyntaxTypeKind::Array { element: elem, len } => BodyTypeKind::Array { element: self.value_type(elem), len: self.expression(len) },
+            ast::SyntaxTypeKind::Tuple(items) => BodyTypeKind::Tuple(items.iter().map(|i| self.value_type(i)).collect()),
+            ast::SyntaxTypeKind::FnPointer { params, return_type: ret } => BodyTypeKind::FnPointer {
+                params: params.iter().map(|i| self.value_type(i)).collect(),
+                return_type: ret.as_ref().map(|r| self.value_type(r)),
             },
-            ast::TypeKind::Flip(inner) => TypeKind::Flip(self.ty(inner)),
-            ast::TypeKind::Infer => TypeKind::Infer,
+            ast::SyntaxTypeKind::Flip(inner) => BodyTypeKind::Flip(self.value_type(inner)),
+            ast::SyntaxTypeKind::Infer => BodyTypeKind::Infer,
         };
         self.design.push_type(TypeNode { kind, span: t.span.0, owner: self.owner })
     }
@@ -72,231 +72,231 @@ impl Lowerer<'_> {
 
     /// A `Binding` declaration for one identifier, parented to the owner. Its
     /// `pat` is patched once the pattern node exists.
-    fn binding(&mut self, ident: &ast::Ident, span: crate::msl::Span, origin: BindingOrigin) -> DeclId {
-        let data = BindingData { pat: PatId(0), origin };
-        self.new_declaration(DeclKind::Binding(data), Some(ident), span, false)
+    fn binding(&mut self, ident: &ast::Identifier, span: crate::msl::Span, origin: BindingOrigin) -> DeclarationId {
+        let data = BindingData { pattern: PatternId(0), origin };
+        self.new_declaration(DeclarationKind::Binding(data), Some(ident), span, false)
     }
 
-    fn set_binding_pat(&mut self, binding: DeclId, pat: PatId) {
-        if let DeclKind::Binding(b) = &mut self.design.decl_mut(binding).kind {
-            b.pat = pat;
+    fn set_binding_pattern(&mut self, binding: DeclarationId, pat: PatternId) {
+        if let DeclarationKind::Binding(b) = &mut self.design.declaration_mut(binding).kind {
+            b.pattern = pat;
         }
     }
 
-    pub(crate) fn pat(&mut self, p: &ast::Pat, origin: BindingOrigin) -> PatId {
-        let mut introduced: Vec<DeclId> = Vec::new();
+    pub(crate) fn pattern(&mut self, p: &ast::SyntaxPattern, origin: BindingOrigin) -> PatternId {
+        let mut introduced: Vec<DeclarationId> = Vec::new();
         let kind = match &p.kind {
-            ast::PatKind::Wild => PatKind::Wild,
-            ast::PatKind::Rest => PatKind::Rest,
-            ast::PatKind::Ident { name: ident, sub } => {
+            ast::SyntaxPatternKind::Wild => BodyPatternKind::Wild,
+            ast::SyntaxPatternKind::Rest => BodyPatternKind::Rest,
+            ast::SyntaxPatternKind::Identifier { name: ident, sub } => {
                 let binding = self.binding(ident, p.span.0, origin);
                 introduced.push(binding);
-                PatKind::Ident {
+                BodyPatternKind::Identifier {
                     name: Self::name(ident),
-                    sub: sub.as_ref().map(|s| self.pat(s, origin)),
+                    sub: sub.as_ref().map(|s| self.pattern(s, origin)),
                     binding,
-                    res: Resolution::Unresolved,
+                    resolution: PomResolution::Unresolved,
                 }
             }
-            ast::PatKind::Lit(e) => PatKind::Lit(self.expr(e)),
-            ast::PatKind::Path(path) => PatKind::Path(self.path(path)),
-            ast::PatKind::Tuple(items) => PatKind::Tuple(items.iter().map(|i| self.pat(i, origin)).collect()),
-            ast::PatKind::TupleStruct { path, pats } => PatKind::TupleStruct {
+            ast::SyntaxPatternKind::Literal(e) => BodyPatternKind::Literal(self.expression(e)),
+            ast::SyntaxPatternKind::Path(path) => BodyPatternKind::Path(self.path(path)),
+            ast::SyntaxPatternKind::Tuple(items) => BodyPatternKind::Tuple(items.iter().map(|i| self.pattern(i, origin)).collect()),
+            ast::SyntaxPatternKind::TupleStruct { path, patterns: pats } => BodyPatternKind::TupleStruct {
                 path: self.path(path),
-                pats: pats.iter().map(|i| self.pat(i, origin)).collect(),
+                patterns: pats.iter().map(|i| self.pattern(i, origin)).collect(),
             },
-            ast::PatKind::Struct { path, fields, rest } => {
+            ast::SyntaxPatternKind::Struct { path, fields, rest } => {
                 let path = self.path(path);
                 let fields = fields
                     .iter()
-                    .map(|f| match &f.pat {
-                        Some(sub) => FieldPatNode {
+                    .map(|f| match &f.pattern {
+                        Some(sub) => FieldPatternNode {
                             name: Self::name(&f.name),
-                            pat: Some(self.pat(sub, origin)),
+                            pattern: Some(self.pattern(sub, origin)),
                             binding: None,
-                            res: Resolution::Unresolved,
+                            resolution: PomResolution::Unresolved,
                             span: f.span.0,
                         },
                         None => {
                             let binding = self.binding(&f.name, f.span.0, origin);
                             introduced.push(binding);
-                            FieldPatNode { name: Self::name(&f.name), pat: None, binding: Some(binding), res: Resolution::Unresolved, span: f.span.0 }
+                            FieldPatternNode { name: Self::name(&f.name), pattern: None, binding: Some(binding), resolution: PomResolution::Unresolved, span: f.span.0 }
                         }
                     })
                     .collect();
-                PatKind::Struct { path, fields, rest: *rest }
+                BodyPatternKind::Struct { path, fields, rest: *rest }
             }
-            ast::PatKind::Or(items) => PatKind::Or(items.iter().map(|i| self.pat(i, origin)).collect()),
-            ast::PatKind::Range { lo, hi, inclusive } => PatKind::Range {
-                lo: lo.as_ref().map(|e| self.expr(e)),
-                hi: hi.as_ref().map(|e| self.expr(e)),
+            ast::SyntaxPatternKind::Or(items) => BodyPatternKind::Or(items.iter().map(|i| self.pattern(i, origin)).collect()),
+            ast::SyntaxPatternKind::Range { low: lo, high: hi, inclusive } => BodyPatternKind::Range {
+                low: lo.as_ref().map(|e| self.expression(e)),
+                high: hi.as_ref().map(|e| self.expression(e)),
                 inclusive: *inclusive,
             },
-            ast::PatKind::Array(items) => PatKind::Array(items.iter().map(|i| self.pat(i, origin)).collect()),
+            ast::SyntaxPatternKind::Array(items) => BodyPatternKind::Array(items.iter().map(|i| self.pattern(i, origin)).collect()),
         };
-        let id = self.design.push_pat(PatNode { kind, span: p.span.0, owner: self.owner });
+        let id = self.design.push_pattern(PatternNode { kind, span: p.span.0, owner: self.owner });
         for b in introduced {
-            self.set_binding_pat(b, id);
+            self.set_binding_pattern(b, id);
         }
         id
     }
 
     // ---- expressions ----------------------------------------------------------------------
 
-    fn arg(&mut self, a: &ast::Arg) -> Arg {
-        Arg { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expr(&a.value), res: Resolution::Unresolved, span: a.span.0 }
+    fn argument(&mut self, a: &ast::SyntaxArgument) -> BodyArgument {
+        BodyArgument { name: a.name.as_ref().map(Self::name), forward: a.forward, value: self.expression(&a.value), resolution: PomResolution::Unresolved, span: a.span.0 }
     }
 
-    pub(crate) fn field_init(&mut self, f: &ast::FieldInit) -> FieldInit {
-        FieldInit { name: Self::name(&f.name), value: self.expr(&f.value), shorthand: f.shorthand, res: Resolution::Unresolved, span: f.span.0 }
+    pub(crate) fn field_initializer(&mut self, f: &ast::SyntaxFieldInitializer) -> BodyFieldInitializer {
+        BodyFieldInitializer { name: Self::name(&f.name), value: self.expression(&f.value), shorthand: f.shorthand, resolution: PomResolution::Unresolved, span: f.span.0 }
     }
 
-    fn opt_expr(&mut self, e: &Option<Box<ast::Expr>>) -> Option<ExprId> {
-        e.as_ref().map(|e| self.expr(e))
+    fn optional_expression(&mut self, e: &Option<Box<ast::SyntaxExpression>>) -> Option<BodyExpressionId> {
+        e.as_ref().map(|e| self.expression(e))
     }
 
-    pub(crate) fn expr(&mut self, e: &ast::Expr) -> ExprId {
-        crate::stack::Stack::deep(|| self.expr_inner(e))
+    pub(crate) fn expression(&mut self, e: &ast::SyntaxExpression) -> BodyExpressionId {
+        crate::stack::Stack::deep(|| self.expression_inner(e))
     }
 
-    fn expr_inner(&mut self, e: &ast::Expr) -> ExprId {
+    fn expression_inner(&mut self, e: &ast::SyntaxExpression) -> BodyExpressionId {
         let kind = match &e.kind {
-            ast::ExprKind::Lit(l) => ExprKind::Lit(l.clone()),
-            ast::ExprKind::Path(p) => ExprKind::Path(self.path(p)),
-            ast::ExprKind::Unary { op, expr } => ExprKind::Unary { op: *op, expr: self.expr(expr) },
-            ast::ExprKind::Binary { op, lhs, rhs } => {
-                ExprKind::Binary { op: *op, lhs: self.expr(lhs), rhs: self.expr(rhs) }
+            ast::SyntaxExpressionKind::Literal(l) => BodyExpressionKind::Literal(l.clone()),
+            ast::SyntaxExpressionKind::Path(p) => BodyExpressionKind::Path(self.path(p)),
+            ast::SyntaxExpressionKind::Unary { op, expression: expr } => BodyExpressionKind::Unary { op: *op, expression: self.expression(expr) },
+            ast::SyntaxExpressionKind::Binary { op, left: lhs, right: rhs } => {
+                BodyExpressionKind::Binary { op: *op, left: self.expression(lhs), right: self.expression(rhs) }
             }
-            ast::ExprKind::Assign { op, lhs, rhs } => {
-                ExprKind::Assign { op: *op, lhs: self.expr(lhs), rhs: self.expr(rhs) }
+            ast::SyntaxExpressionKind::Assign { op, left: lhs, right: rhs } => {
+                BodyExpressionKind::Assign { op: *op, left: self.expression(lhs), right: self.expression(rhs) }
             }
-            ast::ExprKind::Cast { expr, ty } => ExprKind::Cast { expr: self.expr(expr), ty: self.ty(ty) },
-            ast::ExprKind::Call { callee, args, params } => ExprKind::Call {
-                callee: self.expr(callee),
-                args: args.iter().map(|a| self.arg(a)).collect(),
-                params: params.as_ref().map(|ps| ps.iter().map(|f| self.field_init(f)).collect()),
+            ast::SyntaxExpressionKind::Cast { expression: expr, value_type: ty } => BodyExpressionKind::Cast { expression: self.expression(expr), value_type: self.value_type(ty) },
+            ast::SyntaxExpressionKind::Call { callee, arguments: args, params } => BodyExpressionKind::Call {
+                callee: self.expression(callee),
+                arguments: args.iter().map(|a| self.argument(a)).collect(),
+                params: params.as_ref().map(|ps| ps.iter().map(|f| self.field_initializer(f)).collect()),
                 class: CallClass::Unclassified,
             },
-            ast::ExprKind::MethodCall { recv, method, generics, args } => ExprKind::MethodCall {
-                recv: self.expr(recv),
+            ast::SyntaxExpressionKind::MethodCall { receiver: recv, method, generics, arguments: args } => BodyExpressionKind::MethodCall {
+                receiver: self.expression(recv),
                 method: Self::name(method),
-                generics: generics.as_ref().map(|g| self.generic_args(g)),
-                args: args.iter().map(|a| self.arg(a)).collect(),
-                res: Resolution::Unresolved,
+                generics: generics.as_ref().map(|g| self.generic_arguments(g)),
+                arguments: args.iter().map(|a| self.argument(a)).collect(),
+                resolution: PomResolution::Unresolved,
             },
-            ast::ExprKind::Field { expr, name: n } => {
-                ExprKind::Field { expr: self.expr(expr), name: Self::name(n), res: Resolution::Unresolved }
+            ast::SyntaxExpressionKind::Field { expression: expr, name: n } => {
+                BodyExpressionKind::Field { expression: self.expression(expr), name: Self::name(n), resolution: PomResolution::Unresolved }
             }
-            ast::ExprKind::Index { expr, index } => ExprKind::Index { expr: self.expr(expr), index: self.expr(index) },
-            ast::ExprKind::Range { lo, hi, inclusive } => {
-                ExprKind::Range { lo: self.opt_expr(lo), hi: self.opt_expr(hi), inclusive: *inclusive }
+            ast::SyntaxExpressionKind::Index { expression: expr, index } => BodyExpressionKind::Index { expression: self.expression(expr), index: self.expression(index) },
+            ast::SyntaxExpressionKind::Range { low: lo, high: hi, inclusive } => {
+                BodyExpressionKind::Range { low: self.optional_expression(lo), high: self.optional_expression(hi), inclusive: *inclusive }
             }
-            ast::ExprKind::Paren(inner) => ExprKind::Paren(self.expr(inner)),
-            ast::ExprKind::Tuple(items) => ExprKind::Tuple(items.iter().map(|i| self.expr(i)).collect()),
-            ast::ExprKind::Array(items) => ExprKind::Array(items.iter().map(|i| self.expr(i)).collect()),
-            ast::ExprKind::ArrayRepeat { elem, len } => {
-                ExprKind::ArrayRepeat { elem: self.expr(elem), len: self.expr(len) }
+            ast::SyntaxExpressionKind::Parenthesized(inner) => BodyExpressionKind::Parenthesized(self.expression(inner)),
+            ast::SyntaxExpressionKind::Tuple(items) => BodyExpressionKind::Tuple(items.iter().map(|i| self.expression(i)).collect()),
+            ast::SyntaxExpressionKind::Array(items) => BodyExpressionKind::Array(items.iter().map(|i| self.expression(i)).collect()),
+            ast::SyntaxExpressionKind::ArrayRepeat { element: elem, len } => {
+                BodyExpressionKind::ArrayRepeat { element: self.expression(elem), len: self.expression(len) }
             }
-            ast::ExprKind::Struct { path, fields } => ExprKind::Struct {
+            ast::SyntaxExpressionKind::Struct { path, fields } => BodyExpressionKind::Struct {
                 path: self.path(path),
-                fields: fields.iter().map(|f| self.field_init(f)).collect(),
+                fields: fields.iter().map(|f| self.field_initializer(f)).collect(),
                 class: StructClass::Unclassified,
             },
-            ast::ExprKind::Block(b) => ExprKind::Block(self.block(b)),
-            ast::ExprKind::If { cond, then, else_ } => {
-                ExprKind::If { cond: self.expr(cond), then: self.block(then), else_: self.opt_expr(else_) }
+            ast::SyntaxExpressionKind::Block(b) => BodyExpressionKind::Block(self.block(b)),
+            ast::SyntaxExpressionKind::If { condition: cond, then, else_ } => {
+                BodyExpressionKind::If { condition: self.expression(cond), then: self.block(then), else_: self.optional_expression(else_) }
             }
-            ast::ExprKind::Let { pat, expr } => {
-                ExprKind::Let { pat: self.pat(pat, BindingOrigin::IfLet), expr: self.expr(expr) }
+            ast::SyntaxExpressionKind::Let { pattern: pat, expression: expr } => {
+                BodyExpressionKind::Let { pattern: self.pattern(pat, BindingOrigin::IfLet), expression: self.expression(expr) }
             }
-            ast::ExprKind::Match { scrutinee, arms } => ExprKind::Match {
-                scrutinee: self.expr(scrutinee),
+            ast::SyntaxExpressionKind::Match { scrutinee, arms } => BodyExpressionKind::Match {
+                scrutinee: self.expression(scrutinee),
                 arms: arms
                     .iter()
-                    .map(|a| Arm {
+                    .map(|a| BodyArm {
                         meta: self.meta(&a.meta),
-                        pat: self.pat(&a.pat, BindingOrigin::MatchArm),
-                        guard: a.guard.as_ref().map(|g| self.expr(g)),
-                        body: self.expr(&a.body),
+                        pattern: self.pattern(&a.pattern, BindingOrigin::MatchArm),
+                        guard: a.guard.as_ref().map(|g| self.expression(g)),
+                        body: self.expression(&a.body),
                         span: a.span.0,
                     })
                     .collect(),
             },
-            ast::ExprKind::While { cond, body } => ExprKind::While { cond: self.expr(cond), body: self.block(body) },
-            ast::ExprKind::Loop { body } => ExprKind::Loop { body: self.block(body) },
-            ast::ExprKind::For { pat, iter, body } => ExprKind::For {
-                pat: self.pat(pat, BindingOrigin::For),
-                iter: self.expr(iter),
+            ast::SyntaxExpressionKind::While { condition: cond, body } => BodyExpressionKind::While { condition: self.expression(cond), body: self.block(body) },
+            ast::SyntaxExpressionKind::Loop { body } => BodyExpressionKind::Loop { body: self.block(body) },
+            ast::SyntaxExpressionKind::For { pattern: pat, iter, body } => BodyExpressionKind::For {
+                pattern: self.pattern(pat, BindingOrigin::For),
+                iter: self.expression(iter),
                 body: self.block(body),
             },
-            ast::ExprKind::Break(v) => ExprKind::Break(self.opt_expr(v)),
-            ast::ExprKind::Continue => ExprKind::Continue,
-            ast::ExprKind::Return(v) => ExprKind::Return(self.opt_expr(v)),
-            ast::ExprKind::Closure { params, ret, body } => ExprKind::Closure {
+            ast::SyntaxExpressionKind::Break(v) => BodyExpressionKind::Break(self.optional_expression(v)),
+            ast::SyntaxExpressionKind::Continue => BodyExpressionKind::Continue,
+            ast::SyntaxExpressionKind::Return(v) => BodyExpressionKind::Return(self.optional_expression(v)),
+            ast::SyntaxExpressionKind::Closure { params, return_type: ret, body } => BodyExpressionKind::Closure {
                 params: params
                     .iter()
-                    .map(|p| ClosureParam {
-                        pat: self.pat(&p.pat, BindingOrigin::ClosureParam),
-                        ty: p.ty.as_ref().map(|t| self.ty(t)),
+                    .map(|p| BodyClosureParam {
+                        pattern: self.pattern(&p.pattern, BindingOrigin::ClosureParam),
+                        value_type: p.value_type.as_ref().map(|t| self.value_type(t)),
                         span: p.span.0,
                     })
                     .collect(),
-                ret: ret.as_ref().map(|t| self.ty(t)),
-                body: self.expr(body),
+                return_type: ret.as_ref().map(|t| self.value_type(t)),
+                body: self.expression(body),
             },
-            ast::ExprKind::Try(inner) => ExprKind::Try(self.expr(inner)),
-            ast::ExprKind::Error => ExprKind::Error,
+            ast::SyntaxExpressionKind::Try(inner) => BodyExpressionKind::Try(self.expression(inner)),
+            ast::SyntaxExpressionKind::Error => BodyExpressionKind::Error,
         };
-        self.design.push_expr(ExprNode { kind, span: e.span.0, owner: self.owner })
+        self.design.push_expression(ExpressionNode { kind, span: e.span.0, owner: self.owner })
     }
 
     // ---- statements -----------------------------------------------------------------------
 
-    pub(crate) fn block(&mut self, b: &ast::Block) -> BlockNode {
-        BlockNode { stmts: b.stmts.iter().map(|s| self.stmt(s)).collect(), span: b.span.0 }
+    pub(crate) fn block(&mut self, b: &ast::SyntaxBlock) -> BlockNode {
+        BlockNode { statements: b.statements.iter().map(|s| self.statement(s)).collect(), span: b.span.0 }
     }
 
     /// A `Reaction` declaration as the last child of the owner.
-    pub(crate) fn reaction(&mut self, r: &ast::Reaction, span: crate::msl::Span) -> DeclId {
-        let id = self.new_declaration(DeclKind::Error, None, span, false);
-        let data = self.within(id, |lw| ReactionData { event: lw.expr(&r.event), body: lw.block(&r.body) });
-        self.design.decl_mut(id).kind = DeclKind::Reaction(data);
+    pub(crate) fn reaction(&mut self, r: &ast::SyntaxReaction, span: crate::msl::Span) -> DeclarationId {
+        let id = self.new_declaration(DeclarationKind::Error, None, span, false);
+        let data = self.within(id, |lw| ReactionData { event: lw.expression(&r.event), body: lw.block(&r.body) });
+        self.design.declaration_mut(id).kind = DeclarationKind::Reaction(data);
         id
     }
 
-    pub(crate) fn stmt(&mut self, s: &ast::Stmt) -> StmtId {
+    pub(crate) fn statement(&mut self, s: &ast::SyntaxStatement) -> BodyStatementId {
         let meta = self.meta(&s.meta);
         let kind = match &s.kind {
-            ast::StmtKind::Let { pat, ty, init, else_ } => StmtKind::Let {
-                pat: self.pat(pat, BindingOrigin::Local),
-                ty: ty.as_ref().map(|t| self.ty(t)),
-                init: init.as_ref().map(|e| self.expr(e)),
+            ast::SyntaxStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ } => BodyStatementKind::Let {
+                pattern: self.pattern(pat, BindingOrigin::Local),
+                value_type: ty.as_ref().map(|t| self.value_type(t)),
+                initial_value: init.as_ref().map(|e| self.expression(e)),
                 else_: else_.as_ref().map(|b| self.block(b)),
             },
-            ast::StmtKind::Expr { expr, semi } => StmtKind::Expr { expr: self.expr(expr), semi: *semi },
-            ast::StmtKind::Item(item) => StmtKind::Item(self.item(item)),
-            ast::StmtKind::Contribution { lhs, rhs } => {
-                StmtKind::Contribution { lhs: self.expr(lhs), rhs: self.expr(rhs) }
+            ast::SyntaxStatementKind::Expression { expression: expr, semi } => BodyStatementKind::Expression { expression: self.expression(expr), semi: *semi },
+            ast::SyntaxStatementKind::Item(item) => BodyStatementKind::Item(self.item(item)),
+            ast::SyntaxStatementKind::Contribution { left: lhs, right: rhs } => {
+                BodyStatementKind::Contribution { left: self.expression(lhs), right: self.expression(rhs) }
             }
-            ast::StmtKind::Commit { place, value, after } => StmtKind::Commit {
-                place: self.expr(place),
-                value: self.expr(value),
-                after: after.as_ref().map(|e| self.expr(e)),
+            ast::SyntaxStatementKind::Commit { place, value, after } => BodyStatementKind::Commit {
+                place: self.expression(place),
+                value: self.expression(value),
+                after: after.as_ref().map(|e| self.expression(e)),
             },
-            ast::StmtKind::Empty => StmtKind::Empty,
-            ast::StmtKind::Signal { name: ident, ty, init } => {
+            ast::SyntaxStatementKind::Empty => BodyStatementKind::Empty,
+            ast::SyntaxStatementKind::Signal { name: ident, value_type: ty, initial_value: init } => {
                 // The declaration is pushed first so its type and initial
                 // value are owned by it.
-                let id = self.new_declaration(DeclKind::Error, Some(ident), s.span.0, false);
+                let id = self.new_declaration(DeclarationKind::Error, Some(ident), s.span.0, false);
                 let data = self.within(id, |lw| SignalData {
-                    ty: lw.ty(ty),
-                    init: init.as_ref().map(|e| lw.expr(e)),
+                    value_type: lw.value_type(ty),
+                    initial_value: init.as_ref().map(|e| lw.expression(e)),
                 });
-                self.design.decl_mut(id).kind = DeclKind::Signal(data);
-                StmtKind::Signal(id)
+                self.design.declaration_mut(id).kind = DeclarationKind::Signal(data);
+                BodyStatementKind::Signal(id)
             }
-            ast::StmtKind::Reaction(r) => StmtKind::Reaction(self.reaction(r, s.span.0)),
+            ast::SyntaxStatementKind::Reaction(r) => BodyStatementKind::Reaction(self.reaction(r, s.span.0)),
         };
-        self.design.push_stmt(StmtNode { meta, kind, span: s.span.0, owner: self.owner })
+        self.design.push_statement(StatementNode { meta, kind, span: s.span.0, owner: self.owner })
     }
 }

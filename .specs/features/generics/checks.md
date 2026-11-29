@@ -329,7 +329,7 @@ Proof: run typesmodel | test an_unreached_generic_module_with_an_error_fails_the
 Proof: run interp | test each_generics_form_is_refused_by_name ... ok
 
 **C78** - The forms of phases D and E stay `P0001` naming the form. (GN-29, AC 2; T81)
-Proof: run typesgen | test phase_d_and_e_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C81** - `GAPS.md` drops L70, L69, S3, L30 and L31 in the commits that close them. (GN-31, AC 1; T54, T58, T71, T82) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
 Proof: run ledger | test every_retired_check_is_recorded ... ok
@@ -345,7 +345,7 @@ Proof: run bookcheatsheet | test the_body_items_card_runs_with_its_generation ..
 Proof: run bookcorestd | test the_register_with_a_setup_check_runs ... ok
 Proof: run bookmodules | test the_lowpass_module_runs_over_the_generic_integrator ... ok
 Proof: run bookmodules | test the_pi_controller_runs_with_its_generic_idt ... ok
-Proof: run galleries | test the_fences_generics_phase_c_lifted_are_checked ... ok
+Proof: run galleries | test galleries::the_generic_module_fences_are_checked ... ok
 Proof: run bookinventory | test refused_rows_and_gaps_section_11_agree ... ok
 
 **C83** - A chain of growing module arguments is `E0341` naming the module. (Edge case; T65)
@@ -461,7 +461,7 @@ Proof: run elabcarrarr | test a_loop_of_definitions_through_elements_is_e0339_na
 
 **C87** - `Name { params }` and `Name::<G> { params }` as a `const`, a param value or a function result give a value of the module's type. (GN-21, AC 1; T84, T85)
 Proof: run typestempl | test a_template_is_a_value_of_its_modules_type ... ok
-Proof: run elabtempl | test templates_fold_from_consts_functions_and_two_levels_of_params ... ok
+Proof: run elabgen | test templates::templates_fold_from_constants_functions_and_two_levels_of_params ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_names_its_arguments ... ok
 Proof: run elabtempl | test two_templates_of_one_generic_module_with_different_arguments_are_two_values ... ok
 Proof: run elabtempl | test a_template_of_a_generic_module_obeys_its_where_and_names_its_missing_arguments ... ok
@@ -492,7 +492,7 @@ Proof: run elabtempl | test a_binning_function_places_the_module_it_chooses ... 
 Proof: run srctempl | test binning_places_the_chosen_model ... ok
 
 **C94** - A module whose port types and directions match `P` fits `C: Fn(P)`, names not counting. (GN-23, AC 1; T88, T92)
-Proof: run typestempl | test a_module_whose_ports_match_fits_fn_p_names_not_counting ... ok
+Proof: run typesgen | test templates::a_module_whose_ports_match_fits_fn_parameter_names_not_counting ... ok
 Proof: run srctempl | test a_memory_bank_places_its_cell_template ... ok
 Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_template_param ... ok
 
@@ -500,9 +500,9 @@ Proof: run typestempl | test a_fn_bounded_parameter_is_inferred_from_its_templat
 Proof: run typestempl | test a_module_whose_ports_differ_is_e0360_naming_the_first ... ok
 
 **C96** - `inst.name` through a template-typed param resolves against the concrete module, in the module that places the template and from its parent, `E0343` for a missing or private item; an item of any kind (a `pub` param, a `pub let`, a carrier) is read as a value with the type its context wants, checked against the concrete item at elaboration (`E0180` naming both; `E0181` where no context gives one: a method's receiver, the operand of `as`, a `let` with no type that nothing reads, fix round 3 findings 14 and 15), also from the parent (`bank.c0.cs`) and at a generated iteration (`bank.cells[1].cs`); an out-of-range generated cell is `E0342` naming its element and the length of its own loop. (GN-23, AC 3; T91; fix rounds 1 and 2, L78) (retired by code-clarity T10: a pin on a sentence of a tracking file; the tracking file is not behaviour)
-Proof: run elabtempl | test inst_name_through_a_template_param_reads_the_concrete_module ... ok
+Proof: run elabgen | test templates::instance_name_through_a_template_param_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_missing_item_through_a_template_param_is_e0343 ... ok
-Proof: run elabtempl | test inst_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
+Proof: run elabgen | test templates::instance_name_in_the_module_that_places_the_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_reads_the_concrete_module ... ok
 Proof: run elabtempl | test a_non_node_item_through_a_template_of_another_type_is_e0180_at_elaboration ... ok
 Proof: run elabtempl | test a_generated_cells_param_reads_the_iteration_its_indexes_name ... ok
@@ -530,7 +530,7 @@ Proof: run elabimplicit | test the_temperature_call_lowers_to_the_run_read_and_n
 Proof: run srcimplicit | test nothing_set_reads_none ... ok
 
 **C99** - `multiplicity()` is a stdlib function, `simparam("multiplicity")`, with `DEFAULT_MULTIPLICITY = 1.0` beside it: no core row, no dedicated key, flag or check, no environment read (`E0802` for it withdrawn; user decision 2026-11-23). (GN-24, AC 3, AC 6; T99)
-Proof: run typesimplicit | test multiplicity_is_a_stdlib_function_over_simparam ... ok
+Proof: run typesimplicit | test implicit::multiplicity_is_a_standard_library_function_over_simparam ... ok
 Proof: run elabimplicit | test multiplicity_lowers_to_the_session_parameter ... ok
 Proof: run elabimplicit | test a_function_that_reaches_the_session_parameter_at_any_depth_reads_it_in_the_body ... ok
 
@@ -545,7 +545,7 @@ Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run bookanalog | test the_temperature_listings_run_with_the_ambient_fallback ... ok
 
 **C102** - `m` and `dtemp` are ordinary names: no implicit param exists. (GN-25, AC 3; T94, T97) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
-Proof: run typesimplicit | test m_and_dtemp_are_ordinary_names ... ok
+Proof: run typesimplicit | test implicit::multiplicity_and_dtemp_are_ordinary_names ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 Proof: run ledger | test every_retired_check_is_recorded ... ok
 
@@ -669,7 +669,7 @@ Proof: run tcontrol | test a_function_value_returned_by_a_function_compiles_and_
 Proof: run typestempl | test a_bare_module_name_used_as_a_value_is_its_template_with_every_default ... ok
 Proof: run elabtempl | test a_bare_module_name_used_as_a_value_places_its_template_with_every_default ... ok
 Proof: run srctempl | test a_bare_module_name_places_its_template_with_every_default ... ok
-Proof: run typesgen | test phase_d_and_e_forms_stay_p0001_by_name ... ok
+Proof: run typesgen | test generics::a_form_a_later_phase_delivers_stays_p0001_by_name ... ok
 
 **C163** - A template choice whose arms name two modules is one `E0180`; a call through the `let` that holds it adds no diagnostic, and a value of a module's type is never called "no function and no template". (§1.5.4, §8.4.4; fix round 15, finding 37)
 Proof: run typestempl | test a_choice_of_two_modules_is_one_e0180_and_its_call_adds_none ... ok

@@ -10,17 +10,17 @@ use super::composite::CompositeKind;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elab::value::tables::{HexText, TableFault, TableText};
-use crate::pom::{ConstData, DeclKind, ExprId, ExprKind, Resolution};
-use crate::types::{Intrinsic, Length, Ty};
+use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::types::{Intrinsic, Length, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `parse_table(text)` or `parse_hex(text)` at `expr`, the array its type says: `E0614` when the text does not
     /// fit that type, `E0706` when it is not in the format (`ConstFault::Table`).
-    pub(super) fn parse_array(&mut self, expr: ExprId, intrinsic: Intrinsic, args: &[ExprId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn parse_array(&mut self, expr: BodyExpressionId, intrinsic: Intrinsic, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let [text_expr] = args else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
         };
-        let Some(Ty::Array(element, length)) = self.typed(expr) else {
+        let Some(CheckedType::Array(element, length)) = self.typed(expr) else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserWhoseArrayTypeCheckerDidNot));
         };
         let (source, text) = self.text_of(*text_expr, bindings)?;
@@ -28,10 +28,10 @@ impl ConstEval<'_, '_> {
             Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?,
             Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
         };
-        let table = |fault: TableFault| ConstFault::Table { expr, code: fault.code, message: fault.message };
+        let table = |fault: TableFault| ConstFault::Table { expression: expr, code: fault.code, message: fault.message };
         let elements: Vec<TypeConstant> = match (intrinsic, &*element) {
-            (Intrinsic::ParseTable, Ty::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
-            (Intrinsic::ParseTable, Ty::Tuple(parts)) => {
+            (Intrinsic::ParseTable, CheckedType::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
+            (Intrinsic::ParseTable, CheckedType::Tuple(parts)) => {
                 let rows = TableText::new(&source, &text).rows(parts.len(), count).map_err(table)?;
                 rows.into_iter().map(|row| self.make(CompositeKind::Tuple, row.into_iter().map(|value| TypeConstant::Real(IrReal::new(value))).collect())).collect()
             }
@@ -47,16 +47,16 @@ impl ConstEval<'_, '_> {
     }
 
     /// The text `expr` stands for, for a caller outside the evaluator (the control string of a `table_model`).
-    pub(in crate::elab) fn text_of_expression(&mut self, expr: ExprId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
+    pub(in crate::elab) fn text_of_expression(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
         self.text_of(expr, bindings)
     }
 
     /// The text `expr` stands for and how a diagnostic names it: an `include_str` (the resolved file), a `const`
     /// that holds one, or a string literal.
-    fn text_of(&mut self, expr: ExprId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
-        match self.design.expr_node(expr).kind.clone() {
-            ExprKind::Paren(inner) => self.text_of(inner, bindings),
-            ExprKind::Lit(lit) => match lit.str_value() {
+    fn text_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
+        match self.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Parenthesized(inner) => self.text_of(inner, bindings),
+            BodyExpressionKind::Literal(lit) => match lit.str_value() {
                 Some(text) => Ok(("a string literal".to_string(), Arc::from(text))),
                 None => Err(ConstFault::refused(expr, ConstantForm::StringWithUndefinedEscape)),
             },
@@ -64,15 +64,15 @@ impl ConstEval<'_, '_> {
                 let Some(path) = self.design.included_path(expr).and_then(|literal| literal.str_value()) else {
                     return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
                 };
-                let owner = self.design.decl_data(self.design.expr_node(expr).owner).file;
+                let owner = self.design.declaration_data(self.design.expression_node(expr).owner).file;
                 let source = self.design.file_data(owner).path.clone();
-                let text = self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expr, fault })?;
+                let text = self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })?;
                 Ok((format!("`{path}`"), text))
             }
-            ExprKind::Path(_) => match self.path_target(expr) {
-                Some(decl) if matches!(&self.design.decl_data(decl).kind, DeclKind::Const(ConstData { value: Some(_), .. })) => {
-                    let DeclKind::Const(ConstData { value: Some(value), .. }) = &self.design.decl_data(decl).kind else {
-                        return Err(ConstFault::NoValue { decl });
+            BodyExpressionKind::Path(_) => match self.path_target(expr) {
+                Some(decl) if matches!(&self.design.declaration_data(decl).kind, DeclarationKind::Const(ConstData { value: Some(_), .. })) => {
+                    let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &self.design.declaration_data(decl).kind else {
+                        return Err(ConstFault::NoValue { declaration: decl });
                     };
                     let value = *value;
                     self.text_of(value, bindings)
@@ -84,10 +84,10 @@ impl ConstEval<'_, '_> {
     }
 
     /// The declaration a path expression names, if it names one.
-    fn path_target(&self, expr: ExprId) -> Option<crate::pom::DeclId> {
-        let ExprKind::Path(path) = &self.design.expr_node(expr).kind else { return None };
-        match self.design.path_node(*path).segments.last().map(|segment| segment.res) {
-            Some(Resolution::Decl(decl)) => Some(decl),
+    fn path_target(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
+        match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+            Some(PomResolution::Declaration(decl)) => Some(decl),
             _ => None,
         }
     }

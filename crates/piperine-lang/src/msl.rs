@@ -16,5 +16,5 @@ pub mod span;
 
 pub use diag::Diagnostic;
 pub use lexer::Lexer;
-pub use print::Printer;
+pub use print::SyntaxPrinter;
 pub use span::Span;

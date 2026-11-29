@@ -5,8 +5,8 @@
 //! refusals of control, `analog`, arithmetic and `derive` are asked of `Quad` and of the library's own `Logic<4>`.
 
 
-use piperine_lang::pom::{BUILTINS, DeclKind, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::pom::{BUILTINS, DeclarationKind, Reflect};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
 /// A four-state value of four levels as two planes, with the operators of H.10 written as the library writes
@@ -76,7 +76,7 @@ impl Subject {
     }
 
     /// The type of the `let` binding `name` of `body` over the stand-in, which must check clean.
-    fn local_type(body: &str, name: &str) -> Ty {
+    fn local_type(body: &str, name: &str) -> CheckedType {
         CheckedSource::local_type(&CheckedSource::source(QUAD, body), name)
     }
 
@@ -85,7 +85,7 @@ impl Subject {
         let src = CheckedSource::source("", body);
         let design = CheckedSource::standard_design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}\n{src}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
-        let binding = CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclKind::Binding(_)));
+        let binding = CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclarationKind::Binding(_)));
         types.local(binding).unwrap_or_else(|| panic!("`{name}` has no type")).source_name(&design)
     }
 }
@@ -110,7 +110,7 @@ fn an_operator_on_a_struct_is_its_impl_function_and_takes_its_out() {
     // names, a `Quad` here, not a `bool`
     let body = "let q = quad(); let a = q & q; let b = q | q; let c = q ^ q; let d = !q; let e = q << 1; let f = q == q; let g = q != q;";
     let wanted = Subject::local_type(body, "q");
-    assert!(matches!(wanted, Ty::Struct(_)), "`quad()` is a struct: {wanted:?}");
+    assert!(matches!(wanted, CheckedType::Struct(_)), "`quad()` is a struct: {wanted:?}");
     for name in ["a", "b", "c", "d", "e", "f", "g"] {
         assert_eq!(Subject::local_type(body, name), wanted, "`{name}` is the `Out` of its `impl`, a `Quad`");
     }

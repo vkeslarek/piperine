@@ -6,12 +6,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::{DeclId, ElementNaming};
+use crate::pom::{DeclarationId, ElementNaming};
 
 use super::CarrierTyping;
 use super::element_target::Element;
 use crate::types::ty::Length;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The carriers whose element coverage or drive overlaps the checker cannot judge, because a length is generic or a
 /// param, or a drive is written inside generation: each instance is judged by the elaborator, where lengths, generation
@@ -19,14 +19,14 @@ use crate::types::Ty;
 #[derive(Debug, Clone, Default)]
 pub(in crate::types) struct DeferredCoverage {
     /// Carriers with no initial value whose type has no `Default` and that a constant element drive names in part (`E0187`).
-    pub(in crate::types) missing_initial: BTreeSet<DeclId>,
+    pub(in crate::types) missing_initial: BTreeSet<DeclarationId>,
     /// Carriers with an initial value that `out` ports of children hold in part (`E0223` once every element is handed).
-    pub(in crate::types) handed_initial: BTreeSet<DeclId>,
+    pub(in crate::types) handed_initial: BTreeSet<DeclarationId>,
     /// Carriers with an initial value that undelayed element definitions name in part (`E0338` once every element is defined).
-    pub(in crate::types) defined_initial: BTreeSet<DeclId>,
+    pub(in crate::types) defined_initial: BTreeSet<DeclarationId>,
     /// Carriers a drive of which reaches elements only the elaborator folds: their overlaps (`E0335`, `E0221`, `E0220`)
     /// are judged per instance.
-    pub(in crate::types) overlaps: BTreeSet<DeclId>,
+    pub(in crate::types) overlaps: BTreeSet<DeclarationId>,
 }
 
 /// Which elements of one carrier a set of drives names, in row-major order for nested arrays.
@@ -45,10 +45,10 @@ pub(crate) struct ElementCoverage {
 
 impl ElementCoverage {
     /// The coverage of the carrier of type `held` with no drive yet.
-    pub(in crate::types) fn of(held: &Ty) -> Self {
+    pub(in crate::types) fn of(held: &CheckedType) -> Self {
         let mut total = Some(1u64);
         let mut at = held;
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             total = match (total, length) {
                 (Some(size), Length::Fixed(count)) => size.checked_mul(*count),
                 _ => None,
@@ -137,12 +137,12 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn defer_unfolded_overlaps(&mut self) {
         let drives = self.state.carriers.book.elements.iter().map(|(carrier, element, _, _)| (*carrier, *element));
         let handed = self.state.carriers.book.handed.iter().map(|(carrier, element, _, _)| (*carrier, *element));
-        let unfolded: Vec<DeclId> = drives.chain(handed).filter(|(_, element)| *element == Element::Unfolded).map(|(carrier, _)| carrier).collect();
+        let unfolded: Vec<DeclarationId> = drives.chain(handed).filter(|(_, element)| *element == Element::Unfolded).map(|(carrier, _)| carrier).collect();
         self.state.result.deferred_coverage.overlaps.extend(unfolded);
     }
 
     /// The elements of `decl` (of type `held`) an undelayed definition names.
-    pub(super) fn undelayed_coverage(&self, decl: DeclId, held: &Ty) -> ElementCoverage {
+    pub(super) fn undelayed_coverage(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
         let mut coverage = ElementCoverage::of(held);
         if self.state.carriers.book.undelayed.contains(&decl) {
             coverage.cover(Element::Whole);
@@ -157,7 +157,7 @@ impl CarrierTyping<'_, '_> {
 
     /// The elements of `decl` a driver specifies the value of: an undelayed definition, an `out` port of a child it is
     /// handed to, or a drive refused as unsupported (the refusal is the diagnostic, no second one for the carrier).
-    pub(in crate::types) fn driven_coverage(&self, decl: DeclId, held: &Ty) -> ElementCoverage {
+    pub(in crate::types) fn driven_coverage(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
         let mut coverage = self.undelayed_coverage(decl, held);
         if self.state.carriers.book.refused.contains(&decl) {
             coverage.cover(Element::Whole);
@@ -172,8 +172,8 @@ impl CarrierTyping<'_, '_> {
 
     /// `E0338` for an array of carriers with an initial value whose every element an undelayed definition names: the
     /// initial value would apply to no element (§8.2.21). With an element left, the initial value is that element's.
-    pub(in crate::types) fn initial_values_under_element_definitions(&mut self, children: &[DeclId]) {
-        let defined: BTreeSet<DeclId> = self.state.carriers.book.undelayed_elements.iter().map(|(carrier, _, _)| *carrier).collect();
+    pub(in crate::types) fn initial_values_under_element_definitions(&mut self, children: &[DeclarationId]) {
+        let defined: BTreeSet<DeclarationId> = self.state.carriers.book.undelayed_elements.iter().map(|(carrier, _, _)| *carrier).collect();
         for decl in children.iter().copied().filter(|decl| defined.contains(decl)) {
             let Some(held) = self.state.result.carriers.get(&decl).cloned() else { continue };
             if !self.has_initial(decl) {
@@ -188,7 +188,7 @@ impl CarrierTyping<'_, '_> {
                 continue;
             }
             let Some((_, _, span)) = self.state.carriers.book.undelayed_elements.iter().find(|(carrier, _, _)| *carrier == decl).copied() else { continue };
-            let data = self.state.design.decl_data(decl);
+            let data = self.state.design.declaration_data(decl);
             let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let message = format!("`{name}` has an initial value and an undelayed definition of every element: the definitions would replace it in the microstep that commits them (§8.2.21)");
             self.coded(data.file, "E0338", span, message, "initial value under an undelayed definition");

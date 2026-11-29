@@ -372,17 +372,17 @@ fn an_override_of_a_key_param_lowers_its_variant() {
     // param `short` selects the variant of that value at that instance, whatever its default: the body
     // is `Sw~short=0.0` with a flow branch and the instance holds 0. A binding of a param that is no key
     // is ignored by the elaborator, and a relative path names the same instance.
-    use piperine_lang::elab::{Elaborator, Overrides};
+    use piperine_lang::elab::{Elaborator, StructuralOverrides};
     let src = format!("{SWITCH}module Top() {{ signal s: Electrical; let m = Sw {{ }}(s, gnd); }}");
     let design = SourceElaboration::design(&src);
     for entry in ["Top.m.short", "m.short"] {
-        let ir = Elaborator::new(&design).run_with("Top", &Overrides::new(&[(entry.to_string(), 0.0)])).expect("elaborates");
+        let ir = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[(entry.to_string(), 0.0)])).expect("elaborates");
         let m = ir.instance_at("Top.m").expect("m");
         assert_eq!(m.body().name(), "Sw~short=0.0", "{entry}");
         assert_eq!(m.body().branches()[0].kind, BranchKind::Flow, "{entry}");
         assert_eq!(m.param(0), Some(&piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), "{entry}");
     }
-    let plain = Elaborator::new(&design).run_with("Top", &Overrides::new(&[("Top.m.nothing".to_string(), 0.0)])).expect("elaborates");
+    let plain = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[("Top.m.nothing".to_string(), 0.0)])).expect("elaborates");
     assert_eq!(plain.instance_at("Top.m").expect("m").body().name(), "Sw~short=1.0", "the default variant: the binding names no key param");
     assert_eq!(StructureReading::body_names(&Elaborator::new(&design).run("Top").expect("elaborates")), StructureReading::body_names(&plain));
 }
@@ -468,7 +468,7 @@ fn a_zero_potential_enabled_through_a_value_input_merges_the_nodes() {
 }
 
 #[test]
-fn the_stdlib_idt_is_the_generic_module_at_its_default_nature() {
+fn the_standard_library_idt_is_the_generic_module_at_its_default_nature() {
     // AS-05 AC 1 (Q2), generics T71: the stdlib `idt` of section 22.2.8 is generic (`idt<S: Nature = State>`) and is
     // placed at its default nature: its `signal y: S` is a node of `State` hoisted into the placing body
     let src = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> idt(1.0, 0.0); }";

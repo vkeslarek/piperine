@@ -22,7 +22,7 @@ use super::comments::{Anchor, Attached, Comment, Comments};
 use super::diag::Diagnostic;
 use super::lexer::Lexer;
 use super::parser::SourceParser;
-use super::print::{Close, Hooks, Printer, Shape};
+use super::print::{Close, Hooks, SyntaxPrinter, SyntaxShape};
 use super::span::Span;
 
 /// Formats MSL source text.
@@ -43,7 +43,7 @@ impl Formatter {
             return Err(vec![Formatter::internal(c.span, "the formatter found no place for this comment")]);
         }
         let placement = Placement::new(src, comments.list(), &attached);
-        let text = Printer::new(&placement).file(&parsed.file);
+        let text = SyntaxPrinter::new(&placement).file(&parsed.file);
         let printed = placement.printed.into_inner();
         if let Some((c, n)) = comments.list().iter().zip(printed).find(|(_, n)| *n != 1) {
             let what = if n == 0 { "lost" } else { "repeated" };
@@ -89,7 +89,7 @@ impl Formatter {
 /// The hooks that put comments back where [`Attached`] anchors them, and
 /// count how often each comment is printed.
 struct Placement<'a> {
-    src: &'a str,
+    source: &'a str,
     comments: &'a [Comment],
     attached: &'a Attached,
     /// The source with every comment byte replaced by `c`: whitespace outside comments.
@@ -108,7 +108,7 @@ impl<'a> Placement<'a> {
         for c in comments {
             mask[c.span.range()].fill(b'c');
         }
-        let (tokens, _) = Lexer::lex(src);
+        let (tokens, _) = Lexer::tokenize(src);
         let protected = tokens
             .iter()
             .map(|(_, s)| *s)
@@ -116,7 +116,7 @@ impl<'a> Placement<'a> {
             .filter(|s| src[s.range()].contains('\n'))
             .collect();
         let mut placement = Placement {
-            src,
+            source: src,
             comments,
             attached,
             mask,
@@ -148,7 +148,7 @@ impl<'a> Placement<'a> {
     /// The text of comment `i`, counted as printed.
     fn comment(&self, i: usize) -> String {
         self.printed.borrow_mut()[i] += 1;
-        Printer::escape(&self.comments[i].text)
+        SyntaxPrinter::escape(&self.comments[i].text)
     }
 
     /// The source text of the node at `extent`, re-indented: every line after
@@ -156,7 +156,7 @@ impl<'a> Placement<'a> {
     /// trailing whitespace outside comments; line breaks inside a string or a
     /// comment are kept as written.
     fn reindented(&self, extent: Span) -> String {
-        let src = self.src;
+        let src = self.source;
         let line_start = src[..extent.start].rfind('\n').map_or(0, |i| i + 1);
         let base = src[line_start..].chars().take_while(|c| *c == ' ' || *c == '\t').count();
         let inner = |at: usize| self.protected.iter().any(|s| s.start < at && at < s.end);
@@ -181,7 +181,7 @@ impl<'a> Placement<'a> {
             if self.protected.iter().chain(self.comments.iter().map(|c| &c.span)).any(|s| s.start < line.end && to < s.end) {
                 to = line.end;
             }
-            out.push(Printer::escape(&src[from..to]));
+            out.push(SyntaxPrinter::escape(&src[from..to]));
         }
         out.join("\n")
     }
@@ -200,10 +200,10 @@ impl Hooks for Placement<'_> {
         Some(self.reindented(extent))
     }
 
-    fn around(&self, extent: Span, text: String, prev: Option<Span>, shape: Shape) -> String {
-        let blanks = shape != Shape::List;
+    fn around(&self, extent: Span, text: String, prev: Option<Span>, shape: SyntaxShape) -> String {
+        let blanks = shape != SyntaxShape::List;
         let mut out = String::new();
-        let mut cursor = if shape == Shape::Lines { prev.map(|p| p.end) } else { None };
+        let mut cursor = if shape == SyntaxShape::Lines { prev.map(|p| p.end) } else { None };
         for &i in self.before.get(&extent).into_iter().flatten() {
             let c = &self.comments[i];
             if blanks && cursor.is_some_and(|at| self.blank(at, c.span.start)) {
@@ -224,13 +224,13 @@ impl Hooks for Placement<'_> {
         out
     }
 
-    fn inside(&self, close: Close, kids: &[Span], shape: Shape) -> Vec<String> {
+    fn inside(&self, close: Close, kids: &[Span], shape: SyntaxShape) -> Vec<String> {
         let Some(at) = self.attached.close(close) else { return Vec::new() };
         let mut cursor = kids.last().map(|k| k.end);
         let mut lines = Vec::new();
         for &i in self.inside.get(&at).into_iter().flatten() {
             let c = &self.comments[i];
-            let gap = shape != Shape::List && cursor.is_some_and(|from| self.blank(from, c.span.start));
+            let gap = shape != SyntaxShape::List && cursor.is_some_and(|from| self.blank(from, c.span.start));
             lines.push(format!("{}{}", if gap { "\n" } else { "" }, self.comment(i)));
             cursor = Some(c.span.end);
         }

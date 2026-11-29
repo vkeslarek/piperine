@@ -6,30 +6,30 @@
 use super::DigitalLowering;
 use piperine_ir::{Statement, StatementId as LoweredStmt};
 
-use crate::elab::elaborator::Scope;
-use crate::pom::ExprId;
+use crate::elab::elaborator::ElaboratorScope;
+use crate::pom::BodyExpressionId;
 
 impl DigitalLowering<'_, '_, '_> {
     /// `place <- value [after delay];`, appended to `out`; `false` after a diagnostic. The
     /// checker allows a commit in a reaction body only.
-    pub(in crate::elab) fn lower_commit(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, place: ExprId, value: ExprId, after: Option<ExprId>) -> bool {
+    pub(in crate::elab) fn lower_commit(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) -> bool {
         let target = self.place_target(scope, place);
         if let Some(target) = &target {
-            self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expr_node(place).span);
+            self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
         }
-        let wanted = target.as_ref().map(|t| t.ty.clone());
+        let wanted = target.as_ref().map(|t| t.value_type.clone());
         let value = match &wanted {
             Some(ty) => self.values().lower_stored(scope, value, ty),
-            None => self.values().lower_expr(scope, value),
+            None => self.values().lower_expression(scope, value),
         };
         let after = match after {
-            Some(after) => self.values().lower_expr(scope, after).map(Some),
+            Some(after) => self.values().lower_expression(scope, after).map(Some),
             None => Some(None),
         };
         match (target, value, after) {
             (Some(target), Some(value), Some(after)) => {
                 self.state.digital.structure.committed.insert(target.carrier);
-                out.push(self.stmt(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
+                out.push(self.statement(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
                 true
             }
             _ => false,
