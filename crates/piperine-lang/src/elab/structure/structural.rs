@@ -473,7 +473,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut found = Vec::new();
         for index in 0..self.state.design.expression_count() {
             let expr = BodyExpressionId(index as u32);
-            if !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::Ty::Node(_) | crate::types::Ty::AnyNode)) {
+            if !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
                 continue;
             }
             match &self.state.design.expression_node(expr).kind {
@@ -533,8 +533,8 @@ impl StructureLowering<'_, '_, '_> {
         let mut found = Vec::new();
         for child in &self.state.design.declaration_data(module).children {
             let Some(mut at) = self.state.types.carrier_array(*child).or_else(|| self.state.types.node_array(*child)) else { continue };
-            while let crate::types::Ty::Array(element, length) = at {
-                if let crate::types::Length::Generic(crate::types::ConstTerm::Expr(expr)) = length {
+            while let crate::types::CheckedType::Array(element, length) = at {
+                if let crate::types::Length::Generic(crate::types::ConstTerm::Expression(expr)) = length {
                     found.extend(ParamReads::new(self.state.design, self.state.types).of(*expr).into_iter().flatten());
                 }
                 at = element;
@@ -584,7 +584,7 @@ impl StructureLowering<'_, '_, '_> {
         for call in &data.instances {
             let Some(instantiation) = self.state.types.instantiation(*call) else { continue };
             for argument in &instantiation.arguments {
-                if let crate::types::GenericValue::Const(crate::types::ConstTerm::Expr(expr)) = argument {
+                if let crate::types::GenericValue::Const(crate::types::ConstTerm::Expression(expr)) = argument {
                     found.extend(ParamReads::new(self.state.design, self.state.types).of(*expr).into_iter().flatten());
                 }
             }

@@ -15,7 +15,7 @@ use crate::types::RecordArgument;
 
 use crate::types::check::Context;
 use super::ModuleTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// A stream a site writes (§19): named by a string literal, or given by a `str` parameter of the function the site is
 /// written in, whose text only the elaborator knows.
@@ -39,7 +39,7 @@ impl WrittenStream {
 struct Site {
     owner: DeclarationId,
     stream: String,
-    fields: Vec<(String, Ty, Span, FileId)>,
+    fields: Vec<(String, CheckedType, Span, FileId)>,
 }
 
 /// What the checker knows of `emit`.
@@ -70,7 +70,7 @@ impl ModuleTyping<'_, '_> {
             RecordArgument::Field { name, value } => Some((name.clone(), *value)),
             RecordArgument::Forward { .. } => None,
         }).collect();
-        let typed = written.into_iter().filter_map(|(name, value)| self.state.result.exprs[value.index()].clone().map(|ty| (name, ty, self.state.design.expression_node(value).span))).collect();
+        let typed = written.into_iter().filter_map(|(name, value)| self.state.result.expressions[value.index()].clone().map(|ty| (name, ty, self.state.design.expression_node(value).span))).collect();
         self.record_site(expr, stream, typed);
     }
 
@@ -86,8 +86,8 @@ impl ModuleTyping<'_, '_> {
     /// The rules of the site `expr`, with the literal stream `stream` and the typed `fields`: written
     /// in a reaction, in `analog` or in a `fn` (`E0601`); never on a reserved stream (`E0603`). A site whose stream is a literal is kept for
     /// the conflicts between sites (§19 rule 12).
-    fn record_site(&mut self, expr: BodyExpressionId, stream: Option<String>, fields: Vec<(String, Ty, Span)>) {
-        let file = self.file_of_expr(expr);
+    fn record_site(&mut self, expr: BodyExpressionId, stream: Option<String>, fields: Vec<(String, CheckedType, Span)>) {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         match self.state.values.context() {
             Context::Reaction | Context::Analog | Context::Function => {}
@@ -129,7 +129,7 @@ impl ModuleTyping<'_, '_> {
         if let Some(owner) = self.state.values.owner() {
             self.state.modules.records.calls.entry(owner).or_default().push(function);
         }
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         if self.state.values.context() == Context::Analog
             && let Some(WrittenStream::Named(stream)) = streams.iter().find(|stream| stream.is_reserved())
@@ -185,9 +185,9 @@ impl ModuleTyping<'_, '_> {
             let mut owners = Vec::new();
             self.called_from(module, &mut owners);
             owners.push(module);
-            let mut types: BTreeMap<(String, String), Ty> = BTreeMap::new();
+            let mut types: BTreeMap<(String, String), CheckedType> = BTreeMap::new();
             for owner in owners {
-                let sites: Vec<(String, Vec<(String, Ty, Span, FileId)>)> = self.state.modules.records.sites.iter().filter(|s| s.owner == owner).map(|s| (s.stream.clone(), s.fields.clone())).collect();
+                let sites: Vec<(String, Vec<(String, CheckedType, Span, FileId)>)> = self.state.modules.records.sites.iter().filter(|s| s.owner == owner).map(|s| (s.stream.clone(), s.fields.clone())).collect();
                 for (stream, fields) in sites {
                     for (field, ty, span, file) in fields {
                         match types.get(&(stream.clone(), field.clone())) {

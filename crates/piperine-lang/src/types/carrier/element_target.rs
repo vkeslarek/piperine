@@ -10,7 +10,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 use super::CarrierTyping;
 use crate::types::ty::Length;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The element of a carrier a drive reaches, for the rule that a carrier has one drive (§5.2.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -81,7 +81,7 @@ pub(in crate::types) struct DriveTarget {
     /// The port or signal that is the root of the place.
     pub(in crate::types) carrier: DeclarationId,
     /// The type of the levels the place names: what the written value has.
-    pub(in crate::types) held: Ty,
+    pub(in crate::types) held: CheckedType,
     /// The element the place names.
     pub(in crate::types) element: Element,
     /// Whether the place is a `pub` resolved signal of a child (`inst.name`), which this module holds a drive of; the
@@ -93,7 +93,7 @@ impl CarrierTyping<'_, '_> {
     /// The target of an element or field place `place` (`what`: "commit" or "definition"); `None` after reporting a
     /// target that is no carrier of this module's.
     pub(super) fn projected_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
-        let file = self.file_of_expr(place);
+        let file = self.file_of_expression(place);
         let span = self.state.design.expression_node(place).span;
         let (root, steps) = self.place_steps(place);
         let Some(decl) = self.carrier_root(root) else {
@@ -108,7 +108,7 @@ impl CarrierTyping<'_, '_> {
         };
         // a carrier declared inside generation is the array of its elements to a place outside its loops (§8.2.23)
         let declared = self.port_type(port_ty).map(|declared| self.modules().generated_read(root, decl, declared))?;
-        if !matches!(declared.innermost(), Ty::Carrier { .. }) {
+        if !matches!(declared.innermost(), CheckedType::Carrier { .. }) {
             self.coded(file, "E0222", span, format!("the target of a {what} is a node, not a discrete carrier (§8.2.10)"), "a node, not a carrier");
             return None;
         }
@@ -118,7 +118,7 @@ impl CarrierTyping<'_, '_> {
         }
         // one index for each level of the array of carriers names the element
         let (mut levels, mut at) = (Vec::new(), &declared);
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             levels.push(length.clone());
             at = element;
         }
@@ -205,10 +205,10 @@ impl CarrierTyping<'_, '_> {
 
     /// The elements the index `steps` reach of a carrier declared `declared`: a constant element, a run for a sub-array, any
     /// element for an index that does not fold, else the whole carrier.
-    fn element_reached(&mut self, declared: Ty, steps: &[Step]) -> Element {
+    fn element_reached(&mut self, declared: CheckedType, steps: &[Step]) -> Element {
         let mut at = declared;
         let mut levels = Vec::new();
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             levels.push(length);
             at = *element;
         }

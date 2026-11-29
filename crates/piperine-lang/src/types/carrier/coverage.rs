@@ -11,7 +11,7 @@ use crate::pom::{DeclarationId, ElementNaming};
 use super::CarrierTyping;
 use super::element_target::Element;
 use crate::types::ty::Length;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The carriers whose element coverage or drive overlaps the checker cannot judge, because a length is generic or a
 /// param, or a drive is written inside generation: each instance is judged by the elaborator, where lengths, generation
@@ -45,10 +45,10 @@ pub(crate) struct ElementCoverage {
 
 impl ElementCoverage {
     /// The coverage of the carrier of type `held` with no drive yet.
-    pub(in crate::types) fn of(held: &Ty) -> Self {
+    pub(in crate::types) fn of(held: &CheckedType) -> Self {
         let mut total = Some(1u64);
         let mut at = held;
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             total = match (total, length) {
                 (Some(size), Length::Fixed(count)) => size.checked_mul(*count),
                 _ => None,
@@ -142,7 +142,7 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The elements of `decl` (of type `held`) an undelayed definition names.
-    pub(super) fn undelayed_coverage(&self, decl: DeclarationId, held: &Ty) -> ElementCoverage {
+    pub(super) fn undelayed_coverage(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
         let mut coverage = ElementCoverage::of(held);
         if self.state.carriers.book.undelayed.contains(&decl) {
             coverage.cover(Element::Whole);
@@ -157,7 +157,7 @@ impl CarrierTyping<'_, '_> {
 
     /// The elements of `decl` a driver specifies the value of: an undelayed definition, an `out` port of a child it is
     /// handed to, or a drive refused as unsupported (the refusal is the diagnostic, no second one for the carrier).
-    pub(in crate::types) fn driven_coverage(&self, decl: DeclarationId, held: &Ty) -> ElementCoverage {
+    pub(in crate::types) fn driven_coverage(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
         let mut coverage = self.undelayed_coverage(decl, held);
         if self.state.carriers.book.refused.contains(&decl) {
             coverage.cover(Element::Whole);

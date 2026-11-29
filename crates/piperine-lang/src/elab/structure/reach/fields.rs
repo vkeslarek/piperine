@@ -28,7 +28,7 @@ use crate::elab::elaborator::Scope;
 use super::placement_params::{PlacementParams, PlacementSite};
 use super::demands::ReachedKind;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl StructureLowering<'_, '_, '_> {
     /// The index each placement that is not hoisted takes in the body's children (`Child` order,
@@ -112,7 +112,7 @@ impl StructureLowering<'_, '_, '_> {
         let declared = match &self.state.design.declaration_data(item).kind {
             DeclarationKind::Param(param) => self.typed_written(param.value_type),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => match self.state.types.carrier(item) {
-                Some(crate::types::Ty::Carrier { value, .. }) => Some((**value).clone()),
+                Some(crate::types::CheckedType::Carrier { value, .. }) => Some((**value).clone()),
                 _ => None,
             },
             _ => self.typed_local(item),
@@ -344,7 +344,7 @@ impl StructureLowering<'_, '_, '_> {
         let found = self.state.consts.typed_node_array(decl).map(|array| (self.digital().declared_shape(&array, frame, decl, "nodes"), self.own_node_offset(frame, decl), array));
         self.state.consts.set_substitution(outer);
         let Some((Some(shape), Some(offset), array)) = found else { return false };
-        let crate::types::Ty::Node(nature) = array.innermost().clone() else { return false };
+        let crate::types::CheckedType::Node(nature) = array.innermost().clone() else { return false };
         let Some(nature) = self.analog().nature(nature) else { return false };
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let first = self.state.digital.structure.nodes.len() as u32;
@@ -562,7 +562,7 @@ impl StructureLowering<'_, '_, '_> {
             return Some(index);
         }
         let data = self.state.design.declaration_data(decl).clone();
-        let Some(Ty::Carrier { nature, .. }) = self.state.consts.typed_carrier(decl) else {
+        let Some(CheckedType::Carrier { nature, .. }) = self.state.consts.typed_carrier(decl) else {
             self.refuse(data.file, data.span, ValueForm::DriveOfChildCarrierThatIsNot);
             return None;
         };

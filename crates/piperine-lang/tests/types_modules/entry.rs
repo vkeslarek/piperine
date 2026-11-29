@@ -4,7 +4,7 @@
 
 
 use piperine_lang::pom::{DeclarationKind, Design, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::pom::PomSource;
 
 #[test]
@@ -56,7 +56,7 @@ fn a_const_is_typed_once_by_its_declared_type() {
     assert_eq!(types.reached()[0], top);
     // Its initializer is typed by the declared type.
     let DeclarationKind::Const(data) = &design.declaration_data(konst).kind else { panic!("K is a const") };
-    assert_eq!(types.ty(data.value.expect("a value")), Some(&Ty::F64));
+    assert_eq!(types.value_type(data.value.expect("a value")), Some(&CheckedType::F64));
 
     // However many readers it has, a bad initializer is reported once.
     let design = PomSource::with_traits("const K: f64 = true;\nmodule Top() { }\nanalog for Top { let a = K; let b = K; }");
@@ -123,7 +123,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
             if !owned.contains(&design.expression_node(expr).owner) || names.contains(&expr) {
                 continue;
             }
-            assert!(types.ty(expr).is_some(), "{file}: no type for the expression at {:?}: {:?}", design.expression_node(expr).span, design.expression_node(expr).kind);
+            assert!(types.value_type(expr).is_some(), "{file}: no type for the expression at {:?}: {:?}", design.expression_node(expr).span, design.expression_node(expr).kind);
             typed += 1;
         }
         assert!(typed > 0, "{file}: the reachable set holds expressions");
@@ -134,7 +134,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
     let types = Types::check(&design, "DiodeIv").expect("the diode twin");
     let exp = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == "exp")).expect("`.exp()` of the diode");
     assert_eq!(types.method(exp), Some(piperine_lang::types::Method::Exp));
-    assert_eq!(types.ty(exp), Some(&Ty::F64));
+    assert_eq!(types.value_type(exp), Some(&CheckedType::F64));
 
     // For `DiodeIv` the reachable set is the three devices, the two library items they call and
     // the constants those read: nothing generic.

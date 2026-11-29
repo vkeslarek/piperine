@@ -5,7 +5,7 @@ use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind};
 
 use super::ModuleTyping;
 use crate::types::check::Context;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The order a module body is checked in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// [`ModuleTyping::module`] with the generic item set: a generic module is typed once at its definition, its type and
-    /// nature parameters opaque (`Ty::Param`) and its const parameters `ConstTerm::Param` (GN-13, Q1 (c)).
+    /// nature parameters opaque (`CheckedType::Param`) and its const parameters `ConstTerm::Param` (GN-13, Q1 (c)).
     fn module_of(&mut self, decl: DeclarationId) {
         let data = self.state.design.declaration_data(decl).clone();
         let DeclarationKind::Module(m) = &data.kind else { return };
@@ -81,7 +81,7 @@ impl ModuleTyping<'_, '_> {
         }
         if let Some(cond) = m.where_ {
             // Part III §8 errors: the `where` after the port list that is not a `bool` const expression.
-            self.within(Context::Const, |this| this.expressions().check_as(cond, &Ty::Bool, "E0304"));
+            self.within(Context::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0304"));
         }
         // Ports, params and signals first, then the `let`s in order, then definitions: every
         // name of the body is visible in the whole body (§8.2), and a carrier's type is known
@@ -112,7 +112,7 @@ impl ModuleTyping<'_, '_> {
         for instance in m.instances.iter().copied() {
             // a placement inside generation is typed with generation itself (T72); until then its loop variable has no type
             let in_generation = self.inside_generation(self.state.design.expression_node(instance).owner);
-            if self.state.result.exprs[instance.index()].is_none() && !in_generation {
+            if self.state.result.expressions[instance.index()].is_none() && !in_generation {
                 self.expressions().infer(instance);
             }
         }

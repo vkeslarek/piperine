@@ -6,7 +6,7 @@ use super::StructureLowering;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
 
 use crate::pom::{DeclarationId, DeclarationKind};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The integer literals of the language a text may be (Appendix A): the one reading both the elaborator and the host share.
 pub struct LiteralText;
@@ -48,19 +48,19 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The constant `text` is as a value of `ty`.
-    fn constant_as(&mut self, ty: &Ty, text: &str) -> Result<TypeConstant, String> {
+    fn constant_as(&mut self, ty: &CheckedType, text: &str) -> Result<TypeConstant, String> {
         match ty {
-            Ty::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
-            Ty::Bool => match text {
+            CheckedType::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
+            CheckedType::Bool => match text {
                 "true" => Ok(TypeConstant::Bool(true)),
                 "false" => Ok(TypeConstant::Bool(false)),
                 _ => Err("a `bool` is `true` or `false`".to_string()),
             },
             // A.8 rule 8: the nearest value of the type's own format, never through an `f64`; one past its range is refused
-            Ty::F32 | Ty::F16 | Ty::F128 => {
+            CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => {
                 let format = match ty {
-                    Ty::F16 => piperine_numbers::format::BinaryFormat::HALF,
-                    Ty::F32 => piperine_numbers::format::BinaryFormat::SINGLE,
+                    CheckedType::F16 => piperine_numbers::format::BinaryFormat::HALF,
+                    CheckedType::F32 => piperine_numbers::format::BinaryFormat::SINGLE,
                     _ => piperine_numbers::format::BinaryFormat::QUAD,
                 };
                 let bits = piperine_numbers::decimal::DecimalText::nearest(&text.replace('_', ""), format).ok_or_else(|| "it is not a number".to_string())?;
@@ -70,25 +70,25 @@ impl StructureLowering<'_, '_, '_> {
                 Ok(TypeConstant::FloatBits(bits))
             }
             // an integer wider than 64 bits: decimal, `0x`, `0o` or `0b`, exact (a handle the elaborator copies into the IR)
-            Ty::UInt(width) | Ty::Int(width) if *width > 64 => {
-                let signed = matches!(ty, Ty::Int(_));
+            CheckedType::UnsignedInteger(width) | CheckedType::Integer(width) if *width > 64 => {
+                let signed = matches!(ty, CheckedType::Integer(_));
                 let limbs = piperine_numbers::decimal::DecimalText::integer(text, *width, signed).ok_or_else(|| format!("it is not an integer literal of {} in its range", ty.name(self.state.design)))?;
                 Ok(self.state.consts.wide_constant(&piperine_numbers::dynamic::DynamicInteger::from_pattern(*width, signed, &limbs)))
             }
-            Ty::UInt(_) | Ty::Int(_) => {
+            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => {
                 let (low, high) = Self::integer_range(ty);
                 let value = LiteralText::integer(text).ok_or_else(|| format!("it is not an integer literal of {}, from {low} to {high}", ty.name(self.state.design)))?;
                 if (low..=high).contains(&value) { Ok(TypeConstant::Integer(value)) } else { Err(format!("it is outside the range of {}, from {low} to {high}", ty.name(self.state.design))) }
             }
-            Ty::Enum(nominal) => self.variant_constant(ty, nominal.decl, text),
-            Ty::Option(inner) => {
+            CheckedType::Enum(nominal) => self.variant_constant(ty, nominal.declaration, text),
+            CheckedType::Option(inner) => {
                 let stored = self.values().stored_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
                 let parts = match (text, text.strip_prefix("Some(").and_then(|rest| rest.strip_suffix(')'))) {
                     ("None", _) => Vec::new(),
                     (_, Some(payload)) => vec![self.constant_as(inner, payload.trim())?],
                     _ => vec![self.constant_as(inner, text)?],
                 };
-                if matches!(inner.as_ref(), Ty::Tuple(_) | Ty::Array(..) | Ty::Struct(_) | Ty::Option(_)) {
+                if matches!(inner.as_ref(), CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Struct(_) | CheckedType::Option(_)) {
                     return Err("the payload is a composite: set its leaves".to_string());
                 }
                 Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: None, parts })))
@@ -98,16 +98,16 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The range of the integer type `ty`.
-    fn integer_range(ty: &Ty) -> (i128, i128) {
+    fn integer_range(ty: &CheckedType) -> (i128, i128) {
         match ty {
-            Ty::UInt(bits) => (0, (1i128 << bits) - 1),
-            Ty::Int(bits) => (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1),
+            CheckedType::UnsignedInteger(bits) => (0, (1i128 << bits) - 1),
+            CheckedType::Integer(bits) => (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1),
             _ => (0, 0),
         }
     }
 
     /// The unit variant of the enum `decl` the text names, bare or as `Enum::Variant`; the variants listed when it names none.
-    fn variant_constant(&mut self, ty: &Ty, decl: DeclarationId, text: &str) -> Result<TypeConstant, String> {
+    fn variant_constant(&mut self, ty: &CheckedType, decl: DeclarationId, text: &str) -> Result<TypeConstant, String> {
         let variants: Vec<(String, bool)> = self
             .state.design
             .declaration_data(decl)

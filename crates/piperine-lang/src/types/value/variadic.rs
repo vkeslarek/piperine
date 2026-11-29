@@ -1,7 +1,7 @@
 //! Named variadic parameters (Part I §3.2.11 to §3.2.15): a function's last parameter written `..name: F`, `F` a type
 //! parameter of the function bounded by `RecordFields`. At a call, the arguments past the ones that bind the other
 //! parameters are **fields**: `name: value` naming no optional parameter, or a bare identifier meaning `name: name`. The
-//! fields form an anonymous record type ([`Ty::Record`]), which is the call's `F`; each field's type implements
+//! fields form an anonymous record type ([`CheckedType::Record`]), which is the call's `F`; each field's type implements
 //! `RecordValue`, and no name is written twice (`E0604`). In a body, the named variadic is passed whole to another call,
 //! `..name`, after its own fields; it is read nowhere else (`E0145`).
 
@@ -10,7 +10,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{GenericSignature, RecordArgument, RecordField, RecordType, Ty};
+use crate::types::{GenericSignature, RecordArgument, RecordField, RecordType, CheckedType};
 
 /// Where one argument of a call of a function with a named variadic stands (§3.2.12).
 enum FieldPosition {
@@ -28,13 +28,13 @@ pub(in crate::types) struct RecordCall {
     /// The arguments that bind the parameters before the named variadic, as written.
     pub(in crate::types) bound: Vec<BodyArgument>,
     /// The anonymous record type of the fields (§3.2.13).
-    pub(in crate::types) record: Ty,
+    pub(in crate::types) record: CheckedType,
 }
 
 impl ExpressionTyping<'_, '_> {
     /// The type of the named variadic `param` of `function`, written `written` (§3.2.11): the last parameter, the only
     /// one, and of a type parameter of `function` bounded by `RecordFields`. Anything else is `E0144` and `None`.
-    pub(in crate::types) fn named_variadic_type(&mut self, function: DeclarationId, param: DeclarationId, written: Option<Ty>) -> Option<Ty> {
+    pub(in crate::types) fn named_variadic_type(&mut self, function: DeclarationId, param: DeclarationId, written: Option<CheckedType>) -> Option<CheckedType> {
         let (file, span) = (self.state.design.declaration_data(param).file, self.state.design.declaration_data(param).span);
         let params: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
         if params.last() != Some(&param) {
@@ -42,7 +42,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let written = written?;
-        let own = GenericSignature::of(self.state.design, function).parameters().iter().any(|parameter| Ty::Param(parameter.decl) == written);
+        let own = GenericSignature::of(self.state.design, function).parameters().iter().any(|parameter| CheckedType::Param(parameter.declaration) == written);
         if !own || !BoundCheck::new(self.checker).is_record_fields(&written) {
             let message = format!("the type of a named variadic is a type parameter of its function bounded by `RecordFields`, not `{}` (§3.2.11)", written.name(self.state.design));
             self.coded(file, "E0144", span, message, "not a type parameter bounded by `RecordFields`");
@@ -55,7 +55,7 @@ impl ExpressionTyping<'_, '_> {
     /// positional ones up to the count of the other parameters and the named ones that name a parameter bind it; the
     /// others are fields, recorded for the elaborator. `None` after a diagnostic, every argument still typed.
     pub(in crate::types) fn record_call(&mut self, expr: BodyExpressionId, function: DeclarationId, variadic: DeclarationId, args: &[BodyArgument]) -> Option<RecordCall> {
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let others = self.state.design.declaration_data(function).children.iter().filter(|child| **child != variadic && matches!(self.state.design.declaration_data(**child).kind, DeclarationKind::FnParam(_))).count();
         let (mut bound, mut fields) = (Vec::new(), Vec::new());
         let mut record = RecordType { fields: Vec::new(), forward: None };
@@ -91,7 +91,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         self.state.result.record_arguments.insert(expr, fields);
-        Some(RecordCall { bound, record: Ty::Record(record) })
+        Some(RecordCall { bound, record: CheckedType::Record(record) })
     }
 
     /// Where the argument `arg`, written neither `..name` nor after one, stands in a call of a function with a named
@@ -153,11 +153,11 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         };
         let given = variadic.and_then(|decl| match self.state.result.locals.get(&decl) {
-            Some(Ty::Param(parameter)) => Some((decl, *parameter)),
+            Some(CheckedType::Param(parameter)) => Some((decl, *parameter)),
             _ => None,
         });
         if let Some((_, parameter)) = given {
-            self.state.result.exprs[arg.value.index()] = Some(Ty::Param(parameter));
+            self.state.result.expressions[arg.value.index()] = Some(CheckedType::Param(parameter));
         }
         if given.is_none() && variadic.is_none() {
             self.forward_outside_variadic(file, arg.span);
@@ -187,7 +187,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `E0145` for a read of the named variadic `param` anywhere but `..name` (§3.2.15): its fields are passed whole, so
     /// the record is no value of the body, and the read has no type.
-    pub(in crate::types) fn variadic_read(&mut self, file: FileId, span: Span, param: DeclarationId) -> Option<Ty> {
+    pub(in crate::types) fn variadic_read(&mut self, file: FileId, span: Span, param: DeclarationId) -> Option<CheckedType> {
         let name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let message = format!("the named variadic `{name}` is passed whole to another call, written `..{name}`, and read nowhere else (§3.2.15)");
         self.coded(file, "E0145", span, message, "a named variadic read as a value");

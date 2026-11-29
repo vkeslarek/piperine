@@ -36,7 +36,7 @@ pub enum Bound {
     /// A trait of the design, with the arguments it is written with (`Resolve<Driven>`), as written.
     Trait {
         /// The trait.
-        decl: DeclarationId,
+        declaration: DeclarationId,
         /// The generic arguments written after its name.
         arguments: Vec<TypeId>,
     },
@@ -75,8 +75,8 @@ pub enum ParameterDefault {
 /// One parameter of a generic list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GenericParameter {
-    /// The declaration of the parameter, which a `Ty::Param` names.
-    pub decl: DeclarationId,
+    /// The declaration of the parameter, which a `CheckedType::Param` names.
+    pub declaration: DeclarationId,
     /// The name as written.
     pub name: String,
     /// What the parameter stands for.
@@ -109,11 +109,11 @@ impl GenericSignature {
                     GenericParamData::Type { bounds, default } => {
                         let bounds: Vec<Bound> = bounds.iter().filter_map(|path| Self::bound(design, *path)).collect();
                         let kind = if bounds.contains(&Bound::Nature) { ParameterKind::Nature } else { ParameterKind::Type };
-                        GenericParameter { decl: *child, name, kind, bounds, default: default.map(ParameterDefault::Type) }
+                        GenericParameter { declaration: *child, name, kind, bounds, default: default.map(ParameterDefault::Type) }
                     }
                     GenericParamData::Const { value_type: ty, default } => {
                         let kind = Self::const_type(design, *ty).map_or(ParameterKind::Const(ConstType::Integer(String::new())), ParameterKind::Const);
-                        GenericParameter { decl: *child, name, kind, bounds: Vec::new(), default: default.map(ParameterDefault::Const) }
+                        GenericParameter { declaration: *child, name, kind, bounds: Vec::new(), default: default.map(ParameterDefault::Const) }
                     }
                 })
             })
@@ -125,7 +125,7 @@ impl GenericSignature {
     /// nature a use gives.
     pub fn is_nature_parameter(design: &Design, param: DeclarationId) -> bool {
         let Some(owner) = design.declaration_data(param).parent else { return false };
-        Self::of(design, owner).parameters().iter().any(|parameter| parameter.decl == param && parameter.kind == ParameterKind::Nature)
+        Self::of(design, owner).parameters().iter().any(|parameter| parameter.declaration == param && parameter.kind == ParameterKind::Nature)
     }
 
     /// The `Resolve` bound of the nature parameter `param`, when it has one: the arguments it is written with.
@@ -175,7 +175,7 @@ impl GenericSignature {
                 Some(LanguageItem::Repr) => Some(Bound::Repr),
                 Some(LanguageItem::Resolve) => Some(Bound::Resolve { arguments: written() }),
                 Some(item) if DerivedTrait::of_item(item).is_some() => Some(Bound::Library(item)),
-                _ => Some(Bound::Trait { decl, arguments: written() }),
+                _ => Some(Bound::Trait { declaration: decl, arguments: written() }),
             },
             _ => None,
         }
@@ -200,7 +200,7 @@ impl GenericsSolver<'_, '_> {
         let signature = GenericSignature::of(self.state.design, item);
         let mut defaulted: Option<&GenericParameter> = None;
         for parameter in &signature.parameters {
-            let data = self.state.design.declaration_data(parameter.decl);
+            let data = self.state.design.declaration_data(parameter.declaration);
             let (file, span) = (data.file, data.span);
             match (&defaulted, &parameter.default) {
                 (Some(earlier), None) => {
@@ -217,7 +217,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The per-parameter rules: a const parameter's type (§3.8.3) and the names of the bounds.
     fn parameter_rules(&mut self, parameter: &GenericParameter, file: FileId) {
-        let DeclarationKind::GenericParam(written) = &self.state.design.declaration_data(parameter.decl).kind else { return };
+        let DeclarationKind::GenericParam(written) = &self.state.design.declaration_data(parameter.declaration).kind else { return };
         match written.clone() {
             GenericParamData::Const { value_type: ty, .. } => {
                 if GenericSignature::const_type(self.state.design, ty).is_none() {
@@ -243,7 +243,7 @@ impl GenericsSolver<'_, '_> {
 
     /// A `Resolve` bound names a nature and takes `<X>` or `<X, V>` (§4 rule 8): anything else is `E0187`.
     fn resolve_bound_rules(&mut self, parameter: &GenericParameter, arguments: &[TypeId], file: FileId) {
-        let (at, nature) = (self.state.design.declaration_data(parameter.decl).span, parameter.bounds.contains(&Bound::Nature));
+        let (at, nature) = (self.state.design.declaration_data(parameter.declaration).span, parameter.bounds.contains(&Bound::Nature));
         if !nature {
             let message = format!("`{}` has the bound `Resolve` and no `Nature`: only a nature can resolve (§4 rule 8)", parameter.name);
             self.coded(file, "E0187", at, message, "add `Nature`");

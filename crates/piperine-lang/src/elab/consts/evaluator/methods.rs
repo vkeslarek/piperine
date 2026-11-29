@@ -4,7 +4,7 @@ use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::{TypeConstant, IrReal};
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
-use crate::types::{Callee, Method, Ty};
+use crate::types::{Callee, Method, CheckedType};
 use super::control::{Argument, FnValue};
 use super::CompositeKind;
 
@@ -64,9 +64,9 @@ impl ConstEval<'_, '_> {
             return None;
         }
         let width = match self.typed(recv)? {
-            Ty::Bool => 1,
-            Ty::UInt(bits) | Ty::Int(bits) => u32::from(bits),
-            Ty::F64 => 64,
+            CheckedType::Bool => 1,
+            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => u32::from(bits),
+            CheckedType::F64 => 64,
             _ => return None,
         };
         let word = match self.fold(recv, bindings) {

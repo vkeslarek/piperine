@@ -7,7 +7,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::ExpressionTyping;
 use crate::types::generics::inference::Inference;
-use crate::types::{Instantiation, Ty};
+use crate::types::{Instantiation, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// The generic `impl` (one with parameters of its own) `function` is written in, when `function` has none of its own.
@@ -22,7 +22,7 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn overload_of(&mut self, function: DeclarationId, args: &[BodyArgument]) -> DeclarationId {
         let Some(owner) = self.state.design.declaration_data(function).parent else { return function };
         let table = std::rc::Rc::clone(&self.state.traits);
-        let Some(entry) = table.impls().iter().find(|entry| entry.decl == owner && entry.language_trait == Some(crate::pom::LanguageItem::From)) else { return function };
+        let Some(entry) = table.impls().iter().find(|entry| entry.declaration == owner && entry.language_trait == Some(crate::pom::LanguageItem::From)) else { return function };
         let DeclarationKind::Impl(data) = &self.state.design.declaration_data(owner).kind else { return function };
         let Some(self_ty) = self.lower_type_quietly(data.self_value_type) else { return function };
         let candidates = table.library_functions(crate::pom::LanguageItem::FromFunction, &self_ty);
@@ -36,7 +36,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether the first parameter of the `impl` function `function` takes a value of type `given` once the `impl`'s
     /// parameters are read from it.
-    fn accepts_first_parameter(&mut self, function: DeclarationId, given: &Ty) -> bool {
+    fn accepts_first_parameter(&mut self, function: DeclarationId, given: &CheckedType) -> bool {
         let Some((params, _)) = self.declared_signature(function) else { return false };
         let Some(wanted) = params.first() else { return false };
         let Some(owner) = self.generic_impl_of(function) else { return given.fits(wanted) };
@@ -47,15 +47,15 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The type a written type is, without a diagnostic of its own: `None` when it has none.
-    pub(in crate::types) fn lower_type_quietly(&mut self, ty: TypeId) -> Option<Ty> {
+    pub(in crate::types) fn lower_type_quietly(&mut self, ty: TypeId) -> Option<CheckedType> {
         self.state.result.written.get(&ty).cloned().or_else(|| self.lower_type(ty))
     }
 
     /// A call of `function`, written in the generic `impl` `owner`: the arguments of the `impl` are read from the types
     /// of the call's arguments and from the type the call is expected to have, an `impl` parameter with a default
     /// takes it, and the call is recorded as an instantiation of the `impl`.
-    pub(super) fn associated_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, owner: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn associated_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, owner: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let (params, ret) = self.declared_signature(function)?;
         let signature = self.generics().generic_signature(owner);
@@ -65,9 +65,9 @@ impl ExpressionTyping<'_, '_> {
             inference.unify(&ret, &expected);
         }
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
-        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
+        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
         self.state.result.instantiations.insert(expr, Instantiation { item: owner, arguments });
-        let params: Vec<Ty> = params.iter().map(|param| substitution.apply(param)).collect();
+        let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
         let ret = substitution.apply(&ret);
         self.finish_call(expr, callee, function, params, ret, args, false)
     }

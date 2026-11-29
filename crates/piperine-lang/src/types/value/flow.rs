@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::pom::DeclarationId;
 
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// Which locals declared without a value (`let x;`) are assigned at one point of a body.
 #[derive(Debug, Clone, Default)]
@@ -77,17 +77,17 @@ pub(super) struct Flow {
 pub(in crate::types) struct ExitFrame {
     /// The result type it declares; `None` when its signature had a diagnostic, or when a closure
     /// has none written and none expected (`inferred`).
-    pub(super) result: Option<Ty>,
+    pub(super) result: Option<CheckedType>,
     /// Whether the result is still to be found from the body: a closure with no written type.
     pub(super) inferred: bool,
     /// The type of the first `return value` met while the result is inferred.
-    pub(super) returned: Option<Ty>,
+    pub(super) returned: Option<CheckedType>,
 }
 
 impl ExitFrame {
     /// A function or closure with the declared `result`; with none, `inferred` says whether the
     /// body is to give it.
-    pub(in crate::types) fn new(result: Option<Ty>, inferred: bool) -> Self {
+    pub(in crate::types) fn new(result: Option<CheckedType>, inferred: bool) -> Self {
         ExitFrame { result, inferred, returned: None }
     }
 }
@@ -98,7 +98,7 @@ pub(super) struct LoopFrame {
     /// Whether it is a `loop`, the one loop whose `break` carries a value (§1.8.10).
     pub(super) valued: bool,
     /// The type the loop's `break` values have: given by the position, else the first `break`'s.
-    pub(in crate::types) value: Option<Ty>,
+    pub(in crate::types) value: Option<CheckedType>,
     /// Whether a `break` was met.
     pub(super) broke: bool,
     /// The assignment state at each `break`.
@@ -107,7 +107,7 @@ pub(super) struct LoopFrame {
 
 impl LoopFrame {
     /// A loop whose `break` values are expected to have the type `value`, when it is known.
-    pub(in crate::types) fn new(valued: bool, value: Option<Ty>) -> Self {
+    pub(in crate::types) fn new(valued: bool, value: Option<CheckedType>) -> Self {
         LoopFrame { valued, value, broke: false, exits: Vec::new() }
     }
 }

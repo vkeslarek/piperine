@@ -7,7 +7,7 @@ use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, Resolution
 use crate::msl::lexer::NumberLiteral;
 
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
     /// Opens `binding` when its initializer is a bare integer literal that fits `i32`, so a later
@@ -47,19 +47,19 @@ impl ExpressionTyping<'_, '_> {
     /// its literal to it (the literal is range-checked against the new type); any other type
     /// leaves the local open for the plain read, which closes it and reports the mismatch.
     /// Whether `expr` was such a use.
-    pub(super) fn fix_open_literal(&mut self, expr: BodyExpressionId, expected: &Ty) -> bool {
+    pub(super) fn fix_open_literal(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
         let Some(local) = self.open_literal_local(expr) else { return false };
         if !expected.is_integer() {
             return false;
         }
         let Some(literal) = self.state.values.open_literals.remove(&local) else { return false };
-        if *expected != Ty::Int(32) {
-            let file = self.file_of_expr(literal);
+        if *expected != CheckedType::Integer(32) {
+            let file = self.file_of_expression(literal);
             let span = self.state.design.expression_node(literal).span;
             if let Some(text) = self.integer_literal_text(literal) {
                 self.integer_literal(file, span, &text, Some(expected), false);
             }
-            self.state.result.exprs[literal.index()] = Some(expected.clone());
+            self.state.result.expressions[literal.index()] = Some(expected.clone());
             self.state.result.locals.insert(local, expected.clone());
         }
         true

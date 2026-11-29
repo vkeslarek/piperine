@@ -5,7 +5,7 @@
 
 
 use piperine_lang::pom::{DeclarationKind, Reflect};
-use piperine_lang::types::{Length, Ty, Types};
+use piperine_lang::types::{Length, CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
 
@@ -54,7 +54,7 @@ fn arrays_of_carriers_type_as_signals_and_ports() {
     assert_eq!(named("a"), "[Bit<bool>; 8]");
     assert_eq!(named("g"), "[[Bit<bool>; 2]; 3]", "§1.2.5: arrays nest, `sigtype` allows it");
     let nodes = types.carrier(signal("bl")).expect("the node array is recorded");
-    assert!(matches!(nodes, Ty::Array(element, Length::Fixed(4)) if matches!(**element, Ty::Node(_))), "{nodes:?}");
+    assert!(matches!(nodes, CheckedType::Array(element, Length::Fixed(4)) if matches!(**element, CheckedType::Node(_))), "{nodes:?}");
     // §8.1.5: a port of carriers takes a direction, a port of nodes takes none (the direction is the array's)
     StandardTopCheck::assert_one("module Top(a: [Bit; 8]) { }", "E0310", "takes `in` or `out`");
     StandardTopCheck::assert_one("module Top(in a: [Electrical; 2]) { }", "E0310", "takes no direction");

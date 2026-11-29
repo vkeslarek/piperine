@@ -23,7 +23,7 @@ use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::elab::functions::instances::ConcreteValue;
-use crate::types::{Callee, Substitution, Ty};
+use crate::types::{Callee, Substitution, CheckedType};
 
 /// What the names of the `fn` being expanded stand for, taken before a call rebinds them and put back after it.
 #[derive(Clone)]
@@ -188,7 +188,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut arguments = Vec::new();
         for (param, slot) in params.iter().zip(slots) {
             let argument = match (self.typed_local(*param), *slot) {
-                (Some(Ty::Option(payload)), slot) => {
+                (Some(CheckedType::Option(payload)), slot) => {
                     let [flag, payload] = self.values().lower_option_slot(scope, slot, &payload, call)?;
                     Argument::Option { param: *param, flag, payload }
                 }
@@ -197,7 +197,7 @@ impl AnalogLowering<'_, '_, '_> {
                     return None;
                 }
                 (_, Some(arg)) if self.state.types.handle(*param) => Argument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
-                (Some(Ty::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
+                (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
                     Some(text) => Argument::Text { param: *param, text },
                     None => {
                         self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, StructureForm::StrThatIsNotTextAfterExpansion);

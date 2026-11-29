@@ -7,7 +7,7 @@
 
 
 use piperine_lang::pom::DesignDiagnostic;
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -33,14 +33,14 @@ fn every_float_and_integer_width_type_checks() {
          let h: u128 = 1; let i: UInt<65> = 1; let j: Int<100> = 1; let k: UInt<200> = 1; let l: UInt<4294967295> = 1; let m: Int<129> = 1;",
         &["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"],
     );
-    assert_eq!(got, [Ty::F32, Ty::F16, Ty::F128, Ty::F32, Ty::F16, Ty::F128, Ty::F64, Ty::UInt(128), Ty::UInt(65), Ty::Int(100), Ty::UInt(200), Ty::UInt(4_294_967_295), Ty::Int(129)]);
+    assert_eq!(got, [CheckedType::F32, CheckedType::F16, CheckedType::F128, CheckedType::F32, CheckedType::F16, CheckedType::F128, CheckedType::F64, CheckedType::UnsignedInteger(128), CheckedType::UnsignedInteger(65), CheckedType::Integer(100), CheckedType::UnsignedInteger(200), CheckedType::UnsignedInteger(4_294_967_295), CheckedType::Integer(129)]);
     // the checker's names of the new types
     let design = CheckedSource::design_of(&CheckedSource::source("", ""));
-    assert_eq!([Ty::F32.name(&design), Ty::F16.name(&design), Ty::F128.name(&design), Ty::UInt(200).name(&design)], ["f32", "f16", "f128", "u200"]);
+    assert_eq!([CheckedType::F32.name(&design), CheckedType::F16.name(&design), CheckedType::F128.name(&design), CheckedType::UnsignedInteger(200).name(&design)], ["f32", "f16", "f128", "u200"]);
 
     // §1.4.2: a suffix gives a float literal its type, a position gives it the position's, `f64` otherwise
     let got = CheckedSource::local_types("fn half(x: f16) -> f16 { x }", "let a = 1.5f32; let b = 2f32; let c = half(1.5); let d = 1.5; let e: f32 = -1.5; let f: f128 = 1.0 + 2.0; let g = 1.5k;", &["a", "b", "c", "d", "e", "f", "g"]);
-    assert_eq!(got, [Ty::F32, Ty::F32, Ty::F16, Ty::F64, Ty::F32, Ty::F128, Ty::F64], "a literal takes its position's float type; an SI-suffixed literal is always f64 (A.2 rule 1)");
+    assert_eq!(got, [CheckedType::F32, CheckedType::F32, CheckedType::F16, CheckedType::F64, CheckedType::F32, CheckedType::F128, CheckedType::F64], "a literal takes its position's float type; an SI-suffixed literal is always f64 (A.2 rule 1)");
 
     // the H.2 methods are the rows of every float type, the H.1 methods those of every integer type (§1 rule 5; CV-30, CV-31)
     let got = CheckedSource::local_types(
@@ -49,15 +49,15 @@ fn every_float_and_integer_width_type_checks() {
          let sa = a.floor(); let sb = b.sqrt(); let sc = c.sin(); let sd = d.min(d); let se = e.abs(); let sf = a < a; let sg = c.is_nan();",
         &["sa", "sb", "sc", "sd", "se", "sf", "sg"],
     );
-    assert_eq!(got, [Ty::F32, Ty::F16, Ty::F128, Ty::UInt(200), Ty::Int(100), Ty::Bool, Ty::Bool]);
+    assert_eq!(got, [CheckedType::F32, CheckedType::F16, CheckedType::F128, CheckedType::UnsignedInteger(200), CheckedType::Integer(100), CheckedType::Bool, CheckedType::Bool]);
 
     // §1.4.5: `as` converts between any two of the integer and float types, whatever the widths
     let got = CheckedSource::local_types("", "let a: f32 = 1.0; let b = a as f16; let c = b as f128; let d = c as UInt<200>; let e = d as f64; let f = 1.0 as f128; let g = 7u8 as Int<129>;", &["b", "c", "d", "e", "f", "g"]);
-    assert_eq!(got, [Ty::F16, Ty::F128, Ty::UInt(200), Ty::F64, Ty::F128, Ty::Int(129)]);
+    assert_eq!(got, [CheckedType::F16, CheckedType::F128, CheckedType::UnsignedInteger(200), CheckedType::F64, CheckedType::F128, CheckedType::Integer(129)]);
 
     // the types of the arithmetic follow the operands
     let got = CheckedSource::local_types("", "let a: UInt<200> = 3; let b: f16 = 1.0; let s = a + a; let t = a * 2; let w = b * 2.0; let x = 2.0 + b;", &["s", "t", "w", "x"]);
-    assert_eq!(got, [Ty::UInt(200), Ty::UInt(200), Ty::F16, Ty::F16]);
+    assert_eq!(got, [CheckedType::UnsignedInteger(200), CheckedType::UnsignedInteger(200), CheckedType::F16, CheckedType::F16]);
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn a_width_outside_the_rules_is_e0103() {
     assert!(found[0].diagnostic.message.contains("2^32 - 1") && found[0].diagnostic.message.contains("C.2"), "{}", found[0].diagnostic.message);
     // a width that is a const expression folds as an array length folds (VD1)
     let got = CheckedSource::local_types("const A: usize = 64;", "let y: UInt<{ A + 1 }> = 1; let z: Int<{ A * 2 }> = 1;", &["y", "z"]);
-    assert_eq!(got, [Ty::UInt(65), Ty::Int(128)], "§1 rule 5: the width of `UInt<N>` is any const expression `N >= 1`");
+    assert_eq!(got, [CheckedType::UnsignedInteger(65), CheckedType::Integer(128)], "§1 rule 5: the width of `UInt<N>` is any const expression `N >= 1`");
 }
 
 #[test]
@@ -110,10 +110,10 @@ fn a_literal_out_of_its_type_is_e0909() {
     }
     // the edges are values: the largest finite f16 and f32, a subnormal, and an integer at its maximum
     let got = CheckedSource::local_types("", "let a: f16 = 65504.0; let b = 3.4028235e38f32; let c: f16 = 1e-7; let d = 255u8; let e: UInt<200> = 1;", &["a", "b", "c", "d", "e"]);
-    assert_eq!(got, [Ty::F16, Ty::F32, Ty::F16, Ty::UInt(8), Ty::UInt(200)]);
+    assert_eq!(got, [CheckedType::F16, CheckedType::F32, CheckedType::F16, CheckedType::UnsignedInteger(8), CheckedType::UnsignedInteger(200)]);
     // an `f128` literal above `f64::MAX` is read in its own format (A.8 rule 8, QD5): `1e400` and the largest finite `f128` are accepted
     let got = CheckedSource::local_types("", "let a: f128 = 1e400; let b: f128 = 1.18973149535723176508575932662800702e4932; let c: f128 = -1e400;", &["a", "b", "c"]);
-    assert_eq!(got, [Ty::F128, Ty::F128, Ty::F128]);
+    assert_eq!(got, [CheckedType::F128, CheckedType::F128, CheckedType::F128]);
 }
 
 #[test]

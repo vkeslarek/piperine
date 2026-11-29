@@ -56,7 +56,7 @@ impl ConstEval<'_, '_> {
             GenericValue::Const(term) => match self.substitution.apply_term(term) {
                 ConstTerm::Value(number) => Ok(ConcreteValue::Const(number)),
                 ConstTerm::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
-                ConstTerm::Expr(folded) => match self.value(folded, bindings)? {
+                ConstTerm::Expression(folded) => match self.value(folded, bindings)? {
                     TypeConstant::Integer(number) => Ok(ConcreteValue::Const(number)),
                     TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
                     _ => Err(ConstFault::refused(expr, ConstantForm::ConstArgumentOfTemplateThatIsNot)),

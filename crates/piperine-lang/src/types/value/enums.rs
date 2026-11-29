@@ -11,7 +11,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, Decla
 
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The tag of a declared enum (§2 rule 5, §1.3.7): its width in levels and the discriminant of each
 /// variant, in declaration order.
@@ -24,16 +24,16 @@ pub struct EnumTag {
 }
 
 impl ExpressionTyping<'_, '_> {
-    /// The type of the enum `decl` named at `span` of `file`: [`Ty::Enum`] when its variants and
+    /// The type of the enum `decl` named at `span` of `file`: [`CheckedType::Enum`] when its variants and
     /// their fields are typed, else a diagnostic and `None` (a generic enum is outside the subset; a
     /// carrier needs `#[derive(Repr)]`, checked where a carrier takes it; a duplicate variant or field and a self-containing
     /// type are `E0186`; a discriminant that does not fit or repeats is `E0111`).
-    pub(in crate::types) fn enum_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn enum_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         if self.state.values.broken.contains(&decl) {
             return None;
         }
         if self.state.values.declared.contains(&decl) {
-            return Some(Ty::enumeration(decl));
+            return Some(CheckedType::enumeration(decl));
         }
         if self.state.values.declaring.contains(&decl) {
             return self.cyclic_type(decl, file, span);
@@ -43,7 +43,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.declaring.remove(&decl);
         if declared {
             self.state.values.declared.insert(decl);
-            Some(Ty::enumeration(decl))
+            Some(CheckedType::enumeration(decl))
         } else {
             self.state.values.broken.insert(decl);
             None

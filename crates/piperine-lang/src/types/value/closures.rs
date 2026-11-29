@@ -12,7 +12,7 @@ use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind
 
 use super::ExpressionTyping;
 use super::class::FunctionClass;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// What the checker knows of one closure beyond its type.
 #[derive(Debug, Clone)]
@@ -26,14 +26,14 @@ pub(super) struct ClosureInfo {
 
 impl ExpressionTyping<'_, '_> {
     /// The closure expression `expr` stands for, through parentheses and the value of a block.
-    pub(in crate::types) fn closure_expr(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+    pub(in crate::types) fn closure_expression(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Closure { .. } => Some(expr),
-            BodyExpressionKind::Parenthesized(inner) => self.closure_expr(*inner),
+            BodyExpressionKind::Parenthesized(inner) => self.closure_expression(*inner),
             BodyExpressionKind::Block(block) => {
                 let last = self.state.design.statement_node(*block.statements.last()?);
                 match &last.kind {
-                    crate::pom::BodyStatementKind::Expression { expression: expr, semi: false } => self.closure_expr(*expr),
+                    crate::pom::BodyStatementKind::Expression { expression: expr, semi: false } => self.closure_expression(*expr),
                     _ => None,
                 }
             }
@@ -49,21 +49,21 @@ impl ExpressionTyping<'_, '_> {
     /// A closure written where its position expects no type: every parameter must be written. Its
     /// parameters take the annotations; one left open is `E0181`, since only a `let` that is
     /// followed by a call can find it (`defer_closure`).
-    pub(super) fn closure_value(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(super) fn closure_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::Closure { params, .. } = &node.kind else { return None };
         if self.has_open_parameter(expr) {
             let message = "the type of a closure parameter cannot be inferred here: write it, or call the closure after binding it with `let` (§1.4.4)".to_string();
             self.coded(file, "E0181", node.span, message, "parameter type unknown");
             return None;
         }
-        let declared: Vec<Ty> = params.iter().filter_map(|p| p.value_type.and_then(|t| self.lower_type(t))).collect();
+        let declared: Vec<CheckedType> = params.iter().filter_map(|p| p.value_type.and_then(|t| self.lower_type(t))).collect();
         if declared.len() != params.len() {
             return None;
         }
         self.closure_typed(expr, &declared, None)?;
-        self.state.result.exprs[expr.index()].clone()
+        self.state.result.expressions[expr.index()].clone()
     }
 
     /// `let f = |x| ..;`: the closure waits for its first call to give `x` a type.
@@ -75,7 +75,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call.
     pub(in crate::types) fn report_uncalled_closures(&mut self) {
         for closure in std::mem::take(&mut self.state.values.pending_closures).into_values() {
-            let file = self.file_of_expr(closure);
+            let file = self.file_of_expression(closure);
             let span = self.state.design.expression_node(closure).span;
             let message = "a closure parameter has no written type and the closure is never called: its type cannot be inferred (§1.4.4)".to_string();
             self.coded(file, "E0181", span, message, "parameter type unknown");
@@ -85,13 +85,13 @@ impl ExpressionTyping<'_, '_> {
     /// The closure bound to the local `binding`, once its first call has typed it.
     pub(super) fn settle_pending(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
         let Some(closure) = self.state.values.pending_closures.remove(&binding) else { return };
-        let declared: Option<Vec<Ty>> = args.iter().map(|a| self.infer(a.value)).collect();
+        let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value)).collect();
         let Some(declared) = declared else {
             self.state.values.poisoned.insert(binding);
             return;
         };
         if let Some(found) = self.closure_typed(closure, &declared, None) {
-            self.state.result.locals.insert(binding, Ty::Fn(declared, Box::new(found)));
+            self.state.result.locals.insert(binding, CheckedType::Fn(declared, Box::new(found)));
         } else {
             self.state.values.poisoned.insert(binding);
         }
@@ -181,7 +181,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0122` naming the function and the class. `emit` written directly stays `E0601`.
     pub(super) fn refuse_outside_class(&mut self, expr: BodyExpressionId, function: DeclarationId) {
         let Some(class) = self.function_class(function, &mut BTreeSet::new()).refused_in(self.state.values.context) else { return };
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("the function `{name}` is {class} and is called where that class is not allowed (§3)");
@@ -191,26 +191,26 @@ impl ExpressionTyping<'_, '_> {
     /// A call of the local `decl` whose type is `fn(..) -> R`, a closure or a function pointer:
     /// the arguments against its parameters, and, for a closure, `E0122` where its class is not
     /// allowed. There is no named function to record as the callee.
-    pub(in crate::types) fn local_call(&mut self, expr: BodyExpressionId, decl: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(in crate::types) fn local_call(&mut self, expr: BodyExpressionId, decl: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         // a body `let` written after the call is typed first, so a closure it holds is settled by this call as in text order
         self.modules().binding_type(decl);
         self.settle_pending(decl, args);
         // a value of a type parameter bound by `Fn(A) -> R` is called through the bound (§3.8.6)
         let local = match self.modules().binding_type(decl) {
-            Some(Ty::Param(param)) => self.generics().callable_of(param).or(Some(Ty::Param(param))),
+            Some(CheckedType::Param(param)) => self.generics().callable_of(param).or(Some(CheckedType::Param(param))),
             other => other,
         };
-        let Some(Ty::Fn(params, result)) = local else {
+        let Some(CheckedType::Fn(params, result)) = local else {
             match local {
                 // the name of an instance without a result is only the head of `inst.name` (§8.2.14)
-                Some(Ty::Module(module)) if self.modules().binds_an_instance(decl) => {
-                    self.modules().instance_as_value(file, span, decl, module.decl);
+                Some(CheckedType::Module(module)) if self.modules().binds_an_instance(decl) => {
+                    self.modules().instance_as_value(file, span, decl, module.declaration);
                 }
                 // a template's type is placed through (§8.4.4): a `let` of one the classifier did not name has its own
                 // diagnostic where its value is written
-                Some(Ty::Module(_)) => {}
+                Some(CheckedType::Module(_)) => {}
                 // the callee's position requires a function (or a template, which places): any other type is a mismatch (§1.5)
                 Some(found) => {
                     let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
@@ -234,7 +234,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // the callee is a read of the local: it has the local's function type, which the elaborator lowers and calls
         if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind {
-            self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), result.clone()));
+            self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), result.clone()));
         }
         self.apply(expr, &params, args)?;
         Some(*result)
@@ -243,7 +243,7 @@ impl ExpressionTyping<'_, '_> {
     /// Whether `expr` is written as a function value: a closure, the name of a function, or a local
     /// bound to a closure (§1.2.10).
     pub(in crate::types) fn is_function_value(&self, expr: BodyExpressionId) -> bool {
-        if self.closure_expr(expr).is_some() {
+        if self.closure_expression(expr).is_some() {
             return true;
         }
         match &self.state.design.expression_node(expr).kind {
@@ -263,7 +263,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(Resolution::Declaration(decl)) => self.state.values.closure_locals.get(&decl).copied(),
                 _ => None,
             },
-            _ => self.closure_expr(expr),
+            _ => self.closure_expression(expr),
         };
         closure.and_then(|c| self.state.values.closures.get(&c)).is_some_and(|info| !info.captures.is_empty())
     }
@@ -273,7 +273,7 @@ impl ExpressionTyping<'_, '_> {
     /// a function pointer.
     pub(super) fn refuse_capturing_pointer(&mut self, expr: BodyExpressionId) {
         if self.is_capturing_closure(expr) {
-            let file = self.file_of_expr(expr);
+            let file = self.file_of_expression(expr);
             let span = self.state.design.expression_node(expr).span;
             self.refuse(file, span, ValueForm::ClosureThatCapturesWhereFunctionPointerFn);
         }

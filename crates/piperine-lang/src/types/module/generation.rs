@@ -8,7 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 use crate::types::check::Context;
 use super::ModuleTyping;
-use crate::types::{ConstTerm, Length, Ty};
+use crate::types::{ConstTerm, Length, CheckedType};
 
 impl ModuleTyping<'_, '_> {
     /// The items `items` of a body with the items written inside their generations in place of each generation, nested ones
@@ -51,12 +51,12 @@ impl ModuleTyping<'_, '_> {
         {
             return Length::Fixed(u64::try_from(high.saturating_sub(low) + u128::from(*inclusive)).unwrap_or(u64::MAX));
         }
-        Length::Generic(ConstTerm::Expr(*iter))
+        Length::Generic(ConstTerm::Expression(*iter))
     }
 
     /// `element` as the array a generation `for` around `decl` makes of it, nested once for each (§8.2.23).
-    pub(in crate::types) fn generated_type(&mut self, decl: DeclarationId, element: Ty) -> Ty {
-        self.generation_loops(decl).into_iter().rev().fold(element, |inner, generation| Ty::Array(Box::new(inner), self.loop_length(generation)))
+    pub(in crate::types) fn generated_type(&mut self, decl: DeclarationId, element: CheckedType) -> CheckedType {
+        self.generation_loops(decl).into_iter().rev().fold(element, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
     }
 
     /// The generation `for`s of `decl` the reader `expr` is not inside: the levels of its array the reader sees whole.
@@ -81,13 +81,13 @@ impl ModuleTyping<'_, '_> {
 
     /// The value `read` a reader `expr` gets from the generated carrier or node `decl`: the element, wrapped in the levels
     /// of the generation `for`s the reader is not inside.
-    pub(in crate::types) fn generated_read(&mut self, expr: BodyExpressionId, decl: DeclarationId, read: Ty) -> Ty {
-        self.outside_loops(decl, expr).into_iter().rev().fold(read, |inner, generation| Ty::Array(Box::new(inner), self.loop_length(generation)))
+    pub(in crate::types) fn generated_read(&mut self, expr: BodyExpressionId, decl: DeclarationId, read: CheckedType) -> CheckedType {
+        self.outside_loops(decl, expr).into_iter().rev().fold(read, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
     }
 
     /// The type a reader `expr` gets from the generated local `decl` (a `let`, an instance), whose table entry is the
     /// whole array: the levels of the generation `for`s the reader is inside are peeled.
-    pub(in crate::types) fn generated_local(&self, expr: BodyExpressionId, decl: DeclarationId, whole: Ty) -> Ty {
+    pub(in crate::types) fn generated_local(&self, expr: BodyExpressionId, decl: DeclarationId, whole: CheckedType) -> CheckedType {
         let around = self.generation_loops(decl);
         let inside = self.generation_loops_at(self.state.design.expression_node(expr).owner);
         let mut ty = whole;
@@ -96,7 +96,7 @@ impl ModuleTyping<'_, '_> {
                 break;
             }
             ty = match ty {
-                Ty::Array(element, _) => *element,
+                CheckedType::Array(element, _) => *element,
                 other => other,
             };
         }
@@ -141,21 +141,21 @@ impl ModuleTyping<'_, '_> {
             }
             GenerationData::If { condition: cond, .. } => {
                 if self.const_position(*cond, "a generation condition") {
-                    self.within(Context::Const, |this| this.expressions().check(*cond, &Ty::Bool));
+                    self.within(Context::Const, |this| this.expressions().check(*cond, &CheckedType::Bool));
                 }
             }
         }
     }
 
     /// The element type of the range `iter` of a generation `for`.
-    fn generation_element(&mut self, iter: BodyExpressionId) -> Option<Ty> {
+    fn generation_element(&mut self, iter: BodyExpressionId) -> Option<CheckedType> {
         if matches!(self.state.design.expression_node(iter).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }) { self.expressions().range_element(iter) } else { self.expressions().iteration_element(iter) }
     }
 
     /// Whether `expr` reads no carrier, node or probe; `E0340` naming `what` and the read when it does.
     fn const_position(&mut self, expr: BodyExpressionId, what: &str) -> bool {
         let Some(read) = self.runtime_read(expr) else { return true };
-        let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         self.coded(file, "E0340", span, format!("{what} reads {read}: it is a const expression over params, constants and const generics (§8.2.7)"), "not a const expression");
         false
     }

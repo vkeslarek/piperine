@@ -10,7 +10,7 @@ use piperine_lang_fixtures::pom::PomSource;
 const HEAD: &str = GenericSources::HEAD;
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, Reflect};
-use piperine_lang::types::{ImplTable, Ty};
+use piperine_lang::types::{ImplTable, CheckedType};
 
 /// The declarations of a source, looked up by their owner and name.
 struct Items<'d> {
@@ -41,8 +41,8 @@ impl Items<'_> {
     }
 
     /// The struct `name`, as a type.
-    fn structure(&self, name: &str) -> Ty {
-        Ty::structure(self.find(None, name, |k| matches!(k, DeclarationKind::Struct(_))))
+    fn structure(&self, name: &str) -> CheckedType {
+        CheckedType::structure(self.find(None, name, |k| matches!(k, DeclarationKind::Struct(_))))
     }
 }
 
@@ -66,13 +66,13 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     let items = Items { design: &design };
     let table = ImplTable::new(&design);
     let sq = items.structure("Sq");
-    let admits = &mut |_: &Ty, _: &piperine_lang::types::Bound| true;
-    let refuses = &mut |_: &Ty, _: &piperine_lang::types::Bound| false;
+    let admits = &mut |_: &CheckedType, _: &piperine_lang::types::Bound| true;
+    let refuses = &mut |_: &CheckedType, _: &piperine_lang::types::Bound| false;
 
     // inherent: the `impl Sq` items, a constant included; a trait item is not inherent
     assert!(table.inherent(&sq, "make").is_some() && table.inherent(&sq, "KIND").is_some());
     assert_eq!(table.inherent(&sq, "area"), None);
-    assert_eq!(table.inherent(&Ty::F64, "make"), None);
+    assert_eq!(table.inherent(&CheckedType::F64, "make"), None);
 
     // visible: the `impl`'s own item, the trait's default, and a blanket `impl` only where its bound holds
     let own = table.visible(&sq, "area", admits);
@@ -81,18 +81,18 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     assert_eq!(table.visible(&sq, "sides", admits), [items.trait_fn("Shape", "sides")], "no override: the trait's default");
     assert_eq!(table.visible(&sq, "known", admits), [items.trait_fn("Known", "known")], "the blanket impl");
     assert_eq!(table.visible(&sq, "known", refuses), Vec::<DeclarationId>::new(), "a bound that fails leaves the blanket impl out");
-    assert_eq!(table.visible(&Ty::F64, "describe", refuses).len(), 1, "an impl for a scalar needs no bound");
+    assert_eq!(table.visible(&CheckedType::F64, "describe", refuses).len(), 1, "an impl for a scalar needs no bound");
 
     // implementation: the `impl`'s item, else the default; nothing for a type that does not implement the trait
     assert_eq!(table.implementation(items.trait_fn("Shape", "area"), &sq, admits), Some(own[0]));
     assert_eq!(table.implementation(items.trait_fn("Shape", "sides"), &sq, admits), Some(items.trait_fn("Shape", "sides")));
-    assert_eq!(table.implementation(items.trait_fn("Shape", "area"), &Ty::Bool, admits), None);
+    assert_eq!(table.implementation(items.trait_fn("Shape", "area"), &CheckedType::Bool, admits), None);
     assert_eq!(table.implementation(items.trait_fn("Solid", "volume"), &sq, admits), None);
 
     // implements, and the supertraits a trait requires
-    assert!(table.implements(&sq, items.trait_("Shape"), admits) && !table.implements(&Ty::F64, items.trait_("Shape"), admits));
-    assert!(table.implements(&Ty::F64, items.trait_("Describe"), admits) && !table.implements(&Ty::Bool, items.trait_("Describe"), admits));
-    assert!(table.implements(&Ty::Bool, items.trait_("Known"), admits) && !table.implements(&Ty::Bool, items.trait_("Known"), refuses));
+    assert!(table.implements(&sq, items.trait_("Shape"), admits) && !table.implements(&CheckedType::F64, items.trait_("Shape"), admits));
+    assert!(table.implements(&CheckedType::F64, items.trait_("Describe"), admits) && !table.implements(&CheckedType::Bool, items.trait_("Describe"), admits));
+    assert!(table.implements(&CheckedType::Bool, items.trait_("Known"), admits) && !table.implements(&CheckedType::Bool, items.trait_("Known"), refuses));
     assert_eq!(table.supertraits(items.trait_("Solid")), [items.trait_("Shape")]);
     assert!(table.supertraits(items.trait_("Shape")).is_empty());
     // the model's four traits, beside the library traits of `std`
@@ -262,8 +262,8 @@ fn a_blanket_impl_applies_to_every_type_its_bound_admits() {
     let design = PomSource::with_traits(&format!("{HEAD}{items}"));
     let table = piperine_lang::types::ImplTable::new(&design);
     let known = Items { design: &design }.trait_("Known");
-    let all = &mut |_: &Ty, _: &piperine_lang::types::Bound| true;
-    assert!(table.implements(&Ty::F64, known, all));
+    let all = &mut |_: &CheckedType, _: &piperine_lang::types::Bound| true;
+    assert!(table.implements(&CheckedType::F64, known, all));
 }
 
 #[test]

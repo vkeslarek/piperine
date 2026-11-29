@@ -8,7 +8,7 @@ use crate::pom::{DeclarationId, Design, DesignDiagnostic, BodyExpressionId, Body
 use super::check;
 use super::whole_model::ModelCheck;
 use super::callee::{Builtin, Callee, Method};
-use super::{GenericValue, Nominal, Ty};
+use super::{GenericValue, Nominal, CheckedType};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -51,26 +51,26 @@ pub enum Continuity {
 #[derive(Debug, Clone)]
 pub struct Types<'d> {
     pub(super) design: &'d Design,
-    pub(super) exprs: Vec<Option<Ty>>,
-    pub(super) locals: BTreeMap<DeclarationId, Ty>,
+    pub(super) expressions: Vec<Option<CheckedType>>,
+    pub(super) locals: BTreeMap<DeclarationId, CheckedType>,
     pub(super) methods: BTreeMap<BodyExpressionId, Method>,
     pub(super) callees: BTreeMap<BodyExpressionId, Callee>,
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
     pub(super) somes: BTreeSet<BodyExpressionId>,
-    pub(super) carriers: BTreeMap<DeclarationId, Ty>,
+    pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
     /// The array carriers whose element drives only the elaborator can judge, per instance (`DeferredCoverage`).
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
     /// The type `T` of each `T::default()` call of the reachable set (H.8 rule 4).
-    pub(super) defaults: BTreeMap<BodyExpressionId, Ty>,
+    pub(super) defaults: BTreeMap<BodyExpressionId, CheckedType>,
     /// The typed fields of every struct and every enum variant the check reached.
     pub(super) layouts: BTreeMap<DeclarationId, Vec<super::FieldType>>,
     /// The tag of every enum the check reached.
     pub(super) enum_tags: BTreeMap<DeclarationId, super::EnumTag>,
-    pub(super) written: BTreeMap<TypeId, Ty>,
+    pub(super) written: BTreeMap<TypeId, CheckedType>,
     pub(super) obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
     /// The parameters of the functions of the check that are handles (`handles.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
@@ -81,14 +81,14 @@ pub struct Types<'d> {
     /// The typed `impl Resolve`s of each resolved nature a carrier of which was typed.
     pub(super) resolve_tables: BTreeMap<DeclarationId, Vec<super::analog::nature::ResolveImpl>>,
     /// The arguments of the trait bound each call through a bound names (`bounds.rs`).
-    pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<Ty>>,
+    pub(super) bound_arguments: BTreeMap<BodyExpressionId, Vec<CheckedType>>,
     pub(super) instantiations: BTreeMap<BodyExpressionId, Instantiation>,
     /// The arguments each call of a generic method gives the method's own parameters, after those of its `impl` (§3.8.5).
     pub(super) method_arguments: BTreeMap<BodyExpressionId, Vec<GenericValue>>,
     /// The field arguments of each call of a function that declares a named variadic (§3.2.12).
     pub(super) record_arguments: BTreeMap<BodyExpressionId, Vec<RecordArgument>>,
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
-    pub(super) template_items: BTreeMap<BodyExpressionId, Ty>,
+    pub(super) template_items: BTreeMap<BodyExpressionId, CheckedType>,
     /// The role of each access name the resolver left ambiguous, read from the node its probe names (`analog.rs`).
     pub(super) access_roles: BTreeMap<BodyExpressionId, crate::pom::QuantityRole>,
     pub(super) continuous: BTreeSet<BodyExpressionId>,
@@ -99,7 +99,7 @@ pub struct Types<'d> {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.exprs == other.exprs && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.defaults == other.defaults && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -108,7 +108,7 @@ impl<'d> Types<'d> {
     pub(super) fn empty(design: &'d Design) -> Self {
         Types {
             design,
-            exprs: vec![None; design.expression_count()],
+            expressions: vec![None; design.expression_count()],
             locals: BTreeMap::new(),
             methods: BTreeMap::new(),
             callees: BTreeMap::new(),
@@ -177,15 +177,15 @@ impl<'d> Types<'d> {
     }
 
     /// The type of an expression; `None` outside the reachable set.
-    pub fn ty(&self, expr: BodyExpressionId) -> Option<&Ty> {
-        self.exprs.get(expr.index())?.as_ref()
+    pub fn value_type(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
+        self.expressions.get(expr.index())?.as_ref()
     }
 
     /// The integer type an integer literal of the reachable set was given: its suffix, the type
     /// its position expects, else `i32` (§1 rule 7). `None` for any other expression.
-    pub fn literal(&self, expr: BodyExpressionId) -> Option<&Ty> {
+    pub fn literal(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
         let is_integer_literal = matches!(&self.design.expression_node(expr).kind, BodyExpressionKind::Literal(lit) if matches!(&lit.kind, LiteralKind::Integer(text) if !text.ends_with("f64")));
-        self.ty(expr).filter(|ty| is_integer_literal && ty.is_integer())
+        self.value_type(expr).filter(|ty| is_integer_literal && ty.is_integer())
     }
 
     /// Whether `expr`, an argument of type `T` for a parameter of type `Option<T>`, is read as
@@ -231,7 +231,7 @@ impl<'d> Types<'d> {
 
     /// The type `T` of a `T::default()` call of the reachable set (H.8 rule 4), whose value is the
     /// default of `T`. `None` for any other expression.
-    pub fn default_of(&self, expr: BodyExpressionId) -> Option<&Ty> {
+    pub fn default_of(&self, expr: BodyExpressionId) -> Option<&CheckedType> {
         self.defaults.get(&expr)
     }
 
@@ -248,15 +248,15 @@ impl<'d> Types<'d> {
     /// the instances inside its arguments: the arena entries the bodies that are not generic need (GN-06).
     pub fn generic_instances(&self) -> Vec<Nominal> {
         let mut found = Vec::new();
-        self.exprs.iter().flatten().chain(self.locals.values()).chain(self.written.values()).for_each(|ty| ty.generic_instances(&mut found));
+        self.expressions.iter().flatten().chain(self.locals.values()).chain(self.written.values()).for_each(|ty| ty.generic_instances(&mut found));
         found
     }
 
     /// The fields of `owner` (a generic struct, or one of its variants) as the instance `nominal` has them: the
     /// declared field types with the instance's arguments put in the place of the parameters.
     pub fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<super::FieldType> {
-        let substitution = super::Substitution::of(&super::GenericSignature::of(self.design, nominal.decl), &nominal.arguments);
-        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { ty: substitution.apply(&field.ty), ..field.clone() }).collect()
+        let substitution = super::Substitution::of(&super::GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
+        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.apply(&field.value_type), ..field.clone() }).collect()
     }
 
     /// The typed fields of the struct or enum variant `owner`, in declaration order.
@@ -284,7 +284,7 @@ impl<'d> Types<'d> {
     /// Whether an expression of the reachable set is discrete or continuous (part III §8.2);
     /// `None` outside it.
     pub fn continuity(&self, expr: BodyExpressionId) -> Option<Continuity> {
-        self.ty(expr)?;
+        self.value_type(expr)?;
         Some(if self.continuous.contains(&expr) { Continuity::Continuous } else { Continuity::Discrete })
     }
 
@@ -294,9 +294,9 @@ impl<'d> Types<'d> {
         self.emits.get(&function)
     }
 
-    /// The type of a discrete port or signal declaration, `Ty::Carrier`; `None` for a node, a
+    /// The type of a discrete port or signal declaration, `CheckedType::Carrier`; `None` for a node, a
     /// param or a declaration outside the reachable set.
-    pub fn carrier(&self, decl: DeclarationId) -> Option<&Ty> {
+    pub fn carrier(&self, decl: DeclarationId) -> Option<&CheckedType> {
         self.carriers.get(&decl)
     }
 
@@ -328,22 +328,22 @@ impl<'d> Types<'d> {
     /// Whether the carrier `decl` (or each carrier of an array of them) has a one-driver nature (§5.2): a loop of
     /// definitions through it is an error, where one through resolved carriers only settles by relaxation (§8.2.3).
     pub fn is_one_driver(&self, decl: DeclarationId) -> bool {
-        match self.carriers.get(&decl).map(Ty::innermost) {
-            Some(Ty::Carrier { nature, .. }) => super::analog::nature_rules::NatureRules::of(self.design, *nature).one_driver,
+        match self.carriers.get(&decl).map(CheckedType::innermost) {
+            Some(CheckedType::Carrier { nature, .. }) => super::analog::nature_rules::NatureRules::of(self.design, *nature).one_driver,
             _ => false,
         }
     }
 
     /// The type of a port or signal declared as an array of discrete carriers (`[Bit<u8>; 4]`, nested included): an
-    /// array whose innermost element is a `Ty::Carrier` (CV-23).
-    pub fn carrier_array(&self, decl: DeclarationId) -> Option<&Ty> {
-        self.carriers.get(&decl).filter(|ty| matches!(ty, Ty::Array(..)) && matches!(ty.innermost(), Ty::Carrier { .. }))
+    /// array whose innermost element is a `CheckedType::Carrier` (CV-23).
+    pub fn carrier_array(&self, decl: DeclarationId) -> Option<&CheckedType> {
+        self.carriers.get(&decl).filter(|ty| matches!(ty, CheckedType::Array(..)) && matches!(ty.innermost(), CheckedType::Carrier { .. }))
     }
 
     /// The type of a port or signal declared as an array of nodes (`[Electrical; 4]`): an array whose innermost
-    /// element is a `Ty::Node` (CV-23).
-    pub fn node_array(&self, decl: DeclarationId) -> Option<&Ty> {
-        self.carriers.get(&decl).filter(|ty| matches!(ty, Ty::Array(..)) && matches!(ty.innermost(), Ty::Node(_)))
+    /// element is a `CheckedType::Node` (CV-23).
+    pub fn node_array(&self, decl: DeclarationId) -> Option<&CheckedType> {
+        self.carriers.get(&decl).filter(|ty| matches!(ty, CheckedType::Array(..)) && matches!(ty.innermost(), CheckedType::Node(_)))
     }
 
     /// What a call or a placement refers to.
@@ -359,7 +359,7 @@ impl<'d> Types<'d> {
 
     /// The type the context gave the read `read` of an item of a child placed through a template (`c0.cs`, §8.4.8): the
     /// elaborator checks the concrete item has it. `None` for a node read or any other expression.
-    pub fn template_item(&self, read: BodyExpressionId) -> Option<&Ty> {
+    pub fn template_item(&self, read: BodyExpressionId) -> Option<&CheckedType> {
         self.template_items.get(&read)
     }
 
@@ -383,7 +383,7 @@ impl<'d> Types<'d> {
 
     /// The arguments the bound writes for its trait in the call `call` of a method through a bound (`C: Convert<f64>`
     /// gives `[f64]`); empty for a trait with none. The call's `impl` is the one of that argument list (GN-04).
-    pub fn bound_arguments(&self, call: BodyExpressionId) -> &[Ty] {
+    pub fn bound_arguments(&self, call: BodyExpressionId) -> &[CheckedType] {
         self.bound_arguments.get(&call).map_or(&[], Vec::as_slice)
     }
 
@@ -420,23 +420,23 @@ impl<'d> Types<'d> {
     /// struct or enum (`Pair<f64>`); `None` for any other type.
     pub fn written_instantiation(&self, ty: TypeId) -> Option<Instantiation> {
         match self.written.get(&ty)? {
-            Ty::Struct(Nominal { decl, arguments }) | Ty::Enum(Nominal { decl, arguments }) if !arguments.is_empty() => Some(Instantiation { item: *decl, arguments: arguments.clone() }),
+            CheckedType::Struct(Nominal { declaration: decl, arguments }) | CheckedType::Enum(Nominal { declaration: decl, arguments }) if !arguments.is_empty() => Some(Instantiation { item: *decl, arguments: arguments.clone() }),
             _ => None,
         }
     }
 
     /// The type a type node of the reachable set writes (a signature, an annotation, a cast).
-    pub fn written(&self, ty: TypeId) -> Option<&Ty> {
+    pub fn written(&self, ty: TypeId) -> Option<&CheckedType> {
         self.written.get(&ty)
     }
 
     /// Whether the written type `ty` is the name of a nature parameter of a generic item: a node of the nature a use gives.
     pub fn is_nature_parameter_type(&self, design: &Design, ty: TypeId) -> bool {
-        matches!(self.written.get(&ty), Some(Ty::Param(param)) if super::generics::generics::GenericSignature::is_nature_parameter(design, *param))
+        matches!(self.written.get(&ty), Some(CheckedType::Param(param)) if super::generics::generics::GenericSignature::is_nature_parameter(design, *param))
     }
 
     /// The type of a `Binding` declaration.
-    pub fn local(&self, binding: DeclarationId) -> Option<&Ty> {
+    pub fn local(&self, binding: DeclarationId) -> Option<&CheckedType> {
         self.locals.get(&binding)
     }
 
@@ -444,13 +444,13 @@ impl<'d> Types<'d> {
     /// `receiver` by taking the `impl`'s self type apart (`impl<T: Shape> Describe for T` meeting `Sq` gives `T = Sq`,
     /// `impl<T> Window<T>` meeting `Window<f64>` gives `T = f64`), in the order of the `impl`'s parameters. `None` when
     /// the method is not of a generic `impl` or a parameter stays open.
-    pub fn impl_arguments(&self, function: DeclarationId, receiver: &Ty) -> Option<Vec<GenericValue>> {
+    pub fn impl_arguments(&self, function: DeclarationId, receiver: &CheckedType) -> Option<Vec<GenericValue>> {
         let owner = self.design.declaration_data(function).parent.filter(|owner| matches!(self.design.declaration_data(*owner).kind, crate::pom::DeclarationKind::Impl(_)) && self.design.declaration_data(*owner).generics_span.is_some())?;
         let first = self.design.declaration_data(function).children.iter().copied().find(|child| matches!(self.design.declaration_data(*child).kind, crate::pom::DeclarationKind::FnParam(_)))?;
         let signature = super::GenericSignature::of(self.design, owner);
         let mut inference = super::generics::inference::Inference::new(&signature);
         inference.unify(self.local(first)?, receiver);
-        signature.parameters().iter().map(|parameter| inference.found().get(parameter.decl).cloned()).collect()
+        signature.parameters().iter().map(|parameter| inference.found().get(parameter.declaration).cloned()).collect()
     }
 
     /// The modules, functions and constants checked, in first-reach order.

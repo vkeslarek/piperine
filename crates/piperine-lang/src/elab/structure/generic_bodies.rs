@@ -12,7 +12,7 @@ use super::structural::BodyKey;
 use crate::refusal::forms::GenericsForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, TypeId};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// How many instances of generic modules may place one another before the chain is cut (D7, as for functions).
 const MOST_NESTED_MODULE_INSTANCES: usize = 1024;
@@ -28,7 +28,7 @@ impl StructureLowering<'_, '_, '_> {
     /// instance being lowered.
     pub(super) fn nature_decl_of(&self, ty: TypeId) -> Option<DeclarationId> {
         self.state.design.nature_of(ty).or_else(|| match self.typed_written(ty)? {
-            Ty::Node(nature) => Some(nature),
+            CheckedType::Node(nature) => Some(nature),
             _ => None,
         })
     }

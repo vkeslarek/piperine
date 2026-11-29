@@ -14,14 +14,14 @@ use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Elaboration;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
-use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, Ty};
+use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
 
 /// One argument of an instance, with nothing left to fold.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::elab) enum ConcreteValue {
     /// A type, with no parameter in it.
-    Type(Ty),
+    Type(CheckedType),
     /// An integer const argument.
     Const(i128),
     /// A `bool` const argument.
@@ -115,8 +115,8 @@ impl FunctionLowering<'_, '_, '_> {
             ConstTerm::Value(value) => Some(ConcreteValue::Const(value)),
             ConstTerm::Bool(value) => Some(ConcreteValue::Bool(value)),
             // an expression over const parameters folds the way the checker folds a length: syntactically, over their values
-            ConstTerm::Expr(expr) if let Some(value) = self.state.types.fold_with(expr, self.enclosing_values()).and_then(|value| i128::try_from(value).ok()) => Some(ConcreteValue::Const(value)),
-            ConstTerm::Expr(expr) => {
+            ConstTerm::Expression(expr) if let Some(value) = self.state.types.fold_with(expr, self.enclosing_values()).and_then(|value| i128::try_from(value).ok()) => Some(ConcreteValue::Const(value)),
+            ConstTerm::Expression(expr) => {
                 let bindings = self.enclosing_bindings();
                 match self.state.consts.value(expr, &bindings) {
                     Ok(TypeConstant::Integer(value)) => Some(ConcreteValue::Const(value)),
@@ -171,9 +171,9 @@ impl FunctionLowering<'_, '_, '_> {
             .iter()
             .zip(&instance.arguments)
             .filter_map(|(parameter, argument)| match argument {
-                ConcreteValue::Const(value) => u128::try_from(*value).ok().map(|value| (parameter.decl, value)),
+                ConcreteValue::Const(value) => u128::try_from(*value).ok().map(|value| (parameter.declaration, value)),
                 // a type argument stands for its level count, which `T::WIDTH` in a length reads (§2)
-                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.decl, u128::from(levels))),
+                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
                 _ => None,
             })
             .collect()
@@ -184,12 +184,12 @@ impl FunctionLowering<'_, '_, '_> {
         let mut bindings = Bindings::new();
         let signature = GenericSignature::of(self.state.design, instance.item);
         for (parameter, argument) in signature.parameters().iter().zip(&instance.arguments) {
-            if !matches!(self.state.design.declaration_data(parameter.decl).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. })) {
+            if !matches!(self.state.design.declaration_data(parameter.declaration).kind, DeclarationKind::GenericParam(GenericParamData::Const { .. })) {
                 continue;
             }
             match argument {
-                ConcreteValue::Const(value) => bindings.bind(parameter.decl, TypeConstant::Integer(*value)),
-                ConcreteValue::Bool(flag) => bindings.bind(parameter.decl, TypeConstant::Bool(*flag)),
+                ConcreteValue::Const(value) => bindings.bind(parameter.declaration, TypeConstant::Integer(*value)),
+                ConcreteValue::Bool(flag) => bindings.bind(parameter.declaration, TypeConstant::Bool(*flag)),
                 _ => {}
             }
         }
@@ -236,7 +236,7 @@ impl FunctionLowering<'_, '_, '_> {
                         holds = false;
                     }
                 }
-                Obligation::Constant { expr, file, span } => {
+                Obligation::Constant { expression: expr, file, span } => {
                     if self.state.types.fold_with(expr, values.clone()).is_none() {
                         self.report(file, Diagnostic::new("E0104", format!("a const expression of `{name}` does not fold: it underflows, overflows or divides by zero for these arguments"), span, "panics"));
                         holds = false;
@@ -252,12 +252,12 @@ impl FunctionLowering<'_, '_, '_> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
             Length::Generic(ConstTerm::Value(count)) => Some(*count),
-            Length::Generic(ConstTerm::Expr(expr)) => self.state.types.fold_with(*expr, values.clone()).and_then(|count| i128::try_from(count).ok()),
+            Length::Generic(ConstTerm::Expression(expr)) => self.state.types.fold_with(*expr, values.clone()).and_then(|count| i128::try_from(count).ok()),
             Length::Generic(ConstTerm::Param(parameter)) => values.get(parameter).and_then(|count| i128::try_from(*count).ok()),
             // `T::WIDTH` of the argument the instance gives the parameter `T` (§2)
             Length::Generic(ConstTerm::Width(parameter)) => {
                 let signature = GenericSignature::of(self.state.design, instance.item);
-                let argument = signature.parameters().iter().zip(&instance.arguments).find_map(|(candidate, argument)| (candidate.decl == *parameter).then_some(argument))?;
+                let argument = signature.parameters().iter().zip(&instance.arguments).find_map(|(candidate, argument)| (candidate.declaration == *parameter).then_some(argument))?;
                 match argument {
                     ConcreteValue::Type(given) => self.level_count(given).map(i128::from),
                     _ => None,

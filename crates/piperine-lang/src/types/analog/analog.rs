@@ -9,7 +9,7 @@ use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind
 use crate::types::check::Context;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
-use crate::types::{Callee, Ty};
+use crate::types::{Callee, CheckedType};
 
 impl AnalogTyping<'_, '_> {
     /// The statement `lhs +> rhs;`: `lhs` is a probe of a branch (`E0410`), `rhs` is an `f64`
@@ -22,26 +22,26 @@ impl AnalogTyping<'_, '_> {
         let target = self.state.design.expression_node(lhs).clone();
         let is_probe = matches!(&target.kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. });
         if is_probe {
-            self.state.result.exprs[lhs.index()] = self.probe(lhs, true);
+            self.state.result.expressions[lhs.index()] = self.probe(lhs, true);
         } else {
             let message = "the left side of `+>` is not a potential or flow probe of a branch".to_string();
             self.coded(file, "E0410", target.span, message, "not a probe");
         }
-        self.expressions().check_as(rhs, &Ty::F64, "E0417");
+        self.expressions().check_as(rhs, &CheckedType::F64, "E0417");
     }
 
     /// `p.inflow()` (part III §6 rule 5): the flow entering the module at its port `p`, of a nature
     /// with `flow`, an `f64`. Anything else is `E0243`; it is a value, so on the left of `+>` it is
     /// `E0410` (`contribution`).
-    pub(in crate::types) fn inflow_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
+    pub(in crate::types) fn inflow_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         if matches!(self.state.values.context(), Context::Function | Context::Const) {
             self.coded(file, "E0450", node.span, "`inflow()` is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
         }
         self.expressions().apply(expr, &[], args)?;
         let measured = match self.carriers().declared_port(recv) {
-            Some((decl, Ty::Node(nature))) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && NatureRules::of(self.state.design, nature).flow,
+            Some((decl, CheckedType::Node(nature))) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && NatureRules::of(self.state.design, nature).flow,
             _ => false,
         };
         if !measured {
@@ -52,14 +52,14 @@ impl AnalogTyping<'_, '_> {
         }
         self.expressions().infer(recv);
         self.state.result.builtins.insert(expr, crate::types::Builtin::Inflow);
-        Some(Ty::F64)
+        Some(CheckedType::F64)
     }
 
     /// A probe `v(a)`, `v(a, b)`, `potential(a, b)` or `flow(a, b)`: its nodes have one nature
     /// (`E0240`). Read as a value only a potential is in the subset; a flow probe is a target.
-    pub(in crate::types) fn probe(&mut self, expr: BodyExpressionId, target: bool) -> Option<Ty> {
+    pub(in crate::types) fn probe(&mut self, expr: BodyExpressionId, target: bool) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let (role, nature) = self.probe_access(*callee, args, node.span, file, target)?;
         // a function probes through a handle (§3 rule 7, §3.1.5); a probe of anything else is out of place
@@ -75,8 +75,8 @@ impl AnalogTyping<'_, '_> {
         let mut natures = Vec::new();
         for arg in args {
             match self.expressions().infer(arg.value) {
-                Some(Ty::Node(n)) => natures.push(n),
-                Some(Ty::AnyNode) => {}
+                Some(CheckedType::Node(n)) => natures.push(n),
+                Some(CheckedType::AnyNode) => {}
                 // a handle generic over a nature: its nature is the instantiation's, known there
                 Some(generic) if self.modules().is_nature_parameter(&generic) => {}
                 Some(other) => {
@@ -110,10 +110,10 @@ impl AnalogTyping<'_, '_> {
             return None;
         }
         match (role, target) {
-            (QuantityRole::Potential, _) | (QuantityRole::Flow, true) => Some(Ty::F64),
+            (QuantityRole::Potential, _) | (QuantityRole::Flow, true) => Some(CheckedType::F64),
             // The flow of a branch the module drives with a potential (`v(p, n) +> ddt(l * i(p, n))`,
             // the inductor) is a value; the flow of a flow branch is no value, but a leaf of a `ddx` value (`differentiated`).
-            (QuantityRole::Flow, false) if self.contributes_potential_to(args) || self.state.analog.differentiated > 0 => Some(Ty::F64),
+            (QuantityRole::Flow, false) if self.contributes_potential_to(args) || self.state.analog.differentiated > 0 => Some(CheckedType::F64),
             (QuantityRole::Flow, false) => {
                 self.refuse(file, node.span, AnalogForm::FlowProbeReadAsValue);
                 None
@@ -259,12 +259,12 @@ impl AnalogTyping<'_, '_> {
     /// §13 rule 10), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
     /// unknown in it.
-    pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let (params, result) = self.core_module_signature(module)?;
-        if result == Ty::Event && self.state.values.event_slot() != Some(expr) {
+        if result == CheckedType::Event && self.state.values.event_slot() != Some(expr) {
             self.carriers().core_event_out_of_place(expr, &name, args);
             return None;
         }
@@ -285,16 +285,16 @@ impl AnalogTyping<'_, '_> {
 
     /// The types of the ports of the core module `module`, in order, and of its result. A port whose type is a parameter
     /// bounded by `Fn(P) -> R` (`limit`'s `f`) takes a function or a closure of that type (§3.8.6).
-    fn core_module_signature(&mut self, module: DeclarationId) -> Option<(Vec<Ty>, Ty)> {
+    fn core_module_signature(&mut self, module: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
         let data = self.state.design.declaration_data(module).clone();
         let DeclarationKind::Module(m) = &data.kind else { return None };
-        // the types of a generic module are its parameters (`Ty::Param`), as in a generic signature
+        // the types of a generic module are its parameters (`CheckedType::Param`), as in a generic signature
         let outer = self.state.generics.replace_generic_item(data.generics_span.map(|_| module));
         let mut params = Some(Vec::new());
         for child in &data.children {
             let DeclarationKind::Port(port) = &self.state.design.declaration_data(*child).kind else { continue };
             let ty = match self.expressions().lower_type(port.value_type) {
-                Some(Ty::Param(parameter)) => self.generics().callable_of(parameter),
+                Some(CheckedType::Param(parameter)) => self.generics().callable_of(parameter),
                 ty => ty,
             };
             params = params.zip(ty).map(|(mut params, ty)| {
@@ -304,7 +304,7 @@ impl AnalogTyping<'_, '_> {
         }
         let result = match m.return_type {
             Some(ret) => self.expressions().lower_type(ret),
-            None => Some(Ty::Unit),
+            None => Some(CheckedType::Unit),
         };
         self.state.generics.replace_generic_item(outer);
         params.zip(result)
@@ -324,8 +324,8 @@ impl AnalogTyping<'_, '_> {
     /// A call of a core function of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
     /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
     /// `analysis` judge their argument themselves (`E0451`, `P0001`).
-    pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let class = self.core_class(function, &name, file, span)?;
@@ -349,15 +349,15 @@ impl AnalogTyping<'_, '_> {
     /// `ddx(e, probe)` (§14.2): `e` is an `f64`, and the second argument is a probe call of a
     /// potential or a flow of a branch of this module (`E0451`: `p.inflow()` is no probe call,
     /// and neither is a value or a handle). Both are read as `f64`; the result is an `f64`.
-    fn ddx_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    fn ddx_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let [value, variable] = args else {
             self.expressions().arity_mismatch(file, span, 2, args);
             return None;
         };
         self.state.analog.differentiated += 1;
-        self.expressions().check_argument(value.value, &Ty::F64);
+        self.expressions().check_argument(value.value, &CheckedType::F64);
         self.state.analog.differentiated -= 1;
         let probe_call = matches!(&self.state.design.expression_node(variable.value).kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Probe, .. });
         if !probe_call {
@@ -366,14 +366,14 @@ impl AnalogTyping<'_, '_> {
             self.expressions().infer(variable.value);
             return None;
         }
-        self.state.result.exprs[variable.value.index()] = self.probe(variable.value, true);
-        Some(Ty::F64)
+        self.state.result.expressions[variable.value.index()] = self.probe(variable.value, true);
+        Some(CheckedType::F64)
     }
 
     /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
     /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `P0001` naming `analysis`.
-    fn analysis_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    fn analysis_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let [arg] = args else {
             self.expressions().arity_mismatch(file, span, 1, args);
@@ -395,7 +395,7 @@ impl AnalogTyping<'_, '_> {
             self.refuse(file, span, AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant);
             return None;
         }
-        Some(Ty::Bool)
+        Some(CheckedType::Bool)
     }
 }
 
@@ -414,7 +414,7 @@ impl AnalogTyping<'_, '_> {
     /// keeps the node's nature, so `v(y)` reads the potential of `y`'s nature.
     fn access_of_operand(&mut self, callee: BodyExpressionId, args: &[BodyArgument]) -> OperandAccess {
         let Some(first) = args.first() else { return OperandAccess::NoNode };
-        let Some(Ty::Node(nature)) = self.expressions().infer(first.value) else { return OperandAccess::NoNode };
+        let Some(CheckedType::Node(nature)) = self.expressions().infer(first.value) else { return OperandAccess::NoNode };
         let Some(name) = self.access_name(callee) else { return OperandAccess::NoNode };
         match self.access_role_in(nature, &name) {
             Some(role) => OperandAccess::Found(role, nature),

@@ -24,7 +24,7 @@ use crate::elab::elaborator::Scope;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{Arm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPatternKind, Resolution, BodyStatementKind};
-use crate::types::{Callee, Ty};
+use crate::types::{Callee, CheckedType};
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
 /// (Q5, §1 rule 11).
@@ -388,7 +388,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
-        if params.iter().any(|p| matches!(self.typed_local(*p), Some(Ty::Option(_)))) {
+        if params.iter().any(|p| matches!(self.typed_local(*p), Some(CheckedType::Option(_)))) {
             self.refuse(scope.values.file, span, StructureForm::RecursionReachedFromAnalogWithOptionParameter);
             return None;
         }

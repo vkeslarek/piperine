@@ -5,7 +5,7 @@
 //! written over the embedded standard library; every expected code comes from the rule it cites.
 
 use piperine_lang::pom::{DeclarationKind, Design, DesignDiagnostic, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 
 /// One MSL source under test and the checker's answer for its module `Top`.
 struct Source {
@@ -44,7 +44,7 @@ impl Source {
     }
 
     /// The type of the carrier port or signal named `name`.
-    fn carrier(&self, name: &str) -> Ty {
+    fn carrier(&self, name: &str) -> CheckedType {
         let types = self.checked();
         let decl = self.design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Port(_) | DeclarationKind::Signal(_))).unwrap_or_else(|| panic!("no port or signal `{name}`"));
         types.carrier(decl.id()).cloned().unwrap_or_else(|| panic!("`{name}` is no carrier"))
@@ -96,11 +96,11 @@ fn a_generic_project_nature_takes_its_argument_or_its_default() {
     // §4 rule 12: `Cell<T: Repr = u8>` written bare holds the default `u8`; `Cell<u16>` holds `u16`.
     let source = Source::new("nature Cell<T: Repr = u8> { value: T }\nmodule Top(in a: Cell, in b: Cell<u16>) { }");
     let nature = |name: &str| match source.carrier(name) {
-        Ty::Carrier { value, .. } => *value,
+        CheckedType::Carrier { value, .. } => *value,
         other => panic!("not a carrier: {other:?}"),
     };
-    assert_eq!(nature("a"), Ty::UInt(8));
-    assert_eq!(nature("b"), Ty::UInt(16));
+    assert_eq!(nature("a"), CheckedType::UnsignedInteger(8));
+    assert_eq!(nature("b"), CheckedType::UnsignedInteger(16));
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn an_impl_resolve_makes_a_discrete_nature_resolved() {
     // and its carrier holds the nature's `value`.
     let source = Source::new(&format!("{TOTAL}module Top(a: Total) {{ signal s: Total; }}"));
     assert_eq!(source.carrier("a"), source.carrier("s"));
-    assert!(matches!(source.carrier("s"), Ty::Carrier { value, .. } if *value == Ty::F64));
+    assert!(matches!(source.carrier("s"), CheckedType::Carrier { value, .. } if *value == CheckedType::F64));
     // a one-argument `impl Resolve<V>` has `X = V`
     let single = "nature Level { value: bool }\nimpl Resolve<bool> for Level { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
     Source::new(&format!("{single}module Top(a: Level) {{ }}")).checked();

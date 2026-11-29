@@ -70,7 +70,7 @@ use std::sync::Arc;
 
 use crate::refusal::forms::ConstantForm;
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution, StructClass, TypeId};
-use crate::types::{ConstTerm, GenericValue, Length, Ty};
+use crate::types::{ConstTerm, GenericValue, Length, CheckedType};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -100,7 +100,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `ty` under the substitution of the instance being lowered, an array length written as an expression over the
     /// const parameters (`[f64; N + 1]`) folded to the number it is for these arguments (§3.8.3); one that does not
     /// fold stays generic, and the obligation of the instantiation reports it.
-    pub(super) fn resolved(&self, ty: &Ty) -> Ty {
+    pub(super) fn resolved(&self, ty: &CheckedType) -> CheckedType {
         self.folded_lengths(&self.substitution.apply(ty))
     }
 
@@ -122,64 +122,64 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.
-    pub(super) fn folded_lengths(&self, ty: &Ty) -> Ty {
+    pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
         match ty {
-            Ty::Array(element, Length::Generic(ConstTerm::Expr(expr))) => {
+            CheckedType::Array(element, Length::Generic(ConstTerm::Expression(expr))) => {
                 let element = Box::new(self.folded_lengths(element));
                 match self.integer(*expr).and_then(|count| u64::try_from(count).ok()) {
-                    Some(count) => Ty::Array(element, Length::Fixed(count)),
-                    None => Ty::Array(element, Length::Generic(ConstTerm::Expr(*expr))),
+                    Some(count) => CheckedType::Array(element, Length::Fixed(count)),
+                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Expression(*expr))),
                 }
             }
             // `[bool; T::WIDTH]` of an instance is the level count of the type `T` is given (§2)
-            Ty::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
+            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
                 let element = Box::new(self.folded_lengths(element));
                 match self.parameter_width(*parameter) {
-                    Some(levels) => Ty::Array(element, Length::Fixed(u64::from(levels))),
-                    None => Ty::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
+                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
+                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
                 }
             }
-            Ty::Array(element, length) => Ty::Array(Box::new(self.folded_lengths(element)), length.clone()),
-            Ty::Tuple(items) => Ty::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            Ty::Option(inner) => Ty::Option(Box::new(self.folded_lengths(inner))),
-            Ty::Fn(params, ret) => Ty::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret))),
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
+            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.folded_lengths(inner))),
+            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret))),
             other => other.clone(),
         }
     }
 
     /// The type the checker gave `expr` under the substitution of the instance being lowered.
-    pub(in crate::elab) fn typed(&self, expr: BodyExpressionId) -> Option<Ty> {
-        self.types.ty(expr).map(|ty| self.resolved(ty))
+    pub(in crate::elab) fn typed(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        self.types.value_type(expr).map(|ty| self.resolved(ty))
     }
 
     /// The type of the port or signal `decl` when it is a carrier or an array of them, under the substitution.
-    pub(in crate::elab) fn typed_carrier(&self, decl: DeclarationId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_carrier(&self, decl: DeclarationId) -> Option<CheckedType> {
         self.types.carrier(decl).map(|ty| self.resolved(ty))
     }
 
     /// The type of the port or signal `decl` when it is an array of carriers, under the substitution.
-    pub(in crate::elab) fn typed_carrier_array(&self, decl: DeclarationId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_carrier_array(&self, decl: DeclarationId) -> Option<CheckedType> {
         self.types.carrier_array(decl).map(|ty| self.resolved(ty))
     }
 
     /// The type of the port or signal `decl` when it is an array of nodes, under the substitution.
-    pub(in crate::elab) fn typed_node_array(&self, decl: DeclarationId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_node_array(&self, decl: DeclarationId) -> Option<CheckedType> {
         self.types.node_array(decl).map(|ty| self.resolved(ty))
     }
 
     /// The type of the binding `binding` under the substitution.
-    pub(in crate::elab) fn typed_local(&self, binding: DeclarationId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_local(&self, binding: DeclarationId) -> Option<CheckedType> {
         self.types.local(binding).map(|ty| self.resolved(ty))
     }
 
     /// The type written at `ty` as the checker typed it, under no substitution: what names an instance the same way
     /// wherever it is asked (`impl_qualified_name`).
-    pub(in crate::elab) fn written_as_declared(&self, ty: TypeId) -> Option<Ty> {
+    pub(in crate::elab) fn written_as_declared(&self, ty: TypeId) -> Option<CheckedType> {
         self.types.written(ty).cloned()
     }
 
     /// The type the type node `ty` writes under the substitution.
-    pub(in crate::elab) fn typed_written(&self, ty: TypeId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_written(&self, ty: TypeId) -> Option<CheckedType> {
         self.types.written(ty).map(|ty| self.resolved(ty))
     }
 
@@ -338,10 +338,10 @@ pub(super) struct Width {
 
 impl Width {
     /// The width of an integer type of at most 64 bits; a wider one is a `DynamicInteger` (`numbers.rs`).
-    pub(super) fn of(ty: &Ty) -> Option<Width> {
+    pub(super) fn of(ty: &CheckedType) -> Option<Width> {
         match *ty {
-            Ty::UInt(n) if n <= 64 => Some(Width { bits: n, signed: false }),
-            Ty::Int(n) if n <= 64 => Some(Width { bits: n, signed: true }),
+            CheckedType::UnsignedInteger(n) if n <= 64 => Some(Width { bits: n, signed: false }),
+            CheckedType::Integer(n) if n <= 64 => Some(Width { bits: n, signed: true }),
             _ => None,
         }
     }

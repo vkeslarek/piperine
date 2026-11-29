@@ -21,7 +21,7 @@ use crate::elab::functions::instances::ConcreteValue;
 use crate::refusal::forms::{GenericsForm, ValueForm};
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
-use crate::types::{Callee, Ty};
+use crate::types::{Callee, CheckedType};
 
 /// What a `return` of the function being lowered must give.
 #[derive(Clone)]
@@ -61,10 +61,10 @@ impl ValueLowering<'_, '_, '_> {
             _ => None,
         };
         let payload = match &declared {
-            Some(Ty::Option(payload)) => self.value_type(payload),
+            Some(CheckedType::Option(payload)) => self.value_type(payload),
             _ => None,
         };
-        if matches!(declared, Some(Ty::Option(_))) && (payload.is_none() || half == Half::Whole) {
+        if matches!(declared, Some(CheckedType::Option(_))) && (payload.is_none() || half == Half::Whole) {
             self.refuse(file, body.span, ValueForm::FunctionReturningOptionWhosePayloadHasNo);
             return None;
         }
@@ -293,7 +293,7 @@ impl ValueLowering<'_, '_, '_> {
             _ => None,
         };
         let payload = match &declared {
-            Some(Ty::Option(payload)) => self.value_type(payload),
+            Some(CheckedType::Option(payload)) => self.value_type(payload),
             _ => None,
         };
         let Some(payload) = payload else {
@@ -385,14 +385,14 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn calls_option_function(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return None };
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, Ty::Option(_))).then_some(function)
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, CheckedType::Option(_))).then_some(function)
     }
 
     /// The method `expr` calls when its result is an `Option`.
     pub(super) fn calls_option_method(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let Some(Callee::Method(function)) = self.state.types.callee(expr) else { return None };
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return None };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, Ty::Option(_))).then_some(function)
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, CheckedType::Option(_))).then_some(function)
     }
 
     /// A call `receiver.f(arguments)` of a method that returns an `Option`: the pair of its two halves, each a call of

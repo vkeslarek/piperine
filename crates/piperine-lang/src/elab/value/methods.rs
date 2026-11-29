@@ -12,7 +12,7 @@ use crate::elab::elaborator::Scope;
 use crate::elab::functions::variants::Half;
 use crate::refusal::forms::GenericsForm;
 use crate::pom::{DeclarationId, BodyExpressionId};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
     /// The call `receiver.f(arguments)` of the method `function`: the receiver and the arguments lowered
@@ -75,7 +75,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The item that runs for the call `expr` of the trait function `item` through a bound on a receiver of type `receiver`
     /// (`consts/dispatch.rs`).
-    pub(in crate::elab) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &Ty) -> Option<DeclarationId> {
+    pub(in crate::elab) fn bound_implementation(&mut self, expr: BodyExpressionId, item: DeclarationId, receiver: &CheckedType) -> Option<DeclarationId> {
         self.state.consts.bound_implementation(expr, item, receiver)
     }
 

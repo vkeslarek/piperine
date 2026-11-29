@@ -11,7 +11,7 @@ use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elab::value::tables::{HexText, TableFault, TableText};
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution};
-use crate::types::{Intrinsic, Length, Ty};
+use crate::types::{Intrinsic, Length, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `parse_table(text)` or `parse_hex(text)` at `expr`, the array its type says: `E0614` when the text does not
@@ -20,7 +20,7 @@ impl ConstEval<'_, '_> {
         let [text_expr] = args else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
         };
-        let Some(Ty::Array(element, length)) = self.typed(expr) else {
+        let Some(CheckedType::Array(element, length)) = self.typed(expr) else {
             return Err(ConstFault::refused(expr, ConstantForm::ParserWhoseArrayTypeCheckerDidNot));
         };
         let (source, text) = self.text_of(*text_expr, bindings)?;
@@ -30,8 +30,8 @@ impl ConstEval<'_, '_> {
         };
         let table = |fault: TableFault| ConstFault::Table { expr, code: fault.code, message: fault.message };
         let elements: Vec<TypeConstant> = match (intrinsic, &*element) {
-            (Intrinsic::ParseTable, Ty::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
-            (Intrinsic::ParseTable, Ty::Tuple(parts)) => {
+            (Intrinsic::ParseTable, CheckedType::F64) => TableText::new(&source, &text).rows(1, count).map_err(table)?.into_iter().map(|row| TypeConstant::Real(IrReal::new(row[0]))).collect(),
+            (Intrinsic::ParseTable, CheckedType::Tuple(parts)) => {
                 let rows = TableText::new(&source, &text).rows(parts.len(), count).map_err(table)?;
                 rows.into_iter().map(|row| self.make(CompositeKind::Tuple, row.into_iter().map(|value| TypeConstant::Real(IrReal::new(value))).collect())).collect()
             }

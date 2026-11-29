@@ -4,7 +4,7 @@ use piperine_ir::{TypeConstant};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
-use crate::types::{Method, Ty};
+use crate::types::{Method, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `Some(x)` or `None` named as a value; `None` for any other call or name.
@@ -23,7 +23,7 @@ impl ConstEval<'_, '_> {
     /// `expect`, `unwrap_or`, `unwrap_or_else`, `map`, `and_then` and `or` over a composite
     /// `Option`; `None` for any other method.
     pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: Method, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        if !matches!(method, Method::IsSome | Method::IsNone | Method::Unwrap | Method::Expect | Method::UnwrapOr | Method::UnwrapOrElse | Method::Map | Method::AndThen | Method::Or) || !matches!(self.typed(recv), Some(Ty::Option(_))) {
+        if !matches!(method, Method::IsSome | Method::IsNone | Method::Unwrap | Method::Expect | Method::UnwrapOr | Method::UnwrapOrElse | Method::Map | Method::AndThen | Method::Or) || !matches!(self.typed(recv), Some(CheckedType::Option(_))) {
             return None;
         }
         Some(self.run_option_row(expr, method, recv, args, bindings))

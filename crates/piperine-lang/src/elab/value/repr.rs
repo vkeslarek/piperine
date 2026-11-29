@@ -13,7 +13,7 @@ use piperine_ir::{Expression, FunctionId, BuildFunctionSpec, Local, IrTypeId, Va
 use crate::elab::functions::variants::Half;
 use crate::pom::{DeclarationId, DeclarationKind};
 use crate::elab::functions::instances::{ConcreteValue, Instance};
-use crate::types::{ImplTarget, Nominal, Ty};
+use crate::types::{ImplTarget, Nominal, CheckedType};
 
 /// A hand-written layout whose functions exist, set on its type once they are in the IR.
 pub(in crate::elab) struct HandWrittenRepr {
@@ -38,7 +38,7 @@ impl ValueLowering<'_, '_, '_> {
             .iter()
             .filter(|entry| entry.language_trait == Some(crate::pom::LanguageItem::Repr))
             .filter_map(|entry| match entry.target {
-                ImplTarget::Declared(decl) => Some((entry.decl, decl)),
+                ImplTarget::Declared(decl) => Some((entry.declaration, decl)),
                 _ => None,
             })
             .collect();
@@ -78,10 +78,10 @@ impl ValueLowering<'_, '_, '_> {
     /// The layout the generic `impl Repr` `owner` gives the instance `nominal` of its type, registered as the arena
     /// entry `ty`: `encode` and `decode` lowered once for the instance's arguments (§3.8.10).
     fn lower_hand_written_instance(&mut self, owner: DeclarationId, nominal: &Nominal, ty: IrTypeId) -> Option<HandWrittenRepr> {
-        let instance = Self::declared_type(self.state.design.declaration_data(nominal.decl).kind.clone(), nominal.decl);
+        let instance = Self::declared_type(self.state.design.declaration_data(nominal.declaration).kind.clone(), nominal.declaration);
         let instance = match instance {
-            Ty::Enum(_) => Ty::Enum(nominal.clone()),
-            _ => Ty::Struct(nominal.clone()),
+            CheckedType::Enum(_) => CheckedType::Enum(nominal.clone()),
+            _ => CheckedType::Struct(nominal.clone()),
         };
         let arguments = self.hand_written_arguments(owner, &instance)?;
         let own = self.value_type(&instance)?;
@@ -96,10 +96,10 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The checker's type of the struct or enum `decl`, not generic.
-    fn declared_type(kind: DeclarationKind, decl: DeclarationId) -> Ty {
+    fn declared_type(kind: DeclarationKind, decl: DeclarationId) -> CheckedType {
         match kind {
-            DeclarationKind::Enum(_) => Ty::enumeration(decl),
-            _ => Ty::structure(decl),
+            DeclarationKind::Enum(_) => CheckedType::enumeration(decl),
+            _ => CheckedType::structure(decl),
         }
     }
 
@@ -122,10 +122,10 @@ impl ValueLowering<'_, '_, '_> {
     /// The `encode` of the hand-written `Repr` of what the carrier `decl` holds, with the arguments its `impl` takes for
     /// that type; `None` for a derived layout.
     pub(in crate::elab) fn hand_written_encode(&self, decl: DeclarationId) -> Option<(DeclarationId, Vec<ConcreteValue>)> {
-        let Some(Ty::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
         let entry = self.state.impls.hand_written_repr(&value)?;
-        let arguments = self.hand_written_arguments(entry.decl, &value)?;
-        Some((self.state.impls.library_item(entry.decl, crate::pom::LanguageItem::ReprEncode)?, arguments))
+        let arguments = self.hand_written_arguments(entry.declaration, &value)?;
+        Some((self.state.impls.library_item(entry.declaration, crate::pom::LanguageItem::ReprEncode)?, arguments))
     }
 
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded

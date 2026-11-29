@@ -20,7 +20,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BinOp, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, Resolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOp};
-use crate::types::{Callee, Method, Ty};
+use crate::types::{Callee, Method, CheckedType};
 
 /// The IR type of a type of the subset.
 pub(in crate::elab) struct ValueTypes<'a> {
@@ -30,36 +30,36 @@ pub(in crate::elab) struct ValueTypes<'a> {
 impl ValueTypes<'_> {
     /// The IR type of an `Option` held as one value (`ValueType::Option`) where it is an element of an array or an item of a
     /// tuple, as it is a field of a struct; `None` for any other type. An `Option` of value code is the pair of its halves.
-    fn packed_option(&self, ty: &Ty) -> Option<ValueType> {
+    fn packed_option(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
-            Ty::Option(inner) => self.of(inner).or_else(|| self.packed_option(inner)).map(|payload| ValueType::Option(Box::new(payload))),
+            CheckedType::Option(inner) => self.of(inner).or_else(|| self.packed_option(inner)).map(|payload| ValueType::Option(Box::new(payload))),
             _ => None,
         }
     }
 
     /// `None` for a type no value has in the IR: a node, a module, an `Option` (a pair of values,
     /// msl-digital T27).
-    pub(in crate::elab) fn of(&self, ty: &Ty) -> Option<ValueType> {
+    pub(in crate::elab) fn of(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
-            Ty::F64 => Some(ValueType::F64),
-            Ty::F32 => Some(ValueType::F32),
-            Ty::F16 => Some(ValueType::F16),
-            Ty::F128 => Some(ValueType::F128),
-            Ty::Bool => Some(ValueType::Bool),
-            Ty::Unit => Some(ValueType::Unit),
-            Ty::UInt(n) => Some(ValueType::UnsignedInteger(*n)),
-            Ty::Int(n) => Some(ValueType::Integer(*n)),
-            Ty::Fn(params, ret) => {
+            CheckedType::F64 => Some(ValueType::F64),
+            CheckedType::F32 => Some(ValueType::F32),
+            CheckedType::F16 => Some(ValueType::F16),
+            CheckedType::F128 => Some(ValueType::F128),
+            CheckedType::Bool => Some(ValueType::Bool),
+            CheckedType::Unit => Some(ValueType::Unit),
+            CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
+            CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
+            CheckedType::Fn(params, ret) => {
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
                 Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
-            Ty::Struct(_) | Ty::Enum(_) | Ty::Tuple(_) | Ty::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| self.packed_option(part))),
-            Ty::Node(_) | Ty::AnyNode | Ty::Module(_) | Ty::Option(_) | Ty::Carrier { .. } | Ty::Event | Ty::Str | Ty::Never | Ty::Range { .. } | Ty::Iterator { .. } => None,
+            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| self.packed_option(part))),
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Option(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
-            Ty::Record(_) => None,
+            CheckedType::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
-            Ty::Param(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } => None,
+            CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } => None,
         }
     }
 }
@@ -124,7 +124,7 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.expr_origin(expr);
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
-            Some(Ty::Never) => Some(ValueType::Unit),
+            Some(CheckedType::Never) => Some(ValueType::Unit),
             other => other.and_then(|t| self.value_type(&t)),
         };
         let Some(ty) = ty else {
@@ -152,8 +152,8 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Unary { expression: operand, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *operand, &[], origin),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_method_call(scope, expr, function, *lhs, &[*rhs], origin),
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(Ty::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
-            BodyExpressionKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(Ty::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinOp::Eq | BinOp::Ne | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Option(_))) => self.lower_option_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, None, origin),
             // A condition that reads only key params and constants is folded: only the arm it
@@ -163,7 +163,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Block(block) => self.lower_block_expression(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expr(scope, expr, origin),
             BodyExpressionKind::While { condition: cond, body } => self.lower_while(scope, *cond, body, origin),
-            BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(Ty::Never)), origin),
+            BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
             BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
             BodyExpressionKind::Continue => Some(self.lower_continue(origin)),
@@ -327,7 +327,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
     fn lower_field_expression(&mut self, scope: &mut Scope, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        if matches!(self.typed(recv), Some(Ty::Struct(_) | Ty::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
+        if matches!(self.typed(recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }
         // a field of an element of an array of bundles (`ps[k].b`) is one element of its leaf (struct of arrays, `elements.rs`)
@@ -583,7 +583,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut ok = true;
         for (param, slot) in params.iter().zip(binding) {
             match self.typed_local(*param) {
-                Some(Ty::Option(payload)) => match self.lower_option_slot(scope, slot, &payload, expr) {
+                Some(CheckedType::Option(payload)) => match self.lower_option_slot(scope, slot, &payload, expr) {
                     Some(pair) => lowered.extend(pair),
                     None => ok = false,
                 },
@@ -695,15 +695,15 @@ impl ValueLowering<'_, '_, '_> {
     /// (one local per component). `false` after a diagnostic.
     fn lower_let(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
         match self.state.design.pattern_node(pat).kind.clone() {
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(Ty::Str)) => self.digital().lower_text_let(scope, binding, init),
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(Ty::Option(_))) => self.lower_option_let(scope, out, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) => self.digital().lower_text_let(scope, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Option(_))) => self.lower_option_let(scope, out, binding, init),
             // An iterator or a range holds no value: the name stands for the chain it was bound to (`iterators.rs`).
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) => {
                 scope.values.let_sources.insert(binding, init);
                 true
             }
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(Ty::Node(_) | Ty::AnyNode)) => {
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
                 scope.digital.handles.insert(binding, init);
                 true
             }
@@ -765,7 +765,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether `expr` calls a method on a value of a module type: a template, which exists at elaboration only.
     fn is_template_method(&self, expr: BodyExpressionId) -> bool {
-        matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::MethodCall { receiver: recv, .. } if matches!(self.typed(*recv), Some(Ty::Module(_))))
+        matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::MethodCall { receiver: recv, .. } if matches!(self.typed(*recv), Some(CheckedType::Module(_))))
     }
 
     /// Whether `expr` reads only literals and constants through operators, casts and the

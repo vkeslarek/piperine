@@ -6,7 +6,7 @@
 
 
 use piperine_lang::pom::{DeclarationId, Design, BodyExpressionId, BodyExpressionKind, LiteralKind, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -80,10 +80,10 @@ fn integer_types_and_constants_have_types() {
     let src = CheckedSource::source(items, body);
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(9), Ty::Int(16), Ty::UInt(12), Ty::Int(32), Ty::UInt(1), Ty::UInt(64), Ty::Int(64), Ty::UInt(64), Ty::Int(64), Ty::UInt(7)]);
-    assert_eq!(Ty::UInt(9).name(&design), "u9");
-    assert_eq!(Ty::Int(32).name(&design), "i32");
+    let got: Vec<CheckedType> = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(9), CheckedType::Integer(16), CheckedType::UnsignedInteger(12), CheckedType::Integer(32), CheckedType::UnsignedInteger(1), CheckedType::UnsignedInteger(64), CheckedType::Integer(64), CheckedType::UnsignedInteger(64), CheckedType::Integer(64), CheckedType::UnsignedInteger(7)]);
+    assert_eq!(CheckedType::UnsignedInteger(9).name(&design), "u9");
+    assert_eq!(CheckedType::Integer(32).name(&design), "i32");
 
     // The constants of the buck (`examples/buck/src/spec.msl`) check as written.
     let spec = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/buck/src/spec.msl")).expect("examples/buck/src/spec.msl");
@@ -91,8 +91,8 @@ fn integer_types_and_constants_have_types() {
     let src = CheckedSource::source(&spec, body);
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["a", "b", "c", "d", "e"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(9), Ty::Int(16), Ty::Int(32), Ty::UInt(11), Ty::UInt(3)]);
+    let got: Vec<CheckedType> = ["a", "b", "c", "d", "e"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(9), CheckedType::Integer(16), CheckedType::Integer(32), CheckedType::UnsignedInteger(11), CheckedType::UnsignedInteger(3)]);
 }
 
 #[test]
@@ -106,16 +106,16 @@ fn a_literal_takes_the_expected_integer_type_else_i32() {
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
-    assert_eq!(at("3"), Some(Ty::UInt(8)), "an annotation");
-    assert_eq!(at("9"), Some(Ty::UInt(4)), "a `const` type");
-    assert_eq!(at("5"), Some(Ty::UInt(3)), "a parameter");
-    assert_eq!(at("7"), Some(Ty::UInt(10)), "a function result");
-    assert_eq!(at("0"), Some(Ty::UInt(9)), "the other arm of an `if`, written after it");
-    assert_eq!(at("2"), Some(Ty::UInt(9)), "the other arm of an `if`, written before it");
-    assert_eq!(at("5u7"), Some(Ty::UInt(7)), "a suffix");
-    assert_eq!(at("4"), Some(Ty::Int(32)), "no expected type: `i32`");
-    assert_eq!(types.local(CheckedSource::binding(&design, "c")), Some(&Ty::UInt(9)));
-    assert_eq!(types.local(CheckedSource::binding(&design, "e")), Some(&Ty::Int(32)));
+    assert_eq!(at("3"), Some(CheckedType::UnsignedInteger(8)), "an annotation");
+    assert_eq!(at("9"), Some(CheckedType::UnsignedInteger(4)), "a `const` type");
+    assert_eq!(at("5"), Some(CheckedType::UnsignedInteger(3)), "a parameter");
+    assert_eq!(at("7"), Some(CheckedType::UnsignedInteger(10)), "a function result");
+    assert_eq!(at("0"), Some(CheckedType::UnsignedInteger(9)), "the other arm of an `if`, written after it");
+    assert_eq!(at("2"), Some(CheckedType::UnsignedInteger(9)), "the other arm of an `if`, written before it");
+    assert_eq!(at("5u7"), Some(CheckedType::UnsignedInteger(7)), "a suffix");
+    assert_eq!(at("4"), Some(CheckedType::Integer(32)), "no expected type: `i32`");
+    assert_eq!(types.local(CheckedSource::binding(&design, "c")), Some(&CheckedType::UnsignedInteger(9)));
+    assert_eq!(types.local(CheckedSource::binding(&design, "e")), Some(&CheckedType::Integer(32)));
 
     // A suffix of another type than the position's is a plain mismatch, never a conversion.
     let (src, d) = CheckedSource::body_diagnostics("", "let a: u8 = 3u9;");
@@ -163,19 +163,19 @@ fn integer_operators_take_one_type() {
         let src = CheckedSource::source(&items, "let x = f(1, 2); let y = g(3, 4);");
         let design = CheckedSource::design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        assert_eq!(types.local(CheckedSource::binding(&design, "x")), Some(&Ty::UInt(9)), "{op}");
+        assert_eq!(types.local(CheckedSource::binding(&design, "x")), Some(&CheckedType::UnsignedInteger(9)), "{op}");
     }
     for op in ["<", "<=", ">", ">=", "==", "!="] {
         let src = CheckedSource::source("", &format!("let a: u10 = 5; let b: u10 = 6; let c = a {op} b;"));
         let design = CheckedSource::design_of(&src);
         let types = CheckedSource::checked(&design, &src);
-        assert_eq!(types.local(CheckedSource::binding(&design, "c")), Some(&Ty::Bool), "{op}");
+        assert_eq!(types.local(CheckedSource::binding(&design, "c")), Some(&CheckedType::Bool), "{op}");
     }
     let src = CheckedSource::source("", "let a: i8 = 5; let n = -a; let m = !a; let k: u4 = 3; let l = !k;");
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["n", "m", "l"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::Int(8), Ty::Int(8), Ty::UInt(4)]);
+    let got: Vec<CheckedType> = ["n", "m", "l"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::Integer(8), CheckedType::Integer(8), CheckedType::UnsignedInteger(4)]);
 
     // DIG-01 AC 2, the binary-operand position: a literal takes the other operand's type, on
     // either side; an expected type reaches both operands of `+`.
@@ -183,8 +183,8 @@ fn integer_operators_take_one_type() {
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
-    assert_eq!([at("11"), at("13"), at("17"), at("19"), at("23")], [Some(Ty::UInt(9)), Some(Ty::UInt(9)), Some(Ty::UInt(9)), Some(Ty::UInt(12)), Some(Ty::UInt(12))]);
-    assert_eq!(types.local(CheckedSource::binding(&design, "b")), Some(&Ty::UInt(9)));
+    assert_eq!([at("11"), at("13"), at("17"), at("19"), at("23")], [Some(CheckedType::UnsignedInteger(9)), Some(CheckedType::UnsignedInteger(9)), Some(CheckedType::UnsignedInteger(9)), Some(CheckedType::UnsignedInteger(12)), Some(CheckedType::UnsignedInteger(12))]);
+    assert_eq!(types.local(CheckedSource::binding(&design, "b")), Some(&CheckedType::UnsignedInteger(9)));
 
     // The integer functions of the buck, read from `examples/buck/src`, check as written and
     // give their declared results.
@@ -199,8 +199,8 @@ fn integer_operators_take_one_type() {
     let src = CheckedSource::source(&items, "let a = rev3(1); let b = dithered_width(1325, 3); let c = target_codes(5); let d = ovp_threshold(200);");
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["a", "b", "c", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(3), Ty::UInt(9), Ty::UInt(10), Ty::UInt(10)]);
+    let got: Vec<CheckedType> = ["a", "b", "c", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(3), CheckedType::UnsignedInteger(9), CheckedType::UnsignedInteger(10), CheckedType::UnsignedInteger(10)]);
 }
 
 #[test]
@@ -229,10 +229,10 @@ fn a_shift_takes_any_integer_amount() {
     let src = CheckedSource::source("", "let x: u10 = 3; let s: i32 = 2; let k: u3 = 1; let a = x << s; let b = x >> k; let c = x << 5; let d = (x >> 7) & 9;");
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["a", "b", "c", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(10), Ty::UInt(10), Ty::UInt(10), Ty::UInt(10)]);
-    assert_eq!(types.literal(IntegerLiteral::find(&design, &src, "5")), Some(&Ty::Int(32)));
-    assert_eq!(types.literal(IntegerLiteral::find(&design, &src, "9")), Some(&Ty::UInt(10)), "the other operand of `&`");
+    let got: Vec<CheckedType> = ["a", "b", "c", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(10), CheckedType::UnsignedInteger(10), CheckedType::UnsignedInteger(10), CheckedType::UnsignedInteger(10)]);
+    assert_eq!(types.literal(IntegerLiteral::find(&design, &src, "5")), Some(&CheckedType::Integer(32)));
+    assert_eq!(types.literal(IntegerLiteral::find(&design, &src, "9")), Some(&CheckedType::UnsignedInteger(10)), "the other operand of `&`");
 
     let (src, d) = CheckedSource::body_diagnostics("", "let x: u10 = 3; let a = x << true;");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
@@ -256,8 +256,8 @@ fn as_goes_between_integers_and_f64() {
     let src = CheckedSource::source("", "let duty: u12 = 1325; let w = (duty >> 3) as u9; let v = w as f64; let b = true as u1;");
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["w", "v", "b"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(9), Ty::F64, Ty::UInt(1)]);
+    let got: Vec<CheckedType> = ["w", "v", "b"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(9), CheckedType::F64, CheckedType::UnsignedInteger(1)]);
 
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 1.0; let b = x as bool;");
     // §1.4.5: `f64` to `bool` is no row of the table, so `E0182` (it was `E0180`).
@@ -275,10 +275,10 @@ fn min_max_clamp_and_floor_are_typed() {
     let src = CheckedSource::source("", body);
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["a", "b", "c", "f", "g", "h"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(8), Ty::Int(16), Ty::UInt(12), Ty::F64, Ty::F64, Ty::F64]);
+    let got: Vec<CheckedType> = ["a", "b", "c", "f", "g", "h"].iter().map(|n| types.local(CheckedSource::binding(&design, n)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(8), CheckedType::Integer(16), CheckedType::UnsignedInteger(12), CheckedType::F64, CheckedType::F64, CheckedType::F64]);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
-    assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(Ty::UInt(8)), Some(Ty::Int(16)), Some(Ty::Int(16)), Some(Ty::UInt(12))]);
+    assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(CheckedType::UnsignedInteger(8)), Some(CheckedType::Integer(16)), Some(CheckedType::Integer(16)), Some(CheckedType::UnsignedInteger(12))]);
     let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_lang::types::Method;
@@ -340,9 +340,9 @@ fn every_h1_row_types_with_its_signature() {
     // CAT-02 AC 1 (Appendix H.1): 13 rows on `UInt<N>` and `Int<N>`; `pow` takes a `u32`;
     // `checked_*` give `Option<Self>`; every other row gives `Self`.
     use piperine_lang::types::Method::*;
-    type Row = (&'static str, piperine_lang::types::Method, fn(Ty) -> Ty);
-    let same: fn(Ty) -> Ty = |t| t;
-    let option: fn(Ty) -> Ty = |t| Ty::Option(Box::new(t));
+    type Row = (&'static str, piperine_lang::types::Method, fn(CheckedType) -> CheckedType);
+    let same: fn(CheckedType) -> CheckedType = |t| t;
+    let option: fn(CheckedType) -> CheckedType = |t| CheckedType::Option(Box::new(t));
     let rows: [Row; 13] = [
         ("abs()", IntegerAbs, same),
         ("min(y)", Min, same),
@@ -359,7 +359,7 @@ fn every_h1_row_types_with_its_signature() {
         ("saturating_mul(y)", SaturatingMul, same),
     ];
     // `abs` and `signum` exist on the signed type; every row on `i8`, 12 of them on `u8`.
-    for (decl, ty) in [("i8", Ty::Int(8)), ("u8", Ty::UInt(8))] {
+    for (decl, ty) in [("i8", CheckedType::Integer(8)), ("u8", CheckedType::UnsignedInteger(8))] {
         let signed = decl == "i8";
         let rows: Vec<&Row> = rows.iter().filter(|(call, ..)| signed || !(call.starts_with("abs") || call.starts_with("signum"))).collect();
         assert_eq!(rows.len(), if signed { 13 } else { 11 });
@@ -402,21 +402,21 @@ fn a_bare_literal_takes_the_type_its_later_uses_fix() {
         types.local(CheckedSource::binding(&design, name)).cloned().expect("typed")
     };
     // a compound assignment with a `u32` operand (the Book's `sum_below`)
-    assert_eq!(typed("let total = 0; let n: u32 = 4; total += n;", "total"), Ty::UInt(32));
+    assert_eq!(typed("let total = 0; let n: u32 = 4; total += n;", "total"), CheckedType::UnsignedInteger(32));
     // a plain assignment of a `u8`
-    assert_eq!(typed("let t = 0; let n: u8 = 4; t = n;", "t"), Ty::UInt(8));
+    assert_eq!(typed("let t = 0; let n: u8 = 4; t = n;", "t"), CheckedType::UnsignedInteger(8));
     // an operator and a comparison with a typed operand, either side
-    assert_eq!(typed("let t = 1; let n: u16 = 4; let s = n + t;", "t"), Ty::UInt(16));
-    assert_eq!(typed("let t = 1; let n: i64 = 4; let s = t < n;", "t"), Ty::Int(64));
+    assert_eq!(typed("let t = 1; let n: u16 = 4; let s = n + t;", "t"), CheckedType::UnsignedInteger(16));
+    assert_eq!(typed("let t = 1; let n: i64 = 4; let s = t < n;", "t"), CheckedType::Integer(64));
     // an argument of a call, and the value of a block checked against the function result
-    assert_eq!(typed("let t = 1; let s: u32 = t;", "t"), Ty::UInt(32));
+    assert_eq!(typed("let t = 1; let s: u32 = t;", "t"), CheckedType::UnsignedInteger(32));
     // with no use that requires a type, the default `i32` (§1.4.2)
-    assert_eq!(typed("let t = 1; let s = t + 1;", "t"), Ty::Int(32));
+    assert_eq!(typed("let t = 1; let s = t + 1;", "t"), CheckedType::Integer(32));
     // the loop of `sum_below`, reached from a function result
     let src = CheckedSource::source("fn sum_below(n: u32) -> u32 { let total = 0; for k in 0..n { total += k; } total }", "let s = sum_below(4);");
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    assert_eq!(types.local(CheckedSource::binding(&design, "total")), Some(&Ty::UInt(32)), "§1.4.4: `total` is the `u32` its uses fix");
+    assert_eq!(types.local(CheckedSource::binding(&design, "total")), Some(&CheckedType::UnsignedInteger(32)), "§1.4.4: `total` is the `u32` its uses fix");
     // the literal is range-checked against the type the use fixes: 300 does not fit a `u8`
     let (src, d) = CheckedSource::body_diagnostics("", "let t = 300; let n: u8 = 1; let s = n + t;");
     assert_eq!(CheckedSource::codes(&d), ["E0909"], "{src}");

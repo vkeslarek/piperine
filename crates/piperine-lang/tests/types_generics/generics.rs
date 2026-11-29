@@ -5,7 +5,7 @@
 
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, LanguageItem, TypeId};
-use piperine_lang::types::{Bound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, Ty, Types};
+use piperine_lang::types::{Bound, ConstTerm, ConstType, GenericSignature, GenericValue, Length, Instantiation, Nominal, Obligation, ParameterDefault, ParameterKind, Substitution, CheckedType, Types};
 use piperine_lang_fixtures::generic_sources::GenericSources;
 use piperine_lang_fixtures::pom::PomSource;
 use piperine_lang_fixtures::checked::CheckedSource;
@@ -40,13 +40,13 @@ impl Declarations<'_> {
 
 #[test]
 fn a_type_parameter_prints_its_name() {
-    // §3.8: a type parameter is a type of the generic body, named as its author wrote it; `Ty` is
+    // §3.8: a type parameter is a type of the generic body, named as its author wrote it; `CheckedType` is
     // ordered so an instantiation can key a map
     let design = PomSource::with_traits("fn first<T, U>(a: T, b: U) -> T { a }\n");
     let declarations = Declarations { design: &design };
-    let (t, u) = (Ty::Param(declarations.parameter("T")), Ty::Param(declarations.parameter("U")));
+    let (t, u) = (CheckedType::Param(declarations.parameter("T")), CheckedType::Param(declarations.parameter("U")));
     assert_eq!(t.name(&design), "T");
-    assert_eq!(Ty::array(u.clone(), 2).name(&design), "[U; 2]");
+    assert_eq!(CheckedType::array(u.clone(), 2).name(&design), "[U; 2]");
     assert!(t < u, "parameters order by declaration");
     assert!(t.is_value(), "a parameter is a value type in a generic body");
     let key = vec![GenericValue::Type(t), GenericValue::Const(ConstTerm::Value(4))];
@@ -59,10 +59,10 @@ fn an_array_length_may_name_a_const_parameter() {
     let design = PomSource::with_traits("fn first<T, const N: usize>(a: [T; N]) -> T { a[0] }\n");
     let declarations = Declarations { design: &design };
     let (t, n) = (declarations.parameter("T"), declarations.parameter("N"));
-    let generic = Ty::Array(Box::new(Ty::Param(t)), Length::Generic(ConstTerm::Param(n)));
+    let generic = CheckedType::Array(Box::new(CheckedType::Param(t)), Length::Generic(ConstTerm::Param(n)));
     assert_eq!(generic.name(&design), "[T; N]");
     assert_eq!(Length::Generic(ConstTerm::Param(n)).fixed(), None);
-    assert_eq!(Ty::array(Ty::F64, 3), Ty::Array(Box::new(Ty::F64), Length::Fixed(3)));
+    assert_eq!(CheckedType::array(CheckedType::F64, 3), CheckedType::Array(Box::new(CheckedType::F64), Length::Fixed(3)));
     assert_eq!(Length::Fixed(3).fixed(), Some(3));
 }
 
@@ -152,23 +152,23 @@ fn a_substitution_replaces_parameters_through_every_part_of_a_type() {
     let declarations = Declarations { design: &design };
     let (t, u, n) = (declarations.parameter("T"), declarations.parameter("U"), declarations.parameter("N"));
     let pair = declarations.item("Pair");
-    let generic = Ty::Struct(Nominal { decl: pair, arguments: vec![GenericValue::Type(Ty::Param(t)), GenericValue::Type(Ty::Option(Box::new(Ty::Param(u))))] });
-    let array = Ty::Array(Box::new(generic.clone()), Length::Generic(ConstTerm::Param(n)));
+    let generic = CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::Param(t)), GenericValue::Type(CheckedType::Option(Box::new(CheckedType::Param(u))))] });
+    let array = CheckedType::Array(Box::new(generic.clone()), Length::Generic(ConstTerm::Param(n)));
     let mut inner = Substitution::new();
-    inner.bind(t, GenericValue::Type(Ty::UInt(8)));
+    inner.bind(t, GenericValue::Type(CheckedType::UnsignedInteger(8)));
     inner.bind(n, GenericValue::Const(ConstTerm::Value(4)));
     let once = inner.apply(&array);
-    let expected_pair = Ty::Struct(Nominal { decl: pair, arguments: vec![GenericValue::Type(Ty::UInt(8)), GenericValue::Type(Ty::Option(Box::new(Ty::Param(u))))] });
-    assert_eq!(once, Ty::Array(Box::new(expected_pair), Length::Fixed(4)), "a generic length that becomes a number is fixed");
+    let expected_pair = CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::Option(Box::new(CheckedType::Param(u))))] });
+    assert_eq!(once, CheckedType::Array(Box::new(expected_pair), Length::Fixed(4)), "a generic length that becomes a number is fixed");
     let mut outer = Substitution::new();
-    outer.bind(u, GenericValue::Type(Ty::Bool));
+    outer.bind(u, GenericValue::Type(CheckedType::Bool));
     let both = inner.compose(&outer);
     assert_eq!(both.apply(&array).name(&design), "[struct `Pair<u8, Option<bool>>`; 4]");
-    assert_eq!(outer.apply(&Ty::Fn(vec![Ty::Param(u), Ty::Tuple(vec![Ty::Param(t)])], Box::new(Ty::Param(u)))), Ty::Fn(vec![Ty::Bool, Ty::Tuple(vec![Ty::Param(t)])], Box::new(Ty::Bool)));
+    assert_eq!(outer.apply(&CheckedType::Fn(vec![CheckedType::Param(u), CheckedType::Tuple(vec![CheckedType::Param(t)])], Box::new(CheckedType::Param(u)))), CheckedType::Fn(vec![CheckedType::Bool, CheckedType::Tuple(vec![CheckedType::Param(t)])], Box::new(CheckedType::Bool)));
     assert!(Substitution::new().is_empty() && !both.is_empty());
     let signature = GenericSignature::of(&design, pair);
-    let given = Substitution::of(&signature, &[GenericValue::Type(Ty::F64)]);
-    assert_eq!(given.get(t), Some(&GenericValue::Type(Ty::F64)));
+    let given = Substitution::of(&signature, &[GenericValue::Type(CheckedType::F64)]);
+    assert_eq!(given.get(t), Some(&GenericValue::Type(CheckedType::F64)));
     assert_eq!(given.get(u), None, "a parameter with no argument stays unbound");
 }
 
@@ -183,10 +183,10 @@ fn a_written_use_is_recorded_as_an_instantiation() {
     assert_eq!(declared.len(), 2, "two bindings");
     let pair = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).find(|d| matches!(design.declaration_data(*d).kind, DeclarationKind::Struct(_))).expect("Pair");
     let ty = types.local(declared[0]).expect("p has a type");
-    assert_eq!(*ty, Ty::Struct(Nominal { decl: pair, arguments: vec![GenericValue::Type(Ty::UInt(8)), GenericValue::Type(Ty::UInt(8))] }));
-    assert_eq!(types.local(declared[1]), Some(&Ty::F64));
+    assert_eq!(*ty, CheckedType::Struct(Nominal { declaration: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::UnsignedInteger(8))] }));
+    assert_eq!(types.local(declared[1]), Some(&CheckedType::F64));
     let uses: Vec<Instantiation> = (0..design.type_count()).filter_map(|i| types.written_instantiation(TypeId(i as u32))).collect();
-    assert_eq!(uses, [Instantiation { item: pair, arguments: vec![GenericValue::Type(Ty::UInt(8)), GenericValue::Type(Ty::UInt(8))] }], "the one use of a generic type, defaults filled");
+    assert_eq!(uses, [Instantiation { item: pair, arguments: vec![GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::UnsignedInteger(8))] }], "the one use of a generic type, defaults filled");
 }
 
 #[test]
@@ -329,8 +329,8 @@ fn each_generic_call_records_its_instantiation() {
     let calls: Vec<_> = (0..design.expression_count()).map(|i| piperine_lang::pom::BodyExpressionId(i as u32)).filter_map(|e| types.instantiation(e).map(|i| (e, i.clone()))).collect();
     assert_eq!(calls.len(), 2, "two calls of the generic function, none of the plain one: {calls:?}");
     assert_eq!(calls[0].1.item, pick);
-    assert_eq!(calls[0].1.arguments, [GenericValue::Type(Ty::F64), GenericValue::Type(Ty::UInt(8))]);
-    assert_eq!(calls[1].1.arguments, [GenericValue::Type(Ty::UInt(8)), GenericValue::Type(Ty::F64)]);
+    assert_eq!(calls[0].1.arguments, [GenericValue::Type(CheckedType::F64), GenericValue::Type(CheckedType::UnsignedInteger(8))]);
+    assert_eq!(calls[1].1.arguments, [GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::F64)]);
 }
 
 #[test]
@@ -345,14 +345,14 @@ fn fn_bounds_take_closures_and_function_names() {
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     let declarations = Declarations { design: &design };
-    assert_eq!(types.local(GenericSources::binding(&design, "a")), Some(&Ty::F64));
-    assert_eq!(types.local(GenericSources::binding(&design, "d")), Some(&Ty::Bool), "U is found from the closure's result");
+    assert_eq!(types.local(GenericSources::binding(&design, "a")), Some(&CheckedType::F64));
+    assert_eq!(types.local(GenericSources::binding(&design, "d")), Some(&CheckedType::Bool), "U is found from the closure's result");
     let calls: Vec<_> = (0..design.expression_count()).filter_map(|i| types.instantiation(piperine_lang::pom::BodyExpressionId(i as u32)).cloned()).collect();
     assert_eq!(calls.len(), 4, "{calls:?}");
     assert!(matches!(calls[0].arguments[0], GenericValue::Closure(_)), "a plain closure: {:?}", calls[0].arguments);
     assert!(matches!(calls[1].arguments[0], GenericValue::Closure(_)), "a capturing closure: {:?}", calls[1].arguments);
     assert_eq!(calls[2].arguments, [GenericValue::Function(declarations.item("halve"))], "a function name");
-    assert_eq!(calls[3].arguments[..2], [GenericValue::Type(Ty::UInt(8)), GenericValue::Type(Ty::Bool)]);
+    assert_eq!(calls[3].arguments[..2], [GenericValue::Type(CheckedType::UnsignedInteger(8)), GenericValue::Type(CheckedType::Bool)]);
     // an argument whose signature is not the bound's is refused
     let errors = GenericSources::analog_types(items, "let a = twice(|v: bool| v, 1.0);", &["a"]).expect_err("a closure over bool is no Fn(f64) -> f64");
     assert!(errors.iter().any(|(code, _)| code == "E0187" || code == "E0180"), "{errors:?}");
@@ -378,7 +378,7 @@ fn array_lengths_and_where_are_deferred_to_the_instantiation() {
     assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
     let declarations = Declarations { design: &design };
-    assert_eq!(types.local(GenericSources::binding(&design, "a")), Some(&Ty::array(Ty::F64, 3)), "N = 2 from the argument folds N + 1");
+    assert_eq!(types.local(GenericSources::binding(&design, "a")), Some(&CheckedType::array(CheckedType::F64, 3)), "N = 2 from the argument folds N + 1");
     let widened = types.obligations(declarations.item("widened"));
     assert!(widened.iter().any(|o| matches!(o, Obligation::Constant { .. })), "{widened:?}");
     assert!(widened.iter().any(|o| matches!(o, Obligation::SameLength { .. })), "the length of `wide` meets the declared one: {widened:?}");

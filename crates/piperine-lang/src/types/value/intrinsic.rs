@@ -10,7 +10,7 @@ use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, BodyExpressionKi
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{Callee, GenericSignature, ConstTerm, GenericValue, LogicPattern, Nominal, Ty};
+use crate::types::{Callee, GenericSignature, ConstTerm, GenericValue, LogicPattern, Nominal, CheckedType};
 
 /// A function of §22.1 the checker types by its contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +51,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A call of one of the two: its type from the arguments, the turbofish or the type the
     /// context expects, the contract's errors reported (`E0701`, `E0702`), the callee recorded.
-    pub(super) fn intrinsic_call(&mut self, expr: BodyExpressionId, function: DeclarationId, intrinsic: Intrinsic, args: &[BodyArgument]) -> Option<Ty> {
+    pub(super) fn intrinsic_call(&mut self, expr: BodyExpressionId, function: DeclarationId, intrinsic: Intrinsic, args: &[BodyArgument]) -> Option<CheckedType> {
         let expected = self.state.values.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty);
         let result = match intrinsic {
             Intrinsic::ParseTable | Intrinsic::ParseHex => self.parsed_array(expr, function, intrinsic, args, expected)?,
@@ -66,16 +66,16 @@ impl ExpressionTyping<'_, '_> {
     /// `parse_table(text)` and `parse_hex(text)`: the text is a `str`, the result the type the `const` being
     /// initialized gives (§22.6.4 rule 2): an array of `f64` or of a tuple of `f64` for a table, of one integer
     /// type for a hex image. `None` after a diagnostic.
-    fn parsed_array(&mut self, expr: BodyExpressionId, function: DeclarationId, intrinsic: Intrinsic, args: &[BodyArgument], expected: Option<Ty>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    fn parsed_array(&mut self, expr: BodyExpressionId, function: DeclarationId, intrinsic: Intrinsic, args: &[BodyArgument], expected: Option<CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        self.apply(expr, &[Ty::Str], args)?;
+        self.apply(expr, &[CheckedType::Str], args)?;
         let name = if intrinsic == Intrinsic::ParseTable { "parse_table" } else { "parse_hex" };
-        let Some(array) = expected.filter(|ty| matches!(ty, Ty::Array(..))) else {
+        let Some(array) = expected.filter(|ty| matches!(ty, CheckedType::Array(..))) else {
             self.refuse_with(file, span, AnalogForm::WhoseResultTypeIsNotWrittenArray, [name.to_string()]);
             return None;
         };
-        let Ty::Array(element, _) = &array else { return None };
+        let CheckedType::Array(element, _) = &array else { return None };
         let element_bound = GenericSignature::of(self.state.design, function).parameters().first().and_then(|parameter| parameter.bounds.first().cloned());
         if let Some(bound) = element_bound
             && !BoundCheck::new(self.checker).satisfies(element, &bound)
@@ -90,11 +90,11 @@ impl ExpressionTyping<'_, '_> {
 
     /// `table_model(x, table, control)`: `x` an `f64`, `table` an array of `(f64, f64)` pairs of any length and
     /// `control` a `str`; the value is an `f64` (§22.2.15). `None` after a diagnostic.
-    fn table_model_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
-        let pair = Ty::Tuple(vec![Ty::F64, Ty::F64]);
+    fn table_model_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
+        let pair = CheckedType::Tuple(vec![CheckedType::F64, CheckedType::F64]);
         let table = match args.get(1).and_then(|arg| self.infer(arg.value)) {
-            Some(table @ Ty::Array(..)) => table,
+            Some(table @ CheckedType::Array(..)) => table,
             Some(other) => {
                 let span = self.state.design.expression_node(args[1].value).span;
                 self.checker.mismatch_text(file, span, "[(f64, f64); N]", &other.name(self.checker.state.design));
@@ -102,15 +102,15 @@ impl ExpressionTyping<'_, '_> {
             }
             None => return None,
         };
-        if let Ty::Array(element, _) = &table
+        if let CheckedType::Array(element, _) = &table
             && **element != pair
         {
             let span = self.state.design.expression_node(args[1].value).span;
             self.checker.mismatch_text(file, span, "[(f64, f64); N]", &table.name(self.checker.state.design));
             return None;
         }
-        self.apply(expr, &[Ty::F64, table, Ty::Str], args)?;
-        Some(Ty::F64)
+        self.apply(expr, &[CheckedType::F64, table, CheckedType::Str], args)?;
+        Some(CheckedType::F64)
     }
 }
 
@@ -121,9 +121,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The number of levels of a `Logic<N>` type, `None` for any other type.
-    pub(in crate::types) fn logic_width(&self, ty: &Ty) -> Option<u64> {
-        let Ty::Struct(nominal) = ty else { return None };
-        if Some(nominal.decl) != self.library_logic() {
+    pub(in crate::types) fn logic_width(&self, ty: &CheckedType) -> Option<u64> {
+        let CheckedType::Struct(nominal) = ty else { return None };
+        if Some(nominal.declaration) != self.library_logic() {
             return None;
         }
         match nominal.arguments.first() {
@@ -143,7 +143,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0702` when the literal pattern `text` holds another character than `0`, `1`, `x` and `z`, or a length other than
     /// `width` (§22.1.4 rule 2). The levels it names, `None` after the diagnostic.
     fn checked_pattern(&mut self, arg: &BodyArgument, text: &str, width: Option<u64>) -> Option<usize> {
-        let file = self.file_of_expr(arg.value);
+        let file = self.file_of_expression(arg.value);
         let span = self.state.design.expression_node(arg.value).span;
         let pattern = match LogicPattern::parse(text) {
             Ok(pattern) => pattern,
@@ -162,10 +162,10 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `logic(pattern)`: a `Logic<N>`, `N` from the expected type or from the length of the literal pattern.
-    fn logic_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument], expected: Option<Ty>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    fn logic_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument], expected: Option<CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        self.apply(expr, &[Ty::Str], args)?;
+        self.apply(expr, &[CheckedType::Str], args)?;
         let Some(logic) = self.library_logic() else {
             self.missing_language_item(file, span, LanguageItem::Logic);
             return None;
@@ -184,15 +184,15 @@ impl ExpressionTyping<'_, '_> {
             }
         };
         let width = i128::from(width);
-        let nominal = Nominal { decl: logic, arguments: vec![GenericValue::Const(ConstTerm::Value(width))] };
-        Some(Ty::Struct(nominal))
+        let nominal = Nominal { declaration: logic, arguments: vec![GenericValue::Const(ConstTerm::Value(width))] };
+        Some(CheckedType::Struct(nominal))
     }
 
     /// `matches_bits(s, pattern)`: `s` is a `Logic<N>`, a literal pattern has `N` characters; a `bool`.
-    fn matches_bits_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    fn matches_bits_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let [subject, pattern] = args else {
-            self.apply(expr, &[Ty::Unit, Ty::Str], args)?;
+            self.apply(expr, &[CheckedType::Unit, CheckedType::Str], args)?;
             return None;
         };
         let found = self.infer(subject.value)?;
@@ -201,10 +201,10 @@ impl ExpressionTyping<'_, '_> {
             self.checker.mismatch_text(file, span, "a `Logic<N>`", &found.name(self.checker.state.design));
             return None;
         };
-        self.apply(expr, &[found, Ty::Str], args)?;
+        self.apply(expr, &[found, CheckedType::Str], args)?;
         if let Some(text) = self.literal_logic_pattern(pattern) {
             self.checked_pattern(pattern, &text, Some(width))?;
         }
-        Some(Ty::Bool)
+        Some(CheckedType::Bool)
     }
 }

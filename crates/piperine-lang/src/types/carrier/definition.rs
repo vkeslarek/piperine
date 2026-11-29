@@ -14,7 +14,7 @@ use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionI
 use crate::types::analog::nature_rules::NatureRules;
 use super::CarrierTyping;
 use super::element_target::{DriveKind, DriveTarget, Element};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// What one module drives, so far: by carrier, where.
 #[derive(Debug, Default)]
@@ -54,12 +54,12 @@ impl CarrierTyping<'_, '_> {
     /// [`CarrierTyping::drive_target`] with the element as the place writes it, before generation is taken into account.
     fn written_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
         let node = self.state.design.expression_node(place).clone();
-        let file = self.file_of_expr(place);
+        let file = self.file_of_expression(place);
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.written_target(*inner, what),
             BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { resolution: Resolution::Deferred(_) | Resolution::Unresolved, .. } => {
                 let target = self.projected_target(place, what)?;
-                self.state.result.exprs[place.index()] = Some(target.held.clone());
+                self.state.result.expressions[place.index()] = Some(target.held.clone());
                 Some(target)
             }
             BodyExpressionKind::Field { .. } if let Some(found) = self.state.design.bundle_place(place).filter(|found| self.state.design.leaf_owner(found.declaration).is_some()) => {
@@ -69,7 +69,7 @@ impl CarrierTyping<'_, '_> {
                     return self.declared_target(place, found.declaration, what);
                 }
                 let target = self.projected_target(place, what)?;
-                self.state.result.exprs[place.index()] = Some(target.held.clone());
+                self.state.result.expressions[place.index()] = Some(target.held.clone());
                 Some(target)
             }
             BodyExpressionKind::Field { resolution: Resolution::Declaration(item), .. } => {
@@ -110,7 +110,7 @@ impl CarrierTyping<'_, '_> {
     /// the leaf stands for it, §7 rule 12): the carrier and its value type, or `E0222`.
     fn declared_target(&mut self, place: BodyExpressionId, decl: DeclarationId, what: &str) -> Option<DriveTarget> {
         let node = self.state.design.expression_node(place).clone();
-        let file = self.file_of_expr(place);
+        let file = self.file_of_expression(place);
         let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Port(p) => (Some(p.value_type), p.directory),
             DeclarationKind::Signal(s) => (Some(s.value_type), None),
@@ -121,14 +121,14 @@ impl CarrierTyping<'_, '_> {
         // a carrier declared inside generation is the array of its elements to a place outside its loops (§8.2.23)
         let ty = port_ty.and_then(|t| self.port_type(t)).map(|ty| self.modules().generated_read(place, decl, ty))?;
         match ty {
-            Ty::Carrier { value, .. } => {
+            CheckedType::Carrier { value, .. } => {
                 if direction == Some(crate::msl::ast::Direction::In) {
                     return self.not_drivable(file, node.span, what, "an `in` port: a module never writes its own input (§5.2.5)");
                 }
-                self.state.result.exprs[place.index()] = Some((*value).clone());
+                self.state.result.expressions[place.index()] = Some((*value).clone());
                 Some(DriveTarget { carrier: decl, held: *value, element: Element::Whole, reached: false })
             }
-            array @ Ty::Array(..) if matches!(array.innermost(), Ty::Carrier { .. }) => {
+            array @ CheckedType::Array(..) if matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 self.refuse_with(file, node.span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
                 self.state.carriers.book.refused.insert(decl);
                 None
@@ -154,7 +154,7 @@ impl CarrierTyping<'_, '_> {
     /// The parts of a definition, checked with the position recorded (`definition`).
     fn definition_parts(&mut self, data: &DefinitionData) {
         let place_span = self.state.design.expression_node(data.place).span;
-        let file = self.file_of_expr(data.place);
+        let file = self.file_of_expression(data.place);
         let target = self.drive_target(data.place, "definition");
         match &target {
             Some(target) => self.analog().check_drive_value(target, data.value, "E0337"),
@@ -163,7 +163,7 @@ impl CarrierTyping<'_, '_> {
             }
         }
         if let Some(after) = data.after {
-            self.expressions().check_as(after, &Ty::F64, "E0433");
+            self.expressions().check_as(after, &CheckedType::F64, "E0433");
         }
         for (expr, what) in [(Some(data.value), "a definition"), (data.after, "the delay of a definition")] {
             let Some(expr) = expr else { continue };
@@ -221,7 +221,7 @@ impl CarrierTyping<'_, '_> {
     /// naming the input. A discrete argument, or an input only an `analog` block reads, is accepted.
     pub(in crate::types) fn definition_value_input(&mut self, call: BodyExpressionId, module: DeclarationId, input: DeclarationId, arg: BodyExpressionId) {
         let read_by_a_definition = self.state.design.declaration_data(module).children.clone().into_iter().any(|child| match &self.state.design.declaration_data(child).kind {
-            DeclarationKind::Definition(definition) => [Some(definition.value), definition.after].into_iter().flatten().any(|expr| self.modules().reads_decl(expr, input, &mut Vec::new())),
+            DeclarationKind::Definition(definition) => [Some(definition.value), definition.after].into_iter().flatten().any(|expr| self.modules().reads_declaration(expr, input, &mut Vec::new())),
             _ => false,
         });
         if !read_by_a_definition || !self.analog().continuous(arg) {
@@ -229,7 +229,7 @@ impl CarrierTyping<'_, '_> {
         }
         let name = |decl: DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or(String::new(), |n| n.text.clone());
         let message = format!("the argument for the value input `{}` of `{}` is continuous (it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`) and a definition of `{}` reads it: a definition is a discrete expression (§8.3.9, §8.2.5)", name(input), name(module), name(module));
-        let (file, span) = (self.file_of_expr(call), self.state.design.expression_node(call).span);
+        let (file, span) = (self.file_of_expression(call), self.state.design.expression_node(call).span);
         self.coded(file, "E0336", span, message, "a continuous argument read by a definition");
     }
 
@@ -253,7 +253,7 @@ impl CarrierTyping<'_, '_> {
         {
             if self.state.result.carriers.contains_key(&d) {
                 out.insert(d);
-            } else if let Some(init) = self.analog().binding_init(d) {
+            } else if let Some(init) = self.analog().binding_initial_value(d) {
                 self.carrier_reads(init, out, seen);
             }
         }
@@ -264,7 +264,7 @@ impl CarrierTyping<'_, '_> {
 
     /// Whether `carrier` is a carrier of a nature with no `impl Resolve`: one drive, no combination (§5.2.1).
     fn is_one_driver_carrier(&self, carrier: DeclarationId) -> bool {
-        matches!(self.state.result.carriers.get(&carrier).map(Ty::innermost), Some(Ty::Carrier { nature, .. }) if NatureRules::of(self.state.design, *nature).one_driver)
+        matches!(self.state.result.carriers.get(&carrier).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, .. }) if NatureRules::of(self.state.design, *nature).one_driver)
     }
 
     /// `E0339` once per loop of undelayed definitions: a drive that depends on itself with no

@@ -19,7 +19,7 @@ use crate::elab::elaborator::Scope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, Resolution};
-use crate::types::{Method, Ty};
+use crate::types::{Method, CheckedType};
 
 /// Where the elements of a sequence come from.
 enum Source {
@@ -133,7 +133,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elab) fn sequence(&mut self, scope: &Scope, expr: BodyExpressionId) -> Option<Sequence> {
         let expr = self.peel_parens(expr);
         let node = self.state.design.expression_node(expr).clone();
-        if matches!(self.typed(expr), Some(Ty::Array(..))) {
+        if matches!(self.typed(expr), Some(CheckedType::Array(..))) {
             return Some(Sequence { source: Source::Array(expr), adaptors: Vec::new() });
         }
         match &node.kind {
@@ -174,7 +174,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `let name = <iterator or range>;` binds no value: the name stands for the chain.
     pub(super) fn is_sequence_binding(&self, binding: crate::pom::DeclarationId) -> bool {
-        matches!(self.typed_local(binding), Some(Ty::Iterator { .. } | Ty::Range { .. }))
+        matches!(self.typed_local(binding), Some(CheckedType::Iterator { .. } | CheckedType::Range { .. }))
     }
 
     /// Evaluates the source of `sequence` and its adaptors' state into `prelude`: the array and the

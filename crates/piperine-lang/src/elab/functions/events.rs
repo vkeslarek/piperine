@@ -23,7 +23,7 @@ use crate::elab::analog::unroll::Expansion;
 use crate::refusal::forms::EventFunctionForm;
 use crate::msl::Span;
 use crate::pom::{Arm, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind};
-use crate::types::{Callee, Substitution, Ty};
+use crate::types::{Callee, Substitution, CheckedType};
 use piperine_ir::{TypeConstant, Expression, ValueType};
 
 
@@ -31,7 +31,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// Whether `function` is a `fn` whose declared result is an `Event` (§13 rule 7). The type of a call is not asked: a
     /// call read as a `bool` (§13 rules 2 and 9) is typed `bool`, and is the same call of the same function.
     pub(in crate::elab) fn is_event_function(&self, function: DeclarationId) -> bool {
-        matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(function_data) if function_data.return_type.is_some_and(|ret| self.typed_written(ret) == Some(Ty::Event)))
+        matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(function_data) if function_data.return_type.is_some_and(|ret| self.typed_written(ret) == Some(CheckedType::Event)))
     }
 
     /// The disjuncts of the call `call` of the event function `function`: those of the event its body yields, over the
@@ -281,7 +281,7 @@ impl FunctionLowering<'_, '_, '_> {
             steps.push(Step::Expression { expr: arms[selected].body, value: true });
             return Some(Flow::Next);
         }
-        let subject = if matches!(self.typed(scrutinee), Some(Ty::Option(_))) { Subject::RereadPair(scrutinee) } else { Subject::Reread(scrutinee) };
+        let subject = if matches!(self.typed(scrutinee), Some(CheckedType::Option(_))) { Subject::RereadPair(scrutinee) } else { Subject::Reread(scrutinee) };
         for arm in arms {
             let span = self.state.design.expression_node(arm.body).span;
             if arm.guard.is_some() {

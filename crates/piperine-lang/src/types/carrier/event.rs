@@ -1,4 +1,4 @@
-//! Events (DIG-05, part IV §13): `Ty::Event`, the forms that make one (`changed`, `rise`,
+//! Events (DIG-05, part IV §13): `CheckedType::Event`, the forms that make one (`changed`, `rise`,
 //! `fall`, `cross`, `at`, `||`, `&&` with a guard), where one may stand (an event position: the
 //! head of an `on`, a body `let`, the result of a module, the value of a function, an operand of
 //! `||` or `&&` in one of these) and the heads of the reactions of a `digital` block.
@@ -12,11 +12,11 @@ use crate::pom::{BodyArgument, BehaviorKind, DeclarationId, DeclarationKind, Bod
 
 use crate::types::check::Context;
 use super::CarrierTyping;
-use crate::types::{Builtin, Ty};
+use crate::types::{Builtin, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.
-    pub(in crate::types) fn infer_event_position(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn infer_event_position(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.state.values.set_event_slot(expr);
         self.expressions().infer(expr)
     }
@@ -25,14 +25,14 @@ impl CarrierTyping<'_, '_> {
     /// (a guard or a reaction body) it is a `bool` (§13 rules 2 and 9), anywhere else it is
     /// `E0441` (`E0354` when it is the Event result of a placement, §8.3.10). The type the
     /// expression then has is returned.
-    pub(in crate::types) fn event_out_of_place(&mut self, expr: BodyExpressionId) -> Ty {
+    pub(in crate::types) fn event_out_of_place(&mut self, expr: BodyExpressionId) -> CheckedType {
         if self.reads_events() {
             self.event_read_as_bool(expr)
         } else {
             if !self.modules().event_result_out_of_place(expr) {
                 self.event_outside_a_position(expr);
             }
-            Ty::Event
+            CheckedType::Event
         }
     }
 
@@ -44,25 +44,25 @@ impl CarrierTyping<'_, '_> {
 
     /// `expr`, an `Event`, read as a `bool`: whether it fired in this microstep (§13 rule 2). The
     /// read is recorded for the elaborator (`Types::event_read`).
-    pub(super) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> Ty {
+    pub(super) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
         self.state.result.event_reads.insert(expr);
-        Ty::Bool
+        CheckedType::Bool
     }
 
     /// `E0441` for an `Event` that stands where no event may and no read makes it a `bool`: it is
     /// never carried or stored (§13 rule 8).
     fn event_outside_a_position(&mut self, expr: BodyExpressionId) {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let message = "an `Event` value outside an event position, a guard or a reaction body: an event is never carried or stored (§13 rule 8)".to_string();
         self.coded(file, "E0441", node.span, message, "an `Event` outside an event position");
     }
 
     /// `E0441` for an event read where a type other than `bool` is expected, a commit onto a
     /// carrier of another type (§13 rule 8; the read of §13 rule 2 is a `bool` only).
-    pub(in crate::types) fn event_where_another_type_is_expected(&mut self, expr: BodyExpressionId, expected: &Ty) {
+    pub(in crate::types) fn event_where_another_type_is_expected(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let message = format!("an `Event` where a `{}` is expected: an event reads as a `bool` only, it is never carried or stored (§13 rules 2 and 8)", expected.name(self.state.design));
         self.coded(file, "E0441", node.span, message, "an `Event` where a value is expected");
     }
@@ -70,40 +70,40 @@ impl CarrierTyping<'_, '_> {
     /// `a || b` and `a && b`. `a || b` is an `Event` when both operands are, and `ev && guard`
     /// is an `Event` when `ev` is and `guard` is a `bool`; such an `Event` is judged where it
     /// stands, like any other. Otherwise both operands are `bool`.
-    pub(in crate::types) fn logical(&mut self, whole: BodyExpressionId, is_and: bool, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<Ty> {
-        let file = self.file_of_expr(whole);
+    pub(in crate::types) fn logical(&mut self, whole: BodyExpressionId, is_and: bool, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
+        let file = self.file_of_expression(whole);
         let span = self.state.design.expression_node(whole).span;
         let in_event_position = self.state.values.event_slot() == Some(whole);
         let left = self.infer_event_position(lhs);
         match (is_and, left) {
-            (true, Some(Ty::Event)) => {
+            (true, Some(CheckedType::Event)) => {
                 let outer = self.state.values.replace_in_guard(true);
-                self.expressions().check(rhs, &Ty::Bool);
+                self.expressions().check(rhs, &CheckedType::Bool);
                 self.state.values.replace_in_guard(outer);
-                Some(Ty::Event)
+                Some(CheckedType::Event)
             }
-            (false, Some(Ty::Event)) => {
+            (false, Some(CheckedType::Event)) => {
                 match self.infer_event_position(rhs) {
-                    Some(Ty::Event) | None => {}
-                    Some(other) => self.checker.mismatch(file, self.checker.state.design.expression_node(rhs).span, &Ty::Event, &other),
+                    Some(CheckedType::Event) | None => {}
+                    Some(other) => self.checker.mismatch(file, self.checker.state.design.expression_node(rhs).span, &CheckedType::Event, &other),
                 }
-                Some(Ty::Event)
+                Some(CheckedType::Event)
             }
             // `bool && Event` in an event position says where the event goes (§13 rule 1).
-            (_, Some(Ty::Bool)) if in_event_position => match self.infer_event_position(rhs) {
-                Some(Ty::Event) if is_and => {
+            (_, Some(CheckedType::Bool)) if in_event_position => match self.infer_event_position(rhs) {
+                Some(CheckedType::Event) if is_and => {
                     let message = "`&&` with a `bool` on the left and an `Event` on the right: the event goes on the left, `ev && guard` (§13 rule 1)".to_string();
                     self.coded(file, "E0440", span, message, "a `bool` guards nothing here");
                     None
                 }
-                Some(Ty::Event) => {
-                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &Ty::Event, &Ty::Bool);
+                Some(CheckedType::Event) => {
+                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &CheckedType::Event, &CheckedType::Bool);
                     None
                 }
-                Some(Ty::Bool) => Some(Ty::Bool),
+                Some(CheckedType::Bool) => Some(CheckedType::Bool),
                 Some(other) => {
-                    self.checker.mismatch(file, self.checker.state.design.expression_node(rhs).span, &Ty::Bool, &other);
-                    Some(Ty::Bool)
+                    self.checker.mismatch(file, self.checker.state.design.expression_node(rhs).span, &CheckedType::Bool, &other);
+                    Some(CheckedType::Bool)
                 }
                 None => None,
             },
@@ -112,11 +112,11 @@ impl CarrierTyping<'_, '_> {
                 None
             }
             (_, left) => {
-                if let Some(other) = left.filter(|t| *t != Ty::Bool) {
-                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &Ty::Bool, &other);
+                if let Some(other) = left.filter(|t| *t != CheckedType::Bool) {
+                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &CheckedType::Bool, &other);
                 }
-                self.expressions().check(rhs, &Ty::Bool);
-                Some(Ty::Bool)
+                self.expressions().check(rhs, &CheckedType::Bool);
+                Some(CheckedType::Bool)
             }
         }
     }
@@ -124,13 +124,13 @@ impl CarrierTyping<'_, '_> {
     /// `!` on an `Event`, `operand` the event: inside a guard or a reaction body the event reads
     /// as a `bool` and `!` is the ordinary one (§13 rules 2 and 9); anywhere else `E0440` (§13
     /// rule 1).
-    pub(in crate::types) fn negated_event(&mut self, whole: BodyExpressionId, operand: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn negated_event(&mut self, whole: BodyExpressionId, operand: BodyExpressionId) -> Option<CheckedType> {
         if self.reads_events() {
             self.event_read_as_bool(operand);
-            self.state.result.exprs[operand.index()] = Some(Ty::Bool);
-            return Some(Ty::Bool);
+            self.state.result.expressions[operand.index()] = Some(CheckedType::Bool);
+            return Some(CheckedType::Bool);
         }
-        let file = self.file_of_expr(whole);
+        let file = self.file_of_expression(whole);
         let span = self.state.design.expression_node(whole).span;
         let message = "`!` applied to an `Event` outside a guard or a reaction body: `!` applies to a `bool` (§13 rule 1)".to_string();
         self.coded(file, "E0440", span, message, "`!` on an `Event`");
@@ -138,17 +138,17 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// `c.changed()` on a discrete carrier: an `Event`. On a node it is `E0230`.
-    pub(in crate::types) fn changed_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(in crate::types) fn changed_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         match self.declared_port(recv) {
-            Some((_, Ty::Carrier { .. })) => {
+            Some((_, CheckedType::Carrier { .. })) => {
                 self.expressions().apply(expr, &[], args)?;
                 self.expressions().infer(recv);
                 self.state.result.builtins.insert(expr, Builtin::Changed);
-                Some(Ty::Event)
+                Some(CheckedType::Event)
             }
-            Some((_, Ty::Node(_))) => {
+            Some((_, CheckedType::Node(_))) => {
                 self.coded(file, "E0230", span, "`changed()` applies to a discrete carrier: a node has no change (§5.3.2)".to_string(), "`changed()` on a node");
                 None
             }
@@ -163,7 +163,7 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn scheduled_time(&mut self, args: &[BodyArgument]) {
         let Some(arg) = args.first() else { return };
         if self.analog().continuous(arg.value) {
-            let file = self.file_of_expr(arg.value);
+            let file = self.file_of_expression(arg.value);
             let span = self.state.design.expression_node(arg.value).span;
             let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`: it must be a discrete expression (§13 rule 11)".to_string();
             self.coded(file, "E0442", span, message, "a continuous `at`");
@@ -172,7 +172,7 @@ impl CarrierTyping<'_, '_> {
 
     /// `cross` and `at` outside an event position: `E0443` (§13 rule 10).
     pub(in crate::types) fn core_event_out_of_place(&mut self, expr: BodyExpressionId, name: &str, args: &[BodyArgument]) {
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let message = format!("`{name}` is a core module with an `Event` result: it is placed in an event position only (§13 rule 10)");
         self.coded(file, "E0443", span, message, "not in an event position");

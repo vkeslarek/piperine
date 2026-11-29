@@ -4,13 +4,13 @@
 use crate::pom::BodyExpressionId;
 
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
     /// `return` or `return value` (§1.8.11): the value has the innermost function's or closure's
     /// result type, `return` alone gives `()`. Its type is `!` (§1.5.16).
-    pub(super) fn return_expr(&mut self, expr: BodyExpressionId, value: Option<BodyExpressionId>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn return_expression(&mut self, expr: BodyExpressionId, value: Option<BodyExpressionId>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         match self.state.values.flow.exit.clone() {
             None => {
@@ -28,29 +28,29 @@ impl ExpressionTyping<'_, '_> {
                         open.returned = open.returned.take().or(found);
                     }
                 }
-                (None, Some(result)) if result != Ty::Unit => self.mismatch(file, span, &result, &Ty::Unit),
+                (None, Some(result)) if result != CheckedType::Unit => self.mismatch(file, span, &result, &CheckedType::Unit),
                 (None, _) => {}
             },
         }
         self.state.values.flow.assigned.diverge();
-        Some(Ty::Never)
+        Some(CheckedType::Never)
     }
 
     /// `operand?` (§1.5.15): the `T` of an `Option<T>`, in a function or closure whose result is an
     /// `Option`.
-    pub(super) fn try_expr(&mut self, expr: BodyExpressionId, operand: BodyExpressionId) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn try_expression(&mut self, expr: BodyExpressionId, operand: BodyExpressionId) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         match self.state.values.flow.exit.as_ref().map(|frame| frame.result.clone()) {
             None => self.coded(file, "E0185", span, "`?` outside a function or a closure (§1.5.15)".to_string(), "not in a function"),
-            Some(Some(result)) if !matches!(result, Ty::Option(_)) => {
+            Some(Some(result)) if !matches!(result, CheckedType::Option(_)) => {
                 let message = format!("`?` in a function whose result is `{}`, not an `Option` (§1.5.15)", result.name(self.state.design));
                 self.coded(file, "E0185", span, message, "the result is not an `Option`");
             }
             Some(_) => {}
         }
         match self.infer(operand)? {
-            Ty::Option(inner) => Some(*inner),
+            CheckedType::Option(inner) => Some(*inner),
             other => {
                 let operand_span = self.state.design.expression_node(operand).span;
                 self.checker.mismatch_text(file, operand_span, "an `Option`", &other.name(self.checker.state.design));

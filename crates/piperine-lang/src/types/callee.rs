@@ -2,7 +2,7 @@
 
 use crate::pom::{CarrierMethod, DeclarationId, LanguageItem};
 
-use super::{Intrinsic, Ty};
+use super::{Intrinsic, CheckedType};
 
 /// What a `Deferred` method call of the reachable set resolves to: a row of the Appendix H
 /// catalogue.
@@ -132,10 +132,10 @@ impl Method {
     /// Whether the iterator the row yields can run backwards, which `Iterator<T>` does not write (H.7 rule 3, H.9 names one
     /// type): `iter` of an array and `rev` give one that can, `map` and `enumerate` keep the receiver's, `filter` gives one
     /// that cannot. `None` for a row that yields no iterator, and for `zip`, typed by its contract.
-    pub fn result_can_run_backward(self, receiver: &Ty) -> Option<bool> {
+    pub fn result_can_run_backward(self, receiver: &CheckedType) -> Option<bool> {
         match self {
             Method::ArrayIter | Method::IteratorRev => Some(true),
-            Method::IteratorMap | Method::IteratorEnumerate => Some(matches!(receiver, Ty::Iterator { reversible: true, .. })),
+            Method::IteratorMap | Method::IteratorEnumerate => Some(matches!(receiver, CheckedType::Iterator { reversible: true, .. })),
             Method::IteratorFilter => Some(false),
             _ => None,
         }

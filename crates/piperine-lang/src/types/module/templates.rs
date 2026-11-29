@@ -6,31 +6,31 @@ use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, Resolution};
 
 use super::ModuleTyping;
-use crate::types::{Nominal, ParamRequirement, Ty};
+use crate::types::{Nominal, ParamRequirement, CheckedType};
 
 impl ModuleTyping<'_, '_> {
     /// A template `Name { params }` (§8.4.1): the type is the module it names with the generic arguments it names or lets be
     /// inferred, `Name<G>` (§8.4.3), so a template of another module, or of the same module with other arguments, where a module
     /// type is expected is a mismatch (`E0180`) naming both. An argument left out is taken from the `expected` type first.
-    pub(in crate::types) fn template_value(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], expected: Option<&Ty>) -> Option<Ty> {
+    pub(in crate::types) fn template_value(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], expected: Option<&CheckedType>) -> Option<CheckedType> {
         self.param_block(fields, None);
         self.require_bound_params(expr, module, fields);
         self.require_const_params(fields);
         // a template of a generic module names its arguments or lets them be inferred (§8.4.3); they travel with the template
         let arguments = if self.state.design.declaration_data(module).generics_span.is_some() {
             let expected = match expected {
-                Some(Ty::Module(wanted)) if wanted.decl == module => Some(wanted),
+                Some(CheckedType::Module(wanted)) if wanted.declaration == module => Some(wanted),
                 _ => None,
             };
             let substitution = self.generics().template_instantiation(expr, module, fields, expected)?;
-            self.generics().generic_signature(module).parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect()
+            self.generics().generic_signature(module).parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect()
         } else {
             Vec::new()
         };
         // the template's module is placed at elaboration, through a callable param whose module the checker never names
         self.reach(module);
-        let ty = Ty::Module(Nominal { decl: module, arguments });
-        self.state.result.exprs[expr.index()] = Some(ty.clone());
+        let ty = CheckedType::Module(Nominal { declaration: module, arguments });
+        self.state.result.expressions[expr.index()] = Some(ty.clone());
         Some(ty)
     }
 
@@ -63,7 +63,7 @@ impl ModuleTyping<'_, '_> {
             }
         }
         let Some(name) = missing else { return };
-        let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let message = format!("the template of `{module_name}` leaves the required param `{name}` unbound (§8.4.2)");
         self.report(file, Diagnostic::new("E0319", message, span, "required param not bound"));
     }
@@ -72,7 +72,7 @@ impl ModuleTyping<'_, '_> {
     fn require_const_params(&mut self, fields: &[BodyFieldInitializer]) {
         for field in fields {
             let Some(read) = self.runtime_read(field.value) else { continue };
-            let (file, span) = (self.file_of_expr(field.value), self.state.design.expression_node(field.value).span);
+            let (file, span) = (self.file_of_expression(field.value), self.state.design.expression_node(field.value).span);
             let message = format!("a template is a const expression and this param value reads {read} (§8.4.6)");
             self.report(file, Diagnostic::new("E0362", message, span, "not a const expression"));
         }

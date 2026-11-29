@@ -13,7 +13,7 @@ use super::structural::BodyKey;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// A param of a module, as placement needs it.
 #[derive(Clone)]
@@ -368,7 +368,7 @@ impl StructureLowering<'_, '_, '_> {
             _ => return None,
         };
         let nature = match self.state.consts.typed_node_array(decl).map(|t| t.innermost().clone()) {
-            Some(Ty::Node(nature)) => self.analog().nature(nature)?,
+            Some(CheckedType::Node(nature)) => self.analog().nature(nature)?,
             _ => self.nature_decl_of(ty).and_then(|n| self.analog().nature(n))?,
         };
         let init = match (init, self.state.types.node_array(decl).is_some()) {

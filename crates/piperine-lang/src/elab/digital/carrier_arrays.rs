@@ -13,7 +13,7 @@ use crate::elab::consts::Bindings;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
-use crate::types::{Length, Ty};
+use crate::types::{Length, CheckedType};
 
 /// Why the length of an array type has no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +74,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The shape of the array type `ty` of a declaration of `frame`: a length that reads a param is folded over the
     /// frame's params (§8.1.2, QC2). `None` when a length does not fold.
-    pub(in crate::elab) fn shape_in(&mut self, ty: &Ty, frame: usize) -> Option<ArrayShape> {
+    pub(in crate::elab) fn shape_in(&mut self, ty: &CheckedType, frame: usize) -> Option<ArrayShape> {
         let bindings = self.frame_bindings(frame);
         self.shape_over(ty, &bindings).ok()
     }
@@ -82,7 +82,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The shape of the array type `ty` of the declaration `decl` in `frame`, or the diagnostic of why it has none:
     /// `E0104` for a length that folds to a negative number (§1.2.3 makes a length known and not negative, so a
     /// panic of the const expression the length is, §1 rule 11), `P0001` naming `what` for one that does not fold.
-    pub(in crate::elab) fn declared_shape(&mut self, ty: &Ty, frame: usize, decl: DeclarationId, what: &str) -> Option<ArrayShape> {
+    pub(in crate::elab) fn declared_shape(&mut self, ty: &CheckedType, frame: usize, decl: DeclarationId, what: &str) -> Option<ArrayShape> {
         let bindings = self.frame_bindings(frame);
         let fault = match self.shape_over(ty, &bindings) {
             Ok(shape) => return Some(shape),
@@ -102,14 +102,14 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The shape of the array type `ty` with the lengths that read params folded over `bindings`. The fault when a length
     /// does not fold, or folds to a negative number (reported where the length is declared, `declared_shape`).
-    pub(super) fn shape_over(&mut self, ty: &Ty, bindings: &Bindings) -> Result<ArrayShape, LengthFault> {
+    pub(super) fn shape_over(&mut self, ty: &CheckedType, bindings: &Bindings) -> Result<ArrayShape, LengthFault> {
         let mut dims = Vec::new();
         let mut at = ty;
-        while let Ty::Array(element, length) = at {
+        while let CheckedType::Array(element, length) = at {
             dims.push(match length {
                 Length::Fixed(length) => *length,
                 // the length of an array a generation `for` makes: the trips of its range (§8.2.23)
-                Length::Generic(crate::types::ConstTerm::Expr(expr)) if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(*expr).kind => {
+                Length::Generic(crate::types::ConstTerm::Expression(expr)) if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(*expr).kind => {
                     let bound = |this: &mut Self, bound| match this.state.consts.value(bound, bindings) {
                         Ok(piperine_ir::TypeConstant::Integer(value)) => Ok(value),
                         _ => Err(LengthFault::NotConstant),
@@ -118,7 +118,7 @@ impl DigitalLowering<'_, '_, '_> {
                     let count = last + i128::from(inclusive) - first;
                     u64::try_from(count.max(0)).map_err(|_| LengthFault::Negative(count))?
                 }
-                Length::Generic(crate::types::ConstTerm::Expr(expr)) => match self.state.consts.value(*expr, bindings) {
+                Length::Generic(crate::types::ConstTerm::Expression(expr)) => match self.state.consts.value(*expr, bindings) {
                     Ok(piperine_ir::TypeConstant::Integer(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
                     _ => return Err(LengthFault::NotConstant),
                 },
@@ -135,7 +135,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elab) fn check_array_argument(&mut self, scope: &Scope, port: DeclarationId, argument: BodyExpressionId, keys: &Bindings) -> bool {
         let Some(wanted) = self.state.consts.typed_carrier_array(port).or_else(|| self.state.consts.typed_node_array(port)) else { return true };
         let Some(wanted_shape) = self.shape_over(&wanted, keys).ok() else { return true };
-        let Some(found) = self.typed(argument).filter(|ty| matches!(ty, Ty::Array(..))) else { return true };
+        let Some(found) = self.typed(argument).filter(|ty| matches!(ty, CheckedType::Array(..))) else { return true };
         let Some(found_shape) = self.shape_over(&found, &self.frame_bindings(scope.values.frame)).ok() else { return true };
         if found_shape == wanted_shape {
             return true;
@@ -154,7 +154,7 @@ impl DigitalLowering<'_, '_, '_> {
         let (file, span) = (data.file, data.span);
         let Some(array) = self.state.consts.typed_carrier_array(decl) else { return None };
         let shape = self.declared_shape(&array, frame, decl, "carriers")?;
-        let Ty::Carrier { value, .. } = array.innermost() else { return None };
+        let CheckedType::Carrier { value, .. } = array.innermost() else { return None };
         match self.values().stored_type(value) {
             Some(element) => Some((shape, element)),
             None => {

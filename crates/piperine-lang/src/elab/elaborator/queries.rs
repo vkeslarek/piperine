@@ -249,7 +249,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     pub(in crate::elab) fn template_array_length(&self, param: DeclarationId) -> Option<usize> {
         let DeclarationKind::Param(p) = &self.state.design.declaration_data(param).kind else { return None };
         match self.typed_written(p.value_type)? {
-            crate::types::Ty::Array(element, crate::types::Length::Fixed(length)) if matches!(*element, crate::types::Ty::Module(_)) => usize::try_from(length).ok(),
+            crate::types::CheckedType::Array(element, crate::types::Length::Fixed(length)) if matches!(*element, crate::types::CheckedType::Module(_)) => usize::try_from(length).ok(),
             _ => None,
         }
     }

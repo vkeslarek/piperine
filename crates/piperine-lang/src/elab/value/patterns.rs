@@ -21,7 +21,7 @@ use crate::elab::analog::selectors::ArmCondition;
 use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, Resolution, BodyStatementId, BodyStatementKind};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The scrutinee of a `match`, as each test reads it.
 pub(in crate::elab) enum Subject {
@@ -415,7 +415,7 @@ impl ValueLowering<'_, '_, '_> {
     /// first; an `Option` to its flag and payload locals, or, with `share_option`, kept as the two
     /// expressions of its pair.
     pub(super) fn subject_of(&mut self, scope: &mut Scope, scrutinee: BodyExpressionId, share_option: bool) -> Option<(Subject, Vec<LoweredStmt>)> {
-        let option = matches!(self.typed(scrutinee), Some(Ty::Option(_)));
+        let option = matches!(self.typed(scrutinee), Some(CheckedType::Option(_)));
         if option && scope.digital.no_locals {
             return Some((Subject::RereadPair(scrutinee), Vec::new()));
         }

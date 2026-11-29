@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::pom::{DeclarationId, DeclarationKind, FieldsForm as SourceForm, LanguageItem, Reflect};
-use crate::types::{FieldType, Length, Nominal, Ty};
+use crate::types::{FieldType, Length, Nominal, CheckedType};
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -39,7 +39,7 @@ impl TypeArena {
 
     /// The entry of the type `nominal` names: the declaration's own, or its instance when it has arguments.
     fn nominal_id(&self, nominal: &Nominal) -> Option<IrTypeId> {
-        if nominal.arguments.is_empty() { self.id_of(nominal.decl) } else { self.instance_id(nominal) }
+        if nominal.arguments.is_empty() { self.id_of(nominal.declaration) } else { self.instance_id(nominal) }
     }
 
     /// The IR types of the fields of the arena struct `id`, in declaration order.
@@ -61,7 +61,7 @@ impl TypeArena {
 
     /// Every instance of the generic struct or enum `decl` in the arena, with its entry.
     pub(super) fn instances_of(&self, decl: DeclarationId) -> Vec<(Nominal, IrTypeId)> {
-        self.instances.iter().filter(|(nominal, _)| nominal.decl == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
+        self.instances.iter().filter(|(nominal, _)| nominal.declaration == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
     }
 
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.
@@ -72,12 +72,12 @@ impl TypeArena {
     /// The IR type of `ty` where it is built of arena entries and scalars: a struct, an enum, a tuple
     /// or an array of them. `None` for an `Option` (a pair of values in value code, §2 of
     /// `compound.rs`) and for a type no value has.
-    pub(in crate::elab) fn of(&self, ty: &Ty, scalar: impl Fn(&Ty) -> Option<ValueType> + Copy) -> Option<ValueType> {
+    pub(in crate::elab) fn of(&self, ty: &CheckedType, scalar: impl Fn(&CheckedType) -> Option<ValueType> + Copy) -> Option<ValueType> {
         match ty {
-            Ty::Struct(nominal) => self.nominal_id(nominal).map(ValueType::Struct),
-            Ty::Enum(nominal) => self.nominal_id(nominal).map(ValueType::Enum),
-            Ty::Tuple(items) => items.iter().map(|item| self.of(item, scalar).or_else(|| scalar(item))).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
-            Ty::Array(element, Length::Fixed(length)) => self.of(element, scalar).or_else(|| scalar(element)).map(|element| ValueType::Array(Box::new(element), *length)),
+            CheckedType::Struct(nominal) => self.nominal_id(nominal).map(ValueType::Struct),
+            CheckedType::Enum(nominal) => self.nominal_id(nominal).map(ValueType::Enum),
+            CheckedType::Tuple(items) => items.iter().map(|item| self.of(item, scalar).or_else(|| scalar(item))).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
+            CheckedType::Array(element, Length::Fixed(length)) => self.of(element, scalar).or_else(|| scalar(element)).map(|element| ValueType::Array(Box::new(element), *length)),
             _ => None,
         }
     }
@@ -123,13 +123,13 @@ impl ValueLowering<'_, '_, '_> {
         let mut found = self.state.types.generic_instances();
         for decl in decls {
             for owner in self.field_owners(*decl) {
-                self.state.types.fields(owner).unwrap_or(&[]).iter().for_each(|field| field.ty.generic_instances(&mut found));
+                self.state.types.fields(owner).unwrap_or(&[]).iter().for_each(|field| field.value_type.generic_instances(&mut found));
             }
         }
         let mut next = 0;
         while let Some(nominal) = found.get(next).cloned() {
-            for owner in self.field_owners(nominal.decl) {
-                self.state.types.instance_fields(owner, &nominal).iter().for_each(|field| field.ty.generic_instances(&mut found));
+            for owner in self.field_owners(nominal.declaration) {
+                self.state.types.instance_fields(owner, &nominal).iter().for_each(|field| field.value_type.generic_instances(&mut found));
             }
             next += 1;
         }
@@ -156,7 +156,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The arena entry of every instance of a generic struct or enum the type `ty` holds, an instance's arguments
     /// before it, so a field of an instance finds its own type (T38). A type that still mentions a parameter has none.
-    pub(in crate::elab) fn register_instances(&mut self, ty: &Ty) {
+    pub(in crate::elab) fn register_instances(&mut self, ty: &CheckedType) {
         let mut found = Vec::new();
         ty.generic_instances(&mut found);
         for nominal in found {
@@ -177,12 +177,12 @@ impl ValueLowering<'_, '_, '_> {
     /// The entry of the instance `nominal`, named `Pair<f64>` and recording `instance`, its fields the declaration's with
     /// the arguments put in the place of the parameters.
     fn instance_data(&self, nominal: &Nominal) -> TypeData {
-        let substitution = crate::types::Substitution::of(&crate::types::GenericSignature::of(self.state.design, nominal.decl), &nominal.arguments);
-        let mut data = self.type_data(nominal.decl, &substitution);
-        let ty = if matches!(self.state.design.declaration_data(nominal.decl).kind, DeclarationKind::Enum(_)) { Ty::Enum(nominal.clone()) } else { Ty::Struct(nominal.clone()) };
+        let substitution = crate::types::Substitution::of(&crate::types::GenericSignature::of(self.state.design, nominal.declaration), &nominal.arguments);
+        let mut data = self.type_data(nominal.declaration, &substitution);
+        let ty = if matches!(self.state.design.declaration_data(nominal.declaration).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(nominal.clone()) } else { CheckedType::Struct(nominal.clone()) };
         data.name = ty.source_name(self.state.design);
         data.path = format!("{}{}", data.path, nominal.arguments_name(self.state.design));
-        data.instance = Some(piperine_ir::GenericInstance { item: self.state.design.declaration_data(nominal.decl).name.as_ref().map_or_else(String::new, |n| n.text.clone()), arguments: nominal.arguments.iter().map(|argument| argument.name(self.state.design)).collect() });
+        data.instance = Some(piperine_ir::GenericInstance { item: self.state.design.declaration_data(nominal.declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone()), arguments: nominal.arguments.iter().map(|argument| argument.name(self.state.design)).collect() });
         data
     }
 
@@ -220,13 +220,13 @@ impl ValueLowering<'_, '_, '_> {
     /// its index.
     fn field_list(&self, owner: DeclarationId, substitution: &crate::types::Substitution) -> Vec<(String, ValueType)> {
         let fields: &[FieldType] = self.state.types.fields(owner).unwrap_or(&[]);
-        fields.iter().enumerate().map(|(index, field)| (field.name.clone().unwrap_or_else(|| index.to_string()), self.field_type(&substitution.apply(&field.ty)))).collect()
+        fields.iter().enumerate().map(|(index, field)| (field.name.clone().unwrap_or_else(|| index.to_string()), self.field_type(&substitution.apply(&field.value_type)))).collect()
     }
 
     /// The IR type of a field: the type a value of it has, `Option` held as one value.
-    fn field_type(&self, ty: &Ty) -> ValueType {
+    fn field_type(&self, ty: &CheckedType) -> ValueType {
         match ty {
-            Ty::Option(inner) => ValueType::Option(Box::new(self.field_type(inner))),
+            CheckedType::Option(inner) => ValueType::Option(Box::new(self.field_type(inner))),
             other => self.value_type(other).unwrap_or(ValueType::Unit),
         }
     }
@@ -235,11 +235,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `value_type`, with an `Option` kept as `ValueType::Option` (the pair of value code is for
     /// code that reads its halves) at any depth of a tuple or an array. `None` for a type no
     /// value has.
-    pub(in crate::elab) fn stored_type(&self, ty: &Ty) -> Option<ValueType> {
+    pub(in crate::elab) fn stored_type(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
-            Ty::Option(inner) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
-            Ty::Tuple(items) => items.iter().map(|item| self.stored_type(item)).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
-            Ty::Array(element, Length::Fixed(length)) => self.stored_type(element).map(|element| ValueType::Array(Box::new(element), *length)),
+            CheckedType::Option(inner) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
+            CheckedType::Tuple(items) => items.iter().map(|item| self.stored_type(item)).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
+            CheckedType::Array(element, Length::Fixed(length)) => self.stored_type(element).map(|element| ValueType::Array(Box::new(element), *length)),
             other => self.value_type(other),
         }
     }

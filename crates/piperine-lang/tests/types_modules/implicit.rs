@@ -4,7 +4,7 @@
 
 
 use piperine_lang::pom::{DeclarationKind, Design, DesignDiagnostic, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::pom::PomSource;
 
 const HEAD: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n";
@@ -21,7 +21,7 @@ impl RunSettingSource {
     }
 
     /// The type of the binding `name` in a clean check of `items`.
-    fn local(items: &str, name: &str) -> Ty {
+    fn local(items: &str, name: &str) -> CheckedType {
         let design = Self::design(items);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{items}", Self::messages(&d)));
         let decl = design.declarations().into_iter().find(|d| d.name() == Some(name) && matches!(d.kind(), DeclarationKind::Binding(_))).unwrap_or_else(|| panic!("no binding `{name}`")).id();
@@ -45,8 +45,8 @@ fn temperature_is_an_option_of_the_run() {
     // GN-25 AC 1 (§8.5.2, §14.4): `temperature()` is `Option<f64>`; `unwrap_or` gives the `f64` the recommended fallback
     // reads; a const context is still refused (`E0323`, §8.1.21)
     let items = "module Top() { let t = temperature(); let k = temperature().unwrap_or(300.15); }";
-    assert_eq!(RunSettingSource::local(items, "t"), Ty::Option(Box::new(Ty::F64)));
-    assert_eq!(RunSettingSource::local(items, "k"), Ty::F64);
+    assert_eq!(RunSettingSource::local(items, "t"), CheckedType::Option(Box::new(CheckedType::F64)));
+    assert_eq!(RunSettingSource::local(items, "k"), CheckedType::F64);
     assert_eq!(RunSettingSource::codes("module Top() { a: f64 = temperature().unwrap_or(1.0); }"), ["E0323"], "a param default is a const context");
     assert_eq!(RunSettingSource::codes("module Top() { a: f64 = temperature(); }").len(), 1, "an `f64` is not an `Option<f64>`");
 }
@@ -67,7 +67,7 @@ struct StandardRunSettingSource;
 
 impl StandardRunSettingSource {
     /// The type of the binding `name` of `Top` in a clean check of the module `items` over the real `std`.
-    fn local(items: &str, name: &str) -> Ty {
+    fn local(items: &str, name: &str) -> CheckedType {
         let design = Design::builder().source("top.msl", &format!("{HEAD}{items}")).build();
         assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{items}", RunSettingSource::messages(&d)));
@@ -87,7 +87,7 @@ fn multiplicity_is_a_stdlib_function_over_simparam() {
     // GN-24 AC 1, AC 3 (§8.5.2, §22.2.2): `multiplicity()` is an ordinary `Option<f64>` function of `std`; a module
     // combines its own `m` with it in a body `let` (the same read in a param default is `E0321` at elaboration, §8.1.16)
     let items = "module Top() { m: Option<f64>; let run = multiplicity(); let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY); }";
-    assert_eq!(StandardRunSettingSource::local(items, "run"), Ty::Option(Box::new(Ty::F64)));
-    assert_eq!(StandardRunSettingSource::local(items, "count"), Ty::F64);
+    assert_eq!(StandardRunSettingSource::local(items, "run"), CheckedType::Option(Box::new(CheckedType::F64)));
+    assert_eq!(StandardRunSettingSource::local(items, "count"), CheckedType::F64);
     assert_eq!(StandardRunSettingSource::codes(items), Vec::<String>::new(), "the whole module checks clean");
 }

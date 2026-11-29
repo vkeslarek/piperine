@@ -5,7 +5,7 @@
 //! `C: Fn(P)` holds for a module whose ports match.
 
 use piperine_lang::pom::{Design, DesignDiagnostic, BodyExpressionId};
-use piperine_lang::types::{Callee, ConstTerm, GenericValue, Ty, Types};
+use piperine_lang::types::{Callee, ConstTerm, GenericValue, CheckedType, Types};
 
 /// The natures and the two modules every source of this file shares.
 const PRELUDE: &str = "nature E { potential: V { access: v, units: \"V\", abstol: 1u }, flow: I { access: i, units: \"A\", abstol: 1p } }\n\
@@ -54,9 +54,9 @@ impl TemplateSource {
     }
 
     /// The type the checker gives the expression whose text is `snippet`.
-    fn type_of(&self, snippet: &str) -> Option<Ty> {
+    fn type_of(&self, snippet: &str) -> Option<CheckedType> {
         let types = Types::check(&self.design, "Top").unwrap_or_else(|found| panic!("{:?}\n{}", Self::codes_of(&found), self.text));
-        (0..self.design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|id| &self.text[self.design.expression_node(*id).span.range()] == snippet).and_then(|id| types.ty(id).cloned())
+        (0..self.design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|id| &self.text[self.design.expression_node(*id).span.range()] == snippet).and_then(|id| types.value_type(id).cloned())
     }
 }
 
@@ -68,7 +68,7 @@ fn a_template_is_a_value_of_its_modules_type() {
          module Top(x: E) { cell: Cell = C1; other: Cell = pick(true); }",
     );
     assert_eq!(source.codes(), Vec::<String>::new(), "{}", source.message());
-    assert!(matches!(source.type_of("Cell { cs: 30.0 }"), Some(Ty::Module(_))));
+    assert!(matches!(source.type_of("Cell { cs: 30.0 }"), Some(CheckedType::Module(_))));
 }
 
 #[test]
@@ -175,8 +175,8 @@ fn a_param_default_reads_earlier_params_and_a_template_params_trait() {
          module Top(x: E) { let pair = Pair::<_>(x) { fet: Cell { cs: 3.0 } }; }",
     );
     assert_eq!(source.codes(), Vec::<String>::new(), "{}", source.message());
-    assert_eq!(source.type_of("fet.gain()"), Some(Ty::F64));
-    assert_eq!(source.type_of("level / r"), Some(Ty::F64));
+    assert_eq!(source.type_of("fet.gain()"), Some(CheckedType::F64));
+    assert_eq!(source.type_of("level / r"), Some(CheckedType::F64));
 }
 
 /// A module generic over a const and one generic over the nature of its ports.
@@ -192,7 +192,7 @@ fn the_type_of_a_generic_template_carries_its_arguments() {
     assert!(wrong.message().contains("expected `module `G<2>``, found `module `G<3>``"), "{}", wrong.message());
     let inferred = TemplateSource::new(&format!("{GENERIC_MODULES}const T: G<2> = G {{ k: 3.0 }};\nmodule Top(x: E) {{ let c = T(x); }}"));
     assert_eq!(inferred.codes(), Vec::<String>::new(), "{}", inferred.message());
-    let Some(Ty::Module(template)) = inferred.type_of("G { k: 3.0 }") else { panic!("a template is of a module type") };
+    let Some(CheckedType::Module(template)) = inferred.type_of("G { k: 3.0 }") else { panic!("a template is of a module type") };
     assert_eq!(template.arguments, [GenericValue::Const(ConstTerm::Value(2))], "the template's type names the argument 2");
 }
 
@@ -228,7 +228,7 @@ fn a_non_node_item_through_a_template_takes_the_type_its_context_wants() {
     let typed = bank("i(p, gnd) +> c0.cs * 2.0;");
     let types = Types::check(&typed.design, "Top").unwrap_or_else(|found| panic!("{:?}", TemplateSource::codes_of(&found)));
     let read = (0..typed.design.expression_count()).map(|index| BodyExpressionId(index as u32)).find(|id| &typed.text[typed.design.expression_node(*id).span.range()] == "c0.cs").expect("the read");
-    assert_eq!(types.template_item(read), Some(&Ty::F64), "the read takes the `f64` its context wants");
+    assert_eq!(types.template_item(read), Some(&CheckedType::F64), "the read takes the `f64` its context wants");
     let untyped = bank("i(p, gnd) +> c0.cs.abs();");
     assert_eq!(untyped.codes(), ["E0181"], "{}", untyped.message());
 }

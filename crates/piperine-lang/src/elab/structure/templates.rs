@@ -78,8 +78,8 @@ impl StructureLowering<'_, '_, '_> {
     /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
     fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         // an array of templates: the aggregate of the numbers of its elements (`fold_template_array`)
-        if let Some(crate::types::Ty::Array(element, _)) = self.typed(expr)
-            && matches!(*element, crate::types::Ty::Module(_))
+        if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
+            && matches!(*element, crate::types::CheckedType::Module(_))
         {
             return self.import_template_numbers(expr, tree);
         }
@@ -187,14 +187,14 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elab) fn fold_param_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // one element of an array of templates: the array's items, the index folded over `bindings` (§8.4.1, GAPS L88)
         if let BodyExpressionKind::Index { expression: array, index } = self.state.design.expression_node(expr).kind.clone()
-            && self.typed(expr).is_some_and(|ty| matches!(ty, crate::types::Ty::Module(_)))
+            && self.typed(expr).is_some_and(|ty| matches!(ty, crate::types::CheckedType::Module(_)))
         {
             return self.fold_template_element(expr, array, index, bindings);
         }
         let BodyExpressionKind::Struct { fields, class: StructClass::Template(module), .. } = self.state.design.expression_node(expr).kind.clone() else {
             // an array of templates: the numbers of its elements (a param declared `[Cell; 2]`)
-            if let Some(crate::types::Ty::Array(element, _)) = self.typed(expr)
-                && matches!(*element, crate::types::Ty::Module(_))
+            if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
+                && matches!(*element, crate::types::CheckedType::Module(_))
             {
                 return self.fold_template_array(expr, bindings);
             }
@@ -203,7 +203,7 @@ impl StructureLowering<'_, '_, '_> {
                 return self.values().implicit_some_constant(expr, bindings);
             }
             // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
-            if self.typed(expr).is_some_and(|ty| ty.is_composite() || matches!(ty, crate::types::Ty::Enum(_))) {
+            if self.typed(expr).is_some_and(|ty| ty.is_composite() || matches!(ty, crate::types::CheckedType::Enum(_))) {
                 return self.values().composite_constant(expr, bindings);
             }
             return self.state.consts.value(expr, bindings);

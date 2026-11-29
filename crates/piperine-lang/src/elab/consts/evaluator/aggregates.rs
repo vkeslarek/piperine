@@ -5,7 +5,7 @@ use crate::elab::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, Resolution};
-use crate::types::{Length, Nominal, Ty};
+use crate::types::{Length, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
@@ -37,13 +37,13 @@ impl ConstEval<'_, '_> {
     /// evaluated in the order written (§1.3.11).
     pub(super) fn struct_value(&mut self, expr: BodyExpressionId, path: crate::pom::PathId, inits: &[BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let owner = match self.typed(expr) {
-            Some(Ty::Struct(Nominal { decl, .. })) => decl,
+            Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(Resolution::Declaration(variant)) if matches!(self.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
                 _ => return Err(ConstFault::refused(expr, ValueForm::StructExpressionThatNamesNeitherStructNor)),
             },
         };
-        let layout: Vec<DeclarationId> = self.types.fields(owner).map(|fields| fields.iter().map(|f| f.decl).collect()).unwrap_or_default();
+        let layout: Vec<DeclarationId> = self.types.fields(owner).map(|fields| fields.iter().map(|f| f.declaration).collect()).unwrap_or_default();
         let mut parts: Vec<Option<TypeConstant>> = vec![None; layout.len()];
         for init in inits {
             let at = match init.resolution {
@@ -149,22 +149,22 @@ impl ConstEval<'_, '_> {
     }
 
     /// `T::default()` (H.8 rule 4): `false`, zero, `None`, and the tuple, array or struct of defaults.
-    pub(super) fn default_value(&mut self, expr: BodyExpressionId, ty: &Ty) -> Result<TypeConstant, ConstFault> {
+    pub(super) fn default_value(&mut self, expr: BodyExpressionId, ty: &CheckedType) -> Result<TypeConstant, ConstFault> {
         match ty {
-            Ty::F64 => Ok(TypeConstant::Real(IrReal::new(0.0))),
-            Ty::Bool => Ok(TypeConstant::Bool(false)),
-            Ty::UInt(_) | Ty::Int(_) => Ok(TypeConstant::Integer(0)),
-            Ty::Option(_) => Ok(self.make(CompositeKind::Option, Vec::new())),
-            Ty::Tuple(items) => {
+            CheckedType::F64 => Ok(TypeConstant::Real(IrReal::new(0.0))),
+            CheckedType::Bool => Ok(TypeConstant::Bool(false)),
+            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => Ok(TypeConstant::Integer(0)),
+            CheckedType::Option(_) => Ok(self.make(CompositeKind::Option, Vec::new())),
+            CheckedType::Tuple(items) => {
                 let parts = items.iter().map(|item| self.default_value(expr, item)).collect::<Result<Vec<_>, _>>()?;
                 Ok(self.make(CompositeKind::Tuple, parts))
             }
-            Ty::Array(element, Length::Fixed(count)) => {
+            CheckedType::Array(element, Length::Fixed(count)) => {
                 let part = self.default_value(expr, element)?;
                 Ok(self.make(CompositeKind::Array, vec![part; *count as usize]))
             }
-            Ty::Struct(Nominal { decl, .. }) => {
-                let fields: Vec<Ty> = self.types.fields(*decl).map(|fields| fields.iter().map(|f| f.ty.clone()).collect()).unwrap_or_default();
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
+                let fields: Vec<CheckedType> = self.types.fields(*decl).map(|fields| fields.iter().map(|f| f.value_type.clone()).collect()).unwrap_or_default();
                 let parts = fields.iter().map(|field| self.default_value(expr, field)).collect::<Result<Vec<_>, _>>()?;
                 Ok(self.make(CompositeKind::Struct, parts))
             }
@@ -176,7 +176,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn field_value(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let whole = self.fold(recv, bindings)?;
         // `self.vth0` of a template: the param it binds, else the module's default (`templates.rs`)
-        if matches!(self.typed(recv), Some(Ty::Module(_))) {
+        if matches!(self.typed(recv), Some(CheckedType::Module(_))) {
             return self.template_param(expr, whole, name);
         }
         let (_, parts) = self.parts_of(expr, whole, "a field read of a value")?;
@@ -187,8 +187,8 @@ impl ConstEval<'_, '_> {
     /// The position of the field `name` of the tuple or struct `recv` is.
     pub(super) fn field_position(&self, recv: BodyExpressionId, name: &str) -> Option<usize> {
         match self.typed(recv)? {
-            Ty::Tuple(_) => name.parse().ok(),
-            Ty::Struct(Nominal { decl, .. }) => {
+            CheckedType::Tuple(_) => name.parse().ok(),
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
                 let fields = self.types.fields(decl)?;
                 match name.parse::<usize>() {
                     Ok(position) if fields.iter().all(|f| f.name.is_none()) => Some(position),

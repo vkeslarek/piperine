@@ -2,7 +2,7 @@
 //! design of `Top`, checked by `Types::check`, and what the check says read back.
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyExpressionId, BodyExpressionKind, Reflect};
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 
 use crate::pom::PomSource;
 
@@ -118,17 +118,17 @@ impl CheckedSource {
     }
 
     /// The type of each of the locals `names` of the clean check of the source of `items` and `body` (see [`CheckedSource::source`]).
-    pub fn local_types(items: &str, body: &str, names: &[&str]) -> Vec<Ty> {
+    pub fn local_types(items: &str, body: &str, names: &[&str]) -> Vec<CheckedType> {
         Self::local_types_of(&Self::source(items, body), names)
     }
 
     /// The type of each of the locals `names` of the clean check of `src`.
-    pub fn local_types_of(src: &str, names: &[&str]) -> Vec<Ty> {
+    pub fn local_types_of(src: &str, names: &[&str]) -> Vec<CheckedType> {
         Self::types_of_locals(&Self::design_of(src), src, names)
     }
 
     /// The same over the embedded standard library.
-    pub fn standard_local_types(items: &str, body: &str, names: &[&str]) -> Vec<Ty> {
+    pub fn standard_local_types(items: &str, body: &str, names: &[&str]) -> Vec<CheckedType> {
         let src = Self::source(items, body);
         Self::types_of_locals(&Self::standard_design_of(&src), &src, names)
     }
@@ -141,7 +141,7 @@ impl CheckedSource {
     }
 
     /// The type of each of the locals `names` in the clean check of `design`, built from `src`.
-    fn types_of_locals(design: &Design, src: &str, names: &[&str]) -> Vec<Ty> {
+    fn types_of_locals(design: &Design, src: &str, names: &[&str]) -> Vec<CheckedType> {
         let types = Types::check(design, "Top").unwrap_or_else(|d| panic!("expected a clean check: {:?}\n{src}", Self::messages(&d)));
         names.iter().map(|n| types.local(Self::binding(design, n)).unwrap_or_else(|| panic!("no type for `{n}`")).clone()).collect()
     }
@@ -158,7 +158,7 @@ impl CheckedSource {
 
     /// The reached expressions of `top.msl` that read as `text`, in source order.
     pub fn expressions_reading(design: &Design, types: &Types, src: &str, text: &str) -> Vec<BodyExpressionId> {
-        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && Self::in_top(design, *e) && src[design.expression_node(*e).span.range()] == *text).collect()
+        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && Self::in_top(design, *e) && src[design.expression_node(*e).span.range()] == *text).collect()
     }
 
     /// The source checks clean.
@@ -193,17 +193,17 @@ impl CheckedSource {
     }
 
     /// The type of the binding `name` in the checked source.
-    pub fn local_type(src: &str, name: &str) -> Ty {
+    pub fn local_type(src: &str, name: &str) -> CheckedType {
         Self::type_of_declaration(src, name, |k| matches!(k, DeclarationKind::Binding(_)))
     }
 
     /// The type of the binding or function parameter `name` in the checked source.
-    pub fn binding_or_parameter_type(src: &str, name: &str) -> Ty {
+    pub fn binding_or_parameter_type(src: &str, name: &str) -> CheckedType {
         Self::type_of_declaration(src, name, |k| matches!(k, DeclarationKind::Binding(_) | DeclarationKind::FnParam(_)))
     }
 
     /// The type of the first declaration of kind `kind` named `name` in the checked source.
-    fn type_of_declaration(src: &str, name: &str, kind: fn(&DeclarationKind) -> bool) -> Ty {
+    fn type_of_declaration(src: &str, name: &str, kind: fn(&DeclarationKind) -> bool) -> CheckedType {
         let design = Self::design_of(src);
         let types = Self::checked(&design, src);
         let decl = Self::declaration(&design, name, kind);
@@ -223,9 +223,9 @@ impl CheckedSource {
     }
 
     /// The type the checker gave every expression of the design of kind `Assign`.
-    pub fn assignment_types(src: &str) -> Vec<Option<Ty>> {
+    pub fn assignment_types(src: &str) -> Vec<Option<CheckedType>> {
         let design = Self::design_of(src);
         let types = Self::checked(&design, src);
-        (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::Assign { .. })).map(|e| types.ty(e).cloned()).collect()
+        (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::Assign { .. })).map(|e| types.value_type(e).cloned()).collect()
     }
 }

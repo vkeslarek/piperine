@@ -10,7 +10,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::BodyExpressionId;
-use crate::types::{ConstTerm, GenericValue, Intrinsic, LogicPattern, Nominal, Ty};
+use crate::types::{ConstTerm, GenericValue, Intrinsic, LogicPattern, Nominal, CheckedType};
 use piperine_ir::BinaryOp;
 
 impl ValueLowering<'_, '_, '_> {
@@ -32,8 +32,8 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The levels of the `Logic<N>` type `ty` (after the instance's substitution), `None` for any other type.
-    fn logic_levels(&self, ty: &Ty) -> Option<u32> {
-        let Ty::Struct(Nominal { arguments, .. }) = ty else { return None };
+    fn logic_levels(&self, ty: &CheckedType) -> Option<u32> {
+        let CheckedType::Struct(Nominal { arguments, .. }) = ty else { return None };
         match arguments.first() {
             Some(GenericValue::Const(ConstTerm::Value(width))) => u32::try_from(*width).ok(),
             _ => None,

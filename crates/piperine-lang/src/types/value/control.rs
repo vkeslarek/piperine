@@ -11,18 +11,18 @@ use crate::pom::{Arm, BodyExpressionId, BodyExpressionKind, LanguageItem, BodyPa
 use super::ExpressionTyping;
 use crate::types::pattern::cover::Coverage;
 use super::flow::Assigned;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
     /// `match scrutinee { arms }`: its type is that of its arms, checked against `expected`
     /// when the position gives one.
-    pub(super) fn match_expr(&mut self, expr: BodyExpressionId, expected: Option<&Ty>) -> Option<Ty> {
+    pub(super) fn match_expression(&mut self, expr: BodyExpressionId, expected: Option<&CheckedType>) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::Match { scrutinee, arms } = &node.kind else { return None };
         let scrut = self.infer(*scrutinee);
         if let Some(t) = &scrut
-            && !matches!(t, Ty::Enum(_) | Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Option(_) | Ty::Tuple(_) | Ty::Struct(_) | Ty::Array(..))
+            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Option(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
         {
             let span = self.state.design.expression_node(*scrutinee).span;
             self.checker.refuse_with(file, span, ValueForm::MatchExpressionOver, [t.name(self.checker.state.design).to_string()]);
@@ -36,7 +36,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(matched) => {
                     // §1.8.3: the guard sees the pattern's names; a guarded arm covers nothing (§1.8.6).
                     match arm.guard {
-                        Some(guard) => self.check(guard, &Ty::Bool),
+                        Some(guard) => self.check(guard, &CheckedType::Bool),
                         None => covered.extend(matched.covers),
                     }
                 }
@@ -55,7 +55,7 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the arms: `expected`, else the first arm that does not wait for another's type.
     /// Each arm starts from the state after the scrutinee; the state after the `match` is where
     /// they meet.
-    fn arms(&mut self, arms: &[Arm], expected: Option<&Ty>) -> Option<Ty> {
+    fn arms(&mut self, arms: &[Arm], expected: Option<&CheckedType>) -> Option<CheckedType> {
         let before = self.state.values.flow.assigned.clone();
         let mut after_arms = Vec::new();
         let ty = self.arm_types(arms, expected, &before, &mut after_arms);
@@ -65,7 +65,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type of each arm body, checked in order from `before`; the state each leaves goes to
     /// `after_arms`.
-    fn arm_types(&mut self, arms: &[Arm], expected: Option<&Ty>, before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<Ty> {
+    fn arm_types(&mut self, arms: &[Arm], expected: Option<&CheckedType>, before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
         let ty = match expected {
             Some(t) => t.clone(),
             None => return self.inferred_arms(arms, before, after_arms),
@@ -80,20 +80,20 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the arms when the position gives none: the first arm that does not wait for
     /// another's type and does not diverge gives it, and the others are checked against it. All
     /// arms diverging is `!`.
-    fn inferred_arms(&mut self, arms: &[Arm], before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<Ty> {
+    fn inferred_arms(&mut self, arms: &[Arm], before: &Assigned, after_arms: &mut Vec<Assigned>) -> Option<CheckedType> {
         let first = arms.iter().position(|a| !self.integer_literal_waits(a.body) && !self.is_none_literal(a.body)).unwrap_or(0);
         if arms.is_empty() {
-            return Some(Ty::Unit);
+            return Some(CheckedType::Unit);
         }
         let order = std::iter::once(first).chain((0..arms.len()).filter(|i| *i != first));
         // `None`: no arm has given a type yet; `Some(None)`: the one that did had a diagnostic.
-        let mut typed: Option<Option<Ty>> = None;
+        let mut typed: Option<Option<CheckedType>> = None;
         for i in order {
             let body = arms[i].body;
             match &typed {
                 None => {
                     let t = self.infer(body);
-                    if t != Some(Ty::Never) {
+                    if t != Some(CheckedType::Never) {
                         typed = Some(t);
                     }
                 }
@@ -104,7 +104,7 @@ impl ExpressionTyping<'_, '_> {
             }
             after_arms.push(self.state.values.flow.end_branch(before));
         }
-        typed.unwrap_or(Some(Ty::Never))
+        typed.unwrap_or(Some(CheckedType::Never))
     }
 
     /// The condition of an `if` or a `while`: a `bool`, or `let pat = e` (§1.8.2) with a pattern of
@@ -112,21 +112,21 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn condition(&mut self, cond: BodyExpressionId) {
         let node = self.state.design.expression_node(cond).clone();
         let BodyExpressionKind::Let { pattern: pat, expression: expr } = &node.kind else {
-            self.check(cond, &Ty::Bool);
+            self.check(cond, &CheckedType::Bool);
             return;
         };
-        let file = self.file_of_expr(cond);
+        let file = self.file_of_expression(cond);
         if let Some(found) = self.infer(*expr) {
             let pat_node = self.state.design.pattern_node(*pat).clone();
             // `Some(p)` over a value that is no `Option` is a mismatch of the value.
-            if self.is_some_pattern(&pat_node.kind) && !matches!(found, Ty::Option(_)) {
+            if self.is_some_pattern(&pat_node.kind) && !matches!(found, CheckedType::Option(_)) {
                 let span = self.state.design.expression_node(*expr).span;
                 self.checker.mismatch_text(file, span, "an `Option`", &found.name(self.checker.state.design));
             } else {
                 self.patterns().pattern(file, *pat, &found);
             }
         }
-        self.state.result.exprs[cond.index()] = Some(Ty::Bool);
+        self.state.result.expressions[cond.index()] = Some(CheckedType::Bool);
     }
 
     /// Whether a pattern is `Some(p)`.

@@ -20,7 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
-use super::{Ty, Types};
+use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,7 +168,7 @@ impl<'d> Checker<'d> {
         if !self.state.diagnostics.list.is_empty() {
             return Err(self.sorted_diagnostics());
         }
-        let typed: Vec<BodyExpressionId> = (0..self.state.result.exprs.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.exprs[e.index()].is_some()).collect();
+        let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         for expr in typed {
             self.analog().continuous(expr);
         }
@@ -272,7 +272,7 @@ impl<'d> Checker<'d> {
     }
 
     /// The file the expression `expr` is written in.
-    pub(super) fn file_of_expr(&self, expr: BodyExpressionId) -> FileId {
+    pub(super) fn file_of_expression(&self, expr: BodyExpressionId) -> FileId {
         self.state.design.declaration_data(self.state.design.expression_node(expr).owner).file
     }
 
@@ -304,7 +304,7 @@ impl<'d> Checker<'d> {
     }
 
     /// `E0180`: a plain type mismatch at `span`, naming both types.
-    pub(super) fn mismatch(&mut self, file: FileId, span: Span, expected: &Ty, found: &Ty) {
+    pub(super) fn mismatch(&mut self, file: FileId, span: Span, expected: &CheckedType, found: &CheckedType) {
         let (expected, found) = (expected.name(self.state.design), found.name(self.state.design));
         self.mismatch_text(file, span, &expected, &found);
     }

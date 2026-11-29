@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
 use crate::types::check::Context;
-use crate::types::Ty;
+use crate::types::CheckedType;
 use super::assign::{Places, Write};
 use super::flow::{Assigned, ExitFrame, Flow};
 use super::class::FunctionClass;
@@ -48,7 +48,7 @@ pub(in crate::types) struct ValueTables {
     pub(super) classes: BTreeMap<DeclarationId, FunctionClass>,
     /// The type the context expects of one call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
-    pub(super) call_expected: Option<(BodyExpressionId, Ty)>,
+    pub(super) call_expected: Option<(BodyExpressionId, CheckedType)>,
     /// The enums whose variants are typed (`enums.rs`).
     pub(super) declared: BTreeSet<DeclarationId>,
     /// The structs and enums whose fields are being typed: meeting one again is a type that
@@ -177,7 +177,7 @@ impl ValueTables {
     }
 
     /// The type the context expects of the call `expr`, handed down by `check_as`; taken once.
-    pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn take_expected_call_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.call_expected.take().filter(|(at, _)| *at == expr).map(|(_, ty)| ty)
     }
 

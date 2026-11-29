@@ -22,7 +22,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let message = format!("the function `{name}` is solve-reading (it probes or reads the environment of the solve) and is called in {position}, where that class is not allowed (§3)");
         self.coded(file, "E0122", span, message, "a call out of its class");
     }

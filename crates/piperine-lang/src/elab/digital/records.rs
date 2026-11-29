@@ -16,7 +16,7 @@ use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinOp, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, Resolution};
-use crate::types::{Callee, RecordArgument, Ty};
+use crate::types::{Callee, RecordArgument, CheckedType};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
 /// bound to at an inlined call (§3.2.15).
@@ -60,7 +60,7 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } if writer.is_some() => writer.map(|(item, function)| self.lower_reserved_call(scope, out, expr, item, function)),
             // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
             // is lowered where its value is read, a tail included
-            BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(Ty::Unit)).then(|| self.inline_variadic(scope, out, expr)),
+            BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(CheckedType::Unit)).then(|| self.inline_variadic(scope, out, expr)),
             BodyExpressionKind::Call { arguments: args, .. } => match self.state.types.callee(expr) {
                 Some(Callee::Function(function)) if self.is_inlined(function) => {
                     let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
@@ -76,7 +76,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the IR keeps
     /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2).
     pub(in crate::elab) fn is_inlined(&self, function: DeclarationId) -> bool {
-        let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(Ty::Str)));
+        let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
         let is_extern = matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some());
         // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
         !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.state.design.named_variadic(function).is_some())
@@ -241,7 +241,7 @@ impl DigitalLowering<'_, '_, '_> {
                 return Some(self.value_field(index, name, read));
             }
         };
-        if matches!(self.typed(value), Some(Ty::Str)) {
+        if matches!(self.typed(value), Some(CheckedType::Str)) {
             return match self.text_of(scope, value) {
                 Some(text) => Some(EmitField::Text { name: field_name, text }),
                 // A file with no text was reported as `E0612` or `E0613` by `read_included_files`.
@@ -390,7 +390,7 @@ impl DigitalLowering<'_, '_, '_> {
             scope.digital.handles.insert(param, self.functions().handle_argument_target(scope, arg));
             return true;
         }
-        if matches!(self.typed(arg), Some(Ty::Str)) {
+        if matches!(self.typed(arg), Some(CheckedType::Str)) {
             let Some(text) = self.inlined_text(scope, arg) else { return false };
             scope.digital.texts.insert(param, text);
             return true;
@@ -525,7 +525,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// elaboration (§1.2.9), an `Option` packed as one value (§19 rule 11, D8), and any other value to a local named
     /// `name`. `None` after a diagnostic.
     fn bind_record_field(&mut self, scope: &mut Scope, out: &mut Vec<LoweredStmt>, name: String, value: BodyExpressionId) -> Option<BoundValue> {
-        if matches!(self.typed(value), Some(Ty::Str)) {
+        if matches!(self.typed(value), Some(CheckedType::Str)) {
             return self.inlined_text(scope, value).map(BoundValue::Text);
         }
         let lowered = self.record_field_value(scope, value)?;
@@ -536,7 +536,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// payload (§19 rule 11, D8), any other value as it is. `None` after a diagnostic.
     fn record_field_value(&mut self, scope: &mut Scope, value: BodyExpressionId) -> Option<LoweredExpr> {
         match self.typed(value) {
-            Some(Ty::Option(payload)) => match self.value_type(&payload) {
+            Some(CheckedType::Option(payload)) => match self.value_type(&payload) {
                 Some(payload) => self.values().lower_stored(scope, value, &ValueType::Option(Box::new(payload))),
                 None => {
                     let span = self.state.design.expression_node(value).span;

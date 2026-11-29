@@ -225,7 +225,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The name of the `impl`'s resolver bodies: `Total` for a nature, `Total<bool>` for one of its `impl`s of the driven type `bool`.
     fn resolver_name(&self, implementation: &ResolveImpl) -> String {
-        let target = self.state.impls.impls().iter().find(|entry| entry.decl == implementation.implementation).and_then(|entry| match &entry.target {
+        let target = self.state.impls.impls().iter().find(|entry| entry.declaration == implementation.implementation).and_then(|entry| match &entry.target {
             crate::types::ImplTarget::Declared(decl) => self.state.design.declaration_data(*decl).name.as_ref().map(|n| n.text.clone()),
             _ => None,
         });

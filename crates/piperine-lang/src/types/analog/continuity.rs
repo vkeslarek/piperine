@@ -19,7 +19,7 @@ pub(super) struct Continuity {
     expressions: BTreeMap<BodyExpressionId, bool>,
     functions: BTreeMap<DeclarationId, bool>,
     /// The expression each binding stands for: a `let`, a pattern of an `if let`, a `match` arm.
-    inits: BTreeMap<DeclarationId, BodyExpressionId>,
+    initializers: BTreeMap<DeclarationId, BodyExpressionId>,
     /// What is being decided, so a cycle does not recurse for ever.
     open: Vec<BodyExpressionId>,
 }
@@ -44,7 +44,7 @@ impl Continuity {
                 _ => {}
             }
         }
-        Continuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), inits, open: Vec::new() }
+        Continuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), initializers: inits, open: Vec::new() }
     }
 
     /// Every expression decided continuous so far.
@@ -74,8 +74,8 @@ fn bind_pattern(design: &Design, pat: PatternId, init: BodyExpressionId, out: &m
 
 impl AnalogTyping<'_, '_> {
     /// The expression a `let` or a pattern binding stands for.
-    pub(in crate::types) fn binding_init(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
-        self.state.analog.continuity.inits.get(&binding).copied()
+    pub(in crate::types) fn binding_initial_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        self.state.analog.continuity.initializers.get(&binding).copied()
     }
 
     /// Whether `expr` is a continuous expression.
@@ -101,7 +101,7 @@ impl AnalogTyping<'_, '_> {
             BodyExpressionKind::MethodCall { resolution: Resolution::Builtin(id), .. } if Builtin::of(*id) == Some(Builtin::Inflow) => return true,
             BodyExpressionKind::Path(path) => {
                 return match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(Resolution::Declaration(d)) => match self.state.analog.continuity.inits.get(&d).copied() {
+                    Some(Resolution::Declaration(d)) => match self.state.analog.continuity.initializers.get(&d).copied() {
                         Some(init) => self.continuous(init),
                         None => false,
                     },

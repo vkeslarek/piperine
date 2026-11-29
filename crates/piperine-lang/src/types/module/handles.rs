@@ -3,7 +3,7 @@
 //! value), probed (`v(a)`, `temp(self)`), passed on to another function and has carrier methods called on it
 //! (`a.prev()`); it is never returned or stored (`E0133`, `handles` rules below).
 //!
-//! The type of a handle is the type of the carrier: `Ty::Node` for a continuous nature, `Ty::Carrier` for a
+//! The type of a handle is the type of the carrier: `CheckedType::Node` for a continuous nature, `CheckedType::Carrier` for a
 //! discrete one. [`Types::handle`](crate::types::Types::handle) says which parameters are handles.
 
 use crate::msl::Span;
@@ -11,30 +11,30 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 use super::ModuleTyping;
 use crate::types::Bound;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
     /// What a read of a handle of type `ty` is: the value of a discrete carrier, the node itself.
-    pub(super) fn handle_read_type(ty: &Ty) -> Ty {
+    pub(super) fn handle_read_type(ty: &CheckedType) -> CheckedType {
         match ty {
-            Ty::Carrier { value, .. } => (**value).clone(),
+            CheckedType::Carrier { value, .. } => (**value).clone(),
             other => other.clone(),
         }
     }
 
     /// Whether a parameter of type `ty` is a handle: the type is a node or a carrier of a nature.
-    pub(super) fn is_handle_type(ty: &Ty) -> bool {
-        matches!(ty, Ty::Node(_) | Ty::Carrier { .. })
+    pub(super) fn is_handle_type(ty: &CheckedType) -> bool {
+        matches!(ty, CheckedType::Node(_) | CheckedType::Carrier { .. })
     }
 
     /// Whether `ty` is a type parameter bound by `Nature`: what a function generic over a nature takes (`fn f<N: Nature>(a: N)`).
-    pub(in crate::types) fn is_nature_parameter(&mut self, ty: &Ty) -> bool {
-        matches!(ty, Ty::Param(param) if self.generics().bounds_of(*param).contains(&Bound::Nature))
+    pub(in crate::types) fn is_nature_parameter(&mut self, ty: &CheckedType) -> bool {
+        matches!(ty, CheckedType::Param(param) if self.generics().bounds_of(*param).contains(&Bound::Nature))
     }
 
     /// Records the parameter `param` of type `ty` as a handle when `ty` is one: a node or a carrier of a nature, or a
     /// type parameter bound by `Nature`.
-    pub(in crate::types) fn note_handle(&mut self, param: DeclarationId, ty: &Ty) {
+    pub(in crate::types) fn note_handle(&mut self, param: DeclarationId, ty: &CheckedType) {
         if Self::is_handle_type(ty) || self.is_nature_parameter(ty) || self.is_bundle_type(ty) {
             self.state.result.handles.insert(param);
         }
@@ -42,11 +42,11 @@ impl ModuleTyping<'_, '_> {
 
     /// The type of the argument `expr` for a parameter generic over a nature: the carrier it names (a discrete one is
     /// the carrier, not the value it reads, so the call's nature is inferred from it), else the type it reads as.
-    pub(in crate::types) fn infer_carrier(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn infer_carrier(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let read = self.expressions().infer(expr)?;
         match self.carrier_named(expr) {
-            Some(carrier @ Ty::Carrier { .. }) => {
-                self.state.result.exprs[expr.index()] = Some(Self::handle_read_type(&carrier));
+            Some(carrier @ CheckedType::Carrier { .. }) => {
+                self.state.result.expressions[expr.index()] = Some(Self::handle_read_type(&carrier));
                 Some(carrier)
             }
             _ => Some(read),
@@ -68,7 +68,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether the handle `decl` is a node (a continuous carrier): a read of it is the node itself, which no value holds.
     /// A discrete carrier's read is its value (§3.1.6), so using it as a value is no handle kept.
     fn is_node_handle(&self, decl: DeclarationId) -> bool {
-        !matches!(self.state.result.locals.get(&decl), Some(Ty::Carrier { .. }))
+        !matches!(self.state.result.locals.get(&decl), Some(CheckedType::Carrier { .. }))
     }
 
     /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a block's tail, an
@@ -95,18 +95,18 @@ impl ModuleTyping<'_, '_> {
 
     /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the node itself for a
     /// continuous one. `None` when `decl` is not a handle.
-    pub(in crate::types) fn handle_read(&self, decl: DeclarationId) -> Option<Ty> {
+    pub(in crate::types) fn handle_read(&self, decl: DeclarationId) -> Option<CheckedType> {
         if !self.state.result.handles.contains(&decl) {
             return None;
         }
         match self.state.result.locals.get(&decl)? {
-            Ty::Carrier { value, .. } => Some((**value).clone()),
+            CheckedType::Carrier { value, .. } => Some((**value).clone()),
             node => Some(node.clone()),
         }
     }
 
     /// The carrier type of the handle `decl`, for the carrier methods and the arguments that pass it on.
-    pub(in crate::types) fn handle_type(&self, decl: DeclarationId) -> Option<Ty> {
+    pub(in crate::types) fn handle_type(&self, decl: DeclarationId) -> Option<CheckedType> {
         self.state.result.handles.contains(&decl).then(|| self.state.result.locals.get(&decl).cloned()).flatten()
     }
 
@@ -117,7 +117,7 @@ impl ModuleTyping<'_, '_> {
 
     /// An argument for a parameter of a nature type: the carrier it names (a port, a signal or a handle of the
     /// same nature and value) is passed on as it is (§3.1.5); anything else is the plain mismatch.
-    pub(in crate::types) fn handle_argument(&mut self, expr: BodyExpressionId, expected: &Ty) {
+    pub(in crate::types) fn handle_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         let passed = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(_) | BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Index { .. } => self.carrier_named(expr),
             _ => None,
@@ -129,14 +129,14 @@ impl ModuleTyping<'_, '_> {
                 if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Index { .. }) {
                     self.expressions().infer(expr);
                 }
-                self.state.result.exprs[expr.index()] = Some(Self::handle_read_type(&found));
+                self.state.result.expressions[expr.index()] = Some(Self::handle_read_type(&found));
             }
             _ => self.expressions().check(expr, expected),
         }
     }
 
     /// The type of the port, signal or handle `expr` names; `None` for any other expression.
-    pub(in crate::types) fn carrier_named(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn carrier_named(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         match self.carriers().declared_port(expr) {
             Some((_, ty)) => Some(ty),
             None => self.handle_named(expr).and_then(|decl| self.handle_type(decl)),
@@ -202,8 +202,8 @@ impl ModuleTyping<'_, '_> {
 
     /// Records `expr`, of the type `ty`, when it is an `if` or a `match` whose result is a node: a choice of hardware, judged once
     /// the whole design is typed (`judge_node_choices`), when every assignment is known. It is typed as the node meanwhile.
-    pub(in crate::types) fn record_node_choice(&mut self, expr: BodyExpressionId, ty: Option<&Ty>) {
-        if matches!(ty, Some(Ty::Node(_) | Ty::AnyNode)) && matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. }) {
+    pub(in crate::types) fn record_node_choice(&mut self, expr: BodyExpressionId, ty: Option<&CheckedType>) {
+        if matches!(ty, Some(CheckedType::Node(_) | CheckedType::AnyNode)) && matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. }) {
             self.state.modules.node_choices.push(expr);
         }
     }
@@ -222,7 +222,7 @@ impl ModuleTyping<'_, '_> {
                 _ => continue,
             };
             let Some(read) = read else { continue };
-            let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let message = format!(
                 "{form} whose result is a node chooses it by {read}: a node is hardware, chosen at elaboration or named (§1.4.7)"
             );
@@ -354,7 +354,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `E0133` for a function whose result type is a handle (a node or a carrier of a nature).
-    pub(in crate::types) fn check_handle_result(&mut self, function: DeclarationId, ret: Option<&Ty>) {
+    pub(in crate::types) fn check_handle_result(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
         let Some(ret) = ret.filter(|ty| Self::is_handle_type(ty)) else { return };
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return };
         let span = data.return_type.map_or(self.state.design.declaration_data(function).span, |ty| self.state.design.type_node(ty).span);

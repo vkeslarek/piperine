@@ -18,7 +18,7 @@ use super::templates::TemplateValue;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
 use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Resolution, StructClass};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// A placement, as instance placement needs it.
 #[derive(Clone)]
@@ -319,7 +319,7 @@ impl StructureLowering<'_, '_, '_> {
                 continue;
             }
             // a port of an array of length 0 has no carrier in the child, so it binds nothing (§1.2.3)
-            if self.state.types.carrier_array(*port).is_some_and(Ty::has_fixed_zero_length) {
+            if self.state.types.carrier_array(*port).is_some_and(CheckedType::has_fixed_zero_length) {
                 continue;
             }
             if self.state.types.carrier(*port).is_some() {
@@ -506,7 +506,7 @@ impl StructureLowering<'_, '_, '_> {
             None
         };
         // an `Option` param of the parent passed on (`{ rs: rs }`): its two halves, packed again
-        if payload.is_none() && matches!(self.typed(expr).as_ref(), Some(crate::types::Ty::Option(_))) {
+        if payload.is_none() && matches!(self.typed(expr).as_ref(), Some(crate::types::CheckedType::Option(_))) {
             let pair = self.values().lower_option(scope, expr)?;
             let origin = self.expr_origin(expr);
             let held = self.type_of(pair.val);

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use crate::pom::{DeclarationId, DeclarationKind, Design};
 
 use crate::types::value::aggregate::FieldType;
-use crate::types::{Length, Nominal, Ty};
+use crate::types::{Length, Nominal, CheckedType};
 
 /// What one alternative of a pattern covers of its scrutinee.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -55,19 +55,19 @@ impl<'d> Coverage<'d> {
 
     /// The first value of `scrut` that `covered` leaves out, written as the pattern that would
     /// cover it; `None` when every value is covered.
-    pub(in crate::types) fn missing(&self, scrut: &Ty, covered: &[Covers]) -> Option<String> {
+    pub(in crate::types) fn missing(&self, scrut: &CheckedType, covered: &[Covers]) -> Option<String> {
         let rows: Vec<Row> = covered.iter().map(|c| vec![c.clone()]).collect();
         self.missing_rows(std::slice::from_ref(scrut), &rows).and_then(|found| found.into_iter().next())
     }
 
     /// The first combination of values of the column types `tys` that no row covers, one pattern
     /// per column; `None` when the rows cover them all.
-    fn missing_rows(&self, tys: &[Ty], rows: &[Row]) -> Option<Vec<String>> {
+    fn missing_rows(&self, tys: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
         let Some((first, rest)) = tys.split_first() else {
             return rows.is_empty().then(Vec::new);
         };
         match first {
-            Ty::Bool => [false, true].into_iter().find_map(|value| {
+            CheckedType::Bool => [false, true].into_iter().find_map(|value| {
                 let sub = Self::specialize(rows, |c| match c {
                     Covers::All => vec![vec![]],
                     Covers::Bool(b) if *b == value => vec![vec![]],
@@ -75,7 +75,7 @@ impl<'d> Coverage<'d> {
                 });
                 self.missing_rows(rest, &sub).map(|w| Self::prefixed(value.to_string(), w))
             }),
-            Ty::Option(inner) => {
+            CheckedType::Option(inner) => {
                 let none = Self::specialize(rows, |c| match c {
                     Covers::All | Covers::Nothing => vec![vec![]],
                     _ => vec![],
@@ -95,20 +95,20 @@ impl<'d> Coverage<'d> {
                     Self::prefixed(format!("Some({})", w[0]), rest)
                 })
             }
-            Ty::Enum(Nominal { decl, .. }) => self.missing_variant(*decl, rest, rows),
-            Ty::Struct(Nominal { decl, .. }) => {
+            CheckedType::Enum(Nominal { declaration: decl, .. }) => self.missing_variant(*decl, rest, rows),
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
                 let fields = self.layouts.get(decl).cloned().unwrap_or_default();
-                let types: Vec<Ty> = fields.iter().map(|f| f.ty.clone()).collect();
+                let types: Vec<CheckedType> = fields.iter().map(|f| f.value_type.clone()).collect();
                 let name = self.design.declaration_data(*decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 self.missing_product(&types, rest, rows, |parts| Self::spell_fields(&name, &fields, parts))
             }
-            Ty::Tuple(items) => self.missing_product(items, rest, rows, |parts| format!("({})", parts.join(", "))),
-            Ty::Array(element, Length::Fixed(length)) if *length <= 256 => {
+            CheckedType::Tuple(items) => self.missing_product(items, rest, rows, |parts| format!("({})", parts.join(", "))),
+            CheckedType::Array(element, Length::Fixed(length)) if *length <= 256 => {
                 let items = vec![(**element).clone(); *length as usize];
                 self.missing_product(&items, rest, rows, |parts| format!("[{}]", parts.join(", ")))
             }
-            Ty::UInt(n) if *n <= 126 => self.missing_integers(0, (1i128 << n) - 1, rest, rows),
-            Ty::Int(n) if *n <= 126 => self.missing_integers(-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1, rest, rows),
+            CheckedType::UnsignedInteger(n) if *n <= 126 => self.missing_integers(0, (1i128 << n) - 1, rest, rows),
+            CheckedType::Integer(n) if *n <= 126 => self.missing_integers(-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1, rest, rows),
             _ => {
                 let sub = Self::specialize(rows, |c| match c {
                     Covers::All => vec![vec![]],
@@ -141,14 +141,14 @@ impl<'d> Coverage<'d> {
 
     /// A type with one constructor of the field types `types`: tuple, struct or array. `spell`
     /// writes the witnesses of the fields as one pattern.
-    fn missing_product(&self, types: &[Ty], rest: &[Ty], rows: &[Row], spell: impl Fn(&[String]) -> String) -> Option<Vec<String>> {
+    fn missing_product(&self, types: &[CheckedType], rest: &[CheckedType], rows: &[Row], spell: impl Fn(&[String]) -> String) -> Option<Vec<String>> {
         let arity = types.len();
         let sub = Self::specialize(rows, |c| match c {
             Covers::All => vec![vec![Covers::All; arity]],
             Covers::Product(cells) if cells.len() == arity => vec![cells.clone()],
             _ => vec![],
         });
-        let columns: Vec<Ty> = types.iter().chain(rest).cloned().collect();
+        let columns: Vec<CheckedType> = types.iter().chain(rest).cloned().collect();
         self.missing_rows(&columns, &sub).map(|mut found| {
             let tail = found.split_off(arity);
             Self::prefixed(spell(&found), tail)
@@ -168,7 +168,7 @@ impl<'d> Coverage<'d> {
     }
 
     /// An enum: each variant is a constructor opening its fields as columns.
-    fn missing_variant(&self, decl: DeclarationId, rest: &[Ty], rows: &[Row]) -> Option<Vec<String>> {
+    fn missing_variant(&self, decl: DeclarationId, rest: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
         let data = self.design.declaration_data(decl);
         let enum_name = data.name.as_ref().map_or("", |n| n.text.as_str());
         for variant in data.children.iter().copied().filter(|v| matches!(self.design.declaration_data(*v).kind, DeclarationKind::Variant(_))) {
@@ -180,7 +180,7 @@ impl<'d> Coverage<'d> {
                 Covers::Constructor(v, cells) if *v == variant && cells.len() == arity => vec![cells.clone()],
                 _ => vec![],
             });
-            let columns: Vec<Ty> = fields.iter().map(|f| f.ty.clone()).chain(rest.iter().cloned()).collect();
+            let columns: Vec<CheckedType> = fields.iter().map(|f| f.value_type.clone()).chain(rest.iter().cloned()).collect();
             if let Some(mut found) = self.missing_rows(&columns, &sub) {
                 let tail = found.split_off(arity);
                 let name = self.design.declaration_data(variant).name.as_ref().map_or("", |n| n.text.as_str());
@@ -193,7 +193,7 @@ impl<'d> Coverage<'d> {
 
     /// An integer column over `lo..=hi`: the range is cut where a row's interval starts or ends,
     /// and each piece keeps the rows that hold all of it.
-    fn missing_integers(&self, lo: i128, hi: i128, rest: &[Ty], rows: &[Row]) -> Option<Vec<String>> {
+    fn missing_integers(&self, lo: i128, hi: i128, rest: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
         let mut cuts: Vec<i128> = vec![lo];
         for row in rows {
             if let Some(Covers::Integers(a, b)) = row.first() {

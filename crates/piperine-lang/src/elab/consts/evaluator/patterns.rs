@@ -72,7 +72,7 @@ impl ConstEval<'_, '_> {
 
     /// The field declarations of the struct or variant `owner`.
     pub(super) fn pattern_layout(&self, owner: Option<DeclarationId>) -> Vec<DeclarationId> {
-        owner.and_then(|owner| self.types.fields(owner)).map(|fields| fields.iter().map(|f| f.decl).collect()).unwrap_or_default()
+        owner.and_then(|owner| self.types.fields(owner)).map(|fields| fields.iter().map(|f| f.declaration).collect()).unwrap_or_default()
     }
 
     /// `value` against the struct or variant `owner`: the same variant (a struct has one shape), then

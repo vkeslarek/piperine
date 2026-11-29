@@ -161,7 +161,7 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         // a field that is an array of length 0 has no carrier in the child, so it binds nothing (§1.2.3)
-        if self.state.types.carrier_array(port).is_some_and(crate::types::Ty::has_fixed_zero_length) {
+        if self.state.types.carrier_array(port).is_some_and(crate::types::CheckedType::has_fixed_zero_length) {
             return true;
         }
         if self.state.types.carrier(port).is_none() {

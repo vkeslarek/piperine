@@ -9,7 +9,7 @@ use crate::pom::{DeclarationId, DeclarationKind, FieldPatternNode, FileId, Patte
 use super::PatternTyping;
 use super::cover::Covers;
 use super::patterns::{Bound, Matched};
-use crate::types::{Length, Ty};
+use crate::types::{Length, CheckedType};
 
 /// How the covers of one pattern's fields make the cover of the whole: a tuple, a struct and an
 /// array are a product of their fields, a variant is a constructor over its own.
@@ -36,8 +36,8 @@ const MOST_ROWS: usize = 512;
 impl PatternTyping<'_, '_> {
     /// `(a, b)`, `(a, .., z)` (§1.6.5): one pattern per field of a tuple, `..` standing for the
     /// fields between.
-    pub(super) fn tuple_pattern(&mut self, file: FileId, span: Span, pats: &[PatternId], scrut: &Ty) -> Option<Matched> {
-        let Ty::Tuple(items) = scrut else {
+    pub(super) fn tuple_pattern(&mut self, file: FileId, span: Span, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
+        let CheckedType::Tuple(items) = scrut else {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a tuple pattern");
             return None;
         };
@@ -47,7 +47,7 @@ impl PatternTyping<'_, '_> {
     }
 
     /// `P(a, b)` and `Tx::Data(a)` (§1.6.5): a tuple struct or a variant with positional fields.
-    pub(super) fn constructor_pattern(&mut self, file: FileId, span: Span, path: PathId, pats: &[PatternId], scrut: &Ty) -> Option<Matched> {
+    pub(super) fn constructor_pattern(&mut self, file: FileId, span: Span, path: PathId, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
         let (owner, shape) = self.constructor_of(file, span, path, scrut)?;
         let layout = self.generics().instance_layout(owner, scrut)?;
         if layout.iter().any(|f| f.name.is_some()) {
@@ -55,20 +55,20 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         let columns = self.positions(file, span, pats, layout.len())?;
-        let types: Vec<Ty> = layout.iter().map(|f| f.ty.clone()).collect();
+        let types: Vec<CheckedType> = layout.iter().map(|f| f.value_type.clone()).collect();
         let (parts, bound) = self.fields_matched(file, span, &columns, &types)?;
         Some(Matched::new(Self::product(&parts, shape), bound))
     }
 
     /// `P { x, y: py, .. }` and `Tx::Data { n }` (§1.6.6): each field named once; a field left out
     /// needs `..`, else `E0184`.
-    pub(super) fn struct_pattern(&mut self, file: FileId, span: Span, path: PathId, fields: &[FieldPatternNode], rest: bool, scrut: &Ty) -> Option<Matched> {
+    pub(super) fn struct_pattern(&mut self, file: FileId, span: Span, path: PathId, fields: &[FieldPatternNode], rest: bool, scrut: &CheckedType) -> Option<Matched> {
         let (owner, shape) = self.constructor_of(file, span, path, scrut)?;
         let layout = self.generics().instance_layout(owner, scrut)?;
         let mut columns: Vec<Option<&FieldPatternNode>> = vec![None; layout.len()];
         for field in fields {
             let at = match field.resolution {
-                Resolution::Declaration(decl) => layout.iter().position(|f| f.decl == decl),
+                Resolution::Declaration(decl) => layout.iter().position(|f| f.declaration == decl),
                 _ => layout.iter().position(|f| f.name.as_deref() == Some(field.name.text.as_str())),
             };
             match at {
@@ -95,10 +95,10 @@ impl PatternTyping<'_, '_> {
             let part = match column {
                 None => Matched::covering(Covers::All),
                 Some(node) => match (node.pattern, node.binding) {
-                    (Some(pat), _) => self.pattern(file, pat, &field.ty)?,
+                    (Some(pat), _) => self.pattern(file, pat, &field.value_type)?,
                     (None, Some(binding)) => {
-                        self.state.result.locals.insert(binding, field.ty.clone());
-                        Matched::new(vec![Covers::All], vec![Bound::new(node.name.text.clone(), field.ty.clone())])
+                        self.state.result.locals.insert(binding, field.value_type.clone());
+                        Matched::new(vec![Covers::All], vec![Bound::new(node.name.text.clone(), field.value_type.clone())])
                     }
                     (None, None) => Matched::covering(Covers::All),
                 },
@@ -112,8 +112,8 @@ impl PatternTyping<'_, '_> {
 
     /// `[a, b]`, `[first, .., last]` and `[head, rest @ ..]` (§1.6.7): over an array, with `..`
     /// standing for the elements between.
-    pub(super) fn array_pattern(&mut self, file: FileId, span: Span, pats: &[PatternId], scrut: &Ty) -> Option<Matched> {
-        let Ty::Array(element, Length::Fixed(length)) = scrut else { return self.not_an_array(file, span, scrut) };
+    pub(super) fn array_pattern(&mut self, file: FileId, span: Span, pats: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
+        let CheckedType::Array(element, Length::Fixed(length)) = scrut else { return self.not_an_array(file, span, scrut) };
         let element = (**element).clone();
         let arity = usize::try_from(*length).ok()?;
         let rest_at = pats.iter().position(|p| self.is_rest_pattern(*p));
@@ -130,7 +130,7 @@ impl PatternTyping<'_, '_> {
                 columns.extend(pats[..i].iter().map(|p| Some(*p)));
                 columns.extend(std::iter::repeat_n(None, arity - fixed));
                 columns.extend(pats[i + 1..].iter().map(|p| Some(*p)));
-                matched.extend(self.rest_binding(pats[i], &Ty::array(element.clone(), (arity - fixed) as u64)));
+                matched.extend(self.rest_binding(pats[i], &CheckedType::array(element.clone(), (arity - fixed) as u64)));
             }
         }
         if columns.len() != arity {
@@ -146,7 +146,7 @@ impl PatternTyping<'_, '_> {
     // ---- helpers ---------------------------------------------------------------------------
 
     /// `E0184`-free mismatch for an array pattern over a value that is no array.
-    fn not_an_array(&mut self, file: FileId, span: Span, scrut: &Ty) -> Option<Matched> {
+    fn not_an_array(&mut self, file: FileId, span: Span, scrut: &CheckedType) -> Option<Matched> {
         self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "an array pattern");
         None
     }
@@ -161,7 +161,7 @@ impl PatternTyping<'_, '_> {
     }
 
     /// The binding of `name @ ..` typed as `ty`; nothing for a bare `..`.
-    fn rest_binding(&mut self, pat: PatternId, ty: &Ty) -> Option<Matched> {
+    fn rest_binding(&mut self, pat: PatternId, ty: &CheckedType) -> Option<Matched> {
         let BodyPatternKind::Identifier { name, binding, .. } = &self.state.design.pattern_node(pat).kind.clone() else { return None };
         self.state.result.locals.insert(*binding, ty.clone());
         Some(Matched::new(vec![Covers::All], vec![Bound::new(name.text.clone(), ty.clone())]))
@@ -196,7 +196,7 @@ impl PatternTyping<'_, '_> {
 
     /// Each column's pattern against its type (a skipped column matches everything): what each
     /// covers and the names they bind together.
-    fn fields_matched(&mut self, file: FileId, span: Span, columns: &[Option<PatternId>], types: &[Ty]) -> Option<(Vec<Vec<Covers>>, Vec<Bound>)> {
+    fn fields_matched(&mut self, file: FileId, span: Span, columns: &[Option<PatternId>], types: &[CheckedType]) -> Option<(Vec<Vec<Covers>>, Vec<Bound>)> {
         let mut parts = Vec::new();
         let mut matched = Vec::new();
         for (column, ty) in columns.iter().zip(types) {
@@ -240,7 +240,7 @@ impl PatternTyping<'_, '_> {
 
     /// The declaration owning the fields a struct or variant pattern names, and how its coverage is
     /// made: the struct's `Product`, a variant's `Constructor`. The scrutinee must be the type.
-    fn constructor_of(&mut self, file: FileId, span: Span, path: PathId, scrut: &Ty) -> Option<(DeclarationId, Shape)> {
+    fn constructor_of(&mut self, file: FileId, span: Span, path: PathId, scrut: &CheckedType) -> Option<(DeclarationId, Shape)> {
         let Some(Resolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
             self.refuse(file, span, PatternForm::PatternNamingSomethingThatIsNoStruct);
             return None;
@@ -248,7 +248,7 @@ impl PatternTyping<'_, '_> {
         let (ty, owner) = self.expressions().constructed_type(target, file, span)?;
         // a generic type's pattern is of its declaration, whatever arguments the scrutinee has
         let same_type = match (&ty, scrut) {
-            (Ty::Struct(open), Ty::Struct(given)) | (Ty::Enum(open), Ty::Enum(given)) => open.decl == given.decl,
+            (CheckedType::Struct(open), CheckedType::Struct(given)) | (CheckedType::Enum(open), CheckedType::Enum(given)) => open.declaration == given.declaration,
             _ => ty == *scrut,
         };
         if !same_type {

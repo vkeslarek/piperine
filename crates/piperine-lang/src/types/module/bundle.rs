@@ -6,7 +6,7 @@
 
 use super::ModuleTyping;
 use crate::types::analog::nature_rules::NatureRules;
-use crate::types::Ty;
+use crate::types::CheckedType;
 use crate::msl::ast::Direction;
 use crate::msl::Span;
 use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Resolution, StructClass};
@@ -14,7 +14,7 @@ use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, Declaration
 impl ModuleTyping<'_, '_> {
     /// The argument `arg` of a placement at the bundle port `port`: a bundle carrier of the port's `struct`, or a literal.
     pub(super) fn connect_bundle(&mut self, arg: BodyExpressionId, port: DeclarationId) {
-        let (file, span) = (self.file_of_expr(arg), self.state.design.expression_node(arg).span);
+        let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
         if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.unparenthesized(arg)).kind.clone() {
             if self.literal_names(path) != self.bundle_struct_of(port) {
                 let message = format!("a literal of `{}` is connected to a port of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), self.struct_name(self.bundle_struct_of(port)));
@@ -48,10 +48,10 @@ impl ModuleTyping<'_, '_> {
     /// The argument `arg` of a placement through a template at a bundle input `ty` of its `Fn` bound (§8.4.5): a bundle carrier of
     /// that `struct` in the bound's view `view`, or a literal of it whose fields are carriers or nodes of the fields' natures; a field the
     /// template drives is handed over by the view, not by the direction the `struct` writes.
-    pub(in crate::types) fn connect_bundle_input(&mut self, arg: BodyExpressionId, ty: &Ty, view: BundleView, position: usize) {
-        let (file, span) = (self.file_of_expr(arg), self.state.design.expression_node(arg).span);
-        let Ty::Struct(nominal) = ty else { return };
-        let wanted = Some(nominal.decl);
+    pub(in crate::types) fn connect_bundle_input(&mut self, arg: BodyExpressionId, ty: &CheckedType, view: BundleView, position: usize) {
+        let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
+        let CheckedType::Struct(nominal) = ty else { return };
+        let wanted = Some(nominal.declaration);
         if let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, path } = self.state.design.expression_node(self.unparenthesized(arg)).kind.clone() {
             if self.literal_names(path) != wanted {
                 let message = format!("a literal of `{}` is connected to the input {} of `{}` (§7 rule 8)", self.struct_name(self.literal_names(path)), position + 1, self.struct_name(wanted));
@@ -59,14 +59,14 @@ impl ModuleTyping<'_, '_> {
                 return;
             }
             for field in &fields {
-                self.connect_input_field(nominal.decl, view, field, file);
+                self.connect_input_field(nominal.declaration, view, field, file);
             }
             return;
         }
         match self.bundle_carrier(arg) {
             Some(source) if self.bundle_struct_of(source.declaration) == wanted && self.state.design.element_levels(source.declaration) == source.elements.len() => {
                 self.element_indexes(&source);
-                self.hand_over_fields(&source, nominal.decl, view, arg, file, span);
+                self.hand_over_fields(&source, nominal.declaration, view, arg, file, span);
             }
             Some(_) => self.checker.coded(file, "E0251", span, format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted)), "bundle of another type"),
             None => self.coded(file, "E0264", span, "a bundle input takes a bundle carrier or a literal of the bundle (§7 rule 8)".to_string(), "not a bundle"),
@@ -80,7 +80,7 @@ impl ModuleTyping<'_, '_> {
             if leaf.nested || self.state.design.direction_at(bundle, view, &leaf.path) != Some(Direction::Out) {
                 continue;
             }
-            if !matches!(self.leaf_type(leaf.declaration).as_ref().map(Ty::innermost), Some(Ty::Carrier { .. })) {
+            if !matches!(self.leaf_type(leaf.declaration).as_ref().map(CheckedType::innermost), Some(CheckedType::Carrier { .. })) {
                 continue;
             }
             let element = self.carriers().element_of_indexes(leaf.declaration, &source.elements);
@@ -96,7 +96,7 @@ impl ModuleTyping<'_, '_> {
         let Some(expected) = self.carriers().port_type(data.value_type) else { return };
         let given = self.carriers().declared_port(field.value);
         let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (Ty::Node(wanted), Some(Ty::Node(found))) => NatureRules::compatible(self.state.design, *wanted, *found),
+            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureRules::compatible(self.state.design, *wanted, *found),
             (wanted, Some(found)) => wanted == found,
             (_, None) => false,
         };
@@ -105,7 +105,7 @@ impl ModuleTyping<'_, '_> {
             self.expressions().infer(field.value);
             return;
         }
-        if let Some((decl, Ty::Carrier { .. })) = given
+        if let Some((decl, CheckedType::Carrier { .. })) = given
             && view.field_direction(data.directory) == Some(Direction::Out)
         {
             self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
@@ -131,7 +131,7 @@ impl ModuleTyping<'_, '_> {
     fn connect_leaf(&mut self, given: &BundlePlace, target: &BundleLeaf, place: BodyExpressionId, file: FileId, span: Span) {
         let (Some(expected), Some(found)) = (self.placed_leaf_type(target.declaration), self.leaf_type(given.declaration).and_then(|ty| ty.element_at(given.elements.len()))) else { return };
         let same = match (expected.innermost(), found.innermost()) {
-            (Ty::Node(wanted), Ty::Node(found_nature)) => NatureRules::compatible(self.state.design, *wanted, *found_nature) && Self::same_levels(&found, &expected),
+            (CheckedType::Node(wanted), CheckedType::Node(found_nature)) => NatureRules::compatible(self.state.design, *wanted, *found_nature) && Self::same_levels(&found, &expected),
             _ => found.fits(&expected),
         };
         if !same {
@@ -139,7 +139,7 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0251", span, message, "field of another type");
             return;
         }
-        if matches!(&self.state.design.declaration_data(target.declaration).kind, DeclarationKind::Port(p) if p.directory == Some(Direction::Out)) && matches!(found.innermost(), Ty::Carrier { .. }) {
+        if matches!(&self.state.design.declaration_data(target.declaration).kind, DeclarationKind::Port(p) if p.directory == Some(Direction::Out)) && matches!(found.innermost(), CheckedType::Carrier { .. }) {
             let element = self.carriers().element_of_indexes(given.declaration, &given.elements);
             self.hand_over_element(given.declaration, element, place, span, file);
         }
@@ -147,10 +147,10 @@ impl ModuleTyping<'_, '_> {
 
     /// Whether two types have the same array levels, each of a length that fits the other's (a node field compares its natures
     /// apart).
-    fn same_levels(found: &Ty, expected: &Ty) -> bool {
+    fn same_levels(found: &CheckedType, expected: &CheckedType) -> bool {
         match (found, expected) {
-            (Ty::Array(found, found_length), Ty::Array(wanted, wanted_length)) => found_length.fits(wanted_length) && Self::same_levels(found, wanted),
-            (Ty::Array(..), _) | (_, Ty::Array(..)) => false,
+            (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found_length.fits(wanted_length) && Self::same_levels(found, wanted),
+            (CheckedType::Array(..), _) | (_, CheckedType::Array(..)) => false,
             _ => true,
         }
     }
@@ -158,7 +158,7 @@ impl ModuleTyping<'_, '_> {
     /// The leaf a field of a bundle port or signal stands for and the type of what the chain names of it: the leaf's own
     /// carrier, node or array of them, or, at an element of an array of bundles (`rx[k].valid`), the element of the leaf's
     /// array (struct of arrays, design D12). The element indexes are typed as integers.
-    pub(in crate::types) fn bundle_field_type(&mut self, place: &BundlePlace) -> Option<(DeclarationId, Ty)> {
+    pub(in crate::types) fn bundle_field_type(&mut self, place: &BundlePlace) -> Option<(DeclarationId, CheckedType)> {
         let declared = self.leaf_type(place.declaration)?;
         self.element_indexes(place);
         Some((place.declaration, declared.element_at(place.elements.len())?))
@@ -167,7 +167,7 @@ impl ModuleTyping<'_, '_> {
     /// Types each element index of `place` as an integer, once (§1.5.9).
     pub(super) fn element_indexes(&mut self, place: &BundlePlace) {
         for index in &place.elements {
-            if self.state.result.exprs[index.index()].is_none() {
+            if self.state.result.expressions[index.index()].is_none() {
                 self.expressions().integer_index(*index);
             }
         }
@@ -200,7 +200,7 @@ impl ModuleTyping<'_, '_> {
         let Some(expected) = self.placed_leaf_type(leaf.declaration) else { return };
         let given = self.carriers().declared_port(field.value);
         let fits = match (&expected, given.as_ref().map(|(_, ty)| ty)) {
-            (Ty::Node(wanted), Some(Ty::Node(found))) => NatureRules::compatible(self.state.design, *wanted, *found),
+            (CheckedType::Node(wanted), Some(CheckedType::Node(found))) => NatureRules::compatible(self.state.design, *wanted, *found),
             (wanted, Some(found)) => wanted == found,
             (_, None) => false,
         };
@@ -209,7 +209,7 @@ impl ModuleTyping<'_, '_> {
             self.expressions().infer(field.value);
             return;
         }
-        if let Some((decl, Ty::Carrier { .. })) = given
+        if let Some((decl, CheckedType::Carrier { .. })) = given
             && matches!(&self.state.design.declaration_data(leaf.declaration).kind, DeclarationKind::Port(p) if p.directory == Some(Direction::Out))
         {
             self.hand_over(decl, field.value, self.state.design.expression_node(field.value).span, file);
@@ -223,7 +223,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The type of the port leaf `leaf` of the module being placed, under the arguments the placement gives its generic parameters.
-    fn placed_leaf_type(&mut self, leaf: DeclarationId) -> Option<Ty> {
+    fn placed_leaf_type(&mut self, leaf: DeclarationId) -> Option<CheckedType> {
         match &self.state.design.declaration_data(leaf).kind {
             DeclarationKind::Port(p) => self.generics().port_type_under_placement(p.value_type),
             _ => None,
@@ -231,7 +231,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The type of the port or signal of a leaf: a node, a carrier or an array of them.
-    fn leaf_type(&mut self, leaf: DeclarationId) -> Option<Ty> {
+    fn leaf_type(&mut self, leaf: DeclarationId) -> Option<CheckedType> {
         match &self.state.design.declaration_data(leaf).kind {
             DeclarationKind::Port(p) => self.carriers().port_type(p.value_type),
             DeclarationKind::Signal(s) => self.carriers().port_type(s.value_type),
@@ -280,16 +280,16 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `E0264`: the bundle `what` is read as a value (§7 rule 9).
-    pub(in crate::types) fn bundle_as_value(&mut self, expr: BodyExpressionId) -> Option<Ty> {
-        let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+    pub(in crate::types) fn bundle_as_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let message = "a bundle is not a value: it is no operand, argument or result, and has no `Repr` (§7 rule 9)".to_string();
         self.coded(file, "E0264", span, message, "a bundle is not a value");
         None
     }
 
     /// `E0264`: a bundle literal written anywhere but a connection (§7 rule 8).
-    pub(in crate::types) fn literal_outside_connection(&mut self, expr: BodyExpressionId) -> Option<Ty> {
-        let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+    pub(in crate::types) fn literal_outside_connection(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         let message = "a bundle literal is written only as a connection: it is no value (§7 rules 8 and 9)".to_string();
         self.coded(file, "E0264", span, message, "a literal outside a connection");
         None

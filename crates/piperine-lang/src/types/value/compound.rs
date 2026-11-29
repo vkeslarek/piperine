@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
     /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` is the library trait `item`.
@@ -20,11 +20,11 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `Option<T>` written with its one type argument.
-    pub(in crate::types) fn option_type(&mut self, file: FileId, span: Span, path: PathId) -> Option<Ty> {
+    pub(in crate::types) fn option_type(&mut self, file: FileId, span: Span, path: PathId) -> Option<CheckedType> {
         let args = self.state.design.path_node(path).segments.last().and_then(|s| s.arguments.clone());
         match &args {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
-                GenericArgumentNode::Type(t) => Some(Ty::Option(Box::new(self.lower_type(*t)?))),
+                GenericArgumentNode::Type(t) => Some(CheckedType::Option(Box::new(self.lower_type(*t)?))),
                 GenericArgumentNode::Const(_) => {
                     self.refuse(file, span, ValueForm::OptionOfConstArgument);
                     None
@@ -39,8 +39,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// `Some(e)`: `Option` of the type of `e`, or of `inner` when the position expects
     /// `Option<inner>`.
-    pub(super) fn some(&mut self, expr: BodyExpressionId, args: &[BodyArgument], inner: Option<&Ty>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn some(&mut self, expr: BodyExpressionId, args: &[BodyArgument], inner: Option<&CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let [arg] = args else {
             let span = self.state.design.expression_node(expr).span;
             self.arity_mismatch(file, span, 1, args);
@@ -49,9 +49,9 @@ impl ExpressionTyping<'_, '_> {
         match inner {
             Some(inner) => {
                 self.check(arg.value, inner);
-                Some(Ty::Option(Box::new(inner.clone())))
+                Some(CheckedType::Option(Box::new(inner.clone())))
             }
-            None => Some(Ty::Option(Box::new(self.infer(arg.value)?))),
+            None => Some(CheckedType::Option(Box::new(self.infer(arg.value)?))),
         }
     }
 
@@ -75,7 +75,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// An argument for a parameter of type `Option<inner>` (§3.2.3): an `Option` as it is, or a
     /// value of type `inner`, read as `Some` of it and recorded so.
-    pub(in crate::types) fn option_argument(&mut self, expr: BodyExpressionId, expected: &Ty, inner: &Ty) {
+    pub(in crate::types) fn option_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType, inner: &CheckedType) {
         if self.is_none_literal(expr) || self.is_some_call(expr) {
             self.check(expr, expected);
             return;
@@ -93,7 +93,7 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.somes.insert(expr);
             return;
         }
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         self.mismatch(file, span, expected, &found);
     }

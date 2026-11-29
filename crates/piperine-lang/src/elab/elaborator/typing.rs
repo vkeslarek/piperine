@@ -5,64 +5,64 @@ use piperine_ir::{ValueType};
 use crate::elab::functions::instances::ConcreteValue;
 use crate::elab::value::expressions::ValueTypes;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Substitution, Ty};
+use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Substitution, CheckedType};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// The type the checker gave `expr`, with the generic parameters of the instance being lowered
     /// replaced by their arguments: the one read of the type table of an expression (`ConstEval::typed`).
-    pub(in crate::elab) fn typed(&self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::elab) fn typed(&self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.state.consts.typed(expr).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The type of the binding `binding` under the substitution.
-    pub(in crate::elab) fn typed_local(&self, binding: DeclarationId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_local(&self, binding: DeclarationId) -> Option<CheckedType> {
         self.state.consts.typed_local(binding).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The type the type node `ty` writes, under the substitution.
-    pub(in crate::elab) fn typed_written(&self, ty: crate::pom::TypeId) -> Option<Ty> {
+    pub(in crate::elab) fn typed_written(&self, ty: crate::pom::TypeId) -> Option<CheckedType> {
         self.state.consts.typed_written(ty).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The IR type of a type of the subset; `None` when no value has it in the IR.
-    pub(in crate::elab) fn value_type(&self, ty: &Ty) -> Option<ValueType> {
+    pub(in crate::elab) fn value_type(&self, ty: &CheckedType) -> Option<ValueType> {
         ValueTypes { arena: &self.state.values.type_arena }.of(ty)
     }
 
     /// `ty` with each `[_; T::WIDTH]` that is still generic (the consts evaluator folds the built-in layouts) folded
     /// to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
-    pub(in crate::elab) fn with_hand_written_widths(&self, ty: &Ty) -> Ty {
+    pub(in crate::elab) fn with_hand_written_widths(&self, ty: &CheckedType) -> CheckedType {
         match ty {
-            Ty::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
+            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
                 let element = Box::new(self.with_hand_written_widths(element));
                 let width = match self.state.consts.substitution().get(*parameter) {
                     Some(GenericValue::Type(given)) => self.level_count(given),
                     _ => None,
                 };
                 match width {
-                    Some(levels) => Ty::Array(element, Length::Fixed(u64::from(levels))),
-                    None => Ty::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
+                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
+                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
                 }
             }
-            Ty::Array(element, length) => Ty::Array(Box::new(self.with_hand_written_widths(element)), length.clone()),
-            Ty::Tuple(items) => Ty::Tuple(items.iter().map(|item| self.with_hand_written_widths(item)).collect()),
-            Ty::Option(inner) => Ty::Option(Box::new(self.with_hand_written_widths(inner))),
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.with_hand_written_widths(element)), length.clone()),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.with_hand_written_widths(item)).collect()),
+            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.with_hand_written_widths(inner))),
             other => other.clone(),
         }
     }
 
     /// The number of levels of the `Repr` of `ty` (§2): the width of its hand-written `impl`, else the count its layout
     /// gives (rules 2 to 6). `None` for a type with no laid-out value type.
-    pub(in crate::elab) fn level_count(&self, ty: &Ty) -> Option<u32> {
-        let hand_written = self.state.impls.hand_written_repr(ty).map(|entry| entry.decl).and_then(|owner| self.hand_written_width(owner, &self.hand_written_arguments(owner, ty)?));
+    pub(in crate::elab) fn level_count(&self, ty: &CheckedType) -> Option<u32> {
+        let hand_written = self.state.impls.hand_written_repr(ty).map(|entry| entry.declaration).and_then(|owner| self.hand_written_width(owner, &self.hand_written_arguments(owner, ty)?));
         hand_written.or_else(|| self.state.types.repr_levels(ty))
     }
 
     /// The arguments the `impl Repr` `owner` takes for the type `ty` it is written for: what its parameters stand for
     /// (`impl<T: Repr> Repr for Pair<T>` meeting `Pair<u8>` gives `u8`), in the order of its parameters; empty for an
     /// `impl` with none. `None` when a parameter stays open.
-    pub(in crate::elab) fn hand_written_arguments(&self, owner: DeclarationId, ty: &Ty) -> Option<Vec<ConcreteValue>> {
+    pub(in crate::elab) fn hand_written_arguments(&self, owner: DeclarationId, ty: &CheckedType) -> Option<Vec<ConcreteValue>> {
         let encode = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         if !self.is_generic_impl_item(encode) {
             return Some(Vec::new());
@@ -89,8 +89,8 @@ impl<'d, 't> Elaboration<'d, 't> {
             .iter()
             .zip(arguments)
             .filter_map(|(parameter, argument)| match argument {
-                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.decl, u128::from(levels))),
-                ConcreteValue::Const(count) => u128::try_from(*count).ok().map(|count| (parameter.decl, count)),
+                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
+                ConcreteValue::Const(count) => u128::try_from(*count).ok().map(|count| (parameter.declaration, count)),
                 _ => None,
             })
             .collect();
@@ -100,15 +100,15 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The function type a closure or a function name has: what the parameter bound by `Fn(A) -> R` is in the
     /// instance (D9: the instance takes the callable as a function value, called by `f(x)` like any local of
     /// function type). `None` for an argument that is no callable.
-    pub(in crate::elab) fn callable_type(&self, value: &ConcreteValue) -> Option<Ty> {
+    pub(in crate::elab) fn callable_type(&self, value: &ConcreteValue) -> Option<CheckedType> {
         match value {
             ConcreteValue::Closure(closure) => self.typed(*closure),
             ConcreteValue::Function(function) => {
                 let data = self.state.design.declaration_data(*function);
                 let DeclarationKind::Fn(signature) = &data.kind else { return None };
-                let inputs: Option<Vec<Ty>> = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).map(|param| self.typed_local(param)).collect();
-                let output = signature.return_type.and_then(|ret| self.typed_written(ret)).unwrap_or(Ty::Unit);
-                Some(Ty::Fn(inputs?, Box::new(output)))
+                let inputs: Option<Vec<CheckedType>> = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).map(|param| self.typed_local(param)).collect();
+                let output = signature.return_type.and_then(|ret| self.typed_written(ret)).unwrap_or(CheckedType::Unit);
+                Some(CheckedType::Fn(inputs?, Box::new(output)))
             }
             _ => None,
         }
@@ -130,13 +130,13 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
         for (parameter, argument) in parameters.iter().zip(arguments) {
             match argument {
-                ConcreteValue::Type(ty) => substitution.bind(parameter.decl, GenericValue::Type(ty.clone())),
-                ConcreteValue::Const(value) => substitution.bind(parameter.decl, GenericValue::Const(ConstTerm::Value(*value))),
-                ConcreteValue::Bool(flag) => substitution.bind(parameter.decl, GenericValue::Const(ConstTerm::Bool(*flag))),
+                ConcreteValue::Type(ty) => substitution.bind(parameter.declaration, GenericValue::Type(ty.clone())),
+                ConcreteValue::Const(value) => substitution.bind(parameter.declaration, GenericValue::Const(ConstTerm::Value(*value))),
+                ConcreteValue::Bool(flag) => substitution.bind(parameter.declaration, GenericValue::Const(ConstTerm::Bool(*flag))),
                 // a closure or a function stands for its function type: the parameter that takes it is a function value
                 ConcreteValue::Function(_) | ConcreteValue::Closure(_) => {
                     if let Some(ty) = self.callable_type(argument) {
-                        substitution.bind(parameter.decl, GenericValue::Type(ty));
+                        substitution.bind(parameter.declaration, GenericValue::Type(ty));
                     }
                 }
             }

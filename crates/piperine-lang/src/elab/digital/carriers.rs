@@ -16,7 +16,7 @@ use crate::elab::structure::body::NodePlan;
 use crate::elab::consts::Bindings;
 use crate::refusal::forms::{DigitalForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
-use crate::types::{Length, Nominal, Ty};
+use crate::types::{Length, Nominal, CheckedType};
 
 /// What a body holds besides its analog block, in the order the IR numbers it.
 #[derive(Default)]
@@ -181,7 +181,7 @@ impl DigitalLowering<'_, '_, '_> {
                     self.state.digital.structure.port_carriers += 1;
                 }
                 let resolved_nature = match self.state.consts.typed_carrier(decl).as_ref() {
-                    Some(Ty::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
+                    Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
                     _ => None,
                 };
                 if let Some(nature) = resolved_nature {
@@ -213,10 +213,10 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.consts.typed_carrier(decl).as_ref() {
-            Some(Ty::Carrier { value, .. }) => self.values().stored_type(value),
+            Some(CheckedType::Carrier { value, .. }) => self.values().stored_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
-            Some(array @ Ty::Array(..)) => match array.innermost() {
-                Ty::Carrier { value, .. } => self.values().stored_type(value),
+            Some(array @ CheckedType::Array(..)) => match array.innermost() {
+                CheckedType::Carrier { value, .. } => self.values().stored_type(value),
                 _ => None,
             },
             _ => None,
@@ -239,8 +239,8 @@ impl DigitalLowering<'_, '_, '_> {
             _ => return None,
         };
         let resolved = match self.state.consts.typed_carrier(decl).as_ref() {
-            Some(Ty::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
-            Some(array) if array.is_carrier_element() && matches!(array.innermost(), Ty::Carrier { nature, .. } if self.state.design.is_resolved_nature(*nature)) => {
+            Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
+            Some(array) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { nature, .. } if self.state.design.is_resolved_nature(*nature)) => {
                 self.refuse(data.file, data.span, DigitalForm::ArrayOfResolvedCarriers);
                 return None;
             }
@@ -356,25 +356,25 @@ impl DigitalLowering<'_, '_, '_> {
     /// the `Default::default()` of its type (§3.3.4), when it has one. A type without `Default` (a
     /// `bool`, a number, a `str`) has none here: the checker asks for the written value.
     fn default_initial_value(&mut self, decl: DeclarationId, stored: &ValueType) -> Option<TypeConstant> {
-        let Some(Ty::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
+        let Some(CheckedType::Carrier { value, .. }) = self.state.consts.typed_carrier(decl) else { return None };
         self.default_constant(&value, stored)
     }
 
     /// The constant `Default::default()` of the type `ty`, held as `stored`: `None` (the zero bytes)
     /// for an `Option`, the defaults of the parts of a tuple, an array or a struct that derives
     /// `Default` (H.8 rule 4). `None` for a type that has no default.
-    pub(in crate::elab) fn default_constant(&mut self, ty: &Ty, stored: &ValueType) -> Option<TypeConstant> {
+    pub(in crate::elab) fn default_constant(&mut self, ty: &CheckedType, stored: &ValueType) -> Option<TypeConstant> {
         let (variant, parts) = match (ty, stored) {
-            (Ty::Option(_), ValueType::Option(_)) => (None, Vec::new()),
-            (Ty::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
-            (Ty::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
+            (CheckedType::Option(_), ValueType::Option(_)) => (None, Vec::new()),
+            (CheckedType::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
+            (CheckedType::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
                 let one = self.default_constant(element, held)?;
                 (None, vec![one; usize::try_from(*length).ok()?])
             }
             // a type with a hand-written `impl Default` starts at what its `default` returns (`Logic<N>`: every level X)
-            (Ty::Struct(nominal) | Ty::Enum(nominal), _) if self.state.impls.has_written_default(ty) => return self.written_default(ty, nominal, stored),
-            (Ty::Struct(Nominal { decl: struct_decl, .. }), ValueType::Struct(id)) if self.state.types.derives(*struct_decl, crate::pom::LanguageItem::Default) => {
-                let fields: Vec<Ty> = self.state.types.fields(*struct_decl)?.iter().map(|field| field.ty.clone()).collect();
+            (CheckedType::Struct(nominal) | CheckedType::Enum(nominal), _) if self.state.impls.has_written_default(ty) => return self.written_default(ty, nominal, stored),
+            (CheckedType::Struct(Nominal { declaration: struct_decl, .. }), ValueType::Struct(id)) if self.state.types.derives(*struct_decl, crate::pom::LanguageItem::Default) => {
+                let fields: Vec<CheckedType> = self.state.types.fields(*struct_decl)?.iter().map(|field| field.value_type.clone()).collect();
                 let held = self.state.values.type_arena.field_types(*id).to_vec();
                 (None, fields.iter().zip(&held).map(|(field, held)| self.default_constant(field, held)).collect::<Option<Vec<_>>>()?)
             }
@@ -385,7 +385,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The constant a hand-written `impl Default` gives the struct `nominal`, held as `stored`: the tail of its `default`,
     /// folded for the arguments of the `impl` (`N` of a `Logic<N>`). `None` when the body is no tail expression that folds.
-    fn written_default(&mut self, ty: &Ty, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
+    fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         let function = *self.state.impls.library_functions(crate::pom::LanguageItem::DefaultFunction, ty).first()?;
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;

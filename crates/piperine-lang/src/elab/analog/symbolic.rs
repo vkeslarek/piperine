@@ -23,7 +23,7 @@ use crate::elab::elaborator::Scope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, Resolution, BodyStatementId, BodyStatementKind};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The most forks one expansion makes: each `if` that does not fold doubles the paths still to run.
 const FORKS: u32 = 1 << 12;
@@ -139,11 +139,11 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         };
         match self.typed_local(binding) {
-            Some(Ty::Str) => {
+            Some(CheckedType::Str) => {
                 let text = self.digital().text_of(scope, init)?;
                 scope.digital.texts.insert(binding, text);
             }
-            Some(Ty::Option(_)) => {
+            Some(CheckedType::Option(_)) => {
                 let pair = self.values().lower_option(scope, init)?;
                 scope.analog.option_values.insert(binding, (pair.is, pair.val));
             }

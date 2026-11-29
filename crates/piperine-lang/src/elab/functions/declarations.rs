@@ -9,7 +9,7 @@ use super::instances::{ConcreteValue, Instance};
 use super::variants::{Half, Variants};
 use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, FileId, TypeId};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl FunctionLowering<'_, '_, '_> {
     /// The variant of `function` for `half`: the result is the type of the body. `None` after a
@@ -31,7 +31,7 @@ impl FunctionLowering<'_, '_, '_> {
         for param in declared {
             // An `Option<T>` parameter is two: `name.is` and `name.val` (§3.2), read as the pair
             // of an `Option` local.
-            if let Some(Ty::Option(payload)) = self.typed_local(param) {
+            if let Some(CheckedType::Option(payload)) = self.typed_local(param) {
                 let Some(payload) = self.value_type(&payload) else {
                     self.elaboration.refuse(data.file, self.state.design.declaration_data(param).span, ValueForm::OptionParameterWhosePayloadHasNoValue);
                     ok = false;
@@ -57,7 +57,7 @@ impl FunctionLowering<'_, '_, '_> {
         // The declared result is checked for a type the IR has; the variant's result is its body's.
         let declared_ret = match f.return_type {
             // an `Option` result is two IR functions (`returns.rs`), each with the type of its half
-            Some(ty) if matches!(self.typed_written(ty), Some(Ty::Option(_))) => true,
+            Some(ty) if matches!(self.typed_written(ty), Some(CheckedType::Option(_))) => true,
             Some(ty) => self.lower_type(data.file, ty).is_some(),
             None => true,
         };
@@ -84,7 +84,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// substitution of the instance being lowered (the types of a body that is not generic were registered with the
     /// arena; a generic body names its instances only here, T38).
     fn register_function_types(&mut self, function: DeclarationId) {
-        let mut types: Vec<Ty> = (0..self.state.design.expression_count() as u32).map(crate::pom::BodyExpressionId).filter(|expr| self.state.design.expression_node(*expr).owner == function).filter_map(|expr| self.typed(expr)).collect();
+        let mut types: Vec<CheckedType> = (0..self.state.design.expression_count() as u32).map(crate::pom::BodyExpressionId).filter(|expr| self.state.design.expression_node(*expr).owner == function).filter_map(|expr| self.typed(expr)).collect();
         types.extend(self.state.design.declaration_data(function).children.iter().filter_map(|child| self.typed_local(*child)));
         if let DeclarationKind::Fn(signature) = &self.state.design.declaration_data(function).kind {
             types.extend(signature.return_type.and_then(|ret| self.typed_written(ret)));
@@ -98,7 +98,7 @@ impl FunctionLowering<'_, '_, '_> {
         if lowered.is_none() {
             let span = self.state.design.type_node(ty).span;
             match self.typed_written(ty) {
-                Some(crate::types::Ty::Enum(_)) => self.refuse(file, span, ValueForm::EnumOfOneVariantWhoseTagHas),
+                Some(crate::types::CheckedType::Enum(_)) => self.refuse(file, span, ValueForm::EnumOfOneVariantWhoseTagHas),
                 _ => self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr),
             }
         }

@@ -12,19 +12,19 @@ use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKin
 
 use super::PatternTyping;
 use super::cover::{Coverage, Covers};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// One name a pattern binds, with its type.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Bound {
     pub(super) name: String,
-    pub(super) ty: Ty,
+    pub(super) value_type: CheckedType,
 }
 
 impl Bound {
     /// The name `name` bound to a value of type `ty`.
-    pub(super) fn new(name: String, ty: Ty) -> Self {
-        Bound { name, ty }
+    pub(super) fn new(name: String, ty: CheckedType) -> Self {
+        Bound { name, value_type: ty }
     }
 }
 
@@ -50,14 +50,14 @@ impl Matched {
 /// The value of a literal bound of a pattern.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 enum Number {
-    Int(i128),
+    Integer(i128),
     Float(f64),
 }
 
 impl PatternTyping<'_, '_> {
     /// What pattern `pat` covers of a scrutinee of type `scrut`, its bindings typed. `None` after
     /// a diagnostic.
-    pub(in crate::types) fn pattern(&mut self, file: FileId, pat: PatternId, scrut: &Ty) -> Option<Matched> {
+    pub(in crate::types) fn pattern(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
         let node = self.state.design.pattern_node(pat).clone();
         match &node.kind {
             BodyPatternKind::Wild => Some(Matched::covering(Covers::All)),
@@ -70,7 +70,7 @@ impl PatternTyping<'_, '_> {
             BodyPatternKind::Literal(expr) => self.literal_pattern(file, node.span, *expr, scrut),
             BodyPatternKind::Range { low: lo, high: hi, inclusive } => self.range_pattern(file, node.span, *lo, *hi, *inclusive, scrut),
             BodyPatternKind::TupleStruct { path, patterns: pats } if self.state.design.path_node(*path).segments.last().is_some_and(|segment| self.state.design.language_items().names(segment.resolution, LanguageItem::OptionSome)) => {
-                let Ty::Option(inner) = scrut else {
+                let CheckedType::Option(inner) = scrut else {
                     self.checker.mismatch_text(file, node.span, &scrut.name(self.checker.state.design), "an `Option`");
                     return None;
                 };
@@ -96,7 +96,7 @@ impl PatternTyping<'_, '_> {
     /// `pat` where §1.6.11 requires an irrefutable pattern (`what` names the place: a `let`, a
     /// `for`, a closure parameter): the pattern against a value of type `ty`, or `E0184` naming a
     /// value it does not match.
-    pub(in crate::types) fn irrefutable_pattern(&mut self, file: FileId, pat: PatternId, ty: &Ty, what: &str) -> Option<Matched> {
+    pub(in crate::types) fn irrefutable_pattern(&mut self, file: FileId, pat: PatternId, ty: &CheckedType, what: &str) -> Option<Matched> {
         let matched = self.pattern(file, pat, ty)?;
         let missing = Coverage::new(self.state.design, &self.state.result.layouts).missing(ty, &matched.covers);
         if let Some(missing) = missing {
@@ -148,7 +148,7 @@ impl PatternTyping<'_, '_> {
         let before = self.state.values.assigned();
         let found = self.expressions().statements(&block.statements, None);
         self.state.values.restore_assigned(before);
-        if found.is_some_and(|t| t != Ty::Never) {
+        if found.is_some_and(|t| t != CheckedType::Never) {
             let message = "the `else` block of a `let … else` can complete: it must end in `return`, `break`, `continue` or a `loop` without `break` (§1.7.6)".to_string();
             self.coded(file, "E0185", block.span, message, "the block completes");
         }
@@ -157,7 +157,7 @@ impl PatternTyping<'_, '_> {
     /// A name or `name @ sub` (§1.6.2): it matches every value the sub-pattern does
     /// (every value without one) and binds the whole value. A name already bound in the pattern
     /// is `E0184` (§1.6.10).
-    fn binder(&mut self, file: FileId, span: Span, name: &Name, binding: crate::pom::DeclarationId, sub: Option<PatternId>, scrut: &Ty) -> Option<Matched> {
+    fn binder(&mut self, file: FileId, span: Span, name: &Name, binding: crate::pom::DeclarationId, sub: Option<PatternId>, scrut: &CheckedType) -> Option<Matched> {
         let mut matched = match sub {
             Some(sub) => self.pattern(file, sub, scrut)?,
             None => Matched::covering(Covers::All),
@@ -167,13 +167,13 @@ impl PatternTyping<'_, '_> {
             return None;
         }
         self.state.result.locals.insert(binding, scrut.clone());
-        matched.bound.push(Bound { name: name.text.clone(), ty: scrut.clone() });
+        matched.bound.push(Bound { name: name.text.clone(), value_type: scrut.clone() });
         Some(matched)
     }
 
     /// `p | q`: matches when one alternative does, and every alternative binds the same names with
     /// the same types (§1.6.8), else `E0184`.
-    fn or_pattern(&mut self, file: FileId, span: Span, alternatives: &[PatternId], scrut: &Ty) -> Option<Matched> {
+    fn or_pattern(&mut self, file: FileId, span: Span, alternatives: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
         let mut covers = Vec::new();
         let mut first: Option<Vec<Bound>> = None;
         for alternative in alternatives {
@@ -195,9 +195,9 @@ impl PatternTyping<'_, '_> {
     }
 
     /// A literal pattern: a `bool`, an integer or a float matched against its own type.
-    fn literal_pattern(&mut self, file: FileId, span: Span, expr: BodyExpressionId, scrut: &Ty) -> Option<Matched> {
+    fn literal_pattern(&mut self, file: FileId, span: Span, expr: BodyExpressionId, scrut: &CheckedType) -> Option<Matched> {
         match scrut {
-            Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 => self.expressions().check(expr, scrut),
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => self.expressions().check(expr, scrut),
             other => {
                 let found = self.expressions().infer(expr)?;
                 self.mismatch(file, span, other, &found);
@@ -210,8 +210,8 @@ impl PatternTyping<'_, '_> {
     /// `lo..=hi`, `lo..hi`, `lo..` and `..=hi` over an integer or a float (§1.6.4): the bounds are
     /// of the scrutinee's type, and the range is not empty (`E0184`). Any other scrutinee is a
     /// plain mismatch.
-    fn range_pattern(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>, inclusive: bool, scrut: &Ty) -> Option<Matched> {
-        if !(scrut.is_integer() || *scrut == Ty::F64) {
+    fn range_pattern(&mut self, file: FileId, span: Span, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>, inclusive: bool, scrut: &CheckedType) -> Option<Matched> {
+        if !(scrut.is_integer() || *scrut == CheckedType::F64) {
             self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "a range pattern");
             return None;
         }
@@ -230,22 +230,22 @@ impl PatternTyping<'_, '_> {
 
     /// What a range pattern covers: the integers it holds, when every written bound is known;
     /// nothing the checker can list otherwise, and for a float.
-    fn range_covers(scrut: &Ty, low: Option<Option<Number>>, high: Option<Option<Number>>, inclusive: bool) -> Covers {
+    fn range_covers(scrut: &CheckedType, low: Option<Option<Number>>, high: Option<Option<Number>>, inclusive: bool) -> Covers {
         let (type_low, type_high) = match scrut {
             // the checker lists the values of a type up to 126 bits; a wider one is opaque (a wildcard covers it)
-            Ty::UInt(n) if *n <= 126 => (0, (1i128 << n) - 1),
-            Ty::Int(n) if *n <= 126 => (-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1),
+            CheckedType::UnsignedInteger(n) if *n <= 126 => (0, (1i128 << n) - 1),
+            CheckedType::Integer(n) if *n <= 126 => (-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1),
             _ => return Covers::Opaque,
         };
         let first = match low {
             None => Some(type_low),
-            Some(Some(Number::Int(v))) => Some(v),
+            Some(Some(Number::Integer(v))) => Some(v),
             Some(_) => None,
         };
         let last = match (high, inclusive) {
             (None, _) => Some(type_high),
-            (Some(Some(Number::Int(v))), true) => Some(v),
-            (Some(Some(Number::Int(v))), false) => Some(v - 1),
+            (Some(Some(Number::Integer(v))), true) => Some(v),
+            (Some(Some(Number::Integer(v))), false) => Some(v - 1),
             (Some(_), _) => None,
         };
         match (first, last) {
@@ -260,12 +260,12 @@ impl PatternTyping<'_, '_> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.literal_number(*inner),
             BodyExpressionKind::Literal(lit) => match &lit.kind {
-                LiteralKind::Integer(text) => crate::msl::lexer::NumberLiteral::new(text).integer_value().and_then(|v| i128::try_from(v).ok()).map(Number::Int),
+                LiteralKind::Integer(text) => crate::msl::lexer::NumberLiteral::new(text).integer_value().and_then(|v| i128::try_from(v).ok()).map(Number::Integer),
                 LiteralKind::Float { value, .. } => Some(Number::Float(*value)),
                 _ => None,
             },
             BodyExpressionKind::Unary { op: SyntaxUnaryOp::Neg, expression: expr } => match self.literal_number(*expr)? {
-                Number::Int(v) => Some(Number::Int(-v)),
+                Number::Integer(v) => Some(Number::Integer(-v)),
                 Number::Float(v) => Some(Number::Float(-v)),
             },
             _ => None,
@@ -273,10 +273,10 @@ impl PatternTyping<'_, '_> {
     }
 
     /// A path pattern: a unit variant of the scrutinee's enum, a constant of its type, or `None`.
-    fn path_pattern(&mut self, file: FileId, span: Span, res: Resolution, scrut: &Ty) -> Option<Matched> {
+    fn path_pattern(&mut self, file: FileId, span: Span, res: Resolution, scrut: &CheckedType) -> Option<Matched> {
         match res {
             res if self.state.design.language_items().names(res, LanguageItem::OptionNone) => match scrut {
-                Ty::Option(_) => Some(Matched::covering(Covers::Nothing)),
+                CheckedType::Option(_) => Some(Matched::covering(Covers::Nothing)),
                 other => {
                     self.checker.mismatch_text(file, span, &other.name(self.checker.state.design), "`None`");
                     None
@@ -287,7 +287,7 @@ impl PatternTyping<'_, '_> {
                     let parent = self.state.design.declaration_data(d).parent?;
                     let found = self.expressions().enum_type(parent, file, span)?;
                     // a generic enum's variant is of its declaration, whatever arguments the scrutinee has
-                    let same = matches!((&found, scrut), (Ty::Enum(open), Ty::Enum(given)) if open.decl == given.decl) || found == *scrut;
+                    let same = matches!((&found, scrut), (CheckedType::Enum(open), CheckedType::Enum(given)) if open.declaration == given.declaration) || found == *scrut;
                     if !same {
                         self.mismatch(file, span, scrut, &found);
                         return None;
@@ -324,7 +324,7 @@ impl PatternTyping<'_, '_> {
                 _ => Covers::Opaque,
             },
             _ => match self.literal_number(expr) {
-                Some(Number::Int(v)) => Covers::Integers(v, v),
+                Some(Number::Integer(v)) => Covers::Integers(v, v),
                 _ => Covers::Opaque,
             },
         }

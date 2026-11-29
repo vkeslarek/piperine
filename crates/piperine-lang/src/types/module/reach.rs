@@ -9,14 +9,14 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 use super::ModuleTyping;
 use crate::types::carrier::element_target::{DriveTarget, Element};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
     /// The type of the field read `expr`: the type of the child's item it names, or `None` after
     /// a diagnostic (`E0343` was reported at resolution for an item that is not `pub`).
-    pub(in crate::types) fn field_read(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn field_read(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::Field { expression: receiver, name, resolution: res } = &node.kind else { return None };
         // a field of a bundle port or signal is the carrier or node its leaf stands for (§7 rule 12); the bundle is no value to read
         if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) {
@@ -57,7 +57,7 @@ impl ModuleTyping<'_, '_> {
                     self.infer_receiver(*receiver)?;
                 }
                 self.state.modules.template_reads.insert(expr);
-                Some(Ty::AnyNode)
+                Some(CheckedType::AnyNode)
             }
             _ => self.expressions().field_of_value(expr, *receiver, name),
         }
@@ -130,7 +130,7 @@ impl ModuleTyping<'_, '_> {
 
     /// The type of `receiver`, an instance [`ModuleTyping::names_an_open_instance`] accepts, recorded on each step of the chain: the
     /// module its open `let` places, then each child's own type. `None` after a diagnostic.
-    fn open_instance(&mut self, receiver: BodyExpressionId) -> Option<Ty> {
+    fn open_instance(&mut self, receiver: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(receiver).clone();
         let ty = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.open_instance(*inner)?,
@@ -139,19 +139,19 @@ impl ModuleTyping<'_, '_> {
                 let whole = self.open_instance(*inner)?;
                 self.expressions().infer(*index);
                 match whole {
-                    Ty::Array(element, _) => *element,
+                    CheckedType::Array(element, _) => *element,
                     other => other,
                 }
             }
-            BodyExpressionKind::Path(_) => Ty::module(self.open_placement(receiver)?),
+            BodyExpressionKind::Path(_) => CheckedType::module(self.open_placement(receiver)?),
             BodyExpressionKind::Field { expression: inner, resolution: Resolution::Declaration(item), .. } => {
                 self.open_instance(*inner)?;
-                let file = self.file_of_expr(receiver);
+                let file = self.file_of_expression(receiver);
                 self.item_type(*item, file, node.span)?
             }
             _ => return None,
         };
-        self.state.result.exprs[receiver.index()] = Some(ty.clone());
+        self.state.result.expressions[receiver.index()] = Some(ty.clone());
         Some(ty)
     }
 
@@ -178,28 +178,28 @@ impl ModuleTyping<'_, '_> {
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };
-        let Some(Ty::Carrier { nature, .. }) = self.carriers().port_type(declared) else { return None };
+        let Some(CheckedType::Carrier { nature, .. }) = self.carriers().port_type(declared) else { return None };
         if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of(self.state.design, nature).resolved {
             return None;
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };
         self.infer_receiver(receiver)?;
         let held = self.carriers().read_type(item, declared)?;
-        self.state.result.exprs[place.index()] = Some(held.clone());
+        self.state.result.expressions[place.index()] = Some(held.clone());
         Some(DriveTarget { carrier: item, held, element: Element::Whole, reached: true })
     }
 
     /// The receiver of `inst.name`: an instance named there is the place a member is read from, not
     /// a value read (§8.2.14, so no `E0333`); any other receiver is inferred as usual.
-    pub(super) fn infer_receiver(&mut self, receiver: BodyExpressionId) -> Option<Ty> {
+    pub(super) fn infer_receiver(&mut self, receiver: BodyExpressionId) -> Option<CheckedType> {
         if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(receiver).kind {
             if let Some(Resolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 // a placement in generation is the array of its instances; inside its loops the name is the iteration's (§8.2.23)
                 let local = self.binding_type(decl).map(|whole| self.generated_local(receiver, decl, whole));
-                if let Some(instance @ Ty::Module(_)) = local {
+                if let Some(instance @ CheckedType::Module(_)) = local {
                     // a template held by a function parameter (`self` of an `impl` on a module type, §3.1.4) is a value read
                     if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) {
-                        self.state.result.exprs[receiver.index()] = Some(instance.clone());
+                        self.state.result.expressions[receiver.index()] = Some(instance.clone());
                     }
                     return Some(instance);
                 }
@@ -210,7 +210,7 @@ impl ModuleTyping<'_, '_> {
 
     /// The param `recv` names (through parentheses) and its type: a param of the module being
     /// checked, `f64` or `bool`.
-    pub(in crate::types) fn param_receiver(&mut self, recv: BodyExpressionId) -> Option<(DeclarationId, Ty)> {
+    pub(in crate::types) fn param_receiver(&mut self, recv: BodyExpressionId) -> Option<(DeclarationId, CheckedType)> {
         match &self.state.design.expression_node(recv).kind {
             BodyExpressionKind::Parenthesized(inner) => self.param_receiver(*inner),
             BodyExpressionKind::Path(path) => {
@@ -225,12 +225,12 @@ impl ModuleTyping<'_, '_> {
     /// `r.changed()` (an `Event`: the param changed by a host `set`) or `r.prev()` (the param's value
     /// before its latest `set`, its own value before any) on the param `recv` (§5.3.1). A param is
     /// known, so `prev()` has the param's type and is not flagged.
-    pub(in crate::types) fn param_history(&mut self, expr: BodyExpressionId, changed: bool, recv: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> Option<Ty> {
+    pub(in crate::types) fn param_history(&mut self, expr: BodyExpressionId, changed: bool, recv: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> Option<CheckedType> {
         let (_, ty) = self.param_receiver(recv)?;
         self.expressions().apply(expr, &[], args)?;
         self.expressions().infer(recv);
         self.state.result.builtins.insert(expr, if changed { crate::types::Builtin::Changed } else { crate::types::Builtin::Prev });
-        Some(if changed { Ty::Event } else { ty })
+        Some(if changed { CheckedType::Event } else { ty })
     }
 
     /// Whether `item` is a port, a signal, a param or a `let` name of a module: what `inst.name`
@@ -244,7 +244,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The type a read of the child's `item` has.
-    fn item_type(&mut self, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
+    fn item_type(&mut self, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => self.carriers().read_type(item, p.value_type),
             DeclarationKind::Signal(s) => self.carriers().read_type(item, s.value_type),

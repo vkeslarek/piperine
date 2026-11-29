@@ -15,22 +15,22 @@ use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
 use super::operators::OperatorTrait;
 use super::widths::FloatText;
-use crate::types::{Nominal, Ty};
+use crate::types::{Nominal, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
     /// the expected type.
-    pub(in crate::types) fn check(&mut self, expr: BodyExpressionId, expected: &Ty) {
+    pub(in crate::types) fn check(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
         self.check_as(expr, expected, "E0180");
     }
 
     /// `check` of an argument: an `Option<T>` parameter takes a `T` as `Some` of it (§3.2.3).
-    pub(in crate::types) fn check_argument(&mut self, expr: BodyExpressionId, expected: &Ty) {
-        if let Ty::Option(inner) = expected {
+    pub(in crate::types) fn check_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
+        if let CheckedType::Option(inner) = expected {
             self.option_argument(expr, expected, inner);
             return;
         }
-        if matches!(expected, Ty::Carrier { .. }) {
+        if matches!(expected, CheckedType::Carrier { .. }) {
             self.modules().handle_argument(expr, expected);
             return;
         }
@@ -39,35 +39,35 @@ impl ExpressionTyping<'_, '_> {
 
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification
     /// with a code of its own, `E0318` for a `where`) instead of the plain `E0180`.
-    pub(in crate::types) fn check_as(&mut self, expr: BodyExpressionId, expected: &Ty, code: &'static str) {
+    pub(in crate::types) fn check_as(&mut self, expr: BodyExpressionId, expected: &CheckedType, code: &'static str) {
         Stack::deep(|| {
             let node = self.state.design.expression_node(expr).clone();
-            let file = self.file_of_expr(expr);
-            if *expected == Ty::Event {
+            let file = self.file_of_expression(expr);
+            if *expected == CheckedType::Event {
                 self.state.values.event_slot = Some(expr);
             }
             // A local bound to a bare literal takes the integer type its first use requires (§1.4.4).
             if self.fix_open_literal(expr, expected) {
-                self.state.result.exprs[expr.index()] = Some(expected.clone());
+                self.state.result.expressions[expr.index()] = Some(expected.clone());
                 return;
             }
             // An item read through a template takes the value type the context wants (§8.4.8, `template_items.rs`).
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
                 if self.modules().fix_template_read(expr, expected) {
-                    self.state.result.exprs[expr.index()] = Some(expected.clone());
+                    self.state.result.expressions[expr.index()] = Some(expected.clone());
                     return;
                 }
             }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found, expected, code);
-            self.state.result.exprs[expr.index()] = Some(expected.clone());
+            self.state.result.expressions[expr.index()] = Some(expected.clone());
         })
     }
 
     /// Where the expected type flows into the parts of `expr`, which is `node`: the value of a block or of the arms of an
     /// `if` is where a mismatch is reported. The type the expression is found to have, or `None` after a diagnostic.
-    fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &Ty, code: &'static str) -> Option<Ty> {
+    fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => {
                 self.check_as(*inner, expected, code);
@@ -81,20 +81,20 @@ impl ExpressionTyping<'_, '_> {
                 self.checker.mismatch_coded(file, node.span, code, &expected.name(self.checker.state.design), "an integer literal");
                 Some(expected.clone())
             }
-            BodyExpressionKind::Match { .. } => self.match_expr(expr, Some(expected)),
+            BodyExpressionKind::Match { .. } => self.match_expression(expr, Some(expected)),
             // The expected aggregate type flows into the parts of a tuple and an array.
             BodyExpressionKind::Tuple(items) => self.tuple_expression(items, Some(expected)),
             BodyExpressionKind::Array(items) => self.array_expression(expr, items, Some(expected)),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.array_repeat(expr, *elem, *len, Some(expected)),
-            BodyExpressionKind::Loop { body } => self.loop_expr(body, Some(expected)),
+            BodyExpressionKind::Loop { body } => self.loop_expression(body, Some(expected)),
             // `Name { params }` where a module type is expected: a template value (PI-04); a module's bare name is
             // `Name {}` (§8.4.1 amendment)
-            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } if matches!(expected, Ty::Module(_)) => self.modules().template_value(expr, *module, fields, Some(expected)),
-            BodyExpressionKind::Path(_) if matches!(expected, Ty::Module(_)) && let Some(module) = self.modules().bare_module(expr) => self.modules().template_value(expr, module, &[], Some(expected)),
+            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } if matches!(expected, CheckedType::Module(_)) => self.modules().template_value(expr, *module, fields, Some(expected)),
+            BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Module(_)) && let Some(module) = self.modules().bare_module(expr) => self.modules().template_value(expr, module, &[], Some(expected)),
             // `None` and `Some(e)` where an `Option<T>` is expected.
-            BodyExpressionKind::Path(_) if matches!(expected, Ty::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
+            BodyExpressionKind::Path(_) if matches!(expected, CheckedType::Option(_)) && self.is_none_literal(expr) => Some(expected.clone()),
             BodyExpressionKind::Call { arguments: args, .. } if self.callee_resolution_of_call(expr).is_some_and(|resolution| self.state.design.language_items().names(resolution, LanguageItem::OptionSome)) => match expected {
-                Ty::Option(inner) => self.some(expr, args, Some(inner)),
+                CheckedType::Option(inner) => self.some(expr, args, Some(inner)),
                 _ => self.some(expr, args, None),
             },
             // An integer literal where an integer type is expected takes that type (§1 rule 7).
@@ -146,7 +146,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// An `if` with an `else` where `expected` is the type of both branches: the condition, then each branch against `expected`.
-    fn if_as(&mut self, cond: BodyExpressionId, then: &BlockNode, else_: BodyExpressionId, expected: &Ty, code: &'static str) -> Option<Ty> {
+    fn if_as(&mut self, cond: BodyExpressionId, then: &BlockNode, else_: BodyExpressionId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
         self.condition(cond);
         let before = self.state.values.flow.assigned.clone();
         self.statements_as(&then.statements, Some(expected), code);
@@ -158,7 +158,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `-256` where an `i16` is expected: the minus takes the expected type, and a literal operand may reach the magnitude of the
     /// type's minimum.
-    fn negated_integer_as(&mut self, file: FileId, operand: BodyExpressionId, expected: &Ty) {
+    fn negated_integer_as(&mut self, file: FileId, operand: BodyExpressionId, expected: &CheckedType) {
         match self.integer_literal_text(operand) {
             Some(text) => {
                 let span = self.state.design.expression_node(operand).span;
@@ -168,7 +168,7 @@ impl ExpressionTyping<'_, '_> {
                 {
                     self.mismatch(file, span, expected, found);
                 }
-                self.state.result.exprs[operand.index()] = Some(expected.clone());
+                self.state.result.expressions[operand.index()] = Some(expected.clone());
             }
             None => self.check(operand, expected),
         }
@@ -176,10 +176,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// `found`, the type `expr` was found to have where `expected` was wanted, is a mismatch of `expr` unless the two are
     /// compatible; an event read is the carrier concern's to report.
-    fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<Ty>, expected: &Ty, code: &'static str) {
+    fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
         if let Some(found) = found
             && !self.generics().compatible(expr, &found, expected)
-            && found != Ty::Never
+            && found != CheckedType::Never
         {
             if self.state.result.event_reads.contains(&expr) {
                 self.carriers().event_where_another_type_is_expected(expr, expected);
@@ -199,31 +199,31 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A function's name used as a value: reached, typed from its signature.
-    fn function_value(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    fn function_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let decl = self.function_named(expr)?;
         self.reach(decl);
         let (params, ret) = self.signature(decl)?;
-        Some(Ty::Fn(params, Box::new(ret)))
+        Some(CheckedType::Fn(params, Box::new(ret)))
     }
 
     /// The type of `expr` from the expression alone; `None` after a diagnostic.
-    pub(in crate::types) fn infer(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn infer(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr);
-            if ty == Some(Ty::Event) && !in_event_position {
+            if ty == Some(CheckedType::Event) && !in_event_position {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
             self.modules().record_node_choice(expr, ty.as_ref());
-            self.state.result.exprs[expr.index()] = ty.clone();
+            self.state.result.expressions[expr.index()] = ty.clone();
             ty
         })
     }
 
     /// The type of `expr` read off the kind of its node, with no type expected of it.
-    fn infer_kind(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    fn infer_kind(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         match &node.kind {
             BodyExpressionKind::Literal(lit) => self.literal(&lit.kind, file, node.span),
             BodyExpressionKind::Path(_) => self.path(expr),
@@ -237,21 +237,21 @@ impl ExpressionTyping<'_, '_> {
                 if let Some(text) = self.integer_literal_text(*operand) {
                     let span = self.state.design.expression_node(*operand).span;
                     let ty = self.integer_literal(file, span, &text, None, true);
-                    self.state.result.exprs[operand.index()] = ty.clone();
+                    self.state.result.expressions[operand.index()] = ty.clone();
                     return ty;
                 }
                 match self.infer(*operand) {
                     Some(t) if t.is_integer() || t.is_other_float() => Some(t),
-                    Some(Ty::F64) | None => Some(Ty::F64),
+                    Some(CheckedType::F64) | None => Some(CheckedType::F64),
                     // `-c0.cs`: the minus of an item read through a template is an `f64`, as the M1 operators are
                     Some(_) if self.modules().template_read_of(*operand).is_some() => {
-                        self.check(*operand, &Ty::F64);
-                        Some(Ty::F64)
+                        self.check(*operand, &CheckedType::F64);
+                        Some(CheckedType::F64)
                     }
                     Some(other) => {
                         let span = self.state.design.expression_node(*operand).span;
-                        self.mismatch(file, span, &Ty::F64, &other);
-                        Some(Ty::F64)
+                        self.mismatch(file, span, &CheckedType::F64, &other);
+                        Some(CheckedType::F64)
                     }
                 }
             }
@@ -260,38 +260,38 @@ impl ExpressionTyping<'_, '_> {
                 self.state.values.event_slot = Some(*operand);
                 match self.infer(*operand) {
                     Some(t) if t.is_integer() => Some(t),
-                    Some(Ty::Bool) | None => Some(Ty::Bool),
-                    Some(Ty::Event) => self.carriers().negated_event(expr, *operand),
+                    Some(CheckedType::Bool) | None => Some(CheckedType::Bool),
+                    Some(CheckedType::Event) => self.carriers().negated_event(expr, *operand),
                     // a struct or an enum takes `!` from the `impl` of `Not` (Appendix H.10)
                     Some(t) if Self::takes_operator_traits(&t) => self.operator_call(expr, OperatorTrait::Not, *operand, &t, None),
                     Some(other) => {
                         let span = self.state.design.expression_node(*operand).span;
-                        self.mismatch(file, span, &Ty::Bool, &other);
-                        Some(Ty::Bool)
+                        self.mismatch(file, span, &CheckedType::Bool, &other);
+                        Some(CheckedType::Bool)
                     }
                 }
             }
             BodyExpressionKind::Assign { op, left: lhs, right: rhs } => self.assignment(expr, *op, *lhs, *rhs),
             BodyExpressionKind::While { condition: cond, body } => self.while_loop(*cond, body),
-            BodyExpressionKind::Loop { body } => self.loop_expr(body, None),
+            BodyExpressionKind::Loop { body } => self.loop_expression(body, None),
             BodyExpressionKind::For { pattern: pat, iter, body } => self.for_loop(*iter, *pat, body),
-            BodyExpressionKind::Break(value) => self.break_expr(expr, *value),
-            BodyExpressionKind::Continue => self.continue_expr(expr),
-            BodyExpressionKind::Return(value) => self.return_expr(expr, *value),
-            BodyExpressionKind::Try(operand) => self.try_expr(expr, *operand),
+            BodyExpressionKind::Break(value) => self.break_expression(expr, *value),
+            BodyExpressionKind::Continue => self.continue_expression(expr),
+            BodyExpressionKind::Return(value) => self.return_expression(expr, *value),
+            BodyExpressionKind::Try(operand) => self.try_expression(expr, *operand),
             BodyExpressionKind::Cast { expression: operand, value_type: ty } => self.cast(*operand, *ty),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.binary(expr, *op, *lhs, *rhs),
             BodyExpressionKind::Block(block) => self.statements(&block.statements, None),
             BodyExpressionKind::If { condition: cond, then, else_ } => self.conditional(*cond, then, *else_),
             BodyExpressionKind::Call { .. } => self.call(expr),
-            BodyExpressionKind::Match { .. } => self.match_expr(expr, None),
+            BodyExpressionKind::Match { .. } => self.match_expression(expr, None),
             BodyExpressionKind::MethodCall { .. } => self.method_call(expr),
             BodyExpressionKind::Field { .. } => self.modules().field_read(expr),
             BodyExpressionKind::Tuple(items) => self.tuple_expression(items, None),
             BodyExpressionKind::Array(items) => self.array_expression(expr, items, None),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.array_repeat(expr, *elem, *len, None),
             BodyExpressionKind::Index { expression: base, index } => self.index_expression(expr, *base, *index),
-            BodyExpressionKind::Range { low: lo, high: hi, .. } => self.range_expr(file, node.span, *lo, *hi),
+            BodyExpressionKind::Range { low: lo, high: hi, .. } => self.range_expression(file, node.span, *lo, *hi),
             BodyExpressionKind::Struct { path, fields, class: StructClass::StructLiteral } => self.struct_expression(expr, *path, fields),
             BodyExpressionKind::Closure { .. } => self.closure_value(expr),
             // a bundle literal is read only as a connection (`bundle.rs`), never as a value (§7 rules 8, 9)
@@ -307,8 +307,8 @@ impl ExpressionTyping<'_, '_> {
     /// `include_str("path")` is the text of a file, a `str`, and a const expression allowed in a `const` item only
     /// (§20 rule 1); a param default, a `where` or any other position is `E0610`. Its one argument is a string
     /// literal (`E0611`).
-    pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         if self.state.design.included_path(expr).is_none() {
             let at = args.first().map_or(span, |arg| arg.span);
@@ -320,21 +320,21 @@ impl ExpressionTyping<'_, '_> {
             self.coded(file, "E0610", span, "`include_str` outside a `const` item".to_string(), "`include_str` is allowed in the initializer of a `const` item only");
             return None;
         }
-        Some(Ty::Str)
+        Some(CheckedType::Str)
     }
 
     /// The type of the binary operation `whole`, `lhs op rhs`: the operands are typed under the rule of `op` (§1.5).
-    pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<Ty> {
-        let file = self.file_of_expr(lhs);
+    pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinOp, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
+        let file = self.file_of_expression(lhs);
         let span = self.state.design.expression_node(whole).span;
         match op {
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual => {
                 let comparison = matches!(op, BinOp::LessThan | BinOp::LessEqual | BinOp::GreaterThan | BinOp::GreaterEqual);
                 let ty = match self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float()) {
                     Some(t) => t,
-                    None => Ty::F64,
+                    None => CheckedType::F64,
                 };
-                Some(if comparison { Ty::Bool } else { ty })
+                Some(if comparison { CheckedType::Bool } else { ty })
             }
             BinOp::And | BinOp::Or => self.carriers().logical(whole, op == BinOp::And, lhs, rhs),
             BinOp::Eq | BinOp::Ne => {
@@ -348,10 +348,10 @@ impl ExpressionTyping<'_, '_> {
                     return self.operator_call(whole, operator, lhs, ty, Some(rhs));
                 }
                 match first_ty {
-                    Some(t @ (Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::UInt(_) | Ty::Int(_) | Ty::GenericInteger { .. } | Ty::GenericFloat { .. } | Ty::Str)) => self.check(second, &t),
+                    Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
                     // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array or an `Option` compares
                     // when it implements `PartialEq`.
-                    Some(t) if t.is_composite() || matches!(t, Ty::Param(_)) => {
+                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_)) => {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
@@ -364,7 +364,7 @@ impl ExpressionTyping<'_, '_> {
                         self.infer(second);
                     }
                 }
-                Some(Ty::Bool)
+                Some(CheckedType::Bool)
             }
             BinOp::Rem | BinOp::BitXor | BinOp::BitAnd | BinOp::BitOr => {
                 let bitwise = op != BinOp::Rem;
@@ -377,7 +377,7 @@ impl ExpressionTyping<'_, '_> {
                 {
                     return self.operator_call(whole, operator, lhs, ty, Some(rhs));
                 }
-                match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == Ty::Bool)) {
+                match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool)) {
                     Some(t) => Some(t),
                     None => {
                         self.refuse(file, span, RefusedForm::binary_operator(op));
@@ -405,42 +405,42 @@ impl ExpressionTyping<'_, '_> {
     /// as the M1 operators always were, and `None` comes back. An `ordering` operator (`<`, `<=`,
     /// `>`, `>=`) also takes an enum that derives `PartialOrd` (§2 rule 5), compared in
     /// declaration order; the result is then that enum.
-    fn operands(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&Ty) -> bool) -> Option<Ty> {
+    fn operands(&mut self, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&CheckedType) -> bool) -> Option<CheckedType> {
         let (first, _) = self.literal_last(lhs, rhs);
         let first_ty = self.infer(first);
         self.operands_of(first_ty, lhs, rhs, ordering, accepts)
     }
 
     /// [`ExpressionTyping::operands`] with the type of the first operand already inferred.
-    fn operands_of(&mut self, first_ty: Option<Ty>, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&Ty) -> bool) -> Option<Ty> {
+    fn operands_of(&mut self, first_ty: Option<CheckedType>, lhs: BodyExpressionId, rhs: BodyExpressionId, ordering: bool, accepts: impl Fn(&CheckedType) -> bool) -> Option<CheckedType> {
         let (first, second) = self.literal_last(lhs, rhs);
         match first_ty {
             Some(t) if accepts(&t) => {
                 self.check(second, &t);
                 Some(t)
             }
-            Some(t) if ordering && (t.is_composite() || matches!(t, Ty::Param(_))) => {
+            Some(t) if ordering && (t.is_composite() || matches!(t, CheckedType::Param(_))) => {
                 self.check(second, &t);
-                let file = self.file_of_expr(first);
+                let file = self.file_of_expression(first);
                 let span = self.state.design.expression_node(first).span;
                 self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialOrd);
                 Some(t)
             }
             // both operands read through a template: the M1 operators are `f64`
             _ if self.modules().template_read_of(first).is_some() => {
-                self.check(first, &Ty::F64);
-                self.check(second, &Ty::F64);
+                self.check(first, &CheckedType::F64);
+                self.check(second, &CheckedType::F64);
                 None
             }
             found => {
                 if let Some(found) = found
-                    && found != Ty::F64
+                    && found != CheckedType::F64
                 {
-                    let file = self.file_of_expr(first);
+                    let file = self.file_of_expression(first);
                     let span = self.state.design.expression_node(first).span;
-                    self.mismatch(file, span, &Ty::F64, &found);
+                    self.mismatch(file, span, &CheckedType::F64, &found);
                 }
-                self.check(second, &Ty::F64);
+                self.check(second, &CheckedType::F64);
                 None
             }
         }
@@ -466,7 +466,7 @@ impl ExpressionTyping<'_, '_> {
         match self.infer(rhs) {
             Some(t) if t.is_integer() => {}
             Some(other) => {
-                let file = self.file_of_expr(rhs);
+                let file = self.file_of_expression(rhs);
                 let span = self.state.design.expression_node(rhs).span;
                 self.checker.mismatch_text(file, span, "an integer type", &other.name(self.checker.state.design));
             }
@@ -476,7 +476,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `expr as T`: between any two of the integer types and `f64`, and from `bool` to an integer
     /// type (§1 rule 1); any other pair is `E0182` naming both types (§1.4.5).
-    fn cast(&mut self, operand: BodyExpressionId, ty: crate::pom::TypeId) -> Option<Ty> {
+    fn cast(&mut self, operand: BodyExpressionId, ty: crate::pom::TypeId) -> Option<CheckedType> {
         let target = self.lower_type(ty);
         // `c0.n as f64`: `as` gives its result a type, never its operand (§1.4.5), so an item read through a template there has
         // no type the checker can give (§8.4.8, `E0181`)
@@ -485,18 +485,18 @@ impl ExpressionTyping<'_, '_> {
         }
         let source = self.infer(operand);
         let target = target?;
-        let numeric = |t: &Ty| t.is_numeric();
+        let numeric = |t: &CheckedType| t.is_numeric();
         // §1.3.7: an enum without fields converts to an integer type; its value is the discriminant.
-        if let Some(Ty::Enum(Nominal { decl, .. })) = &source
+        if let Some(CheckedType::Enum(Nominal { declaration: decl, .. })) = &source
             && target.is_integer()
             && !self.has_payload(*decl)
         {
             return Some(target);
         }
         if let Some(source) = source
-            && !(numeric(&target) && (numeric(&source) || (source == Ty::Bool && target.is_integer())))
+            && !(numeric(&target) && (numeric(&source) || (source == CheckedType::Bool && target.is_integer())))
         {
-            let file = self.file_of_expr(operand);
+            let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
             let (found, wanted) = (source.name(self.state.design), target.name(self.state.design));
             self.coded(file, "E0182", span, format!("no `as` conversion from `{found}` to `{wanted}`"), &format!("`{found}` does not convert `as` `{wanted}`"));
@@ -506,7 +506,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `if cond { then } else { else_ }`: with an `else` the common type of the two blocks;
     /// without one, `()`.
-    fn conditional(&mut self, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>) -> Option<Ty> {
+    fn conditional(&mut self, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>) -> Option<CheckedType> {
         self.condition(cond);
         let before = self.state.values.flow.assigned.clone();
         let (found, after_then, after_else) = match else_ {
@@ -523,7 +523,7 @@ impl ExpressionTyping<'_, '_> {
                 let after_then = self.state.values.flow.end_branch(&before);
                 let (found, after_else) = match (else_, then_ty) {
                     // a `then` that never completes takes the type of the `else`
-                    (Some(else_), Some(Ty::Never)) => (self.infer(else_), self.state.values.flow.end_branch(&before)),
+                    (Some(else_), Some(CheckedType::Never)) => (self.infer(else_), self.state.values.flow.end_branch(&before)),
                     (Some(else_), Some(t)) => {
                         self.check(else_, &t);
                         (Some(t), self.state.values.flow.end_branch(&before))
@@ -532,11 +532,11 @@ impl ExpressionTyping<'_, '_> {
                         self.infer(else_);
                         (None, self.state.values.flow.end_branch(&before))
                     }
-                    (None, Some(Ty::Never)) => (Some(Ty::Unit), before.clone()),
-                    (None, Some(t)) if t != Ty::Unit => {
-                        let file = self.file_of_expr(cond);
-                        self.mismatch(file, then.span, &Ty::Unit, &t);
-                        (Some(Ty::Unit), before.clone())
+                    (None, Some(CheckedType::Never)) => (Some(CheckedType::Unit), before.clone()),
+                    (None, Some(t)) if t != CheckedType::Unit => {
+                        let file = self.file_of_expression(cond);
+                        self.mismatch(file, then.span, &CheckedType::Unit, &t);
+                        (Some(CheckedType::Unit), before.clone())
                     }
                     (None, t) => (t, before.clone()),
                 };
@@ -548,21 +548,21 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The type of a literal of `kind` written at `span` of `file`, with no type expected of it (§1.4).
-    fn literal(&mut self, kind: &LiteralKind, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
+    fn literal(&mut self, kind: &LiteralKind, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match kind {
             // §1.4.2: a suffix gives the type; an SI-suffixed literal is always an `f64` (A.2 rule 1)
             LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix() == "f32" => {
-                self.check_float_literal(file, span, raw, &Ty::F32);
-                Some(Ty::F32)
+                self.check_float_literal(file, span, raw, &CheckedType::F32);
+                Some(CheckedType::F32)
             }
             // an unsuffixed literal with no expected type is an `f64`: one past `f64`'s range is `E0909` (A.8 rule 8, QD5)
             LiteralKind::Float { raw, .. } => {
                 if NumberLiteral::new(raw).float_suffix().is_empty() {
-                    self.check_float_literal(file, span, raw, &Ty::F64);
+                    self.check_float_literal(file, span, raw, &CheckedType::F64);
                 }
-                Some(Ty::F64)
+                Some(CheckedType::F64)
             }
-            LiteralKind::Bool(_) => Some(Ty::Bool),
+            LiteralKind::Bool(_) => Some(CheckedType::Bool),
             LiteralKind::Integer(text) if FloatText::is(text) => {
                 let ty = FloatText::suffix(text);
                 if let Some(ty) = &ty {
@@ -571,7 +571,7 @@ impl ExpressionTyping<'_, '_> {
                 ty
             }
             LiteralKind::Integer(text) => self.integer_literal(file, span, text, None, false),
-            LiteralKind::Str { .. } => Some(Ty::Str),
+            LiteralKind::Str { .. } => Some(CheckedType::Str),
         }
     }
 
@@ -579,15 +579,15 @@ impl ExpressionTyping<'_, '_> {
     /// 7). A suffix of another type than `expected` is a mismatch; a value outside the type's
     /// range is `E0909`; a suffix outside the subset (`u128`, `f32`) is `P0001` naming it. With
     /// `negated` the literal is the operand of a unary `-`.
-    pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&Ty>, negated: bool) -> Option<Ty> {
+    pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&CheckedType>, negated: bool) -> Option<CheckedType> {
         let suffix = NumberLiteral::new(text).integer_suffix_text();
         let ty = match suffix {
-            "" => expected.cloned().unwrap_or(Ty::Int(32)),
+            "" => expected.cloned().unwrap_or(CheckedType::Integer(32)),
             _ => {
                 let width = suffix[1..].parse::<u8>().unwrap_or(u8::MAX);
                 match (&suffix[..1], width) {
-                    ("u", 1..=128) => Ty::UInt(u32::from(width)),
-                    ("i", 1..=128) => Ty::Int(u32::from(width)),
+                    ("u", 1..=128) => CheckedType::UnsignedInteger(u32::from(width)),
+                    ("i", 1..=128) => CheckedType::Integer(u32::from(width)),
                     ("u" | "i", _) => {
                         self.refuse_with(file, span, ValueForm::IntegerType, [suffix.to_string()]);
                         return None;
@@ -651,10 +651,10 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A name: a param, a constant, a parameter or local binding, or a function as a value.
-    fn path(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    fn path(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Path(path) = &node.kind else { return None };
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let res = self.state.design.path_node(*path).segments.last().map_or(Resolution::Unresolved, |s| s.resolution);
         match res {
             // `T::WIDTH` (§2): the level count of the owner's `Repr`, which the core knows for every type that has one
@@ -692,7 +692,7 @@ impl ExpressionTyping<'_, '_> {
                     }
                 }
             }
-            Resolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(Ty::AnyNode),
+            Resolution::Builtin(id) if id.info().kind == BuiltinKind::Node => Some(CheckedType::AnyNode),
             Resolution::Builtin(id) => {
                 self.refuse_with(file, node.span, ValueForm::BuiltIn, [id.name().to_string()]);
                 None
@@ -713,7 +713,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// `Owner::WIDTH`, the item `width` of `Repr` read through a type (§2): a `u32` known for every type with a `Repr`;
     /// `P0001` naming the member for a type without one.
-    fn repr_width_path(&mut self, expr: BodyExpressionId, width: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
+    fn repr_width_path(&mut self, expr: BodyExpressionId, width: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         if let Some(levels) = self.carriers().width_read(expr) {
             return Some(levels);
         }
@@ -725,7 +725,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A read of a parameter or a local binding `decl`: a handle read, or the binding's own type, judged for a read before
     /// its assignment, a closure still to be typed, a feedback, a continuous `let` in a const context and a template.
-    fn local_read(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<Ty> {
+    fn local_read(&mut self, expr: BodyExpressionId, decl: crate::pom::DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         // a handle read: the value of a discrete carrier, the node itself (§3.1.5, §3.1.6)
         let whole = self.modules().binding_type(decl);
         if let Some(read) = self.modules().handle_read(decl) {
@@ -755,10 +755,10 @@ impl ExpressionTyping<'_, '_> {
         }
         // a `let` of a placement names an instance (§8.2.14); one of a template holds a value of the module's
         // type, read and placed as a `const` or a param template is (§8.4.1, §8.4.4)
-        if let Some(Ty::Module(module)) = &local
+        if let Some(CheckedType::Module(module)) = &local
             && self.modules().binds_an_instance(decl)
         {
-            return self.modules().instance_as_value(file, span, decl, module.decl);
+            return self.modules().instance_as_value(file, span, decl, module.declaration);
         }
         if local.is_none() && !self.state.values.poisoned.contains(&decl) {
             if self.state.values.fn_where {
@@ -773,18 +773,18 @@ impl ExpressionTyping<'_, '_> {
     /// The statements of a block, a function body or an analog block; the type of the block is
     /// that of its last expression without a `;`, else `()`. With an `expected` type the last
     /// expression is checked against it.
-    pub(in crate::types) fn statements(&mut self, stmts: &[BodyStatementId], expected: Option<&Ty>) -> Option<Ty> {
+    pub(in crate::types) fn statements(&mut self, stmts: &[BodyStatementId], expected: Option<&CheckedType>) -> Option<CheckedType> {
         self.statements_as(stmts, expected, "E0180")
     }
 
     /// `statements`, where a mismatch of the block's value carries `code` (see `check_as`).
-    fn statements_as(&mut self, stmts: &[BodyStatementId], expected: Option<&Ty>, code: &'static str) -> Option<Ty> {
-        let mut value = Some(Ty::Unit);
+    fn statements_as(&mut self, stmts: &[BodyStatementId], expected: Option<&CheckedType>, code: &'static str) -> Option<CheckedType> {
+        let mut value = Some(CheckedType::Unit);
         // Whether a statement never completes: a block with no final expression is then `!`.
         let mut diverged = false;
         for (i, stmt) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
-            value = Some(Ty::Unit);
+            value = Some(CheckedType::Unit);
             let node = self.state.design.statement_node(*stmt).clone();
             let file = self.state.design.declaration_data(node.owner).file;
             match &node.kind {
@@ -799,7 +799,7 @@ impl ExpressionTyping<'_, '_> {
                             None => value = self.infer(*expr),
                         }
                     } else {
-                        diverged |= self.infer(*expr) == Some(Ty::Never);
+                        diverged |= self.infer(*expr) == Some(CheckedType::Never);
                     }
                 }
                 BodyStatementKind::Empty => {}
@@ -810,7 +810,7 @@ impl ExpressionTyping<'_, '_> {
                 }
             }
         }
-        if diverged && value == Some(Ty::Unit) { Some(Ty::Never) } else { value }
+        if diverged && value == Some(CheckedType::Unit) { Some(CheckedType::Never) } else { value }
     }
 
     /// `let x = init;`, `let x: T = init;`, and `let x;` or `let x: T;` (§1.7.5):
@@ -828,7 +828,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let annotated = match ty {
             Some(t) => match self.lower_type(t).filter(|ty| {
-                let carriers = ty.is_carrier_element() && matches!(ty, Ty::Array(..));
+                let carriers = ty.is_carrier_element() && matches!(ty, CheckedType::Array(..));
                 if carriers {
                     self.checker.refuse(file, self.checker.state.design.type_node(t).span, ValueForm::ArrayOfCarriersAsLetType);
                 }
@@ -847,7 +847,7 @@ impl ExpressionTyping<'_, '_> {
         };
         if annotated.is_none()
             && let Some(init) = init
-            && let Some(closure) = self.closure_expr(init)
+            && let Some(closure) = self.closure_expression(init)
             && self.has_open_parameter(closure)
             && closure == init
         {
@@ -857,7 +857,7 @@ impl ExpressionTyping<'_, '_> {
         let bound = match (annotated, init) {
             (Some(t), Some(init)) => {
                 self.check(init, &t);
-                if matches!(t, Ty::Fn(..)) {
+                if matches!(t, CheckedType::Fn(..)) {
                     self.refuse_capturing_pointer(init);
                 }
                 Some(t)
@@ -871,7 +871,7 @@ impl ExpressionTyping<'_, '_> {
                 return;
             }
         };
-        if let Some(closure) = init.and_then(|i| self.closure_expr(i)) {
+        if let Some(closure) = init.and_then(|i| self.closure_expression(i)) {
             self.state.values.closure_locals.insert(*binding, closure);
         }
         if let Some(init) = init {

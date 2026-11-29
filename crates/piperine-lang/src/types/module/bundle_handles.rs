@@ -1,17 +1,17 @@
 //! Functions on a bundle (feature `resolved-nets-bundles`, BN-05; spec part II §7 rule 13): in `impl Diff { fn vd(self) -> f64 }`
-//! `self` is a read-only handle to the bundle the caller names. Its type is the bundle's `struct` ([`Ty::Struct`], the one
+//! `self` is a read-only handle to the bundle the caller names. Its type is the bundle's `struct` ([`CheckedType::Struct`], the one
 //! place a bundle is named as a type: it is no value), and a field of it (`self.p`) is the carrier or node the field
 //! declares, read through the handle: read, probed and passed on, never written (`E0133`, §3.1.5).
 
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Resolution, TypeId, TypeKind};
 
 use super::ModuleTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
     /// The type of the bundle a type written as `Stream<u8>` or `flip Stream` names: its `struct`, with the arguments it is
     /// written with; of an array of bundles the array of it. `None` after a diagnostic.
-    pub(in crate::types) fn bundle_type(&mut self, ty: TypeId) -> Option<Ty> {
+    pub(in crate::types) fn bundle_type(&mut self, ty: TypeId) -> Option<CheckedType> {
         let node = self.state.design.type_node(ty).clone();
         match node.kind {
             TypeKind::Flip(inner) => self.bundle_type(inner),
@@ -20,7 +20,7 @@ impl ModuleTyping<'_, '_> {
                 let element = self.bundle_type(elem)?;
                 let file = self.state.design.declaration_data(node.owner).file;
                 let length = self.expressions().array_length(file, node.span, len)?;
-                Some(Ty::Array(Box::new(element), length))
+                Some(CheckedType::Array(Box::new(element), length))
             }
             _ => {
                 let outer = std::mem::replace(&mut self.state.modules.naming_bundle, true);
@@ -32,13 +32,13 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether `ty` is the type of a bundle handle: the `struct` of a bundle.
-    pub(in crate::types) fn is_bundle_type(&self, ty: &Ty) -> bool {
-        matches!(ty, Ty::Struct(nominal) if matches!(&self.state.design.declaration_data(nominal.decl).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)))
+    pub(in crate::types) fn is_bundle_type(&self, ty: &CheckedType) -> bool {
+        matches!(ty, CheckedType::Struct(nominal) if matches!(&self.state.design.declaration_data(nominal.declaration).kind, DeclarationKind::Struct(data) if data.bundle == Some(true)))
     }
 
     /// The bundle a name stands for, as a receiver or the base of a field: a bundle port or signal of the module, a handle `self`,
     /// a nested bundle field of either, an element of an array of bundles. `None` for any other expression.
-    pub(in crate::types) fn bundle_named_type(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn bundle_named_type(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.bundle_named_type(inner),
             BodyExpressionKind::Path(path) => {
@@ -63,7 +63,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The bundle type a port, signal or group `decl` is declared with.
-    fn declared_bundle_type(&mut self, decl: DeclarationId) -> Option<Ty> {
+    fn declared_bundle_type(&mut self, decl: DeclarationId) -> Option<CheckedType> {
         let ty = match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Port(port) => port.value_type,
             DeclarationKind::Signal(signal) => signal.value_type,
@@ -75,10 +75,10 @@ impl ModuleTyping<'_, '_> {
     /// The field `expr` (`self.valid`, `self.inner.x`) of a bundle handle, and its type: the carrier or node the field
     /// declares with the arguments of the handle's type substituted, or a bundle type for a nested bundle. `None` when `expr`
     /// is no field of a bundle handle, or after a diagnostic.
-    pub(in crate::types) fn bundle_handle_field(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, Ty)> {
+    pub(in crate::types) fn bundle_handle_field(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, CheckedType)> {
         let BodyExpressionKind::Field { expression: receiver, name, .. } = self.state.design.expression_node(expr).kind.clone() else { return None };
-        let Some(Ty::Struct(nominal)) = self.bundle_named_type(receiver).filter(|ty| self.is_bundle_type(ty)) else { return None };
-        let field = self.state.design.declaration_data(nominal.decl).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|n| n.text == name.text))?;
+        let Some(CheckedType::Struct(nominal)) = self.bundle_named_type(receiver).filter(|ty| self.is_bundle_type(ty)) else { return None };
+        let field = self.state.design.declaration_data(nominal.declaration).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|n| n.text == name.text))?;
         let DeclarationKind::Field(written) = self.state.design.declaration_data(field).kind.clone() else { return None };
         let substitution = self.generics().nominal_substitution(&nominal);
         let ty = if self.state.design.bundle_struct_of_type(written.value_type).is_some() { self.bundle_type(written.value_type)? } else { self.carriers().port_type(written.value_type)? };

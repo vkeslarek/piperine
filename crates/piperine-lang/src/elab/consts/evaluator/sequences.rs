@@ -5,7 +5,7 @@ use super::control::{Argument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
 use crate::pom::{BinOp, BodyExpressionId};
-use crate::types::{Method, Ty};
+use crate::types::{Method, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The elements of the iterator, array or range `value` is, in order. A range without both
@@ -187,7 +187,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn sum(&mut self, expr: BodyExpressionId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let elements = self.elements_of(expr, receiver)?;
         let zero = match self.typed(expr) {
-            Some(Ty::F64) => TypeConstant::Real(IrReal::new(0.0)),
+            Some(CheckedType::F64) => TypeConstant::Real(IrReal::new(0.0)),
             _ => TypeConstant::Integer(0),
         };
         let mut total = zero;

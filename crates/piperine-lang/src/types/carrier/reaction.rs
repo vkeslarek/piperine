@@ -9,21 +9,21 @@ use crate::pom::{BodyExpressionId, FileId, ReactionData};
 use crate::types::check::Context;
 use super::CarrierTyping;
 use super::element_target::{DriveKind, DriveTarget, Element};
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl CarrierTyping<'_, '_> {
     /// `on head { body }`.
     pub(super) fn reaction(&mut self, reaction: &ReactionData, file: FileId) {
         let span = self.state.design.expression_node(reaction.event).span;
         match self.infer_event_position(reaction.event) {
-            Some(Ty::Event) | None => {}
+            Some(CheckedType::Event) | None => {}
             Some(other) => {
                 let message = format!("the head of `on` has type `{}`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)", other.name(self.state.design));
                 self.coded(file, "E0430", span, message, "not an `Event`");
             }
         }
         let outer = self.state.values.replace_context(Context::Reaction);
-        self.expressions().statements(&reaction.body.statements, Some(&Ty::Unit));
+        self.expressions().statements(&reaction.body.statements, Some(&CheckedType::Unit));
         self.state.values.set_context(outer);
     }
 
@@ -48,7 +48,7 @@ impl CarrierTyping<'_, '_> {
             }
         }
         if let Some(after) = after {
-            self.expressions().check_as(after, &Ty::F64, "E0433");
+            self.expressions().check_as(after, &CheckedType::F64, "E0433");
         }
         let Some(DriveTarget { carrier, element, reached, .. }) = target else { return };
         if reached {

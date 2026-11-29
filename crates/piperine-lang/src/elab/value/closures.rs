@@ -115,11 +115,11 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the callee `callee` has a function type: typed so, or a name of a local whose type is one (a module-body `let` of a
     /// closure, `let q = |y: f64| y * 2.0;`).
     pub(super) fn is_function_valued(&self, callee: BodyExpressionId) -> bool {
-        if matches!(self.typed(callee), Some(crate::types::Ty::Fn(..))) {
+        if matches!(self.typed(callee), Some(crate::types::CheckedType::Fn(..))) {
             return true;
         }
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parens(callee)).kind else { return false };
-        matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::Ty::Fn(..))))
+        matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(Resolution::Declaration(decl)) if matches!(self.typed_local(decl), Some(crate::types::CheckedType::Fn(..))))
     }
 
     /// `(callee)(args)` where `callee` is an expression whose value is a function: the value lowered, then called.
@@ -148,6 +148,6 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the function `decl` returns an `Option`.
     fn calls_option_function_decl(&self, decl: DeclarationId) -> bool {
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(decl).kind else { return false };
-        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, crate::types::Ty::Option(_)))
+        f.return_type.and_then(|t| self.typed_written(t)).is_some_and(|t| matches!(t, crate::types::CheckedType::Option(_)))
     }
 }

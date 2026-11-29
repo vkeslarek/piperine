@@ -10,7 +10,7 @@ use piperine_ir::{CarrierWindow, Drive};
 
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
-use crate::types::{ElementCoverage, Ty};
+use crate::types::{ElementCoverage, CheckedType};
 
 impl DigitalLowering<'_, '_, '_> {
     /// `E0187` and `E0223` for the arrays of carriers of `module`, as the instance `instance` of the body has them: an
@@ -50,13 +50,13 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// `E0187` naming the elements of the array `decl` (carrier `carrier` of the body, `total` elements) that no driver names.
-    fn judge_missing_initial_value(&mut self, decl: DeclarationId, carrier: u32, array: &Ty, total: u64, instance: &str) {
+    fn judge_missing_initial_value(&mut self, decl: DeclarationId, carrier: u32, array: &CheckedType, total: u64, instance: &str) {
         let mut coverage = self.handed_coverage(carrier, total);
         self.cover_definitions(&mut coverage, carrier);
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let Some(unnamed) = coverage.unnamed(&self.state.design.element_naming(decl)) else { return };
-        let Ty::Carrier { value, .. } = array.innermost() else { return };
+        let CheckedType::Carrier { value, .. } = array.innermost() else { return };
         let found = value.name(self.state.design);
         let message = format!("`{unnamed}` in `{instance}` has no initial value and its type `{found}` does not implement `Default`: a carrier has a value from (0, 0) on (§3.3.4)");
         let help = format!("write `= value` after the type of `{name}`, or drive every element");

@@ -12,7 +12,7 @@ use crate::pom::{BodyArgument, BuiltinId, CallClass, DeclarationId, DeclarationK
 use crate::types::check::Context;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, IntrinsicBinding, Ty};
+use crate::types::{Builtin, Callee, IntrinsicBinding, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -24,9 +24,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The call `expr`: a call of a function, or of a name whose type is a function type.
-    pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
         if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) {
             self.refuse(file, node.span, ValueForm::ParamBlockOnCall);
@@ -70,7 +70,7 @@ impl ExpressionTyping<'_, '_> {
             Some(Resolution::Declaration(decl)) => match &self.state.design.declaration_data(decl).kind {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4).
-                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && matches!(self.infer(*callee), Some(ty) if !matches!(ty, Ty::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
+                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
@@ -85,8 +85,8 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A call of a built-in name (`u8(1)`): a built-in type or bound is no function, `P0001` naming it.
-    fn builtin_call(&mut self, expr: BodyExpressionId, id: BuiltinId) -> Option<Ty> {
-        let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+    fn builtin_call(&mut self, expr: BodyExpressionId, id: BuiltinId) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         self.refuse_with(file, span, ValueForm::PrimitiveWithNoSignatureRow, ["built-in".to_string(), id.name()]);
         None
     }
@@ -94,7 +94,7 @@ impl ExpressionTyping<'_, '_> {
     /// A placement of an `extern "intrinsic"` module (§8.5.17), `None` when the callee names no such module: a core module of
     /// `std/core.msl` (§14), whose body the simulator provides, is typed against its ports; any other is `P0001`, the
     /// simulator giving it no body.
-    fn intrinsic_placement(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<Ty>> {
+    fn intrinsic_placement(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
         let Some(Resolution::Declaration(module)) = self.callee_resolution(callee) else { return None };
         if !matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.is_intrinsic()) {
             return None;
@@ -102,7 +102,7 @@ impl ExpressionTyping<'_, '_> {
         match self.state.design.language_items().item(module).filter(|item| item.is_core_module()) {
             Some(item) => Some(self.analog().core_module_call(expr, module, item, args)),
             None => {
-                let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(expr).span);
+                let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.refuse(file, span, ValueForm::ExternModule);
                 Some(None)
             }
@@ -112,15 +112,15 @@ impl ExpressionTyping<'_, '_> {
     /// A call whose callee is an expression that names nothing (`(f)(x)` aside, which is a name: `make()(x)`, `(|y: f64| y)(x)`,
     /// `(if c { f } else { g })(x)`): its value is called by the type it has (§1.5). A function type takes the arguments; any other
     /// type is `E0180`. A callee that did not type has its own diagnostic.
-    fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Ty> {
+    fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         match self.infer(callee) {
-            Some(Ty::Fn(params, result)) => {
+            Some(CheckedType::Fn(params, result)) => {
                 self.apply(expr, &params, args)?;
                 Some(*result)
             }
             found => {
                 if let Some(found) = found {
-                    let (file, span) = (self.file_of_expr(expr), self.state.design.expression_node(callee).span);
+                    let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(callee).span);
                     let message = format!("the callee's type `{}` is no function and no template (§1.5)", found.name(self.state.design));
                     self.coded(file, "E0180", span, message, "a call of a value that is not a function");
                 }
@@ -134,7 +134,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// A call of a function of the reachable set: arguments against the declared parameters,
     /// the declared result as the type.
-    fn function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
+    fn function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let function = self.overload_of(function, args);
         // `include_str` is typed by its own rules, not as a call of its declaration (§20)
         if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
@@ -173,9 +173,9 @@ impl ExpressionTyping<'_, '_> {
     /// function's are the substituted ones): the callee recorded, the arguments bound to the
     /// parameters, the result the call's type. `pointers` holds a closure that captures out of a
     /// parameter of function type, which is a function pointer; a parameter bounded by `Fn` is not one.
-    pub(in crate::types) fn finish_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, params: Vec<Ty>, ret: Ty, args: &[BodyArgument], pointers: bool) -> Option<Ty> {
+    pub(in crate::types) fn finish_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, params: Vec<CheckedType>, ret: CheckedType, args: &[BodyArgument], pointers: bool) -> Option<CheckedType> {
         self.state.result.callees.insert(expr, Callee::Function(function));
-        self.state.result.exprs[callee.index()] = Some(Ty::Fn(params.clone(), Box::new(ret.clone())));
+        self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone())));
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let required = Self::required_arguments(&params);
         let named = self.named_parameters(args);
@@ -183,7 +183,7 @@ impl ExpressionTyping<'_, '_> {
         // a parameter of function type is a function pointer: a closure that captures is refused
         let slots = self.state.result.bindings.get(&expr).cloned().unwrap_or_default();
         for (slot, param) in slots.iter().zip(&params) {
-            if let (true, Some(arg), Ty::Fn(..)) = (pointers, slot, param) {
+            if let (true, Some(arg), CheckedType::Fn(..)) = (pointers, slot, param) {
                 self.refuse_capturing_pointer(*arg);
             }
         }
@@ -191,13 +191,13 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// How many of `params` a call must bind: all but the maximal trailing run of `Option` ones (§3.2).
-    pub(in crate::types) fn required_arguments(params: &[Ty]) -> usize {
-        params.len() - params.iter().rev().take_while(|ty| matches!(ty, Ty::Option(_))).count()
+    pub(in crate::types) fn required_arguments(params: &[CheckedType]) -> usize {
+        params.len() - params.iter().rev().take_while(|ty| matches!(ty, CheckedType::Option(_))).count()
     }
 
     /// [`Self::required_arguments`] of `params` once `args` is known to fit: `E0141`, the arity mismatch, at `span`
     /// (and `None`) when it holds fewer than the required or more than the declared.
-    pub(in crate::types) fn checked_required_arguments(&mut self, file: FileId, span: Span, params: &[Ty], args: &[BodyArgument]) -> Option<usize> {
+    pub(in crate::types) fn checked_required_arguments(&mut self, file: FileId, span: Span, params: &[CheckedType], args: &[BodyArgument]) -> Option<usize> {
         let required = Self::required_arguments(params);
         if args.len() < required || args.len() > params.len() {
             let expected = if required == params.len() { required.to_string() } else { format!("{required} to {}", params.len()) };
@@ -230,8 +230,8 @@ impl ExpressionTyping<'_, '_> {
     /// is `E0141`. An argument of type `T` for `Option<T>` is `Some` of it, one of type
     /// `Option<T>` is as it is (§3.2.3, §3.2.10). The binding, one slot per parameter, is kept
     /// per call.
-    pub(in crate::types) fn bind_arguments(&mut self, expr: BodyExpressionId, name: &str, params: &[Ty], required: usize, args: &[BodyArgument], named: &[Option<usize>]) -> Option<()> {
-        let file = self.file_of_expr(expr);
+    pub(in crate::types) fn bind_arguments(&mut self, expr: BodyExpressionId, name: &str, params: &[CheckedType], required: usize, args: &[BodyArgument], named: &[Option<usize>]) -> Option<()> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let mut slots: Vec<Option<BodyExpressionId>> = vec![None; params.len()];
         let mut bound: Vec<(BodyExpressionId, usize)> = Vec::new();
@@ -305,8 +305,8 @@ impl ExpressionTyping<'_, '_> {
     /// `E0180` "expected a function, found `<type>`" for a call whose callee is a value that
     /// hides the function of its name, with a note at that function's declaration (Part I
     /// §3.5.4, L20). The arguments are still inferred, so the one mistake is one diagnostic.
-    fn hidden_function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, hider: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    fn hidden_function_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, hider: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(callee).span;
         let found = self.infer(callee).map_or_else(|| "a value".to_string(), |ty| ty.name(self.state.design));
         let name = self.state.design.declaration_data(hider).name.as_ref().map_or_else(String::new, |name| name.text.clone());
@@ -337,8 +337,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// Check each argument against its parameter, in order. Only a function call binds by name
     /// (`bind_arguments`); the callers of this one take positional arguments.
-    pub(in crate::types) fn apply(&mut self, expr: BodyExpressionId, params: &[Ty], args: &[BodyArgument]) -> Option<()> {
-        let file = self.file_of_expr(expr);
+    pub(in crate::types) fn apply(&mut self, expr: BodyExpressionId, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         if args.len() != params.len() {
             self.arity_mismatch(file, span, params.len(), args);
@@ -353,9 +353,9 @@ impl ExpressionTyping<'_, '_> {
     /// A method call: a built-in the stdlib's own item stands for (`prev`, `cast`, ..), or
     /// a `Deferred` or `Unresolved` one resolved against the Appendix H catalogue on the type of
     /// its receiver, the row recorded (DIG-02). Every other method is `P0001` naming it.
-    pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<Ty> {
+    pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::MethodCall { receiver: recv, method, generics, arguments: args, resolution: res, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         if self.refuse_forward(file, *recv, args) {
@@ -393,7 +393,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`)
         if let Some(bundle) = self.modules().bundle_named_type(*recv) {
-            self.state.result.exprs[recv.index()] = Some(bundle.clone());
+            self.state.result.expressions[recv.index()] = Some(bundle.clone());
             let Some(function) = self.method_of(&bundle, name) else {
                 let message = format!("no method `{name}` on `{}`", bundle.name(self.state.design));
                 self.coded(file, "E0161", method.span, message, "a bundle has the functions of its `impl` and no others");
@@ -402,7 +402,7 @@ impl ExpressionTyping<'_, '_> {
             return self.method_call_of(expr, *recv, &bundle, function, args);
         }
         // §3.1.7: a method of a carrier is the carrier's own (above), then the `impl`s of its nature, then the value's
-        if let Some(carrier @ Ty::Carrier { .. }) = self.modules().carrier_named(*recv)
+        if let Some(carrier @ CheckedType::Carrier { .. }) = self.modules().carrier_named(*recv)
             && let Some(function) = self.method_of(&carrier, name)
         {
             self.infer(*recv)?;
@@ -414,11 +414,11 @@ impl ExpressionTyping<'_, '_> {
 
     /// A method call on a value whose type is `recv_ty`: the methods the bounds of a type parameter give, then those of an
     /// `impl` for the type (the project's, and `std`'s intrinsic ones of Appendix H).
-    fn method_on_value(&mut self, expr: BodyExpressionId, node: &ExpressionNode, recv_ty: Ty, file: FileId) -> Option<Ty> {
+    fn method_on_value(&mut self, expr: BodyExpressionId, node: &ExpressionNode, recv_ty: CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         // §3 rule 9: a value of a type parameter has the methods its bounds give
-        if let Ty::Param(param) = recv_ty {
+        if let CheckedType::Param(param) = recv_ty {
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
@@ -438,7 +438,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
     /// typed from a signature or from the catalogue), or `Break` with the type of a call that is read or refused here.
-    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId) -> ControlFlow<Option<Ty>, Option<Builtin>> {
+    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
         let (recv, name, span) = (*recv, method.text.as_str(), node.span);
         let builtin = match res {
@@ -469,14 +469,14 @@ impl ExpressionTyping<'_, '_> {
 
     /// A method no `impl` gives the type of its receiver: `E0161` naming it (Appendix H rule 1), or `P0001` on a type whose
     /// methods the subset does not close yet, with the arguments typed all the same.
-    pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &Ty, file: FileId) -> Option<Ty> {
+    pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { method, arguments: args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
         let type_name = recv_ty.name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type
         let removed_help = if self.project_defines(name) { None } else { crate::msl::diag::RemovedNames::method_help(name) };
         // a struct or an enum has the project's methods and no others (§3.1.7), so a miss is absent
-        let own_only = matches!(recv_ty, Ty::Struct(_) | Ty::Enum(_));
+        let own_only = matches!(recv_ty, CheckedType::Struct(_) | CheckedType::Enum(_));
         // a carrier method (`changed`, `prev`, ..) is no method of a value's type either (Appendix H rule 1)
         if removed_help.is_some() || own_only || (recv_ty.has_closed_methods() && !self.project_defines(name)) {
             let message = format!("no method `{name}` on `{type_name}`");
@@ -493,8 +493,8 @@ impl ExpressionTyping<'_, '_> {
 
     /// A closure passed where `expected` is the declared type of the parameter. Anywhere else
     /// it is `P0001`: the subset has no type variable to infer its parameters with.
-    pub(super) fn closure(&mut self, expr: BodyExpressionId, expected: &Ty) -> Option<Ty> {
-        let Ty::Fn(declared, result) = expected else { return self.closure_value(expr) };
+    pub(super) fn closure(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> Option<CheckedType> {
+        let CheckedType::Fn(declared, result) = expected else { return self.closure_value(expr) };
         self.closure_typed(expr, declared, Some(result))?;
         Some(expected.clone())
     }
@@ -502,9 +502,9 @@ impl ExpressionTyping<'_, '_> {
     /// A closure whose parameters take `declared`: its body is checked against `result`, or
     /// inferred when `result` is `None` (the rows of Appendix H.3 and H.4 that take a closure,
     /// whose result type is the body's). Gives the type of the body.
-    pub(in crate::types) fn closure_typed(&mut self, expr: BodyExpressionId, declared: &[Ty], result: Option<&Ty>) -> Option<Ty> {
+    pub(in crate::types) fn closure_typed(&mut self, expr: BodyExpressionId, declared: &[CheckedType], result: Option<&CheckedType>) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let BodyExpressionKind::Closure { params, return_type: ret, body, .. } = &node.kind else { return None };
         if params.len() != declared.len() {
             let message = format!("expected a closure of {} parameter(s), found {}", declared.len(), params.len());
@@ -549,7 +549,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
         let found = self.settle_result(file, node.span, found?, returned);
-        self.state.result.exprs[expr.index()] = Some(Ty::Fn(declared.to_vec(), Box::new(found.clone())));
+        self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone())));
         self.record_closure(expr);
         Some(found)
     }
@@ -557,9 +557,9 @@ impl ExpressionTyping<'_, '_> {
     /// The result type of a closure whose result was inferred: its body's, or, when the body
     /// never completes, the type of its first `return`; a `return` of another type than the body's
     /// is a mismatch.
-    fn settle_result(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: Ty, returned: Option<Ty>) -> Ty {
+    fn settle_result(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, returned: Option<CheckedType>) -> CheckedType {
         match returned {
-            Some(returned) if body == Ty::Never => returned,
+            Some(returned) if body == CheckedType::Never => returned,
             Some(returned) if body != returned => {
                 self.mismatch(file, span, &returned, &body);
                 returned

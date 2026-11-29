@@ -7,7 +7,7 @@
 
 
 use piperine_lang::pom::Design;
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 
 /// The sources of the carrier-read tests: a stage whose function reads a carrier.
@@ -103,7 +103,7 @@ fn logic_and_matches_bits_are_typed_over_logic() {
 fn width_is_typed_u32_on_a_concrete_type() {
     // §2: `T::WIDTH` is a const `u32` (US-02 AC 3).
     let t = CheckedSource::standard_local_types(MODE, "let a = bool::WIDTH; let b = u8::WIDTH; let c = i4::WIDTH; let d = f64::WIDTH; let e = Mode::WIDTH;", &["a", "b", "c", "d", "e"]);
-    assert_eq!(t, vec![Ty::UInt(32); 5]);
+    assert_eq!(t, vec![CheckedType::UnsignedInteger(32); 5]);
 }
 
 
@@ -114,10 +114,10 @@ fn the_intrinsics_are_typed_at_the_concrete_type() {
     // `cast` is an `Option<B>` (§22.1.3): `None` when `B` rejects the levels
     let body = "let b = same(3_u8, 4_u8); let c: Option<u2> = cast::<Mode, u2>(Mode::Run); let d = cast::<u8, i8>(3_u8); let e: Option<Mode> = cast(2_u2);";
     let t = CheckedSource::standard_local_types(MODE, body, &["b", "c", "d", "e"]);
-    assert_eq!(t[0], Ty::Bool);
-    assert_eq!(t[1], Ty::Option(Box::new(Ty::UInt(2))));
-    assert_eq!(t[2], Ty::Option(Box::new(Ty::Int(8))));
-    assert!(matches!(&t[3], Ty::Option(inner) if matches!(**inner, Ty::Enum(_))), "{:?}", t[3]);
+    assert_eq!(t[0], CheckedType::Bool);
+    assert_eq!(t[1], CheckedType::Option(Box::new(CheckedType::UnsignedInteger(2))));
+    assert_eq!(t[2], CheckedType::Option(Box::new(CheckedType::Integer(8))));
+    assert!(matches!(&t[3], CheckedType::Option(inner) if matches!(**inner, CheckedType::Enum(_))), "{:?}", t[3]);
 }
 
 #[test]
@@ -125,15 +125,15 @@ fn a_cast_into_a_sequence_that_holds_an_enum_is_typed() {
     // GAPS L58 closed (generics T55): `cast` is the generic function of `std/values.msl`, so a target that is a tuple or an
     // array holding an enum type-checks as an `Option` of it, like any other target (§22.1.3 rule 1)
     let t = CheckedSource::standard_local_types(MODE, "let a = cast::<u4, (Mode, u2)>(5_u4); let b = cast::<u4, [Mode; 2]>(5_u4);", &["a", "b"]);
-    assert!(matches!(&t[0], Ty::Option(inner) if matches!(&**inner, Ty::Tuple(_))), "{:?}", t[0]);
-    assert!(matches!(&t[1], Ty::Option(inner) if matches!(&**inner, Ty::Array(..))), "{:?}", t[1]);
+    assert!(matches!(&t[0], CheckedType::Option(inner) if matches!(&**inner, CheckedType::Tuple(_))), "{:?}", t[0]);
+    assert!(matches!(&t[1], CheckedType::Option(inner) if matches!(&**inner, CheckedType::Array(..))), "{:?}", t[1]);
 }
 
 #[test]
 fn a_project_function_named_like_an_intrinsic_is_an_ordinary_function() {
     // §22 rule 3: a project's own `merge` is not intercepted; it is typed from its signature.
     let t = CheckedSource::standard_local_types("fn merge(a: f64, b: f64) -> f64 { a + b }", "let a = merge(1.0, 2.0);", &["a"]);
-    assert_eq!(t, [Ty::F64]);
+    assert_eq!(t, [CheckedType::F64]);
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn the_types_that_have_a_default() {
     let body = "let outer = Outer::default(); let inner = Inner::default(); let held: Option<u8> = Option::<u8>::default();";
     let src = CheckedSource::source(items, body);
     CheckedSource::assert_clean(&src);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "outer"), Ty::structure(CheckedSource::type_declaration(&src, "Outer")), "`T::default()` has the type `T`");
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "outer"), CheckedType::structure(CheckedSource::type_declaration(&src, "Outer")), "`T::default()` has the type `T`");
     // §22.1.1 rule 2 (EU-07, phase B): `Logic<N>` implements `Default` (all X), so a struct of `Logic` fields derives it
     // and `Logic::default()` is a `Logic<4>` where one is expected
     let logic = CheckedSource::source("#[derive(Default)]\nstruct Bus { wide: Logic<4>, one: Logic }", "let bus = Bus::default(); let wide: Logic<4> = Logic::default();");
@@ -221,7 +221,7 @@ fn a_missing_initial_value_is_e0187_naming_the_carrier() {
         assert!(found[0].1.contains(&format!("`{name}`")) && found[0].1.contains("`Default`"), "{src}: names the carrier and `Default`: {}", found[0].1);
         assert_eq!(found.len(), src.matches(": Bit").count(), "{src}: one error per declaration: {found:?}");
     }
-    // an enum is named bare by `Ty::name`, so no message holds a backtick inside backticks
+    // an enum is named bare by `CheckedType::name`, so no message holds a backtick inside backticks
     let found = CheckedSource::standard_outcome("#[derive(Repr)] enum Mode { Idle, Run }\nmodule Top() { signal m: Bit<Mode>; }");
     assert_eq!(found.first().map(|(code, _)| code.as_str()), Some("E0187"), "{found:?}");
     assert!(found[0].1.contains("its type `Mode` does not implement `Default`"), "the bare type name: {}", found[0].1);

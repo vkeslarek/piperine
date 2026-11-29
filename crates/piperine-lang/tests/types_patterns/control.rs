@@ -5,7 +5,7 @@
 
 
 use piperine_lang::pom::Design;
-use piperine_lang::types::{Ty, Types};
+use piperine_lang::types::{CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -24,7 +24,7 @@ fn let_mut_and_every_compound_operator_type_check() {
     CheckedSource::assert_clean(&src);
     let types = CheckedSource::assignment_types(&src);
     assert_eq!(types.len(), 16, "every assignment is typed: {types:?}");
-    assert!(types.iter().all(|t| *t == Some(Ty::Unit)), "an assignment has the type `()` (§1.5.12): {types:?}");
+    assert!(types.iter().all(|t| *t == Some(CheckedType::Unit)), "an assignment has the type `()` (§1.5.12): {types:?}");
     // a deferred local takes the type of its first assignment and is assigned on both paths
     CheckedSource::assert_clean(&CheckedSource::source("", "let x; let c = true; if c { x = 1.0; } else { x = 2.0; } let y = x + 1.0;"));
     CheckedSource::assert_clean(&CheckedSource::source("", "let x: f64; x = 1.0; let y = x;"));
@@ -301,8 +301,8 @@ const APPLY: &str = "fn h(a: f64, b: f64) -> f64 { a }\nfn apply(f: fn(f64) -> f
 fn a_function_name_is_a_function_value() {
     // §1.2.10: a function's name is a value of type `fn(T..) -> U`, bound, called, passed and chosen.
     let src = CheckedSource::source(APPLY, "let f = h; let r = f(1.0, 2.0); let t = twice(h, 1.0); let u = twice(if true { h } else { h }, 1.0);");
-    assert_eq!(CheckedSource::local_type(&src, "f"), Ty::Fn(vec![Ty::F64, Ty::F64], Box::new(Ty::F64)));
-    assert_eq!(CheckedSource::local_type(&src, "r"), Ty::F64);
+    assert_eq!(CheckedSource::local_type(&src, "f"), CheckedType::Fn(vec![CheckedType::F64, CheckedType::F64], Box::new(CheckedType::F64)));
+    assert_eq!(CheckedSource::local_type(&src, "r"), CheckedType::F64);
     // a call through the value is typed from its signature
     CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let f = h; let r = f(1.0);"), "E0141", "expected 2 argument(s)");
     // a function of another signature is no `fn(f64) -> f64`

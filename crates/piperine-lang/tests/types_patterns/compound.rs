@@ -4,7 +4,7 @@
 
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
-use piperine_lang::types::{Method, Ty};
+use piperine_lang::types::{Method, CheckedType};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::buck::BuckSource;
 
@@ -58,17 +58,17 @@ fn unit_enums_and_their_variants_are_typed() {
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let (mode, fault) = (NamedDeclaration::decl(&design, "Mode", true), NamedDeclaration::decl(&design, "Fault", true));
-    let got: Vec<Ty> = ["m", "f", "same", "other"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::enumeration(mode), Ty::enumeration(fault), Ty::Bool, Ty::Bool]);
-    assert_eq!(Ty::enumeration(mode).name(&design), "Mode");
+    let got: Vec<CheckedType> = ["m", "f", "same", "other"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::enumeration(mode), CheckedType::enumeration(fault), CheckedType::Bool, CheckedType::Bool]);
+    assert_eq!(CheckedType::enumeration(mode).name(&design), "Mode");
 
     // `Severity` of the stdlib, through the prelude.
     let src = "module Top() { }\nanalog for Top { let s = Severity::Warning; let w = s == Severity::Error; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     let severity = design.declarations().into_iter().find(|d| d.name() == Some("Severity") && matches!(d.kind(), DeclarationKind::Enum(_))).expect("std Severity").id();
-    assert_eq!(types.local(NamedDeclaration::decl(&design, "s", false)), Some(&Ty::enumeration(severity)));
-    assert_eq!(types.local(NamedDeclaration::decl(&design, "w", false)), Some(&Ty::Bool));
+    assert_eq!(types.local(NamedDeclaration::decl(&design, "s", false)), Some(&CheckedType::enumeration(severity)));
+    assert_eq!(types.local(NamedDeclaration::decl(&design, "w", false)), Some(&CheckedType::Bool));
 
     // Two enums do not compare, and one without `PartialEq` does not compare at all.
     let (src, d) = CheckedSource::body_diagnostics(&items, "let x = Mode::Off == Fault::Clear;");
@@ -104,10 +104,10 @@ fn option_values_and_their_methods_are_typed() {
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let fault = NamedDeclaration::decl(&design, "Fault", true);
-    let opt = |t: Ty| Ty::Option(Box::new(t));
-    let got: Vec<Ty> = ["a", "b", "c", "f", "g", "s", "n", "u", "v"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
-    assert_eq!(got, [opt(Ty::F64), opt(Ty::UInt(8)), opt(Ty::UInt(8)), opt(Ty::enumeration(fault)), opt(Ty::F64), Ty::Bool, Ty::Bool, Ty::UInt(8), Ty::F64]);
-    assert_eq!(opt(Ty::UInt(8)).name(&design), "Option<u8>");
+    let opt = |t: CheckedType| CheckedType::Option(Box::new(t));
+    let got: Vec<CheckedType> = ["a", "b", "c", "f", "g", "s", "n", "u", "v"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
+    assert_eq!(got, [opt(CheckedType::F64), opt(CheckedType::UnsignedInteger(8)), opt(CheckedType::UnsignedInteger(8)), opt(CheckedType::enumeration(fault)), opt(CheckedType::F64), CheckedType::Bool, CheckedType::Bool, CheckedType::UnsignedInteger(8), CheckedType::F64]);
+    assert_eq!(opt(CheckedType::UnsignedInteger(8)).name(&design), "Option<u8>");
 
     // `None` with nothing to take a type from, and `unwrap_or` of another type, are mismatches.
     let (src, d) = CheckedSource::body_diagnostics("", "let x = None;");
@@ -132,13 +132,13 @@ fn a_tuple_let_names_each_component() {
     let src = CheckedSource::source(&items, body);
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["w", "s", "p", "q", "m", "r", "x", "y"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::Bool, Ty::UInt(8), Ty::F64, Ty::Bool, Ty::UInt(11), Ty::UInt(11), Ty::UInt(8), Ty::UInt(8)]);
+    let got: Vec<CheckedType> = ["w", "s", "p", "q", "m", "r", "x", "y"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::Bool, CheckedType::UnsignedInteger(8), CheckedType::F64, CheckedType::Bool, CheckedType::UnsignedInteger(11), CheckedType::UnsignedInteger(11), CheckedType::UnsignedInteger(8), CheckedType::UnsignedInteger(8)]);
 
     let src = "module Top() { let (a, b) = (2.0, 3.0); }";
     let design = CheckedSource::design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert_eq!([types.local(NamedDeclaration::decl(&design, "a", false)), types.local(NamedDeclaration::decl(&design, "b", false))], [Some(&Ty::F64), Some(&Ty::F64)]);
+    assert_eq!([types.local(NamedDeclaration::decl(&design, "a", false)), types.local(NamedDeclaration::decl(&design, "b", false))], [Some(&CheckedType::F64), Some(&CheckedType::F64)]);
 
     // A tuple is a value anywhere (§1.2.4, composite-values T40): bound whole, destructured from a
     // variable, and a type that is not a tuple is a plain mismatch; a count that differs is a
@@ -174,7 +174,7 @@ fn a_value_for_an_option_parameter_is_some_of_it() {
     let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.implicit_some(argument(*c)))).collect();
     let expected: Vec<(String, bool)> = [("x", true), ("o", false), ("None", false), ("Some(1.0)", false), ("5", true)].iter().map(|(t, s)| (t.to_string(), *s)).collect();
     assert_eq!(read_as_some, expected);
-    assert_eq!(types.ty(argument(calls[4])), Some(&Ty::UInt(8)), "the literal takes the payload's type");
+    assert_eq!(types.value_type(argument(calls[4])), Some(&CheckedType::UnsignedInteger(8)), "the literal takes the payload's type");
 
     // A value of another type is a mismatch naming the parameter's type.
     let (src, d) = CheckedSource::body_diagnostics(items, "let a = pick(true);");
@@ -198,8 +198,8 @@ fn match_is_typed_over_enums_bools_integers_and_options() {
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     let (mode, fault) = (NamedDeclaration::decl(&design, "Mode", true), NamedDeclaration::decl(&design, "Fault", true));
-    let got: Vec<Ty> = ["m", "s", "b", "i", "fo", "g", "h", "x"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::enumeration(mode), Ty::UInt(8), Ty::F64, Ty::Int(32), Ty::Int(32), Ty::enumeration(fault), Ty::UInt(9), Ty::enumeration(fault)]);
+    let got: Vec<CheckedType> = ["m", "s", "b", "i", "fo", "g", "h", "x"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::enumeration(mode), CheckedType::UnsignedInteger(8), CheckedType::F64, CheckedType::Integer(32), CheckedType::Integer(32), CheckedType::enumeration(fault), CheckedType::UnsignedInteger(9), CheckedType::enumeration(fault)]);
 
     // DIG-01 AC 2, the `match` arm position: a bare literal arm takes the type of the first arm
     // that is not one (`9` is a `u9`, written before `w`).
@@ -207,7 +207,7 @@ fn match_is_typed_over_enums_bools_integers_and_options() {
         .map(|i| piperine_lang::pom::BodyExpressionId(i as u32))
         .find(|e| matches!(&design.expression_node(*e).kind, piperine_lang::pom::BodyExpressionKind::Literal(_)) && &src[design.expression_node(*e).span.range()] == "9")
         .expect("the literal 9");
-    assert_eq!(types.literal(lit), Some(&Ty::UInt(9)));
+    assert_eq!(types.literal(lit), Some(&CheckedType::UnsignedInteger(9)));
 
     // §1 rule 14: a name that resolves to a constant is a path pattern and binds nothing; a name
     // that resolves to nothing binds, at any depth (§1.6.2).
@@ -281,8 +281,8 @@ fn if_let_some_binds_the_payload() {
     let src = CheckedSource::source(&SupervisorItems::source(), "let s = setpoint_next(None, 100); let o: Option<f64> = Some(1.5); let y = if let Some(v) = o { v * 2.0 } else { 0.0 };");
     let design = CheckedSource::design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    let got: Vec<Ty> = ["s", "y", "v", "d"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
-    assert_eq!(got, [Ty::UInt(8), Ty::F64, Ty::F64, Ty::UInt(8)]);
+    let got: Vec<CheckedType> = ["s", "y", "v", "d"].iter().map(|n| types.local(NamedDeclaration::decl(&design, n, false)).cloned().expect("typed")).collect();
+    assert_eq!(got, [CheckedType::UnsignedInteger(8), CheckedType::F64, CheckedType::F64, CheckedType::UnsignedInteger(8)]);
 
     // The value must be an `Option`; the pattern must be `Some(p)`.
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 1.0; let y = if let Some(v) = x { v } else { 0.0 };");
@@ -297,21 +297,21 @@ fn if_let_some_binds_the_payload() {
 fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // CAT-03 (Appendix H.3 and H.4): the rows, each with its signature. A closure takes the
     // payload as its parameter and its body's type is the result's.
-    let opt = |t: Ty| Ty::Option(Box::new(t));
-    let rows: [(&str, Method, Ty); 12] = [
-        ("o.unwrap()", Method::Unwrap, Ty::UInt(8)),
-        ("o.expect(\"it is there\")", Method::Expect, Ty::UInt(8)),
-        ("o.unwrap_or(4)", Method::UnwrapOr, Ty::UInt(8)),
-        ("o.unwrap_or_else(|| 4)", Method::UnwrapOrElse, Ty::UInt(8)),
-        ("o.map(|x| x + 1)", Method::Map, opt(Ty::UInt(8))),
-        ("o.map(|x| 2.5)", Method::Map, opt(Ty::F64)),
-        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", Method::AndThen, opt(Ty::F64)),
-        ("o.or(p)", Method::Or, opt(Ty::UInt(8))),
-        ("o.is_some()", Method::IsSome, Ty::Bool),
-        ("o.is_none()", Method::IsNone, Ty::Bool),
-        ("c.then(|| 2.5)", Method::Then, opt(Ty::F64)),
+    let opt = |t: CheckedType| CheckedType::Option(Box::new(t));
+    let rows: [(&str, Method, CheckedType); 12] = [
+        ("o.unwrap()", Method::Unwrap, CheckedType::UnsignedInteger(8)),
+        ("o.expect(\"it is there\")", Method::Expect, CheckedType::UnsignedInteger(8)),
+        ("o.unwrap_or(4)", Method::UnwrapOr, CheckedType::UnsignedInteger(8)),
+        ("o.unwrap_or_else(|| 4)", Method::UnwrapOrElse, CheckedType::UnsignedInteger(8)),
+        ("o.map(|x| x + 1)", Method::Map, opt(CheckedType::UnsignedInteger(8))),
+        ("o.map(|x| 2.5)", Method::Map, opt(CheckedType::F64)),
+        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", Method::AndThen, opt(CheckedType::F64)),
+        ("o.or(p)", Method::Or, opt(CheckedType::UnsignedInteger(8))),
+        ("o.is_some()", Method::IsSome, CheckedType::Bool),
+        ("o.is_none()", Method::IsNone, CheckedType::Bool),
+        ("c.then(|| 2.5)", Method::Then, opt(CheckedType::F64)),
         // An unsuffixed integer literal with no position to take a type from is an `i32`.
-        ("c.then_some(7)", Method::ThenSome, opt(Ty::Int(32))),
+        ("c.then_some(7)", Method::ThenSome, opt(CheckedType::Integer(32))),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let o: Option<u8> = Some(3); let p: Option<u8> = None; let c = 2.0 > 1.0; {lets}"));

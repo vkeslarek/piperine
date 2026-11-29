@@ -72,7 +72,7 @@ impl AnalogLowering<'_, '_, '_> {
             let BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } = &self.state.design.statement_node(*statement).kind else { continue };
             let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(*pat).kind else { continue };
             let (binding, init) = (*binding, *init);
-            if matches!(self.typed_local(binding), Some(crate::types::Ty::Node(_) | crate::types::Ty::AnyNode)) {
+            if matches!(self.typed_local(binding), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
                 within.nodes.insert(binding, init);
             } else if let Ok(value) = self.state.consts.value(init, &within.bindings) {
                 within.bindings.bind(binding, value);

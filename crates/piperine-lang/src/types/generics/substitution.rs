@@ -12,7 +12,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamD
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{Bound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
-use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, Ty};
+use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -31,7 +31,7 @@ impl Substitution {
     pub fn of(signature: &GenericSignature, arguments: &[GenericValue]) -> Substitution {
         let mut substitution = Substitution::new();
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
-            substitution.bind(parameter.decl, argument.clone());
+            substitution.bind(parameter.declaration, argument.clone());
         }
         substitution
     }
@@ -58,35 +58,35 @@ impl Substitution {
 
     /// `ty` with every bound parameter replaced, through every part of the type (a generic
     /// argument and an array length included).
-    pub fn apply(&self, ty: &Ty) -> Ty {
+    pub fn apply(&self, ty: &CheckedType) -> CheckedType {
         match ty {
-            Ty::Param(parameter) => match self.get(*parameter) {
+            CheckedType::Param(parameter) => match self.get(*parameter) {
                 Some(GenericValue::Type(replacement)) => replacement.clone(),
                 _ => ty.clone(),
             },
-            Ty::Fn(params, ret) => Ty::Fn(params.iter().map(|p| self.apply(p)).collect(), Box::new(self.apply(ret))),
-            Ty::Option(inner) => Ty::Option(Box::new(self.apply(inner))),
-            Ty::Tuple(items) => Ty::Tuple(items.iter().map(|item| self.apply(item)).collect()),
-            Ty::Carrier { nature, value } => Ty::Carrier { nature: self.replaced_nature(*nature), value: Box::new(self.apply(value)) },
-            Ty::Struct(nominal) => Ty::Struct(self.apply_nominal(nominal)),
-            Ty::Enum(nominal) => Ty::Enum(self.apply_nominal(nominal)),
-            Ty::Module(nominal) => Ty::Module(self.apply_nominal(nominal)),
-            Ty::Array(element, length) => Ty::Array(Box::new(self.apply(element)), self.apply_length(length)),
-            Ty::Range { element, iterable } => Ty::Range { element: Box::new(self.apply(element)), iterable: *iterable },
-            Ty::Iterator { element, reversible } => Ty::Iterator { element: Box::new(self.apply(element)), reversible: *reversible },
-            Ty::GenericInteger { signed, width } => match self.apply_term(width) {
-                ConstTerm::Value(n @ 1..=4_294_967_295) if *signed => Ty::Int(n as u32),
-                ConstTerm::Value(n @ 1..=4_294_967_295) => Ty::UInt(n as u32),
-                replaced => Ty::GenericInteger { signed: *signed, width: replaced },
+            CheckedType::Fn(params, ret) => CheckedType::Fn(params.iter().map(|p| self.apply(p)).collect(), Box::new(self.apply(ret))),
+            CheckedType::Option(inner) => CheckedType::Option(Box::new(self.apply(inner))),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.apply(item)).collect()),
+            CheckedType::Carrier { nature, value } => CheckedType::Carrier { nature: self.replaced_nature(*nature), value: Box::new(self.apply(value)) },
+            CheckedType::Struct(nominal) => CheckedType::Struct(self.apply_nominal(nominal)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(self.apply_nominal(nominal)),
+            CheckedType::Module(nominal) => CheckedType::Module(self.apply_nominal(nominal)),
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.apply(element)), self.apply_length(length)),
+            CheckedType::Range { element, iterable } => CheckedType::Range { element: Box::new(self.apply(element)), iterable: *iterable },
+            CheckedType::Iterator { element, reversible } => CheckedType::Iterator { element: Box::new(self.apply(element)), reversible: *reversible },
+            CheckedType::GenericInteger { signed, width } => match self.apply_term(width) {
+                ConstTerm::Value(n @ 1..=4_294_967_295) if *signed => CheckedType::Integer(n as u32),
+                ConstTerm::Value(n @ 1..=4_294_967_295) => CheckedType::UnsignedInteger(n as u32),
+                replaced => CheckedType::GenericInteger { signed: *signed, width: replaced },
             },
-            Ty::GenericFloat { width } => match self.apply_term(width) {
-                ConstTerm::Value(n) => u32::try_from(n).ok().and_then(Ty::float).unwrap_or(Ty::GenericFloat { width: ConstTerm::Value(n) }),
-                replaced => Ty::GenericFloat { width: replaced },
+            CheckedType::GenericFloat { width } => match self.apply_term(width) {
+                ConstTerm::Value(n) => u32::try_from(n).ok().and_then(CheckedType::float).unwrap_or(CheckedType::GenericFloat { width: ConstTerm::Value(n) }),
+                replaced => CheckedType::GenericFloat { width: replaced },
             },
             // the node of a nature parameter an enclosing generic passed on (`Tran::<W>` inside `Tgate<W>`) follows the parameter
-            Ty::Node(nature) => Ty::Node(self.replaced_nature(*nature)),
-            Ty::Record(record) => Ty::Record(self.apply_record(record)),
-            Ty::F64 | Ty::F32 | Ty::F16 | Ty::F128 | Ty::Bool | Ty::Unit | Ty::AnyNode | Ty::UInt(_) | Ty::Int(_) | Ty::Event | Ty::Str | Ty::Never => ty.clone(),
+            CheckedType::Node(nature) => CheckedType::Node(self.replaced_nature(*nature)),
+            CheckedType::Record(record) => CheckedType::Record(self.apply_record(record)),
+            CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::Unit | CheckedType::AnyNode | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Event | CheckedType::Str | CheckedType::Never => ty.clone(),
         }
     }
 
@@ -95,11 +95,11 @@ impl Substitution {
     fn apply_record(&self, record: &RecordType) -> RecordType {
         let mut fields: Vec<RecordField> = record.fields.iter().map(|field| RecordField { name: field.name.clone(), value_type: self.apply(&field.value_type) }).collect();
         let forward = match record.forward.map(|parameter| (parameter, self.get(parameter))) {
-            Some((_, Some(GenericValue::Type(Ty::Record(given))))) => {
+            Some((_, Some(GenericValue::Type(CheckedType::Record(given))))) => {
                 fields.extend(given.fields.iter().cloned());
                 given.forward
             }
-            Some((_, Some(GenericValue::Type(Ty::Param(outer))))) => Some(*outer),
+            Some((_, Some(GenericValue::Type(CheckedType::Param(outer))))) => Some(*outer),
             Some((parameter, _)) => Some(parameter),
             None => None,
         };
@@ -110,7 +110,7 @@ impl Substitution {
     /// node or carrier it was given, or the parameter of an enclosing generic that stands for it.
     fn replaced_nature(&self, nature: DeclarationId) -> DeclarationId {
         match self.get(nature) {
-            Some(GenericValue::Type(Ty::Node(given) | Ty::Carrier { nature: given, .. } | Ty::Param(given))) => *given,
+            Some(GenericValue::Type(CheckedType::Node(given) | CheckedType::Carrier { nature: given, .. } | CheckedType::Param(given))) => *given,
             _ => nature,
         }
     }
@@ -132,12 +132,12 @@ impl Substitution {
                 _ => term.clone(),
             },
             // `T::WIDTH` follows `T` to the parameter it is replaced by; a concrete type's width is read
-            // where the instantiation is made (`Ty::levels`)
+            // where the instantiation is made (`CheckedType::levels`)
             ConstTerm::Width(parameter) => match self.get(*parameter) {
-                Some(GenericValue::Type(Ty::Param(replacement))) => ConstTerm::Width(*replacement),
+                Some(GenericValue::Type(CheckedType::Param(replacement))) => ConstTerm::Width(*replacement),
                 _ => term.clone(),
             },
-            ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expr(_) => term.clone(),
+            ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),
         }
     }
 
@@ -167,7 +167,7 @@ impl Substitution {
 
     /// The type and the arguments of a nominal type with every bound parameter replaced.
     fn apply_nominal(&self, nominal: &Nominal) -> Nominal {
-        Nominal { decl: nominal.decl, arguments: nominal.arguments.iter().map(|argument| self.apply_value(argument)).collect() }
+        Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.apply_value(argument)).collect() }
     }
 }
 
@@ -175,21 +175,21 @@ impl GenericsSolver<'_, '_> {
     /// The type a written use of the generic struct or enum `decl` is (`Pair<f64>`, `Maybe<T>`):
     /// its list held to §3.8, the arguments counted (`E0187`), each lowered by the kind of its
     /// parameter, an omitted one taken from the default (§3.8.7). `None` when one is refused.
-    pub(in crate::types) fn generic_nominal(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn generic_nominal(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         let arguments = self.written_arguments(path, decl, file, span)?;
         // the declaration is typed over its own parameters once, for every use (fields, derives, E0186)
         let declared = if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { self.expressions().enum_type(decl, file, span) } else { self.expressions().struct_type(decl, file, span) };
         declared?;
         self.arguments_have_repr(decl, &arguments, file, span)?;
-        let nominal = Nominal { decl, arguments };
-        Some(if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { Ty::Enum(nominal) } else { Ty::Struct(nominal) })
+        let nominal = Nominal { declaration: decl, arguments };
+        Some(if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(nominal) } else { CheckedType::Struct(nominal) })
     }
 
     /// The type `G<2>` of a template of the generic module `decl` written at `path` (§8.4.3): its arguments, a left-out one its
     /// default, each satisfying its bounds. `None` after a diagnostic (`E0187` for the wrong number of arguments).
-    pub(in crate::types) fn generic_module_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn generic_module_type(&mut self, path: PathId, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         let arguments = self.written_arguments(path, decl, file, span)?;
-        Some(Ty::Module(Nominal { decl, arguments }))
+        Some(CheckedType::Module(Nominal { declaration: decl, arguments }))
     }
 
     /// The generic arguments of the generic item `decl` written at `path`, a left-out one its default, each satisfying its bounds
@@ -210,7 +210,7 @@ impl GenericsSolver<'_, '_> {
                 Some(node) => self.generic_argument(parameter, node, file)?,
                 None => self.default_argument(parameter, &substitution, file)?,
             };
-            substitution.bind(parameter.decl, value.clone());
+            substitution.bind(parameter.declaration, value.clone());
             arguments.push(value);
         }
         self.arguments_satisfy_bounds(&signature, &arguments, decl, file, span)?;
@@ -227,10 +227,10 @@ impl GenericsSolver<'_, '_> {
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {
             let GenericValue::Type(ty) = argument else { continue };
             for bound in &parameter.bounds {
-                if let (Bound::Callable { inputs, .. }, Ty::Module(module)) = (bound, ty) {
+                if let (Bound::Callable { inputs, .. }, CheckedType::Module(module)) = (bound, ty) {
                     // §8.4.5: a template of a module whose ports have the types of `P`
                     satisfied &= self.module_fits_callable(module, &parameter.name, inputs, file, span);
-                } else if matches!(bound, Bound::Callable { .. }) && !matches!(ty, Ty::Param(_)) {
+                } else if matches!(bound, Bound::Callable { .. }) && !matches!(ty, CheckedType::Param(_)) {
                     self.refuse_with(file, span, GenericsForm::TemplateParameterOfBoundedByFn, [parameter.name.to_string(), item_name.to_string()]);
                     satisfied = false;
                 } else if !BoundCheck::new(self).satisfies(ty, bound) {
@@ -340,7 +340,7 @@ impl GenericsSolver<'_, '_> {
                     return Some(ConstTerm::Param(parameter));
                 }
             }
-            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expr(expr)),
+            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expression(expr)),
             _ => {}
         }
         if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
@@ -348,7 +348,7 @@ impl GenericsSolver<'_, '_> {
         }
         // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
         if self.reads_module_param(expr) {
-            return Some(ConstTerm::Expr(expr));
+            return Some(ConstTerm::Expression(expr));
         }
         let what = self.expressions().expression_name(expr);
         self.coded(file, "E0188", node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");

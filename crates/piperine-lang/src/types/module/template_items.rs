@@ -9,7 +9,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, Resolution};
 
 use super::ModuleTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
     /// The read through a template `expr` stands for, typed yet or not: the read itself (`c0.cs`, an item the resolver could not
@@ -33,20 +33,20 @@ impl ModuleTyping<'_, '_> {
     /// Gives the read through a template `expr` stands for the type `expected` the context wants of it, when that is a value
     /// type: recorded for the elaborator, and the `let` bound to it takes it too. `false` when `expr` is no such read or the
     /// context wants a node (the read then stays a node).
-    pub(in crate::types) fn fix_template_read(&mut self, expr: BodyExpressionId, expected: &Ty) -> bool {
+    pub(in crate::types) fn fix_template_read(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
         let Some(read) = self.template_read_of(expr) else { return false };
         if !expected.is_value() {
             return false;
         }
         if let Some(binding) = self.state.modules.open_template_reads.remove(&read) {
             let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            let (file, span) = (self.file_of_expr(read), self.state.design.expression_node(read).span);
+            let (file, span) = (self.file_of_expression(read), self.state.design.expression_node(read).span);
             self.coded(file, "E0332", span, format!("the `let` `{name}` reads its own name through a value of its child (§8.2.16)"), "a `let` that reads itself");
             self.state.values.poison(binding);
             return true;
         }
         self.state.result.template_items.insert(read, expected.clone());
-        self.state.result.exprs[read.index()] = Some(expected.clone());
+        self.state.result.expressions[read.index()] = Some(expected.clone());
         if let Some(local) = self.template_local_of(expr) {
             self.state.modules.template_locals.remove(&local);
             self.state.result.locals.insert(local, expected.clone());
@@ -88,7 +88,7 @@ impl ModuleTyping<'_, '_> {
             .collect();
         let unread: Vec<BodyExpressionId> = self.state.modules.template_locals.iter().filter(|(local, _)| !named.contains(local)).map(|(_, read)| *read).collect();
         for read in unread {
-            let (file, span) = (self.file_of_expr(read), self.state.design.expression_node(read).span);
+            let (file, span) = (self.file_of_expression(read), self.state.design.expression_node(read).span);
             self.report_untyped_template_read(file, span);
         }
     }
@@ -110,7 +110,7 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn untyped_template_operand(&mut self, operand: BodyExpressionId) -> bool {
         let Some(read) = self.template_read_of(operand) else { return false };
         self.expressions().infer(operand);
-        let (file, span) = (self.file_of_expr(read), self.state.design.expression_node(read).span);
+        let (file, span) = (self.file_of_expression(read), self.state.design.expression_node(read).span);
         self.report_untyped_template_read(file, span);
         true
     }
@@ -131,7 +131,7 @@ impl ModuleTyping<'_, '_> {
         }
         let Some(read) = self.state.modules.template_reads.iter().copied().find(|read| {
             let at = self.state.design.expression_node(*read).span;
-            self.file_of_expr(*read) == file && span.start <= at.start && at.end <= span.end
+            self.file_of_expression(*read) == file && span.start <= at.start && at.end <= span.end
         }) else {
             return false;
         };

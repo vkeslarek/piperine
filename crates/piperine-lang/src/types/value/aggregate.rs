@@ -2,7 +2,7 @@
 //! that build and read them: struct expressions, field access, tuple and array expressions,
 //! indexing.
 //!
-//! A `struct` is a nominal value type ([`Ty::Struct`]): its fields are typed once, on first use,
+//! A `struct` is a nominal value type ([`CheckedType::Struct`]): its fields are typed once, on first use,
 //! into [`FieldType`]s kept in `Types::layouts`. A type that contains itself, directly or
 //! through structs, enums, tuples, arrays and `Option`, is `E0186` (§1.3.8).
 
@@ -12,7 +12,7 @@ use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, Resolution, TypeId};
 
 use super::ExpressionTyping;
-use crate::types::{ConstTerm, Length, Nominal, Ty};
+use crate::types::{ConstTerm, Length, Nominal, CheckedType};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,24 +20,24 @@ pub struct FieldType {
     /// The field's name; `None` for a positional field.
     pub name: Option<String>,
     /// The field's declaration.
-    pub decl: DeclarationId,
+    pub declaration: DeclarationId,
     /// The field's type.
-    pub ty: Ty,
+    pub value_type: CheckedType,
 }
 
 impl ExpressionTyping<'_, '_> {
     // ---- types as written ------------------------------------------------------------------
 
-    /// The type of the struct `decl` named at `span` of `file`: [`Ty::Struct`] once its fields are
+    /// The type of the struct `decl` named at `span` of `file`: [`CheckedType::Struct`] once its fields are
     /// typed, else a diagnostic and `None` (a bundle is outside the subset, a duplicate field or a
     /// self-containing type is `E0186`). A generic struct is typed over its own parameters; its uses
     /// carry the arguments (`generic_nominal`).
-    pub(in crate::types) fn struct_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+    pub(in crate::types) fn struct_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         if self.state.values.broken.contains(&decl) {
             return None;
         }
         if self.state.result.layouts.contains_key(&decl) {
-            return Some(Ty::structure(decl));
+            return Some(CheckedType::structure(decl));
         }
         if self.state.values.declaring.contains(&decl) {
             return self.cyclic_type(decl, file, span);
@@ -46,7 +46,7 @@ impl ExpressionTyping<'_, '_> {
         let declared = self.declare_struct(decl, file, span);
         self.state.values.declaring.remove(&decl);
         if declared {
-            Some(Ty::structure(decl))
+            Some(CheckedType::structure(decl))
         } else {
             self.state.values.broken.insert(decl);
             None
@@ -54,9 +54,9 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A type met again while its own fields are being typed: `E0186` (§1.3.8).
-    pub(super) fn cyclic_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+    pub(super) fn cyclic_type(&mut self, decl: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         let kind = &self.state.design.declaration_data(decl).kind;
-        let ty = if matches!(kind, DeclarationKind::Enum(_)) { Ty::enumeration(decl) } else { Ty::structure(decl) };
+        let ty = if matches!(kind, DeclarationKind::Enum(_)) { CheckedType::enumeration(decl) } else { CheckedType::structure(decl) };
         let name = ty.name(self.state.design);
         self.coded(file, "E0186", span, format!("{name} contains itself: a value has a fixed size and there is no indirection (§1.3.8)"), "contains itself");
         None
@@ -99,7 +99,7 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             }
             match self.lower_type(data.value_type) {
-                Some(ty) if self.is_field_type(&ty) => fields.push(FieldType { name, decl: child, ty }),
+                Some(ty) if self.is_field_type(&ty) => fields.push(FieldType { name, declaration: child, value_type: ty }),
                 Some(ty) => {
                     let what = ty.name(self.state.design);
                     self.refuse_with(field.file, field.span, ValueForm::FieldOfTypeInValueType, [what.to_string()]);
@@ -115,13 +115,13 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Whether a value type may be held by a field: what a value is (§1.2).
-    fn is_field_type(&self, ty: &Ty) -> bool {
+    fn is_field_type(&self, ty: &CheckedType) -> bool {
         ty.is_value()
     }
 
     /// `(A, B)` and `(A,)` (§1.2.4).
-    pub(in crate::types) fn tuple_type(&mut self, items: &[TypeId]) -> Option<Ty> {
-        let types: Option<Vec<Ty>> = items.iter().map(|t| self.lower_type(*t)).collect();
+    pub(in crate::types) fn tuple_type(&mut self, items: &[TypeId]) -> Option<CheckedType> {
+        let types: Option<Vec<CheckedType>> = items.iter().map(|t| self.lower_type(*t)).collect();
         let types = types?;
         for (ty, node) in types.iter().zip(items) {
             if !ty.is_value() {
@@ -130,24 +130,24 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         }
-        Some(Ty::Tuple(types))
+        Some(CheckedType::Tuple(types))
     }
 
     /// `[T; N]` (§1.2.5): `N` is a const expression the checker folds, else `E0188`; one that reads a module
     /// param stays an expression the elaborator folds per body variant (§8.1.2, QC2).
-    pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: TypeId, len: BodyExpressionId) -> Option<Ty> {
+    pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: TypeId, len: BodyExpressionId) -> Option<CheckedType> {
         let element = self.lower_type(elem);
         let length = self.array_length(file, span, len)?;
         let element = element?;
-        // an array of carriers or of nodes (CV-23): `Ty::Array` over a `Carrier` or a `Node` element, which no value is
+        // an array of carriers or of nodes (CV-23): `CheckedType::Array` over a `Carrier` or a `Node` element, which no value is
         if element.is_carrier_element() {
-            return Some(Ty::Array(Box::new(element), length));
+            return Some(CheckedType::Array(Box::new(element), length));
         }
-        if !element.is_value() && !matches!(element, Ty::Module(_)) {
+        if !element.is_value() && !matches!(element, CheckedType::Module(_)) {
             self.checker.refuse_with(file, span, ValueForm::ArrayOf, [element.name(self.checker.state.design).to_string()]);
             return None;
         }
-        Some(Ty::Array(Box::new(element), length))
+        Some(CheckedType::Array(Box::new(element), length))
     }
 
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a
@@ -168,7 +168,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         self.infer(len)?;
-        Some(Length::Generic(ConstTerm::Expr(len)))
+        Some(Length::Generic(ConstTerm::Expression(len)))
     }
 
     /// The length `[T; N]` or `[T; N + 1]` writes when it names const parameters (§3.8.3, D14): a
@@ -180,7 +180,7 @@ impl ExpressionTyping<'_, '_> {
             None if let Some(parameter) = self.generics().width_parameter_of(len) => Some(Length::Generic(ConstTerm::Width(parameter))),
             None if self.generics().mentions_generic_parameter(len) => {
                 self.generics().defer_constant(len);
-                Some(Length::Generic(ConstTerm::Expr(len)))
+                Some(Length::Generic(ConstTerm::Expression(len)))
             }
             None => None,
         }
@@ -197,9 +197,9 @@ impl ExpressionTyping<'_, '_> {
     /// `P { x: 1.0, y }`, `Tx::Data { n: 3 }` (§1.3.3): every field named once, in any order, each
     /// checked against the field's type. A field left out, named twice or not in the type is
     /// `E0186` naming it.
-    pub(super) fn struct_expression(&mut self, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer]) -> Option<Ty> {
+    pub(super) fn struct_expression(&mut self, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let Some(Resolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
             self.refuse(file, node.span, ValueForm::StructExpressionOfNameThatIsNo);
             return None;
@@ -226,7 +226,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let (ty, layout) = self.generics().close_constructor(expr, open, declared, &values, file, node.span)?;
         for (position, value) in &values {
-            self.check(*value, &layout[*position].ty);
+            self.check(*value, &layout[*position].value_type);
         }
         let left_out: Vec<String> = layout.iter().filter_map(|f| f.name.as_deref()).filter(|n| !seen.contains(n)).map(|n| format!("`{n}`")).collect();
         if !left_out.is_empty() {
@@ -238,7 +238,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The type a struct, a tuple struct or a variant constructs, with the declaration that owns
     /// its fields.
-    pub(in crate::types) fn constructed_type(&mut self, target: DeclarationId, file: FileId, span: Span) -> Option<(Ty, DeclarationId)> {
+    pub(in crate::types) fn constructed_type(&mut self, target: DeclarationId, file: FileId, span: Span) -> Option<(CheckedType, DeclarationId)> {
         match &self.state.design.declaration_data(target).kind {
             DeclarationKind::Struct(structure) if structure.is_intrinsic() => {
                 let name = self.state.design.declaration_data(target).name.as_ref().map_or_else(String::new, |name| name.text.clone());
@@ -259,9 +259,9 @@ impl ExpressionTyping<'_, '_> {
 
     /// `P(1.0, 2.0)`, `Tx::Data(3)` (§1.3.3, §1.3.6): a tuple struct or a variant with positional
     /// fields built by a call; each argument is checked against its field.
-    pub(super) fn constructor_call(&mut self, expr: BodyExpressionId, target: DeclarationId, args: &[BodyArgument]) -> Option<Ty> {
+    pub(super) fn constructor_call(&mut self, expr: BodyExpressionId, target: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let (open, owner) = self.constructed_type(target, file, node.span)?;
         let declared = self.fields_of(owner)?;
         if declared.iter().any(|f| f.name.is_some()) {
@@ -283,14 +283,14 @@ impl ExpressionTyping<'_, '_> {
                 self.refuse(file, arg.span, ValueForm::NamedArgumentOfConstructor);
                 continue;
             }
-            self.check(arg.value, &field.ty);
+            self.check(arg.value, &field.value_type);
         }
         Some(ty)
     }
 
     /// A struct or a variant named as a value: a unit one is its value, any other is a
     /// constructor that only a call or a struct expression uses.
-    pub(super) fn constructor_value(&mut self, expr: BodyExpressionId, target: DeclarationId, file: FileId, span: Span) -> Option<Ty> {
+    pub(super) fn constructor_value(&mut self, expr: BodyExpressionId, target: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
         let (open, owner) = self.constructed_type(target, file, span)?;
         let declared = self.fields_of(owner)?;
         let (ty, layout) = self.generics().close_constructor(expr, open, declared, &[], file, span)?;
@@ -306,33 +306,33 @@ impl ExpressionTyping<'_, '_> {
 
     /// `s.x` and `t.0` (§1.3.4): the type of the field, or `E0186`
     /// naming the field a type does not have.
-    pub(in crate::types) fn field_of_value(&mut self, expr: BodyExpressionId, receiver: BodyExpressionId, name: &Name) -> Option<Ty> {
+    pub(in crate::types) fn field_of_value(&mut self, expr: BodyExpressionId, receiver: BodyExpressionId, name: &Name) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let found = self.infer(receiver)?;
         match &found {
-            Ty::Struct(Nominal { decl, .. }) => {
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
                 let layout = self.generics().instance_layout(*decl, &found)?;
                 let named = match name.text.parse::<usize>() {
                     Ok(position) => layout.get(position).filter(|f| f.name.is_none()),
                     Err(_) => layout.iter().find(|f| f.name.as_deref() == Some(name.text.as_str())),
                 };
                 match named {
-                    Some(field) => Some(field.ty.clone()),
+                    Some(field) => Some(field.value_type.clone()),
                     None => self.no_field(file, node.span, &found, name),
                 }
             }
-            Ty::Tuple(items) => match name.text.parse::<usize>().ok().and_then(|i| items.get(i)) {
+            CheckedType::Tuple(items) => match name.text.parse::<usize>().ok().and_then(|i| items.get(i)) {
                 Some(ty) => Some(ty.clone()),
                 None => self.no_field(file, node.span, &found, name),
             },
-            Ty::Module(_) => None,
+            CheckedType::Module(_) => None,
             other => self.no_field(file, node.span, other, name),
         }
     }
 
     /// `E0186`: a field access or tuple index the type does not have (§1.3.4).
-    fn no_field(&mut self, file: FileId, span: Span, ty: &Ty, name: &Name) -> Option<Ty> {
+    fn no_field(&mut self, file: FileId, span: Span, ty: &CheckedType, name: &Name) -> Option<CheckedType> {
         let of = ty.name(self.state.design);
         self.coded(file, "E0186", span, format!("{of} has no field `{}` (§1.3.4)", name.text), "no such field");
         None
@@ -342,12 +342,12 @@ impl ExpressionTyping<'_, '_> {
 
     /// `(a, b)`, `(a,)` and `()` (§1.2.4): a tuple of the items' types, each item checked against
     /// the matching field of `expected` when the position gives a tuple.
-    pub(super) fn tuple_expression(&mut self, items: &[BodyExpressionId], expected: Option<&Ty>) -> Option<Ty> {
+    pub(super) fn tuple_expression(&mut self, items: &[BodyExpressionId], expected: Option<&CheckedType>) -> Option<CheckedType> {
         if items.is_empty() {
-            return Some(Ty::Unit);
+            return Some(CheckedType::Unit);
         }
-        let wanted: Option<&Vec<Ty>> = match expected {
-            Some(Ty::Tuple(types)) if types.len() == items.len() => Some(types),
+        let wanted: Option<&Vec<CheckedType>> = match expected {
+            Some(CheckedType::Tuple(types)) if types.len() == items.len() => Some(types),
             _ => None,
         };
         let mut types = Vec::new();
@@ -363,7 +363,7 @@ impl ExpressionTyping<'_, '_> {
             match ty {
                 Some(ty) if ty.is_value() => types.push(ty),
                 Some(ty) => {
-                    let file = self.file_of_expr(*item);
+                    let file = self.file_of_expression(*item);
                     let span = self.state.design.expression_node(*item).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideTuple, [ty.name(self.checker.state.design).to_string()]);
                     typed = false;
@@ -371,18 +371,18 @@ impl ExpressionTyping<'_, '_> {
                 None => typed = false,
             }
         }
-        typed.then(|| Ty::Tuple(types))
+        typed.then(|| CheckedType::Tuple(types))
     }
 
     // ---- arrays ----------------------------------------------------------------------------
 
     /// `[a, b, c]` (§1.2.5): one element type, taken from `expected` or from the first item that
     /// does not wait for another's type. An empty array has no element type of its own (`E0181`).
-    pub(super) fn array_expression(&mut self, expr: BodyExpressionId, items: &[BodyExpressionId], expected: Option<&Ty>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn array_expression(&mut self, expr: BodyExpressionId, items: &[BodyExpressionId], expected: Option<&CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let element = match expected {
-            Some(Ty::Array(element, _)) => Some((**element).clone()),
+            Some(CheckedType::Array(element, _)) => Some((**element).clone()),
             _ => None,
         };
         let element = match (element, items) {
@@ -395,7 +395,7 @@ impl ExpressionTyping<'_, '_> {
                 let first = items.iter().copied().find(|i| !self.integer_literal_waits(*i)).unwrap_or(items[0]);
                 let ty = self.infer(first)?;
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88)
-                if !ty.is_value() && !matches!(ty, Ty::Module(_)) {
+                if !ty.is_value() && !matches!(ty, CheckedType::Module(_)) {
                     let span = self.state.design.expression_node(first).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideArray, [ty.name(self.checker.state.design).to_string()]);
                     return None;
@@ -403,21 +403,21 @@ impl ExpressionTyping<'_, '_> {
                 for item in items.iter().filter(|i| **i != first) {
                     self.check(*item, &ty);
                 }
-                return Some(Ty::array(ty, items.len() as u64));
+                return Some(CheckedType::array(ty, items.len() as u64));
             }
         };
         for item in items {
             self.check(*item, &element);
         }
-        Some(Ty::array(element, items.len() as u64))
+        Some(CheckedType::array(element, items.len() as u64))
     }
 
     /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds, else `E0180`
     /// naming it (the specification gives no code of its own, D6).
-    pub(super) fn array_repeat(&mut self, expr: BodyExpressionId, element: BodyExpressionId, len: BodyExpressionId, expected: Option<&Ty>) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn array_repeat(&mut self, expr: BodyExpressionId, element: BodyExpressionId, len: BodyExpressionId, expected: Option<&CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let ty = match expected {
-            Some(Ty::Array(want, _)) => {
+            Some(CheckedType::Array(want, _)) => {
                 self.check(element, want);
                 Some((**want).clone())
             }
@@ -431,21 +431,21 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let ty = ty?;
-        Some(Ty::Array(Box::new(ty), length))
+        Some(CheckedType::Array(Box::new(ty), length))
     }
 
     /// `e[i]` reads an element of an array (§1.5.9); an index is
     /// any integer type.
-    pub(super) fn index_expression(&mut self, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId) -> Option<Ty> {
+    pub(super) fn index_expression(&mut self, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId) -> Option<CheckedType> {
         if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
             return self.range_index(expr, base, index);
         }
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let found = self.infer(base);
         self.integer_index(index);
         let found = found?;
         let element = match &found {
-            Ty::Array(element, _) => (**element).clone(),
+            CheckedType::Array(element, _) => (**element).clone(),
             other => {
                 let span = self.state.design.expression_node(base).span;
                 self.checker.mismatch_text(file, span, "an array", &other.name(self.checker.state.design));
@@ -460,7 +460,7 @@ impl ExpressionTyping<'_, '_> {
         match self.infer(index) {
             Some(ty) if ty.is_integer() => {}
             Some(other) => {
-                let file = self.file_of_expr(index);
+                let file = self.file_of_expression(index);
                 let span = self.state.design.expression_node(index).span;
                 self.checker.mismatch_text(file, span, "an integer type", &other.name(self.checker.state.design));
             }

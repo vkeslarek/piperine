@@ -7,7 +7,7 @@
 
 
 use piperine_lang::pom::LanguageItem;
-use piperine_lang::types::{GenericValue, IntrinsicBinding, Nominal, Ty, Types};
+use piperine_lang::types::{GenericValue, IntrinsicBinding, Nominal, CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -18,23 +18,23 @@ fn every_struct_form_is_a_value_type() {
     let items = "struct Named { x: f64, y: u8 }\nstruct Pair(f64, bool);\nstruct Marker;\n\
                  fn f(a: Named, b: Pair, c: Marker, d: (f64, u8), e: [f64; 3], i: (u8,), j: [[bool; 2]; 4]) -> f64 { 1.0 }";
     let src = CheckedSource::source(items, "let h = f;");
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "a"), Ty::structure(CheckedSource::type_declaration(&src, "Named")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "b"), Ty::structure(CheckedSource::type_declaration(&src, "Pair")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "c"), Ty::structure(CheckedSource::type_declaration(&src, "Marker")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "d"), Ty::Tuple(vec![Ty::F64, Ty::UInt(8)]));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "e"), Ty::array(Ty::F64, 3), "§1.2.5: the length is part of the type");
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "i"), Ty::Tuple(vec![Ty::UInt(8)]), "a tuple of one field is written `(T,)`");
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "j"), Ty::array(Ty::array(Ty::Bool, 2), 4));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "a"), CheckedType::structure(CheckedSource::type_declaration(&src, "Named")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "b"), CheckedType::structure(CheckedSource::type_declaration(&src, "Pair")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "c"), CheckedType::structure(CheckedSource::type_declaration(&src, "Marker")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "d"), CheckedType::Tuple(vec![CheckedType::F64, CheckedType::UnsignedInteger(8)]));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "e"), CheckedType::array(CheckedType::F64, 3), "§1.2.5: the length is part of the type");
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "i"), CheckedType::Tuple(vec![CheckedType::UnsignedInteger(8)]), "a tuple of one field is written `(T,)`");
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "j"), CheckedType::array(CheckedType::array(CheckedType::Bool, 2), 4));
     // §1.3.1: two structs with the same fields are different types, and a length folds from a `const`
     let src = CheckedSource::source("struct A { x: f64 }\nstruct B { x: f64 }\nconst N: usize = 2 + 1;\nfn f(a: A, v: [u8; N]) {}", "let h = f;");
-    assert_ne!(CheckedSource::binding_or_parameter_type(&src, "a"), Ty::structure(CheckedSource::type_declaration(&src, "B")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "v"), Ty::array(Ty::UInt(8), 3));
+    assert_ne!(CheckedSource::binding_or_parameter_type(&src, "a"), CheckedType::structure(CheckedSource::type_declaration(&src, "B")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "v"), CheckedType::array(CheckedType::UnsignedInteger(8), 3));
     // §1.4.8: tuples and arrays are equal by their parts, structs by their declaration
     CheckedSource::assert_clean(&CheckedSource::source("fn same(a: (f64, [u8; 2])) -> (f64, [u8; 2]) { a }", "let h = same;"));
     // §3.8: a generic struct is written with its arguments, and the type holds them (generics T17, which
     // replaces the `P0001` this line pinned)
     let src = CheckedSource::source("struct G<T> { t: f64 }\nfn f(g: G<f64>) {}", "let h = f;");
-    let generic = Ty::Struct(Nominal { decl: CheckedSource::type_declaration(&src, "G"), arguments: vec![GenericValue::Type(Ty::F64)] });
+    let generic = CheckedType::Struct(Nominal { declaration: CheckedSource::type_declaration(&src, "G"), arguments: vec![GenericValue::Type(CheckedType::F64)] });
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "g"), generic);
     // §1.2.5: the length of an array type is a constant
     CheckedSource::assert_refused(&CheckedSource::source("const F: f64 = 1.0;\nfn f(v: [u8; F]) {}", "let h = f;"), "E0188", "constant");
@@ -69,13 +69,13 @@ fn struct_expressions_and_field_reads_type_check() {
                 let l = Line { from: P { x: 0.0, y: 1 }, to: p }; \
                 let a: f64 = p.x; let b: u8 = l.to.y; let c: bool = q.1; let d: f64 = q.0;";
     let src = CheckedSource::source(items, body);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "p"), Ty::structure(CheckedSource::type_declaration(&src, "P")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "q"), Ty::structure(CheckedSource::type_declaration(&src, "Pair")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "m"), Ty::structure(CheckedSource::type_declaration(&src, "Marker")));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "a"), Ty::F64);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "b"), Ty::UInt(8), "nested reads give the innermost field");
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "p"), CheckedType::structure(CheckedSource::type_declaration(&src, "P")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "q"), CheckedType::structure(CheckedSource::type_declaration(&src, "Pair")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "m"), CheckedType::structure(CheckedSource::type_declaration(&src, "Marker")));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "a"), CheckedType::F64);
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "b"), CheckedType::UnsignedInteger(8), "nested reads give the innermost field");
     // a tuple field of a tuple value
-    assert_eq!(CheckedSource::binding_or_parameter_type(&CheckedSource::source("", "let t = (1.0, (2u8, true)); let u = t.1.0; let v = t.1.1;"), "u"), Ty::UInt(8));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&CheckedSource::source("", "let t = (1.0, (2u8, true)); let u = t.1.0; let v = t.1.1;"), "u"), CheckedType::UnsignedInteger(8));
 }
 
 #[test]
@@ -112,12 +112,12 @@ fn tuples_and_tuple_patterns_type_check() {
                 let w = first(((1, false), 0.5)); \
                 let one = (3u8,); let z = one.0;";
     let src = CheckedSource::source(items, body);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "t"), Ty::Tuple(vec![Ty::UInt(8), Ty::F64]));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "x"), Ty::F64);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "y"), Ty::Bool);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "u"), Ty::F64);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "w"), Ty::UInt(8));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "z"), Ty::UInt(8));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "t"), CheckedType::Tuple(vec![CheckedType::UnsignedInteger(8), CheckedType::F64]));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "x"), CheckedType::F64);
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "y"), CheckedType::Bool);
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "u"), CheckedType::F64);
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "w"), CheckedType::UnsignedInteger(8));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "z"), CheckedType::UnsignedInteger(8));
     // §1.6.5: `..` stands for the fields between; the arity is the type's
     CheckedSource::assert_clean(&CheckedSource::source("fn f(t: (u8, u8, u8)) -> u8 { let (a, .., c) = t; a + c }", "let h = f;"));
     CheckedSource::assert_refused(&CheckedSource::source("", "let (a, b) = (1.0, 2.0, 3.0);"), "E0180", "a pattern of 3 fields");
@@ -137,9 +137,9 @@ fn payload_enums_build_and_match() {
                  fn size(t: Tx) -> u8 { match t { Tx::Idle => 0, Tx::Data(b) => b, Tx::Frame { n, last: true } => n as u8, Tx::Frame { n, .. } => 1 } }";
     let src = CheckedSource::source(items, "let va = Tx::Idle; let vb = Tx::Data(3); let vc = Tx::Frame { n: 2, last: false }; let s = size(vc);");
     for name in ["va", "vb", "vc"] {
-        assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), Ty::enumeration(CheckedSource::type_declaration(&src, "Tx")), "{name}");
+        assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), CheckedType::enumeration(CheckedSource::type_declaration(&src, "Tx")), "{name}");
     }
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "s"), Ty::UInt(8));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "s"), CheckedType::UnsignedInteger(8));
     // §1.8.6: a variant left out is named, with its fields as wildcards
     let missing = "#[derive(Repr)]\nenum Tx { Idle, Data(u8) }\nfn f(t: Tx) -> u8 { match t { Tx::Idle => 0 } }";
     CheckedSource::assert_refused(&CheckedSource::source(missing, "let h = f;"), "E0184", "Tx::Data(0..=255)");
@@ -189,11 +189,11 @@ fn arrays_and_indexing_type_check() {
     let body = "let arr = [1.0, 2.0, 3.0]; let r = [0u8; 4]; let i: u16 = 2; let x = arr[i]; let y: f64 = arr[0]; \
                 let m = [[1u8, 2], [3, 4]]; m[1][0] = 9; let p = pick(m);";
     let src = CheckedSource::source(items, body);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "arr"), Ty::array(Ty::F64, 3));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "r"), Ty::array(Ty::UInt(8), 4));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "x"), Ty::F64);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "m"), Ty::array(Ty::array(Ty::UInt(8), 2), 2));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "p"), Ty::UInt(8));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "arr"), CheckedType::array(CheckedType::F64, 3));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "r"), CheckedType::array(CheckedType::UnsignedInteger(8), 4));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "x"), CheckedType::F64);
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "m"), CheckedType::array(CheckedType::array(CheckedType::UnsignedInteger(8), 2), 2));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "p"), CheckedType::UnsignedInteger(8));
     CheckedSource::assert_refused(&CheckedSource::source("", "let a = [1.0, true];"), "E0180", "expected `f64`, found `bool`");
     CheckedSource::assert_refused(&CheckedSource::source("", "let a = [1.0, 2.0]; let x = a[1.5];"), "E0180", "an integer type");
     CheckedSource::assert_refused(&CheckedSource::source("", "let a = 3.0; let x = a[0];"), "E0180", "an array");
@@ -230,10 +230,10 @@ fn derived_traits_give_comparison_and_default() {
                 let t = (1u8, 2.0) == (1u8, 2.0); let arr = [1u8, 2] < [1u8, 3]; let o = Some(1u8) == None; \
                 let m = Mode::On(1) > Mode::Off;";
     for name in ["same", "other", "before", "near", "t", "arr", "o", "m"] {
-        assert_eq!(CheckedSource::binding_or_parameter_type(&CheckedSource::source(items, body), name), Ty::Bool, "{name}");
+        assert_eq!(CheckedSource::binding_or_parameter_type(&CheckedSource::source(items, body), name), CheckedType::Bool, "{name}");
     }
     let src = CheckedSource::source(items, body);
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "slot"), Ty::structure(CheckedSource::type_declaration(&src, "Slot")), "`T::default()` has the type `T`");
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "slot"), CheckedType::structure(CheckedSource::type_declaration(&src, "Slot")), "`T::default()` has the type `T`");
     // H.8 rule 7: the default of an `Option` is `None` (no number has a default: `types_explicit`)
     let defaults = "let a: Option<u8> = Option::<u8>::default();";
     CheckedSource::assert_clean(&CheckedSource::source("", defaults));
@@ -297,14 +297,14 @@ fn the_rows_of_h5_to_h7_type_check() {
                 for x in a { let y: u8 = x; } for x in a.iter().rev() { let y: u8 = x; } for (i, x) in a.iter().enumerate() { let k: usize = i; let y: u8 = x; } \
                 for x in (0u8..4).map(|k| k + 1) { let y: u8 = x; } for (p, q) in a.iter().zip(a.iter()) { let s: u8 = p + q; } for x in 0u8..3 { let y: u8 = x; }";
     let src = CheckedSource::source("", body);
-    let iterator = |element: Ty, reversible: bool| Ty::Iterator { element: Box::new(element), reversible };
+    let iterator = |element: CheckedType, reversible: bool| CheckedType::Iterator { element: Box::new(element), reversible };
     let expected = [
-        ("n", Ty::UInt(64)), ("e", Ty::Bool), ("has", Ty::Bool), ("f", Ty::Option(Box::new(Ty::UInt(8)))), ("l", Ty::Option(Box::new(Ty::UInt(8)))), ("g", Ty::Option(Box::new(Ty::UInt(8)))),
-        ("it", iterator(Ty::UInt(8), true)), ("doubled", iterator(Ty::UInt(8), true)), ("big", iterator(Ty::UInt(8), false)),
-        ("total", Ty::UInt(8)), ("s", Ty::UInt(8)), ("c", Ty::UInt(64)),
-        ("z", iterator(Ty::Tuple(vec![Ty::UInt(8), Ty::UInt(8)]), true)), ("en", iterator(Ty::Tuple(vec![Ty::UInt(64), Ty::UInt(8)]), true)), ("r", iterator(Ty::UInt(8), true)),
-        ("any", Ty::Bool), ("all", Ty::Bool), ("inside", Ty::Bool), ("inclusive", Ty::Bool), ("empty", Ty::Bool),
-        ("squares", iterator(Ty::UInt(8), true)), ("sum_range", Ty::UInt(8)),
+        ("n", CheckedType::UnsignedInteger(64)), ("e", CheckedType::Bool), ("has", CheckedType::Bool), ("f", CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8)))), ("l", CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8)))), ("g", CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8)))),
+        ("it", iterator(CheckedType::UnsignedInteger(8), true)), ("doubled", iterator(CheckedType::UnsignedInteger(8), true)), ("big", iterator(CheckedType::UnsignedInteger(8), false)),
+        ("total", CheckedType::UnsignedInteger(8)), ("s", CheckedType::UnsignedInteger(8)), ("c", CheckedType::UnsignedInteger(64)),
+        ("z", iterator(CheckedType::Tuple(vec![CheckedType::UnsignedInteger(8), CheckedType::UnsignedInteger(8)]), true)), ("en", iterator(CheckedType::Tuple(vec![CheckedType::UnsignedInteger(64), CheckedType::UnsignedInteger(8)]), true)), ("r", iterator(CheckedType::UnsignedInteger(8), true)),
+        ("any", CheckedType::Bool), ("all", CheckedType::Bool), ("inside", CheckedType::Bool), ("inclusive", CheckedType::Bool), ("empty", CheckedType::Bool),
+        ("squares", iterator(CheckedType::UnsignedInteger(8), true)), ("sum_range", CheckedType::UnsignedInteger(8)),
     ];
     for (name, ty) in expected {
         assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), ty, "{name}");
@@ -334,11 +334,11 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
                 let fallback = o.unwrap_or_else(five); let then = c.then(five); let total = a.iter().fold(0, |acc, x| acc + x);";
     let src = CheckedSource::source(items, body);
     assert_eq!(CheckedSource::diagnostics(&src).iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>(), Vec::<String>::new(), "{src}");
-    let iterator = |element: Ty| Ty::Iterator { element: Box::new(element), reversible: true };
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_name"), iterator(Ty::UInt(8)));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(Ty::UInt(8)));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(Ty::F64));
-    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), Ty::Option(Box::new(Ty::UInt(8))));
+    let iterator = |element: CheckedType| CheckedType::Iterator { element: Box::new(element), reversible: true };
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_name"), iterator(CheckedType::UnsignedInteger(8)));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(CheckedType::UnsignedInteger(8)));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(CheckedType::F64));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedType::Option(Box::new(CheckedType::UnsignedInteger(8))));
     CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
 }
 

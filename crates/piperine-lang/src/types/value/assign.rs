@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{BinOp, BindingOrigin, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, Resolution};
 
 use super::ExpressionTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The local a place is rooted in, and whether the place goes below it (a field or an element).
 struct Root {
@@ -79,8 +79,8 @@ impl Places {
 impl ExpressionTyping<'_, '_> {
     /// `place = value` or `place op= value`: the type `()` (§1.5.12). The value is typed before
     /// the place is marked assigned, so `x = x + 1` reads an unassigned `x` as the error it is.
-    pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinOp>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinOp>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let target = self.assignable(file, lhs);
         let pending = target.as_ref().is_some_and(|root| !root.projected && self.state.values.deferred.contains(&root.local) && !self.state.result.locals.contains_key(&root.local));
         let open = target.as_ref().is_some_and(|root| !root.projected && self.open_literal_local(lhs) == Some(root.local));
@@ -126,12 +126,12 @@ impl ExpressionTyping<'_, '_> {
             self.state.values.flow.assigned.assign(root.local);
             self.state.values.places.record(root.local, expr, rhs);
         }
-        Some(Ty::Unit)
+        Some(CheckedType::Unit)
     }
 
     /// The type of the place `lhs` without reading it: a local's recorded type, or, below a local,
     /// the type of the whole expression.
-    fn place_type(&mut self, lhs: BodyExpressionId, target: Option<&Root>) -> Option<Ty> {
+    fn place_type(&mut self, lhs: BodyExpressionId, target: Option<&Root>) -> Option<CheckedType> {
         match target {
             Some(Root { local, projected: false }) => self.state.result.locals.get(local).cloned(),
             Some(_) => self.infer(lhs),

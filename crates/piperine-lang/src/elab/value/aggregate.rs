@@ -19,7 +19,7 @@ use crate::elab::elaborator::Scope;
 use super::patterns::{PatternTest, Subject};
 use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, Resolution};
-use crate::types::{Nominal, Ty};
+use crate::types::{Nominal, CheckedType};
 
 /// What a struct expression or a call builds: a struct of the arena, or one variant of an enum.
 #[derive(Clone, Copy)]
@@ -70,7 +70,7 @@ impl ValueLowering<'_, '_, '_> {
     /// evaluated in the order written (§1.3.11). `None` after a diagnostic.
     pub(super) fn lower_struct_expr(&mut self, scope: &mut Scope, expr: BodyExpressionId, path: crate::pom::PathId, fields: &[BodyFieldInitializer], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let owner = match self.typed(expr) {
-            Some(Ty::Struct(Nominal { decl, .. })) => decl,
+            Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(Resolution::Declaration(variant)) if matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
                 _ => {
@@ -80,7 +80,7 @@ impl ValueLowering<'_, '_, '_> {
             },
         };
         let (built, wanted) = self.built_by(owner, &ty)?;
-        let layout: Vec<DeclarationId> = self.state.types.fields(owner)?.iter().map(|f| f.decl).collect();
+        let layout: Vec<DeclarationId> = self.state.types.fields(owner)?.iter().map(|f| f.declaration).collect();
         let mut written = Vec::with_capacity(fields.len());
         for init in fields {
             let index = match init.resolution {
@@ -190,10 +190,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The position of the field `name` of the struct or tuple type `ty`: a name for a named field, the
     /// digits for a positional one.
-    pub(in crate::elab) fn field_index(&self, ty: &Ty, name: &str) -> Option<u32> {
+    pub(in crate::elab) fn field_index(&self, ty: &CheckedType, name: &str) -> Option<u32> {
         match ty {
-            Ty::Tuple(_) => name.parse().ok(),
-            Ty::Struct(Nominal { decl, .. }) => {
+            CheckedType::Tuple(_) => name.parse().ok(),
+            CheckedType::Struct(Nominal { declaration: decl, .. }) => {
                 let fields = self.state.types.fields(*decl)?;
                 match name.parse::<u32>() {
                     Ok(position) if fields.iter().all(|f| f.name.is_none()) => Some(position),
@@ -509,7 +509,7 @@ impl ValueLowering<'_, '_, '_> {
         for field in fields {
             let Resolution::Declaration(decl) = field.resolution else { return None };
             let owner = self.state.design.declaration_data(decl).parent?;
-            let index = self.state.types.fields(owner)?.iter().position(|f| f.decl == decl)? as u32;
+            let index = self.state.types.fields(owner)?.iter().position(|f| f.declaration == decl)? as u32;
             out.push((index, field.pattern, field.binding));
         }
         Some(out)

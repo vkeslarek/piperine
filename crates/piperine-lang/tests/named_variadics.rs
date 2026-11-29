@@ -7,7 +7,7 @@ use piperine_lang::msl::ast::{SyntaxExpressionKind, FnParam, File, ItemKind, Syn
 use piperine_lang::msl::parser::SourceParser;
 use piperine_lang::msl::Printer;
 use piperine_lang::pom::{DeclarationKind, Design, FnParamData};
-use piperine_lang::types::{GenericValue, RecordField, RecordType, Ty, Types};
+use piperine_lang::types::{GenericValue, RecordField, RecordType, CheckedType, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::elaboration::SourceElaboration;
 
@@ -79,13 +79,13 @@ impl VariadicCall {
         let expr = CheckedSource::expression_of(&design, &src, call);
         let instantiation = types.instantiation(expr).unwrap_or_else(|| panic!("`{call}` is no instantiation"));
         match instantiation.arguments.as_slice() {
-            [GenericValue::Type(Ty::Record(record))] => record.clone(),
+            [GenericValue::Type(CheckedType::Record(record))] => record.clone(),
             other => panic!("`{call}` gives its variadic {other:?}"),
         }
     }
 
     /// The field `name` of type `ty`.
-    fn field(name: &str, ty: Ty) -> RecordField {
+    fn field(name: &str, ty: CheckedType) -> RecordField {
         RecordField { name: name.to_string(), value_type: ty }
     }
 }
@@ -94,7 +94,7 @@ impl VariadicCall {
 fn a_user_function_declares_and_calls_a_named_variadic() {
     // §3.2.11 to §3.2.13: the fields of the call form the record type `F` is at that call, in the order written
     let record = VariadicCall::record_of("note(1.0, level: 2.0, hot: true, msg: \"hi\");", "note(1.0, level: 2.0, hot: true, msg: \"hi\")");
-    assert_eq!(record, RecordType { fields: vec![VariadicCall::field("level", Ty::F64), VariadicCall::field("hot", Ty::Bool), VariadicCall::field("msg", Ty::Str)], forward: None });
+    assert_eq!(record, RecordType { fields: vec![VariadicCall::field("level", CheckedType::F64), VariadicCall::field("hot", CheckedType::Bool), VariadicCall::field("msg", CheckedType::Str)], forward: None });
     // a call with no field gives the empty record
     assert_eq!(VariadicCall::record_of("note(1.0);", "note(1.0)").fields, []);
     // §3.2.15: a body forwards its own named variadic, after fields of its own
@@ -124,7 +124,7 @@ fn a_named_variadic_must_be_last_and_bounded_by_record_fields() {
 fn a_bare_identifier_is_a_field_of_its_own_name() {
     // §3.2.12: a bare identifier after the arguments that bind the other parameters means `name: name`
     let record = VariadicCall::record_of("let level = 2.0; let hot = true; note(1.0, 3.0, level, hot);", "note(1.0, 3.0, level, hot)");
-    assert_eq!(record.fields, [VariadicCall::field("level", Ty::F64), VariadicCall::field("hot", Ty::Bool)]);
+    assert_eq!(record.fields, [VariadicCall::field("level", CheckedType::F64), VariadicCall::field("hot", CheckedType::Bool)]);
     // any other expression in that position is `E0145`
     let found = VariadicCall::outcome("", "note(1.0, 3.0, 2.0 + 1.0);");
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0145"], "{found:?}");
@@ -141,7 +141,7 @@ fn a_bare_identifier_is_a_field_of_its_own_name() {
 fn an_optional_parameter_wins_over_a_field_of_its_name() {
     // §3.2.12: a named argument that names an optional parameter binds it; any other name is a field
     let record = VariadicCall::record_of("note(1.0, scale: 2.0, x: 3.0);", "note(1.0, scale: 2.0, x: 3.0)");
-    assert_eq!(record.fields, [VariadicCall::field("x", Ty::F64)], "`scale` binds the parameter and `x`, a required one, is a field");
+    assert_eq!(record.fields, [VariadicCall::field("x", CheckedType::F64)], "`scale` binds the parameter and `x`, a required one, is a field");
 }
 
 #[test]

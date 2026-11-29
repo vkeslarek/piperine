@@ -9,7 +9,7 @@ use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, Bo
 
 use crate::types::check::Context;
 use super::ModuleTyping;
-use crate::types::{Callee, Ty};
+use crate::types::{Callee, CheckedType};
 
 impl ModuleTyping<'_, '_> {
     /// The result of a module: `-> T` and the trailing expression have the type `T` (`E0301`).
@@ -37,20 +37,20 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The type a placement of `module` has: its result type, or the module itself.
-    pub(super) fn placement_type(&mut self, module: DeclarationId) -> Option<Ty> {
+    pub(super) fn placement_type(&mut self, module: DeclarationId) -> Option<CheckedType> {
         let DeclarationKind::Module(m) = &self.state.design.declaration_data(module).kind else { return None };
         match m.return_type {
             Some(ret) => self.expressions().lower_type(ret),
-            None => Some(Ty::module(module)),
+            None => Some(CheckedType::module(module)),
         }
     }
 
     /// The name `instance` of a placement of `module`, read as a value: an instance of a module
     /// without a result has no value, `E0333` naming it (§8.2.14). One with a result is that value.
-    pub(in crate::types) fn instance_as_value(&mut self, file: FileId, span: Span, instance: DeclarationId, module: DeclarationId) -> Option<Ty> {
+    pub(in crate::types) fn instance_as_value(&mut self, file: FileId, span: Span, instance: DeclarationId, module: DeclarationId) -> Option<CheckedType> {
         let has_result = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some());
         if has_result {
-            return Some(Ty::module(module));
+            return Some(CheckedType::module(module));
         }
         let name = self.state.design.declaration_data(instance).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("the instance `{name}` has no result: a module without a result is not a value (§8.2.14)");
@@ -77,7 +77,7 @@ impl ModuleTyping<'_, '_> {
         if self.state.values.context() != Context::Const {
             return false;
         }
-        let Some(init) = self.analog().binding_init(binding) else { return false };
+        let Some(init) = self.analog().binding_initial_value(binding) else { return false };
         if !self.analog().continuous(init) {
             return false;
         }
@@ -94,7 +94,7 @@ impl ModuleTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { class: CallClass::Instance { module: Some(module), .. }, .. } = &node.kind else { return false };
         let name = self.state.design.declaration_data(*module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let file = self.file_of_expr(expr);
+        let file = self.file_of_expression(expr);
         let message = format!("the `Event` result of `{name}` is read outside an event position, where an event could not be written (§8.3.10)");
         self.coded(file, "E0354", node.span, message, "an `Event` result outside an event position");
         true
@@ -111,7 +111,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether `expr` reads the declaration `target`, directly or through a `let`.
-    pub(in crate::types) fn reads_decl(&mut self, expr: BodyExpressionId, target: DeclarationId, followed: &mut Vec<BodyExpressionId>) -> bool {
+    pub(in crate::types) fn reads_declaration(&mut self, expr: BodyExpressionId, target: DeclarationId, followed: &mut Vec<BodyExpressionId>) -> bool {
         let node = self.state.design.expression_node(expr);
         if let BodyExpressionKind::Path(path) = &node.kind
             && let Some(Resolution::Declaration(d)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
@@ -119,16 +119,16 @@ impl ModuleTyping<'_, '_> {
             if d == target {
                 return true;
             }
-            if let Some(init) = self.analog().binding_init(d)
+            if let Some(init) = self.analog().binding_initial_value(d)
                 && !followed.contains(&init)
             {
                 followed.push(init);
-                let found = self.reads_decl(init, target, followed);
+                let found = self.reads_declaration(init, target, followed);
                 followed.pop();
                 return found;
             }
         }
-        crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind).into_iter().any(|c| self.reads_decl(c, target, followed))
+        crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind).into_iter().any(|c| self.reads_declaration(c, target, followed))
     }
 
     // ---- a `let` that reads itself (§8.2.16, §8.3.5) -----------------------------------------
@@ -138,14 +138,14 @@ impl ModuleTyping<'_, '_> {
     fn result_depends_directly(&mut self, module: DeclarationId) -> bool {
         let DeclarationKind::Module(m) = &self.state.design.declaration_data(module).kind else { return false };
         let Some(result) = m.result else { return false };
-        self.value_inputs(module).into_iter().any(|input| self.reads_decl(result, input, &mut Vec::new()))
+        self.value_inputs(module).into_iter().any(|input| self.reads_declaration(result, input, &mut Vec::new()))
     }
 
     /// A read of the module-body `let` `binding` while its own value is typed (§8.2.16, §8.3.5):
     /// `E0332` outside a placement; inside one, `E0353` when every result on the cycle has a direct
     /// dependence (a core module's result always has one, §8.3.6), else the type of a feedback
     /// through an unknown: the declared result type of the placement the `let` is bound to.
-    pub(in crate::types) fn self_read(&mut self, file: FileId, span: Span, binding: DeclarationId) -> Option<Ty> {
+    pub(in crate::types) fn self_read(&mut self, file: FileId, span: Span, binding: DeclarationId) -> Option<CheckedType> {
         let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         if self.state.modules.placing.is_empty() {
             self.coded(file, "E0332", span, format!("the `let` `{name}` reads its own name (§8.2.16)"), "a `let` that reads itself");
@@ -184,7 +184,7 @@ impl ModuleTyping<'_, '_> {
     /// The type of the `let` `binding` that feeds back through an unknown: the declared result type of
     /// the placement that is the whole of its value (parentheses aside). `None` for a value that only
     /// contains the placement, or a core module, whose result type waits for its arguments.
-    fn feedback_type(&mut self, binding: DeclarationId) -> Option<Ty> {
+    fn feedback_type(&mut self, binding: DeclarationId) -> Option<CheckedType> {
         let mut value = self.state.modules.lets_open.get(&binding).copied()?;
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
             value = *inner;

@@ -27,7 +27,7 @@ use crate::elab::analog::selectors::ArmCondition;
 use crate::elab::elaborator::Scope;
 use crate::refusal::forms::{PatternForm, ValueForm};
 use crate::pom::{Arm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, Resolution};
-use crate::types::{Method, Ty};
+use crate::types::{Method, CheckedType};
 
 /// What one `match` arm asks: its test, guard included, and the names it binds.
 struct ArmTest {
@@ -73,7 +73,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `bool` per test, read in `scope`, a scope with no local, so the scrutinee is read again at
     /// each test (`selectors.rs`, a guarded site's `enabled`). `None` after a diagnostic.
     pub(in crate::elab) fn standalone_arm_tests(&mut self, scope: &mut Scope, scrutinee: BodyExpressionId, earlier: &[PatternId], pat: Option<PatternId>) -> Option<Vec<LoweredExpr>> {
-        let subject = if matches!(self.typed(scrutinee), Some(Ty::Option(_))) { Subject::RereadPair(scrutinee) } else { Subject::Reread(scrutinee) };
+        let subject = if matches!(self.typed(scrutinee), Some(CheckedType::Option(_))) { Subject::RereadPair(scrutinee) } else { Subject::Reread(scrutinee) };
         let mut tests = Vec::new();
         for before in earlier {
             if let Some(test) = self.pattern_test(scope, &subject, *before) {
@@ -231,7 +231,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The type of the payload of the `Option` expression `expr`.
     fn payload_type(&self, expr: BodyExpressionId) -> Option<ValueType> {
         match self.typed(expr) {
-            Some(Ty::Option(inner)) => self.value_type(&inner),
+            Some(CheckedType::Option(inner)) => self.value_type(&inner),
             // An argument read as `Some` of itself (§3.2.3) keeps its own type.
             Some(other) if self.state.types.implicit_some(expr) => self.value_type(&other),
             _ => None,
@@ -266,7 +266,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The two arguments an `Option<T>` parameter takes in the IR, `is` then `val`: the pair of the
     /// bound argument, or `(false, zero)` for one left out (§3.2.4). `None` after a diagnostic.
-    pub(in crate::elab) fn lower_option_slot(&mut self, scope: &mut Scope, slot: Option<BodyExpressionId>, payload: &Ty, at: BodyExpressionId) -> Option<[LoweredExpr; 2]> {
+    pub(in crate::elab) fn lower_option_slot(&mut self, scope: &mut Scope, slot: Option<BodyExpressionId>, payload: &CheckedType, at: BodyExpressionId) -> Option<[LoweredExpr; 2]> {
         if let Some(arg) = slot {
             let pair = self.lower_option(scope, arg)?;
             return Some([pair.is, pair.val]);
@@ -324,7 +324,7 @@ impl ValueLowering<'_, '_, '_> {
                 self.option_halves(&payload, &origin, |this| Some(this.digital().carrier_element_read(scope, element, origin.clone())))
             }
             // one element of an array of `Option`s: the two halves of the packed element, each unpacked from the read
-            BodyExpressionKind::Index { expression: base, index } if matches!(self.typed(*base), Some(Ty::Array(..))) => {
+            BodyExpressionKind::Index { expression: base, index } if matches!(self.typed(*base), Some(CheckedType::Array(..))) => {
                 self.option_halves(&payload, &origin, |this| {
                     let whole = this.lower_expr(scope, *base)?;
                     let at = this.lower_expr(scope, *index)?;
@@ -338,14 +338,14 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Simparam))) => self.analog().lower_session_pair(scope, expr, origin),
             // `temperature()`: whether the run set it and the run's kelvin, the two environment reads (`session.rs`)
             BodyExpressionKind::Call { .. } if matches!(self.state.types.callee(expr), Some(crate::types::Callee::CoreFunction(crate::pom::LanguageItem::Temperature))) => Some(self.analog().lower_temperature_pair(origin)),
-            BodyExpressionKind::Call { arguments: args, .. } if matches!(self.typed(expr), Some(Ty::Option(_))) && self.is_some_call(expr) => {
+            BodyExpressionKind::Call { arguments: args, .. } if matches!(self.typed(expr), Some(CheckedType::Option(_))) && self.is_some_call(expr) => {
                 let [arg] = args.as_slice() else { return refused(self) };
                 let val = self.lower_expr(scope, arg.value)?;
                 let is = self.emit(Expression::Bool(true), ValueType::Bool, origin);
                 Some(Pair { is, val, literal: Some(true) })
             }
             // `Option::<T>::default()` is `None` (H.8 rule 4).
-            BodyExpressionKind::Call { .. } if matches!(self.state.types.default_of(expr), Some(Ty::Option(_))) => {
+            BodyExpressionKind::Call { .. } if matches!(self.state.types.default_of(expr), Some(CheckedType::Option(_))) => {
                 let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 let Some(val) = self.zero(&payload, origin) else { return refused(self) };
                 Some(Pair { is, val, literal: Some(false) })
@@ -361,7 +361,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             // A field of `Option` type: the two halves of the packed value, each unpacked from the
             // field read where it stands.
-            BodyExpressionKind::Field { expression: recv, name, .. } if matches!(self.typed(*recv), Some(Ty::Struct(_) | Ty::Tuple(_))) => {
+            BodyExpressionKind::Field { expression: recv, name, .. } if matches!(self.typed(*recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) => {
                 let index = self.field_index(&self.typed(*recv)?, &name.text)?;
                 self.option_halves(&payload, &origin, |this| {
                     let base = this.lower_expr(scope, *recv)?;

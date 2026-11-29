@@ -6,7 +6,7 @@
 
 
 use piperine_lang::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
-use piperine_lang::types::{Builtin, Method, Ty, Types};
+use piperine_lang::types::{Builtin, Method, CheckedType, Types};
 use piperine_lang_fixtures::buck::BuckSource;
 use piperine_lang_fixtures::checked::CheckedSource;
 
@@ -33,7 +33,7 @@ impl CarrierLookup {
 
     /// Every method call named `name` of the reachable set, in source order.
     fn method_calls(design: &Design, types: &Types, name: &str) -> Vec<BodyExpressionId> {
-        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == name)).collect()
+        (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == name)).collect()
     }
 }
 
@@ -96,17 +96,17 @@ fn carriers_of_bit_are_typed_by_their_value() {
     let types = CheckedSource::checked(&design, &src);
     let bit = CarrierLookup::decl(&design, "Bit", "nature");
     let mode = CarrierLookup::decl(&design, "Mode", "enum");
-    let carrier = |name: &str, kind: &str, value: Ty| (types.carrier(CarrierLookup::decl(&design, name, kind)).cloned(), Some(Ty::Carrier { nature: bit, value: Box::new(value) }));
+    let carrier = |name: &str, kind: &str, value: CheckedType| (types.carrier(CarrierLookup::decl(&design, name, kind)).cloned(), Some(CheckedType::Carrier { nature: bit, value: Box::new(value) }));
     for (got, want) in [
-        carrier("a", "port", Ty::Bool),
-        carrier("b", "port", Ty::UInt(9)),
-        carrier("c", "port", Ty::Int(16)),
-        carrier("d", "port", Ty::F64),
-        carrier("e", "port", Ty::enumeration(mode)),
-        carrier("f", "signal", Ty::Bool),
-        carrier("g", "signal", Ty::enumeration(mode)),
-        carrier("h", "signal", Ty::UInt(3)),
-        carrier("k", "signal", Ty::F64),
+        carrier("a", "port", CheckedType::Bool),
+        carrier("b", "port", CheckedType::UnsignedInteger(9)),
+        carrier("c", "port", CheckedType::Integer(16)),
+        carrier("d", "port", CheckedType::F64),
+        carrier("e", "port", CheckedType::enumeration(mode)),
+        carrier("f", "signal", CheckedType::Bool),
+        carrier("g", "signal", CheckedType::enumeration(mode)),
+        carrier("h", "signal", CheckedType::UnsignedInteger(3)),
+        carrier("k", "signal", CheckedType::F64),
     ] {
         assert_eq!(got, want);
     }
@@ -141,11 +141,11 @@ fn a_carrier_read_has_its_value_type() {
     let src = "fn plus(a: u9, b: u9) -> u9 { a + b }\nmodule Top(in count: Bit<u9>, in en: Bit) {\n    let next = count + 1;\n    let via_fn = plus(count, 2);\n    let flag = !en;\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let got: Vec<Option<&Ty>> = ["next", "via_fn", "flag"].iter().map(|n| types.local(CarrierLookup::decl(&design, n, "binding"))).collect();
-    assert_eq!(got, [Some(&Ty::UInt(9)), Some(&Ty::UInt(9)), Some(&Ty::Bool)]);
+    let got: Vec<Option<&CheckedType>> = ["next", "via_fn", "flag"].iter().map(|n| types.local(CarrierLookup::decl(&design, n, "binding"))).collect();
+    assert_eq!(got, [Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::Bool)]);
     // The read of the carrier itself.
-    let counts: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.ty(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::Path(_)) && src[design.expression_node(*e).span.range()] == *"count").collect();
-    assert!(counts.len() >= 2 && counts.iter().all(|e| types.ty(*e) == Some(&Ty::UInt(9))), "{counts:?}");
+    let counts: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::Path(_)) && src[design.expression_node(*e).span.range()] == *"count").collect();
+    assert!(counts.len() >= 2 && counts.iter().all(|e| types.value_type(*e) == Some(&CheckedType::UnsignedInteger(9))), "{counts:?}");
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn a_catalogue_method_on_a_carrier_is_typed_on_its_value() {
     let src = "const SETPOINT_MAX: u8 = 168;\nmodule Top(in data: Bit<u8>) {\n    let direct = data.min(SETPOINT_MAX);\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert_eq!(types.local(CarrierLookup::decl(&design, "direct", "binding")), Some(&Ty::UInt(8)));
+    assert_eq!(types.local(CarrierLookup::decl(&design, "direct", "binding")), Some(&CheckedType::UnsignedInteger(8)));
     let mins = CarrierLookup::method_calls(&design, &types, "min");
     assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(Method::Min)]);
     // DIG-02 AC 2: a method with no row names the method and the value type (`E0161`, Appendix H
@@ -207,7 +207,7 @@ fn prev_is_typed_on_a_carrier() {
     let src = "module Top(in c: Bit<u9>, in g: Bit) { let a = c.prev(); let b = g.prev(); }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert_eq!([types.local(CarrierLookup::decl(&design, "a", "binding")), types.local(CarrierLookup::decl(&design, "b", "binding"))], [Some(&Ty::UInt(9)), Some(&Ty::Bool)]);
+    assert_eq!([types.local(CarrierLookup::decl(&design, "a", "binding")), types.local(CarrierLookup::decl(&design, "b", "binding"))], [Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::Bool)]);
     assert_eq!(CarrierLookup::method_calls(&design, &types, "prev").iter().map(|e| types.builtin(*e)).collect::<Vec<_>>(), [Some(Builtin::Prev), Some(Builtin::Prev)]);
     let src = "module Top(p: Electrical) { let a = p.prev(); }";
     let d = CheckedSource::standard_expected_diagnostics(src);
@@ -231,8 +231,8 @@ fn a_definition_of_another_type_is_e0337() {
     let src = "module Top(in x: Bit<u8>, out y: Bit<u10>, out w: Bit<f64>) { y = (x as u10) + 1; w = 2.5; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert!(CheckedSource::expressions_reading(&design, &types, src, "x").iter().all(|e| types.ty(*e) == Some(&Ty::UInt(8))));
-    assert_eq!(types.ty(CheckedSource::expressions_reading(&design, &types, src, "1")[0]), Some(&Ty::UInt(10)));
+    assert!(CheckedSource::expressions_reading(&design, &types, src, "x").iter().all(|e| types.value_type(*e) == Some(&CheckedType::UnsignedInteger(8))));
+    assert_eq!(types.value_type(CheckedSource::expressions_reading(&design, &types, src, "1")[0]), Some(&CheckedType::UnsignedInteger(10)));
 }
 
 #[test]

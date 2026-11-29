@@ -7,12 +7,12 @@ use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, Fil
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::check::Context;
-use crate::types::{Obligation, Ty};
+use crate::types::{Obligation, CheckedType};
 
 /// The parts of a function signature, each typed on its own.
 pub(in crate::types) struct SignatureParts {
-    params: Vec<(DeclarationId, Option<Ty>)>,
-    ret: Option<Ty>,
+    params: Vec<(DeclarationId, Option<CheckedType>)>,
+    return_type: Option<CheckedType>,
     ok: bool,
 }
 
@@ -39,7 +39,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The declared parameter types and result of a function, or `None` after a `P0001`.
-    pub(in crate::types) fn signature(&mut self, decl: DeclarationId) -> Option<(Vec<Ty>, Ty)> {
+    pub(in crate::types) fn signature(&mut self, decl: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
         let data = self.state.design.declaration_data(decl);
         if data.generics_span.is_some() {
             // a use of a generic function binds its arguments after inference (T20, T21): until then
@@ -49,19 +49,19 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let parts = self.signature_parts(decl)?;
-        let params: Option<Vec<Ty>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
-        match (parts.ok, params, parts.ret) {
+        let params: Option<Vec<CheckedType>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
+        match (parts.ok, params, parts.return_type) {
             (true, Some(params), Some(ret)) => Some((params, ret)),
             _ => None,
         }
     }
 
     /// The declared parameter types and result of a function whatever its generics: a generic
-    /// function's mention its type parameters as `Ty::Param`. `None` after a refusal.
-    pub(in crate::types) fn declared_signature(&mut self, decl: DeclarationId) -> Option<(Vec<Ty>, Ty)> {
+    /// function's mention its type parameters as `CheckedType::Param`. `None` after a refusal.
+    pub(in crate::types) fn declared_signature(&mut self, decl: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
         let parts = self.signature_parts(decl)?;
-        let params: Option<Vec<Ty>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
-        match (parts.ok, params, parts.ret) {
+        let params: Option<Vec<CheckedType>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
+        match (parts.ok, params, parts.return_type) {
             (true, Some(params), Some(ret)) => Some((params, ret)),
             _ => None,
         }
@@ -85,7 +85,7 @@ impl ExpressionTyping<'_, '_> {
         let DeclarationKind::Fn(f) = &data.kind else { return None };
         let mut ok = true;
         if data.generics_span.is_some() {
-            // the list is held to §3.8; the parameters below are typed with `Ty::Param`, so the body
+            // the list is held to §3.8; the parameters below are typed with `CheckedType::Param`, so the body
             // is checked once at its definition (Q1 (c))
             self.generics().generic_signature(decl);
         }
@@ -119,10 +119,10 @@ impl ExpressionTyping<'_, '_> {
         }
         let ret = match f.return_type {
             Some(r) => self.lower_type(r),
-            None => Some(Ty::Unit),
+            None => Some(CheckedType::Unit),
         };
         ok &= ret.is_some();
-        Some(SignatureParts { params, ret, ok })
+        Some(SignatureParts { params, return_type: ret, ok })
     }
 
     /// A function of the reachable set: its `where`, then its body against its declared result.
@@ -150,13 +150,13 @@ impl ExpressionTyping<'_, '_> {
                 self.generics().defer(Obligation::Where { item: decl, condition: cond });
             }
             self.state.values.set_fn_where(true);
-            self.within(Context::Const, |this| this.expressions().check(cond, &Ty::Bool));
+            self.within(Context::Const, |this| this.expressions().check(cond, &CheckedType::Bool));
             self.state.values.set_fn_where(false);
         }
         for (param, ty) in parts.params {
             match ty {
                 // QC3: §3 rule 7 makes a nature parameter a handle and says nothing of an array of them
-                Some(array @ Ty::Array(..)) if array.is_carrier_element() => {
+                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => {
                     let (file, span) = (self.state.design.declaration_data(param).file, self.state.design.declaration_data(param).span);
                     self.refuse(file, span, ValueForm::ArrayOfCarriersAsFunctionParameter);
                     self.state.values.poison(param);
@@ -171,10 +171,10 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         // before the body: a handle kept is `E0133`, not the mismatch the same span would also report
-        self.modules().check_handle_result(decl, parts.ret.as_ref());
+        self.modules().check_handle_result(decl, parts.return_type.as_ref());
         self.modules().check_handle_uses(decl);
-        self.state.values.begin_function(ExitFrame::new(parts.ret.clone(), false));
-        match (&f.body, parts.ret) {
+        self.state.values.begin_function(ExitFrame::new(parts.return_type.clone(), false));
+        match (&f.body, parts.return_type) {
             (Some(body), Some(ret)) => self.function_body(body, &ret, data.file),
             (Some(body), None) => {
                 self.statements(&body.statements, None);
@@ -190,10 +190,10 @@ impl ExpressionTyping<'_, '_> {
 
     /// The statements of a body against the declared result. A missing result is reported
     /// whatever else the body got wrong, since it is its own mistake.
-    fn function_body(&mut self, body: &BlockNode, ret: &Ty, file: FileId) {
+    fn function_body(&mut self, body: &BlockNode, ret: &CheckedType, file: FileId) {
         if let Some(found) = self.statements(&body.statements, Some(ret))
             && !self.generics().compatible_at(file, body.span, &found, ret)
-            && found != Ty::Never
+            && found != CheckedType::Never
         {
             self.mismatch(file, body.span, ret, &found);
         }

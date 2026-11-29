@@ -56,7 +56,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The name of the nature a trait `impl` is written for (`impl Resolve<f64> for Total`): a nature is no written
     /// type, so two `impl`s of one trait for two natures tell their methods apart by it.
     pub(in crate::elab) fn nature_target_name(&self, implementation: DeclarationId) -> Option<String> {
-        let entry = self.state.impls.impls().iter().find(|entry| entry.decl == implementation)?;
+        let entry = self.state.impls.impls().iter().find(|entry| entry.declaration == implementation)?;
         match &entry.target {
             crate::types::ImplTarget::Declared(decl) => self.state.design.declaration_data(*decl).name.as_ref().map(|n| n.text.clone()),
             _ => None,
@@ -68,7 +68,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// arguments tell them apart. Not inlined: it runs once for every instantiation, deep in a recursion.
     #[inline(never)]
     pub(in crate::elab) fn trait_arguments_suffix(&self, owner: DeclarationId) -> String {
-        let arguments = self.state.impls.impls().iter().find(|entry| entry.decl == owner).map(|entry| entry.trait_arguments.clone()).unwrap_or_default();
+        let arguments = self.state.impls.impls().iter().find(|entry| entry.declaration == owner).map(|entry| entry.trait_arguments.clone()).unwrap_or_default();
         let written: Vec<String> = arguments.iter().filter_map(|argument| self.state.consts.written_as_declared(*argument)).map(|ty| ty.source_name(self.state.design)).collect();
         if written.is_empty() { String::new() } else { format!("::<{}>", written.join(", ")) }
     }

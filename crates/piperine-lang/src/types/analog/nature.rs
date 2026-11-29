@@ -9,7 +9,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, Gener
 use crate::types::check::Checker;
 use super::AnalogTyping;
 use crate::types::generics::generics::GenericSignature;
-use crate::types::{ConstTerm, ImplEntry, ImplTarget, Length, Ty};
+use crate::types::{ConstTerm, ImplEntry, ImplTarget, Length, CheckedType};
 
 /// One `impl Resolve<X, V> for N` of a nature: the type of one drive and the type of the value
 /// the drives combine into.
@@ -18,9 +18,9 @@ pub struct ResolveImpl {
     /// The `impl` declaration.
     pub implementation: DeclarationId,
     /// The type `X` of one drive.
-    pub driven: Ty,
+    pub driven: CheckedType,
     /// The type `V` of the combined value, the nature's `value`.
-    pub value: Ty,
+    pub value: CheckedType,
 }
 
 /// The `impl Resolve`s of a design, read through the checker: the one owner of "which `impl`
@@ -50,7 +50,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
     /// parameter itself (the concrete `impl` is the instance's nature's, found by `X` when the instance is lowered).
     fn of_parameter(&mut self, parameter: DeclarationId) -> Vec<ResolveImpl> {
         let Some(arguments) = GenericSignature::resolve_bound(self.checker.state.design, parameter) else { return Vec::new() };
-        let types: Option<Vec<Ty>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
+        let types: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
         match types.as_deref() {
             Some([value]) => vec![ResolveImpl { implementation: parameter, driven: value.clone(), value: value.clone() }],
             Some([driven, value]) => vec![ResolveImpl { implementation: parameter, driven: driven.clone(), value: value.clone() }],
@@ -67,7 +67,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let impls = self.of(nature);
         let nature_name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let takes = impls.iter().map(|candidate| format!("`{}`", candidate.driven.name(design))).collect::<Vec<_>>().join(", ");
-        let (file, span) = (self.checker.file_of_expr(value), design.expression_node(value).span);
+        let (file, span) = (self.checker.file_of_expression(value), design.expression_node(value).span);
         let picked = match impls.as_slice() {
             [] => return None,
             [only] => {
@@ -79,7 +79,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             several => {
                 let bare = self.checker.expressions().integer_literal_text(value).filter(|text| text.chars().all(|c| c.is_ascii_digit() || c == '_'));
                 let accepting: Vec<&ResolveImpl> = match &bare {
-                    Some(_) => several.iter().filter(|candidate| matches!(candidate.driven, Ty::UInt(_) | Ty::Int(_))).collect(),
+                    Some(_) => several.iter().filter(|candidate| matches!(candidate.driven, CheckedType::UnsignedInteger(_) | CheckedType::Integer(_))).collect(),
                     None => {
                         let found = self.checker.expressions().infer(value)?;
                         several.iter().filter(|candidate| found.fits(&candidate.driven)).collect()
@@ -113,16 +113,16 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
 
     /// The `impl Resolve` blocks written for `nature`, in declaration order.
     pub(in crate::types) fn declarations(impls: &crate::types::ImplTable<'_>, nature: DeclarationId) -> Vec<DeclarationId> {
-        impls.impls().iter().filter(|entry| entry.language_trait == Some(LanguageItem::Resolve) && entry.target == ImplTarget::Declared(nature)).map(|entry| entry.decl).collect()
+        impls.impls().iter().filter(|entry| entry.language_trait == Some(LanguageItem::Resolve) && entry.target == ImplTarget::Declared(nature)).map(|entry| entry.declaration).collect()
     }
 
     /// The `impl` of `entry` with its argument types, `None` when an argument has no type or the
     /// list is neither `<V>` nor `<X, V>` (`E0203` reports the latter).
     fn typed(&mut self, entry: &ImplEntry) -> Option<ResolveImpl> {
-        let types: Option<Vec<Ty>> = entry.trait_arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
+        let types: Option<Vec<CheckedType>> = entry.trait_arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
         match types?.as_slice() {
-            [value] => Some(ResolveImpl { implementation: entry.decl, driven: value.clone(), value: value.clone() }),
-            [driven, value] => Some(ResolveImpl { implementation: entry.decl, driven: driven.clone(), value: value.clone() }),
+            [value] => Some(ResolveImpl { implementation: entry.declaration, driven: value.clone(), value: value.clone() }),
+            [driven, value] => Some(ResolveImpl { implementation: entry.declaration, driven: driven.clone(), value: value.clone() }),
             _ => None,
         }
     }
@@ -144,7 +144,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let nature_name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let head = format!("`impl Resolve for {nature_name}`");
         let table = std::rc::Rc::clone(&self.checker.state.traits);
-        let Some(entry) = table.impls().iter().find(|entry| entry.decl == decl) else { return };
+        let Some(entry) = table.impls().iter().find(|entry| entry.declaration == decl) else { return };
         let Some(typed) = self.typed(entry) else {
             if entry.trait_arguments.len() != 1 && entry.trait_arguments.len() != 2 {
                 self.refuse(file, span, &format!("{head} takes `<X, V>` (or `<V>`): the type of a drive and the nature's value (§4 rule 8)"));
@@ -161,7 +161,7 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
 
     /// The type of the `value` field of `nature`, `None` when it is a type parameter of a generic
     /// nature (the carrier's type then depends on its arguments).
-    fn nature_value(&mut self, nature: DeclarationId) -> Option<Ty> {
+    fn nature_value(&mut self, nature: DeclarationId) -> Option<CheckedType> {
         let design = self.checker.state.design;
         let DeclarationKind::Nature(data) = &design.declaration_data(nature).kind else { return None };
         let value = data.fields.iter().find_map(|field| match field {
@@ -194,14 +194,14 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             self.refuse(function_file, function_span, &format!("{head}: `resolve` takes one const parameter `N: usize`, the number of drives (§4 rule 8)"));
             return;
         };
-        let counts_drives = matches!(&design.declaration_data(*length).kind, DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) if matches!(self.checker.expressions().lower_type(*ty), Some(Ty::UInt(64))));
+        let counts_drives = matches!(&design.declaration_data(*length).kind, DeclarationKind::GenericParam(GenericParamData::Const { value_type: ty, .. }) if matches!(self.checker.expressions().lower_type(*ty), Some(CheckedType::UnsignedInteger(64))));
         if !counts_drives {
             self.refuse(function_file, function_span, &format!("{head}: the const parameter of `resolve` is `usize` (§4 rule 8)"));
             return;
         }
         self.check_purity(function, head);
         let Some((parameters, result)) = self.checker.expressions().declared_signature(function) else { return };
-        let takes_drives = matches!(parameters.as_slice(), [Ty::Array(element, Length::Generic(ConstTerm::Param(counted)))] if **element == typed.driven && counted == length);
+        let takes_drives = matches!(parameters.as_slice(), [CheckedType::Array(element, Length::Generic(ConstTerm::Param(counted)))] if **element == typed.driven && counted == length);
         if !takes_drives {
             self.refuse(function_file, function_span, &format!("{head}: `resolve` takes one parameter `[{}; N]`, the drives (§4 rule 8)", typed.driven.name(design)));
         } else if result != typed.value {
@@ -235,8 +235,8 @@ impl AnalogTyping<'_, '_> {
     /// type of the `impl Resolve` its value picks (`ResolveImpls::pick`), any other the type it
     /// holds, mismatching with `code`.
     pub(in crate::types) fn check_drive_value(&mut self, target: &crate::types::carrier::element_target::DriveTarget, value: BodyExpressionId, code: &'static str) {
-        let resolved = match self.state.result.carriers.get(&target.carrier).map(Ty::innermost) {
-            Some(Ty::Carrier { nature, .. }) if super::nature_rules::NatureRules::of(self.state.design, *nature).resolved && target.element == crate::types::carrier::element_target::Element::Whole => Some(*nature),
+        let resolved = match self.state.result.carriers.get(&target.carrier).map(CheckedType::innermost) {
+            Some(CheckedType::Carrier { nature, .. }) if super::nature_rules::NatureRules::of(self.state.design, *nature).resolved && target.element == crate::types::carrier::element_target::Element::Whole => Some(*nature),
             _ => None,
         };
         match resolved {
@@ -269,7 +269,7 @@ impl AnalogTyping<'_, '_> {
             return;
         }
         let Some(implementation) = self.state.result.carrier_drive_impls.get(&carrier).and_then(|picked| picked.first().copied()) else { return };
-        let Some(Ty::Carrier { nature, .. }) = self.state.result.carriers.get(&carrier).cloned() else { return };
+        let Some(CheckedType::Carrier { nature, .. }) = self.state.result.carriers.get(&carrier).cloned() else { return };
         let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).map(|candidate| candidate.driven.clone()) else { return };
         // a hand-written `Default` is a function the elaborator folds
         self.modules().reach_written_defaults(&driven);

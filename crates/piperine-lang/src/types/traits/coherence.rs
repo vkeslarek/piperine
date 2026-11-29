@@ -7,7 +7,7 @@
 use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, Resolution};
 
 use super::TraitTyping;
-use crate::types::Ty;
+use crate::types::CheckedType;
 
 /// The names of the methods of a carrier, which no `impl` may repeat (§3.1.3).
 const CARRIER_METHOD_NAMES: [&str; 4] = ["changed", "prev", "others", "inflow"];
@@ -78,19 +78,19 @@ impl TraitTyping<'_, '_> {
     /// at the later one, naming the trait and the type.
     fn overlap_rule(&mut self, decl: DeclarationId) {
         let table = std::rc::Rc::clone(&self.state.traits);
-        let Some(position) = table.impls().iter().position(|entry| entry.decl == decl) else { return };
+        let Some(position) = table.impls().iter().position(|entry| entry.declaration == decl) else { return };
         let current = table.impls()[position].clone();
         // a hand-written `Repr` is held to its own rule (§2 rule 2), so only the declared traits are judged here
-        if current.trait_decl.is_none() || current.language_trait == Some(LanguageItem::Repr) {
+        if current.trait_declaration.is_none() || current.language_trait == Some(LanguageItem::Repr) {
             return;
         }
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
         for earlier in &table.impls()[..position] {
-            if earlier.trait_decl != current.trait_decl || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            if earlier.trait_declaration != current.trait_declaration || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 continue;
             }
             // for a library trait the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
-            let mut arguments = |entry: &crate::types::ImplEntry| -> Option<Vec<Ty>> {
+            let mut arguments = |entry: &crate::types::ImplEntry| -> Option<Vec<CheckedType>> {
                 let listed = if current.language_trait.is_some() { &entry.trait_arguments[..entry.trait_arguments.len().min(1)] } else { &entry.trait_arguments[..] };
                 listed.iter().map(|argument| self.expressions().lower_type(*argument)).collect()
             };
@@ -99,7 +99,7 @@ impl TraitTyping<'_, '_> {
             if given != before {
                 continue;
             }
-            let name = current.trait_decl.and_then(|tr| self.state.design.declaration_data(tr).name.as_ref()).map(|n| n.text.clone()).unwrap_or_default();
+            let name = current.trait_declaration.and_then(|tr| self.state.design.declaration_data(tr).name.as_ref()).map(|n| n.text.clone()).unwrap_or_default();
             let target = match &current.target {
                 crate::types::ImplTarget::Declared(decl) => self.state.design.declaration_data(*decl).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
                 crate::types::ImplTarget::Primitive(ty) => ty.name(self.state.design),
@@ -117,7 +117,7 @@ impl TraitTyping<'_, '_> {
     fn trait_impl_rules(&mut self, decl: DeclarationId) {
         let DeclarationKind::Impl(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         let Some(path) = data.trait_ else { return };
-        let language_trait = self.state.traits.impls().iter().find(|entry| entry.decl == decl).and_then(|entry| entry.language_trait);
+        let language_trait = self.state.traits.impls().iter().find(|entry| entry.declaration == decl).and_then(|entry| entry.language_trait);
         if language_trait == Some(LanguageItem::Repr) {
             self.repr_impl_rules(decl, data.self_value_type);
             return;
@@ -169,7 +169,7 @@ impl TraitTyping<'_, '_> {
     }
 
     /// §3.7.3: the type implements every supertrait of the trait.
-    fn supertrait_rule(&mut self, trait_decl: DeclarationId, self_ty: &crate::types::Ty, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
+    fn supertrait_rule(&mut self, trait_decl: DeclarationId, self_ty: &crate::types::CheckedType, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
         let table = std::rc::Rc::clone(&self.state.traits);
         for supertrait in table.supertraits(trait_decl) {
             if !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
@@ -181,7 +181,7 @@ impl TraitTyping<'_, '_> {
 
     /// What the trait's own types stand for in an `impl`: `Self` is the type and each generic parameter
     /// of the trait the argument the `impl` writes (`impl Resolve<Driven> for Wire`) or its default.
-    fn trait_substitution(&mut self, trait_decl: DeclarationId, path: crate::pom::PathId, self_ty: &crate::types::Ty, file: crate::pom::FileId, span: crate::msl::Span) -> Option<crate::types::Substitution> {
+    fn trait_substitution(&mut self, trait_decl: DeclarationId, path: crate::pom::PathId, self_ty: &crate::types::CheckedType, file: crate::pom::FileId, span: crate::msl::Span) -> Option<crate::types::Substitution> {
         let signature = crate::types::GenericSignature::of(self.state.design, trait_decl);
         let nodes = match self.state.design.path_node(path).segments.last().and_then(|segment| segment.arguments.clone()) {
             Some(crate::pom::GenericArgumentsNode::Angle { arguments: args, .. }) => args,
@@ -197,7 +197,7 @@ impl TraitTyping<'_, '_> {
                 Some(node) => self.generics().generic_argument(parameter, node, file)?,
                 None => self.generics().default_argument(parameter, &substitution, file)?,
             };
-            substitution.bind(parameter.decl, value);
+            substitution.bind(parameter.declaration, value);
         }
         Some(substitution)
     }
@@ -209,8 +209,8 @@ impl TraitTyping<'_, '_> {
         let (wanted, found) = match (&self.state.design.declaration_data(required).kind, &self.state.design.declaration_data(defined).kind) {
             (DeclarationKind::Fn(_), DeclarationKind::Fn(_)) => {
                 let (Some((wanted_params, wanted_ret)), Some((found_params, found_ret))) = (self.expressions().declared_signature(required), self.expressions().declared_signature(defined)) else { return };
-                let wanted = Ty::Fn(wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect(), Box::new(self.generics().substitute(substitution, &wanted_ret)));
-                (wanted, Ty::Fn(found_params, Box::new(found_ret)))
+                let wanted = CheckedType::Fn(wanted_params.iter().map(|ty| self.generics().substitute(substitution, ty)).collect(), Box::new(self.generics().substitute(substitution, &wanted_ret)));
+                (wanted, CheckedType::Fn(found_params, Box::new(found_ret)))
             }
             (DeclarationKind::Const(wanted), DeclarationKind::Const(found)) => {
                 let (wanted, found) = (wanted.value_type, found.value_type);

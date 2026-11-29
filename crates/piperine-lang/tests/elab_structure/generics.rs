@@ -40,7 +40,7 @@ impl ElabSources {
 
 #[test]
 fn the_elaborator_reads_types_only_through_the_substitution() {
-    // GN-01 AC 1, C47: no `Ty::Param` reaches the IR because the elaborator reads the type table of an expression, a
+    // GN-01 AC 1, C47: no `CheckedType::Param` reaches the IR because the elaborator reads the type table of an expression, a
     // binding and a written type only through `typed`, `typed_local` and `typed_written`, which apply the substitution
     // of the instance being lowered; the three raw reads live in `ConstEval` (`elab/consts/`) and nowhere else
     let mut direct: Vec<String> = Vec::new();

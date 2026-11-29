@@ -8,7 +8,7 @@ use crate::pom::{BinOp, DeclarationId, DeclarationKind, BodyExpressionId, BodyEx
 
 use super::widths::FloatText;
 use super::ExpressionTyping;
-use crate::types::{Length, Ty};
+use crate::types::{Length, CheckedType};
 
 /// The deepest chain of `const` names the folder follows.
 const NESTING: u8 = 16;
@@ -18,11 +18,11 @@ impl ExpressionTyping<'_, '_> {
     /// are the array of the elements `a` to `b - 1`, of type `[T; b - a]`. A bound that is no
     /// const expression is `E0188` naming it; a range that ends beyond the array or starts after
     /// its end is `E0104` (§1.5.25).
-    pub(super) fn range_index(&mut self, expr: BodyExpressionId, base: BodyExpressionId, range: BodyExpressionId) -> Option<Ty> {
-        let file = self.file_of_expr(expr);
+    pub(super) fn range_index(&mut self, expr: BodyExpressionId, base: BodyExpressionId, range: BodyExpressionId) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let found = self.infer(base)?;
-        let Ty::Array(element, Length::Fixed(length)) = &found else {
+        let CheckedType::Array(element, Length::Fixed(length)) = &found else {
             let base_span = self.state.design.expression_node(base).span;
             self.checker.mismatch_text(file, base_span, "an array", &found.name(self.checker.state.design));
             return None;
@@ -38,7 +38,7 @@ impl ExpressionTyping<'_, '_> {
             self.coded(file, "E0104", span, message, "range out of the array");
             return None;
         }
-        Some(Ty::array((**element).clone(), (high - low) as u64))
+        Some(CheckedType::array((**element).clone(), (high - low) as u64))
     }
 
     /// The folded bound of a range index, `absent` when it is not written; `E0188` naming a bound
