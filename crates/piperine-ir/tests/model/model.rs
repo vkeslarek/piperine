@@ -44,21 +44,34 @@ fn ir_is_send_and_sync() {
 #[test]
 fn a_finished_ir_has_no_mutating_operation() {
     // No `&mut self` method on `Ir` or on a handle: the builder (and the printer's own buffer)
-    // are the only types that mutate. Every `impl` of the handle module (the file that holds the
-    // `Body` handle) is guarded whatever its type is called, so a rename cannot silence the test;
-    // elsewhere only the impls of `Ir` itself are.
+    // are the only types that mutate. The handle types are whatever the handle module (the file
+    // that holds `impl Ir` and the `Body` handle) implements, collected here so that a rename
+    // cannot silence the test; every impl of one of them, in any file, is guarded.
+    let files = RustSources::files(env!("CARGO_MANIFEST_DIR"));
+    let target_of = |line: &str| -> String {
+        let target = line.rsplit(" for ").next().unwrap_or(line);
+        target.trim_start_matches("impl").trim_start_matches("<'a>").trim().to_string()
+    };
+    let type_name = |target: &str| -> String { target.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect() };
+    let mut guarded_types = std::collections::BTreeSet::new();
     let mut handle_impls = 0;
-    for (path, text) in RustSources::files(env!("CARGO_MANIFEST_DIR")) {
-        let is_handle_module = text.contains("impl<'a> Body<'a> {") && text.contains("impl Ir {");
+    for (_, text) in &files {
+        if text.contains("impl<'a> Body<'a> {") && text.contains("impl Ir {") {
+            for line in text.lines().filter(|line| line.starts_with("impl")) {
+                guarded_types.insert(type_name(&target_of(line)));
+                handle_impls += 1;
+            }
+        }
+    }
+    assert!(handle_impls >= 7, "the handle module was not found: {handle_impls} impls");
+    let mut guarded_in_queries = false;
+    for (path, text) in &files {
         let mut guarded = false;
         for (n, line) in text.lines().enumerate() {
             if line.starts_with("impl") {
-                let target = line.rsplit(" for ").next().unwrap_or(line);
-                let target = target.trim_start_matches("impl").trim_start_matches("<'a>").trim();
-                let is_ir = target.starts_with("Ir ") || target.starts_with("Ir{");
-                guarded = is_ir || is_handle_module;
-                if is_handle_module {
-                    handle_impls += 1;
+                guarded = guarded_types.contains(&type_name(&target_of(line)));
+                if guarded && path.ends_with("dependencies/queries.rs") {
+                    guarded_in_queries = true;
                 }
             }
             if line.contains("&mut self") && guarded {
@@ -66,7 +79,7 @@ fn a_finished_ir_has_no_mutating_operation() {
             }
         }
     }
-    assert!(handle_impls >= 7, "the handle module was not found: {handle_impls} impls");
+    assert!(guarded_in_queries, "the `Body` impl of dependencies/queries.rs is not guarded");
 }
 
 /// One fixed sequence of builder calls.

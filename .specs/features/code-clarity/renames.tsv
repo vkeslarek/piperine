@@ -1635,16 +1635,6 @@ deriv	derivative	field	piperine-transpile	crates/piperine-transpile/tests/digita
 e_prev	error_prev	field	piperine-transpile	crates/piperine-transpile/tests/digital/pid.rs	State	T136
 the_five_m1_bodies_print_as_the_golden_files	the_five_core_bodies_print_as_the_golden_files	function	piperine-transpile	crates/piperine-transpile/tests/golden.rs		T136
 m1	core	method	piperine-transpile	crates/piperine-transpile/tests/golden.rs	GoldenDesigns	T136
-c_check	capacitance_check	method	piperine-transpile	crates/piperine-transpile/tests/golden/capacitor.rs	Capacitor	T136
-c_check_block	capacitance_check_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/capacitor.rs	Capacitor	T136
-n_check	emission_coefficient_check	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
-n_check_block	emission_coefficient_check_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
-vd_limit	diode_voltage_limit	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
-vd_limit_block	diode_voltage_limit_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs	Diode	T136
-Isource	CurrentSourceDesign	type	piperine-transpile	crates/piperine-transpile/tests/golden/isource.rs	isource	T136
-r_check	resistance_check	method	piperine-transpile	crates/piperine-transpile/tests/golden/resistor.rs	Resistor	T136
-r_check_block	resistance_check_block	method	piperine-transpile	crates/piperine-transpile/tests/golden/resistor.rs	Resistor	T136
-Vsource	VoltageSourceDesign	type	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs	vsource	T136
 e	expression	method	piperine-transpile	crates/piperine-transpile/tests/print/aggregates.rs	Library	T136
 mixed	mixed_design	module	piperine	tests/book/main.rs		T137
 config	configuration	module	piperine-analog-solver	crates/piperine-analog-solver/src/lib.rs		T137
@@ -1677,13 +1667,6 @@ core	circuit	module	piperine-solver	crates/piperine-solver/src/lib.rs		T137
 rt	runtime	module	piperine-transpile	crates/piperine-transpile/src/lib.rs		T137
 int	integer	module	piperine-transpile	crates/piperine-transpile/src/rt.rs		T137
 both	backend_pair	module	piperine-transpile	crates/piperine-transpile/tests/analog/main.rs		T137
-rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/capacitor.rs		T137
-rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/diode.rs		T137
-isource	current_source	module	piperine-transpile	crates/piperine-transpile/tests/golden/isource.rs		T137
-rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/isource.rs		T137
-rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/resistor.rs		T137
-rt	runtime	module	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs		T137
-vsource	voltage_source	module	piperine-transpile	crates/piperine-transpile/tests/golden/vsource.rs		T137
 dt_min	min_time_step	field	piperine	tests/scenarios.rs	Comparison::FlooredTransient	T136
 Pod	PlainOldData	trait	piperine-abi	crates/piperine-abi/src/raw/views.rs		T132
 Rhs	RightHandSide	variant	piperine-analog-solver	crates/piperine-analog-solver/src/math/linear.rs	Stamp	T133

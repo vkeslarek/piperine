@@ -7,7 +7,7 @@ pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
 digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 
 #[derive(Repr, PartialEq)]
-enum Tx { Idle, Start, Data { n: u3 }, Stop }
+enum Tx { Idle, Start, Data { count: u3 }, Stop }
 #[derive(Repr, PartialEq)]
 enum Msg { Quit, Move(u8, u8), Say { len: u8 } }
 #[derive(Repr, PartialEq)]
@@ -18,11 +18,11 @@ enum Level { Low, Mid, High }
 struct P { x: f64, y: u8 }
 struct Wrapped { inner: Option<P>, tag: u8 }
 
-fn size(t: Tx) -> u8 { match t { Tx::Idle => 0, Tx::Start => 1, Tx::Data { n } => (n as u8) + 10, Tx::Stop => 2 } }
-fn build(k: u8) -> Tx { match k { 0 => Tx::Idle, 1 => Tx::Data { n: 5 }, _ => Tx::Stop } }
+fn size(t: Tx) -> u8 { match t { Tx::Idle => 0, Tx::Start => 1, Tx::Data { count } => (count as u8) + 10, Tx::Stop => 2 } }
+fn build(k: u8) -> Tx { match k { 0 => Tx::Idle, 1 => Tx::Data { count: 5 }, _ => Tx::Stop } }
 fn msg_weight(m: Msg) -> u8 { match m { Msg::Quit => 0, Msg::Move(a, b) => a * 10 + b, Msg::Say { len } => len + 100 } }
 fn op_code(o: Op) -> u8 { match o { Op::Mul => o as u8, _ => 0 } }
-fn tx_data(t: Tx) -> u8 { if let Tx::Data { n } = t { n as u8 } else { 99 } }
+fn tx_data(t: Tx) -> u8 { if let Tx::Data { count } = t { count as u8 } else { 99 } }
 
 fn pick(b: bool) -> Option<P> { if b { Some(P { x: 0.5, y: 8 }) } else { None } }
 fn pick_y(b: bool) -> u8 { match pick(b) { Some(P { y, .. }) => y, None => 0 } }
@@ -52,7 +52,7 @@ digital for Rows {
     on clk.rise() {
         v0 <- size(Tx::Idle);
         v1 <- size(Tx::Start);
-        v2 <- size(Tx::Data { n: 5 });
+        v2 <- size(Tx::Data { count: 5 });
         v3 <- size(Tx::Stop);
         v4 <- size(build(0));
         v5 <- size(build(1));
@@ -60,8 +60,8 @@ digital for Rows {
         v7 <- msg_weight(Msg::Quit);
         v8 <- msg_weight(Msg::Move(3, 4));
         v9 <- msg_weight(Msg::Say { len: 6 });
-        v10 <- build(1) == Tx::Data { n: 5 };
-        v11 <- build(1) == Tx::Data { n: 4 };
+        v10 <- build(1) == Tx::Data { count: 5 };
+        v11 <- build(1) == Tx::Data { count: 4 };
         c0 <- Op::Add as u8;
         c1 <- Op::Sub as u8;
         c2 <- Op::Mul as u8;

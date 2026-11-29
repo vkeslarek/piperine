@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::item_scan::{ItemScan, ScannedKind};
 use crate::naming_rules::{Dictionary, Glossary, NamingRules};
+use crate::ownership_rules::OwnershipRules;
 use crate::source_tree::SourceTree;
 
 /// One declared name and the name it takes.
@@ -106,7 +107,7 @@ impl RenameMap {
     /// name its own file already holds (a row executed already) is not a clash.
     pub fn collisions_with_declared(&self, scan: &ItemScan) -> Vec<String> {
         let mut declared: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-        for item in scan.items().iter().filter(|item| matches!(item.kind, ScannedKind::Type | ScannedKind::Trait)) {
+        for item in scan.items().iter().filter(|item| matches!(item.kind, ScannedKind::Type | ScannedKind::Trait) && !OwnershipRules::is_golden(&item.file)) {
             declared.entry(item.name.as_str()).or_default().insert(item.file.display().to_string());
         }
         let mut clashes = Vec::new();

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::allowance::Findings;
 use crate::item_scan::{ScannedKind, ItemScan, CodeOrigin, ScannedItem};
+use crate::ownership_rules::OwnershipRules;
 use crate::source_tree::SourceTree;
 
 /// The terms the domain spells in short form: names a reader already knows (`msl`, `abi`, `dc`).
@@ -163,10 +164,11 @@ impl NamingRules {
     const NAMED: [ScannedKind; 8] = [ScannedKind::Type, ScannedKind::Trait, ScannedKind::Field, ScannedKind::Variant, ScannedKind::Method, ScannedKind::FreeFunction, ScannedKind::NestedFunction, ScannedKind::Module];
 
     /// Every declared name is made of words of the dictionary or terms of the glossary; the name of a
-    /// method of a trait `impl` is the trait's, and is left out.
+    /// method of a trait `impl` is the trait's, and is left out, and so is a golden's (generated output, CC-09: its
+    /// names are the model's).
     pub fn undeclared_words(scan: &ItemScan, glossary: &Glossary, dictionary: &Dictionary) -> Findings {
         let mut findings = Findings::new();
-        for item in scan.items().iter().filter(|item| Self::NAMED.contains(&item.kind) && !item.is_documentation_exempt()) {
+        for item in scan.items().iter().filter(|item| Self::NAMED.contains(&item.kind) && !item.is_documentation_exempt() && !OwnershipRules::is_golden(&item.file)) {
             if !Self::is_made_of_words(&item.name, glossary, dictionary) {
                 findings.add(&item.crate_name, format!("{}::{}", item.file.display(), item.name));
             }
@@ -226,6 +228,16 @@ mod tests {
             ("crates/demo/tests/b.rs", "struct Resistor;\n"),
         ]));
         assert_eq!(NamingRules::repeated_type_names(&tests).count(), 0);
+    }
+
+    #[test]
+    fn a_golden_names_are_not_judged_and_those_of_other_test_files_are() {
+        let scan = ItemScan::of(&SourceTree::of_sources(&[
+            ("crates/demo/tests/golden/isource.rs", "pub struct Isource;\n"),
+            ("crates/demo/tests/other.rs", "struct Isource;\n"),
+        ]));
+        let findings = NamingRules::undeclared_words(&scan, &Glossary::parse("glossary", ""), &Dictionary::parse("source\n"));
+        assert_eq!(findings.count(), 1);
     }
 
     #[test]

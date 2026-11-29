@@ -32,7 +32,7 @@ impl OwnershipRules {
     /// Whether the file is a golden: under a crate's `tests/golden/`. A golden is generated transpiler output pinned
     /// byte for byte (CC-09), so the free functions it holds are the generator's, not a test's helpers; this is the
     /// one named exclusion of `test_helper_functions`.
-    fn is_golden(file: &Path) -> bool {
+    pub fn is_golden(file: &Path) -> bool {
         let parts: Vec<_> = file.components().map(|c| c.as_os_str()).collect();
         parts.windows(2).any(|pair| pair[0] == "tests" && pair[1] == "golden")
     }

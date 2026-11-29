@@ -9,7 +9,7 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 #[derive(Repr, PartialEq)]
 struct Pair { a: u8, b: bool }
 #[derive(Repr, PartialEq)]
-enum Tx { Idle, Data { n: u3 }, Stop }
+enum Tx { Idle, Data { count: u3 }, Stop }
 #[derive(Repr, PartialEq)]
 struct Wrap { t: (u8, bool), a: [u8; 3], o: Option<u8> }
 
@@ -20,12 +20,12 @@ digital for Commits {
         s <- Pair { a: 7, b: true };
         t <- (9, false);
         arr <- [1, 2, 3];
-        tx <- Tx::Data { n: 5 };
+        tx <- Tx::Data { count: 5 };
         opt <- Some(4);
     }
 }
 
-// A value that changes at each edge, and a tag a variant names (1, with n = 3).
+// A value that changes at each edge, and a tag a variant names (1, with count = 3).
 module Moves(in clk: Bit, out u: Bit<Pair> = Pair { a: 6, b: false }, out step: Bit<u8> = 7, out good: Bit<Tx> = Tx::Idle, out none: Bit<bool> = false) {}
 digital for Moves {
     on clk.rise() {
@@ -55,7 +55,7 @@ digital for Reads {
         r_t <- t.0;
         r_arr <- arr[1];
         r_opt <- opt.unwrap_or(0);
-        r_tx <- match tx { Tx::Data { n } => n as u8, _ => 99 };
+        r_tx <- match tx { Tx::Data { count } => count as u8, _ => 99 };
     }
 }
 

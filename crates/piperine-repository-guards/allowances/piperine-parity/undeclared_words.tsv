@@ -102,11 +102,8 @@ crates/piperine-parity/tests/source_values/aggregates.rs::P	2
 crates/piperine-parity/tests/source_values/aggregates.rs::Rect	1
 crates/piperine-parity/tests/source_values/aggregates.rs::Tx	1
 crates/piperine-parity/tests/source_values/aggregates.rs::_x	1
-crates/piperine-parity/tests/source_values/aggregates.rs::b	3
+crates/piperine-parity/tests/source_values/aggregates.rs::b	2
 crates/piperine-parity/tests/source_values/aggregates.rs::every_row_of_h5_to_h7_gives_rusts_result	1
-crates/piperine-parity/tests/source_values/aggregates.rs::h	1
-crates/piperine-parity/tests/source_values/aggregates.rs::n	1
-crates/piperine-parity/tests/source_values/aggregates.rs::w	1
 crates/piperine-parity/tests/source_values/aggregates.rs::x	2
 crates/piperine-parity/tests/source_values/aggregates.rs::y	3
 crates/piperine-parity/tests/source_values/aggregates.rs::zi_acc	1

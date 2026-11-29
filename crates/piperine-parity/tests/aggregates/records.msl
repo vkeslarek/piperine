@@ -8,12 +8,12 @@ digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
 #[derive(Repr, PartialEq)]
 struct Pair { a: u8, b: f64 }
 #[derive(Repr, PartialEq)]
-enum Tx { Idle, Data { n: u3 }, Stop }
+enum Tx { Idle, Data { count: u3 }, Stop }
 
 module Logger(in clk: Bit) {}
 digital for Logger {
     on clk.rise() {
-        emit("sample", t: now(), pair: Pair { a: 7, b: 0.5 }, arr: [1u8, 2, 3], tup: (9u8, true), tx: Tx::Data { n: 5 });
+        emit("sample", t: now(), pair: Pair { a: 7, b: 0.5 }, arr: [1u8, 2, 3], tup: (9u8, true), tx: Tx::Data { count: 5 });
     }
 }
 

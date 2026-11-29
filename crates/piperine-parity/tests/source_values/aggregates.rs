@@ -73,11 +73,11 @@ fn a_braced_literal_in_a_condition_keeps_its_parentheses() {
     #[derive(PartialEq)]
     enum Shape {
         Dot,
-        Rect { w: u8, h: u8 },
+        Rect { width: u8, height: u8 },
     }
     let p = Pair { a: 3, b: false };
     let in_if = if p == (Pair { a: 3, b: false }) { 1u8 } else { 2 };
-    let in_variant = if (Shape::Rect { w: 1, h: 3 }) == (Shape::Rect { w: 1, h: 2 }) { 1u8 } else { 2 };
+    let in_variant = if (Shape::Rect { width: 1, height: 3 }) == (Shape::Rect { width: 1, height: 2 }) { 1u8 } else { 2 };
     let mut counted = Pair { a: 0, b: false };
     let mut trips = 0u8;
     while counted != (Pair { a: 3, b: false }) {
@@ -85,7 +85,7 @@ fn a_braced_literal_in_a_condition_keeps_its_parentheses() {
         trips += 1;
     }
     let in_reaction = if p == (Pair { a: 3, b: false }) { 1u8 } else { 2 };
-    let dot = if Shape::Dot == (Shape::Rect { w: 1, h: 2 }) { 1u8 } else { 2 };
+    let dot = if Shape::Dot == (Shape::Rect { width: 1, height: 2 }) { 1u8 } else { 2 };
     RUN.assert_commits(
         "literal_conditions.msl",
         &["f0", "f1", "f2", "r0", "r1"],
@@ -187,12 +187,12 @@ fn tuple_patterns_bind_each_component() {
     );
 }
 
-/// `enum Tx { Idle, Start, Data { n: u3 }, Stop }` of `enums.msl`, in Rust.
+/// `enum Tx { Idle, Start, Data { count: u3 }, Stop }` of `enums.msl`, in Rust.
 #[derive(Clone, Copy, PartialEq)]
 enum Tx {
     Idle,
     Start,
-    Data { n: u8 },
+    Data { count: u8 },
     Stop,
 }
 
@@ -221,12 +221,12 @@ fn payload_variants_build_and_match() {
     let size = |t: Tx| match t {
         Tx::Idle => 0u8,
         Tx::Start => 1,
-        Tx::Data { n } => n + 10,
+        Tx::Data { count } => count + 10,
         Tx::Stop => 2,
     };
     let build = |k: u8| match k {
         0 => Tx::Idle,
-        1 => Tx::Data { n: 5 },
+        1 => Tx::Data { count: 5 },
         _ => Tx::Stop,
     };
     let weight = |m: Msg| match m {
@@ -234,14 +234,14 @@ fn payload_variants_build_and_match() {
         Msg::Move(a, b) => a * 10 + b,
         Msg::Say { len } => len + 100,
     };
-    let data = |t: Tx| if let Tx::Data { n } = t { n } else { 99 };
+    let data = |t: Tx| if let Tx::Data { count } = t { count } else { 99 };
     RUN.assert_commits(
         "enums.msl",
         &["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "o2", "o3"],
         &[
             CarrierBytes::byte(size(Tx::Idle)),
             CarrierBytes::byte(size(Tx::Start)),
-            CarrierBytes::byte(size(Tx::Data { n: 5 })),
+            CarrierBytes::byte(size(Tx::Data { count: 5 })),
             CarrierBytes::byte(size(Tx::Stop)),
             CarrierBytes::byte(size(build(0))),
             CarrierBytes::byte(size(build(1))),
@@ -249,8 +249,8 @@ fn payload_variants_build_and_match() {
             CarrierBytes::byte(weight(Msg::Quit)),
             CarrierBytes::byte(weight(Msg::Move(3, 4))),
             CarrierBytes::byte(weight(Msg::Say { len: 6 })),
-            CarrierBytes::byte(u8::from(build(1) == Tx::Data { n: 5 })),
-            CarrierBytes::byte(u8::from(build(1) == Tx::Data { n: 4 })),
+            CarrierBytes::byte(u8::from(build(1) == Tx::Data { count: 5 })),
+            CarrierBytes::byte(u8::from(build(1) == Tx::Data { count: 4 })),
             CarrierBytes::byte(data(build(1))),
             CarrierBytes::byte(data(build(0))),
         ],
@@ -452,12 +452,12 @@ enum Level {
     Low,
     /// `Mid(u8)`.
     Mid(u8),
-    /// `High { a, b }`.
+    /// `High { a, bit }`.
     High {
         /// First field.
         a: u8,
         /// Second field.
-        b: u8,
+        bit: u8,
     },
 }
 
@@ -494,7 +494,7 @@ fn derived_comparisons_and_defaults_give_rusts_results() {
     let flag = |b: bool| CarrierBytes::byte(u8::from(b));
     let p = |x: f64, y: u8| Ordered { x, y };
     let mid = Level::Mid;
-    let high = |a: u8, b: u8| Level::High { a, b };
+    let high = |a: u8, bit: u8| Level::High { a, bit };
     let none: Option<u8> = None;
     let wanted = vec![
         flag(p(1.5, 2) == p(1.5, 2)),
