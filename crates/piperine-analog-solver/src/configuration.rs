@@ -136,7 +136,7 @@ impl Default for StepperGains {
 
 /// Diagnostic trace toggles (SS-08). Replaces the inline
 /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env reads: the env vars seed the flags via
-/// [`TraceFlags::from_env`], and the code paths read the typed fields.
+/// [`TraceFlags::from_environment`], and the code paths read the typed fields.
 /// Default-off, matching the previous unset-env behavior.
 #[derive(Debug, Clone, Default)]
 pub struct TraceFlags {
@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(gains.factor_clamp, (0.2, 1.5));
 
         // Tracing is default-off (the previous unset-env behavior); the env
-        // vars only seed the flags through `from_env`.
+        // vars only seed the flags through `from_environment`.
         let trace = TraceFlags::default();
         assert!(!trace.gmin);
         assert!(!trace.source);

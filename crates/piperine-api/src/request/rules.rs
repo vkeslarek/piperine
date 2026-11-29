@@ -1,5 +1,5 @@
 //! The rules of CLI-03 and CLI-09 over the keys of a run: which keys an analysis reads, the bounds
-//! of the options, and one reader per analysis that types its keys into an [`Analysis`].
+//! of the options, and one reader per analysis that types its keys into an [`RequestAnalysis`].
 
 use piperine_language::msl::Span;
 

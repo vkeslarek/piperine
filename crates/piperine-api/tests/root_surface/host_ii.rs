@@ -1,7 +1,7 @@
 //! Scope: the host II surface reached through the root package's `piperine::` re-export (HII-24):
 //! a session opened with a transfer-function run, a top input driven at a time, and a param set at
 //! a time. The api crate's own tests hold each rule; this target proves the root hands the same
-//! types (`Session`, `Overrides`, `ParamValue`, `Table`, `Cell`) to an external Rust host.
+//! types (`Session`, `RequestOverrides`, `ParamValue`, `Table`, `Cell`) to an external Rust host.
 #![cfg(unix)]
 
 use std::cell::RefCell;

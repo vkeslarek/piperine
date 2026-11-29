@@ -1301,7 +1301,7 @@ A type node.
 | --- | --- | --- |
 | `id(self)` | `BodyTypeId` | The id of the node in its arena. |
 | `node(self)` | `&'d TypeNode` | The raw storage node. |
-| `kind(self)` | `&'d TypeKind` | What it is, with its payload. |
+| `kind(self)` | `&'d BodyTypeKind` | What it is, with its payload. |
 | `span(self)` | `Span` | The byte range in the file text. |
 | `enclosing(self)` | `Declaration<'d>` | The nearest declaration that contains it. |
 | `text(self)` | `&'d str` | The authored text. |

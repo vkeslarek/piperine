@@ -1,12 +1,12 @@
-//! The walk: evaluation of IR code over [`Dual`] numbers. Constants, locals, params, operators
+//! The walk: evaluation of IR code over [`InterpreterDual`] numbers. Constants, locals, params, operators
 //! (`&&`/`||` short-circuit), `if`, blocks, `let`, calls, `Math`, and closures called with plain
-//! reals. An analog walk (`Walk::analog`) runs a body's `analog` block over a [`Frame`] of the
+//! reals. An analog walk (`Walk::analog`) runs a body's `analog` block over a [`WalkFrame`] of the
 //! values its function reads, and adds probes, environment reads, the sites and the
 //! contributions; a value walk (`Walk::new`) faults on those, naming the form and its origin.
 //!
 //! A cell the running function does not read cannot reach what it writes (its dependency set,
 //! `msl-ir` IR-09, is the reason it is not read), yet the walk may pass code that reads it: a
-//! `let` only another site uses, a dead `if` over a param. Such a read is [`Value::Unread`], a
+//! `let` only another site uses, a dead `if` over a param. Such a read is [`WalkValue::Unread`], a
 //! poison that never steers the walk: an operator, a method or a call over it gives `Unread`,
 //! an `if`, `&&` or `||` whose condition is `Unread` runs no arm and gives `Unread`, and every
 //! place that needs a number or a decision (a contribution, a site's arguments, a `where`, a
@@ -30,7 +30,7 @@ pub enum WalkValue {
     Unit,
     /// A cell the running function does not declare as a read, or a value computed from one.
     Unread,
-    /// A closure expression; called with plain reals through [`Walk::call_closure`].
+    /// A closure expression; called with plain reals through [`InterpreterWalk::call_closure`].
     Closure(ExpressionId),
 }
 

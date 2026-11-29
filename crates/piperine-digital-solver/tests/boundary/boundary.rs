@@ -111,7 +111,7 @@ fn the_facade_offers_every_operation_of_the_discrete_side() {
 struct CrateSources;
 
 impl CrateSources {
-    /// The crate dir helper `crate_dir`.
+    /// The crate dir helper `crate_directory`.
     fn crate_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }

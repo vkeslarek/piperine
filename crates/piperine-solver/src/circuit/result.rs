@@ -85,7 +85,7 @@ impl DcAnalysisResult {
         &self.values
     }
 
-    /// Read the solved value by [`Net`] — the unified naming layer used by
+    /// Read the solved value by [`CoreNet`] — the unified naming layer used by
     /// hosts, diagnostics, and result mappers. Returns `None` for any net
     /// the result does not cover (pseudo nets like ground, or unmapped
     /// digital nets — those live on a separate path).
@@ -348,7 +348,7 @@ impl TransientStep {
         self.digital.as_ref()?.by_name(name)
     }
 
-    /// Read the digital net's bytes by [`Net`]. Returns `None` for analog and
+    /// Read the digital net's bytes by [`CoreNet`]. Returns `None` for analog and
     /// pseudo nets, or for digital nets that were not recorded this step.
     /// Kept for a host that reads one discrete net of a step.
     pub fn digital_net(&self, net: &CoreNet) -> Option<&[u8]> {
@@ -404,7 +404,7 @@ impl TransientStep {
         self.get(AnalogVariable::Branch(branch_identifier.into()))
     }
 
-    /// Read the analog value by [`Net`] (the unified naming layer). Returns
+    /// Read the analog value by [`CoreNet`] (the unified naming layer). Returns
     /// `None` for digital and pseudo nets.
     pub fn get_net(&self, net: &CoreNet) -> Option<f64> {
         let var = net.analog_variable()?;
@@ -478,7 +478,7 @@ impl AcAnalysisStep {
         self.get(&AnalogVariable::Node(node_identifier.clone()))
     }
 
-    /// Read the small-signal value by [`Net`]. Returns `None` for digital
+    /// Read the small-signal value by [`CoreNet`]. Returns `None` for digital
     /// and pseudo nets — those have no AC representation here.
     pub fn get_net(&self, net: &CoreNet) -> Option<&Complex<f64>> {
         let var = net.analog_variable()?;

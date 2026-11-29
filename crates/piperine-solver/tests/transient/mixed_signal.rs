@@ -7,7 +7,7 @@
 //! §8.4.3 ("Mixed-signal transient analysis"), §8.4.3.2 and §8.4.5: analog and
 //! digital processes communicating through events, an analog solution driving
 //! a comparator's event and a discrete value reconfiguring an analog function —
-//! `clock_src_reads_its_waveform` and `a_comparator_and_toggle_divide_the_clock`
+//! `clock_source_reads_its_waveform` and `a_comparator_and_toggle_divide_the_clock`
 //! here, with `operating_point.rs`, `protocol_real.rs` and `protocol_crossings.rs`.
 
 use piperine_device_fixtures::circuits::CircuitBuilding;

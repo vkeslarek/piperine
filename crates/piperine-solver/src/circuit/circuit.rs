@@ -26,7 +26,7 @@ use crate::analyses::transient::TransientSolver;
 ///
 /// 1. **Circuit state** — read-only views of the built circuit's structure.
 /// 2. **Analysis entry** — hand a driver a borrow of the circuit + a
-///    [`Context`]; uniform shape, one line each.
+///    [`AnalysisContext`]; uniform shape, one line each.
 /// 3. **Live mutation** — host writes to the bound device instances.
 /// 4. **Construction** — stays in [`CircuitBuilder`](crate::circuit::builder::CircuitBuilder);
 ///    this type grows no ad-hoc constructor beyond
@@ -133,7 +133,7 @@ impl CircuitInstance {
 
     /// DC sensitivity analysis (`.sens`): `∂(output)/∂(param)` at the
     /// operating point over the restamp path — see
-    /// `SensSolver`.
+    /// `SensitivitySolver`.
     pub fn sensitivity(
         &mut self,
         options: crate::analyses::finite_difference_sensitivity::SensitivityAnalysisOptions,

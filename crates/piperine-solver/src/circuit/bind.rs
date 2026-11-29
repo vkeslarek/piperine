@@ -4,7 +4,7 @@
 //! default, its `GLOBAL` pins by constant (or by name for `NAMED`) to one
 //! design-wide net, and its `PRIVATE` pins to nets and unknowns the solver
 //! allocates. The analog half is an [`AnalogPlan`] over an [`Assembly`], the
-//! discrete half a [`DigitalPlan`] over a [`Digital`] engine.
+//! discrete half a [`DigitalPlan`] over a [`EngineDigital`] engine.
 //!
 //! The solver creates each placement once; the analog and the digital side
 //! hold shares of the one instance.

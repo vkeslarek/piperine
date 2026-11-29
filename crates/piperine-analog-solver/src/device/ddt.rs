@@ -2,7 +2,7 @@
 //! Each `DDT` term keeps a ring of its accepted values `q`, pushed once per
 //! converged solve at the points the Newton state buffer gains a row, so
 //! lookback `k` here is `states.view(k)` there. A transient stage adds the
-//! TR-BDF2 companion current of `TrBdf2::stage_coeffs` over that ring, with
+//! TR-BDF2 companion current of `TrBdf2::stage_coefficients` over that ring, with
 //! the trapezoidal stage's previous-derivative correction, exactly as the
 //! hand-written capacitor of `piperine-solver/tests/helpers/devices.rs`
 //! (`C::load_transient`) computes it with `c·v(row)` in place of the ring.
@@ -42,7 +42,7 @@ pub struct DdtStage {
 
 impl DdtStage {
     /// The companion coefficients `(c0, c1, c2)` of this stage: the first-order ones of
-    /// `TrBdf2::jump_coeffs` in the step that reads a jump, `TrBdf2::stage_coeffs` otherwise.
+    /// `TrBdf2::jump_coefficients` in the step that reads a jump, `TrBdf2::stage_coefficients` otherwise.
     pub(crate) fn coefficients(&self) -> (f64, f64, f64) {
         match self.jump {
             JumpPosition::Reads => TrBdf2::jump_coefficients(self.phase, self.time_step),

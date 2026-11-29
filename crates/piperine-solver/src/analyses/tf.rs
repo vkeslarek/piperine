@@ -5,7 +5,7 @@
 //! There is no per-analysis `TfContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The input source and output measurement
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::dc::DcSolver;

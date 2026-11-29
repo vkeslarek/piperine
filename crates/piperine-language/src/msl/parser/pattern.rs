@@ -211,7 +211,7 @@ impl PatternGrammar {
     }
 
     /// A pattern in a binding position (`let`, `for`, a closure parameter): the same pattern as
-    /// [`Handles::pat1`], `Unknown` being an ordinary name that resolves to nothing.
+    /// [`Handles::pattern1`], `Unknown` being an ordinary name that resolves to nothing.
     pub(crate) fn binding<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, SyntaxPattern> {
         h.pattern1.clone().boxed()
     }

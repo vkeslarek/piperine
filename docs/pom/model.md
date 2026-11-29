@@ -1067,7 +1067,7 @@ The forms of a statement.
 | Variant | Payload | Meaning |
 | --- | --- | --- |
 | `Let` | `{ pattern: PatternId, value_type: Option<BodyTypeId>, initial_value: Option<BodyExpressionId>, else_: Option<BlockNode> }` | `let pat: ty = init else { diverge };` |
-| `ReflectedExpression` | `{ expr: BodyExpressionId, semi: bool }` | `semi: false` on the last statement of a block is the block's value. |
+| `Expression` | `{ expression: BodyExpressionId, semi: bool }` | `semi: false` on the last statement of a block is the block's value. |
 | `Item` | `(DeclarationId)` | An item written inside a block; the declaration is a child of the enclosing declaration. |
 | `Contribution` | `{ left: BodyExpressionId, right: BodyExpressionId }` | `lhs +> rhs;` |
 | `Commit` | `{ place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId> }` | `place <- value [after delay];` |

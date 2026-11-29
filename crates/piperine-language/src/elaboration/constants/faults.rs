@@ -1,4 +1,4 @@
-//! Why an expression has no constant value: [`ConstFault`] and the [`Exit`] it can carry.
+//! Why an expression has no constant value: [`ConstFault`] and the [`FaultExit`] it can carry.
 
 use super::super::value::files::FileFault;
 use crate::refusal::{Refusal, RefusedForm};

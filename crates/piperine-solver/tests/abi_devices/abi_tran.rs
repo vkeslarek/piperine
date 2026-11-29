@@ -253,12 +253,12 @@ struct ChargedCircuit;
 
 impl ChargedCircuit {
 
-    /// The charged c helper `charged_c`.
+    /// The charged c helper `charged_capacitor`.
     fn charged_capacitor() -> &'static CallModule {
         ChargedCapacitor::module()
     }
 
-    /// The flaky c helper `flaky_c`.
+    /// The flaky c helper `flaky_capacitor`.
     fn flaky_capacitor() -> &'static CallModule {
         FlakyCapacitor::module()
     }

@@ -13,12 +13,12 @@
 //!
 //! # One node at a time
 //!
-//! The layout is a [`Printer`] over [`Hooks`]. Every container (a file, a
+//! The layout is a [`SyntaxPrinter`] over [`Hooks`]. Every container (a file, a
 //! braced body, a block, a match, a comma-separated list) lays out its
 //! children one by one: it asks [`Hooks::verbatim`] whether a child keeps the
 //! source's text, gives each child's text (terminator included) to
 //! [`Hooks::around`], and asks [`Hooks::inside`] for lines before its closing
-//! delimiter. [`Printer::print`] runs the printer with hooks that change nothing; the
+//! delimiter. [`SyntaxPrinter::print`] runs the printer with hooks that change nothing; the
 //! formatter (`msl::format`) runs it with hooks that put comments back.
 
 use super::ast::*;
@@ -57,7 +57,7 @@ pub(crate) enum Close {
 }
 
 /// What a container asks while it lays out its children. Text handed over
-/// and returned is in the printer's escaped form (see [`Printer::escape`]).
+/// and returned is in the printer's escaped form (see [`SyntaxPrinter::escape`]).
 pub(crate) trait Hooks {
     /// `Some(text)` when the child at `extent` is printed as the source
     /// writes it instead of in the printer's layout.
@@ -70,7 +70,7 @@ pub(crate) trait Hooks {
     fn inside(&self, close: Close, kids: &[Span], shape: SyntaxShape) -> Vec<String>;
 }
 
-/// The hooks of [`Printer::print`]: the canonical layout, nothing added.
+/// The hooks of [`SyntaxPrinter::print`]: the canonical layout, nothing added.
 struct Canonical;
 
 impl Hooks for Canonical {
@@ -113,7 +113,7 @@ impl<'h> SyntaxPrinter<'h> {
     /// written, never indented. While a node's text is built, a `\0` marks an
     /// escape: `\0n`, `\0r` stand for a line break and a carriage return inside
     /// verbatim text (a string literal or doc comment), `\00` for a NUL;
-    /// [`Printer::restore`] puts them back.
+    /// [`SyntaxPrinter::restore`] puts them back.
     pub(crate) fn escape(text: &str) -> String {
         let mut out = String::with_capacity(text.len());
         for c in text.chars() {

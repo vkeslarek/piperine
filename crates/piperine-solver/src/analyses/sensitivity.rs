@@ -307,7 +307,7 @@ impl<'a> ParamStampCollector<'a> {
     }
 
     /// Collect `∂F/∂param` for `req` at the converged operating point `op`
-    /// (node voltages indexed by [`AnalogReference::idx`]). No re-solve: the
+    /// (node voltages indexed by [`AnalogReference::index`]). No re-solve: the
     /// analytic path reads the cached kernel; the fallback re-stamps at the
     /// same voltages. Fails loud (reusing `.sens`'s rule) for an unknown
     /// element/parameter, a rebuild-class parameter, or a non-Real parameter.

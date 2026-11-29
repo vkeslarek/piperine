@@ -13,21 +13,21 @@
 //! | `item` | [`Item`] / [`ItemKind`] |
 //! | `nature_decl` | [`NatureDeclaration`] |
 //! | `nature_field` | [`NatureField`] / [`NatureFieldKind`] |
-//! | `struct_field` | [`Field`] (carrier fields make a bundle: the type is a [`Type`]) |
+//! | `struct_field` | [`SyntaxField`] (carrier fields make a bundle: the type is a [`SyntaxType`]) |
 //! | `impl_block`, `impl_item` | [`ImplBlock`], [`ImplItem`] |
-//! | `fn_decl`, `fn_param` | [`FnDeclaration`], [`FnParam`] |
+//! | `fn_decl`, `fn_param` | [`FnDeclaration`], [`SyntaxFnParam`] |
 //! | `call`, `method_call`, `instance`, `callee` | [`SyntaxExpressionKind::Call`] (`params` is `Some` for an instance), [`SyntaxExpressionKind::MethodCall`]; the callee is any [`SyntaxExpression`] |
 //! | `template` | [`SyntaxExpressionKind::Struct`] (name resolution tells a template from a struct expression) |
-//! | `module_decl`, `port`, `dir` | [`SyntaxModuleDeclaration`], [`Port`], [`Direction`] |
-//! | `sigtype` | [`Type`] with [`TypeKind::Flip`] and [`TypeKind::Array`] |
+//! | `module_decl`, `port`, `dir` | [`SyntaxModuleDeclaration`], [`SyntaxPort`], [`Direction`] |
+//! | `sigtype` | [`SyntaxType`] with [`SyntaxTypeKind::Flip`] and [`SyntaxTypeKind::Array`] |
 //! | `module_item`, `param`, `signal_decl` | [`ModuleItem`] / [`ModuleItemKind`] |
 //! | `behavior_block`, `names` | [`BehaviorBlock`], [`BehaviorKind`] |
-//! | `digital_item`, `reaction` | [`DigitalItem`] / [`DigitalItemKind`], [`Reaction`] |
+//! | `digital_item`, `reaction` | [`DigitalItem`] / [`DigitalItemKind`], [`SyntaxReaction`] |
 //! | `gen<X>` | [`SyntaxGeneration`] / [`GenerationKind`] / [`GenerationElse`] |
 //! | `contribution`, `commit` | [`SyntaxStatementKind::Contribution`], [`SyntaxStatementKind::Commit`] |
 //! | `place` | an [`SyntaxExpression`] built of paths, fields and indexes |
 //! | `attr_*` | [`SyntaxAttribute`] / [`AttributeInput`] |
-//! | `stmt`, `expr`, `type`, `pat`, `block`, `generics`, `generic_args`, `path`, `const_item` | [`SyntaxStatement`], [`SyntaxExpression`], [`Type`], [`SyntaxPattern`], [`Block`], [`Generics`], [`GenericArguments`], [`Path`], [`ConstItem`] |
+//! | `stmt`, `expr`, `type`, `pat`, `block`, `generics`, `generic_arguments`, `path`, `const_item` | [`SyntaxStatement`], [`SyntaxExpression`], [`SyntaxType`], [`SyntaxPattern`], [`SyntaxBlock`], [`Generics`], [`GenericArguments`], [`SyntaxPath`], [`ConstItem`] |
 
 use serde::{Deserialize, Serialize};
 

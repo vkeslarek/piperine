@@ -334,7 +334,7 @@ impl GrammarWalk {
         assert!(matches!(callee.kind, SyntaxExpressionKind::Call { .. }) && args.len() == 4);
         let SyntaxExpressionKind::Call { callee, .. } = &ParsedSource::expression("(pick)(x)").kind else { panic!() };
         assert!(matches!(callee.kind, SyntaxExpressionKind::Parenthesized(_)));
-        // ---- template: `path generic_args? { fields }` ----
+        // ---- template: `path generic_arguments? { fields }` ----
         let src = "Resistor { r: 1k, tc1: 0.1 }";
         let e = ParsedSource::expression(src);
         let SyntaxExpressionKind::Struct { path, fields } = &e.kind else { panic!("{:?}", e.kind) };

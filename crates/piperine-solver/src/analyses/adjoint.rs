@@ -37,7 +37,7 @@ use ndarray::Array1;
 /// One DC adjoint request: a scalar output (solved node voltage or branch
 /// current, optionally differential) and the parameters to differentiate
 /// w.r.t. Mirrors
-/// [`SensAnalysisOptions`](crate::analyses::sens::SensAnalysisOptions)'s
+/// [`SensitivityAnalysisOptions`](crate::analyses::finite_difference_sensitivity::SensitivityAnalysisOptions)'s
 /// shape so a host can swap `.sens` for `.adjoint` without re-articulating
 /// the request.
 #[derive(Debug, Clone)]
@@ -65,7 +65,7 @@ impl AdjointOptions {
 #[derive(Debug, Clone)]
 pub struct AdjointResult {
     /// `∂(output)/∂(label.param)` keyed by `(output label, "label.param")`,
-    /// the same key shape [`SensResult`](crate::analyses::sens::SensResult)
+    /// the same key shape [`SensitivityResult`](crate::analyses::finite_difference_sensitivity::SensitivityResult)
     /// uses so a host can drop-in replace.
     pub derivatives: HashMap<(String, String), f64>,
     /// How many transpose solves the driver ran (DVG-10). Exactly **one**

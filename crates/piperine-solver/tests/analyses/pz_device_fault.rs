@@ -42,7 +42,7 @@ impl FaultyDevice {
         AcFault::module()
     }
 
-    /// The piperine abi test vsrc helper `piperine_abi_test_vsrc`.
+    /// The piperine abi test vsrc helper `piperine_abi_test_voltage_source`.
     fn piperine_abi_test_voltage_source() -> &'static CallModule {
         circuit::VoltageSource::module()
     }

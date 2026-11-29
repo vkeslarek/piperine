@@ -2,7 +2,7 @@
 //! children of children costs one pass, not one for each name of the path.
 //!
 //! A read `p.h1.h2.x` names a placement `p` of the reader, then one name for each hop and the item `x`. Each hop whose name the
-//! checker resolved to a placement `let` (`Resolution::Decl`) is a demand of the module that holds that `let`: the names after it.
+//! checker resolved to a placement `let` (`Resolution::Declaration`) is a demand of the module that holds that `let`: the names after it.
 //! When `x` is a `let` of the module the last hop places, what that `let` reads is read through the same hops (§8.2.25: it is
 //! evaluated in the reader's context), so the chain goes on with each of its reads: a field chain through its own children
 //! (`c1.sn`), and a plain name of an item of its own module (`v(sn)` reads the node `sn`, `twice + 1.0` the `let` `twice`, whose

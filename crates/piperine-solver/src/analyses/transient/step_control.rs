@@ -310,7 +310,7 @@ impl TransientSolver<'_> {
     /// The step after a failed attempt (Newton, or the truncation test above the floor): the
     /// controller's smaller step. ngspice's `olddelta` rule (`dctran.c`): a smaller step that would
     /// be at or under `dt_min` is `dt_min` instead, and the attempt retaken there is counted in
-    /// `dt_min_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
+    /// `min_time_step_floor_hits`, once; `true` when the failed attempt was itself at the floor, which has
     /// no retake left.
     pub(super) fn cut_after_failure(&mut self, run: &mut DeviceRun, prediction: &StepPrediction, cause: StepControlRejection) -> bool {
         let at_floor = self.is_at_floor(run, prediction.time_step_actual);

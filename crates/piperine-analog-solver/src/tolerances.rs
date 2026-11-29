@@ -2,7 +2,7 @@
 //! per-run numerics plus the convergence tests that read only them) and
 //! `Policy` (the mutable convergence tunables a driver owns, MD-04).
 //!
-//! Distinct from `config.rs`, which is pure data — the tunable
+//! Distinct from `configuration.rs`, which is pure data — the tunable
 //! schedule/gain/trace literals with no logic beyond construction.
 
 use crate::configuration::TraceFlags;

@@ -86,7 +86,7 @@ pub struct Design {
     /// The expression that contains each expression (see `ReflectedExpression::parent`), by `BodyExpressionId`; filled once
     /// after lowering.
     pub(super) expression_parent: Vec<Option<BodyExpressionId>>,
-    /// The statement that holds each expression directly, by `BodyExpressionId`; filled with `expr_parent`.
+    /// The statement that holds each expression directly, by `BodyExpressionId`; filled with `expression_parent`.
     pub(super) expression_statement: Vec<Option<BodyStatementId>>,
     /// The declaration each field of a bundle port or signal becomes (`pom/bundles.rs`): a side table, the authored
     /// `children` stay as written.

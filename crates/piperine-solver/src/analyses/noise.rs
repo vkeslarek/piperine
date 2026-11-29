@@ -6,7 +6,7 @@
 //! There is no per-analysis `NoiseContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The sweep, output/reference nodes and input
 //! source travel on [`NoiseAnalysisOptions`], and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 use piperine_analog_solver::device::AssemblyAmbient;
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};

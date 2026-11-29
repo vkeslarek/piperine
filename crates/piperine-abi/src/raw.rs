@@ -2,7 +2,7 @@
 //! with its fields in the listed order, every enumeration a group of named
 //! `u32` constants. Values start at 1 (flags at bit 0), so an all-zero entry
 //! never carries a valid kind. Beside it, the one typed view of a cell's
-//! bytes (`Pod`, with `from_bytes`, `from_bytes_mut` and `as_bytes`) the lenses use.
+//! bytes (`PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes`) the lenses use.
 //!
 //! One file per section of the contract: `views`, `calls`, `shape`, `constants`; every path is re-exported here.
 

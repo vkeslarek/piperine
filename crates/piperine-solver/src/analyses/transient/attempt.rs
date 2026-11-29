@@ -86,7 +86,7 @@ impl DeviceRun {
     }
 }
 
-/// What `device_accept` changes in the run, kept so `device_unaccept` can put it back: the time
+/// What `device_accept` changes in the run, kept so `device_revoke_acceptance` can put it back: the time
 /// loop, the step controller's memory and the bookkeeping beside them.
 pub(super) struct AcceptUndo {
     pub(super) time_loop: TimeLoop,

@@ -30,7 +30,7 @@ fn divider_sensitivities_match_analytic_values() {
 }
 
 /// Nonlinear (diode) circuit: the sensitivity is step-size independent —
-/// `dp_rel = 1e-6` and `dp_rel = 1e-4` agree within 1e-3 relative — and
+/// `parameter_step_relative = 1e-6` and `parameter_step_relative = 1e-4` agree within 1e-3 relative — and
 /// has the physical sign (raising `r1` drops the diode voltage).
 #[test]
 fn diode_sensitivity_is_step_independent_and_signed() {

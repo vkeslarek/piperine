@@ -4,7 +4,7 @@
 //! ways inside the solver ([`AnalogReference`] over an [`AnalogVariable`], and
 //! the digital engine's net ids). Those stay as the fast-path types the hot
 //! loops use. `Net` is the one *public* identity over all of them: a
-//! dense index for the fast path paired with a [`NetKind`] and a stable label,
+//! dense index for the fast path paired with a [`CoreNetKind`] and a stable label,
 //! so diagnostics, queries, and result mapping treat `v(out)`, `i(vsrc)`, a
 //! digital net, and `gnd` symmetrically.
 
@@ -15,7 +15,7 @@ use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, AnalogNet
 
 use crate::circuit::ground::GroundName;
 
-/// What kind of solved signal a [`Net`] names.
+/// What kind of solved signal a [`CoreNet`] names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CoreNetKind {
     /// An analog node voltage.
@@ -29,7 +29,7 @@ pub enum CoreNetKind {
 }
 
 /// The unified identity of a solved signal. Pairs the fast dense index with a
-/// [`NetKind`] and a stable label. For analog nets, also retains the
+/// [`CoreNetKind`] and a stable label. For analog nets, also retains the
 /// originating [`AnalogVariable`] so result types can look up the solved
 /// value by `Net` without an extra map. `dense == usize::MAX` means the signal
 /// has no solved unknown (a pseudo net such as ground, or an as-yet-unmapped
@@ -46,7 +46,7 @@ pub struct CoreNet {
 }
 
 impl CoreNet {
-    /// The `v(node)` / `i(branch)` label an analog variable carries as a [`Net`].
+    /// The `v(node)` / `i(branch)` label an analog variable carries as a [`CoreNet`].
     fn analog_label(variable: &AnalogVariable) -> String {
         match variable {
             AnalogVariable::Node(node) => format!("v({node})"),
@@ -159,9 +159,9 @@ impl From<&AnalogReference> for CoreNet {
 }
 
 impl CoreNet {
-    /// Every analog variable of a netlist as a unified [`Net`] — the public naming
+    /// Every analog variable of a netlist as a unified [`CoreNet`] — the public naming
     /// layer for result mapping, queries, and diagnostics. A digital net is named
-    /// with [`Net::digital`].
+    /// with [`CoreNet::digital`].
     pub fn analog_nets(netlist: &AnalogNetlist) -> Vec<CoreNet> {
         netlist.all_references().into_iter().map(Into::into).collect()
     }

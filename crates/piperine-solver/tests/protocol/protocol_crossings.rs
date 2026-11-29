@@ -472,7 +472,7 @@ impl SineCrossings {
 struct ToleranceComparison;
 
 impl ToleranceComparison {
-    /// The tol comparator helper `tol_comparator`.
+    /// The tol comparator helper `tolerance_comparator`.
     fn tolerance_comparator() -> &'static CallModule {
         ToleranceComparator::module()
     }

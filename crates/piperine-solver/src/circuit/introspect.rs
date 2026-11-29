@@ -1,4 +1,4 @@
-//! What a host names about a device: a run-time [`Value`] (the kind a host
+//! What a host names about a device: a run-time [`IntrospectValue`] (the kind a host
 //! writes to a parameter between or during a run) and the [`ProbeSelection`] of
 //! the device state a transient records. What a model declares about itself —
 //! its parameters, units, defaults, terminals, observables — is its shape
@@ -38,7 +38,7 @@ impl IntrospectValue {
     }
 }
 
-/// The type a [`Value`] takes.
+/// The type a [`IntrospectValue`] takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ValueKind {
     Real,

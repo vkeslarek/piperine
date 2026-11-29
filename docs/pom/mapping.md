@@ -43,9 +43,9 @@ tree one level at a time.
 | `contribution` | `i(p, n) +> expr;` | `BodyStatementKind::Contribution` | `ReflectedContribution` | `Behavior::contributions` |
 | `commit` | `q <- v after d;` | `BodyStatementKind::Commit` | `ReflectedCommit` | `ReflectedReaction::commits` |
 | `place` | `s`, `s[i]`, `s.f` as the target of `=` or `<-`; a parenthesized place is `E0900` (B.3.2 note 4) | `BodyExpressionKind` (`Path`, `Index`, `Field`) | `ReflectedExpression` | `Definition::place`, `ReflectedCommit::place` |
-| `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("derivative")`, `ReflectedAttribute::paths` |
-| `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("derive")`, `ReflectedAttribute::paths` |
-| `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attr("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
+| `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derivative")`, `ReflectedAttribute::paths` |
+| `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derive")`, `ReflectedAttribute::paths` |
+| `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
 
 ## Constructs of B.1
 

@@ -1,9 +1,9 @@
-//! `Panic`, `Trips`, `Depth` and `Index`: how a value-level panic is raised and the bounds of a
+//! `Panic`, `Trips`, `ControlDepth` and `Index`: how a value-level panic is raised and the bounds of a
 //! model's own values (MSL §1 rule 11).
 //!
 //! A panic is a run fault: the thunk's `catch_unwind` turns it into a fault naming the message.
 //!
-//! `Trips` and `Depth` are the bounds of Q5 (b): a loop that runs more than 2^24 iterations in one
+//! `Trips` and `ControlDepth` are the bounds of Q5 (b): a loop that runs more than 2^24 iterations in one
 //! evaluation, or a call depth over 1 024, is a panic of the model's own values (§1 rule 11), so a
 //! model's bug fails the analysis and never hangs or aborts the process.
 
@@ -61,7 +61,7 @@ impl ControlDepth {
         ControlDepth(0)
     }
 
-    /// The depth of a call made from this one, to `function`; past [`Depth::LIMIT`] it is the
+    /// The depth of a call made from this one, to `function`; past [`ControlDepth::LIMIT`] it is the
     /// panic naming the function.
     pub fn deeper(self, function: &str) -> ControlDepth {
         if self.0 >= ControlDepth::LIMIT {

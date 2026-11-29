@@ -4,7 +4,7 @@
 //! driver speaks — `Context` (immutable `Tolerances`) and `Policy`
 //! (per-analysis convergence tunables, MD-04) — lives in `context.rs`, the
 //! `Solver` host entry that hands out the analyses in `solver.rs`, the
-//! tunable literals in `config.rs`, and the Newton/homotopy/stepper
+//! tunable literals in `configuration.rs`, and the Newton/homotopy/stepper
 //! machinery in `convergence.rs`. A driver may call down into `analog`,
 //! `digital`, `math`, and read config — never sideways into another
 //! analysis, never up into the host.

@@ -706,7 +706,7 @@ mod tests {
     }
 
     /// Scripted homotopy driver: records every `newton()` call as the
-    /// `(src_scale, gmin_extra)` it ran under — the warm-start chain — and
+    /// `(source_scale, gmin_extra)` it ran under — the warm-start chain — and
     /// fails when the scripted predicate says so.
     struct ScriptedDriver {
         source_scale: f64,
@@ -743,7 +743,7 @@ mod tests {
     }
 
     /// A flag that is on writes the line it always printed, byte for byte, to the sink the policy
-    /// owns; the first gmin step starts at `start_g`.
+    /// owns; the first gmin step starts at `start_conductance`.
     #[test]
     fn a_trace_line_reaches_the_sink_with_the_bytes_the_flag_printed() {
         let sink = crate::configuration::TraceSink::memory();

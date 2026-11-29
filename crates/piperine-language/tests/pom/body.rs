@@ -100,7 +100,7 @@ struct BodyRoundTrip;
 
 impl BodyRoundTrip {
     /// Parse `src`, build it, rebuild the tree from the arenas and demand the same
-    /// tree, spans included (`Loc` equality ignores spans, `Debug` prints them).
+    /// tree, spans included (`Location` equality ignores spans, `Debug` prints them).
     fn assert_round_trips(src: &str) {
         let parsed = piperine_language::msl::parser::SourceParser::parse(src).file;
         let design = PomSource::build(src);

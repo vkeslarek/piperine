@@ -57,7 +57,7 @@ fn the_facade_offers_what_an_analog_side_needs() {
 pub struct BoundaryCircuits;
 
 impl BoundaryCircuits {
-    /// The crate dir helper `crate_dir`.
+    /// The crate dir helper `crate_directory`.
     fn crate_directory() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
     }

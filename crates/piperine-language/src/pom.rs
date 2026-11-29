@@ -6,11 +6,11 @@
 //! sources ─► parse ─► lower ─► resolve ─► index ─► Design
 //! ```
 //!
-//! * **Storage.** Arenas of declarations ([`DeclData`]), expressions, statements, patterns,
-//!   types and paths, addressed by typed ids ([`DeclId`], [`ExprId`], ..). Nodes never move or
+//! * **Storage.** Arenas of declarations ([`DeclarationData`]), expressions, statements, patterns,
+//!   types and paths, addressed by typed ids ([`DeclarationId`], [`BodyExpressionId`], ..). Nodes never move or
 //!   disappear after the build.
-//! * **Reflection.** `Copy` handles that borrow a design ([`Module`], [`Port`], [`Signal`],
-//!   [`Instance`], ..) and the [`Reflect`] trait they share. Ask a module for its ports, a
+//! * **Reflection.** `Copy` handles that borrow a design ([`ReflectedModule`], [`ReflectedPort`], [`Signal`],
+//!   [`ReflectedInstance`], ..) and the [`Reflect`] trait they share. Ask a module for its ports, a
 //!   signal for the module it is declared in, an instance for the module it places, a
 //!   declaration for its [`references`](Reflect::references).
 //! * **Resolution.** Names, calls, struct expressions, ports and members are resolved and

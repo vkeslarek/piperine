@@ -362,7 +362,7 @@ fn a_bare_module_name_used_as_a_value_is_its_template_with_every_default() {
 
 #[test]
 fn every_callee_form_the_grammar_admits_is_called_by_its_value() {
-    // Part III `callee ::= path generic_args? | call | '(' expr ')'` (finding 34, the class "every callee form"): each alternative is
+    // Part III `callee ::= path generic_arguments? | call | '(' expr ')'` (finding 34, the class "every callee form"): each alternative is
     // a placement when its value is a template (§8.4.4, §8.4.6), a call when it is a function, and `E0180` when it is neither;
     // no form reaches a generic refusal
     let head = "const C1: Cell = Cell { cs: 30.0 };\nfn pick(big: bool) -> Cell { if big { Cell { cs: 2.0 } } else { Cell { cs: 1.0 } } }\n\

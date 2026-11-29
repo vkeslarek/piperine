@@ -54,7 +54,7 @@ impl Design {
     }
 }
 
-/// The reads the amendments add, written at the position of a `Dx`.
+/// The reads the amendments add, written at the position of a `DigitalExpressionBuilder`.
 struct Read;
 
 impl Read {

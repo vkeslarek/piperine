@@ -184,7 +184,7 @@ impl PinField {
         value
     }
 
-    /// Like [`Field::levels`], `None` when the type rejects the levels.
+    /// Like [`PinField::levels`], `None` when the type rejects the levels.
     pub fn try_levels<T: Carried>(words: &LevelWords, at: &mut u32) -> Option<T> {
         let value = T::try_from_levels(&words.slice(*at, T::LEVELS));
         *at += T::LEVELS;

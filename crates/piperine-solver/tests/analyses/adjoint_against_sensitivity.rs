@@ -35,7 +35,7 @@ const NONLINEAR_REL: f64 = 5.0e-2;
 //
 // Two parameters, both engines, one fixture. The adjoint's value is
 // analytic on a linear circuit; `.sens`'s value carries central-FD
-// truncation error of `O(dp²·f''')`. With `dp_rel = 1e-6` and a linear
+// truncation error of `O(dp²·f''')`. With `parameter_step_relative = 1e-6` and a linear
 // `f`, the truncation is zero in theory and ~`1e-12 · condition` in
 // practice — `1e-3` relative agreement is a defensible tight bar.
 #[test]

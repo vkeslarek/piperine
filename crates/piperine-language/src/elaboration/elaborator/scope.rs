@@ -1,4 +1,4 @@
-//! What names the code being lowered: [`Scope`], one part per concern.
+//! What names the code being lowered: [`ElaboratorScope`], one part per concern.
 
 use crate::elaboration::analog::state::AnalogScope;
 use crate::elaboration::digital::state::DigitalScope;

@@ -84,7 +84,7 @@ impl TemperatureCircuit {
         (b.build().expect("build"), out)
     }
 
-    /// The v out helper `v_out`.
+    /// The v out helper `output_voltage`.
     fn output_voltage(circuit: &mut CircuitInstance, out: &AnalogReference) -> f64 {
         circuit.dc(AnalysisContext::default()).unwrap().solve().unwrap().get_node(&CircuitBuilding::node_id(out)).unwrap()
     }

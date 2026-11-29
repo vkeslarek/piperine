@@ -1,4 +1,4 @@
-//! The handle forms of the reverse tables of [`crate::pom::Index`].
+//! The handle forms of the reverse tables of [`crate::pom::PomIndex`].
 
 use super::{ReflectedCommit, Definition, ReflectedExpression, ReflectedPattern, ReflectedPath};
 use crate::pom::reflect::{ReflectedInstance, ReflectedModule, ReflectedPort, Signal};

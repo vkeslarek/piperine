@@ -623,7 +623,7 @@ impl Session {
     }
 
     /// The stages before a backend: the design of `spec` read, every item type-checked, its top
-    /// chosen, checked and elaborated. `open` and `Project::check` run the same code, so a check
+    /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
     pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String), Failure> {
         let design = project.design(spec)?;

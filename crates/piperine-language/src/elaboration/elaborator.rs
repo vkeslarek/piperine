@@ -55,7 +55,7 @@ impl<'d> Elaborator<'d> {
     }
 
     /// [`run`](Self::run) with the params a host bound before the run: a binding of a key param
-    /// selects the variant of its value at that instance (`Overrides`); any other is ignored.
+    /// selects the variant of its value at that instance (`StructuralOverrides`); any other is ignored.
     pub fn run_with(self, top: &str, overrides: &StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
         self.run_with_statistics(top, overrides).0
     }
@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn a_composite_constant_with_no_form_at_its_type_is_an_internal_error_not_a_panic() {
-        // the checker's types never ask `constant_expr` for an array at `bool`; asked anyway, the elaborator says `P0004` at the
+        // the checker's types never ask `constant_expression` for an array at `bool`; asked anyway, the elaborator says `P0004` at the
         // module being lowered and goes on, so the run ends with that diagnostic and no `Ir`
         let design = Design::builder().source("top.msl", "module Top() { }").build();
         let types = Types::check(&design, "Top").expect("a clean model");

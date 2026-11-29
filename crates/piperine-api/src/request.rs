@@ -80,7 +80,7 @@ pub struct RunSpec {
     pub print: Vec<String>,
     pub streams: Vec<String>,
     pub params: Vec<(String, f64)>,
-    /// The params given as text, read by their type when the session opens (`Overrides::param_texts`).
+    /// The params given as text, read by their type when the session opens (`RequestOverrides::param_texts`).
     pub param_texts: Vec<(String, String)>,
     pub backend: Option<String>,
     pub csv: Option<PathBuf>,

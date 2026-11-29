@@ -37,7 +37,7 @@ impl<'d> Declaration<'d> {
     }
 
     /// The root expressions of one declaration's own body, in source order (see
-    /// [`Reflect::exprs`]): each is walked pre-order by the caller.
+    /// [`Reflect::expressions`]): each is walked pre-order by the caller.
     fn body_roots(self) -> Vec<BodyExpressionId> {
         let (design, id) = (self.design, self.id);
         use crate::pom::BodyWalk;
@@ -162,7 +162,7 @@ impl<'d> Reflect<'d> for Declaration<'d> {
 }
 
 
-/// What every declaration handle answers. Implementors give [`Reflect::decl`];
+/// What every declaration handle answers. Implementors give [`Reflect::declaration`];
 /// the rest are plain provided methods.
 pub trait Reflect<'d>: Copy {
     fn declaration(self) -> Declaration<'d>;

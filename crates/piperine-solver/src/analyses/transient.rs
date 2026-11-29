@@ -6,7 +6,7 @@
 //! There is no per-analysis `TransientContext`: MD-03 is superseded
 //! (p6-cleanup-architecture D2). The step tunables stay on
 //! [`TransientAnalysisOptions`], and the shared
-//! [`Context`](crate::analyses::Context) carries what every analysis shares.
+//! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 //!
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
 //! system and the UIC clamps), `scheduled_sets` (the host's timed writes), `step_control` (the

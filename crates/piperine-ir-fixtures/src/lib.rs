@@ -4,8 +4,8 @@
 //! node: the fixture states the types, `Ir::check` judges them.
 //!
 //! - `devices`: the five device bodies of `tests/e2e/twins/devices.msl`, the functions they call and the
-//!   divider design, with `Ex` (the expression builder whose types follow the operator).
-//! - `digital`: the digital and mixed bodies of the buck slice (`Buck`), with `Dx` (the
+//!   divider design, with `ExpressionBuilder` (the expression builder whose types follow the operator).
+//! - `digital`: the digital and mixed bodies of the buck slice (`Buck`), with `DigitalExpressionBuilder` (the
 //!   expression builder whose every node takes its type from the caller) and `ValueAliases` (the value types of
 //!   the source, by their aliases).
 //! - `mixed_design`: `TopDesign`, the top instance a hand-built mixed design is placed under.

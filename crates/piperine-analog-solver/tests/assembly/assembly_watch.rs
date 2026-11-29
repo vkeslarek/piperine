@@ -335,7 +335,7 @@ fn a_tolerance_the_discrete_side_has_not_written_is_the_default() {
 pub struct WatchCircuits;
 
 impl WatchCircuits {
-    /// The tol comparator shape helper `tol_comparator_shape`.
+    /// The tol comparator shape helper `tolerance_comparator_shape`.
     fn tolerance_comparator_shape() -> ShapeRef {
         let mut s = ShapeBuffer::new();
         let ttol = s.pin(PinSpec::discrete("ttol", role::PARAM, &F64));
@@ -354,7 +354,7 @@ impl WatchCircuits {
         s.freeze()
     }
 
-    /// The tol comparator helper `tol_comparator`.
+    /// The tol comparator helper `tolerance_comparator`.
     fn tolerance_comparator() -> &'static CallModule {
         TOL_MODULE.get_or_init(|| module::<ToleranceWatchComparator>("TolComparator"))
     }

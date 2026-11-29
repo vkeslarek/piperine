@@ -306,7 +306,7 @@ impl ReadSet {
         self.0.extend(other.0.iter().copied());
     }
 
-    /// The whole dependency set of `target`: its `Deps`, the carriers it reads, the flows of
+    /// The whole dependency set of `target`: its `Dependencies`, the carriers it reads, the flows of
     /// potential branches it reads (`i(a, b)`, msl-digital A5: the branch's private flow pin, a
     /// differentiable read) and the carriers whose previous value it reads (`c.prev()`, A7).
     pub(crate) fn target(body: Body<'_>, target: Query) -> ReadSet {

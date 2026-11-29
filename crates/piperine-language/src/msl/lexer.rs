@@ -139,7 +139,7 @@ impl std::fmt::Display for Token {
     }
 }
 
-/// The lexical shapes `logos` recognizes; [`Lexer::lex`] turns them into [`Token`]s.
+/// The lexical shapes `logos` recognizes; [`Lexer::tokenize`] turns them into [`Token`]s.
 #[derive(Logos, Debug, Clone, Copy, PartialEq)]
 #[logos(skip r"[ \t\r\n\x0c]+")]
 enum Raw {
@@ -290,7 +290,7 @@ impl<'source> Lexer<'source> {
         (tokens, diagnostics)
     }
 
-    /// [`Lexer::lex`], plus the span of every plain comment (a `//` or `/* */` that is
+    /// [`Lexer::tokenize`], plus the span of every plain comment (a `//` or `/* */` that is
     /// no doc comment), in source order: the tokens and diagnostics are `lex`'s.
     pub(crate) fn tokenize_with_comments(source: &str) -> (Vec<(Token, Span)>, Vec<Diagnostic>, Vec<Span>) {
         let mut lexer = Lexer { source, tokens: Vec::new(), diagnostics: Vec::new(), comments: Vec::new() };

@@ -539,10 +539,11 @@ impl DeclaredNames {
         "nature_decl", "nature_field", "struct_field", "impl_block", "impl_item", "fn_decl", "fn_param", "method_call", "module_decl", "module_item", "signal_decl",
         "behavior_block", "digital_item", "attr_derivative", "attr_derive", "attr_link", "sigtype", "gen", "every_construct_is_mapped", "UInt", "Int", "Float",
         "Front", "Electrical", "Bit", "Dc", "Analysis", "Repr", "Mode", "Known", "is_static", "fn", "Data", "Transient",
+        "Voltage", "Current", "Target", "Point", "Stream", "Cell", "Tr", "Piperine", "Kept",
     ];
 
     /// Names of Rust's standard library, `serde` and `piperine-ir`, which the docs use but `piperine-language` does not declare.
-    const OTHER_CRATES: &'static [&'static str] = &["Vec", "String", "PathBuf", "Copy", "Clone", "Deserialize", "Self", "QuantityRole"];
+    const OTHER_CRATES: &'static [&'static str] = &["Vec", "String", "PathBuf", "Copy", "Clone", "Deserialize", "Serialize", "Send", "Sync", "BTreeMap", "Into", "AsRef", "Result", "FsPath", "Self", "QuantityRole"];
 
     /// Reads every source file under `crates/piperine-language/src`.
     fn of_sources() -> DeclaredNames {
@@ -564,7 +565,7 @@ impl DeclaredNames {
             return None;
         }
         if let Some((owner, member)) = bare.split_once("::") {
-            if !(is_word(owner) && is_word(member)) || owner.starts_with(|c: char| c.is_lowercase()) || owner == "Self" || owner.len() == 1 || Self::MSL_NAMES.contains(&owner) || Self::OTHER_CRATES.contains(&owner) {
+            if !(is_word(owner) && is_word(member)) || member.ends_with('_') || owner.starts_with(|c: char| c.is_lowercase()) || owner == "Self" || owner.len() == 1 || Self::MSL_NAMES.contains(&owner) || Self::OTHER_CRATES.contains(&owner) {
                 return None;
             }
             return match self.members.get(owner) {
@@ -583,16 +584,83 @@ impl DeclaredNames {
         (camel && !self.members.contains_key(bare) && !self.variants.contains(bare)).then(|| format!("`{token}`: no type or variant `{bare}` is declared"))
     }
 
-    /// The offences of one page: every backticked span outside a code fence.
+    /// The Rust-looking names inside one backticked span that is more than one name: a signature, a generic type, a
+    /// struct-like cell. A name is a `Type::member` path or a camel-case word; each is judged as it would be
+    /// written alone.
+    fn names_of_span(span: &str) -> Vec<String> {
+        let characters: Vec<char> = span.chars().collect();
+        let is_word = |character: char| character.is_alphanumeric() || character == '_';
+        let mut names = Vec::new();
+        let mut at = 0;
+        while at < characters.len() {
+            if !is_word(characters[at]) {
+                at += 1;
+                continue;
+            }
+            let start = at;
+            while at < characters.len() && is_word(characters[at]) {
+                at += 1;
+            }
+            while at + 2 < characters.len() && characters[at] == ':' && characters[at + 1] == ':' && is_word(characters[at + 2]) {
+                at += 2;
+                while at < characters.len() && is_word(characters[at]) {
+                    at += 1;
+                }
+            }
+            let name: String = characters[start..at].iter().collect();
+            if name.contains("::") || name.starts_with(|first: char| first.is_ascii_uppercase()) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// The offences of one backticked span: the span itself when it is one name, each name of it when it is not.
+    fn offences_of_span(&self, span: &str) -> Vec<String> {
+        match self.offence(span) {
+            Some(found) => vec![found],
+            None if Self::names_of_span(span).as_slice() == [span] => Vec::new(),
+            None => Self::names_of_span(span).iter().filter_map(|name| self.offence(name)).map(|found| format!("{found} (in `{span}`)")).collect(),
+        }
+    }
+
+    /// The offences of the first cell of a row of a `Variant` table: the name must be a variant of the enum the table sits under.
+    fn offence_of_variant_row(&self, enumeration: &str, row: &str) -> Option<String> {
+        let first_cell = row.trim_start_matches('|').split('|').next().unwrap_or("").trim();
+        let written = first_cell.strip_prefix('`')?.strip_suffix('`')?;
+        let variant = written.split([' ', '{', '(']).next()?;
+        if written.contains('…') {
+            return None;
+        }
+        let declared = self.members.get(enumeration)?;
+        (!declared.contains(variant)).then(|| format!("`{variant}`: `{enumeration}` declares no variant `{variant}`"))
+    }
+
+    /// The offences of one page: every backticked span outside a code fence, and every row of a `Variant` table
+    /// judged against the enum of the heading above it.
     fn offences_of_page(&self, page: &str) -> Vec<String> {
         let mut found = Vec::new();
         let mut in_fence = false;
+        let mut enumeration: Option<String> = None;
+        let mut in_variant_table = false;
         for (index, line) in page.lines().enumerate() {
             if line.starts_with("```") {
                 in_fence = !in_fence;
-            } else if !in_fence {
-                found.extend(line.split('`').skip(1).step_by(2).filter_map(|token| self.offence(token)).map(|f| format!("line {}: {f}", index + 1)));
+                continue;
             }
+            if in_fence {
+                continue;
+            }
+            if line.starts_with('#') {
+                enumeration = line.split('`').nth(1).map(|heading| heading.split(['<', '(']).next().unwrap_or(heading).to_string());
+            }
+            in_variant_table = if line.starts_with("| Variant |") { true } else if line.starts_with('|') { in_variant_table } else { false };
+            if in_variant_table && !line.starts_with("| Variant |") && !line.starts_with("| ---") {
+                if let Some(owner) = &enumeration {
+                    found.extend(self.offence_of_variant_row(owner, line).map(|f| format!("line {}: {f}", index + 1)));
+                }
+            }
+            found.extend(line.split('`').skip(1).step_by(2).flat_map(|span| self.offences_of_span(span)).map(|f| format!("line {}: {f}", index + 1)));
         }
         found
     }
@@ -668,6 +736,10 @@ fn every_rust_looking_name_of_the_docs_is_declared() {
     let names = DeclaredNames::of_sources();
     let planted = names.offences_of_page("A `Reflect::decl()` and a `TypeId` and `ReflectedPort::ty` are stale; `ReflectedPort::value_type` is not.\n```\n`FnPtr` in a fence\n```\n");
     assert_eq!(planted.len(), 3, "the stale names are found and the current one and the fence are not: {planted:?}");
+    let composite = names.offences_of_page("A `Option<ReflectedBinding<'d>>` is current, `Option<TypeId>` is not, and `fn find(&self) -> Vec<Reflected>` names a type nobody declares.\n");
+    assert_eq!(composite.len(), 2, "a name inside a signature or a generic is judged like a name alone: {composite:?}");
+    let variants = names.offences_of_page("### `DeclarationKind`\n\n| Variant | Payload | Meaning |\n| --- | --- | --- |\n| `Namespace` | `(NamespaceData)` | current |\n| `Index` | `(NamespaceData)` | the name of a type, not a variant of this enum |\n");
+    assert_eq!(variants.len(), 1, "a row of a variant table is judged against the enum above it, not against every enum: {variants:?}");
     let found: Vec<String> = PomDocs::pom_docs().iter().flat_map(|(page, text)| names.offences_of_page(text).into_iter().map(move |f| format!("docs/pom/{page}: {f}"))).collect();
     assert!(found.is_empty(), "docs/pom names items piperine-language does not declare:\n{}", found.join("\n"));
 }

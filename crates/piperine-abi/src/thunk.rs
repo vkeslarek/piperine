@@ -70,27 +70,27 @@ unsafe extern "C" fn create_with<F: Factory>(module: *const CallModule, values: 
 /// Entry `destroy` of `module::<D>`: frees an instance of `D`.
 unsafe extern "C" fn destroy<D: Device>(instance: *mut CallInstance) {
     // SAFETY: abi.md §2 "destroy(instance) frees the instance": `instance`
-    // came from `create::<D>`, an `Inst<D>`, and is destroyed once.
+    // came from `create::<D>`, a `ThunkInstance<D>`, and is destroyed once.
     unsafe { Thunk::<D>::destroy_instance(instance) }
 }
 
 /// Entry `destroy` of `Thunk::<F>::module_with`: frees an instance the factory made.
 unsafe extern "C" fn destroy_with<F: Factory>(instance: *mut CallInstance) {
     // SAFETY: abi.md §2 "destroy(instance) frees the instance": `instance`
-    // came from `create_with::<F>`, an `Inst<F::Instance>`, destroyed once.
+    // came from `create_with::<F>`, a `ThunkInstance<F::Instance>`, destroyed once.
     unsafe { Thunk::<F::Instance>::destroy_instance(instance) }
 }
 
 /// Entry `eval` of `module::<D>`: runs function `k` of an instance of `D` on a frame.
 unsafe extern "C" fn eval<D: Device>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
     // SAFETY: abi.md §3 "Every pointer is non-null" and §12 "No two calls on
-    // one instance overlap": `instance` is a live `Inst<D>` from `create::<D>`.
+    // one instance overlap": `instance` is a live `ThunkInstance<D>` from `create::<D>`.
     unsafe { Thunk::<D>::eval_on(instance, k, frame, D::eval) }
 }
 
 /// Entry `eval` of `Thunk::<F>::module_with`: runs function `k` of a factory's instance.
 unsafe extern "C" fn eval_with<F: Factory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallEval) -> u32 {
-    // SAFETY: as in `eval::<D>`; `instance` is a live `Inst<F::Instance>` from
+    // SAFETY: as in `eval::<D>`; `instance` is a live `ThunkInstance<F::Instance>` from
     // `create_with::<F>`.
     unsafe { Thunk::<F::Instance>::eval_on(instance, k, frame, F::eval) }
 }
@@ -98,13 +98,13 @@ unsafe extern "C" fn eval_with<F: Factory>(instance: *mut CallInstance, k: u32, 
 /// Entry `react` of `module::<D>`: runs reaction `k` of an instance of `D` on a frame.
 unsafe extern "C" fn react<D: Device>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
     // SAFETY: abi.md §3 "Every pointer is non-null" and §12 "No two calls on
-    // one instance overlap": `instance` is a live `Inst<D>` from `create::<D>`.
+    // one instance overlap": `instance` is a live `ThunkInstance<D>` from `create::<D>`.
     unsafe { Thunk::<D>::react_on(instance, k, frame, D::react) }
 }
 
 /// Entry `react` of `Thunk::<F>::module_with`: runs reaction `k` of a factory's instance.
 unsafe extern "C" fn react_with<F: Factory>(instance: *mut CallInstance, k: u32, frame: *const raw::CallReact) -> u32 {
-    // SAFETY: as in `react::<D>`; `instance` is a live `Inst<F::Instance>`
+    // SAFETY: as in `react::<D>`; `instance` is a live `ThunkInstance<F::Instance>`
     // from `create_with::<F>`.
     unsafe { Thunk::<F::Instance>::react_on(instance, k, frame, F::react) }
 }
@@ -225,7 +225,7 @@ impl<T> Thunk<T> {
 
     /// The body of every `create`: checks each value against the prototype's
     /// `PARAM` pins, calls `make`, validates the shape it returns and boxes the
-    /// instance as an `Inst<T>`.
+    /// instance as a `ThunkInstance<T>`.
     ///
     /// # Safety
     ///
@@ -281,11 +281,11 @@ impl<T> Thunk<T> {
         }
     }
 
-    /// Drops an `Inst<T>`; a panicking `Drop` does not unwind into C.
+    /// Drops a `ThunkInstance<T>`; a panicking `Drop` does not unwind into C.
     ///
     /// # Safety
     ///
-    /// `instance` is null or came from `Box::into_raw` of an `Inst<T>` in
+    /// `instance` is null or came from `Box::into_raw` of a `ThunkInstance<T>` in
     /// `create_from`, and is destroyed once.
     unsafe fn destroy_instance(instance: *mut CallInstance) {
         if instance.is_null() {
@@ -304,7 +304,7 @@ impl<T> Thunk<T> {
     /// # Safety
     ///
     /// `frame` is one valid `raw::Eval` (abi.md §3) and `instance` a live
-    /// `Inst<T>` from `create_from`, with no other call on it in flight (§12).
+    /// `ThunkInstance<T>` from `create_from`, with no other call on it in flight (§12).
     unsafe fn eval_on(
         instance: *mut CallInstance,
         k: u32,
@@ -315,7 +315,7 @@ impl<T> Thunk<T> {
         let note = unsafe { (*frame).note };
         Self::guarded(note, || {
             // SAFETY: abi.md §12 "No two calls on one instance overlap": `instance`
-            // is a live `Inst<T>` from `create_from`, shared for this call only.
+            // is a live `ThunkInstance<T>` from `create_from`, shared for this call only.
             let inst = unsafe { &*instance.cast::<ThunkInstance<T>>() };
             // SAFETY: as above, `frame` is one valid `Eval`.
             let frame = unsafe { &*frame };
@@ -350,7 +350,7 @@ impl<T> Thunk<T> {
     /// # Safety
     ///
     /// `frame` is one valid `raw::React` (abi.md §3) and `instance` a live
-    /// `Inst<T>` from `create_from`, with no other call on it in flight (§12).
+    /// `ThunkInstance<T>` from `create_from`, with no other call on it in flight (§12).
     unsafe fn react_on(
         instance: *mut CallInstance,
         k: u32,
