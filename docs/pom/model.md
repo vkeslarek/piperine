@@ -1431,7 +1431,32 @@ One row of `BUILTINS`.
 | --- | --- | --- |
 | `name` | `&'static str` | The spelling; `uN`, `iN` and `fN` stand for every width of the family. |
 | `kind` | `BuiltinKind` | What the built-in is. |
+| `role` | `BuiltinRole` | What the row is, which the readers of the table match instead of its spelling. |
 | `section` | `&'static str` | The spec section that defines it. |
+
+### `BuiltinRole`
+
+*enum* in `src/pom/builtin.rs`.
+
+What a row of `BUILTINS` is to the checker and the elaborator: the one place a primitive, a family, a bound, `gnd` or a carrier method is told from another. `BuiltinId::role` gives it.
+
+| Variant | Payload | Meaning |
+| --- | --- | --- |
+| `SizedUnsigned` | — | `uN`: the unsigned integer of each width 1 to 128. |
+| `SizedSigned` | — | `iN`: the signed integer of each width 1 to 128. |
+| `SizedFloat` | — | `fN`: the float of width 16, 32, 64 or 128. |
+| `Bool` | — | `bool`. |
+| `Usize` | — | `usize`, `UInt<64>` (§1 Resolution). |
+| `Isize` | — | `isize`, `Int<64>` (§1 Resolution). |
+| `UnsignedFamily` | — | `UInt`, written with its width: `UInt<N>`. |
+| `SignedFamily` | — | `Int`, written with its width: `Int<N>`. |
+| `FloatFamily` | — | `Float`, written with its width: `Float<N>`. |
+| `Event` | — | `Event` (§13). |
+| `Str` | — | `str` (§1.2.9). |
+| `NatureBound` | — | The bound `Nature` (§4). |
+| `FnBound` | — | The bound `Fn` (§3). |
+| `Ground` | — | `gnd` (§6). |
+| `Carrier` | `CarrierMethod` | A method of a carrier. |
 
 ### `NumberFamily`
 

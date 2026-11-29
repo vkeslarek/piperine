@@ -6,7 +6,8 @@
 
 
 
-use piperine_lang::types::{GenericValue, Nominal, Ty, Types};
+use piperine_lang::pom::LanguageItem;
+use piperine_lang::types::{GenericValue, IntrinsicBinding, Nominal, Ty, Types};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::pom::PomSource;
 
@@ -315,8 +316,80 @@ fn the_rows_of_h5_to_h7_type_check() {
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "count");
     // a closure takes the element by value: a wrong parameter use is the plain mismatch
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "bool");
-    // `contains` needs `PartialEq` of the element (H.8)
-    CheckedSource::assert_refused(&CheckedSource::source("struct P { x: f64 }", "let a = [P { x: 1.0 }]; let h = a.contains(P { x: 1.0 });"), "E0180", "`PartialEq`");
+    // `contains` is a method of `impl<T: PartialEq, const N: usize> [T; N]` (H.5): an element without `PartialEq` breaks that
+    // bound (§3.8.7), the plain `E0187` of any bound
+    CheckedSource::assert_refused(&CheckedSource::source("struct P { x: f64 }", "let a = [P { x: 1.0 }]; let h = a.contains(P { x: 1.0 });"), "E0187", "`PartialEq`");
+}
+
+#[test]
+fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variable() {
+    // §3.8.6: `F: Fn(T) -> U` admits all three, as the same bound on a user's generic function does, so `map`, `filter`, `any`
+    // and the others do on an `Option`, a `bool` and an iterator. `U` is the result of whichever it is, and a function that
+    // does not fit the bound is the plain mismatch.
+    let items = "fn double(x: u8) -> u8 { x * 2 }\nfn wide(x: u8) -> f64 { 1.5 }\nfn small(x: u8) -> bool { x < 3 }\nfn five() -> u8 { 5 }";
+    let body = "let a = [1u8, 2, 3]; let o = Some(1u8); let c = o.is_some(); let g = |x: u8| x + 1; \
+                let by_name = a.iter().map(double); let by_variable = a.iter().map(g); let widened = a.iter().map(wide); \
+                let kept = a.iter().filter(small); let some = a.iter().any(small); let every = a.iter().all(small); \
+                let option_by_name = o.map(double); let option_by_variable = o.map(g); let chained = o.and_then(|x| Some(x)); \
+                let fallback = o.unwrap_or_else(five); let then = c.then(five); let total = a.iter().fold(0, |acc, x| acc + x);";
+    let src = CheckedSource::source(items, body);
+    assert_eq!(CheckedSource::diagnostics(&src).iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>(), Vec::<String>::new(), "{src}");
+    let iterator = |element: Ty| Ty::Iterator { element: Box::new(element), reversible: true };
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_name"), iterator(Ty::UInt(8)));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(Ty::UInt(8)));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(Ty::F64));
+    assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), Ty::Option(Box::new(Ty::UInt(8))));
+    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
+}
+
+/// A row typed by its contract (§3 rule 10) with a call that exercises it, and what each name of its declared signature stands
+/// for in that call.
+struct ContractSample {
+    item: LanguageItem,
+    call: &'static str,
+    binds: [(&'static str, &'static str); 2],
+}
+
+impl ContractSample {
+    /// The written return type with each bound name replaced by what the call gives it, name by name.
+    fn declared_result(&self, written: &str) -> String {
+        let mut result = String::new();
+        let mut word = String::new();
+        for character in written.chars().chain(std::iter::once(' ')) {
+            if character.is_alphanumeric() || character == '_' {
+                word.push(character);
+                continue;
+            }
+            result.push_str(self.binds.iter().find(|(name, _)| *name == word).map_or(word.as_str(), |(_, bound)| bound));
+            word.clear();
+            result.push(character);
+        }
+        result.trim_end().to_string()
+    }
+}
+
+#[test]
+fn every_row_typed_by_its_contract_agrees_with_its_declared_signature() {
+    // §3 rule 10: an intrinsic method is typed from its declared signature, but for the rows whose rule no signature of §3
+    // writes: `sum` (an integer or a float element), `fold` (a literal accumulator takes the element's type) and `zip` (an
+    // iterator or an integer range as its argument). Each such row still gives the type its declaration writes: the written
+    // result, with the call's types for the names of the signature, is what the checker gives.
+    let samples = [
+        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", binds: [("A", "u8"), ("T", "u8")] },
+        ContractSample { item: LanguageItem::IteratorSum, call: "[1u8, 2].iter().sum()", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", binds: [("T", "u8"), ("U", "f64")] },
+    ];
+    let rows: Vec<LanguageItem> = LanguageItem::all().filter(|item| IntrinsicBinding::method(*item).is_some_and(|row| row.is_typed_by_contract())).collect();
+    assert_eq!(rows, samples.iter().map(|sample| sample.item).collect::<Vec<_>>(), "a row typed by its contract has a sample here, and no other row has one");
+    for sample in &samples {
+        let src = CheckedSource::source("", &format!("let r = {};", sample.call));
+        let design = CheckedSource::design_of(&src);
+        let declaration = design.language_items().declaration(sample.item).expect("the row is declared in std");
+        let function = design.decls().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
+        let written = function.ret().expect("a declared result").text();
+        let found = CheckedSource::local_type(&src, "r");
+        assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
+    }
 }
 
 #[test]

@@ -221,7 +221,7 @@ impl GenericsSolver<'_, '_> {
     /// naming the argument and the bound. A template parameter (`C: Fn(..)`, phase D) takes a template of a module whose ports fit
     /// (§8.4.5) or a generic parameter of the caller bounded by the same `Fn` (the caller's template, forwarded); any other argument
     /// of it is `P0001` naming it. `None` after a refusal.
-    pub(super) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclId, file: FileId, span: Span) -> Option<()> {
+    pub(in crate::types) fn arguments_satisfy_bounds(&mut self, signature: &GenericSignature, arguments: &[GenericValue], item: DeclId, file: FileId, span: Span) -> Option<()> {
         let item_name = self.state.design.decl_data(item).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut satisfied = true;
         for (parameter, argument) in signature.parameters().iter().zip(arguments) {

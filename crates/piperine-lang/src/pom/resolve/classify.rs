@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::super::builtin::BuiltinRole;
 use super::super::body::{Arg, ExprKind, FieldInit, PatKind, QuantityRole, StmtKind, TypeKind};
 use super::super::decl::{DeclKind, FnParamData, GenericParamData, Name};
 use super::super::design::Design;
@@ -106,7 +107,7 @@ impl Design {
     /// bound counts by what it resolved to, not by how it is spelled.
     pub(crate) fn is_nature_generic(&self, decl: DeclId) -> bool {
         let DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.decl_data(decl).kind else { return false };
-        bounds.iter().any(|b| matches!(self.bound_resolution(*b), Resolution::Builtin(t) if t.info().name == "Nature"))
+        bounds.iter().any(|b| matches!(self.bound_resolution(*b), Resolution::Builtin(t) if t.role() == BuiltinRole::NatureBound))
     }
 
     /// Is `decl` a generic parameter with a bound that resolved to nothing?
@@ -420,7 +421,7 @@ impl<'design> Classifier<'design> {
     /// Is `generic` a generic parameter with an `Fn(..)` bound?
     fn is_fn_bounded(&self, generic: DeclId) -> bool {
         let DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.design.decl_data(generic).kind else { return false };
-        bounds.iter().any(|b| self.design.path_node(*b).segments.last().is_some_and(|s| s.name.text == "Fn"))
+        bounds.iter().any(|b| matches!(self.design.bound_resolution(*b), Resolution::Builtin(t) if t.role() == BuiltinRole::FnBound))
     }
 
 

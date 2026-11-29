@@ -2,6 +2,7 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
+use crate::msl::lexer::Kw;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BuiltinId, DeclId, DeclKind, FileId, GenericArgNode, GenericArgsNode, LanguageItem, NumberFamily, PathId, Resolution, TypeId, TypeKind};
 
@@ -38,21 +39,28 @@ impl ExpressionTyping<'_, '_> {
         if let Some(family) = id.number_family() {
             return self.sized_type(file, span, path, family);
         }
-        match (id.info().name, id.width()) {
-            ("fN", Some(w)) => Ty::float(u32::from(w)),
-            ("bool", _) => Some(Ty::Bool),
-            // §1.2.9: `str` is a value type, the type of a string.
-            ("str", _) => Some(Ty::Str),
-            ("uN", Some(w)) => self.integer_type(file, span, Ty::UInt, u128::from(w), &id.name()),
-            ("iN", Some(w)) => self.integer_type(file, span, Ty::Int, u128::from(w), &id.name()),
-            // §1 Resolution: `usize` and `isize` are `UInt<64>` and `Int<64>` everywhere.
-            ("usize", _) => Some(Ty::UInt(64)),
-            ("isize", _) => Some(Ty::Int(64)),
-            ("Event", _) => Some(Ty::Event),
-            _ => {
-                self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
-                None
-            }
+        // §1: a primitive, `str` and `Event` (§13); any other built-in is refused
+        Ty::primitive(id).or_else(|| {
+            self.refuse_with(file, span, ValueForm::Type, [id.name().to_string()]);
+            None
+        })
+    }
+
+    /// The type node `Self` stands for when `ty` is written `Self` inside an `impl` (§1.2.13, §3.7.2): the `impl`'s own
+    /// self type, with the `impl`'s generic arguments (`Maybe<T>` in `impl<T> Maybe<T>`), not the bare name it resolves to.
+    fn type_the_impl_gives_self(&self, ty: TypeId) -> Option<TypeId> {
+        let design = self.state.design;
+        let node = design.type_node(ty);
+        let TypeKind::Path(path) = &node.kind else { return None };
+        let segments = &design.path_node(*path).segments;
+        if segments.len() != 1 || segments[0].name.text != Kw::SelfUpper.as_str() || segments[0].args.is_some() {
+            return None;
+        }
+        let nearest = std::iter::successors(Some(node.owner), |at| design.decl_data(*at).parent)
+            .find_map(|at| matches!(design.decl_data(at).kind, DeclKind::Impl(_) | DeclKind::Trait(_)).then_some(at))?;
+        match &design.decl_data(nearest).kind {
+            DeclKind::Impl(data) => Some(data.self_ty),
+            _ => None,
         }
     }
 
@@ -61,6 +69,9 @@ impl ExpressionTyping<'_, '_> {
     fn lower_type_node(&mut self, ty: TypeId) -> Option<Ty> {
         let node = self.state.design.type_node(ty).clone();
         let file = self.state.design.decl_data(node.owner).file;
+        if let Some(self_type) = self.type_the_impl_gives_self(ty) {
+            return self.lower_type(self_type);
+        }
         match &node.kind {
             TypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 Resolution::Builtin(id) => self.lower_builtin_type(id, *path, file, node.span),

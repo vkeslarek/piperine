@@ -6,7 +6,7 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NumberFamily, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinRole, DeclId, DeclKind, Design, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, NumberFamily, Resolution, TypeId, TypeKind};
 
 use crate::types::generics::generics::{Bound, GenericSignature};
 use crate::types::Ty;
@@ -94,14 +94,14 @@ impl<'d> ImplTable<'d> {
     /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
     /// is defined only then.
     pub fn has_plain_partial_eq(&self, ty: &Ty) -> bool {
-        let names = |argument: &TypeId, expected: &str| matches!(self.design.type_resolution(*argument), Resolution::Builtin(id) if id.info().name == expected);
+        let is_bool = |argument: &TypeId| matches!(self.design.type_resolution(*argument), Resolution::Builtin(id) if id.role() == BuiltinRole::Bool);
         let is_self = |entry: &ImplEntry, argument: &TypeId| match (&entry.target, self.design.type_resolution(*argument)) {
             (ImplTarget::Declared(own), Resolution::Decl(named)) => *own == named,
             _ => false,
         };
         self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
             let rhs_is_self = entry.trait_arguments.first().is_none_or(|rhs| is_self(entry, rhs));
-            let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| names(out, "bool"));
+            let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| is_bool(out));
             rhs_is_self && out_is_bool
         })
     }
@@ -340,16 +340,7 @@ impl<'d> ImplTable<'d> {
                 NumberFamily::Signed => ImplTarget::Integer { signed: true },
                 NumberFamily::Float => ImplTarget::Float,
             },
-            Some(Resolution::Builtin(id)) => match (id.info().name, id.width()) {
-                ("fN", Some(w)) => Ty::float(u32::from(w)).map_or(ImplTarget::Other, ImplTarget::Primitive),
-                ("bool", _) => ImplTarget::Primitive(Ty::Bool),
-                ("str", _) => ImplTarget::Primitive(Ty::Str),
-                ("uN", Some(width)) => u32::try_from(width).map_or(ImplTarget::Other, |width| ImplTarget::Primitive(Ty::UInt(width))),
-                ("iN", Some(width)) => u32::try_from(width).map_or(ImplTarget::Other, |width| ImplTarget::Primitive(Ty::Int(width))),
-                ("usize", _) => ImplTarget::Primitive(Ty::UInt(64)),
-                ("isize", _) => ImplTarget::Primitive(Ty::Int(64)),
-                _ => ImplTarget::Other,
-            },
+            Some(Resolution::Builtin(id)) => Ty::primitive(id).filter(|ty| *ty != Ty::Event).map_or(ImplTarget::Other, ImplTarget::Primitive),
             _ => ImplTarget::Other,
         }
     }

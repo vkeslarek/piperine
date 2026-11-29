@@ -377,13 +377,13 @@ impl Ctx<'_> {
                 .or_else(|| self.associated(owner, name))
                 .or_else(|| self.repr_member(name))
                 .map(|v| (Resolution::Decl(v), true))
-                .or_else(|| Self::default_member(name)),
+                .or_else(|| self.default_member(name)),
             // `Self::NAME` in a trait: its own items, then each supertrait in the order written.
             DeclKind::Trait(t) => match self.associated(owner, name) {
                 Some(item) => Some((Resolution::Decl(item), true)),
                 None => self.through_bounds(&t.supertraits, name, self.parent_namespace(owner).unwrap_or(from), visiting),
             },
-            DeclKind::Struct(_) => self.associated(owner, name).or_else(|| self.repr_member(name)).map(|v| (Resolution::Decl(v), true)).or_else(|| Self::default_member(name)),
+            DeclKind::Struct(_) => self.associated(owner, name).or_else(|| self.repr_member(name)).map(|v| (Resolution::Decl(v), true)).or_else(|| self.default_member(name)),
             DeclKind::Nature(_) | DeclKind::Module(_) => self.associated(owner, name).map(|v| (Resolution::Decl(v), true)),
             DeclKind::GenericParam(GenericParamData::Type { bounds, .. }) => self.through_bounds(bounds, name, from, visiting),
             _ => None,
@@ -392,8 +392,8 @@ impl Ctx<'_> {
 
     /// `Point::default()` reads `Default::default` through the type (App. H.8): left for the checker,
     /// which refuses a type that does not implement `Default`.
-    fn default_member(name: &str) -> Option<(Resolution, bool)> {
-        (name == "default").then_some((Resolution::Deferred(DeferReason::BuiltinTraitMember), true))
+    fn default_member(&self, name: &str) -> Option<(Resolution, bool)> {
+        self.design.is_library_name(name, LanguageItem::DefaultFunction).then_some((Resolution::Deferred(DeferReason::BuiltinTraitMember), true))
     }
 
     /// `name` after a generic: an item of a trait it is bounded by (the items of `Repr` among them), or - through a

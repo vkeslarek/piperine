@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{DeclId, Design, ExprId};
+use crate::pom::{BuiltinId, BuiltinRole, DeclId, Design, ExprId};
 
 /// A type of the subset. There is no inference variable: what is outside the subset is refused by
 /// the checker, never given a `Ty`. The one open type is [`Ty::Param`], a generic parameter of the
@@ -425,6 +425,23 @@ impl Ty {
             32 => Some(Ty::F32),
             64 => Some(Ty::F64),
             128 => Some(Ty::F128),
+            _ => None,
+        }
+    }
+
+    /// The type a primitive entry of the built-in table is, by its row's role (not its spelling): a sized integer or float,
+    /// `bool`, `str`, `usize`, `isize` and `Event`. `None` for the families written with their width (`UInt<N>`), the bounds,
+    /// `gnd` and the carrier methods. The one place the primitive rows become types.
+    pub fn primitive(id: BuiltinId) -> Option<Ty> {
+        match (id.role(), id.width()) {
+            (BuiltinRole::SizedFloat, Some(width)) => Ty::float(u32::from(width)),
+            (BuiltinRole::SizedUnsigned, Some(width)) => Some(Ty::UInt(u32::from(width))),
+            (BuiltinRole::SizedSigned, Some(width)) => Some(Ty::Int(u32::from(width))),
+            (BuiltinRole::Bool, _) => Some(Ty::Bool),
+            (BuiltinRole::Str, _) => Some(Ty::Str),
+            (BuiltinRole::Usize, _) => Some(Ty::UInt(64)),
+            (BuiltinRole::Isize, _) => Some(Ty::Int(64)),
+            (BuiltinRole::Event, _) => Some(Ty::Event),
             _ => None,
         }
     }

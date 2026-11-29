@@ -571,15 +571,13 @@ impl ValueLowering<'_, '_, '_> {
             }
             Method::Unwrap | Method::Expect => {
                 let message = match (method, args) {
-                    (Method::Expect, [message]) => match &self.state.design.expr_node(*message).kind {
-                        ExprKind::Lit(lit) => lit.str_value(),
-                        _ => None,
-                    },
+                    (Method::Expect, [message]) => self.digital().text_of(scope, *message),
                     _ => None,
                 };
                 if method == Method::Expect && message.is_none() {
-                    // the type checker refuses an `expect` whose message is no string literal, so this is unreachable
-                    self.internal_error("an `expect` with a message that is no string literal reached lowering");
+                    // `msg: str` is any text; the fault names it, so it must be one elaboration knows (a literal, a `const`)
+                    let at = self.state.design.expr_node(args.first().copied().unwrap_or(recv)).span;
+                    self.refuse(scope.values.file, at, ValueForm::ExpectWithMessageThatIsNotString);
                     return None;
                 }
                 match pair.literal {
@@ -593,14 +591,10 @@ impl ValueLowering<'_, '_, '_> {
             }
             Method::UnwrapOrElse => {
                 let [closure] = args else { return None };
-                let (_, body) = self.closure_parts(scope, *closure)?;
                 match pair.literal {
                     Some(true) => Some(pair.val),
                     _ => {
-                        scope.analog.nesting += 1;
-                        let default = self.lower_expr(scope, body);
-                        scope.analog.nesting -= 1;
-                        let default = default?;
+                        let default = self.lower_row_function_without_parameters(scope, *closure, origin.clone())?;
                         let ty = base;
                         Some(self.emit(Expr::If { cond: pair.is, then: pair.val, otherwise: default }, ty, origin))
                     }
@@ -608,6 +602,27 @@ impl ValueLowering<'_, '_, '_> {
             }
             _ => None,
         }
+    }
+
+    /// Whether `expr` is a closure literal, which a row inlines; any other argument of a row is a function value it calls.
+    fn is_closure_literal(&self, expr: ExprId) -> bool {
+        matches!(self.state.design.expr_node(expr).kind, ExprKind::Closure { .. })
+    }
+
+    /// What the argument `function` of `then` or `unwrap_or_else` gives: the body of a closure literal, or the call of a
+    /// function value, with no argument. Lowered one level inside the analog nesting, as a row's closure is.
+    fn lower_row_function_without_parameters(&mut self, scope: &mut Scope, function: ExprId, origin: Origin) -> Option<LoweredExpr> {
+        let body = match self.is_closure_literal(function) {
+            true => Some(self.closure_parts(scope, function)?.1),
+            false => None,
+        };
+        scope.analog.nesting += 1;
+        let lowered = match body {
+            Some(body) => self.lower_expr(scope, body),
+            None => self.call_function_value(scope, function, &[], origin),
+        };
+        scope.analog.nesting -= 1;
+        lowered
     }
 
     /// The parameter binding and the body of the closure literal `closure` (`|x| body` gives
@@ -674,12 +689,8 @@ impl ValueLowering<'_, '_, '_> {
                 Some(Pair { is, val, literal: None })
             }
             Method::Then => {
-                let (_, body) = self.closure_parts(scope, arg)?;
                 let is = self.lower_expr(scope, recv)?;
-                scope.analog.nesting += 1;
-                let value = self.lower_expr(scope, body);
-                scope.analog.nesting -= 1;
-                let value = value?;
+                let value = self.lower_row_function_without_parameters(scope, arg, origin.clone())?;
                 let Some(zero) = self.zero(&payload, origin.clone()) else {
                     self.refuse(scope.values.file, span, ValueForm::OptionWhosePayloadHasNoZeroIn);
                     return None;
@@ -691,6 +702,24 @@ impl ValueLowering<'_, '_, '_> {
             _ => {
                 // `map` and `and_then`: the closure's parameter is a local bound to the payload.
                 let pair = self.lower_option(scope, recv)?;
+                if method == Method::Map && !self.is_closure_literal(arg) {
+                    // a function's name or a closure variable, called with the payload where the receiver is `Some`
+                    scope.analog.nesting += 1;
+                    let value = self.call_function_value(scope, arg, &[pair.val], origin.clone());
+                    scope.analog.nesting -= 1;
+                    let value = value?;
+                    let guarded = match pair.literal {
+                        Some(true) => value,
+                        _ => {
+                            let Some(zero) = self.zero(&payload, origin.clone()) else {
+                                self.refuse(scope.values.file, span, ValueForm::OptionWhosePayloadHasNoZeroIn);
+                                return None;
+                            };
+                            self.emit(Expr::If { cond: pair.is, then: value, otherwise: zero }, payload, origin)
+                        }
+                    };
+                    return Some(Pair { is: pair.is, val: guarded, literal: pair.literal });
+                }
                 let (binding, body) = self.closure_parts(scope, arg)?;
                 let local = match binding {
                     Some(binding) => {

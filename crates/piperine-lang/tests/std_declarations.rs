@@ -12,7 +12,7 @@
 use piperine_lang::elab::Elaborator;
 use std::path::{Path, PathBuf};
 
-use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, Design, LanguageItem, Reflect, StandardLibrary};
+use piperine_lang::pom::{BUILTINS, BuiltinInfo, BuiltinKind, BuiltinRole, Design, LanguageItem, Reflect, StandardLibrary};
 use piperine_lang_fixtures::checked::CheckedSource;
 use piperine_lang_fixtures::std_crate::StdCrate;
 use piperine_lang_fixtures::spec_tables::SpecTables;
@@ -142,6 +142,23 @@ fn a_generic_method_with_an_fn_bound_checks_and_elaborates() {
     // a parameter nothing gives is `E0181`, an argument that breaks the bound `E0187`, as for a generic function
     let open = StdCrate::declaring("impl f64 { pub fn make<T: Default>(self) -> T { T::default() } }", &format!("{TOP}analog for Top {{ let x = 1.0.make(); }}")).with_traits();
     assert_eq!(open.codes(), ["E0181"]);
+}
+
+#[test]
+fn self_in_a_generic_impl_is_the_type_the_impl_is_written_for() {
+    // §1.2.13, §3.7.2: `Self` is the type the `impl` is for. In `impl<T> Maybe<T>` that is `Maybe<T>`, not the bare name
+    // (which was `E0187`, "takes 1 generic arguments, found 0"); in `impl<const N: usize> Float<N>` it is the float of that
+    // width, which is how `std/numbers.msl` writes its signatures (Appendix H).
+    let user = "enum Maybe<T> { No, Yes(T) }\nimpl<T> Maybe<T> { fn same(self) -> Self { self } fn pair(self, o: Self) -> (Self, Self) { (self, o) } }\n";
+    let model = format!("{TOP}analog for Top {{ let m = Maybe::Yes(1.0); let n = m.same(); let p = n.pair(Maybe::No); }}");
+    let generic = StdCrate::declaring("", &format!("{user}{model}"));
+    assert_eq!(generic.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&generic), Vec::<String>::new());
+    let family = StdCrate::declaring("impl<const N: usize> Float<N> { pub fn keep(self, o: Self) -> Self { o } }", &format!("{TOP}analog for Top {{ let y = 2.0f32.keep(3.0f32); }}"));
+    assert_eq!(family.findings(), Vec::<(String, String)>::new());
+    assert_eq!(StdElaboration::codes(&family), Vec::<String>::new());
+    let wrong = StdCrate::declaring("impl<const N: usize> Float<N> { pub fn keep(self, o: Self) -> Self { o } }", &format!("{TOP}analog for Top {{ let y = 2.0f32.keep(3.0f64); }}"));
+    assert!(!wrong.findings().is_empty());
 }
 
 #[test]
@@ -341,9 +358,9 @@ fn option_range_and_iterator_are_std_declarations() {
     assert!(range.len() == 1 && range[0].0 == "E0180" && range[0].1.contains("Range<u8>"), "{range:?}");
     let iterator = typed("let i = [1.0, 2.0].iter(); let x: f64 = i;");
     assert!(iterator.len() == 1 && iterator[0].0 == "E0180" && iterator[0].1.contains("Iterator<f64>"), "{iterator:?}");
-    // naming the type gives it no new position: a parameter of either type is refused by its form, and no struct
+    // naming the type gives it no new position: a parameter of either type is refused by the form of the written type (also on a `let`, which binds an iterator itself), and no struct
     // expression makes either (§3 rule 10)
-    for (written, name, rule) in [("Range<u8>", "Range", "a range that is not written where it is used"), ("Iterator<f64>", "Iterator", "an iterator that is not a chain written where it is used")] {
+    for (written, name, rule) in [("Range<u8>", "Range", "`Range<T>` written as a type in a model"), ("Iterator<f64>", "Iterator", "`Iterator<T>` written as a type in a model")] {
         let parameter = CheckedSource::standard_findings(&CheckedSource::source(&format!("fn first(s: {written}) -> u8 {{ 0 }}"), "let x = first(0u8..4u8);"));
         assert_eq!(parameter.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>()[0], "P0001", "{parameter:?}");
         assert!(parameter[0].1.contains(rule), "{parameter:?}");
@@ -399,11 +416,12 @@ impl BuiltinRows {
 
     /// A row of the kind and name, for a test that plants one.
     pub fn planted(name: &'static str, kind: BuiltinKind) -> BuiltinInfo {
-        BuiltinInfo { name, kind, section: "planted" }
+        BuiltinInfo { name, kind, role: BuiltinRole::Ground, section: "planted" }
     }
 }
 
-/// The comparisons of the front end's product sources with a string literal. What counts, each once:
+/// The comparisons of the front end's product sources with a string literal, outside the text front end (`src/msl/`) and
+/// `pom/language_items.rs`. What counts, each once:
 ///
 /// - an `==` or `!=` with a string literal on a side, and each string literal inside `matches!`;
 /// - a pattern that holds a string literal anywhere inside it (`"x"`, `Some("x")`, `("a", "x")`, `S { f: "x" }`, `["x", ..]`,
@@ -427,13 +445,17 @@ impl SpellingComparisons {
     /// The one file allowed to hold the table from a path to a language item.
     const EXEMPT_FILE: &'static str = "crates/piperine-lang/src/pom/language_items.rs";
 
+    /// The text front end: the lexer, the parser and the printer compare tokens, keywords and printed text, which are not
+    /// lookups of an item the language provides (P16-3).
+    const EXEMPT_DIRECTORY: &'static str = "crates/piperine-lang/src/msl/";
+
     /// The lookup helpers whose string-literal arguments are compared with an item's name.
     const LOOKUP_HELPERS: [&'static str; 7] = ["derives", "builtin", "builtin_member", "builtin_method", "builtin_functions", "is_listed", "names"];
 
     /// One key, the file's path, per comparison in each product source of `piperine-lang` of `files`.
     pub fn in_files(files: &[RustSource]) -> Vec<String> {
         let mut keys = Vec::new();
-        for file in files.iter().filter(|file| file.crate_name() == "piperine-lang" && !file.is_test() && file.path() != Path::new(Self::EXEMPT_FILE)) {
+        for file in files.iter().filter(|file| file.crate_name() == "piperine-lang" && !file.is_test() && file.path() != Path::new(Self::EXEMPT_FILE) && !file.path().starts_with(Self::EXEMPT_DIRECTORY)) {
             let Ok(syntax) = file.syntax() else { continue };
             let mut scan = SpellingComparisons { found: 0 };
             scan.visit_file(syntax);
@@ -740,6 +762,24 @@ fn every_kept_special_case_has_its_written_reason() {
 }
 
 #[test]
+fn every_builtin_row_is_found_by_its_role_and_no_role_is_on_two_rows() {
+    // P16-3, P16-7: a reader of the table asks what a row is (its `role`), never its spelling or its index. A role names one row,
+    // and a name the table gives an id to has the role of the row it is.
+    for (index, row) in BUILTINS.iter().enumerate() {
+        assert_eq!(BUILTINS.iter().position(|other| other.role == row.role), Some(index), "`{}` shares its role {:?} with an earlier row", row.name, row.role);
+    }
+    for row in BUILTINS.iter().filter(|row| row.kind != BuiltinKind::Method && !matches!(row.role, BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned | BuiltinRole::SizedFloat)) {
+        assert_eq!(piperine_lang::pom::builtin(row.name).map(|id| id.role()), Some(row.role), "{}", row.name);
+    }
+    for (spelled, role) in [("u8", BuiltinRole::SizedUnsigned), ("i128", BuiltinRole::SizedSigned), ("f32", BuiltinRole::SizedFloat)] {
+        assert_eq!(piperine_lang::pom::builtin(spelled).map(|id| id.role()), Some(role), "{spelled}");
+    }
+    for (spelled, method) in [("changed", piperine_lang::pom::CarrierMethod::Changed), ("prev", piperine_lang::pom::CarrierMethod::Previous), ("others", piperine_lang::pom::CarrierMethod::Others), ("inflow", piperine_lang::pom::CarrierMethod::Inflow)] {
+        assert_eq!(piperine_lang::pom::builtin_method(spelled).and_then(|id| id.carrier_method()), Some(method), "{spelled}");
+    }
+}
+
+#[test]
 fn a_new_builtin_row_fails_the_guard() {
     // A row outside the closed set that the allowance (today's rows) does not list is unlisted; a primitive row is not a finding.
     let mut rows = BUILTINS.to_vec();
@@ -755,7 +795,7 @@ fn a_new_builtin_row_fails_the_guard() {
 fn a_new_string_comparison_fails_the_guard() {
     // Each form below is one finding (a helper call with two literals, two): a comparison, a comparison with `Some(..)`, a literal arm, a literal under `Some`,
     // in a tuple, a struct pattern and a slice, an `if let`, a `let .. else`, a `while let`, `matches!`, and a literal
-    // given to a lookup helper. The exempt file, another crate, a `#[cfg(test)]` module and a `cfg(not(test))` one are
+    // given to a lookup helper. The exempt file, the text front end (`src/msl/`), another crate, a `#[cfg(test)]` module and a `cfg(not(test))` one are
     // judged as written.
     let forms = [
         "fn f(n: &str) -> bool { n == \"ddt\" }",
@@ -781,6 +821,8 @@ fn a_new_string_comparison_fails_the_guard() {
         ("crates/piperine-lang/src/planted.rs", &text),
         ("crates/piperine-lang/src/pom/language_items.rs", &text),
         ("crates/piperine-ir/src/other_crate.rs", &text),
+        ("crates/piperine-lang/src/msl/lexer.rs", &text),
+        ("crates/piperine-lang/src/msl/parser/pat.rs", &text),
     ]);
     let found = SpellingComparisons::in_files(tree.files());
     assert_eq!(found, ["crates/piperine-lang/src/planted.rs"; 16]);

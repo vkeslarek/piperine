@@ -972,7 +972,15 @@ of the functions it calls. A function may belong to several classes; the restric
   makes its values and no struct expression makes one (`E0186`). A function of an inherent `impl`
   of `std` may be `extern "intrinsic"` too: a method whose body the core provides, found by the
   ordinary method lookup ([§3.7.8](#37-traits)) and typed from its declared signature, the
-  methods of Appendix H (Part VII §22.12). The items `extern "intrinsic"` may mark are a
+  methods of Appendix H (Part VII §22.10 to §22.12): a generic one has its own parameters
+  inferred as any generic method does, so a bound `F: Fn(T) -> U` admits a closure, a
+  function's name or a closure variable; a bound of its `impl` (`T: PartialEq` of an array's
+  `contains`) is a bound like any other (`E0187`); an `Iterator<T>` a method yields is
+  reversible as Appendix H.7 rule 3 says, which the type `Iterator<T>` does not write. Three rows
+  are typed by their contract instead, because no signature of §3 states it: `sum` (its element
+  is an integer or a float, H.7 rule 3), `fold` (an integer literal accumulator takes the
+  element's type) and `zip` (its argument is an iterator or an integer range, H.6 rule 3),
+  each giving the result type its declaration writes. The items `extern "intrinsic"` may mark are a
   function, a method, a module and a struct.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with

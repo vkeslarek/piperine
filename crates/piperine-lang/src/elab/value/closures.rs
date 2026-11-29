@@ -124,6 +124,16 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `(callee)(args)` where `callee` is an expression whose value is a function: the value lowered, then called.
     pub(super) fn lower_expression_call(&mut self, scope: &mut Scope, callee: ExprId, args: &[ExprId], origin: Origin) -> Option<LoweredExpr> {
+        let mut lowered = Vec::new();
+        for arg in args {
+            lowered.push(self.lower_expr(scope, *arg)?);
+        }
+        self.call_function_value(scope, callee, &lowered, origin)
+    }
+
+    /// The function value `callee` (a closure variable, a function's name, any expression of function type) called with the
+    /// lowered `values`: how a row of Appendix H that takes an `Fn` runs an argument that is not a closure literal.
+    pub(in crate::elab) fn call_function_value(&mut self, scope: &mut Scope, callee: ExprId, values: &[LoweredExpr], origin: Origin) -> Option<LoweredExpr> {
         let span = self.state.design.expr_node(callee).span;
         let function = self.lower_expr(scope, callee)?;
         let callee_ty = self.state.values.expr_types[function.index()].clone();
@@ -132,11 +142,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let ret = (**ret).clone();
-        let mut lowered = Vec::new();
-        for arg in args {
-            lowered.push(self.lower_expr(scope, *arg)?);
-        }
-        Some(self.emit(Expr::CallValue { callee: function, args: lowered }, ret, origin))
+        Some(self.emit(Expr::CallValue { callee: function, args: values.to_vec() }, ret, origin))
     }
 
     /// Whether the function `decl` returns an `Option`.

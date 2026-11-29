@@ -62,7 +62,9 @@ impl ExpressionTyping<'_, '_> {
         let mut inference = Inference::new(&signature);
         inference.unify(own, recv_ty);
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
-        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.decl).cloned()).collect();
+        // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`)
+        self.generics().arguments_satisfy_bounds(&signature, &arguments, function, file, span)?;
         Some((substitution, Some(Instantiation { item: owner, arguments })))
     }
 
@@ -147,13 +149,32 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A call `recv.name(args)` of the intrinsic method `function` of `std` (an `extern "intrinsic"` method of Appendix H,
-    /// §3 rule 10), whose lowering is `row`: typed from its declared signature as any method is, the call records the row
-    /// the elaborator lowers. `None` after a refusal.
+    /// §3 rule 10), whose lowering is `row`: typed from its declared signature as any method is, a generic one with its own
+    /// arguments inferred (an `Fn` bound admits a closure, a function's name or a closure variable); the call records the row
+    /// the elaborator lowers. An iterator a row yields has the reversibility H.7 rule 3 gives it, which `Iterator<T>` does
+    /// not write. `None` after a refusal.
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: ExprId, recv: ExprId, recv_ty: &Ty, function: DeclId, row: Method, args: &[Arg]) -> Option<Ty> {
+        // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
+        if row == Method::IteratorRev && matches!(recv_ty, Ty::Iterator { reversible: false, .. }) {
+            let node = self.state.design.expr_node(expr).clone();
+            let file = self.file_of_expr(expr);
+            return self.method_not_found(&node, recv_ty, file);
+        }
         let called = self.method_signature(expr, recv, recv_ty, function, args)?;
-        self.apply(expr, &called.params, args)?;
+        let (params, result) = match self.state.design.decl_data(function).generics_span {
+            Some(_) => {
+                let (file, span) = (self.file_of_expr(expr), self.state.design.expr_node(expr).span);
+                let (own, _) = self.generics().method_arguments(expr, function, (&called.params, &called.result), &called.substitution, args, (file, span))?;
+                (called.params.iter().map(|param| own.apply(param)).collect(), own.apply(&called.result))
+            }
+            None => (called.params, called.result),
+        };
+        self.apply(expr, &params, args)?;
         self.state.result.methods.insert(expr, row);
-        Some(called.result)
+        Some(match (result, row.result_can_run_backward(recv_ty)) {
+            (Ty::Iterator { element, .. }, Some(reversible)) => Ty::Iterator { element, reversible },
+            (result, _) => result,
+        })
     }
 
     /// The signature of the method `function` called on a receiver of type `recv_ty`: the parameters after `self` and the

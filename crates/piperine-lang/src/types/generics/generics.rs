@@ -5,7 +5,7 @@
 //! (§3.8.7, `E0187`).
 
 use crate::msl::Span;
-use crate::pom::{DeclId, DeclKind, Design, ExprId, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, PathId, Resolution, TypeId, TypeKind};
+use crate::pom::{BuiltinRole, DeclId, DeclKind, Design, ExprId, FileId, GenericArgNode, GenericArgsNode, GenericParamData, LanguageItem, PathId, Resolution, TypeId};
 use crate::types::traits::derives::DerivedTrait;
 
 use super::GenericsSolver;
@@ -163,9 +163,9 @@ impl GenericSignature {
             _ => Vec::new(),
         };
         match segment.res {
-            Resolution::Builtin(builtin) => match builtin.info().name {
-                "Nature" => Some(Bound::Nature),
-                "Fn" => match &segment.args {
+            Resolution::Builtin(builtin) => match builtin.role() {
+                BuiltinRole::NatureBound => Some(Bound::Nature),
+                BuiltinRole::FnBound => match &segment.args {
                     Some(GenericArgsNode::Paren { inputs, output, .. }) => Some(Bound::Callable { inputs: inputs.clone(), output: *output }),
                     _ => Some(Bound::Callable { inputs: Vec::new(), output: None }),
                 },
@@ -183,13 +183,10 @@ impl GenericSignature {
 
     /// The type of a const parameter, `None` when it is neither an integer type nor `bool`.
     fn const_type(design: &Design, ty: TypeId) -> Option<ConstType> {
-        let TypeKind::Path(path) = &design.type_node(ty).kind else { return None };
-        let spelled = &design.path_node(*path).segments.last()?.name.text;
-        let integer = |digits: &str| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit());
-        match spelled.as_str() {
-            "bool" => Some(ConstType::Bool),
-            "usize" | "isize" => Some(ConstType::Integer(spelled.clone())),
-            other if (other.starts_with('u') || other.starts_with('i')) && integer(&other[1..]) => Some(ConstType::Integer(spelled.clone())),
+        let Resolution::Builtin(id) = design.type_resolution(ty) else { return None };
+        match id.role() {
+            BuiltinRole::Bool => Some(ConstType::Bool),
+            BuiltinRole::Usize | BuiltinRole::Isize | BuiltinRole::SizedUnsigned | BuiltinRole::SizedSigned => Some(ConstType::Integer(id.name())),
             _ => None,
         }
     }

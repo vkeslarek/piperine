@@ -366,13 +366,14 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.read(scope, local, origin))
     }
 
-    /// The closure literal `closure` called with `values`: its parameters bound by statements added
-    /// to `body`, then its body lowered. `None` after a diagnostic.
+    /// The closure `closure` called with `values`. A literal is inlined: its parameters bound by statements added to `body`,
+    /// then its body lowered; anything else is called as a function value. `None` after a diagnostic.
     fn apply(&mut self, scope: &mut Scope, closure: ExprId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
         let node = self.state.design.expr_node(closure).clone();
         let ExprKind::Closure { params, body: closure_body, .. } = node.kind else {
-            self.refuse(scope.values.file, node.span, ValueForm::ClosureArgumentThatIsNotClosureLiteral);
-            return None;
+            // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6)
+            let origin = self.expr_origin(closure);
+            return self.call_function_value(scope, closure, values, origin);
         };
         if params.len() != values.len() {
             self.refuse(scope.values.file, node.span, ValueForm::ClosureWithAnotherNumberOfParametersThan);

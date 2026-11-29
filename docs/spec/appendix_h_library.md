@@ -253,7 +253,7 @@ The types a model may name besides the carriers of Part II and the types it decl
 
 The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).
 
-`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.10, §3 rule 10), so a signature of the library names them. Naming them gives a range or an iterator no new position: it lives where it is used or bound by a `let` (H.7 rule 1), so a model writes neither type, as a parameter, a field, a result or the type of a `let` (`P0001`, the form of that rule), and no struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
+`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.10, §3 rule 10), so a signature of the library names them. Naming them gives a range or an iterator no new position: it lives where it is used or bound by a `let` (H.7 rule 1), so a model writes neither type, as a parameter, a field, a result or the type of a `let` (`P0001`: the written type is the refusal, though a `let` binds the value itself), and no struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
 
 ## H.10 Operator traits
 

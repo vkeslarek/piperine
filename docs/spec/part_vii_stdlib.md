@@ -2472,9 +2472,6 @@ impl<T, const N: usize> [T; N] {
     /// The elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3).
     pub extern "intrinsic" fn iter(self) -> Iterator<T>;
 
-    /// Whether some element equals `x` under `==`; `T` implements `PartialEq`.
-    pub extern "intrinsic" fn contains(self, x: T) -> bool;
-
     /// `Some` of element 0, `None` for an empty array.
     pub extern "intrinsic" fn first(self) -> Option<T>;
 
@@ -2483,6 +2480,13 @@ impl<T, const N: usize> [T; N] {
 
     /// `Some` of element `i`, `None` past the end; it never panics.
     pub extern "intrinsic" fn get(self, i: usize) -> Option<T>;
+}
+
+/// The method of an array whose elements can be compared (Appendix H.5): the bound is a bound of an `impl`, so `contains`
+/// is no method of an array of a type without `PartialEq`.
+impl<T: PartialEq, const N: usize> [T; N] {
+    /// Whether some element equals `x` under `==`.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
 }
 
 /// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
@@ -2577,98 +2581,98 @@ impl<T> Option<T> {
 
 ### 22.12 The methods of the numbers and `bool`
 
-The methods of Appendix H.1 to H.3 are declared in `std::numbers`, file `numbers.msl`: one inherent `impl` per family of types, `Float<N>`, `UInt<N>`, `Int<N>` and `bool`, each method `extern "intrinsic"` (§3 rule 10), its body the arithmetic of the format, which the engine gives. A method call on a number or a `bool` finds them as it finds a method of any `impl` (§3.7.8), so a name none of them declares is no method of the type (`E0161`, Appendix H rule 1). A signature writes the type of its `impl` where Appendix H writes `Self`. The namespace declares no other item.
+The methods of Appendix H.1 to H.3 are declared in `std::numbers`, file `numbers.msl`: one inherent `impl` per family of types, `Float<N>`, `UInt<N>`, `Int<N>` and `bool`, each method `extern "intrinsic"` (§3 rule 10), its body the arithmetic of the format, which the engine gives. A method call on a number or a `bool` finds them as it finds a method of any `impl` (§3.7.8), so a name none of them declares is no method of the type (`E0161`, Appendix H rule 1). A signature writes `Self` for the type of its `impl`, as Appendix H does (§1.2.13). The namespace declares no other item.
 
 ```rust
 /// The float types `f16`, `f32`, `f64` and `f128` (H.2): IEEE 754 results of the format, the mathematical functions
 /// correctly rounded within one unit in the last place.
 impl<const N: usize> Float<N> {
     /// The absolute value.
-    pub extern "intrinsic" fn abs(self) -> Float<N>;
+    pub extern "intrinsic" fn abs(self) -> Self;
 
     /// The square root, NaN below zero.
-    pub extern "intrinsic" fn sqrt(self) -> Float<N>;
+    pub extern "intrinsic" fn sqrt(self) -> Self;
 
     /// The value raised to a float power.
-    pub extern "intrinsic" fn powf(self, e: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn powf(self, e: Self) -> Self;
 
     /// The value raised to an integer power.
-    pub extern "intrinsic" fn powi(self, e: i32) -> Float<N>;
+    pub extern "intrinsic" fn powi(self, e: i32) -> Self;
 
     /// `e` raised to the value.
-    pub extern "intrinsic" fn exp(self) -> Float<N>;
+    pub extern "intrinsic" fn exp(self) -> Self;
 
     /// The natural logarithm.
-    pub extern "intrinsic" fn ln(self) -> Float<N>;
+    pub extern "intrinsic" fn ln(self) -> Self;
 
     /// The base-10 logarithm.
-    pub extern "intrinsic" fn log10(self) -> Float<N>;
+    pub extern "intrinsic" fn log10(self) -> Self;
 
     /// The base-2 logarithm.
-    pub extern "intrinsic" fn log2(self) -> Float<N>;
+    pub extern "intrinsic" fn log2(self) -> Self;
 
     /// The sine, in radians.
-    pub extern "intrinsic" fn sin(self) -> Float<N>;
+    pub extern "intrinsic" fn sin(self) -> Self;
 
     /// The cosine, in radians.
-    pub extern "intrinsic" fn cos(self) -> Float<N>;
+    pub extern "intrinsic" fn cos(self) -> Self;
 
     /// The tangent, in radians.
-    pub extern "intrinsic" fn tan(self) -> Float<N>;
+    pub extern "intrinsic" fn tan(self) -> Self;
 
     /// The arcsine.
-    pub extern "intrinsic" fn asin(self) -> Float<N>;
+    pub extern "intrinsic" fn asin(self) -> Self;
 
     /// The arccosine.
-    pub extern "intrinsic" fn acos(self) -> Float<N>;
+    pub extern "intrinsic" fn acos(self) -> Self;
 
     /// The arctangent.
-    pub extern "intrinsic" fn atan(self) -> Float<N>;
+    pub extern "intrinsic" fn atan(self) -> Self;
 
     /// The angle of the point `(x, self)`, from `-π` to `π`.
-    pub extern "intrinsic" fn atan2(self, x: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn atan2(self, x: Self) -> Self;
 
     /// The hyperbolic sine.
-    pub extern "intrinsic" fn sinh(self) -> Float<N>;
+    pub extern "intrinsic" fn sinh(self) -> Self;
 
     /// The hyperbolic cosine.
-    pub extern "intrinsic" fn cosh(self) -> Float<N>;
+    pub extern "intrinsic" fn cosh(self) -> Self;
 
     /// The hyperbolic tangent.
-    pub extern "intrinsic" fn tanh(self) -> Float<N>;
+    pub extern "intrinsic" fn tanh(self) -> Self;
 
     /// The greatest integer not above the value.
-    pub extern "intrinsic" fn floor(self) -> Float<N>;
+    pub extern "intrinsic" fn floor(self) -> Self;
 
     /// The least integer not below the value.
-    pub extern "intrinsic" fn ceil(self) -> Float<N>;
+    pub extern "intrinsic" fn ceil(self) -> Self;
 
     /// The nearest integer, a tie going away from zero.
-    pub extern "intrinsic" fn round(self) -> Float<N>;
+    pub extern "intrinsic" fn round(self) -> Self;
 
     /// The integer part, toward zero.
-    pub extern "intrinsic" fn trunc(self) -> Float<N>;
+    pub extern "intrinsic" fn trunc(self) -> Self;
 
     /// The value minus its `trunc`.
-    pub extern "intrinsic" fn fract(self) -> Float<N>;
+    pub extern "intrinsic" fn fract(self) -> Self;
 
     /// The lesser of the two.
-    pub extern "intrinsic" fn min(self, o: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
 
     /// The greater of the two.
-    pub extern "intrinsic" fn max(self, o: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
 
     /// The value held between `lo` and `hi`; panics if `lo > hi`.
-    pub extern "intrinsic" fn clamp(self, lo: Float<N>, hi: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
 
     /// `1.0`, `-1.0` or NaN, by the sign of the value.
-    pub extern "intrinsic" fn signum(self) -> Float<N>;
+    pub extern "intrinsic" fn signum(self) -> Self;
 
     /// The remainder `r` with `0 <= r < |d|`.
-    pub extern "intrinsic" fn rem_euclid(self, d: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
 
     /// The square root of the sum of the squares, without overflow.
-    pub extern "intrinsic" fn hypot(self, o: Float<N>) -> Float<N>;
+    pub extern "intrinsic" fn hypot(self, o: Self) -> Self;
 
     /// Whether the value is NaN.
     pub extern "intrinsic" fn is_nan(self) -> bool;
@@ -2683,80 +2687,80 @@ impl<const N: usize> Float<N> {
 /// The unsigned integer types, `uN`, `UInt<N>` and `usize` (H.1): arithmetic wraps (§1 rule 6).
 impl<const N: usize> UInt<N> {
     /// The lesser of the two.
-    pub extern "intrinsic" fn min(self, o: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
 
     /// The greater of the two.
-    pub extern "intrinsic" fn max(self, o: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
 
     /// The value held between `lo` and `hi`; panics if `lo > hi`.
-    pub extern "intrinsic" fn clamp(self, lo: UInt<N>, hi: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
 
     /// The value raised to `e`, wrapping.
-    pub extern "intrinsic" fn pow(self, e: u32) -> UInt<N>;
+    pub extern "intrinsic" fn pow(self, e: u32) -> Self;
 
     /// The remainder `r` with `0 <= r < |d|`; panics if `d` is zero.
-    pub extern "intrinsic" fn rem_euclid(self, d: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
 
     /// `Some` of the sum, `None` on overflow.
-    pub extern "intrinsic" fn checked_add(self, o: UInt<N>) -> Option<UInt<N>>;
+    pub extern "intrinsic" fn checked_add(self, o: Self) -> Option<Self>;
 
     /// `Some` of the difference, `None` on overflow.
-    pub extern "intrinsic" fn checked_sub(self, o: UInt<N>) -> Option<UInt<N>>;
+    pub extern "intrinsic" fn checked_sub(self, o: Self) -> Option<Self>;
 
     /// `Some` of the product, `None` on overflow.
-    pub extern "intrinsic" fn checked_mul(self, o: UInt<N>) -> Option<UInt<N>>;
+    pub extern "intrinsic" fn checked_mul(self, o: Self) -> Option<Self>;
 
     /// The sum, clamped at the bounds of the type.
-    pub extern "intrinsic" fn saturating_add(self, o: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn saturating_add(self, o: Self) -> Self;
 
     /// The difference, clamped at the bounds of the type.
-    pub extern "intrinsic" fn saturating_sub(self, o: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn saturating_sub(self, o: Self) -> Self;
 
     /// The product, clamped at the bounds of the type.
-    pub extern "intrinsic" fn saturating_mul(self, o: UInt<N>) -> UInt<N>;
+    pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
 }
 
 /// The signed integer types, `iN`, `Int<N>` and `isize` (H.1): two's complement, arithmetic wraps (§1 rule 6); `abs` and
 /// `signum` are theirs alone.
 impl<const N: usize> Int<N> {
     /// The absolute value; the least value wraps to itself.
-    pub extern "intrinsic" fn abs(self) -> Int<N>;
+    pub extern "intrinsic" fn abs(self) -> Self;
 
     /// `-1`, `0` or `1`, by the sign of the value.
-    pub extern "intrinsic" fn signum(self) -> Int<N>;
+    pub extern "intrinsic" fn signum(self) -> Self;
 
     /// The lesser of the two.
-    pub extern "intrinsic" fn min(self, o: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn min(self, o: Self) -> Self;
 
     /// The greater of the two.
-    pub extern "intrinsic" fn max(self, o: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn max(self, o: Self) -> Self;
 
     /// The value held between `lo` and `hi`; panics if `lo > hi`.
-    pub extern "intrinsic" fn clamp(self, lo: Int<N>, hi: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn clamp(self, lo: Self, hi: Self) -> Self;
 
     /// The value raised to `e`, wrapping.
-    pub extern "intrinsic" fn pow(self, e: u32) -> Int<N>;
+    pub extern "intrinsic" fn pow(self, e: u32) -> Self;
 
     /// The remainder `r` with `0 <= r < |d|`; panics if `d` is zero.
-    pub extern "intrinsic" fn rem_euclid(self, d: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn rem_euclid(self, d: Self) -> Self;
 
     /// `Some` of the sum, `None` on overflow.
-    pub extern "intrinsic" fn checked_add(self, o: Int<N>) -> Option<Int<N>>;
+    pub extern "intrinsic" fn checked_add(self, o: Self) -> Option<Self>;
 
     /// `Some` of the difference, `None` on overflow.
-    pub extern "intrinsic" fn checked_sub(self, o: Int<N>) -> Option<Int<N>>;
+    pub extern "intrinsic" fn checked_sub(self, o: Self) -> Option<Self>;
 
     /// `Some` of the product, `None` on overflow.
-    pub extern "intrinsic" fn checked_mul(self, o: Int<N>) -> Option<Int<N>>;
+    pub extern "intrinsic" fn checked_mul(self, o: Self) -> Option<Self>;
 
     /// The sum, clamped at the bounds of the type.
-    pub extern "intrinsic" fn saturating_add(self, o: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn saturating_add(self, o: Self) -> Self;
 
     /// The difference, clamped at the bounds of the type.
-    pub extern "intrinsic" fn saturating_sub(self, o: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn saturating_sub(self, o: Self) -> Self;
 
     /// The product, clamped at the bounds of the type.
-    pub extern "intrinsic" fn saturating_mul(self, o: Int<N>) -> Int<N>;
+    pub extern "intrinsic" fn saturating_mul(self, o: Self) -> Self;
 }
 
 /// `bool` (H.3): an `Option` made from a condition.

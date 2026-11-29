@@ -7,12 +7,12 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{Arg, BuiltinId, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LanguageItem, LitKind, PatKind, Resolution};
+use crate::pom::{Arg, BuiltinId, CallClass, DeclId, DeclKind, DeferReason, ExprId, ExprKind, ExprNode, FileId, LanguageItem, PatKind, Resolution};
 
 use crate::types::check::Context;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, IntrinsicBinding, Method, Ty};
+use crate::types::{Builtin, Callee, IntrinsicBinding, Ty};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -430,7 +430,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let Some((function, receiver)) = found else { return self.method_not_found(node, &recv_ty, file) };
         match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
-            Some(row) if row.is_typed_by_contract() => self.payload_row(expr, row, &receiver, args),
+            Some(row) if row.is_typed_by_contract() => self.sequence_row(expr, row, &receiver, args),
             Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
             None => self.method_call_of(expr, *recv, &receiver, function, args),
         }
@@ -477,9 +477,8 @@ impl ExpressionTyping<'_, '_> {
         let removed_help = if self.project_defines(name) { None } else { crate::msl::diag::RemovedNames::method_help(name) };
         // a struct or an enum has the project's methods and no others (§3.1.7), so a miss is absent
         let own_only = matches!(recv_ty, Ty::Struct(_) | Ty::Enum(_));
-        // a carrier method (`changed`, `prev`, ..) is no method of a value's type, but it is no `E0161` either
-        let carrier_method = crate::pom::builtin_method(name).is_some();
-        if removed_help.is_some() || own_only || (recv_ty.has_closed_methods() && !self.project_defines(name) && !carrier_method) {
+        // a carrier method (`changed`, `prev`, ..) is no method of a value's type either (Appendix H rule 1)
+        if removed_help.is_some() || own_only || (recv_ty.has_closed_methods() && !self.project_defines(name)) {
             let message = format!("no method `{name}` on `{type_name}`");
             let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
             self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
@@ -490,71 +489,6 @@ impl ExpressionTyping<'_, '_> {
             self.infer(arg.value);
         }
         return None;
-    }
-
-    /// The name a method call `expr` is written with.
-    fn method_name(&self, expr: ExprId) -> String {
-        match &self.state.design.expr_node(expr).kind {
-            ExprKind::MethodCall { method, .. } => method.text.clone(),
-            _ => String::new(),
-        }
-    }
-
-    /// A row of H.3 or H.4 that takes a closure, a message or a value of the payload's type:
-    /// `expect`, `unwrap_or_else`, `map`, `and_then` on an `Option<T>`, `then` and `then_some` on
-    /// a `bool`. A closure's parameter is the payload `T`; its body's type is the result's.
-    fn payload_row(&mut self, expr: ExprId, row: Method, recv: &Ty, args: &[Arg]) -> Option<Ty> {
-        if matches!(recv, Ty::Array(..) | Ty::Range { .. } | Ty::Iterator { .. }) {
-            return self.sequence_row(expr, row, recv, args);
-        }
-        let node = self.state.design.expr_node(expr).clone();
-        let file = self.file_of_expr(expr);
-        let payload = match recv {
-            Ty::Option(inner) => (**inner).clone(),
-            _ => Ty::Unit,
-        };
-        if args.len() != 1 {
-            self.arity_mismatch(file, node.span, 1, args);
-            return None;
-        }
-        let value = args[0].value;
-        let result = match row {
-            Method::Expect => {
-                if !matches!(&self.state.design.expr_node(value).kind, ExprKind::Lit(lit) if matches!(lit.kind, LitKind::Str { .. })) {
-                    self.infer(value);
-                    self.checker.refuse(file, self.checker.state.design.expr_node(value).span, ValueForm::ExpectWithMessageThatIsNotString);
-                    return None;
-                }
-                self.check(value, &Ty::Str);
-                payload
-            }
-            Method::ThenSome => Ty::Option(Box::new(self.infer(value)?)),
-            Method::UnwrapOrElse => {
-                self.check_argument(value, &Ty::Fn(vec![], Box::new(payload.clone())));
-                payload
-            }
-            Method::Map | Method::AndThen | Method::Then => {
-                if !matches!(self.state.design.expr_node(value).kind, ExprKind::Closure { .. }) {
-                    self.infer(value);
-                    self.checker.refuse_with(file, self.checker.state.design.expr_node(value).span, ValueForm::WithArgumentThatIsNotClosure, [self.method_name(expr)]);
-                    return None;
-                }
-                let params: Vec<Ty> = if row == Method::Then { vec![] } else { vec![payload] };
-                let body = self.closure_typed(value, &params, None)?;
-                match row {
-                    Method::AndThen if matches!(body, Ty::Option(_)) => body,
-                    Method::AndThen => {
-                        let span = self.state.design.expr_node(value).span;
-                        self.checker.mismatch_text(file, span, "Option<_>", &body.name(self.checker.state.design));
-                        return None;
-                    }
-                    _ => Ty::Option(Box::new(body)),
-                }
-            }
-            _ => return None,
-        };
-        self.state.result.methods.insert(expr, row);
-        Some(result)
     }
 
     /// A closure passed where `expected` is the declared type of the parameter. Anywhere else
@@ -568,7 +502,7 @@ impl ExpressionTyping<'_, '_> {
     /// A closure whose parameters take `declared`: its body is checked against `result`, or
     /// inferred when `result` is `None` (the rows of Appendix H.3 and H.4 that take a closure,
     /// whose result type is the body's). Gives the type of the body.
-    pub(super) fn closure_typed(&mut self, expr: ExprId, declared: &[Ty], result: Option<&Ty>) -> Option<Ty> {
+    pub(in crate::types) fn closure_typed(&mut self, expr: ExprId, declared: &[Ty], result: Option<&Ty>) -> Option<Ty> {
         let node = self.state.design.expr_node(expr).clone();
         let file = self.file_of_expr(expr);
         let ExprKind::Closure { params, ret, body, .. } = &node.kind else { return None };

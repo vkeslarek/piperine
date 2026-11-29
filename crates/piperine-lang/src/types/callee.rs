@@ -2,7 +2,7 @@
 
 use crate::pom::{CarrierMethod, DeclId, LanguageItem};
 
-use super::Intrinsic;
+use super::{Intrinsic, Ty};
 
 /// What a `Deferred` method call of the reachable set resolves to: a row of the Appendix H
 /// catalogue.
@@ -121,32 +121,24 @@ pub enum Method {
 }
 
 impl Method {
-    /// Whether the row is typed by its contract rather than by the signature its declaration writes: the rows that take a
-    /// closure or a value of the payload's type (Appendix H.3 to H.7), and the three that make, keep or need an iterator's
-    /// reversibility (`iter`, `enumerate`, `rev`), whose rules no signature of §3 writes: the closure is written in place,
-    /// since its body is inlined; `expect`'s message is a text; `sum` takes an integer or a float element; and whether `rev`
-    /// applies is H.7 rule 3, which `Iterator<T>` does not carry (H.9 names one type).
+    /// Whether the row is typed by its contract rather than by the signature its declaration writes (§3 rule 10): `sum`,
+    /// whose element must be an integer or a float; `fold`, whose accumulator is an integer literal's of the element's type; and
+    /// `zip`, whose argument is an iterator or an integer range. None is a signature of §3 (there is no bound for a numeric
+    /// type, a literal is `i32` to the inference of a generic method, and a range is an iterator only by H.6 rule 3).
     pub fn is_typed_by_contract(self) -> bool {
-        matches!(
-            self,
-            Method::Then
-                | Method::ThenSome
-                | Method::Expect
-                | Method::UnwrapOrElse
-                | Method::Map
-                | Method::AndThen
-                | Method::ArrayContains
-                | Method::IteratorMap
-                | Method::IteratorFilter
-                | Method::IteratorFold
-                | Method::IteratorSum
-                | Method::IteratorZip
-                | Method::IteratorAny
-                | Method::IteratorAll
-                | Method::ArrayIter
-                | Method::IteratorEnumerate
-                | Method::IteratorRev
-        )
+        matches!(self, Method::IteratorSum | Method::IteratorFold | Method::IteratorZip)
+    }
+
+    /// Whether the iterator the row yields can run backwards, which `Iterator<T>` does not write (H.7 rule 3, H.9 names one
+    /// type): `iter` of an array and `rev` give one that can, `map` and `enumerate` keep the receiver's, `filter` gives one
+    /// that cannot. `None` for a row that yields no iterator, and for `zip`, typed by its contract.
+    pub fn result_can_run_backward(self, receiver: &Ty) -> Option<bool> {
+        match self {
+            Method::ArrayIter | Method::IteratorRev => Some(true),
+            Method::IteratorMap | Method::IteratorEnumerate => Some(matches!(receiver, Ty::Iterator { reversible: true, .. })),
+            Method::IteratorFilter => Some(false),
+            _ => None,
+        }
     }
 
     /// Whether the row is one of H.5 to H.7 the elaborator lowers as a loop over a sequence and

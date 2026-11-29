@@ -123,6 +123,18 @@ impl<'s> Inference<'s> {
         self.found.bind(*parameter, GenericValue::Const(term));
     }
 
+    /// After a mismatch was reported: the open parameters of `declared` take `given`, so that the one error is the only one (a
+    /// parameter nothing gives would be `E0181` on top of it).
+    pub(in crate::types) fn settle_open_parameters(&mut self, declared: &Ty, given: &Ty) {
+        match declared {
+            Ty::Param(parameter) if self.owns(*parameter) && self.found.get(*parameter).is_none() => self.found.bind(*parameter, GenericValue::Type(given.clone())),
+            Ty::Fn(parameters, result) => parameters.iter().chain(std::iter::once(&**result)).for_each(|part| self.settle_open_parameters(part, given)),
+            Ty::Option(inner) | Ty::Array(inner, _) => self.settle_open_parameters(inner, given),
+            Ty::Tuple(items) => items.iter().for_each(|item| self.settle_open_parameters(item, given)),
+            _ => {}
+        }
+    }
+
     /// Whether `parameter` is one of the function's own parameters.
     fn owns(&self, parameter: DeclId) -> bool {
         self.signature.parameters().iter().any(|own| own.decl == parameter)
@@ -270,14 +282,55 @@ impl GenericsSolver<'_, '_> {
             let ty = if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);
                 self.state.result.exprs[arg.value.index()].clone()
+            } else if let (Ty::Fn(parameters, _), Some(closure)) = (&expected, self.expressions().closure_expr(arg.value))
+                && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
+            {
+                // only the result is open (`map<U, F: Fn(T) -> U>`): the closure takes its parameters from the bound and its body gives the result
+                self.expressions().closure_typed(closure, parameters, None);
+                let typed = self.state.result.exprs[closure.index()].clone();
+                if self.closure_result_mismatch(closure, &expected, typed.as_ref())
+                    && let Some(Ty::Fn(_, found)) = &typed
+                {
+                    inference.settle_open_parameters(&expected, found);
+                }
+                typed
             } else {
-                self.expressions().infer(arg.value)
+                let given = self.expressions().infer(arg.value);
+                self.function_parameters_fit(arg.value, &expected, given.as_ref(), inference);
+                given
             };
             if let Some(ty) = ty {
                 inference.unify(declared, &ty);
                 inference.unify(&wanted, &ty);
             }
         }
+    }
+
+    /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only
+    /// the result of the bound open: `E0180`, as it is where the result is known (§3.8.6).
+    fn function_parameters_fit(&mut self, argument: ExprId, expected: &Ty, given: Option<&Ty>, inference: &mut Inference<'_>) {
+        let (Ty::Fn(wanted, _), Some(given @ Ty::Fn(found, _))) = (expected, given) else { return };
+        if wanted.len() != found.len() || wanted.iter().any(|parameter| self.mentions_open_parameter(parameter, inference)) || wanted.iter().zip(found).all(|(wanted, found)| found.fits(wanted)) {
+            return;
+        }
+        let (file, span) = (self.file_of_expr(argument), self.state.design.expr_node(argument).span);
+        let names: Vec<String> = wanted.iter().map(|parameter| parameter.name(self.state.design)).collect();
+        let (wanted_text, given_text) = (format!("a function of ({})", names.join(", ")), given.name(self.state.design));
+        self.expressions().mismatch_text(file, span, &wanted_text, &given_text);
+        inference.settle_open_parameters(expected, &Ty::Unit);
+    }
+
+    /// A closure whose body is of another kind of type than the bound's result names (`Option<U>` and a `u8`): `E0180`, as a
+    /// closure against a result already known, where the open parameter alone would leave only `E0181`.
+    /// Whether it reported one.
+    fn closure_result_mismatch(&mut self, closure: ExprId, expected: &Ty, typed: Option<&Ty>) -> bool {
+        let (Ty::Fn(_, wanted), Some(Ty::Fn(_, found))) = (expected, typed) else { return false };
+        if matches!(**wanted, Ty::Param(_)) || std::mem::discriminant(&**wanted) == std::mem::discriminant(&**found) {
+            return false;
+        }
+        let (file, span) = (self.file_of_expr(closure), self.state.design.expr_node(closure).span);
+        self.expressions().mismatch(file, span, wanted, found);
+        true
     }
 
     /// The function type `declared` is bound to when it is a type parameter bounded by `Fn(A) -> R`.

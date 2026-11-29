@@ -22,9 +22,6 @@ impl<T, const N: usize> [T; N] {
     /// The elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3).
     pub extern "intrinsic" fn iter(self) -> Iterator<T>;
 
-    /// Whether some element equals `x` under `==`; `T` implements `PartialEq`.
-    pub extern "intrinsic" fn contains(self, x: T) -> bool;
-
     /// `Some` of element 0, `None` for an empty array.
     pub extern "intrinsic" fn first(self) -> Option<T>;
 
@@ -33,6 +30,13 @@ impl<T, const N: usize> [T; N] {
 
     /// `Some` of element `i`, `None` past the end; it never panics.
     pub extern "intrinsic" fn get(self, i: usize) -> Option<T>;
+}
+
+/// The method of an array whose elements can be compared (Appendix H.5): the bound is a bound of an `impl`, so `contains`
+/// is no method of an array of a type without `PartialEq`.
+impl<T: PartialEq, const N: usize> [T; N] {
+    /// Whether some element equals `x` under `==`.
+    pub extern "intrinsic" fn contains(self, x: T) -> bool;
 }
 
 /// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an

@@ -254,16 +254,7 @@ impl CarrierTyping<'_, '_> {
     /// other segment.
     pub(in crate::types) fn path_owner_type(&mut self, file: FileId, span: Span, owner: Resolution) -> Option<Ty> {
         match owner {
-            Resolution::Builtin(id) => match (id.info().name, id.width()) {
-                ("fN", Some(w)) => Ty::float(u32::from(w)),
-                ("bool", _) => Some(Ty::Bool),
-                ("str", _) => Some(Ty::Str),
-                ("uN", Some(w)) => self.expressions().integer_type(file, span, Ty::UInt, u128::from(w), &id.name()),
-                ("iN", Some(w)) => self.expressions().integer_type(file, span, Ty::Int, u128::from(w), &id.name()),
-                ("usize", _) => Some(Ty::UInt(64)),
-                ("isize", _) => Some(Ty::Int(64)),
-                _ => None,
-            },
+            Resolution::Builtin(id) => Ty::primitive(id).filter(|ty| *ty != Ty::Event),
             Resolution::Decl(decl) if self.generics().parameter_owner(owner).is_some() => Some(Ty::Param(decl)),
             Resolution::Decl(decl) if matches!(self.state.design.decl_data(decl).kind, DeclKind::Enum(_)) => self.expressions().enum_type(decl, file, span),
             Resolution::Decl(decl) if matches!(self.state.design.decl_data(decl).kind, DeclKind::Struct(_)) => self.expressions().struct_type(decl, file, span),
